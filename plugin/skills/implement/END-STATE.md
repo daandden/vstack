@@ -137,6 +137,16 @@ Resolve your own `git rev-parse --show-toplevel` to an absolute path. Include `S
 Before delegation, prepare the attempt's `expected.json` and required-step brief under `skill://ship/references/verdict-record.md`, deriving the complete required set from the ticket, chosen Verify skill, and named development checks.
 Set `human_needed_steps` to the required IDs that need a human answer. Use `[]` when none do.
 
+Before each actual spawn, including every retry, run the caller-side check against the same Shared checkout, Scratch dir, Scratch session id, and absolute `expected.json` path you use for the attempt:
+
+```sh
+bun "$(realpath skill://ship/scripts/prepare-verifier.ts)" pre-spawn \
+	--shared "$shared_checkout" --scratch-dir "$scratch_dir" \
+	--session-id "$scratch_session_id" --expected "$expected_json"
+```
+
+Save the result with the attempt. Require exit 0 and `ok: true` before spawning. On refusal, report the fix and leave the attempt unspawned unless you can correct the assignment under the existing proof rules. A caller refusal is unavailable proof, not a Verifier's Verdict. Reusing an accepted Verdict for an unchanged patch does not run the check.
+
 Verifier brief: before any mutation, follow `vstack-verifier`'s authoritative system Working Tree notice and canonical Shared checkout guard. Keep the Isolated clone's baseline unchanged, even when clean. Declare required untracked dependency and runtime paths in one Scratch JSON array, using `[]` when none are required. Prepare a separate detached head checkout through skill://vstack-worktree's `scripts/worktree.ts open --commit <head_sha> --record <record.json> --inputs <inputs.json>` and the bundled ship `scripts/prepare-verifier.ts` preflight and clean-head commands with that same declaration and record. Construction excludes unrelated caches; subsequent validation still refuses hidden undeclared source, clone-local masking, dirty tracked bytes, or missing declared inputs. Accept ovnfs or a fallback with `cloned: true`; report its fallback reason. A plain fallback or failed isolation or head setup returns REFUSED with reason and needed setup, without app checks or dependency-install fallback. The caller may rebuild its own clone inputs and retry as described below; the Verifier never weakens these checks. Run the named builds and tests and the Verify skill's Doctor, Launch, and Drive steps in the prepared head checkout. Read the base without checking it out. Keep tracked files unchanged and remove through `scripts/worktree.ts remove --record <record.json>` on every exit. If removal fails, preserve the actual Verdict and evidence and add a nonempty `cleanup_error`. Save logs, screenshots, and notes inside the marked `verify` session folder at `<app>-<run-id>/`, with a distinct entry per verification. Wrong app behavior is FAIL. A stale instruction while Doctor passes is DRIFT. Name the failing step and evidence. Return the complete `vstack-verifier` Verdict record as one plain JSON object, without a code fence or surrounding text. The Verifier authors no Flow content. Only omp adds the isolation notice after the reply.
 
 Keep the call schemaless so its result text includes omp's isolation notice.
