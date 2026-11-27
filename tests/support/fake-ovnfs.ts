@@ -1,5 +1,6 @@
-import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { copyFixture } from "./copy-fixture.ts";
 
 const args = process.argv.slice(2);
 const root = process.env.FAKE_OVNFS_ROOT!;
@@ -42,9 +43,9 @@ if (basename(process.argv[1]) === "omp") {
     git(root, "clone", "--no-hardlinks", source, path);
     if (rest.includes("--rev")) git(path, "checkout", "--detach", rest[rest.indexOf("--rev") + 1]);
     else for (const entry of readdirSync(source)) {
-      if (entry !== ".git") cpSync(join(source, entry), join(path, entry), { recursive: true });
+      if (entry !== ".git") copyFixture(join(source, entry), join(path, entry));
     }
-    if (existsSync(join(source, "node_modules"))) cpSync(join(source, "node_modules"), join(path, "node_modules"), { recursive: true });
+    if (existsSync(join(source, "node_modules"))) copyFixture(join(source, "node_modules"), join(path, "node_modules"));
     const checkout = { name, path, source, created: new Date().toISOString(), dirty: false }; entries.push(checkout); save();
     console.log(JSON.stringify({ checkout: { ...checkout, created: process.env.FAKE_OVNFS_NEW_CREATED ?? checkout.created } }));
   } else if (rest[0] === "rm") {

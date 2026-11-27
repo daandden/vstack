@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Subprocess } from "bun";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { copyFixture } from "./support/copy-fixture.ts";
 import { writeExecutable } from "./support/executable.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { holdSessionLease, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
@@ -435,7 +436,7 @@ fi
 test.each(["omp", "ovnfs"] as const)("discovery cannot authorize removal of a replacement made before the %s lister exits", (kind) => {
   const path = kind === "omp" ? linkedWorktree("wt-recreated") : ovnfsCheckout("omp-recreated");
   const replacement = join(dir, "replacement");
-  cpSync(path, replacement, { recursive: true });
+  copyFixture(path, replacement);
   const retired = replaceAfterListing(kind, path, replacement);
 
   const checkout = inventory()[path];
@@ -453,7 +454,7 @@ test.each(["omp", "ovnfs"] as const)("removal skips a matching fingerprint if th
   expect(checkout.automatic).toBe(true);
   const replacement = join(dir, "previously-inventoried");
   renameSync(path, replacement);
-  cpSync(replacement, path, { recursive: true });
+  copyFixture(replacement, path);
   const retired = replaceAfterListing(kind, path, replacement, true);
 
   const result = remove(`${path}=${checkout.fingerprint}`);

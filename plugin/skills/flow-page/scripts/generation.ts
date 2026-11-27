@@ -37,7 +37,8 @@ export function stageRuntime(files: Map<string, Buffer>, packages: Map<string, s
     mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
     writeFileSync(out, bytes, { mode: 0o600 });
   }
-  for (const [name, folder] of packages) cpSync(folder, join(destination, "node_modules", name), { recursive: true });
+  // A filter avoids Bun's directory clone path, which fails on ovnfs.
+  for (const [name, folder] of packages) cpSync(folder, join(destination, "node_modules", name), { recursive: true, filter: () => true });
   sealRuntime(destination);
 }
 if (import.meta.main) {

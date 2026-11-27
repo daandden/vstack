@@ -3,6 +3,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { copyFixture } from "./support/copy-fixture.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
 import type { ReaderComment } from "../plugin/skills/flow-page/scripts/comments.ts";
@@ -14,10 +15,10 @@ test("served generation swaps refresh unchanged content and reload readers witho
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-reload-")));
   const home = join(root, "home"), project = join(root, "project"), skills = join(root, "plugin/skills");
   mkdirSync(project, { recursive: true });
-  for (const name of ["flow-page", "vstack-tmp", "vstack-figures"]) cpSync(join(import.meta.dir, "../plugin/skills", name), join(skills, name), { recursive: true });
+  for (const name of ["flow-page", "vstack-tmp", "vstack-figures"]) copyFixture(join(import.meta.dir, "../plugin/skills", name), join(skills, name));
   if (process.env.FLOW_READER_ASSETS) {
     rmSync(join(skills, "flow-page/reader"), { recursive: true });
-    cpSync(process.env.FLOW_READER_ASSETS, join(skills, "flow-page/reader"), { recursive: true });
+    copyFixture(process.env.FLOW_READER_ASSETS, join(skills, "flow-page/reader"));
   }
   if (process.env.FLOW_READER_SERVER) {
     mkdirSync(join(skills, "flow-page/reader/server"), { recursive: true });
