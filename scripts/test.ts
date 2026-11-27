@@ -74,7 +74,7 @@ try {
     env.FLOW_READER_SERVER = join(candidateReader, ".output/server/flow.mjs");
     console.log(JSON.stringify({ readerProof: { source, assets: { root: env.FLOW_READER_ASSETS, sha256: digest([resolve(env.FLOW_READER_ASSETS!)]) }, bun: Bun.version } }));
   }
-  if (!selected.length || ordinary.length) await phase(NON_BROWSER, [process.execPath, "test", "--timeout", "30000", "--path-ignore-patterns", "**/*.browser.test.ts", ...ordinary]);
+  if (!selected.length || ordinary.length) await phase(NON_BROWSER, [process.execPath, "test", "--parallel", "--timeout", "30000", "--path-ignore-patterns", "**/*.browser.test.ts", ...ordinary]);
   for (const [file, path] of browsers) await phase(browserPhase(file), [process.execPath, "test", "--timeout", "30000", path], env);
 } catch (error) {
   console.error((error as Error).message);

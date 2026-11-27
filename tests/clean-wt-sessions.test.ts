@@ -1,0 +1,194 @@
+import { expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { git } from "./support/fixture.ts";
+import { cleanWtFixture, OWN } from "./support/clean-wt-fixture.ts";
+
+const fixture = cleanWtFixture();
+const { holdLease, session, cleanWt, inventory, linkedWorktree, taskSandbox, remove } = fixture;
+
+test("a live session protects the extra workspace dirs it records, and a session that moved away is still linked", async () => {
+  const extra = linkedWorktree("wt-extra");
+  session("multi-session-1", fixture.repo, undefined, { additionalDirectories: [extra] });
+  await holdLease("multi-session-1");
+  const left = linkedWorktree("wt-left");
+  // omp names a session dir after its cwd; this session moved from wt-left's dir back to the main checkout.
+  const slug = `-tmp-${left.slice(realpathSync(tmpdir()).length + 1).replaceAll("/", "-")}`;
+  const moved = session("moved-session-1", fixture.repo, undefined, { previousSessionFiles: [join(fixture.sessions, slug, "2026-10-20T00-00-00-000Z_moved-session-1.jsonl")] });
+  const inv = inventory();
+  expect(inv[extra]).toMatchObject({ verdict: "owned", owners: [{ type: "session", id: "multi-session-1" }] });
+  expect(inv[left]).toMatchObject({ verdict: "unused", sessions: [], moved_sessions: [{ id: "moved-session-1", file: moved, live: false }] });
+});
+
+test("a task clone that copied the source repo's git dir is compared with the checkout its parent session ran in", () => {
+  git(fixture.repo, "branch", "local-only");
+  writeFileSync(join(fixture.repo, ".env"), "TOKEN=1\n");
+  const dead = Bun.spawnSync(["true"]).pid;
+  const sandbox = join(fixture.base, "t-copied");
+  mkdirSync(sandbox);
+  writeFileSync(join(sandbox, ".omp-isolation-owner.json"), JSON.stringify({ pid: dead, id: "Copy1" }));
+  // A copy backend duplicates the source checkout, .git dir included, with no alternates back to it.
+  expect(Bun.spawnSync(["cp", "-R", fixture.repo, join(sandbox, "m")]).exitCode).toBe(0);
+  const parent = session("parent-session-1", fixture.repo, "-repo/2026-10-21T00-00-00-000Z_parent-session-1.jsonl");
+  session("task-session-1", join(sandbox, "m"), `${parent.slice(fixture.sessions.length + 1, -".jsonl".length)}/Copy1.jsonl`);
+  const c = inventory()[join(sandbox, "m")];
+  expect(c).toMatchObject({ kind: "task-isolation", verdict: "unused", state: "clean", unique_history: [] });
+});
+
+test("a task clone whose parent session's directory was removed takes its source from alternates", () => {
+  const dead = Bun.spawnSync(["true"]).pid;
+  const sandbox = taskSandbox("t-orphaned", { pid: dead, id: "Orphan1" });
+  const removed = join(fixture.dir, "removed-checkout");
+  mkdirSync(removed);
+  const parent = session("parent-session-2", removed, "-removed/2026-10-21T00-00-00-000Z_parent-session-2.jsonl");
+  session("task-session-2", join(sandbox, "m"), `${parent.slice(fixture.sessions.length + 1, -".jsonl".length)}/Orphan1.jsonl`);
+  rmSync(removed, { recursive: true });
+  const c = inventory()[join(sandbox, "m")];
+  expect(c).toMatchObject({ kind: "task-isolation", verdict: "unused", source_git_dir: join(fixture.repo, ".git") });
+});
+
+test("a base dir that does not exist yet is an empty inventory", () => {
+  rmSync(fixture.base, { recursive: true });
+  const r = cleanWt(["inventory"]);
+  expect(r.code).toBe(0);
+  expect(r.json.checkouts).toEqual([]);
+});
+
+test("only entries that omp lists are inventoried, and without omp's listing nothing is unused", () => {
+  const listed = linkedWorktree("wt-listed");
+  const hidden = linkedWorktree("wt-hidden");
+  const inv = inventory({ FAKE_OMP_HIDE: "wt-hidden" });
+  expect(Object.keys(inv)).toEqual([listed]);
+  const r = cleanWt(["remove", `${hidden}=v1:discovery:${"0".repeat(64)}`], { FAKE_OMP_HIDE: "wt-hidden" });
+  expect(r.code).toBe(2);
+  expect(r.stderr).toContain("is not a checkout");
+  expect(existsSync(hidden)).toBe(true);
+  const failing = inventory({ FAKE_OMP_FAIL: "1" }, true);
+  expect(failing[listed].verdict).toBe("uncertain");
+  expect(failing[listed].reasons.join(" ")).toContain("omp worktree list");
+});
+
+test("a task sandbox with no owner marker is uncertain", () => {
+  const sandbox = join(fixture.base, "t-unmarked");
+  mkdirSync(sandbox);
+  git(fixture.dir, "clone", "-q", "--shared", fixture.repo, join(sandbox, "m"));
+  const c = inventory()[join(sandbox, "m")];
+  expect(c.verdict).toBe("uncertain");
+  expect(c.reasons.join(" ")).toContain(".omp-isolation-owner.json");
+});
+
+// On Linux a held lease is an abstract socket named by a hash, so held leases cannot be listed back to their ids.
+test.skipIf(process.platform === "linux")("a held session lease with no readable session file makes unowned checkouts uncertain", async () => {
+  const path = linkedWorktree("wt-a");
+  await holdLease("ghost-session-1");
+  const c = inventory({}, true)[path];
+  expect(c.verdict).toBe("uncertain");
+  expect(c.reasons.join(" ")).toContain("ghost-session-1");
+});
+
+test("an ignored link counts as preserved only when it resolves to the same target", () => {
+  mkdirSync(join(fixture.repo, "local-cache", "pkg"), { recursive: true });
+  writeFileSync(join(fixture.repo, "local-cache", "pkg", "cli.js"), "x\n");
+  mkdirSync(join(fixture.repo, "local-cache", ".bin"));
+  symlinkSync("../pkg/cli.js", join(fixture.repo, "local-cache", ".bin", "cli"));
+  symlinkSync("../../repo-notes", join(fixture.repo, "local-cache", "notes"));
+  const path = linkedWorktree("wt-links");
+  mkdirSync(join(path, "local-cache", "pkg"), { recursive: true });
+  writeFileSync(join(path, "local-cache", "pkg", "cli.js"), "x\n");
+  mkdirSync(join(path, "local-cache", ".bin"));
+  symlinkSync("../pkg/cli.js", join(path, "local-cache", ".bin", "cli"));
+  // The same link text leaves each checkout, so it points at two different dirs.
+  symlinkSync("../../repo-notes", join(path, "local-cache", "notes"));
+  const c = inventory()[path];
+  expect(c.changes.ignored_unique).toEqual(["local-cache/notes"]);
+});
+
+test.skipIf(process.platform === "linux")("a held lease's session file outside the session dirs is found through the process that holds it", async () => {
+  const path = linkedWorktree("wt-elsewhere");
+  const file = join(fixture.dir, "other-agent-dir", "sessions", "x", "2026-10-21T00-00-00-000Z_far-session-1.jsonl");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ type: "session", version: 3, id: "far-session-1", cwd: path })}\n`);
+  await holdLease("far-session-1", file);
+  expect(inventory()[path]).toMatchObject({ verdict: "owned", reasons: [], owners: [{ type: "session", id: "far-session-1", file }] });
+});
+
+test.skipIf(process.platform === "linux")("saved leased child headers are recovered beside an open external verifier session", async () => {
+  const path = linkedWorktree("wt-saved-child");
+  const unused = linkedWorktree("wt-unrelated");
+  const external = join(fixture.dir, "verifier-run", "sessions");
+  const parentFile = join(external, "verifier.jsonl");
+  const childFile = join(external, "verifier", "saved-child.jsonl");
+  mkdirSync(dirname(childFile), { recursive: true });
+  writeFileSync(parentFile, `${JSON.stringify({ type: "session", version: 3, id: "external-verifier", cwd: fixture.repo })}\n`);
+  writeFileSync(childFile, `${JSON.stringify({ type: "session", version: 3, id: "saved-child", cwd: path })}\n`);
+  writeFileSync(join(external, "archived.jsonl"), `${JSON.stringify({ type: "session", version: 3, id: "archived-child", cwd: unused })}\n`);
+  await holdLease("external-verifier", parentFile);
+  await holdLease("saved-child");
+  const inv = inventory();
+  expect(inv[path]).toMatchObject({ verdict: "owned", state: "not checked", owners: [{ type: "session", id: "saved-child", file: childFile }] });
+  expect(inv[unused]).toMatchObject({ verdict: "unused", state: "clean" });
+});
+
+test.skipIf(process.platform === "linux")("an external current-session header is recovered, while an unreadable header still protects checkouts", async () => {
+  const path = linkedWorktree("wt-external-current");
+  for (const holder of fixture.holders) holder.kill();
+  await Promise.all(fixture.holders.map(holder => holder.exited));
+  fixture.holders = [];
+  rmSync(fixture.sessions, { recursive: true });
+  mkdirSync(fixture.sessions);
+  const file = join(fixture.dir, "external-current", "current.jsonl");
+  mkdirSync(dirname(file));
+  writeFileSync(file, `${JSON.stringify({ type: "session", version: 3, id: OWN, cwd: path })}\n`);
+  await holdLease(OWN, file);
+  expect(inventory()[path]).toMatchObject({ verdict: "owned", state: "not checked", owners: [{ type: "session", id: OWN, file }] });
+  chmodSync(file, 0);
+  try {
+    const protectedCheckout = inventory({}, true)[path];
+    expect(protectedCheckout).toMatchObject({ verdict: "uncertain", state: "not checked", fingerprint: "" });
+    expect(protectedCheckout.reasons.join(" ")).toContain("--sessions");
+  } finally {
+    chmodSync(file, 0o600);
+  }
+});
+
+test("a sandbox with both an m and a merged checkout is uncertain, so removing one never deletes the other", () => {
+  const dead = Bun.spawnSync(["true"]).pid;
+  const sandbox = taskSandbox("t-two", { pid: dead, id: "Two1" });
+  const m = join(sandbox, "m");
+  const merged = join(sandbox, "merged");
+  git(fixture.dir, "clone", "-q", "--shared", fixture.repo, merged);
+  git(merged, "checkout", "-q", "-b", "task/only-here");
+  git(merged, "commit", "-q", "--allow-empty", "-m", "only in merged");
+  const inv = inventory();
+  for (const path of [m, merged]) {
+    expect(inv[path].verdict).toBe("uncertain");
+    expect(inv[path].reasons.join(" ")).toContain("both m and merged");
+  }
+  const r = remove(`${m}=v1:discovery:${"0".repeat(64)}`);
+  expect(r.removed).toEqual([]);
+  expect(existsSync(merged)).toBe(true);
+});
+
+test("uncertain ownership leaves contents uninspected, just like a live owner", () => {
+  const path = linkedWorktree("wt-uncertain");
+  writeFileSync(join(path, "private-draft.txt"), "not inspected\n");
+  const c = inventory({ PI_SESSION_ID: undefined }, true)[path];
+  expect(c).toMatchObject({ verdict: "uncertain", state: "not checked", changes: {}, fingerprint: "" });
+});
+
+test("remove inspects only requested targets even when an unrelated checkout cannot be read", () => {
+  const path = linkedWorktree("wt-target");
+  const c = inventory()[path];
+  const unrelated = linkedWorktree("wt-unrelated");
+  const privateFiles = join(unrelated, ".git");
+  chmodSync(privateFiles, 0);
+  try {
+    const r = cleanWt(["remove", `${path}=${c.fingerprint}`]);
+    expect(r.code).toBe(0);
+    expect(r.json.removed.map((c: { path: string }) => c.path)).toEqual([path]);
+    expect(existsSync(unrelated)).toBe(true);
+  } finally {
+    chmodSync(privateFiles, 0o700);
+  }
+});

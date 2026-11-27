@@ -536,7 +536,7 @@ Consult the skill instead of maintaining a second copy of its procedure here:
 
 Run `bun run test` for the full suite through `scripts/test.ts`. It limits discovery to `tests/` through `bunfig.toml` and sets a 30-second timeout because suites launch real `git`, `omp`, and `bun` processes. A preload's `setDefaultTimeout` applies to only one test file, so the runner passes the timeout to every Bun test command.
 
-The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chromium first. It builds the shell and Nitro server into a temporary directory before running non-browser tests, then runs each browser file in its own process. Missing tools fail early with the required dependency named. A failed preparation or test stops the runner before later phases. When gates sets `VSTACK_GATE_PHASE_REPORT`, the runner records the real candidate-reader readiness, candidate-reader build, non-browser, and browser phases through the same measured report.
+The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chromium first. It builds the shell and Nitro server into a temporary directory, then runs one non-browser phase with Bun's file-level `--parallel` scheduling. It runs each browser file in its own process after that phase. Missing tools fail early with the required dependency named. A failed preparation or test stops the runner before later phases. When gates sets `VSTACK_GATE_PHASE_REPORT`, the runner records the real candidate-reader readiness, candidate-reader build, non-browser, and browser phases through the same measured report.
 
 Browser tests receive only the temporary candidate assets and server. The `readerProof` JSON line records source and asset SHA-256 identities alongside the runtime. Temporary build directories are deleted on completion or failure. Neither `reader/.nuxt`, `reader/.output`, nor the shipped bundle is replaced.
 
@@ -562,18 +562,19 @@ The extension tests use `tests/support/extension-host.ts` and `extension-mocks.t
 
 ### Non-browser test cost
 
-Profile the non-browser phase with its unchanged command:
+To capture per-file durations for the non-browser phase, use a new timings file outside the checkout:
 
 ```sh
-bun test --timeout 30000 --path-ignore-patterns '**/*.browser.test.ts'
+timings="$(mktemp -d)/timings.json"
+bun test --parallel --timeout 30000 --path-ignore-patterns '**/*.browser.test.ts' --timings "$timings" --update-timings
 ```
 
-Bun reports each test's duration. Group those durations by file before choosing an optimization. Keep the command, revision, runtime, platform, exit status, and raw output for both versions. Repeat the same selection to report variation. A failed run is diagnostic evidence, not a passing baseline.
+Bun writes each file's duration in milliseconds. Keep the command, revision, runtime, platform, exit status, timings file, and raw output for both versions. Repeat the same selection with a fresh timings file to report variation. A failed run is diagnostic evidence, not a passing baseline.
 
 The native clean-wt ownership refresh uses one `lsof` query for the union of session-lease files and process working directories. File descriptors distinguish lease records from cwd records. Every pre-removal refresh still executes. Linux retains its procfs path. To compare the affected inventory, removal, and source-fact cases:
 
 ```sh
-bun test --timeout 30000 tests/clean-wt.test.ts --test-name-pattern 'unused clean linked|dirty work is removed only|shared prepared source facts'
+bun test --timeout 30000 ./tests/clean-wt-fingerprints.test.ts ./tests/clean-wt-removal.test.ts ./tests/clean-wt-source-facts.test.ts --test-name-pattern 'unused clean linked|dirty work is removed only|shared prepared source facts'
 ```
 
 The gate-timing propagation matrix uses a local compiler fixture so each outcome does not rebuild Nuxt. It still runs readiness, generation, non-browser tests, and each selected browser subprocess through the real runner. `tests/reader-proof.test.ts` retains real Nuxt and Chromium coverage of candidate-source generation and dependency failures. Full gates still execute every required phase.
