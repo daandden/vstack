@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # vstack-worktree
 
-Open vstack-managed detached views through `scripts/worktree.ts`. The script uses omp's configured `ovnfs.path`, or PATH when unset. An unavailable executable or failed `ovnfs new` stops the caller with a diagnostic and `/skill:setup-vstack` as the remedy.
+Open vstack-managed detached views through `scripts/worktree.ts`. Open uses omp's configured `ovnfs.path`, or PATH when unset. An unavailable executable or failed `ovnfs new` stops the caller with a diagnostic and `/skill:setup-vstack` as the remedy.
 
 omp owns isolated subagent checkouts and PR checkouts created by its GitHub tool. For the user's own session, use `/wt`. To inventory leftovers, use `/skill:clean-wt`.
 
@@ -24,7 +24,8 @@ For independent verification, add `--inputs <absolute inputs.json>`. The file co
 
 Each command prints one JSON record and saves it at `--record`. Use its `path`, not a computed path. The record includes:
 
-- `repo`, `purpose`, `name`, and `path` identify the checkout and its source.
+- `name`, `path`, and `created` identify the checkout. `repo` names its source and `purpose` describes its use.
+- `ovnfsExecutable` is the absolute path of the ovnfs executable used at open.
 - `inputs` records the declaration when supplied.
 - `removed` is false after open and true after successful removal.
 
@@ -38,7 +39,9 @@ Run this on every completion and early stop, except a prototype deliberately ret
 bun "$(realpath skill://vstack-worktree/scripts/worktree.ts)" remove --record <record.json>
 ```
 
-The script uses `ovnfs rm`. If removal fails, keep the record and report the error. Opening a checkout starts no session-bound process, so its path and record remain usable across sessions until removal.
+Remove uses the saved `ovnfsExecutable` to list checkouts and requires the recorded `name`, `path`, and `created` to match before it runs `ovnfs rm`. Remove does not start omp or look on PATH. If the executable is unusable, the identity does not match, or removal fails, keep the record and report the error.
+
+Legacy records without `created` can still be used to resume a checkout. If pre-cutover evidence proves the record's `name`, `path`, and `created`, add that captured `created` and the absolute path of the ovnfs executable that manages the view as `ovnfsExecutable`. Keep the evidence with the record. A current listing cannot supply the missing creation time. Keep an unverifiable checkout and its record, and report the refusal.
 
 Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) to a recovery choice. Preserve explicit consent for any action that would lose work or change ownership, and reuse an applicable explicit pick.
 

@@ -1,7 +1,7 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import { checkOvnfsBuild, newOvnfsCheckout, removeOvnfsCheckout, resolveOvnfs } from "./ovnfs.ts";
+import { checkOvnfsBuild, listOvnfsCheckouts, newOvnfsCheckout, removeOvnfsCheckout, resolveOvnfs } from "./ovnfs.ts";
 import { declaredInput, readInputs, refuseCommittedOverlap } from "./inputs.ts";
 
 async function run(cwd: string, command: string[]) {
@@ -17,6 +17,7 @@ async function checked(cwd: string, command: string[]) {
 
 type CheckoutRecord = {
   repo: string; path: string; name: string; purpose: string; removed: boolean;
+  created: string; ovnfsExecutable: string;
   inputs?: string[];
 };
 type PendingCheckout = { repo: string; name: string; path?: string; binary: string };
@@ -50,8 +51,10 @@ try {
     const created: PendingCheckout = { repo, name, binary };
     const result = await newOvnfsCheckout(binary, repo, name, () => { pending = created; });
     if (!result.ok) throw new Error(`ovnfs new failed (${result.code}): ${result.detail || "no diagnostic"}. Run /skill:setup-vstack to check ovnfs.`);
-    const record: CheckoutRecord = { repo, purpose, name, path: result.checkout.path, removed: false };
-    created.path = record.path;
+    const { path, created: createdAt } = result.checkout;
+    created.path = path;
+    if (!createdAt?.trim()) throw new Error(`ovnfs did not report a creation time for checkout ${name}`);
+    const record: CheckoutRecord = { repo, purpose, name, path, created: createdAt, ovnfsExecutable: binary, removed: false };
     const sourceGit = realpathSync(await checked(repo, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]));
     const checkoutGit = realpathSync(await checked(record.path, ["git", "rev-parse", "--absolute-git-dir"]));
     const checkoutCommon = realpathSync(await checked(record.path, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]));
@@ -95,11 +98,31 @@ try {
     pending = undefined;
     console.log(JSON.stringify(record));
   } else if (command === "remove") {
-    const record = JSON.parse(readFileSync(recordPath, "utf8")) as CheckoutRecord & { backend?: unknown };
+    const record = JSON.parse(readFileSync(recordPath, "utf8")) as Partial<CheckoutRecord>;
     if (record.removed) throw new Error("Checkout is already removed");
-    if (record.backend === "omp-wt") throw new Error(`Legacy omp-wt checkout ${record.path} and its record were kept. Use /skill:clean-wt to review the checkout.`);
-    if (record.backend !== undefined && record.backend !== "ovnfs") throw new Error("Unknown legacy checkout backend; checkout and record were kept.");
-    removeOvnfsCheckout(resolveOvnfs(undefined, record.repo), record.name, record.repo);
+    if (typeof record.created !== "string" || !record.created.trim()) {
+      throw new Error("Checkout record is missing creation time. The checkout and record were kept. Removal requires identity evidence captured before the cutover.");
+    }
+    const binary = record.ovnfsExecutable;
+    if (typeof binary !== "string" || !isAbsolute(binary)) {
+      throw new Error("Checkout record has no absolute saved ovnfs executable. The checkout and record were kept.");
+    }
+    try {
+      accessSync(binary, constants.X_OK);
+    } catch {
+      throw new Error(`Saved ovnfs path is not executable: ${binary}. The checkout and record were kept.`);
+    }
+    let listing;
+    try {
+      listing = listOvnfsCheckouts(binary);
+    } catch (error) {
+      throw new Error(`Cannot list checkouts through saved ovnfs executable ${binary}: ${error}. The checkout and record were kept.`);
+    }
+    const checkout = listing.find(entry => entry.name === record.name);
+    if (!checkout || checkout.path !== record.path || checkout.created !== record.created) {
+      throw new Error(`Checkout identity for ${record.name} does not match the current ovnfs listing. The checkout and record were kept.`);
+    }
+    removeOvnfsCheckout(binary, checkout.name);
     record.removed = true;
     writeFileSync(recordPath, `${JSON.stringify(record)}\n`);
     console.log(JSON.stringify(record));

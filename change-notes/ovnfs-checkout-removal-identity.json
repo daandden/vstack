@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Remove vstack checkouts through the ovnfs executable saved at open, without starting omp. Keep the checkout and record when the saved identity cannot be verified."
+  ]
+}

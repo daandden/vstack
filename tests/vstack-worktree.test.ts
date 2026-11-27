@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { writeExecutable } from "./support/executable.ts";
@@ -89,13 +89,17 @@ test("an ovnfs removal refusal retains the detached checkout and record", () => 
     "commit", "--allow-empty", "-qm", "unsaved landing commit"]);
   expect(committed.exitCode).toBe(0);
   const before = readFileSync(f.record, "utf8");
+  const calls = f.calls();
   const result = f.run("remove", [], { FAKE_OVNFS_PROTECT_COMMITS: "1" });
   expect(result.code).toBe(2);
   expect(result.record.error).toContain("checkout has unsaved commits");
   expect(readFileSync(f.record, "utf8")).toBe(before);
   expect(JSON.parse(before).removed).toBe(false);
   expect(existsSync(path)).toBe(true);
-  expect(f.calls().filter(call => call.args.includes("rm")).map(call => call.args)).toEqual([["--json", "rm", opened.record.name]]);
+  expect(f.calls().slice(calls.length)).toEqual([
+    { cli: "ovnfs", args: ["--json", "ls"] },
+    { cli: "ovnfs", args: ["--json", "rm", opened.record.name] },
+  ]);
 });
 
 test("retains a legacy omp-wt checkout and record without calling ovnfs or Git removal", () => {
@@ -106,10 +110,63 @@ test("retains a legacy omp-wt checkout and record without calling ovnfs or Git r
   writeFileSync(f.record, before);
   const result = f.run("remove");
   expect(result.code).toBe(2);
-  expect(result.record.error).toMatch(/legacy omp-wt.*kept/i);
+  expect(result.record.error).toMatch(/missing creation time.*kept/i);
   expect(readFileSync(f.record, "utf8")).toBe(before);
   expect(existsSync(path)).toBe(true);
   expect(existsSync(join(f.dir, "calls.jsonl"))).toBe(false);
+});
+
+test("refuses to remove a resumable legacy view without recorded creation time", () => {
+  const f = fixture();
+  const opened = f.open();
+  expect(opened.code).toBe(0);
+  const { name, path, repo, purpose } = opened.record;
+  const before = JSON.stringify({ name, path, repo, purpose, removed: false, backend: "ovnfs", fallback: false, cloned: true });
+  writeFileSync(f.record, before);
+  // Prototype resume reads the path from the saved record, not a new open.
+  expect(readFileSync(join(JSON.parse(readFileSync(f.record, "utf8")).path, "tracked"), "utf8")).toBe("base\n");
+  const calls = f.calls();
+  const result = f.run("remove");
+  expect(result.code).toBe(2);
+  expect(result.record.error).toMatch(/missing creation time.*kept/i);
+  expect(readFileSync(f.record, "utf8")).toBe(before);
+  expect(existsSync(path)).toBe(true);
+  expect(f.calls()).toEqual(calls);
+});
+
+test("refuses removal when the name and path match but the creation time differs", () => {
+  const f = fixture();
+  const opened = f.open();
+  expect(opened.code).toBe(0);
+  const { name, path, repo } = opened.record;
+  const before = readFileSync(f.record, "utf8");
+  const listing = { checkouts: [{ name, path, source: repo, created: "2000-01-01T00:00:00.000Z" }] };
+  const calls = f.calls();
+  const result = f.run("remove", [], { FAKE_OVNFS_LISTING: JSON.stringify(listing) });
+  expect(result.code).toBe(2);
+  expect(result.record.error).toMatch(/identity.*does not match.*kept/i);
+  expect(readFileSync(f.record, "utf8")).toBe(before);
+  expect(existsSync(path)).toBe(true);
+  expect(f.calls().slice(calls.length)).toEqual([{ cli: "ovnfs", args: ["--json", "ls"] }]);
+});
+
+test.each(["missing", "not executable"])("keeps the record when its saved executable is %s", state => {
+  const f = fixture();
+  const binary = join(f.dir, "configured-ovnfs");
+  writeExecutable(binary, "bun", `await import(${JSON.stringify(fake)});`);
+  const opened = f.open(["--commit", f.base], { FAKE_OVNFS_PATH: binary });
+  expect(opened.code).toBe(0);
+  if (state === "missing") rmSync(binary);
+  else chmodSync(binary, 0o644);
+  const before = readFileSync(f.record, "utf8");
+  const calls = f.calls();
+  const result = f.run("remove");
+  expect(result.code).toBe(2);
+  expect(result.record.error).toMatch(/saved.*not executable.*kept/i);
+  expect(result.record.error).toContain(binary);
+  expect(readFileSync(f.record, "utf8")).toBe(before);
+  expect(existsSync(opened.record.path)).toBe(true);
+  expect(f.calls()).toEqual(calls);
 });
 
 test("a failed ovnfs new stops without creating a checkout or record", () => {
@@ -141,14 +198,23 @@ test("uses omp's configured ovnfs binary when it is not on PATH", () => {
   expect(f.run("remove", [], { FAKE_OVNFS_PATH: binary }).code).toBe(0);
 });
 
-test("prefers the configured ovnfs executable over a different one on PATH", () => {
+test("removes through the executable saved by open, without omp or the PATH ovnfs", () => {
   const f = fixture(); const binary = join(f.dir, "configured-ovnfs");
   writeExecutable(binary, "bun", `await import(${JSON.stringify(fake)});`);
-  writeExecutable(join(f.bin, "ovnfs"), "bun", `console.error("wrong ovnfs");process.exit(1);`);
   const r = f.open(["--commit", f.base], { FAKE_OVNFS_PATH: binary });
   expect(r.code).toBe(0);
-  expect(f.calls().find(c => c.args.includes("new")).cli).toBe("configured-ovnfs");
-  expect(f.run("remove", [], { FAKE_OVNFS_PATH: binary }).code).toBe(0);
+  const [checkout] = JSON.parse(readFileSync(join(f.dir, "checkouts.json"), "utf8"));
+  const callsBeforeRemove = f.calls();
+  expect(callsBeforeRemove.find(c => c.args.includes("new")).cli).toBe("configured-ovnfs");
+  rmSync(join(f.bin, "omp"));
+  const removed = f.run("remove");
+  expect(removed.code).toBe(0);
+  expect(r.record).toMatchObject({ name: checkout.name, path: checkout.path, created: checkout.created, ovnfsExecutable: binary });
+  expect(removed.record).toEqual({ ...r.record, removed: true });
+  expect(f.calls().slice(callsBeforeRemove.length)).toEqual([
+    { cli: "configured-ovnfs", args: ["--json", "ls"] },
+    { cli: "configured-ovnfs", args: ["--json", "rm", checkout.name] },
+  ]);
   expect(existsSync(r.record.path)).toBe(false);
 });
 
