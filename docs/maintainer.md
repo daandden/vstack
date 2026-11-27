@@ -421,7 +421,7 @@ bun scripts/vstack-maintain.ts merge --plan <plan.json> [--decisions <file>]
 bun scripts/vstack-maintain.ts check [--plan <plan.json>] [<artifact> ...] \
   [--take <upstream>:<path>] [--rename <artifact>=<to>] [--remove <artifact>]
 bun scripts/vstack-maintain.ts prepare --decisions <file> [--plan <plan.json>]
-bun scripts/vstack-maintain.ts gates [--scratch <dir> [--session-id <id>]]
+bun scripts/vstack-maintain.ts gates [--scratch <dir> [--session-id <id>]] [--tests <file> ...]
 ```
 
 `plan` and `gates` require an omp session id in `PI_SESSION_ID`. A delegated run passes its parent's project Scratch dir and session id as `--scratch` and `--session-id`.
@@ -432,7 +432,9 @@ bun scripts/vstack-maintain.ts gates [--scratch <dir> [--session-id <id>]]
 | `merge` | Prints JSON `{rows}` with `id`, `effective_old`, `overlaps`, and `changes` for rows with normalized sides. Each change names its path, binary status, overlapping regions, and local and Upstream edits. It previews overlaps without writing drafts or checkout files. `--decisions` can supply `file_maps: {<row id>: {<Upstream file>: <local suffix>}}`. |
 | `check` | Prints JSON `{targets}` for named artifacts and artifacts in `--plan`. It classifies additions and edits, reports register rows, dispositions, callers, and name clashes, and previews takes. Renames and removals also report adopt callers. Repeat `--take`, `--rename`, or `--remove` for multiple targets. A name clash refuses with the Upstream item and a possible take or another-name remedy. At least one target is required. |
 | `prepare` | Prints JSON `{note, level, rows, targets, taken}`. It rebuilds the register, Pins, Hold fields, House style, adopt copies, and takes from branch HEAD, then writes one Change note. Version and CHANGELOG stay unchanged. implement must write adapt and merge text, move renamed artifacts, remove deleted artifacts, and update callers first. |
-| `gates` | Prints JSON `{ok, outcome, stages, durationMs, phaseOccupancyMs, identity, evidence}`. It runs quick_validate for changed skills, prepares the required Upstream cache and checks the register, runs the full test command, and runs the load smoke. Every phase records its outcome, duration, producing command, working directory, and timestamps. Register checking includes cache preparation in its duration. Test-runner subphases include non-browser tests, browser tests, and candidate-reader preparation when present. The smoke runs outside the home directory and retains its existing validation requirements. It does not run the live Addon judge. |
+| `gates` | Prints JSON `{ok, outcome, stages, durationMs, phaseOccupancyMs, identity, evidence}`. It validates changed skills, prepares the required Upstream cache, checks the register, runs tests, and runs the load smoke. Each phase records its outcome, duration, command, working directory, and timestamps. The register phase includes cache preparation. Test subphases record the non-browser tests, browser tests, and candidate-reader preparation that ran. The smoke runs outside the home directory. `gates` does not run the live Addon judge. |
+
+By default, `gates` runs the full test suite. Pass `--tests <file> ...` to replace only the test phase with an exact file selection. The test runner refuses a selection that includes a missing file before it runs any tests. A scoped report includes the requested paths in `testFiles`. For full gate proof, require a passing report without `testFiles`.
 
 Every `gates` invocation writes a persistent `maintain/<session-id>/<entry>/report.json` under the project Scratch dir. The report includes the invocation, Git head and base, dirty diff hash and status, runtime and platform identity, dependency-file hashes, and an environment hash. It records selected nonsecret environment values rather than their full contents. Command stdout and stderr remain in separate files beside the report and in the phase's `output`. Failed smoke artifacts join that entry, excluding the native-addon cache. The temporary smoke directory is always removed.
 
@@ -440,11 +442,11 @@ Reports begin with `outcome: "running"` before the first phase and update after 
 
 `durationMs` is elapsed time for one invocation. `phaseOccupancyMs` sums its top-level measured stages without counting nested phases twice. Summing occupancy across concurrent invocations measures consumed command time, not elapsed delivery time. Compare the same commands and runtime environment before claiming an improvement. The dominant historical cost is the non-browser suite, not browser scheduling. Timings do not authorize skipping any gate.
 
-Each phase also records a `shadow` receipt with its input hashes, unknown inputs, predicted reuse, fresh result, and reusable-pass eligibility. The comparison uses a conservative dependency superset: the complete checkout, including ignored source, documents, examples, and templates, plus installed dependency and browser trees. Git metadata and the reader's generated working directories are excluded from source discovery. Their relevant identities are recorded separately. Commands, runtime binaries, platform, environment, Git head and base, Upstream commit and tree objects, and prepared candidate-reader bytes participate in the comparison. The output-only `VSTACK_GATE_PHASE_REPORT` destination does not affect the environment hash.
+Each phase of a full gate also records a `shadow` receipt with its input hashes, unknown inputs, predicted reuse, fresh result, and reusable-pass eligibility. The comparison includes the complete checkout, including ignored source, documents, examples, and templates, plus installed dependency and browser trees. The source inventory excludes Git metadata and the reader's generated working directories. Their relevant identities are recorded separately. Commands, runtime binaries, platform, environment, Git head and base, Upstream commit and tree objects, and prepared candidate-reader bytes participate in the comparison. The output-only `VSTACK_GATE_PHASE_REPORT` destination does not affect the environment hash.
 
 The run hashes inputs before execution and checks their bytes and file-change timestamps again afterward. Unknown identities, command overrides, changed inputs, missing or altered diagnostics, and failed, interrupted, or partial evidence prevent reusable passes. The previous receipt and its evidence must remain complete. The checkout's Git metadata stores only a pointer and hash for the latest Scratch receipt. Deleting Scratch evidence makes a later comparison miss.
 
-Only gates captures shadow inputs. It hands the test runner its capture and the previous run's test subphases through `VSTACK_GATE_SHADOW`, so the runner hashes nothing again and gates evaluates and remembers every subphase. A plain `bun run test` captures nothing and writes no pointer.
+A full gate passes its input capture and the previous full run's test subphases to the test runner through `VSTACK_GATE_SHADOW`. The test runner does not hash the inputs again. Scoped gates neither predict shadow reuse nor replace the stored full-run receipt. A plain `bun run test` captures no shadow inputs and writes no pointer.
 
 Shadow predictions never skip commands or authorize delivery. The final integrated head still requires complete fresh gates and independent Verifier proof. Enabling actual reuse requires a separate decision.
 
@@ -458,6 +460,7 @@ Shadow predictions never skip commands or authorize delivery. The final integrat
 | `--source clones\|github` | | `clones`. `github` selects API tree reads for target checks and takes. Local clones still supply item bytes. `plan` and the register gate use clones. |
 | `--plan <path>` | | the Scratch `plan.json` for `merge`, Update `prepare`, or additional `check` targets |
 | `--decisions <file>` | | required by `prepare`. Optional file maps for `merge` |
+| `--tests <file> ...` | | only for `gates`. Run the named test files instead of the full test suite. |
 | `--scratch <dir>` | | only for `plan` and `gates`. The absolute Scratch dir for their `maintain/` entry, outside every checkout. vstack-maintain's drafting worker passes the project's Scratch dir, because its clone's own `.git` gives another repo key |
 | `-h`, `--help` | | print usage and exit 0 |
 

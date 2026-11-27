@@ -12,9 +12,9 @@ import { walkFiles } from "../plugin/skills/flow-page/scripts/files.ts";
 const root = process.cwd();
 const selected = process.argv.slice(2);
 const temporary = process.env.VSTACK_GATE_PHASE_REPORT ? undefined : mkdtempSync(join(tmpdir(), "vstack-tests-"));
-// Shadow reuse predictions belong to gates: a plain run captures nothing, and a run inside gates reuses the gate's capture.
+// A full test run inside gates can reuse the gate's shadow capture. Scoped and plain runs capture nothing.
 const shadow = !process.env.VSTACK_GATE_PHASE_REPORT ? "off" : process.env.VSTACK_GATE_SHADOW ? { shared: process.env.VSTACK_GATE_SHADOW } : "own";
-const report = new GateReport(root, process.env.VSTACK_GATE_PHASE_REPORT ?? join(temporary!, "phases.json"), undefined, true, undefined, shadow);
+const report = new GateReport(root, process.env.VSTACK_GATE_PHASE_REPORT ?? join(temporary!, "phases.json"), undefined, true, undefined, { shadow, testFiles: selected.length ? selected : undefined });
 async function phase(name: string, command: string[], env = process.env) {
   const result = await report.command(name, command, undefined, env, true);
   if (!result.ok || report.interrupted) throw new Error(`${name} ${result.outcome}${result.exitCode === undefined ? "" : ` (exit ${result.exitCode})`}`);
