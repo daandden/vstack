@@ -212,7 +212,18 @@ Follow `skill://flow-page`'s "Stage entry/exit line". A nested tdd cycle is part
 
 Record shared and local execution steps as `task` items before work. Reuse existing ticket and chain task ids from `show` instead of duplicating them. Update only changed fields. Activate a task when work starts; mark it done with concrete evidence only when its completion criterion holds. Use `skipped` or `inapplicable` with a reason for omitted work. A task waiting for a missing prerequisite stays pending or active with a linked `blocker`; resolve that blocker only when the prerequisite clears.
 
-Keep one Timeline Result per run and append events with `revise.add` as outcomes occur. Include red and green checks, live proof, commits, held patches, failed pushes, PR reads, review dispositions, exact CI build links and consumed reruns, verifier verdicts, queued or armed requests, and confirmed merges when they occur. Give commands, outcomes, source SHAs, evidence, and known times. Unknown, blocked, failed, and skipped are outcomes, not success. Capture redacted logs, screenshots, patches, and verdict files as typed attachments and link them to the relevant Results or Timeline events. Missing proof gets an unavailable attachment with its reason.
+For implement and implement-spec, keep each task update and Timeline event in the coordinator's run record as it occurs. Include nested work that reports progress to the implementation Stage. Submit all pending task updates and Timeline events together in one Flow contribution at each milestone:
+
+- After each ticket lands.
+- After review.
+- After each Verdict.
+- At close-out, even when the run ends blocked. Flush every remaining update and event before finishing the Stage.
+
+Keep pending items in the run record until their contribution commits. The Flow page can show stale task progress between milestones. Keep the existing timing for initialization, gating questions, rounds, answers, proof acceptance, and End state updates.
+
+Other producers keep their existing timing, including ship, babysit, PR work, and Verify setup and maintenance. This applies even when the implementation chain calls them.
+
+Keep one Timeline Result per run and use `revise.add` to append events. Include red and green checks, live proof, commits, held patches, failed pushes, PR reads, review dispositions, exact CI build links and consumed reruns, verifier verdicts, queued or armed requests, and confirmed merges when they occur. Give commands, outcomes, source SHAs, evidence, and known times. Unknown, blocked, failed, and skipped are outcomes, not success. Capture redacted logs, screenshots, patches, and verdict files as typed attachments and link them to the relevant Results or Timeline events. Missing proof gets an unavailable attachment with its reason.
 
 Publish a delivery table with named rows and evidence links plus a Document for chain facts, limitations, review risks, and blockers that do not fit the table. Use Code/diff when source or change excerpts explain a result. Revise the existing Result or append new events rather than copying the whole run. Keep each fact in its own record.
 
