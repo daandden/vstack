@@ -540,10 +540,10 @@ The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chrom
 
 Browser tests receive only the temporary candidate assets and server. The `readerProof` JSON line records source and asset SHA-256 identities alongside the runtime. Temporary build directories are deleted on completion or failure. Neither `reader/.nuxt`, `reader/.output`, nor the shipped bundle is replaced.
 
-Run a focused browser file through the same preparation route:
+Pass file paths to `bun run test` to run only those files. The runner refuses the whole selection before any phase starts if a path does not name an existing file. Selecting a browser file still prepares the candidate reader:
 
 ```sh
-bun scripts/test.ts tests/flow-reader-foundation.browser.test.ts
+bun run test tests/flow-reader-foundation.browser.test.ts
 ```
 
 Direct `bun test` bypasses candidate preparation. It is suitable for focused non-browser tests, not evidence that a reader change works. `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` select the prepared app only for isolated `--home` hosts. Both are refused for the normal host. The final integration still runs `bun run reader:build`, full maintainer gates, and independent verification of the final head.

@@ -11,8 +11,6 @@ import { walkFiles } from "../plugin/skills/flow-page/scripts/files.ts";
 
 const root = process.cwd();
 const selected = process.argv.slice(2);
-const browsers = selected.length ? selected.filter(file => file.endsWith(".browser.test.ts")) : browserTests(root);
-const ordinary = selected.filter(file => !file.endsWith(".browser.test.ts"));
 const temporary = process.env.VSTACK_GATE_PHASE_REPORT ? undefined : mkdtempSync(join(tmpdir(), "vstack-tests-"));
 // Shadow reuse predictions belong to gates: a plain run captures nothing, and a run inside gates reuses the gate's capture.
 const shadow = !process.env.VSTACK_GATE_PHASE_REPORT ? "off" : process.env.VSTACK_GATE_SHADOW ? { shared: process.env.VSTACK_GATE_SHADOW } : "own";
@@ -38,6 +36,16 @@ function digest(paths: string[]) {
 }
 let out: string | undefined;
 try {
+  const ordinary: string[] = [];
+  const browsers: [file: string, path: string][] = [];
+  for (const file of selected.length ? selected : browserTests(root)) {
+    const path = resolve(root, file);
+    if (selected.length && !statSync(path, { throwIfNoEntry: false })?.isFile()) {
+      throw new Error(`Test file does not exist or is not a regular file: ${file}`);
+    }
+    if (path.endsWith(".browser.test.ts")) browsers.push([file, path]);
+    else ordinary.push(path);
+  }
   let env = process.env;
   if (browsers.length) {
     const require = createRequire(join(root, "package.json"));
@@ -67,7 +75,7 @@ try {
     console.log(JSON.stringify({ readerProof: { source, assets: { root: env.FLOW_READER_ASSETS, sha256: digest([resolve(env.FLOW_READER_ASSETS!)]) }, bun: Bun.version } }));
   }
   if (!selected.length || ordinary.length) await phase(NON_BROWSER, [process.execPath, "test", "--timeout", "30000", "--path-ignore-patterns", "**/*.browser.test.ts", ...ordinary]);
-  for (const file of browsers) await phase(browserPhase(file), [process.execPath, "test", "--timeout", "30000", file], env);
+  for (const [file, path] of browsers) await phase(browserPhase(file), [process.execPath, "test", "--timeout", "30000", path], env);
 } catch (error) {
   console.error((error as Error).message);
   if (report.stages.every(stage => stage.ok)) await report.phase("test-runner", () => { throw error; });
