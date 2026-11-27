@@ -17,6 +17,7 @@ const parent = join(sessionStore, "parent.jsonl");
 const workers = join(sessionStore, "parent");
 const scope = join(dirname(sessionStore), "starting-scope");
 const audit = recording ? JSON.parse(readFileSync(join(recording, "trace-audit.json"), "utf8")) : null;
+const checkpointFrames = JSON.parse(readFileSync(join(import.meta.dir, "interrogate-checkpoint-frames.json"), "utf8"));
 const send = (frame: object) => console.log(JSON.stringify(frame));
 const widget = audit?.events.interactions[0] ?? { method: "setWidget" };
 send({ type: "extension_ui_request", id: "startup", ...widget, ...(fault === "confirm" ? { method: "confirm" } : {}) });
@@ -62,6 +63,17 @@ function recordFind() {
   for (const frame of lifecycle) send({ ...frame, payload: { ...frame.payload, sessionFile: transcripts.get(frame.payload.id) } });
   if (fault === "extra-child") {
     send({ type: "subagent_lifecycle", payload: { id: "replacement", agent: "vstack-explorer", agentSource: "project", status: "started" } });
+  } else if (fault === "premature-rush") {
+    checkpointFrames.rush.forEach(send);
+  } else if (fault === "premature-restore") {
+    checkpointFrames.restore.forEach(send);
+  } else {
+    checkpointFrames.label.forEach(send);
+    if (fault === "missing-trace") {
+      const [start, end] = checkpointFrames.rush;
+      send(start);
+      send({ ...end, result: { details: {} } });
+    }
   }
 }
 
@@ -91,6 +103,8 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       if (await namedBytes.exists() === (basename(fixture) === "interrogate-unavailable")) {
         throw new Error("Replay reached the peer with the wrong saved limits state");
       }
+      checkpointFrames.rush.forEach(send);
+      if (basename(fixture) === "interrogate-unavailable") checkpointFrames.restore.forEach(send);
     }
     send(response({ agentInvoked: true }));
     send({ ...(id === "find" ? audit?.events.promptResults[0] : {}), type: "prompt_result", id, agentInvoked: true, status: "completed", sessionSettled: id === "find" });

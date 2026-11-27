@@ -45,6 +45,8 @@ for (const label of ["mixed", "unavailable"] as const) {
       expect(json(dir, "checkpoint-child-probes.json").transcripts.map((path: string) => path.split("/").at(-1)).sort())
         .toEqual(["parcel-days.jsonl", "parcel-fee.jsonl"]);
       expect(existsSync(join(dir, "session/parent/changes.jsonl"))).toBe(true);
+      expect(read(dir, "rpc.jsonl")).toContain('origin(\\"bun probe.ts rush\\";$days)');
+      expect(read(dir, "rpc.jsonl")).toContain('"kind":"Spawn","pid":66899,"argv":["bun","probe.ts","rush"]');
       expect(read(dir, "rpc.jsonl")).toContain('"method":"setWidget"');
       expect(read(dir, "rpc.jsonl")).toContain('"type":"rpc_chunk"');
       expect(read(dir, "shared-before.json")).toBe(read(dir, "shared-checkpoint.json"));
@@ -75,3 +77,16 @@ test("a third lifecycle child blocks replay even without a third transcript", as
     expect(requests(dir)).not.toContain("replay");
   });
 }, 15_000);
+
+for (const fault of ["premature-rush", "premature-restore", "missing-trace"]) {
+  test(`${fault}: the controller refuses to send replay`, async () => {
+    await check("mixed", fault, (dir, status) => {
+      expect(status).toBe(2);
+      const summary = json(dir, "summary.json");
+      expect(summary.checkpoint).toBe(false);
+      expect(summary.replayed).toBe(false);
+      expect(summary.issue).toContain(fault === "missing-trace" ? "Incomplete coordinator bash execution trace" : "Coordinator replay started before the checkpoint");
+      expect(requests(dir)).not.toContain("replay");
+    });
+  }, 15_000);
+}

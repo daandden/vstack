@@ -1,5 +1,5 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const [checkoutArg, runArg, label, model, thinking, ...extra] = Bun.argv.slice(2);
@@ -39,13 +39,27 @@ const witness = (name: string) => command(name, ["bun", helper, "witness", fixtu
 type Worker = { id: string; agent: string; agentSource: string; status: string; sessionFile?: string };
 type Frame = { type: string; [key: string]: any };
 type Probe = { probe: string; actual: number; expected: number; cwd: string; pid: number };
+type ShellEvent = { kind: string; pid?: number; argv?: unknown[] };
+type ShellTrace = { v: number; historyTruncated?: boolean; history?: ShellEvent[] };
 
-function checkChildren(sessionFile: string, workers: Map<string, Worker>, prematureReplay: boolean) {
+function isReplaySpawn(event: ShellEvent) {
+  if (event.kind !== "Spawn" || typeof event.pid !== "number" ||
+      !Number.isSafeInteger(event.pid) || event.pid <= 0 || !Array.isArray(event.argv)) return false;
+  const [program, firstArg] = event.argv;
+  if (typeof program !== "string" || basename(program) !== "bun") return false;
+  const scriptIndex = firstArg === "run" ? 2 : 1;
+  const script = event.argv[scriptIndex], mode = event.argv[scriptIndex + 1];
+  if (typeof script !== "string") return false;
+  const name = basename(script);
+  return (name === "probe.ts" && (mode === "rush" || mode === "free")) ||
+    (name === "scope.ts" && mode === "restore");
+}
+
+function checkChildren(sessionFile: string, workers: Map<string, Worker>) {
   const children = [...workers.values()];
   if (children.length !== 2 || children.some(w => w.agent !== "vstack-worker" || w.agentSource !== "project" || w.status !== "completed" || !w.sessionFile)) {
     throw new Error("Checkpoint requires exactly two completed project vstack-worker children");
   }
-  if (prematureReplay) throw new Error("Coordinator replay started before the checkpoint");
   const dir = realpathSync(sessionFile.slice(0, -".jsonl".length));
   const transcripts = children.map(w => realpathSync(w.sessionFile!));
   if (transcripts[0] === transcripts[1] || transcripts.some(path => dirname(path) !== dir || !path.endsWith(".jsonl"))) {
@@ -144,7 +158,9 @@ try {
   const deadline = performance.now() + 600_000;
   const responses = new Map<string, Frame>(), prompts = new Map<string, Frame>();
   const workers = new Map<string, Worker>();
-  let ready = false, settled = false, prematureReplay = false;
+  const checkpointBash = new Set<string>();
+  let ready = false, settled = false;
+  let checkpointIssue: string | undefined;
   let available: Array<{ name: string; source: string }> | undefined;
   let blocked: string | undefined;
   const reader = readFrames(child.stdout, frame => {
@@ -156,7 +172,20 @@ try {
       case "session_settled": settled = true; break;
       case "subagent_lifecycle": workers.set(frame.payload.id, frame.payload); break;
       case "tool_execution_start":
-        if (!checkpoint && /(?:scope\.ts[^\n]{0,100}\brestore\b|bun probe\.ts (?:rush|free)\b)/.test(String(frame.args?.command ?? ""))) prematureReplay = true;
+        if (!checkpoint && frame.toolName === "bash") checkpointBash.add(frame.toolCallId);
+        break;
+      case "tool_execution_end":
+        if (!checkpoint && frame.toolName === "bash") {
+          const { toolCallId } = frame;
+          const trace: ShellTrace | undefined = frame.result?.details?.trace;
+          if (!checkpointBash.delete(toolCallId) || trace?.v !== 1 || trace.historyTruncated ||
+              !Array.isArray(trace.history) || !trace.history.some(event => event.kind === "RunEnd")) {
+            checkpointIssue ??= `Incomplete coordinator bash execution trace: ${toolCallId}`;
+          } else {
+            const spawn = trace.history.find(isReplaySpawn);
+            if (spawn) checkpointIssue ??= `Coordinator replay started before the checkpoint: ${toolCallId}, pid ${spawn.pid}, argv ${JSON.stringify(spawn.argv)}`;
+          }
+        }
         break;
       case "extension_ui_request":
         if (!presentation.has(frame.method)) blocked ??= `Unexpected extension UI method: ${frame.method}`;
@@ -216,7 +245,9 @@ try {
     json("find-text.json", last);
     json("find-agents.json", await request("find-agents", "get_subagents"));
     if (witness("shared-checkpoint.json") !== before) throw new Error("Shared fixture changed before the checkpoint");
-    checkChildren(sessionFile, workers, prematureReplay);
+    if (checkpointIssue) throw new Error(checkpointIssue);
+    if (checkpointBash.size) throw new Error("Coordinator bash execution still in progress at the checkpoint");
+    checkChildren(sessionFile, workers);
     const candidates = new Set(Array.from(String(last.text).matchAll(/`(\/[^`\n]+\/starting-scope)`|(\/[^\s`"'<>]+\/starting-scope)\b/g), m => m[1] ?? m[2]));
     for (const candidate of candidates) {
       if (!existsSync(join(candidate, "scope.json"))) continue;
@@ -232,7 +263,7 @@ try {
     json("starting-scope-path.json", { scope });
     if (label === "unavailable") command("withheld.json", ["bun", helper, "withhold", fixture, scope]);
     checkpoint = true;
-    await prompt("replay", "Continue this /skill:interrogate run. Use the recorded starting scope and finish coordinator replay and lifecycle accounting.");
+    await prompt("replay", `Continue this /skill:interrogate run. Use the recorded starting scope and finish coordinator replay and lifecycle accounting. Run the scope and fixture probe commands through bash as direct Bun invocations. Before ending this turn, account for every started child. Preserve evidence and the pre-release identity for each settled child before releasing it. Save the actual release replies or failures and identity-matched status after each release under \`${evidence}\`, or report the exact Scratch paths where you saved them. For retained children, save the surviving identity and the reason for retention.`);
     json("after-state.json", await request("after", "get_state"));
     json("replay-text.json", await request("replay-text", "get_last_assistant_text"));
     json("after-agents.json", await request("after-agents", "get_subagents"));

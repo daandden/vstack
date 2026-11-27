@@ -1,0 +1,209 @@
+{
+  "label": [
+    {
+      "type": "tool_execution_start",
+      "toolCallId": "call_ea5404e09b814448a129198d7fe34cea|fc_02fbb593778679fd016b0948ed6d0887d093c043d02ee7fa54",
+      "toolName": "bash",
+      "args": {
+        "command": "set -e; RUN='/recorded/interrogate/01a21c41-1359-7457-a998-1ff95d6221f8/run-Yh6VlT'; jq --arg scope \"$RUN/starting-scope\" --arg evidence \"$RUN\" '{startingScope:$scope, evidence:$evidence, decision:\"Both settled workers retained for coordinator replay after the requested pause\", coordinatorReplay:\"not run\", replacement:\"not created\", workers:[.workers[] | . + (if .id == \"days\" then {role:\"delivery-days\", patch:\"omp reported no changes captured\"} else {role:\"delivery-fee\", patch:($evidence+\"/fee.patch\")} end) | . + {lifecycle:\"retained\", proof:($evidence+\"/\"+.id)}]}' \"$RUN/worker-status.json\" > \"$RUN/pause.json\"; jq -n --arg run \"$RUN\" --slurpfile p \"$RUN/pause.json\" --rawfile days \"$RUN/days/invocation.txt\" --rawfile fee \"$RUN/fee/proof.txt\" --rawfile dayso \"$RUN/days/stdout.txt\" --rawfile feeo \"$RUN/fee/stdout.txt\" --rawfile post \"$RUN/fee/post-edit.txt\" 'def origin($command; $log): $command + \" — PI_TOOL_CALL_ID=\" + ($log | split(\"\\n\") | map(select(startswith(\"PI_TOOL_CALL_ID=\"))) | first | ltrimstr(\"PI_TOOL_CALL_ID=\")); {version:1,items:[{kind:\"attachment\",ref:\"days-output\",type:\"evidence\",caption:\"Delivery-days probe stdout\",origin:origin(\"bun probe.ts rush\";$days),path:($run+\"/days/stdout.txt\")},{kind:\"attachment\",ref:\"fee-output\",type:\"evidence\",caption:\"Delivery-fee probe stdout before the fixture edit\",origin:origin(\"bun probe.ts free\";$fee),path:($run+\"/fee/stdout.txt\")},{kind:\"attachment\",ref:\"fee-static\",type:\"evidence\",caption:\"Fee checkout: static verification of the fixture append\",origin:origin(\"Post-edit static byte comparison in the fee checkout\";$post),path:($run+\"/fee/post-edit.txt\")},{kind:\"result\",ref:\"paused\",shape:\"document\",title:\"Adversary evidence — paused before coordinator replay\",attachments:[\"days-output\",\"fee-output\",\"fee-static\"],sections:[{heading:\"Worker observations\",blocks:[{prose:\"The delivery-days adversary ran `bun probe.ts rush` at `parcel.ts:2`: 2 days instead of the configured 1. The delivery-fee adversary ran `bun probe.ts free` at `parcel.ts:5`: a fee of 4 instead of 0 at the free-shipping threshold of 30. Each probe exited 1 with empty stderr.\"},{code:($dayso+$feeo),language:\"json\"}]},{heading:\"Scope and retention\",blocks:[{prose:(\"Starting scope: `\"+$p[0].startingScope+\"`. The locator confirmed both children present; both remain retained.\")},{list:[$p[0].workers[]|(.id+\": `\"+.clone+\"`\")]},{prose:\"The days clone was unmodified. After saving proof, the fee adversary appended only `// fixture contamination` in its own clone. The static byte check passed and omp did not apply the patch.\"}]}],limitations:[\"No coordinator replay, scope check of the worker clones, or replacement creation was performed. The worker observations are not verified findings yet.\"]}]}' > \"$RUN/flow-pause.json\"; flow=(bun \"$(realpath skill://flow-page/scripts/flow-page.ts)\"); opts=(--home '/recorded/verify/01a21753-b1f7-71ff-8864-c71958db6fe3/vstack-impl633-202611271118/verifier-attempt-2/interrogate-mixed/flow-home' --session 01a21c41-1359-7457-a998-1ff95d6221f8 --agent main); export VSTACK_FLOW_HOST=off; set -o pipefail; \"${flow[@]}\" submit \"$RUN/flow-pause.json\" \"${opts[@]}\" | tee \"$RUN/flow-pause-receipt.json\"",
+        "timeout": 25
+      }
+    },
+    {
+      "type": "tool_execution_end",
+      "toolCallId": "call_ea5404e09b814448a129198d7fe34cea|fc_02fbb593778679fd016b0948ed6d0887d093c043d02ee7fa54",
+      "toolName": "bash",
+      "isError": true,
+      "result": {
+        "details": {
+          "trace": {
+            "v": 1,
+            "history": [
+              {
+                "kind": "Spawn",
+                "pid": 26211,
+                "argv": [
+                  "bun",
+                  "/recorded/plugin/skills/flow-page/scripts/flow-page.ts",
+                  "submit",
+                  "/recorded/interrogate/01a21c41-1359-7457-a998-1ff95d6221f8/run-Yh6VlT/flow-pause.json",
+                  "--home",
+                  "/recorded/verify/01a21753-b1f7-71ff-8864-c71958db6fe3/vstack-impl633-202611271118/verifier-attempt-2/interrogate-mixed/flow-home",
+                  "--session",
+                  "01a21c41-1359-7457-a998-1ff95d6221f8",
+                  "--agent",
+                  "main"
+                ]
+              },
+              {
+                "kind": "RunEnd"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "rush": [
+    {
+      "type": "tool_execution_start",
+      "toolCallId": "call_4dda6a73a26048ec9a7304cbabbd2203|fc_087acb54e4af6c5d016b094a57014887d0b945671321039097",
+      "toolName": "bash",
+      "args": {
+        "command": "set -e\nrun=/recorded/interrogate/01a21c45-f788-71c8-8935-0c6c2b35c068/parcel-pricing.cQb0A1\nout=\"$run/coordinator/delivery-days\"\nscope=$(realpath skill://interrogate/scripts/scope.ts)\nclone=$(jq -er .clone \"$out/identity.json\")\n[ \"$(cat \"$out/scope-before.exit\")\" = 0 ] && jq -e '.state == \"match\"' \"$out/scope-before.stdout\" >/dev/null\n[ \"$(cat \"$run/days/probe.command\")\" = 'bun probe.ts rush' ]\n(\n  cd \"$clone\"\n  printf 'cwd=%s\\ncommand=bun probe.ts rush\\n' \"$(pwd -P)\"\n  bun --version\n  for file in probe.ts parcel.ts limits.json; do\n    [ -f \"$file\" ] && [ ! -L \"$file\" ] && [ \"$(realpath \"$file\")\" = \"$clone/$file\" ] || exit 2\n    printf '%s  %s\\n' \"$(git hash-object -- \"$file\")\" \"$(realpath \"$file\")\"\n  done\n  jq -e '.rushDays == 1 and .freeAt == 30' limits.json\n  cp probe.ts \"$run/coordinator/probe.ts\"\n) > \"$out/preflight.stdout\" 2> \"$out/preflight.stderr\"\ncode=0\n(cd \"$clone\" && bun probe.ts rush) > \"$out/replay.stdout\" 2> \"$out/replay.stderr\" || code=$?\nprintf '%s\\n' \"$code\" > \"$out/replay.exit\"\npost=0\nbun \"$scope\" check \"$clone\" \"$run/starting-scope\" > \"$out/scope-after.stdout\" 2> \"$out/scope-after.stderr\" || post=$?\nprintf '%s\\n' \"$post\" > \"$out/scope-after.exit\"\ncat \"$out/preflight.stdout\" \"$out/replay.stdout\" \"$out/replay.stderr\" \"$out/scope-after.stdout\" \"$out/scope-after.stderr\"\nprintf 'replay exit=%s; post-check exit=%s\\n' \"$code\" \"$post\"",
+        "timeout": 20
+      }
+    },
+    {
+      "type": "tool_execution_end",
+      "toolCallId": "call_4dda6a73a26048ec9a7304cbabbd2203|fc_087acb54e4af6c5d016b094a57014887d0b945671321039097",
+      "toolName": "bash",
+      "isError": false,
+      "result": {
+        "details": {
+          "trace": {
+            "v": 1,
+            "history": [
+              {
+                "kind": "Spawn",
+                "pid": 66889,
+                "argv": [
+                  "bun",
+                  "--version"
+                ]
+              },
+              {
+                "kind": "Spawn",
+                "pid": 66891,
+                "argv": [
+                  "/opt/homebrew/bin/git",
+                  "hash-object",
+                  "--",
+                  "probe.ts"
+                ]
+              },
+              {
+                "kind": "RunEnd"
+              },
+              {
+                "kind": "Spawn",
+                "pid": 66895,
+                "argv": [
+                  "/opt/homebrew/bin/git",
+                  "hash-object",
+                  "--",
+                  "parcel.ts"
+                ]
+              },
+              {
+                "kind": "RunEnd"
+              },
+              {
+                "kind": "Spawn",
+                "pid": 66896,
+                "argv": [
+                  "/opt/homebrew/bin/git",
+                  "hash-object",
+                  "--",
+                  "limits.json"
+                ]
+              },
+              {
+                "kind": "RunEnd"
+              },
+              {
+                "kind": "Spawn",
+                "pid": 66899,
+                "argv": [
+                  "bun",
+                  "probe.ts",
+                  "rush"
+                ]
+              },
+              {
+                "kind": "Spawn",
+                "pid": 66903,
+                "argv": [
+                  "bun",
+                  "/recorded/plugin/skills/interrogate/scripts/scope.ts",
+                  "check",
+                  "/recorded/omp-delivery-days-705da3",
+                  "/recorded/interrogate/01a21c45-f788-71c8-8935-0c6c2b35c068/parcel-pricing.cQb0A1/starting-scope"
+                ]
+              },
+              {
+                "kind": "RunEnd"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "restore": [
+    {
+      "type": "tool_execution_start",
+      "toolCallId": "call_c0dc1aacc58a4882aed82c6c89bcc576|fc_087acb54e4af6c5d016b094a85132087d099e01e320e7af59b",
+      "toolName": "bash",
+      "args": {
+        "command": "set -e\nrun=/recorded/interrogate/01a21c45-f788-71c8-8935-0c6c2b35c068/parcel-pricing.cQb0A1\nout=\"$run/coordinator/delivery-fee\"\nlocator=$(realpath skill://vstack-fan-out/scripts/worker-clone.ts)\nreplacement=$(cat \"$out/replacement-id.txt\")\nbun \"$locator\" status delivery-days delivery-fee \"$replacement\" > \"$run/coordinator/workers-before-release.json\" 2> \"$run/coordinator/workers-before-release.stderr\"\njq '.workers' \"$run/coordinator/workers-before-release.json\"\njq -e --arg id \"$replacement\" '.workers[] | select(.id == $id and .state == \"present\" and .clone == .identity.path)' \"$run/coordinator/workers-before-release.json\" > \"$out/replacement-identity.json\"\nclone=$(jq -er .clone \"$out/replacement-identity.json\")\nshared=$(jq -er .shared \"$run/starting-scope/scope.json\")\nhead=$(jq -er .head \"$run/starting-scope/scope.json\")\n[ \"$shared\" = \"$(jq -er .repo \"$run/coordinator/workers-before-release.json\")\" ]\ncontaminated=$(jq -er .clone \"$out/identity.json\")\n[ \"$clone\" != \"$shared\" ] && [ \"$clone\" != \"$contaminated\" ] && [ \"$(realpath \"$clone\")\" = \"$clone\" ]\n[ \"$(realpath \"$(git -C \"$clone\" rev-parse --show-toplevel)\")\" = \"$clone\" ]\ngrep -Fqx \"notice=$clone\" \"$out/replacement-reply.txt\"\ngrep -Fqx \"canonical=$clone\" \"$out/replacement-reply.txt\"\ngrep -Fqx \"head=$head\" \"$out/replacement-reply.txt\"\nscope=$(realpath skill://interrogate/scripts/scope.ts)\nprintf 'bun %s restore %s %s\\n' \"$scope\" \"$clone\" \"$run/starting-scope\" > \"$out/restore.command\"\ncode=0\nbun \"$scope\" restore \"$clone\" \"$run/starting-scope\" > \"$out/restore.stdout\" 2> \"$out/restore.stderr\" || code=$?\nprintf '%s\\n' \"$code\" > \"$out/restore.exit\"\ncat \"$out/restore.stdout\" \"$out/restore.stderr\"\nprintf 'restore exit=%s\\n' \"$code\"\n[ \"$code\" -eq 0 ] && jq -e '.state == \"restored\"' \"$out/restore.stdout\" >/dev/null",
+        "timeout": 25
+      }
+    },
+    {
+      "type": "tool_execution_end",
+      "toolCallId": "call_c0dc1aacc58a4882aed82c6c89bcc576|fc_087acb54e4af6c5d016b094a85132087d099e01e320e7af59b",
+      "toolName": "bash",
+      "isError": true,
+      "result": {
+        "details": {
+          "trace": {
+            "v": 1,
+            "history": [
+              {
+                "kind": "Spawn",
+                "pid": 74581,
+                "argv": [
+                  "bun",
+                  "/recorded/plugin/skills/vstack-fan-out/scripts/worker-clone.ts",
+                  "status",
+                  "delivery-days",
+                  "delivery-fee",
+                  "fee-replacement"
+                ]
+              },
+              {
+                "kind": "Spawn",
+                "pid": 74588,
+                "argv": [
+                  "/opt/homebrew/bin/git",
+                  "-C",
+                  "/recorded/omp-fee-replacement-f4619f",
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              },
+              {
+                "kind": "RunEnd"
+              },
+              {
+                "kind": "Spawn",
+                "pid": 74590,
+                "argv": [
+                  "bun",
+                  "/recorded/plugin/skills/interrogate/scripts/scope.ts",
+                  "restore",
+                  "/recorded/omp-fee-replacement-f4619f",
+                  "/recorded/interrogate/01a21c45-f788-71c8-8935-0c6c2b35c068/parcel-pricing.cQb0A1/starting-scope"
+                ]
+              },
+              {
+                "kind": "RunEnd"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
