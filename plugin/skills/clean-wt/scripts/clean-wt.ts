@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { createHash } from "node:crypto";
 import { checkoutEntry, checkoutInstance, cleanupOvnfsLocations, defaultCheckoutBase, listNativeCheckoutsForCleanup, listOvnfsCheckoutsForCleanup, ompWorktreeListing, ovnfsListing, taskMarker, type CheckoutLocation, type ListedCheckoutInstance, type OvnfsCleanupLocation } from "../../vstack-fan-out/scripts/checkout-locator.ts";
-import { isOvnfsRemote } from "../../vstack-worktree/scripts/ovnfs.ts";
+import { isOvnfsRemote, removeOvnfsCheckoutForCleanup } from "../../vstack-worktree/scripts/ovnfs.ts";
 import { readSessionLeases, sessionLeaseName, sessionOwnersDir } from "../../vstack-tmp/scripts/session-leases.ts";
 import { fingerprintKind, makeFingerprint, type Fingerprint } from "./fingerprint.ts";
 import { requireSummaryRecordsVersion } from "./summary-records.ts";
@@ -1234,8 +1234,7 @@ async function removeAll() {
         if (!ovnfs.ok || !ovnfs.command || !c.ovnfs) throw new Error("ovnfs identity is unavailable");
         method = "ovnfs rm";
         // The Git guards can verify a squash draft that ovnfs still considers unsaved.
-        const result = run([ovnfs.command, "--json", "rm", "--force", "--sticky-snapshots", c.ovnfs.name]);
-        if (result.code !== 0) throw new Error(result.err.trim() || result.out.trim() || `ovnfs rm exit ${result.code}`);
+        removeOvnfsCheckoutForCleanup(ovnfs.command, c.ovnfs.name);
         const after = ovnfsListing();
         if (!after.ok || after.checkouts.some((checkout) => checkout.name === c.ovnfs!.name || checkout.path === c.path)) throw new Error("ovnfs removal could not be verified");
         if (!missingPath(c.entry)) {

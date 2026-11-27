@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 const args = process.argv.slice(2);
 const root = process.env.FAKE_OVNFS_ROOT!;
 const stateFile = join(root, "checkouts.json");
-const entries: { name: string; path: string; source: string; dirty: boolean; git?: string }[] = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : [];
+const entries: { name: string; path: string; source: string; created?: string; dirty: boolean; git?: string }[] = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : [];
 const snapshotFile = join(root, "snapshots.json");
 const snapshots: { id: string; checkout: string }[] = existsSync(snapshotFile) ? JSON.parse(readFileSync(snapshotFile, "utf8")) : [];
 const save = () => { writeFileSync(stateFile, JSON.stringify(entries)); writeFileSync(snapshotFile, JSON.stringify(snapshots)); };
@@ -60,7 +60,7 @@ if (basename(process.argv[1]) === "omp") {
       if (entry !== ".git") cpSync(join(source, entry), join(path, entry), { recursive: true });
     }
     if (existsSync(join(source, "node_modules"))) cpSync(join(source, "node_modules"), join(path, "node_modules"), { recursive: true });
-    const checkout = { name, path, source, dirty: false }; entries.push(checkout); save();
+    const checkout = { name, path, source, created: new Date().toISOString(), dirty: false }; entries.push(checkout); save();
     console.log(JSON.stringify({ checkout }));
   } else if (rest[0] === "rm") {
     const name = rest.at(-1)!;
@@ -83,7 +83,9 @@ if (basename(process.argv[1]) === "omp") {
     if (process.env.FAKE_OVNFS_LIST_FAIL) { console.error("fixture listing unavailable"); process.exit(1); }
     console.log(process.env.FAKE_OVNFS_LISTING ?? JSON.stringify({ checkouts: entries, snapshots }));
   } else if (rest[0] === "status") {
-    console.log(JSON.stringify({ mount: root }));
+    console.log(JSON.stringify({ mount: root, state: join(root, "state"), version: 5, build_version: "v0.11.0" }));
+  } else if (rest[0] === "version") {
+    console.log(JSON.stringify({ version: "v0.11.0" }));
   }
   else if (rest[0] === "diff") console.log(process.env.FAKE_OVNFS_DIFF ?? JSON.stringify({ changes: [] }));
   else process.exit(1);

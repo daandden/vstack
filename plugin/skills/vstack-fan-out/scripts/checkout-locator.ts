@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { resolveOvnfs } from "../../vstack-worktree/scripts/ovnfs.ts";
+import { listOvnfsCheckouts, readOvnfsStatus, resolveOvnfs } from "../../vstack-worktree/scripts/ovnfs.ts";
 
 const TASK_MARKER = ".omp-isolation-owner.json";
 const TASK_MOUNTS = ["m", "merged"];
@@ -60,16 +60,9 @@ function readOvnfsListing(beforeList?: (binary: string) => void, normalizePath =
   try {
     const binary = resolveOvnfs();
     beforeList?.(binary);
-    const value = JSON.parse(run([binary, "--json", "ls"]));
-    if (!Array.isArray(value?.checkouts) || !value.checkouts.every((entry: OvnfsCheckout) =>
-      entry && typeof entry.name === "string" && entry.name.length > 0 &&
-      typeof entry.path === "string" && entry.path.startsWith("/") &&
-      typeof entry.source === "string" && entry.source.startsWith("/")
-    )) throw new Error("invalid ovnfs listing");
-    const checkouts: OvnfsCheckout[] = value.checkouts.map((entry: OvnfsCheckout) => ({
-      name: entry.name, path: normalizePath(entry.path), source: canonical(entry.source),
+    const checkouts = listOvnfsCheckouts(binary).map(({ name, path, source }) => ({
+      name, path: normalizePath(path), source: canonical(source),
     }));
-    if (new Set(checkouts.map((entry) => entry.name)).size !== checkouts.length) throw new Error("duplicate ovnfs checkout names");
     return { ok: true, checkouts, command: binary };
   } catch (error) {
     return { ok: false, checkouts: [], reason: String(error) };
@@ -362,8 +355,8 @@ export function listOvnfsCheckoutsForCleanup() {
   const paths = listedPaths();
   const listing = readOvnfsListing((binary) => {
     try {
-      const { mount } = JSON.parse(run([binary, "--json", "status"]));
-      if (typeof mount !== "string" || !mount.startsWith("/")) return;
+      const { mount } = readOvnfsStatus(binary);
+      if (!mount) return;
       const root = canonical(mount);
       for (const path of childDirectories(root)) {
         rememberInstance(before, path);

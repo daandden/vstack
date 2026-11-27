@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import { resolveOvnfs } from "./ovnfs.ts";
+import { listOvnfsCheckouts, newOvnfsCheckout, removeOvnfsCheckout, resolveOvnfs } from "./ovnfs.ts";
 import { declaredInput, readInputs, refuseCommittedOverlap } from "./inputs.ts";
 
 async function run(cwd: string, command: string[]) {
@@ -22,10 +22,11 @@ type Record = {
   branch: string | null; branchCreated: boolean; removed: boolean;
   inputs?: string[];
 };
+type PendingCheckout = { repo: string; name: string; path?: string; backend: "ovnfs" | "omp-wt"; binary: string; branch: string | null };
 const args = process.argv.slice(2);
 const command = args.shift();
 const flags = new Map<string, string>();
-let pending: { repo: string; name: string; path?: string; backend: "ovnfs" | "omp-wt"; binary: string; branch: string | null } | undefined;
+let pending: PendingCheckout | undefined;
 try {
   while (args.length) {
     const key = args.shift()!; const value = args.shift();
@@ -52,14 +53,12 @@ try {
     const revision = await checked(repo, ["git", "rev-parse", "--verify", `${ref}^{commit}`]);
     const prefix = `vstack-${basename(repo)}-${purpose}`.toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 55);
     const name = `${prefix}-${randomUUID().slice(0, 8)}`;
-    const result = await run(repo, [binary, "--json", "new", repo, "--name", name]);
+    const created: PendingCheckout = { repo, name, backend: "ovnfs", binary, branch: null };
+    const result = await newOvnfsCheckout(binary, repo, name, () => { pending = created; });
     let record: Record;
-    if (!result.code) {
-      pending = { repo, name, backend: "ovnfs", binary, branch: null };
-      const checkout = JSON.parse(result.stdout).checkout;
-      if (checkout?.name !== name || typeof checkout.path !== "string" || !isAbsolute(checkout.path)) throw new Error(`Invalid ovnfs new reply: ${result.stdout}`);
-      record = { repo, purpose, name, path: checkout.path, backend: "ovnfs", fallback: false, fallbackReason: null, cloned: null, branch, branchCreated, removed: false };
-      pending.path = record.path;
+    if (result.ok) {
+      record = { repo, purpose, name, path: result.checkout.path, backend: "ovnfs", fallback: false, fallbackReason: null, cloned: null, branch, branchCreated, removed: false };
+      created.path = record.path;
       const sourceGit = realpathSync(await checked(repo, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]));
       const checkoutGit = realpathSync(await checked(record.path, ["git", "rev-parse", "--absolute-git-dir"]));
       const checkoutCommon = realpathSync(await checked(record.path, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]));
@@ -71,15 +70,14 @@ try {
       if (branch) {
         await checked(record.path, ["git", "checkout", "-B", branch, revision]);
         if (branchCreated) {
-          pending.branch = branch;
+          created.branch = branch;
           await checked(repo, ["git", "branch", branch, revision]);
         }
       }
     } else {
-      const listing = JSON.parse(await checked(repo, [binary, "--json", "ls"]));
-      if (!Array.isArray(listing?.checkouts)) throw new Error("Cannot establish checkout origin before fallback");
-      if (listing.checkouts.some((checkout: { path: string }) => realpathSync(checkout.path) === repo)) {
-        throw new Error(`ovnfs new failed for an ovnfs source; refusing a fallback that could share its private Git directory: ${result.stderr.trim() || result.stdout.trim()}`);
+      const checkouts = listOvnfsCheckouts(binary, repo);
+      if (checkouts.some((checkout) => realpathSync(checkout.path) === repo)) {
+        throw new Error(`ovnfs new failed for an ovnfs source; refusing a fallback that could share its private Git directory: ${result.detail}`);
       }
       let base = process.env.OMP_WORKTREE_DIR;
       if (!base) {
@@ -94,7 +92,7 @@ try {
       const checkoutArgs = branchCreated ? ["-b", branch!, path, revision] : branch ? [path, branch] : ["--detach", path, revision];
       pending = { repo, name, path, backend: "omp-wt", binary, branch: branchCreated ? branch : null };
       const stdout = await checked(repo, ["omp", "wt", "add", ...checkoutArgs]);
-      record = { repo, purpose, name, path, backend: "omp-wt", fallback: true, fallbackReason: result.stderr.trim() || result.stdout.trim() || `ovnfs new exited ${result.code}`, cloned: /^Cloned from .+ via .+$/m.test(stdout), branch, branchCreated, removed: false };
+      record = { repo, purpose, name, path, backend: "omp-wt", fallback: true, fallbackReason: result.detail || `ovnfs new exited ${result.code}`, cloned: /^Cloned from .+ via .+$/m.test(stdout), branch, branchCreated, removed: false };
     }
     if (inputs) {
       if (record.backend === "omp-wt" && record.cloned !== true) throw new Error("Committed-input preparation requires worktree.clone and /skill:setup-vstack; never install dependencies as a fallback.");
@@ -137,7 +135,7 @@ try {
   } else if (command === "remove") {
     const record = JSON.parse(readFileSync(recordPath, "utf8")) as Record;
     if (record.removed) throw new Error("Checkout is already removed");
-    if (record.backend === "ovnfs") await checked(record.repo, [resolveOvnfs(undefined, record.repo), "--json", "rm", record.name]);
+    if (record.backend === "ovnfs") removeOvnfsCheckout(resolveOvnfs(undefined, record.repo), record.name, record.repo);
     else if (record.backend === "omp-wt") await checked(record.repo, ["git", "worktree", "remove", "--force", record.path]);
     else throw new Error("Unknown checkout backend");
     if (record.branchCreated && record.branch) await checked(record.repo, ["git", "branch", "-D", record.branch]);
@@ -152,9 +150,8 @@ try {
   } : undefined;
   if (pending && cleanup) {
     try {
-      await checked(pending.repo, pending.backend === "ovnfs"
-        ? [pending.binary, "--json", "rm", pending.name]
-        : ["git", "worktree", "remove", "--force", pending.path!]);
+      if (pending.backend === "ovnfs") removeOvnfsCheckout(pending.binary, pending.name, pending.repo);
+      else await checked(pending.repo, ["git", "worktree", "remove", "--force", pending.path!]);
       cleanup.checkout.removed = true;
     } catch (failure) { cleanup.checkout.error = String(failure); }
     if (pending.branch && cleanup.branch) {

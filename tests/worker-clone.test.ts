@@ -11,7 +11,7 @@ let dir: string;
 let repo: string;
 let sourceRepo: string;
 let base: string;
-let entries: { name: string; path: string; source: string; dirty: boolean }[];
+let entries: { name: string; path: string; source: string; created: string; dirty: boolean }[];
 
 beforeEach(() => {
   const sourceDir = mkdtempSync(join(process.platform === "darwin" ? "/var/tmp" : tmpdir(), "worker-clone-test-"));
@@ -47,7 +47,7 @@ function worker(id: string) {
   mkdirSync(path, { recursive: true });
   writeFileSync(record, JSON.stringify({ command: join(dir, "bin/ovnfs"), checkout: name }));
   writeFileSync(join(path, "useful.patch"), "keep this work\n");
-  entries.push({ name, path, source: repo, dirty: true });
+  entries.push({ name, path, source: repo, created: new Date().toISOString(), dirty: true });
   return { name, path, record };
 }
 

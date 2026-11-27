@@ -1841,7 +1841,7 @@ function ovnfsCheckout(name: string, source = repo) {
   git(dir, "clone", "-q", "--no-hardlinks", "--separate-git-dir", gitDir, repo, path);
   const file = join(ovnfsRoot, "checkouts.json");
   const entries = JSON.parse(readFileSync(file, "utf8"));
-  entries.push({ name, path, source, dirty: false, git: gitDir });
+  entries.push({ name, path, source, created: new Date().toISOString(), dirty: false, git: gitDir });
   writeFileSync(file, JSON.stringify(entries));
   return path;
 }
@@ -1920,6 +1920,10 @@ test("unsupported ovnfs rm flags fail closed without retrying or dropping a snap
   const calls = readFileSync(join(ovnfsRoot, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
   expect(calls.filter(call => call.args.includes("rm")).map(call => call.args))
     .toEqual([["--json", "rm", "--force", "--sticky-snapshots", name]]);
+  expect(calls.map(call => call.args)).toEqual([
+    ...calls.slice(0, -1).map(() => expect.arrayContaining(["--json", expect.stringMatching(/^(status|ls)$/)])),
+    ["--json", "rm", "--force", "--sticky-snapshots", name],
+  ]);
 });
 
 test("ovnfs removal waits for mounted directory visibility without repeating deletion", async () => {

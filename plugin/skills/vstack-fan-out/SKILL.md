@@ -29,7 +29,7 @@ If a subagent cannot start, apply the own-run recovery rule before the line's st
 - No eval tool, or no `task` tool: name the missing tool.
 - omp refuses the agent because the session is at its depth limit: name omp's `task.maxRecursionDepth` setting, which the user can raise.
 - A role that runs in its own clone (an isolated eval agent) needs omp's `task.isolation.enabled`. When it is off, point the user at `/skill:setup-vstack`. Never run that role in the shared checkout.
-- An isolated role also needs ovnfs installed and `isolation.backend` set to `auto`. Check PATH or `omp config get ovnfs.path`. If ovnfs is missing, stop and point at `/skill:setup-vstack`; do not accept omp's APFS isolation as a substitute.
+- If the ovnfs prerequisite fails, follow [WORKER-LIFECYCLE.md](WORKER-LIFECYCLE.md). Do not accept omp's APFS isolation as a substitute.
 
 ## What every subagent prompt carries
 
