@@ -32,18 +32,16 @@ function fixture() {
   const gitBin = Bun.which("git")!;
   for (const name of ["ovnfs", "omp"]) writeExecutable(join(bin, name), "bun", `await import(${JSON.stringify(fake)});`);
   symlinkSync(gitBin, join(bin, "git"));
-  const env = { ...process.env, PATH: bin, FAKE_OVNFS_ROOT: dir, FAKE_GIT: gitBin, OMP_WORKTREE_DIR: dir,
+  const env = { ...process.env, PATH: bin, FAKE_OVNFS_ROOT: dir, FAKE_GIT: gitBin,
     GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
   function run(command: string, options = args) {
     const p = Bun.spawnSync([process.execPath, script, command, ...options], { cwd: clone, env });
     return { code: p.exitCode, record: JSON.parse(p.stdout.toString()) };
   }
-  function create(revision = head, cloned = true, inputs: string[] = [], ovnfs = false) {
+  function create(revision = head, inputs: string[] = []) {
     declare(inputs);
     const p = Bun.spawnSync([process.execPath, resolve(import.meta.dir, "../plugin/skills/vstack-worktree/scripts/worktree.ts"), "open",
-      "--repo", clone, "--purpose", "verify", "--commit", revision, "--record", recordPath, ...(cloned ? ["--inputs", inputsPath] : [])], {
-      env: { ...env, FAKE_OVNFS_FAIL: ovnfs ? "" : "1", FAKE_OMP_CLONED: cloned ? "1" : "" },
-    });
+      "--repo", clone, "--purpose", "verify", "--commit", revision, "--record", recordPath, "--inputs", inputsPath], { env });
     if (p.exitCode) throw new Error(JSON.parse(p.stdout.toString()).error ?? p.stderr.toString());
     worktree = JSON.parse(p.stdout.toString()).path;
   }
@@ -63,7 +61,9 @@ test("validates an ovnfs head checkout opened and removed through the worktree C
   const open = Bun.spawnSync([process.execPath, checkoutScript, "open", "--repo", f.clone, "--purpose", "verify", "--commit", f.head, "--record", record, "--inputs", f.inputsPath], { env });
   expect(open.exitCode).toBe(0);
   const checkout = JSON.parse(open.stdout.toString());
-  expect(checkout.backend).toBe("ovnfs");
+  for (const key of ["backend", "fallback", "fallbackReason", "cloned", "branch", "branchCreated"]) {
+    expect(checkout).not.toHaveProperty(key);
+  }
   const args = ["--repo", f.clone, "--shared", f.shared, "--head", f.head, "--base", f.base, "--record", record, "--inputs", f.inputsPath];
   const result = f.run("clean-head", args);
   expect(result.code).toBe(0);
@@ -143,7 +143,7 @@ test("cleanup leaves only the committed tree and declared inputs, including Shar
   f.declare(inputs);
   const preflight = f.run("preflight");
   expect(preflight.code).toBe(0); expect(preflight.record.patch_id).toMatch(/^[a-f0-9]{40}$/);
-  f.create(f.head, true, inputs);
+  f.create(f.head, inputs);
   mkdirSync(join(f.worktree, "cache/deps"), { recursive: true });
   mkdirSync(join(f.worktree, "node_modules/pkg"), { recursive: true });
   mkdirSync(join(f.worktree, ".omp/skills"), { recursive: true });
@@ -169,17 +169,17 @@ test("cleanup leaves only the committed tree and declared inputs, including Shar
   expect(f.snapshot(f.shared)).toEqual(parentBefore); expect(f.snapshot(f.clone)).toEqual(cloneBefore);
 });
 
-test("cleanup refuses wrong head, dirty tracked files, and unregistered trees before deleting files", () => {
-  for (const kind of ["wrong-head", "dirty", "unregistered"]) {
+test("cleanup refuses wrong head, dirty tracked files, and missing records before deleting files", () => {
+  for (const kind of ["wrong-head", "dirty", "missing-record"]) {
     const f = fixture();
-    if (kind === "unregistered") git(f.clone, "clone", f.clone, f.worktree);
+    if (kind === "missing-record") git(f.clone, "clone", f.clone, f.worktree);
     else f.create(kind === "wrong-head" ? f.base : f.head);
     if (kind === "dirty") writeFileSync(join(f.worktree, "app.ts"), "dirty");
     writeFileSync(join(f.worktree, "extra.ts"), "keep on refusal");
     const parentBefore = f.snapshot(f.shared); const cloneBefore = f.snapshot(f.clone);
     const result = f.run("clean-head");
     expect(result.code).toBe(2); expect(result.record.verdict).toBe("REFUSED");
-    expect(result.record.notes.join(" ")).toMatch(/head|tracked|registered|record/i);
+    expect(result.record.notes.join(" ")).toMatch(/head|tracked|checkout-record/i);
     expect(readFileSync(join(f.worktree, "extra.ts"), "utf8")).toBe("keep on refusal");
     expect(f.snapshot(f.shared)).toEqual(parentBefore); expect(f.snapshot(f.clone)).toEqual(cloneBefore);
   }
@@ -190,9 +190,9 @@ test("cleanup honors global excludes and the original common-dir exclusions of a
   git(f.shared, "worktree", "add", "--detach", linked, f.head);
   writeFileSync(join(f.shared, ".git/info/exclude"), "private-link\n");
   const global = join(f.dir, "global-excludes"); writeFileSync(global, "global-input\n");
-  git(f.clone, "config", "core.excludesFile", global);
   for (const input of ["private-link", "global-input"]) writeFileSync(join(f.clone, input), "runtime");
-  f.create(f.head, true, ["private-link", "global-input"]);
+  f.create(f.head, ["private-link", "global-input"]);
+  git(f.worktree, "config", "core.excludesFile", global);
   writeFileSync(join(f.worktree, "private-link"), "private");
   writeFileSync(join(f.worktree, "global-input"), "global");
   writeFileSync(join(f.worktree, "extra.ts"), "remove");
@@ -239,9 +239,9 @@ test("cleanup refuses untracked ignore rules that could hide carried source", ()
 
 test("clone-local exclusions cannot mask untracked ignore rules that hide carried tests", () => {
   const f = fixture();
-  const excludes = join(f.clone, ".git/info/exclude");
-  writeFileSync(excludes, "carried/\n");
   f.create();
+  const excludes = join(f.worktree, ".git/info/exclude");
+  writeFileSync(excludes, "carried/\n");
   mkdirSync(join(f.worktree, "carried"));
   writeFileSync(join(f.worktree, "carried/.gitignore"), "*\n");
   writeFileSync(join(f.worktree, "carried/test.ts"), "must not reach verification");
@@ -257,36 +257,54 @@ test("clone-local exclusions cannot mask untracked ignore rules that hide carrie
   expect(git(f.worktree, "status", "--porcelain", "--untracked-files=no")).toBe("");
 });
 
-test.each([true, false])("cleanup refuses when a declared Verify link disappears after construction, ovnfs=%s", ovnfs => {
+test("cleanup refuses when a declared Verify link disappears after construction", () => {
   const f = fixture();
   writeFileSync(join(f.shared, ".git/info/exclude"), ".omp/skills/verify-app\n");
   const target = join(f.dir, "verify-app"); mkdirSync(target); writeFileSync(join(target, "SKILL.md"), "Drive");
   mkdirSync(join(f.clone, ".omp/skills"), { recursive: true }); symlinkSync(target, join(f.clone, ".omp/skills/verify-app"));
-  f.create(f.head, true, [".omp/skills/verify-app"], ovnfs);
-  expect(JSON.parse(readFileSync(f.recordPath, "utf8")).backend).toBe(ovnfs ? "ovnfs" : "omp-wt");
+  f.create(f.head, [".omp/skills/verify-app"]);
   rmSync(join(f.worktree, ".omp/skills/verify-app"));
   const result = f.run("clean-head");
   expect(result.code).toBe(2); expect(result.record.verdict).toBe("REFUSED");
   const notes = result.record.notes.join(" ");
   expect(notes).toContain(".omp/skills/verify-app");
   expect(notes).toMatch(/missing.*head checkout/);
-  if (ovnfs) {
-    expect(notes).not.toContain("worktree.clone");
-    expect(notes).not.toContain("/skill:setup-vstack");
-  } else {
-    expect(notes).toContain("worktree.clone");
-    expect(notes).toContain("/skill:setup-vstack");
-  }
+  expect(notes).not.toContain("worktree.clone");
+  expect(notes).not.toContain("/skill:setup-vstack");
   expect(readFileSync(join(f.clone, ".omp/skills/verify-app/SKILL.md"), "utf8")).toBe("Drive");
 });
 
-test("refuses a plain fallback even when its tracked tree is valid", () => {
-  const f = fixture(); f.create(f.head, false);
+test("cleanup refuses a linked head even when it shares neither source Git directory", () => {
+  const f = fixture();
+  const other = join(f.dir, "other");
+  git(f.clone, "clone", f.clone, other);
+  git(other, "worktree", "add", "--detach", f.worktree, f.head);
+  writeFileSync(f.recordPath, JSON.stringify({
+    repo: f.clone, name: "head", purpose: "verify", path: f.worktree, removed: false, inputs: [],
+    backend: "ovnfs", branch: null,
+  }));
   writeFileSync(join(f.worktree, "extra.ts"), "keep on refusal");
   const result = f.run("clean-head");
   expect(result.code).toBe(2); expect(result.record.verdict).toBe("REFUSED");
-  expect(result.record.notes.join(" ")).toContain("worktree.clone");
+  expect(result.record.notes.join(" ")).toContain("private Git directory");
   expect(readFileSync(join(f.worktree, "extra.ts"), "utf8")).toBe("keep on refusal");
+});
+
+test("cleanup refuses a head path that resolves into either source checkout", () => {
+  const f = fixture();
+  for (const source of [f.clone, f.shared]) {
+    const alias = join(f.dir, "alias");
+    symlinkSync(source, alias);
+    writeFileSync(f.recordPath, JSON.stringify({
+      repo: f.clone, name: "head", purpose: "verify", path: alias, removed: false, inputs: [],
+    }));
+    writeFileSync(join(source, "extra.ts"), "keep on refusal");
+    const result = f.run("clean-head");
+    expect(result.code).toBe(2); expect(result.record.verdict).toBe("REFUSED");
+    expect(result.record.notes.join(" ")).toContain("outside the isolated clone and Shared checkout");
+    expect(readFileSync(join(source, "extra.ts"), "utf8")).toBe("keep on refusal");
+    rmSync(alias);
+  }
 });
 
 test("committed-input construction omits an unrelated active tool cache before validation", () => {
@@ -297,7 +315,7 @@ test("committed-input construction omits an unrelated active tool cache before v
   writeFileSync(join(f.clone, ".env"), "TOKEN=local");
   writeFileSync(join(f.clone, "app.ts"), "dirty author source\n");
   const before = [f.snapshot(f.shared), f.snapshot(f.clone)];
-  f.create(f.head, true, ["node_modules", ".env"]);
+  f.create(f.head, ["node_modules", ".env"]);
   const result = f.run("clean-head");
   expect(result.code).toBe(0);
   expect(existsSync(join(f.worktree, ".ruff_cache"))).toBe(false);
@@ -319,7 +337,7 @@ test("undeclared ignored source still refuses even under committed ignore rules"
 
 test("construction refuses missing declared input and preserves both source repositories", () => {
   const f = fixture(); const before = [f.snapshot(f.shared), f.snapshot(f.clone)];
-  expect(() => f.create(f.head, true, ["node_modules/missing"])).toThrow('Required runtime input "node_modules/missing" is missing');
+  expect(() => f.create(f.head, ["node_modules/missing"])).toThrow('Required runtime input "node_modules/missing" is missing');
   expect(existsSync(f.recordPath)).toBe(false);
   expect([f.snapshot(f.shared), f.snapshot(f.clone)]).toEqual(before);
 });
@@ -329,7 +347,7 @@ test("changed declarations and committed-source declarations cannot widen carrie
   f.declare(["cache/deps"]);
   expect(f.run("clean-head").record.notes.join(" ")).toContain("same declared --inputs");
   const other = fixture();
-  expect(() => other.create(other.head, true, ["app.ts"])).toThrow("overlaps committed source");
+  expect(() => other.create(other.head, ["app.ts"])).toThrow("overlaps committed source");
 });
 
 test("preflight refuses a declared input that overlaps committed source at the head commit", () => {

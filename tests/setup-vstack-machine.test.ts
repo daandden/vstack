@@ -211,6 +211,10 @@ test("unconfigured required settings fail and optional settings warn without any
   const before = readFileSync(f.configPath, "utf8");
   expect(f.invoke().code).toBe(1);
   expect(problems(f.checks())).toEqual([[2, "fail"], [4, "fail"], [5, "warn"], [6, "fail"], [7, "fail"], [8, "warn"], [11, "warn"]]);
+  expect(f.checks().find(c => c.id === 7)).toMatchObject({
+    status: "fail", detail: expect.stringMatching(/\/wt.*PR checkouts/),
+    remedy: expect.stringContaining("worktree.clone"),
+  });
   for (const check of f.checks()) if (check.status === "fail" || check.status === "warn") expect(check.remedy).toBeTruthy();
   expect(readFileSync(f.configPath, "utf8")).toBe(before);
   expect(f.writes()).toEqual([]);

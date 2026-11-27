@@ -194,7 +194,7 @@ async function check(): Promise<Result[]> {
           id: 7,
           name: "worktree clone",
           status: "fail",
-          detail: "worktree.clone is off, so omp wt add makes plain checkouts and prototype cannot mount in Private mode",
+          detail: "worktree.clone is off, so /wt and user PR checkouts do not carry ignored inputs",
           remedy: "setup-vstack sets worktree.clone to true once you approve",
         },
   );

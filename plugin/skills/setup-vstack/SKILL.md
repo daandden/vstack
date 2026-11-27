@@ -43,7 +43,7 @@ Below, `machine.ts`, `project.ts`, and `migrate.ts` stand for these commands.
    - 4, the vstack extension is enabled. When `disabledExtensions` lists it, a new session alone does not load it, so the remedy removes it from the list first. Otherwise this check never fails. omp loads the extension only at session start, so it prints a note to start a new session with `/new` after linking or pulling vstack.
    - 5, eval Python is ready: `eval.py` is on and `omp setup python --check` passes. This one only warns.
    - 6, `task.isolation.enabled` is on (ADR 0007). Skills that need an isolated subagent stop without it.
-   - 7, `worktree.clone` is on. It serves the `omp wt add` fallback, `/wt`, and PR checkouts.
+   - 7, `worktree.clone` is on. It carries ignored inputs into the user's `/wt` and PR checkouts.
    - 8, `ratchet.enabled` is on (ADR 0041). Ratchet optionally improves an LLM flow against approved cases. Disabled Ratchet only warns, so Leave it still passes a machine with no other failures. An unavailable setting also warns with an omp 18.4.5-or-later upgrade remedy, not a setting change.
    - 9, an executable `ovnfs` is available through omp's `ovnfs.path`, or on PATH when that setting is unset (ADR 0059). Without it, isolated roles and vstack's separate checkouts stop. The remedy installs ovnfs or corrects its configured path.
    - 10, `isolation.backend` is `auto`, so omp uses ovnfs for isolated subagents. Another backend fails even when ovnfs is installed.
