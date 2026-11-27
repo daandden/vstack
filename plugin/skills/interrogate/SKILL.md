@@ -23,7 +23,7 @@ Before starting adversaries, record the starting scope outside all checkouts. Wr
 bun "$(realpath skill://interrogate/scripts/scope.ts)" capture "$SHARED" "$RUN/starting-scope" "$RUN/inputs.json"
 ```
 
-Use the canonical Shared checkout toplevel for `SHARED` and the absolute Scratch entry for `RUN`. Require `captured` and exit 0. The record pins HEAD and saves the staged patch and raw working-file bytes that Git's HEAD blobs cannot supply. Keep it coordinator-owned. If capture fails, report replay as unavailable and preserve the diagnostic.
+Use the canonical Shared checkout toplevel for `SHARED` and the absolute Scratch entry for `RUN`. Require `captured` and exit 0. The record pins HEAD and saves the staged patch and raw working-file bytes that Git's HEAD blobs cannot supply. Keep it coordinator-owned. If capture fails, including when the index contains assume-unchanged, skip-worktree, or intent-to-add entries, report replay as unavailable and preserve the diagnostic.
 
 ## Run independent adversaries
 
@@ -54,9 +54,9 @@ The coordinator performs Phase F's evidence check itself. For each finding:
 
 ### Replace a contaminated clone
 
-Follow the same isolation prerequisite as for the adversaries. The replacement child supplies its own Isolated clone and makes no edits. The coordinator restores the scope and runs the repro.
+Follow the same isolation prerequisite as for the adversaries. The replacement child supplies its own Isolated clone and makes no edits. The coordinator restores the scope and runs the repro. Use `vstack-worker` only for a brief that requires the child itself to write inside its clone, because `vstack-explorer` is read-only.
 
-Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`: the replacement brief below, the canonical Shared checkout toplevel, the vstack root. Wait for its result. If it cannot be spawned, stop: report replacement replay as unavailable and point at `/skill:setup-vstack` when isolation is missing.
+Spawn one `vstack-explorer` via eval `agent(<prompt>, agent="vstack-explorer", isolated=True, apply=False, merge=False)`: the replacement brief below, the canonical Shared checkout toplevel, the vstack root. Wait for its result. If it cannot be spawned, stop: report replacement replay as unavailable and point at `/skill:setup-vstack` when isolation is missing.
 
 > Check your authoritative omp Working Tree notice against your canonical Git toplevel. Require that toplevel to differ from the supplied canonical Shared checkout. Return those paths and HEAD without making changes, or report the guard failure. The coordinator owns restoration and replay.
 

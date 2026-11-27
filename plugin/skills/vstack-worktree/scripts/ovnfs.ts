@@ -105,7 +105,7 @@ export function checkOvnfsBuild(binary: string, cwd?: string): { detail: string;
   if (cliBuild !== daemonBuild) {
     return {
       detail: `The ovnfs CLI build ${cliBuild} differs from the daemon build ${daemonBuild}`,
-      remedy: "run ovnfs restart",
+      remedy: `run ${binary} restart`,
     };
   }
 }

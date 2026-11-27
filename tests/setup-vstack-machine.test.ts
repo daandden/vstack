@@ -106,7 +106,7 @@ esac
     expect(r.exitCode).toBe(0);
     return JSON.parse(r.stdout.toString()).plugins;
   };
-  return { home, cwd, bin, configPath, invoke, readConfig, checks, ovnfsCalls, writes, ternWrites, ternPlugins };
+  return { home, cwd, bin, configPath, ovnfs, invoke, readConfig, checks, ovnfsCalls, writes, ternWrites, ternPlugins };
 }
 
 const problems = (checks: Check[]) => checks.filter((c) => c.status === "fail" || c.status === "warn").map((c) => [c.id, c.status]);
@@ -143,15 +143,15 @@ test.each(["path", "config"] as const)("the machine CLI finds ovnfs through %s",
   expect(checks).toContainEqual({ id: 14, name: "ovnfs build", status: "ok" });
 });
 
-test("the machine CLI reports an ovnfs build mismatch and leaves the remedy to the operator", () => {
-  const f = machineFixture({ daemon: "mismatched" });
+test.each(["path", "config"] as const)("the machine CLI names the %s executable in the build mismatch remedy", ovnfs => {
+  const f = machineFixture({ daemon: "mismatched", ovnfs });
   const r = f.invoke();
   expect(r.code).toBe(1);
   const { checks } = JSON.parse(r.stdout);
   expect(problems(checks)).toEqual([[14, "fail"]]);
   expect(checks.find((c: Check) => c.id === 14)).toMatchObject({
     detail: expect.stringMatching(/CLI.*v0\.11\.0.*daemon.*v0\.10\.0/),
-    remedy: expect.stringContaining("ovnfs restart"),
+    remedy: `run ${f.ovnfs} restart`,
   });
   expect(f.ovnfsCalls().sort()).toEqual(["--json status", "--json version"]);
   expect(f.writes()).toEqual([]);

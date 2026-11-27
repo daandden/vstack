@@ -5,6 +5,10 @@ import { dirname, isAbsolute, join, sep } from "node:path";
 type FileState = { kind: "file" | "link"; mode: number; oid: string };
 type Entry = { path: string; state: FileState | null; inHead?: true };
 type Snapshot = { shared: string; head: string; index: string; patch: string; untracked: string[]; entries: Entry[] };
+type Topology = { paths: ReadonlySet<string>; directories: ReadonlySet<string> };
+
+const sameFileState = (a: FileState | null, b: FileState | null) =>
+  a?.kind === b?.kind && a?.mode === b?.mode && a?.oid === b?.oid;
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
 Object.assign(env, { GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1", GIT_TERMINAL_PROMPT: "0" });
@@ -38,14 +42,30 @@ function safeParts(path: string) {
   return path.split("/");
 }
 
-function scopeFile(repo: string, path: string, createParents = false) {
+function scopeTopology(paths: ReadonlySet<string>): Topology {
+  const directories = new Set<string>();
+  for (const path of paths) {
+    for (let parent = dirname(path); parent !== "." && !directories.has(parent); parent = dirname(parent)) {
+      directories.add(parent);
+    }
+  }
+  return { paths, directories };
+}
+
+function scopeFile(repo: string, path: string, topology: Topology, createParents = false) {
   const parts = safeParts(path);
-  let parent = repo;
+  let ancestor = "";
   for (const part of parts.slice(0, -1)) {
-    parent = join(parent, part);
+    ancestor = ancestor ? `${ancestor}/${part}` : part;
+    const parent = join(repo, ancestor);
     const stat = lstatSync(parent, { throwIfNoEntry: false });
-    if (!stat && createParents) mkdirSync(parent);
-    else if (stat && !stat.isDirectory()) throw new Error(`Unsafe scope parent for ${JSON.stringify(path)}`);
+    if (!stat) {
+      if (!createParents) return null;
+      mkdirSync(parent);
+    } else if (!stat.isDirectory()) {
+      if (!createParents && topology.paths.has(ancestor) && (stat.isFile() || stat.isSymbolicLink())) return null;
+      throw new Error(`Unsafe scope parent for ${JSON.stringify(path)}`);
+    }
   }
   return join(repo, path);
 }
@@ -54,10 +74,11 @@ function blobOid(bytes: Uint8Array, head: string) {
   return createHash(head.length === 40 ? "sha1" : "sha256").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 }
 
-function observe(repo: string, path: string, head: string) {
-  const full = scopeFile(repo, path);
+function observe(repo: string, path: string, head: string, topology: Topology) {
+  const full = scopeFile(repo, path, topology);
+  if (!full) return null;
   const stat = lstatSync(full, { throwIfNoEntry: false });
-  if (!stat) return null;
+  if (!stat || (stat.isDirectory() && topology.directories.has(path))) return null;
   if (!stat.isFile() && !stat.isSymbolicLink()) throw new Error(`Unsupported scope file type at ${JSON.stringify(path)}`);
   const kind = stat.isSymbolicLink() ? "link" : "file";
   const bytes = kind === "link" ? readlinkSync(full, { encoding: "buffer" }) : readFileSync(full);
@@ -65,13 +86,20 @@ function observe(repo: string, path: string, head: string) {
   return { state, bytes };
 }
 
-function indexed(repo: string) {
-  const records = decode(git(repo, ["ls-files", "--stage", "-z"]));
+function indexed(repo: string, head: string) {
+  const records = decode(git(repo, ["ls-files", "--stage", "-v", "-z"]));
   const paths = records.split("\0").filter(Boolean).map(entry => {
-    const match = /^(100644|100755|120000) [a-f0-9]+ 0\t([\s\S]+)$/.exec(entry);
+    const match = /^([HhSs]) (100644|100755|120000) [a-f0-9]+ 0\t([\s\S]+)$/.exec(entry);
     if (!match) throw new Error("Scope cannot represent an unmerged index or a gitlink.");
-    return match[2];
+    if (match[1] !== "H") {
+      const flag = match[1] === "h" ? "assume-unchanged" : "skip-worktree";
+      throw new Error(`Scope cannot represent ${flag} at ${JSON.stringify(match[3])}.`);
+    }
+    return match[3];
   });
+  const staged = (visibility: "visible" | "invisible") =>
+    git(repo, ["diff-index", "--cached", "--raw", "-z", "--no-renames", `--ita-${visibility}-in-index`, head, "--"]);
+  if (!staged("visible").equals(staged("invisible"))) throw new Error("Scope cannot represent intent-to-add.");
   return { digest: hash(records), paths };
 }
 
@@ -79,13 +107,14 @@ function untracked(repo: string) {
   return decode(git(repo, ["ls-files", "--others", "--exclude-standard", "-z"])).split("\0").filter(Boolean);
 }
 
-function inspect(repo: string, snapshot: Snapshot) {
+function inspect(repo: string, snapshot: Snapshot, topology: Topology) {
   const differences: string[] = [];
-  if (gitLine(repo, "rev-parse", "HEAD") !== snapshot.head) differences.push("HEAD");
-  if (indexed(repo).digest !== snapshot.index) differences.push("index");
+  const head = gitLine(repo, "rev-parse", "HEAD");
+  if (head !== snapshot.head) differences.push("HEAD");
+  if (indexed(repo, head).digest !== snapshot.index) differences.push("index");
   for (const { path, state } of snapshot.entries) {
-    const actual = observe(repo, path, snapshot.head)?.state ?? null;
-    if (actual?.kind !== state?.kind || actual?.mode !== state?.mode || actual?.oid !== state?.oid) differences.push(path);
+    const actual = observe(repo, path, snapshot.head, topology)?.state ?? null;
+    if (!sameFileState(actual, state)) differences.push(path);
   }
   const expectedUntracked = new Set(snapshot.untracked);
   for (const path of untracked(repo)) if (!expectedUntracked.has(path)) differences.push(path);
@@ -94,7 +123,7 @@ function inspect(repo: string, snapshot: Snapshot) {
 
 function capture(repo: string, out: string, inputs: string) {
   const head = gitLine(repo, "rev-parse", "--verify", "HEAD^{commit}");
-  const index = indexed(repo);
+  const index = indexed(repo, head);
   const named: unknown = JSON.parse(readFileSync(inputs, "utf8"));
   if (!Array.isArray(named) || named.some(path => typeof path !== "string")) throw new Error("Expected a JSON array of named untracked files.");
   const headPaths = new Map<string, string>();
@@ -110,6 +139,7 @@ function capture(repo: string, out: string, inputs: string) {
     if (paths.has(path)) throw new Error(`Named untracked file overlaps tracked scope: ${JSON.stringify(path)}`);
     paths.add(path);
   }
+  const topology = scopeTopology(paths);
   const patch = git(repo, ["diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", head, "--"]);
   const bytesDir = join(out, "bytes");
   mkdirSync(out, { mode: 0o700 });
@@ -117,7 +147,7 @@ function capture(repo: string, out: string, inputs: string) {
   const entries: Entry[] = [];
   const stored = new Set<string>();
   for (const path of paths) {
-    const found = observe(repo, path, head);
+    const found = observe(repo, path, head, topology);
     if (!found && namedPaths.has(path)) throw new Error(`Missing named untracked file ${JSON.stringify(path)}`);
     const state = found?.state ?? null;
     const inHead = state && headPaths.get(path) === state.oid;
@@ -128,7 +158,7 @@ function capture(repo: string, out: string, inputs: string) {
     entries.push({ path, state, ...(inHead ? { inHead: true } : {}) });
   }
   const snapshot = { shared: repo, head, index: index.digest, patch: hash(patch), untracked: untracked(repo), entries };
-  const differences = inspect(repo, snapshot);
+  const differences = inspect(repo, snapshot, topology);
   if (differences.length) throw new Error(`Scope changed during capture: ${differences.join(", ")}`);
   writeFileSync(join(out, "index.patch"), patch, { flag: "wx", mode: 0o600 });
   writeFileSync(join(out, "scope.json"), JSON.stringify(snapshot) + "\n", { flag: "wx", mode: 0o600 });
@@ -150,8 +180,9 @@ function readSnapshot(dir: string): Snapshot {
 
 function restore(repo: string, dir: string, snapshot: Snapshot) {
   if (gitLine(repo, "rev-parse", "HEAD") !== snapshot.head) throw new Error("Replacement did not start at the recorded HEAD.");
-  const index = indexed(repo);
+  const index = indexed(repo, snapshot.head);
   const scopePaths = new Set(snapshot.entries.map(entry => entry.path));
+  const topology = scopeTopology(scopePaths);
   if (index.paths.some(path => !scopePaths.has(path))) throw new Error("Replacement has indexed paths outside the recorded scope.");
   const allowedUntracked = new Set([...snapshot.untracked, ...scopePaths]);
   if (untracked(repo).some(path => !allowedUntracked.has(path))) throw new Error("Replacement has untracked paths outside the recorded scope.");
@@ -162,22 +193,24 @@ function restore(repo: string, dir: string, snapshot: Snapshot) {
     if (blobOid(bytes, snapshot.head) !== state.oid) throw new Error(`Recorded bytes failed their check at ${JSON.stringify(entry.path)}`);
     return bytes;
   }
-  const changes: Entry[] = [];
+  const changes: { entry: Entry; present: boolean }[] = [];
   for (const entry of snapshot.entries) {
-    const actual = observe(repo, entry.path, snapshot.head)?.state ?? null;
+    const actual = observe(repo, entry.path, snapshot.head, topology)?.state ?? null;
     const state = entry.state;
-    if (actual?.kind !== state?.kind || actual?.mode !== state?.mode || actual?.oid !== state?.oid) changes.push(entry);
+    if (!sameFileState(actual, state)) changes.push({ entry, present: actual !== null });
     if (state && (!entry.inHead || actual?.oid !== state.oid)) saved(entry, state);
   }
   if (index.digest !== snapshot.index) {
     git(repo, ["read-tree", "--reset", snapshot.head]);
     if (patch.length) git(repo, ["-c", "apply.ignoreWhitespace=no", "apply", "--cached", "--binary", "--whitespace=nowarn", "-"], patch);
   }
-  for (const entry of changes) {
+  for (const { entry, present } of changes) {
+    if (present) unlinkSync(scopeFile(repo, entry.path, topology)!);
+  }
+  for (const { entry } of changes) {
     const { path, state } = entry;
-    const full = scopeFile(repo, path, state !== null);
-    if (lstatSync(full, { throwIfNoEntry: false })) unlinkSync(full);
     if (!state) continue;
+    const full = scopeFile(repo, path, topology, true)!;
     const bytes = saved(entry, state);
     if (state.kind === "link") symlinkSync(decode(bytes), full);
     else {
@@ -185,7 +218,7 @@ function restore(repo: string, dir: string, snapshot: Snapshot) {
       chmodSync(full, state.mode);
     }
   }
-  const differences = inspect(repo, snapshot);
+  const differences = inspect(repo, snapshot, topology);
   if (differences.length) throw new Error(`Replacement scope still differs: ${differences.join(", ")}`);
 }
 
@@ -216,7 +249,8 @@ try {
       restore(repo, dir, snapshot);
       console.log(JSON.stringify({ state: "restored", repo, head: snapshot.head }));
     } else {
-      const differences = inspect(repo, snapshot);
+      const topology = scopeTopology(new Set(snapshot.entries.map(entry => entry.path)));
+      const differences = inspect(repo, snapshot, topology);
       process.exitCode = differences.length ? 1 : 0;
       console.log(JSON.stringify({ state: differences.length ? "mismatch" : "match", repo, head: snapshot.head, differences }));
     }

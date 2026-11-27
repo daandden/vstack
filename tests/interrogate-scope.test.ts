@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ENV, git } from "./support/fixture.ts";
@@ -85,4 +85,51 @@ test("refuses missing snapshot bytes and refuses restoration into Shared", () =>
   expect(f.invoke("restore", f.clone)).toMatchObject({ exit: 2, stdout: expect.stringContaining('"state":"unavailable"') });
   expect(readFileSync(join(f.cloneGit, "index"))).toEqual(index);
   expect(readFileSync(join(f.clone, "calc.ts"), "utf8")).toBe("base\n");
+}));
+
+test.each(["assume-unchanged", "skip-worktree"])("refuses %s before index flags can hide a different diff", flag => fixture(f => {
+  for (const repo of [f.shared, f.clone]) writeFileSync(join(repo, "deleted.txt"), "dirty\n");
+  git(f.shared, "reset", "-q", "HEAD", "--", "deleted.txt");
+  git(f.shared, "update-index", `--${flag}`, "deleted.txt");
+  expect(git(f.shared, "diff", "--name-only", "--", "deleted.txt")).toBe("");
+  expect(git(f.clone, "diff", "--name-only", "--", "deleted.txt")).toBe("deleted.txt");
+  const refused = f.invoke("capture", f.shared);
+  expect(refused.exit).toBe(2);
+  expect(JSON.parse(refused.stdout)).toMatchObject({ state: "unavailable", error: expect.stringContaining(flag) });
+
+  git(f.shared, "update-index", `--no-${flag}`, "deleted.txt");
+  capture(f);
+  git(f.clone, "update-index", `--${flag}`, "deleted.txt");
+  const index = readFileSync(join(f.cloneGit, "index"));
+  for (const command of ["check", "restore"]) {
+    const result = f.invoke(command, f.clone);
+    expect(result.exit).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({ state: "unavailable", error: expect.stringContaining(flag) });
+  }
+  expect(readFileSync(join(f.cloneGit, "index"))).toEqual(index);
+}));
+
+test("refuses intent-to-add before restoring a different staged and untracked state", () => fixture(f => {
+  writeFileSync(join(f.shared, "intent"), "new\n");
+  git(f.shared, "add", "-N", "intent");
+  expect(git(f.shared, "status", "--porcelain", "--", "intent").trim()).toBe("A intent");
+  const result = f.invoke("capture", f.shared);
+  expect(result.exit).toBe(2);
+  expect(JSON.parse(result.stdout)).toMatchObject({ state: "unavailable", error: expect.stringContaining("intent-to-add") });
+  expect(statSync(join(f.clone, "intent"), { throwIfNoEntry: false })).toBeUndefined();
+}));
+
+test("captures and restores a staged file-to-directory replacement", () => fixture(f => {
+  rmSync(join(f.shared, "calc.ts"));
+  mkdirSync(join(f.shared, "calc.ts", "src"), { recursive: true });
+  writeFileSync(join(f.shared, "calc.ts", "src", "nested.ts"), "staged nested\n");
+  git(f.shared, "add", "-A", "--", "calc.ts");
+  writeFileSync(join(f.shared, "calc.ts", "src", "nested.ts"), "unstaged nested\n");
+  const staged = git(f.shared, "write-tree");
+  capture(f);
+  expect(f.invoke("check", f.clone)).toMatchObject({ exit: 1, stdout: expect.stringContaining('"state":"mismatch"') });
+  expect(f.invoke("restore", f.clone)).toMatchObject({ exit: 0, stdout: expect.stringContaining('"state":"restored"') });
+  expect(f.invoke("check", f.clone)).toMatchObject({ exit: 0, stdout: expect.stringContaining('"state":"match"') });
+  expect(git(f.clone, "write-tree")).toBe(staged);
+  expect(readFileSync(join(f.clone, "calc.ts", "src", "nested.ts"), "utf8")).toBe("unstaged nested\n");
 }));

@@ -20,7 +20,44 @@ type CheckoutRecord = {
   created: string; ovnfsExecutable: string;
   inputs?: string[];
 };
-type PendingCheckout = { repo: string; name: string; path?: string; binary: string };
+type CheckoutIdentity = Pick<CheckoutRecord, "name" | "path" | "created">;
+type PendingCheckout = { repo: string; binary: string; name: string; path?: string; created?: string };
+
+function removeCheckedCheckout(binary: string | undefined, identity: Partial<CheckoutIdentity>, cwd?: string) {
+  const { name, path, created } = identity;
+  if (typeof created !== "string" || !created.trim()) {
+    throw new Error("Checkout record is missing creation time. The checkout and any record were kept. Removal requires identity evidence captured before the cutover.");
+  }
+  if (typeof binary !== "string" || !isAbsolute(binary)) {
+    throw new Error("Checkout record has no absolute saved ovnfs executable. The checkout and any record were kept.");
+  }
+  try {
+    accessSync(binary, constants.X_OK);
+  } catch {
+    throw new Error(`Saved ovnfs path is not executable: ${binary}. The checkout and any record were kept.`);
+  }
+  let before;
+  try {
+    before = listOvnfsCheckouts(binary, cwd);
+  } catch (error) {
+    throw new Error(`Cannot list checkouts through saved ovnfs executable ${binary}: ${error}. The checkout and any record were kept.`);
+  }
+  const checkout = before.find(entry => entry.name === name);
+  if (!checkout || checkout.path !== path || checkout.created !== created) {
+    throw new Error(`Checkout identity for ${name} does not match the current ovnfs listing. The checkout and any record were kept.`);
+  }
+  removeOvnfsCheckout(binary, checkout.name, cwd);
+  let after;
+  try {
+    after = listOvnfsCheckouts(binary, cwd);
+  } catch (error) {
+    throw new Error(`Cannot confirm removal through saved ovnfs executable ${binary}: ${error}. Any record was kept.`);
+  }
+  if (after.some(entry => entry.name === name || entry.path === path)) {
+    throw new Error(`Checkout name ${name} or path ${path} is still listed after removal. Any record was kept.`);
+  }
+}
+
 const args = process.argv.slice(2);
 const command = args.shift();
 const flags = new Map<string, string>();
@@ -53,6 +90,7 @@ try {
     if (!result.ok) throw new Error(`ovnfs new failed (${result.code}): ${result.detail || "no diagnostic"}. Run /skill:setup-vstack to check ovnfs.`);
     const { path, created: createdAt } = result.checkout;
     created.path = path;
+    created.created = createdAt;
     if (!createdAt?.trim()) throw new Error(`ovnfs did not report a creation time for checkout ${name}`);
     const record: CheckoutRecord = { repo, purpose, name, path, created: createdAt, ovnfsExecutable: binary, removed: false };
     const sourceGit = realpathSync(await checked(repo, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]));
@@ -100,29 +138,7 @@ try {
   } else if (command === "remove") {
     const record = JSON.parse(readFileSync(recordPath, "utf8")) as Partial<CheckoutRecord>;
     if (record.removed) throw new Error("Checkout is already removed");
-    if (typeof record.created !== "string" || !record.created.trim()) {
-      throw new Error("Checkout record is missing creation time. The checkout and record were kept. Removal requires identity evidence captured before the cutover.");
-    }
-    const binary = record.ovnfsExecutable;
-    if (typeof binary !== "string" || !isAbsolute(binary)) {
-      throw new Error("Checkout record has no absolute saved ovnfs executable. The checkout and record were kept.");
-    }
-    try {
-      accessSync(binary, constants.X_OK);
-    } catch {
-      throw new Error(`Saved ovnfs path is not executable: ${binary}. The checkout and record were kept.`);
-    }
-    let listing;
-    try {
-      listing = listOvnfsCheckouts(binary);
-    } catch (error) {
-      throw new Error(`Cannot list checkouts through saved ovnfs executable ${binary}: ${error}. The checkout and record were kept.`);
-    }
-    const checkout = listing.find(entry => entry.name === record.name);
-    if (!checkout || checkout.path !== record.path || checkout.created !== record.created) {
-      throw new Error(`Checkout identity for ${record.name} does not match the current ovnfs listing. The checkout and record were kept.`);
-    }
-    removeOvnfsCheckout(binary, checkout.name);
+    removeCheckedCheckout(record.ovnfsExecutable, record);
     record.removed = true;
     writeFileSync(recordPath, `${JSON.stringify(record)}\n`);
     console.log(JSON.stringify(record));
@@ -133,7 +149,7 @@ try {
   } : undefined;
   if (pending && cleanup) {
     try {
-      removeOvnfsCheckout(pending.binary, pending.name, pending.repo);
+      removeCheckedCheckout(pending.binary, pending, pending.repo);
       cleanup.checkout.removed = true;
     } catch (failure) { cleanup.checkout.error = String(failure); }
   }

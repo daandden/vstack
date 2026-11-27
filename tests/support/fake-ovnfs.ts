@@ -46,7 +46,7 @@ if (basename(process.argv[1]) === "omp") {
     }
     if (existsSync(join(source, "node_modules"))) cpSync(join(source, "node_modules"), join(path, "node_modules"), { recursive: true });
     const checkout = { name, path, source, created: new Date().toISOString(), dirty: false }; entries.push(checkout); save();
-    console.log(JSON.stringify({ checkout }));
+    console.log(JSON.stringify({ checkout: { ...checkout, created: process.env.FAKE_OVNFS_NEW_CREATED ?? checkout.created } }));
   } else if (rest[0] === "rm") {
     const name = rest.at(-1)!;
     const flags = rest.slice(1, -1);
@@ -66,7 +66,8 @@ if (basename(process.argv[1]) === "omp") {
     remove(name, flags.includes("--sticky-snapshots"));
   } else if (rest[0] === "ls") {
     if (process.env.FAKE_OVNFS_LIST_FAIL) { console.error("fixture listing unavailable"); process.exit(1); }
-    console.log(process.env.FAKE_OVNFS_LISTING ?? JSON.stringify({ checkouts: entries, snapshots }));
+    console.log((entries.length === 0 ? process.env.FAKE_OVNFS_AFTER_RM_LISTING : undefined)
+      ?? process.env.FAKE_OVNFS_LISTING ?? JSON.stringify({ checkouts: entries, snapshots }));
   } else if (rest[0] === "status") {
     console.log(JSON.stringify({ mount: root, state: join(root, "state"), version: 5, build_version: process.env.FAKE_OVNFS_DAEMON_BUILD ?? "v0.11.0" }));
   } else if (rest[0] === "version") {
