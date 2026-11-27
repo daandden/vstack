@@ -105,6 +105,75 @@ test("proof coverage comes from the parent, not producer requirements, legacy re
   expect(check(passing(), { ...expected, required_steps: [...expected.required_steps, "new-required-journey"] }).code).toBe(2);
 });
 
+function recovered() {
+  const record = passing();
+  const step = {
+    ...record.proof_steps[0]!,
+    recovery: {
+      earlier_runs: [{ outcome: "stopped", stop_kind: "tool_deadline", evidence: ["verify/run/tests-first.log"] }],
+      run: { outcome: "passed", evidence: ["verify/run/tests-recovery.log"] },
+      cause: "The tool stopped the suite before it exited.",
+      repair: "Removed the outer tool deadline.",
+    },
+  };
+  return { record: { ...record, proof_steps: [step, ...record.proof_steps.slice(1)] }, recovery: step.recovery };
+}
+
+test("a passing recovery counts only after a recognized infrastructure stop", () => {
+  const { check } = fixture();
+  const { record, recovery } = recovered();
+  for (const kind of ["tool_deadline", "control_timeout", "host_failure"]) {
+    recovery.earlier_runs[0]!.stop_kind = kind;
+    const accepted = check(record);
+    expect(accepted.code).toBe(0);
+    expect(accepted.result.record).toEqual(record);
+    expect(accepted.result.requires_review).toBe(true);
+  }
+  recovery.earlier_runs[0]!.stop_kind = "test_timeout";
+  const rejected = check(record);
+  expect(rejected.code).toBe(2);
+  expect(rejected.result.valid).toBe(false);
+  expect(rejected.result.problems).toContain("Proof step tests recovery has an unknown stop kind");
+});
+
+test("a proof step cannot claim recovery after two earlier runs", () => {
+  const { record, recovery } = recovered();
+  recovery.earlier_runs.push({ outcome: "stopped", stop_kind: "host_failure", evidence: ["verify/run/tests-second.log"] });
+  const rejected = fixture().check(record);
+  expect(rejected.code).toBe(2);
+  expect(rejected.result.valid).toBe(false);
+  expect(rejected.result.problems).toContain("Proof step tests recovery needs exactly one earlier run");
+});
+
+test("a behavioral failure cannot be relabeled as an infrastructure stop", () => {
+  const { record, recovery } = recovered();
+  recovery.earlier_runs[0]!.outcome = "failed";
+  const rejected = fixture().check(record);
+  expect(rejected.code).toBe(2);
+  expect(rejected.result.valid).toBe(false);
+  expect(rejected.result.problems).toContain("Proof step tests recovery needs a stopped earlier run");
+});
+
+test("failed or unavailable recovery cannot satisfy the required step", () => {
+  const { check } = fixture();
+  for (const outcome of ["failed", "unavailable"]) {
+    const { record, recovery } = recovered();
+    recovery.run.outcome = outcome;
+    const contradictory = check(record);
+    expect(contradictory.code).toBe(2);
+    expect(contradictory.result.valid).toBe(false);
+    expect(contradictory.result.problems).toContain("Proof step tests recovery run outcome does not match the step outcome");
+
+    record.proof_steps[0]!.outcome = outcome;
+    record.verdict = "FAIL";
+    const nonpassing = check(record);
+    expect(nonpassing.code).toBe(2);
+    expect(nonpassing.result.valid).toBe(true);
+    expect(nonpassing.result.problems).toContain(`Required proof tests ${outcome}`);
+    expect(nonpassing.result.record).toEqual(record);
+  }
+});
+
 test("caller expectations must declare which required proof steps need a human", () => {
   const { check } = fixture();
   const { human_needed_steps: _declaration, ...undeclared } = expected;

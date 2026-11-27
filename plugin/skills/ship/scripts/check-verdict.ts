@@ -3,9 +3,27 @@ import { parseExpectedRecord } from "./expected-record.ts";
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+const hasEvidence = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every(text);
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
 const verdicts = new Set(["PASS", "PASS+NOTES", "FAIL", "DRIFT", "REFUSED"]);
 const outcomes = new Set(["passed", "failed", "unavailable"]);
+const stopKinds = new Set(["tool_deadline", "control_timeout", "host_failure"]);
+
+function recoveryProblem(recovery: unknown, stepOutcome: string): string | undefined {
+  if (!object(recovery) || !text(recovery.cause) || !text(recovery.repair)) {
+    return "needs a cause and a repair";
+  }
+  if (!Array.isArray(recovery.earlier_runs) || recovery.earlier_runs.length !== 1) return "needs exactly one earlier run";
+  const [earlier] = recovery.earlier_runs;
+  if (!object(earlier) || !hasEvidence(earlier.evidence)) return "needs evidence for the earlier run";
+  if (earlier.outcome !== "stopped") return "needs a stopped earlier run";
+  if (typeof earlier.stop_kind !== "string" || !stopKinds.has(earlier.stop_kind)) return "has an unknown stop kind";
+  const run = recovery.run;
+  if (!object(run) || typeof run.outcome !== "string" || !outcomes.has(run.outcome) || !hasEvidence(run.evidence)) {
+    return "needs a passed/failed/unavailable recovery run with evidence";
+  }
+  if (run.outcome !== stepOutcome) return "run outcome does not match the step outcome";
+}
 
 try {
   const [expectedPath, recordPath, ...extra] = process.argv.slice(2);
@@ -32,9 +50,13 @@ try {
   if (!Array.isArray(record.proof_steps)) problems.push("proof_steps must be an array of per-step outcomes");
   else for (const step of record.proof_steps) {
     if (!object(step) || !text(step.id) || typeof step.outcome !== "string" || !outcomes.has(step.outcome) ||
-        !Array.isArray(step.evidence) || step.evidence.length === 0 || !step.evidence.every(text)) {
+        !hasEvidence(step.evidence)) {
       problems.push("Each proof step needs an ID, passed/failed/unavailable outcome, and nonempty evidence strings");
       continue;
+    }
+    if (Object.hasOwn(step, "recovery")) {
+      const problem = recoveryProblem(step.recovery, step.outcome);
+      if (problem) problems.push(`Proof step ${step.id} recovery ${problem}`);
     }
     if (steps.has(step.id)) problems.push(`Duplicate proof step ${step.id}`);
     steps.set(step.id, { outcome: step.outcome, evidence: step.evidence });
