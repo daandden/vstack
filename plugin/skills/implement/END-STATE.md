@@ -108,6 +108,12 @@ Drift is a failure in the Verify skill's own instructions (missing command, rout
 
 Run-only consumers (the step 6b Verifier and forensics) may reuse this discovery and choice but never maintain. They report the drifted step and evidence to their caller. Step 6b's caller repairs the Verify skill as that step says. Forensics captures with the surface's own profiler, debugger, or CDP instead.
 
+For implement and implement-spec only, run one full test suite in the Shared checkout on the branch recorded in step 0b. Run it after implementation is complete and all pre-review tickets and drafts have landed, before shared step 5. In vstack, run `bun scripts/vstack-maintain.ts gates` without `--tests`. Record the checked tree and evidence in the run record. Callers that reuse step 4 to choose a Verify skill, including ship and hillclimb, do not take this full-suite path.
+
+If a failure comes from integrating the changes, treat it as implementation work. Repair it before review through the caller's existing implementation and landing routes. If the failure reproduces on the unchanged baseline, follow [Found defects](#found-defects). Re-establish the required pre-review proof on the repaired tree before review. Neither route adds a retry or spends the Verifier's step 6b repair-and-retry cycle.
+
+The pre-review suite covers the tree it checked, not later review fixes. Check those fixes as step 5 says. The independent Verifier still runs its own full suite on the committed head in step 6b.
+
 ## 5. Review the whole diff
 
 Run skill://code-review once over the whole completed diff at every End state, including commit. Pin the base SHA, diff command, and commit list, reading the commit list from the branch ref as step 0b's branch guard says. Include accepted cleanup and Standard-mode Verify edits, plus the proven uncommitted work that implement will commit.
@@ -115,6 +121,8 @@ Run skill://code-review once over the whole completed diff at every End state, i
 implement reviews before its step 6 commit (Matt's order). implement-spec's merger commits each ticket as it lands, implement-spec reviews once after its last merge, and step 6 commits the review fixes. hillclimb and tune-llm-flow commit each accepted win, review once after their last work commit, and commit review fixes in new commits. Keep Standards, Spec, and Blast radius findings separate. code-review owns the Blast radius trigger list.
 
 code-review's result is each finding that it decided, plus the user's answer to each question that it asked about a finding. The review fixes are the changes that this result calls for: the suggested action of each decided card that asks for a change, a fix for each confirmed Blast radius risk, and the fix that the answer picks for each asked finding. Make the review fixes and update the affected development checks before advancing.
+
+For implement and implement-spec, run typechecking and the tests that cover the review fixes rather than repeating the full suite. When vstack-maintain is loaded, follow its scoped gate and landing rules.
 
 Carry the Blast radius findings and the final-diff proof to open-pr: the proven or unproven safety fact, confirmed risks, cleared items, proof paths, and the base and diff that they cover. open-pr reuses the Blast radius findings only when they cover its final diff and base.
 

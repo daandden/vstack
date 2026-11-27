@@ -4,7 +4,7 @@
 
 ## Layout
 
-The repo scripts need Bun. Run `bun run test` and `bun scripts/check-register.ts` before every commit that touches `plugin/`, the register, or the Pins.
+The repo scripts need Bun. For changes to `plugin/`, the register, or the Pins, run typechecking and the tests that cover the changed paths. Follow the [scoped gate rules](#vstack-maintain) for drafting and review-fix landings. Run the register check before committing. The full suite runs once on the integrated work [before review](../plugin/skills/implement/END-STATE.md#4-prepare-the-verify-skill-and-run-development-checks), not before every plugin commit.
 
 | Path | Ships | What it holds |
 |---|---|---|
@@ -411,7 +411,7 @@ Moving the old private store is mandatory for every registered worktree. If the 
 
 ## vstack-maintain
 
-`skill://vstack-maintain` is the Addon for Updates and Hand edits to vstack. The grill gathers facts and confirms decisions. implement's isolated drafting worker writes the text and runs the script's bookkeeping and gates in its own clone. implement applies the gated patch and owns git and the End state.
+`skill://vstack-maintain` is the Addon for Updates and Hand edits to vstack. The grill gathers facts and confirms decisions. Drafting and review-fix workers make changes and run checks in isolated clones. implement lands the checked patches and owns git and the End state.
 
 Run `bun install --frozen-lockfile` in each clone before running these commands.
 
@@ -436,6 +436,8 @@ bun scripts/vstack-maintain.ts gates [--scratch <dir> [--session-id <id>]] [--te
 
 By default, `gates` runs the full test suite. Pass `--tests <file> ...` to replace only the test phase with an exact file selection. The test runner refuses a selection that includes a missing file before it runs any tests. A scoped report includes the requested paths in `testFiles`. For full gate proof, require a passing report without `testFiles`.
 
+Before landing a draft or review fix, require the worker's typecheck and scoped gate to pass. Run `bun scripts/vstack-maintain.ts gates --tests <file> ...` on the test files that cover the affected paths. Validate, the register check, and the load smoke are unchanged. This keeps ungated drafts out of the checkout the installed plugin loads from. Between a draft landing and the pre-review full gate, that checkout can contain a tree whose full suite has not run.
+
 Every `gates` invocation writes a persistent `maintain/<session-id>/<entry>/report.json` under the project Scratch dir. The report includes the invocation, Git head and base, dirty diff hash and status, runtime and platform identity, dependency-file hashes, and an environment hash. It records selected nonsecret environment values rather than their full contents. Command stdout and stderr remain in separate files beside the report and in the phase's `output`. Failed smoke artifacts join that entry, excluding the native-addon cache. The temporary smoke directory is always removed.
 
 Reports begin with `outcome: "running"` before the first phase and update after each phase completes. SIGINT and SIGTERM mark active work interrupted, forward the signal to the command's process group, and retain diagnostics. Failed, interrupted, or incomplete child phases cannot pass because their runner exited zero. An uncatchable process kill can leave a report running, which is incomplete evidence, not a completed runtime. A tool's background acknowledgement is not a gate completion.
@@ -448,9 +450,9 @@ The run hashes inputs before execution and checks their bytes and file-change ti
 
 A full gate passes its input capture and the previous full run's test subphases to the test runner through `VSTACK_GATE_SHADOW`. The test runner does not hash the inputs again. Scoped gates neither predict shadow reuse nor replace the stored full-run receipt. A plain `bun run test` captures no shadow inputs and writes no pointer.
 
-Shadow predictions never skip commands or authorize delivery. The final integrated head still requires complete fresh gates and independent Verifier proof. Enabling actual reuse requires a separate decision.
+Shadow predictions never skip commands or authorize delivery. Run the full gate on the integrated work before review. Check later review fixes on the affected paths, and verify the committed head independently. Enabling actual reuse requires a separate decision.
 
-`plan`, `merge`, and `check` are read-only fact-finding for the grill. They make no branch, worktree, or write in any checkout. Scratch and the Upstream cache must stay outside every checkout. The script refuses a `--scratch` dir or an `--upstreams` cache inside a checkout. `prepare` and `gates` serve implement. implement drafts every Update and Hand edit in one isolated drafting worker and applies the gated patch.
+`plan`, `merge`, and `check` are read-only fact-finding for the grill. They make no branch, worktree, or write in any checkout. Scratch and the Upstream cache must stay outside every checkout. The script refuses a `--scratch` dir or an `--upstreams` cache inside a checkout. `prepare` and `gates` serve implement.
 
 | Option | Env | Default or use |
 |---|---|---|
@@ -549,7 +551,7 @@ Pass file paths to `bun run test` to run only those files. The runner refuses th
 bun run test tests/flow-reader-foundation.browser.test.ts
 ```
 
-Direct `bun test` bypasses candidate preparation. It is suitable for focused non-browser tests, not evidence that a reader change works. `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` select the prepared app only for isolated `--home` hosts. Both are refused for the normal host. The final integration still runs `bun run reader:build`, full maintainer gates, and independent verification of the final head.
+Direct `bun test` bypasses candidate preparation. It is suitable for focused non-browser tests, not evidence that a reader change works. `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` select the prepared app only for isolated `--home` hosts. Both are refused for the normal host. Reader changes still require `bun run reader:build`, the full maintainer gate before review, and independent verification of the committed head.
 
 The script runs every `*.browser.test.ts` file in its own Bun process after the other tests. Bun 1.3.14 closes Playwright's extra Chromium stdio descriptors a second time during garbage collection, and a later test's subprocess can own those numbers by then ([microsoft/playwright#42692](https://github.com/microsoft/playwright/issues/42692)). On Linux this throws `EBADF` in an unrelated test or leaves its subprocess wait hanging.
 
