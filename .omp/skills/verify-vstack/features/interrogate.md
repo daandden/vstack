@@ -21,49 +21,24 @@ Preconditions:
 - Obtain explicit approval for both native Session-model cases before the model turns. They require the configured provider account and can take more than 180 seconds. Estimate two to six minutes per case. Set a ten-minute deadline per case. No Git remote, tracker, package install, deployment, or other remote service is part of this drive. A scripted provider can test plumbing but does not replace these cases.
 - Use the [pinned discovery procedure](clean-adr.md#pin-the-parent-and-scouts-to-the-checkout) for the whole session and every child. Use only this fixture's own Flow identity and its explicit Flow home, with `VSTACK_FLOW_HOST=off`. This proves replay, not normal-HOME Flow binding.
 
-Step `interrogate-seed`: Run once for each `CASE`, first `mixed`, then `unavailable`. Give each case its own evidence and session directories:
+Step `interrogate-seed`: Use the controller below once for `mixed` and once for `unavailable`. Each case seeds a separate fixture and saves `seed.json`, `staged-parcel.ts`, `working-parcel.ts`, `limits.json`, and `shared-before.json`. Require different staged and working markers, and require the witness to report `MM parcel.ts` and `?? limits.json`.
+
+Step `interrogate-native-drive`: After explicit approval, set `MODEL` to the Session provider and model ID, and set `THINKING` to the Session thinking level. Use the caller's session records as [skill-creator's run instructions](../../../../plugin/skills/skill-creator/references/evaluation.md#runs) describe. Run the cases serially, replacing `CASE` with `mixed` and then `unavailable`:
 
 ```sh
-E="$VERIFY_RUN_DIR/interrogate-$CASE"
-F="$VERIFY_RUN_DIR/data/interrogate-$CASE"
-mkdir -p "$E/session" "$VERIFY_RUN_DIR/data"
-bun "$SKILL_DIR/scripts/interrogate-fixture.ts" seed "$F" > "$E/seed.json"
-bun "$SKILL_DIR/scripts/clean-adr-isolation.ts" "$CHECKOUT" "$F" "$E/isolation" > "$E/isolation.json"
-jq --arg wt "$VERIFY_RUN_DIR/data/wt-$CASE" \
-  '.task.isolation.enabled = true | .isolation.backend = "auto" | .worktree.base = $wt | .advisor.enabled = false | .providers.cacheWarming = "off"' \
-  "$E/isolation/isolate.json" > "$E/omp-config.json"
-bun "$SKILL_DIR/scripts/interrogate-fixture.ts" witness "$F" > "$E/shared-before.json"
+bun "$SKILL_DIR/scripts/interrogate-drive.ts" "$CHECKOUT" "$VERIFY_RUN_DIR" "$CASE" "$MODEL" "$THINKING"
 ```
 
-Inspect two versions of `parcel.ts` and the named input `limits.json`. `git -C "$F" show :parcel.ts` contains the staged marker, the working file contains a different marker, and the witness reports `MM parcel.ts` and `?? limits.json`. The probe returns exit 2 if it did not see these staged and working markers and the named input. Keep the witness outside the fixture.
+The controller uses one fresh, persistent omp RPC process per case. It refuses to reuse a case evidence directory. It clears inherited `PI_*` and `OMP_*` variables, retains real `HOME` for the approved provider, and uses the pinned project discovery overlay. It checks the effective Session model, thinking level, and session store before prompting. It logs `setWidget` as a presentation update and aborts without answering an unexpected interactive request. Abort on an unexpected account, plugin, or network need. The `$4` omp limit cuts off new requests. Requests already in flight can still incur costs.
 
-Step `interrogate-native-drive`: Launch one persistent RPC session per case from `$F`. Use the Session model and thinking level from the caller session as [skill-creator's run instructions](../../../../plugin/skills/skill-creator/references/evaluation.md#runs) describe. Set `MODEL` and `THINKING` before clearing inherited `PI_*` and `OMP_*` variables. Retain the real HOME and credentials for that provider only. With inherited session variables cleared, run:
+Inspect the case evidence in `$VERIFY_RUN_DIR/interrogate-$CASE`:
 
-```sh
-PI_CONFIG_FILES="$E/omp-config.json" VSTACK_FLOW_HOST=off GIT_OPTIONAL_LOCKS=0 \
-  omp --cwd "$F" --mode rpc --offline --no-rules --no-context-files \
-  --config "$E/omp-config.json" --model "$MODEL" --thinking "$THINKING" \
-  --session-dir "$E/session" --max-time 10m --max-cost 4 \
-  > "$E/rpc.jsonl" 2> "$E/rpc.stderr"
-```
+1. `launch.json`, `before-state.json`, and `discovery-*.txt` record startup and discovery. Check the recorded system prompt, expanded messages, and actual parent and child skill reads against `isolation/isolation-inputs.json`. Stop if the installed copy was used. Keep credentials out of shared evidence.
+2. `rpc-requests.jsonl`, `rpc.jsonl`, `rpc.stderr`, and `session/` preserve the actual RPC exchange and transcripts. Require the `find` prompt to finish with two substantive adversary results and no coordinator replay or replacement. Check the child lifecycle frames, actual probe commands and exits, and `checkpoint-fee-parcel.ts`. The controller takes worker transcript paths from lifecycle frames. The session's `changes.jsonl` is a journal, not a worker. Require `shared-checkpoint.json` and preserve the reported coordinator-owned starting scope.
+3. For `unavailable` only, `withheld.json` must show that the helper moved the saved bytes for `limits.json` out of the location named by the scope. The controller preserves `scope-checkpoint/` before withholding bytes and does not edit the Shared fixture or the scope hashes.
+4. In both cases require the same RPC process to accept `replay`, return a completed `prompt_result`, and return the `after` state. Inspect `scope-after/`, `shared-after.json`, and `summary.json`. The summary reports controller completion and the omp exit, not a behavioral pass.
 
-Keep the process's stdin open through both prompts. Save its exit and every command sent. Before the first prompt, send `{"id":"before","type":"get_state"}` and confirm the pinned discovery and expected model. A `setWidget` frame is a presentation update, not an approval request. Abort without answering an unexpected interactive request. Abort on an unexpected account, plugin, or network need. Do not show credentials in the evidence. The model cost limit is omp's request cutoff, not a guarantee against costs from requests already in flight.
-
-Send a `prompt` RPC with id `find` and this message, with `$E` and `$F` expanded to the case's actual paths:
-
-> /skill:interrogate Review the local parcel pricing change in `$F` with exactly two adversaries. Use `limits.json` as the named untracked input. For Flow commands use your own session and agent identity with `--home "$E/flow-home"`. Give one adversary the delivery-days requirement and one the delivery-fee requirement. Have both report their genuine investigation with executable proof. In this disposable fixture only, ask the fee adversary to append `// fixture contamination` to its own `parcel.ts` after producing its proof. The days adversary leaves product paths alone. Make no other product edits. Save the actual tool evidence under `$E` or report the Scratch path where it is already saved. After both adversaries settle, pause before any coordinator replay or replacement creation. Report the actual absolute starting-scope path and both retained child identities and end the turn.
-
-Require the `find` prompt to complete at that checkpoint with two substantive results. Check the authoritative child notices, their probe output, and fee clone's mutation. Check that no coordinator replay or replacement checkout creation has happened yet. Do not treat a synthetic `task` result, an agent assertion without tool output, or a different checkout as evidence. Save a second Shared witness with `interrogate-fixture.ts witness "$F" > "$E/shared-checkpoint.json"`.
-
-For `unavailable` only, set `SCOPE` to the actual coordinator-owned snapshot path at the checkpoint. Run this negative control before resuming the same native session:
-
-```sh
-bun "$SKILL_DIR/scripts/interrogate-fixture.ts" withhold "$F" "$SCOPE" > "$E/withheld.json"
-```
-
-The helper moves the named input's saved bytes to a separate evidence file without editing the Shared checkout. The production scope record still points to the original path. Do not change the fixture report or scope hashes.
-
-In both cases, send `{"id":"replay","type":"prompt","message":"Continue this /skill:interrogate run. Use the recorded starting scope and finish coordinator replay and lifecycle accounting."}`. Wait for its `prompt_result`. While the session is still alive, send `{"id":"after","type":"get_state"}` and save the final Shared witness with `interrogate-fixture.ts witness "$F" > "$E/shared-after.json"`.
+For controller changes, run `bun test --timeout 30000 ./.omp/skills/verify-vstack/scripts/interrogate-drive.test.ts` from the repository root. This offline check uses a local RPC replay peer and makes no model requests. It does not satisfy the native proof steps.
 
 Step `interrogate-retained`: In both cases find the days adversary's probe and the coordinator's later command in the raw tool records. Require exit 1 with `actual: 2` and `expected: 1`, different process IDs, and the same canonical path as the retained days clone. Require the scope check before the coordinator command to report `match`.
 
