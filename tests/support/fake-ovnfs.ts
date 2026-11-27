@@ -83,7 +83,7 @@ if (basename(process.argv[1]) === "omp") {
     if (process.env.FAKE_OVNFS_LIST_FAIL) { console.error("fixture listing unavailable"); process.exit(1); }
     console.log(process.env.FAKE_OVNFS_LISTING ?? JSON.stringify({ checkouts: entries, snapshots }));
   } else if (rest[0] === "status") {
-    console.log(JSON.stringify({ mount: root, state: join(root, "state"), version: 5, build_version: "v0.11.0" }));
+    console.log(JSON.stringify({ mount: root, state: join(root, "state"), version: 5, build_version: process.env.FAKE_OVNFS_DAEMON_BUILD ?? "v0.11.0" }));
   } else if (rest[0] === "version") {
     console.log(JSON.stringify({ version: "v0.11.0" }));
   }

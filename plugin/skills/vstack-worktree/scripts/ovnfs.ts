@@ -83,6 +83,33 @@ export function readOvnfsVersion(binary: string, cwd?: string): string {
   return version;
 }
 
+export function checkOvnfsBuild(binary: string, cwd?: string): { detail: string; remedy: string } | undefined {
+  let daemonBuild: string | undefined;
+  try {
+    daemonBuild = readOvnfsStatus(binary, cwd).buildVersion;
+  } catch (error) {
+    return {
+      detail: `Cannot read the ovnfs daemon status: ${(error as Error).message}`,
+      remedy: "check that the ovnfs daemon is running, then run /skill:setup-vstack again",
+    };
+  }
+  const remedy = "check the ovnfs installation, then run /skill:setup-vstack again";
+  if (!daemonBuild) return { detail: "The ovnfs daemon status did not report a build version", remedy };
+
+  let cliBuild: string;
+  try {
+    cliBuild = readOvnfsVersion(binary, cwd);
+  } catch (error) {
+    return { detail: `Cannot read the ovnfs CLI build: ${(error as Error).message}`, remedy };
+  }
+  if (cliBuild !== daemonBuild) {
+    return {
+      detail: `The ovnfs CLI build ${cliBuild} differs from the daemon build ${daemonBuild}`,
+      remedy: "run ovnfs restart",
+    };
+  }
+}
+
 function remove(binary: string, name: string, flags: string[], cwd?: string) {
   return Bun.spawnSync([binary, "--json", "rm", ...flags, name], { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
 }

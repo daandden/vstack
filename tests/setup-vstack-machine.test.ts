@@ -37,6 +37,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 type Check = { id: number; name: string; status: "ok" | "fail" | "warn" | "note"; detail?: string; remedy?: string };
 function machineFixture(options: {
+  daemon?: "stopped" | "mismatched";
   ovnfs?: "path" | "config" | "missing" | "invalid-config";
   backend?: string;
   gitGuard?: boolean;
@@ -58,7 +59,20 @@ function machineFixture(options: {
   if (options.gitGuard !== undefined) config.bash = { gitGuard: options.gitGuard };
   writeFileSync(join(bin, "omp"), `#!/bin/sh\nexec "${process.execPath}" "${FAKE_OMP}" "$@"\n`, { mode: 0o755 });
   const ovnfs = join(options.ovnfs === "config" ? home : bin, "ovnfs");
-  if (options.ovnfs !== "missing") writeFileSync(ovnfs, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const ovnfsLog = join(root, "ovnfs.log");
+  const status = options.daemon === "stopped"
+    ? "printf '%s\\n' 'not running' >&2; exit 1"
+    : `printf '%s\\n' '${JSON.stringify({ version: 5, build_version: options.daemon === "mismatched" ? "v0.10.0" : "v0.11.0" })}'`;
+  if (options.ovnfs !== "missing") {
+    writeFileSync(ovnfs, `#!/bin/sh
+printf '%s\\n' "$*" >> '${ovnfsLog}'
+case "$*" in
+  '--json version') printf '%s\\n' '{"version":"v0.11.0"}' ;;
+  '--json status') ${status} ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 });
+  }
   if (options.ovnfs === "config") config.ovnfs = { path: ovnfs };
   if (options.ovnfs === "invalid-config") config.ovnfs = { path: join(root, "missing-ovnfs") };
   writeFileSync(configPath, Bun.YAML.stringify(config));
@@ -78,6 +92,7 @@ function machineFixture(options: {
   };
   const readConfig = () => Bun.YAML.parse(readFileSync(configPath, "utf8")) as any;
   const checks = (): Check[] => JSON.parse(invoke().stdout).checks;
+  const ovnfsCalls = () => existsSync(ovnfsLog) ? readFileSync(ovnfsLog, "utf8").trim().split("\n") : [];
   const writes = () => {
     const file = join(configDir, "writes.jsonl");
     return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
@@ -91,7 +106,7 @@ function machineFixture(options: {
     expect(r.exitCode).toBe(0);
     return JSON.parse(r.stdout.toString()).plugins;
   };
-  return { home, cwd, bin, configPath, invoke, readConfig, checks, writes, ternWrites, ternPlugins };
+  return { home, cwd, bin, configPath, invoke, readConfig, checks, ovnfsCalls, writes, ternWrites, ternPlugins };
 }
 
 const problems = (checks: Check[]) => checks.filter((c) => c.status === "fail" || c.status === "warn").map((c) => [c.id, c.status]);
@@ -122,7 +137,37 @@ test("the machine CLI reports missing ovnfs as a required failure without changi
 test.each(["path", "config"] as const)("the machine CLI finds ovnfs through %s", (ovnfs) => {
   const f = machineFixture({ ovnfs });
   expect(f.invoke().code).toBe(0);
-  expect(f.checks().find((c) => c.name === "ovnfs")).toMatchObject({ status: "ok" });
+  const checks = f.checks();
+  expect(checks).toContainEqual({ id: 9, name: "ovnfs", status: "ok" });
+  expect(checks).toContainEqual({ id: 10, name: "isolation backend", status: "ok" });
+  expect(checks).toContainEqual({ id: 14, name: "ovnfs build", status: "ok" });
+});
+
+test("the machine CLI reports an ovnfs build mismatch and leaves the remedy to the operator", () => {
+  const f = machineFixture({ daemon: "mismatched" });
+  const r = f.invoke();
+  expect(r.code).toBe(1);
+  const { checks } = JSON.parse(r.stdout);
+  expect(problems(checks)).toEqual([[14, "fail"]]);
+  expect(checks.find((c: Check) => c.id === 14)).toMatchObject({
+    detail: expect.stringMatching(/CLI.*v0\.11\.0.*daemon.*v0\.10\.0/),
+    remedy: expect.stringContaining("ovnfs restart"),
+  });
+  expect(f.ovnfsCalls().sort()).toEqual(["--json status", "--json version"]);
+  expect(f.writes()).toEqual([]);
+});
+
+test("the machine CLI reports a stopped ovnfs daemon separately from a build mismatch", () => {
+  const f = machineFixture({ daemon: "stopped" });
+  const r = f.invoke();
+  expect(r.code).toBe(1);
+  const { checks } = JSON.parse(r.stdout);
+  expect(problems(checks)).toEqual([[14, "fail"]]);
+  expect(checks.find((c: Check) => c.id === 14)?.detail).toContain("not running");
+  expect(r.stdout).not.toContain("ovnfs restart");
+  expect(f.ovnfsCalls()).toContain("--json status");
+  expect(f.ovnfsCalls().every(call => call === "--json status" || call === "--json version")).toBe(true);
+  expect(f.writes()).toEqual([]);
 });
 
 test("an invalid configured ovnfs executable fails even when PATH has another binary", () => {

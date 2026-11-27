@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import { listOvnfsCheckouts, newOvnfsCheckout, removeOvnfsCheckout, resolveOvnfs } from "./ovnfs.ts";
+import { checkOvnfsBuild, listOvnfsCheckouts, newOvnfsCheckout, removeOvnfsCheckout, resolveOvnfs } from "./ovnfs.ts";
 import { declaredInput, readInputs, refuseCommittedOverlap } from "./inputs.ts";
 
 async function run(cwd: string, command: string[]) {
@@ -51,6 +51,8 @@ try {
     if (branchCreated && !(await run(repo, ["git", "show-ref", "--verify", `refs/heads/${branch}`])).code) throw new Error(`Branch already exists: ${branch}`);
     const ref = branchCreated ? flags.get("--ref") ?? "HEAD" : branch ? `refs/heads/${branch}` : flags.get("--commit")!;
     const revision = await checked(repo, ["git", "rev-parse", "--verify", `${ref}^{commit}`]);
+    const buildProblem = checkOvnfsBuild(binary, repo);
+    if (buildProblem) throw new Error(`${buildProblem.detail}. Remedy: ${buildProblem.remedy}.`);
     const prefix = `vstack-${basename(repo)}-${purpose}`.toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 55);
     const name = `${prefix}-${randomUUID().slice(0, 8)}`;
     const created: PendingCheckout = { repo, name, backend: "ovnfs", binary, branch: null };

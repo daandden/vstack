@@ -36,6 +36,21 @@ function fixture(ovnfs = true, blockedRecord = false, repoName = "repo") {
   return { dir, repo, record, bin, base, git, run, open, calls };
 }
 
+test("a CLI and daemon build mismatch refuses before creating an ovnfs checkout", () => {
+  const f = fixture();
+  const r = f.open(["--commit", f.base], { FAKE_OVNFS_DAEMON_BUILD: "v0.10.0" });
+  expect(r.code).toBe(2);
+  expect(r.record.error).toContain("ovnfs restart");
+  expect(existsSync(f.record)).toBe(false);
+  const ovnfsCalls = f.calls().filter(c => c.cli === "ovnfs").map(c => c.args);
+  expect(ovnfsCalls).toContainEqual(["--json", "version"]);
+  expect(ovnfsCalls).toContainEqual(["--json", "status"]);
+  expect(f.calls().some(c => c.args.some((arg: string) => ["new", "add", "restart", "stop"].includes(arg)))).toBe(false);
+  const listing = Bun.spawnSync([join(f.bin, "ovnfs"), "--json", "ls"], { env: { FAKE_OVNFS_ROOT: f.dir } });
+  expect(listing.exitCode).toBe(0);
+  expect(JSON.parse(listing.stdout.toString()).checkouts).toEqual([]);
+});
+
 test("opens a detached revision with ignored inputs and removes it through ovnfs", () => {
   const f = fixture(); const before = f.git("rev-parse", "HEAD");
   const r = f.open(); expect(r.code).toBe(0);
