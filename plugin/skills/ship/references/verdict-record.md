@@ -2,16 +2,19 @@
 
 The caller owns the required proof set. Before delegating, save `expected.json` in the attempt's Scratch entry and give the Verifier its contents. Include every required build, test, Doctor, Launch, journey, negative probe, parent-versus-head comparison, and cleanup step selected from the ticket and Verify skill. Give each step a unique stable ID and describe its action and passing observation in the brief. Required native proof stays required when the native runtime is unavailable, and a local substitute cannot pass it.
 
-The expected record has full `head_sha` and `base_sha` strings, the caller's computed stable `patch_id`, and a nonempty `required_steps` array of unique nonempty string IDs. An empty diff has an empty string patch id. For example:
+The expected record has full `head_sha` and `base_sha` strings, the caller's computed stable `patch_id`, and a nonempty `required_steps` array of unique nonempty string IDs. An empty diff has an empty string patch id. The required `human_needed_steps` array lists the unique IDs in `required_steps` that need a human answer. Use `[]` when none do. For example:
 
 ```json
 {
 	"head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 	"base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 	"patch_id": "cccccccccccccccccccccccccccccccccccccccc",
-	"required_steps": ["tests", "branch-race-negative", "native-journey"]
+	"required_steps": ["tests", "branch-race-negative", "native-journey"],
+	"human_needed_steps": []
 }
 ```
+
+Before spawning a Verifier, resolve any nonempty `human_needed_steps` by changing the proof plan under the existing proof and waiver rules. A scripted answer can prove scripted transport and recording. It cannot prove required human consent or replace mandatory native proof.
 
 Keep these expectations separate from the Verifier's report. A producer's own `required_steps` field cannot remove a requirement. A new required step invalidates reuse of a record that does not cover it, even when the patch id matches.
 

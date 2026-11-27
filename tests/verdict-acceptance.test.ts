@@ -9,6 +9,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 const expected = {
   head_sha: "a".repeat(40), base_sha: "b".repeat(40), patch_id: "c".repeat(40),
   required_steps: ["tests", "branch-race-negative", "native-journey"],
+  human_needed_steps: [],
 };
 function passing(verdict = "PASS") {
   return {
@@ -102,6 +103,29 @@ test("proof coverage comes from the parent, not producer requirements, legacy re
     expect(check(passing(), { ...expected, required_steps }).code).toBe(2);
   }
   expect(check(passing(), { ...expected, required_steps: [...expected.required_steps, "new-required-journey"] }).code).toBe(2);
+});
+
+test("caller expectations must declare which required proof steps need a human", () => {
+  const { check } = fixture();
+  const { human_needed_steps: _declaration, ...undeclared } = expected;
+  const missing = check(passing(), undeclared);
+  expect(missing.code).toBe(2);
+  expect(missing.result.valid).toBe(false);
+  expect(missing.result.problems[0]).toMatch(/human_needed_steps.*\[\]/);
+
+  for (const human_needed_steps of [null, "tests", [1], ["tests", "tests"]]) {
+    const malformed = check(passing(), { ...expected, human_needed_steps });
+    expect(malformed.code).toBe(2);
+    expect(malformed.result.valid).toBe(false);
+    expect(malformed.result.problems[0]).toMatch(/human_needed_steps/);
+  }
+
+  const unknown = check(passing(), { ...expected, human_needed_steps: ["approval"] });
+  expect(unknown.code).toBe(2);
+  expect(unknown.result.valid).toBe(false);
+  expect(unknown.result.problems[0]).toMatch(/human_needed_steps.*approval.*required_steps/);
+
+  expect(check(passing(), { ...expected, human_needed_steps: ["native-journey"] }).result.valid).toBe(true);
 });
 
 test("an empty patch identity remains valid and optional nonpassing proof does not replace required coverage", () => {

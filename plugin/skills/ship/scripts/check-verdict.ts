@@ -1,22 +1,17 @@
 import { readFileSync } from "node:fs";
+import { parseExpectedRecord } from "./expected-record.ts";
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
-const sha = (value: unknown): value is string => typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
 const verdicts = new Set(["PASS", "PASS+NOTES", "FAIL", "DRIFT", "REFUSED"]);
 const outcomes = new Set(["passed", "failed", "unavailable"]);
 
 try {
   const [expectedPath, recordPath, ...extra] = process.argv.slice(2);
   if (!expectedPath || !recordPath || extra.length) throw new Error("Usage: bun check-verdict.ts <expected.json> <record.json>");
-  const expected: unknown = JSON.parse(readFileSync(expectedPath, "utf8"));
+  const expected = parseExpectedRecord(readFileSync(expectedPath, "utf8"));
   const record: unknown = JSON.parse(readFileSync(recordPath, "utf8"));
-  if (!object(expected) || !sha(expected.head_sha) || !sha(expected.base_sha) || typeof expected.patch_id !== "string" ||
-      !Array.isArray(expected.required_steps) || expected.required_steps.length === 0 || !expected.required_steps.every(text) ||
-      new Set(expected.required_steps).size !== expected.required_steps.length) {
-    throw new Error("Parent expectations need full head_sha and base_sha, a string patch_id, and nonempty unique required_steps IDs");
-  }
   if (!object(record)) throw new Error("Verdict record must be a JSON object");
   const problems: string[] = [];
   if (typeof record.verdict !== "string" || !verdicts.has(record.verdict)) problems.push("Unknown verdict");
