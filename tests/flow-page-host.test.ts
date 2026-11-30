@@ -425,14 +425,19 @@ test("after the host stops or dies, the next command starts it again and earlier
 });
 
 test("the host stops once idle, while an open reader or a publication in flight keeps it running", async () => {
-  const w = world({ idle: 1 });
+  // The CLI releases its publication hold before the test can observe the host.
+  const idle = 4;
+  const w = world({ idle });
   const opened = ok(open(w));
   expect(hostPids(w)).toHaveLength(1);
 
-  for (let i = 0; i < 6; i++) {
-    const response = await fetch(new URL("versions", opened.live.url), { signal: AbortSignal.timeout(1000) });
+  const versions = new URL("versions", opened.live.url);
+  const deadline = performance.now() + idle * 1000;
+  for (;;) {
+    const response = await fetch(versions, { signal: AbortSignal.timeout(2000) });
     expect(response.status).toBe(200);
     await response.json();
+    if (performance.now() >= deadline) break;
     await Bun.sleep(400);
   }
   expect(hostPids(w)).toHaveLength(1);
@@ -440,7 +445,7 @@ test("the host stops once idle, while an open reader or a publication in flight 
 
   const p = Bun.spawn(argv(["submit"], w, {}), { cwd: w.cwd, env: envOf(w, { session: "s-1" }), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
   expect(await until(() => hostPids(w).length === 1)).toBe(true);
-  await Bun.sleep(2500);
+  await Bun.sleep((idle + 1) * 1000);
   expect(p.exitCode).toBeNull();
   expect(hostPids(w)).toHaveLength(1);
   p.stdin.write(JSON.stringify(contribution(round(question("q")))));
