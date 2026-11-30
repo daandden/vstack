@@ -460,7 +460,7 @@ test.each(["gone", "reused", "gone-at-kill"])("processes reports a delivered SIG
     },
   }).workers;
   expect(readFileSync(attempts, "utf8")).toBe(`${pid} SIGTERM\n${state === "gone-at-kill" ? `${pid} SIGKILL\n` : ""}`);
-  await waitUntil(() => existsSync(term));
+  await waitUntil(() => existsSync(term) && readFileSync(term, "utf8") === "SIGTERM");
   expect(readFileSync(term, "utf8")).toBe("SIGTERM");
   expect(running(pid)).toBe(state === "reused");
   expect(worker).toMatchObject({ release: "proceed", candidates: [{ pid, outcome: "terminated" }] });
