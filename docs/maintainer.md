@@ -187,7 +187,7 @@ Each entry's `items:` list says which tree entries at the Pin are Upstream items
 
 ### UI upstream
 
-The UI upstream is `emilkowalski/skills`, keyed as `emil`, pinned at `64eb3deb9a5fbfa041faf783e0bc3fd635872e9c`. Its `skills/*` pattern discovers twenty items. Twelve ship as adapted visible Utility skills, each with an upstream MIT notice. Existing implementation, review, verification, and evidence owners keep their roles. `choreograph` covers coordinated motion, and `gestures` covers direct manipulation with Vaul guidance only for projects already using it. Apple-derived guidance and mobile-native cover web work, not Expo or Swift. Break-ui remains reference knowledge for existing implementation and Verify owners.
+The UI upstream is `emilkowalski/skills`, keyed as `emil`, pinned at `3fea8f7b56ded89a8bd61c0b3942e6a2844e64ad`. Its `skills/*` pattern discovers twenty items. Twelve ship as adapted visible Utility skills, each with an upstream MIT notice. Existing implementation, review, verification, and evidence owners keep their roles. `choreograph` covers coordinated motion. `gestures` covers direct manipulation and suggests Base UI Drawer or Vaul only when the project already depends on one. Apple-derived guidance and mobile-native cover web work, not Expo or Swift. Break-ui remains reference knowledge for existing implementation and Verify owners.
 
 `code-review` conditionally reaches motion review guidance in the coordinator and delegated Standards reviewers. The existing review owns blocking decisions and evidence. A browser-supported clip-path effect is not blocked by the upstream's broad property preference alone. [ADR 0051](adr/0051-selected-emil-skills-govern-animation-guidance.md), as amended by [ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css](adr/0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.md), governs applicability.
 
@@ -207,7 +207,9 @@ The [mobile-web Verify recipe](../.omp/skills/verify-vstack/features/frontend-mo
 
 The [audit-to-selected-change recipe](../.omp/skills/verify-vstack/features/frontend-motion-audit.md) covers read-only main and delegated surveys, vetted priorities, rejected additive candidates, explicit diagnostic selection, and safe scoped subtraction through existing implementation and motion review. Audit findings enter the existing Flow owner rather than upstream execute dispatch or another plan-status workflow. Source hashes bracket selection; browser observations cover visibility, unmount, callbacks, focus, and retained useful motion.
 
-The Update moves pstack to `0b46ec399d55f2829e88822998f53b84944837d3` and emil to the UI Pin above. Matt stays at `v1.3.2` and css at `92d436ba1937d1b1407c47e35abb3e199eaace2e`. Motion shorthand performance findings apply before Motion 14.2; layout animations, `onUpdate`, `transformTemplate`, inertia, and motion-value-driven values remain main-thread in every version. Browser acceleration still needs scenario-specific evidence.
+This Update moves pstack to `4d5593ed7f5d978ab643800443aad3d8c131d289`, emil to the UI Pin above, and ui-sdk to the Pin below. Matt, css, and cloudflare keep their Pins. Motion shorthand performance findings apply before Motion 14.2. Layout animations, `onUpdate`, `transformTemplate`, inertia, and motion-value-driven values remain main-thread in every version. Browser acceleration still needs scenario-specific evidence.
+
+The pstack rows `pstack/reframe` and `pstack/sharpen` merge into the existing `in-your-own-words` Utility skill. A direct invocation restates intent, teaches expert vocabulary with checked sources, and proposes a deeper prompt without starting the task. `interrogate` uses only the read-only intent restatement. Neither contribution adds a separate skill or command.
 
 `interrogate` is an answer-only Utility skill, not a review axis or End state step. It uses three isolated Session-model adversaries by default, independently reruns findings, merges shared root causes, reports dropped counts, and applies no fix. Failed starts or missing isolation stop its review; only started failures drop out, with at least two substantive candidates required. Existing review and final Verifier ownership remains unchanged.
 
@@ -215,9 +217,11 @@ Selection-only trigger evals across the twelve UI descriptions and interrogate, 
 
 ### UI SDK Upstream
 
-The `ui-sdk` Upstream is `vercel-labs/ui`. Its commit Pin tracks `packages/core/skills`, with only `packages/core/skills/ui-sdk` registered as an item. Row `ui-sdk/ui-sdk` adapts the skill as the visible [ui-sdk Utility skill](../plugin/skills/ui-sdk/SKILL.md), with its Apache-2.0 license. It loads by description or by `/skill:ui-sdk` and has no Addon catalog key.
+The `ui-sdk` Upstream is `vercel-labs/ui`, pinned at `10724ddc72b09dd78cde3ea42ad8b7dd979443dc`. Its commit Pin tracks `packages/core/skills`, with only `packages/core/skills/ui-sdk` registered as an item. Row `ui-sdk/ui-sdk` adapts the skill as the visible [ui-sdk Utility skill](../plugin/skills/ui-sdk/SKILL.md), with its Apache-2.0 license. It loads by description or by `/skill:ui-sdk` and has no Addon catalog key.
 
 The skill uses the installed package docs for API facts. It keeps the agent bridge and its agent test for every UI SDK interface. The running workflow owns all other test seams and proof. See the [UI SDK ADR](adr/20261126-web-fullstack-recommends-ui-sdk-and-the-reader-keeps-reka-for-now.md) for the adaptation decision and the [frontend guidance Verify recipe](../.omp/skills/verify-vstack/features/frontend-guidance.md#native-utility-discovery) for loadability proof.
+
+For ordinary library bugs, the skill can offer to report the bug. Posting requires separate approval through `ask` of the exact public text and target. Possible security bugs stop at the project's private reporting policy.
 
 ### Cloudflare upstream
 

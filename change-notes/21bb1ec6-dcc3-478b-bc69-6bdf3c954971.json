@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "level": "minor",
+  "entries": [
+    "Expand in-your-own-words with checked expert vocabulary and a proposed prompt rewrite, while keeping interrogate's intent check read-only.",
+    "Add Base UI Drawer guidance to gestures for projects that already use it and retain Vaul guidance.",
+    "Offer to report ordinary UI SDK bugs, with separate approval of the exact public post and its destination."
+  ]
+}

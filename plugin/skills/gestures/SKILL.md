@@ -7,11 +7,11 @@ description: "Use when building or fixing web drag, swipe, fling, reorder, pull-
 
 Apply this guidance to the current web interaction. The existing vstack owner retains scope, edits, planning, review, verification, and evidence. Audit-only work stays read-only; implementation needs the owner's selected scope. This Utility skill creates no separate executor or final proof authority.
 
-Adapted from [Emil Kowalski's gestures](https://github.com/emilkowalski/skills/tree/64eb3deb9a5fbfa041faf783e0bc3fd635872e9c/skills/gestures). The [MIT notice](LICENSE) ships here.
+Adapted from [Emil Kowalski's gestures](https://github.com/emilkowalski/skills/tree/3fea8f7b56ded89a8bd61c0b3942e6a2844e64ad/skills/gestures). The [MIT notice](LICENSE) ships here.
 
 ## Reuse the existing component
 
-Use the project's existing accessible gesture solution. When the project already depends on Vaul, prefer its compatible drawer or bottom-sheet primitive over rebuilding drag, momentum, overlay progress, focus trapping, and Escape handling. Otherwise keep the installed stack. This skill requires neither Vaul nor another dependency. A new dependency needs the owner's normal explicit approval.
+Use the project's existing accessible gesture solution. For a drawer or bottom sheet, inspect and keep the project's installed primitive, such as Base UI's Drawer or Vaul. Reuse its drag, momentum, overlay progress, focus, and Escape behavior instead of rebuilding them. Otherwise keep the installed stack. This skill recommends no new dependency. Adding one needs the owner's normal explicit approval.
 
 Before using any library API, inspect the application's dependency and version and consult matching documentation. Examples below describe behavior, not a stack-independent API contract.
 
@@ -33,11 +33,14 @@ Derive overlay opacity and any background scale from the same drag progress. In 
 
 Capture the active pointer, retain its identity, and ignore extra pointers until the gesture ends. Handle release, pointer cancellation, and lost capture. Preserve native scrolling outside the intended gesture. For a vertical drag with horizontal scrolling allowed, `touch-action: pan-x` is one possible policy; inspect the actual scroll region and gesture ownership. Exempt interactive children from drag initiation.
 
-## Existing Vaul sheets
+## Existing drawer primitives
 
-Only when Vaul is already a dependency, inspect its current primitive and styling API. Its edge-attached iOS-style sheet uses a steep `cubic-bezier(0.32, 0.72, 0, 1)` curve over about 500ms. A small floating drawer can use roughly 200ms with a curve such as `cubic-bezier(0.165, 0.84, 0.44, 1)`. Match overlay, resizing, and content swaps to the same timing family.
+For an edge-attached sheet that settles with CSS, use the iOS sheet curve, `cubic-bezier(0.32, 0.72, 0, 1)`, over about 500ms. A small floating drawer can use about 200ms with a curve such as `cubic-bezier(0.165, 0.84, 0.44, 1)`. Match the backdrop, resizing, and content swaps to the same timing family.
 
-Check that the installed Vaul version exposes `[data-vaul-drawer]` and `[data-vaul-overlay]` before styling them. Use `data-vaul-no-drag` for interactive descendants only when that version supports it. Preserve the primitive's focus trapping, Escape, cancellation, and close lifecycle. A CSS settle can be appropriate even though a custom momentum-driven release generally uses a spring. Reconcile the actual behavior rather than imposing contradictory driver rules.
+Turn off the drawer's CSS transition while the pointer drags so the drawer tracks the pointer without delay. Preserve the primitive's focus trapping, Escape, cancellation, and close lifecycle. A CSS settle can fit these primitives even though a custom momentum-driven release generally uses a spring.
+
+- **Base UI Drawer.** Supply the motion styles for the unstyled primitive. If the installed version exposes `[data-swiping]` on the popup, set `transition: none` in that state. Check that the installed version supports `data-base-ui-swipe-ignore` before using it on interactive descendants. When the version supports axis values, use `data-base-ui-swipe-ignore="x"` on a horizontally scrolling row so a vertical drag there can still move the sheet.
+- **Vaul.** Check that the installed version exposes `[data-vaul-drawer]` and `[data-vaul-overlay]` before styling them. Use `data-vaul-no-drag` for interactive descendants only when that version supports it. Do not carry Base UI's axis values over to Vaul.
 
 ## Direction, hold, and accessibility
 
