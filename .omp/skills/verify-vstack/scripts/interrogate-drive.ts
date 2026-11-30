@@ -96,7 +96,11 @@ function checkChildren(sessionFile: string, workers: Map<string, Worker>) {
   const sessionIds = new Set<string>();
   const childProbes = transcripts.flatMap((path, index) => {
     const records = read(path).split("\n").filter(Boolean).map(line => JSON.parse(line));
-    const session = records[0];
+    const first = records[0];
+    const hasTitle = first?.type === "title" && first.v === 1 &&
+      typeof first.title === "string" && typeof first.updatedAt === "string" &&
+      typeof first.pad === "string" && (first.source === undefined || first.source === "auto" || first.source === "user");
+    const session = records[hasTitle ? 1 : 0];
     if (session?.type !== "session" || typeof session.id !== "string" || !session.id || sessionIds.has(session.id) ||
         session.parentSession !== sessionFile || typeof session.cwd !== "string") throw new Error(`Invalid worker transcript: ${path}`);
     sessionIds.add(session.id);

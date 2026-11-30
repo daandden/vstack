@@ -82,7 +82,9 @@ async function recordFind() {
       journal = readFileSync(join(dir, "changes.jsonl"), "utf8");
     } else {
       const header = { type: "session", id: slug, cwd, parentSession: parent };
-      writeFileSync(sessionFile, `${JSON.stringify(header)}\n${JSON.stringify(result)}\n`);
+      const title = { type: "title", v: 1, title: slug, source: "auto", updatedAt: "2026-11-30T00:00:00.000Z", pad: "" };
+      const prefix = redirected ? JSON.stringify(title) + "\n" : "";
+      writeFileSync(sessionFile, `${prefix}${JSON.stringify(header)}\n${JSON.stringify(result)}\n`);
       fallbackEvents.push(...events);
     }
   }

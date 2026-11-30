@@ -62,7 +62,7 @@ for (const label of ["mixed", "unavailable"] as const) {
   }, 15_000);
 }
 
-test("the checkpoint accepts real child probes even when both redirect stdout", async () => {
+test("the checkpoint accepts titled child sessions with redirected probe output", async () => {
   await check("unavailable", "redirected-probes", (dir, status) => {
     const rush = json(dir, "peer-rush.stdout");
     const free = json(dir, "peer-free.stdout");
