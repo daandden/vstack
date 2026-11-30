@@ -191,7 +191,7 @@ The UI upstream is `emilkowalski/skills`, keyed as `emil`, pinned at `64eb3deb9a
 
 `code-review` conditionally reaches motion review guidance in the coordinator and delegated Standards reviewers. The existing review owns blocking decisions and evidence. A browser-supported clip-path effect is not blocked by the upstream's broad property preference alone. [ADR 0051](adr/0051-selected-emil-skills-govern-animation-guidance.md), as amended by [ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css](adr/0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.md), governs applicability.
 
-None of the twelve adaptations is deferred. `ask-emil` is rejected as a second UI router. `learn-taste` merges its design-correction signals into `session`, which keeps its own approval and editing routes.
+None of the twelve adaptations is deferred. `ask-emil` is rejected as a second UI router. `learn-taste` is rejected because the user plans to distill design taste across sessions in their own repo, and `session` reviews only skill and environment lessons.
 
 The six permanent exclusions for spec 338 are `animation-vocabulary`, `ask-sonner`, `pick-ui-library`, upstream `prototype`, `animate-expo`, and `write-swift`. Vstack's own prototype remains owned by the default branch; UI integration preserves its current version.
 
