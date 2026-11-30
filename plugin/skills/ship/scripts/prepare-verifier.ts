@@ -2,11 +2,13 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, unlink
 import { dirname, isAbsolute, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { declaredInput, readInputs, refuseCommittedOverlap } from "../../vstack-worktree/scripts/inputs.ts";
+import { isScratchSessionId } from "../../vstack-tmp/scripts/scratch.ts";
+import { parseExpectedRecord } from "./expected-record.ts";
 
 const record = { verdict: "REFUSED", head_sha: null as string | null, base_sha: null as string | null, patch_id: null as string | null, evidence: [] as string[], notes: [] as string[], proof_steps: [] };
 const removed: string[] = [];
-function git(repo: string, args: string[], stdin?: Uint8Array): string {
-  const p = Bun.spawnSync(["git", "-C", repo, ...args], { stdin, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
+function git(repo: string, args: string[], stdin?: Uint8Array, env = process.env): string {
+  const p = Bun.spawnSync(["git", "-C", repo, ...args], { stdin, env: { ...env, GIT_OPTIONAL_LOCKS: "0" } });
   if (p.exitCode) throw new Error(p.stderr.toString().trim() || `git ${args[0]} failed`);
   return new TextDecoder("utf-8", { fatal: true }).decode(p.stdout);
 }
@@ -21,14 +23,50 @@ function safeLeaf(root: string, path: string): string {
   }
   return full;
 }
-try {
-  const [command, ...args] = process.argv.slice(2);
-  const options = new Map<string, string>();
-  let requiredInputs: string[] = [];
-  for (let i = 0; i < args.length; i += 2) {
-    if (!["--repo", "--shared", "--head", "--base", "--record", "--inputs"].includes(args[i]) || !args[i + 1] || options.has(args[i])) throw new Error("Use preflight or clean-head with --repo, --shared, --head, --base, --record, and --inputs.");
-    options.set(args[i], args[i + 1]);
+function preSpawn(options: Map<string, string>) {
+  if (!isAbsolute(options.get("--scratch-dir") ?? "")) {
+    throw new Error("Pass the absolute project Scratch dir with --scratch-dir.");
   }
+  if (!isScratchSessionId(options.get("--session-id"))) {
+    throw new Error("Pass the parent Scratch session id with --session-id. Use the parent omp session's valid PI_SESSION_ID.");
+  }
+  const expectedPath = options.get("--expected");
+  if (!expectedPath || !isAbsolute(expectedPath)) {
+    throw new Error("Pass the absolute path to the attempt's expected.json with --expected.");
+  }
+  let source: string;
+  try {
+    source = readFileSync(expectedPath, "utf8");
+  } catch {
+    throw new Error(`Write a readable expected.json at ${JSON.stringify(expectedPath)} or correct --expected.`);
+  }
+  const { human_needed_steps, head_sha, base_sha } = parseExpectedRecord(source);
+  if (human_needed_steps.length > 0) {
+    throw new Error(`Required steps need a human answer: ${human_needed_steps.map(id => JSON.stringify(id)).join(", ")}. Revise the proof plan under the existing proof and waiver rules before spawning.`);
+  }
+  const sharedArg = options.get("--shared");
+  const sharedFix = "Pass the absolute Git toplevel of the Shared checkout with --shared.";
+  if (!sharedArg || !isAbsolute(sharedArg)) throw new Error(sharedFix);
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_NO_LAZY_FETCH: "1" };
+  const revParse = (...args: string[]) => git(sharedArg, ["rev-parse", ...args], undefined, env).trim();
+  try {
+    for (const key of revParse("--local-env-vars").split("\n")) delete env[key];
+    if (realpathSync(revParse("--show-toplevel")) !== realpathSync(sharedArg)) throw new Error("Not the Git toplevel.");
+  } catch (error) {
+    throw new Error(sharedFix, { cause: error });
+  }
+  for (const [field, sha] of [["head", head_sha], ["base", base_sha]]) {
+    const fix = `Fetch the ${field} commit ${sha} into the Shared checkout or correct ${field}_sha in expected.json.`;
+    try {
+      if (revParse("--verify", `${sha}^{commit}`) !== sha) throw new Error("Not the exact commit.");
+    } catch (error) {
+      throw new Error(fix, { cause: error });
+    }
+  }
+  return { ok: true, head_sha, base_sha };
+}
+
+function prepareVerifier(command: string, options: Map<string, string>) {
   const repo = realpathSync(options.get("--repo") ?? process.cwd());
   const sharedArg = options.get("--shared");
   if (!sharedArg || !isAbsolute(sharedArg)) throw new Error("Shared checkout absolute path is required in the brief.");
@@ -36,7 +74,7 @@ try {
   const top = realpathSync(git(repo, ["rev-parse", "--show-toplevel"]).trim());
   if (repo !== top || shared === top) throw new Error("Shared checkout must differ from the verifier's own Git toplevel. Use an isolated eval agent and /skill:setup-vstack.");
   if (realpathSync(git(shared, ["rev-parse", "--show-toplevel"]).trim()) !== shared) throw new Error("Shared checkout must name its Git toplevel.");
-  requiredInputs = readInputs(options.get("--inputs"));
+  const requiredInputs = readInputs(options.get("--inputs"));
   if (command !== "preflight" && command !== "clean-head") throw new Error("Unknown command. Use preflight or clean-head.");
   const recordPath = options.get("--record");
   if (!recordPath || !isAbsolute(recordPath)) throw new Error("Checkout record absolute path is required.");
@@ -131,9 +169,33 @@ try {
     if (others().some(name => !declaredInput(name, requiredInputs))) throw new Error("Untracked nonignored inputs remain in the head worktree.");
   }
   console.log(JSON.stringify({ ok: true, head_sha: record.head_sha, base_sha: record.base_sha, patch_id: record.patch_id, repo, shared, worktree, shared_excludes: excludes, inputs: requiredInputs, removed }));
+}
+
+const [command, ...args] = process.argv.slice(2);
+const callerSide = command === "pre-spawn";
+try {
+  const allowed = callerSide
+    ? ["--shared", "--scratch-dir", "--session-id", "--expected"]
+    : ["--repo", "--shared", "--head", "--base", "--record", "--inputs"];
+  const options = new Map<string, string>();
+  for (let i = 0; i < args.length; i += 2) {
+    if (!allowed.includes(args[i]) || args[i + 1] === undefined || options.has(args[i]) || (!callerSide && !args[i + 1])) {
+      throw new Error(callerSide
+        ? "Use pre-spawn with --shared, --scratch-dir, --session-id, and --expected."
+        : "Use preflight or clean-head with --repo, --shared, --head, --base, --record, and --inputs.");
+    }
+    options.set(args[i], args[i + 1]);
+  }
+  if (callerSide) console.log(JSON.stringify(preSpawn(options)));
+  else prepareVerifier(command, options);
 } catch (error) {
-  record.notes.push(error instanceof Error ? error.message : String(error));
-  if (removed.length) record.notes.push(`Removed untracked paths: ${JSON.stringify(removed)}`);
-  console.log(JSON.stringify(record));
+  const message = error instanceof Error ? error.message : String(error);
+  if (callerSide) {
+    console.log(JSON.stringify({ ok: false, error: message }));
+  } else {
+    record.notes.push(message);
+    if (removed.length) record.notes.push(`Removed untracked paths: ${JSON.stringify(removed)}`);
+    console.log(JSON.stringify(record));
+  }
   process.exitCode = 2;
 }

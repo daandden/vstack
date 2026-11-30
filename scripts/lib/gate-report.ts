@@ -59,8 +59,7 @@ export class GateReport {
     }
   };
 
-  /** `shadow` captures this run's own inputs, is off, or reuses an outer gate run's shared capture file. */
-  constructor(readonly root: string, readonly file: string, base?: string, private readonly phasesOnly = false, upstreams?: string, shadow: "own" | "off" | { shared: string } = "own") {
+  constructor(readonly root: string, readonly file: string, base?: string, private readonly phasesOnly = false, upstreams?: string, private readonly options: { shadow?: "own" | "off" | { shared: string }; testFiles?: readonly string[] } = {}) {
     mkdirSync(dirname(file), { recursive: true });
     const environment = Object.fromEntries(Object.entries(process.env).sort(([a], [b]) => a.localeCompare(b)));
     this.identity = {
@@ -76,7 +75,8 @@ export class GateReport {
         installedLockSha256: fileHash(root, "node_modules/.bun/lock"),
       },
     };
-    if (shadow !== "off") this.shadow = new GateShadow(root, file, base, upstreams, shadow === "own" ? undefined : shadow.shared);
+    const shadow = options.shadow ?? "own";
+    if (!options.testFiles && shadow !== "off") this.shadow = new GateShadow(root, file, base, upstreams, shadow === "own" ? undefined : shadow.shared);
     process.on("SIGINT", this.onSignal);
     process.on("SIGTERM", this.onSignal);
     this.save();
@@ -95,6 +95,7 @@ export class GateReport {
       startedAt: this.startedAt, finishedAt: this.finishedAt, durationMs: this.durationMs,
       phaseOccupancyMs: this.stages.reduce((sum, stage) => sum + (stage.durationMs ?? 0), 0),
       identity: this.identity, stages: this.stages, evidence: this.file,
+      ...(this.options.testFiles ? { testFiles: this.options.testFiles } : {}),
     };
   }
 

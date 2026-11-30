@@ -502,8 +502,67 @@ test("gates run all four stages and fail on every failing stage", async () => {
   const f = fixture(); writeFiles(f.root, { "plugin/skills/wording/SKILL.md": "Changed text.\n" });
   const env = commands(f);
   const clean = await f.run(f.root, ["gates"], env); expect(clean.code).toBe(0); expect(clean.plan.stages.map((s: any) => s.name)).toEqual(["validate", "check", "test", "smoke"]);
+  expect(clean.plan).not.toHaveProperty("testFiles");
   for (const stage of ["validate", "check", "test", "smoke"]) expect((await f.run(f.root, ["gates"], { ...env, FAIL_STAGE: stage })).code).toBe(2);
 }, 30000);
+
+test("scoped gates forward only the named test files and preserve the other stages", async () => {
+  const f = fixture();
+  const skill = "plugin/skills/wording";
+  writeFiles(f.root, { [`${skill}/SKILL.md`]: "Changed text.\n" });
+  const env = commands(f);
+  const injected = JSON.parse(env.VSTACK_MAINTAIN_COMMANDS);
+  const files = ["tests/z.test.ts", "tests/with space.test.ts"];
+  for (const failure of ["", "validate", "check", "test", "smoke"]) {
+    const result = await f.run(f.root, ["gates", "--tests", ...files, "--scratch", join(f.dir, "scratch")], { ...env, FAIL_STAGE: failure });
+    expect(result.code, result.stdout + result.stderr).toBe(failure ? 2 : 0);
+    const report = JSON.parse(result.stdout);
+    expect(report.testFiles).toEqual(files);
+    expect(JSON.parse(readFileSync(report.evidence, "utf8"))).toEqual(report);
+    const [validate, check, testStage, smoke] = report.stages;
+    expect(report.stages.map((s: { name: string; outcome: string }) => [s.name, s.outcome])).toEqual(
+      ["validate", "check", "test", "smoke"].map(name => [name, name === failure ? "failed" : "passed"]),
+    );
+    expect(validate.command).toEqual([...injected.validate, join(f.root, skill)]);
+    expect(check.phases[0].command).toEqual(injected.check);
+    expect(testStage.command).toEqual([...injected.test, ...files]);
+    expect(smoke.command.slice(0, -1)).toEqual([...injected.smoke, join(f.root, "plugin")]);
+  }
+}, 30000);
+
+test("scoped gates refuse a missing file through the real runner before the selected test executes", async () => {
+  const f = fixture();
+  const runner = join(import.meta.dir, "../scripts/test.ts");
+  const existing = "tests/chosen.test.ts", missing = "tests/missing.test.ts";
+  const marker = join(f.dir, "test-ran");
+  writeFiles(f.root, {
+    "package.json": JSON.stringify({ scripts: { test: `bun ${JSON.stringify(runner)}` } }),
+    "bunfig.toml": '[test]\nroot = "tests"\n',
+    [existing]: `import { test } from "bun:test"; import { writeFileSync } from "node:fs";
+test("marker", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
+  });
+  const injected = JSON.parse(commands(f).VSTACK_MAINTAIN_COMMANDS);
+  delete injected.test;
+  const result = await f.run(f.root, ["gates", "--tests", existing, missing], { VSTACK_MAINTAIN_COMMANDS: JSON.stringify(injected) });
+  expect(result.code).toBe(2);
+  const report = JSON.parse(result.stdout);
+  expect(report.testFiles).toEqual([existing, missing]);
+  const [check, testStage, smoke] = report.stages;
+  expect(check.outcome).toBe("passed");
+  expect(testStage.outcome).toBe("failed");
+  expect(testStage.phases.map((p: { name: string }) => p.name)).toEqual(["test-runner"]);
+  expect(testStage.output).toContain(`Test file does not exist or is not a regular file: ${missing}`);
+  expect(existsSync(marker)).toBe(false);
+  expect(smoke.outcome).toBe("passed");
+}, 30000);
+
+test("gates --tests without files refuses instead of running the full suite", async () => {
+  const f = fixture();
+  const result = await f.run(f.root, ["gates", "--tests"], commands(f));
+  expect(result.code).toBe(2);
+  expect(JSON.parse(result.stdout).reason).toBe("--tests requires at least one test file");
+}, 30000);
+
 test("gates isolate smoke output from home, delete temp output, and retain failure evidence in Scratch", async () => {
   const f = fixture(); const smokeEnv = smokeCommands(f);
   for (const failed of [false, true]) {

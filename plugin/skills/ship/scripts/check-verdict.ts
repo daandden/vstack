@@ -1,22 +1,36 @@
 import { readFileSync } from "node:fs";
+import { parseExpectedRecord } from "./expected-record.ts";
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+const hasEvidence = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every(text);
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
-const sha = (value: unknown): value is string => typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
-const verdicts = new Set(["PASS", "PASS+NOTES", "FAIL", "DRIFT", "REFUSED"]);
+const verdicts = new Set(["PASS", "PASS+NOTES", "FAIL", "DRIFT", "REFUSED", "UNAVAILABLE"]);
 const outcomes = new Set(["passed", "failed", "unavailable"]);
+const stopKinds = new Set(["tool_deadline", "control_timeout", "host_failure"]);
+
+function recoveryProblem(recovery: unknown, stepOutcome: string): string | undefined {
+  if (!object(recovery) || !text(recovery.cause) || !text(recovery.repair)) {
+    return "needs a cause and a repair";
+  }
+  if (!Array.isArray(recovery.earlier_runs) || recovery.earlier_runs.length !== 1) return "needs exactly one earlier run";
+  const [earlier] = recovery.earlier_runs;
+  if (!object(earlier) || !hasEvidence(earlier.evidence)) return "needs evidence for the earlier run";
+  if (earlier.outcome !== "stopped") return "needs a stopped earlier run";
+  if (typeof earlier.stop_kind !== "string" || !stopKinds.has(earlier.stop_kind)) return "has an unknown stop kind";
+  const run = recovery.run;
+  if (!object(run) || typeof run.outcome !== "string" || !outcomes.has(run.outcome) || !hasEvidence(run.evidence)) {
+    return "needs a passed/failed/unavailable recovery run with evidence";
+  }
+  const expectedOutcome = run.outcome === "passed" ? "passed" : "unavailable";
+  if (stepOutcome !== expectedOutcome) return `run outcome requires ${expectedOutcome === "passed" ? "a passed" : "an unavailable"} step`;
+}
 
 try {
   const [expectedPath, recordPath, ...extra] = process.argv.slice(2);
   if (!expectedPath || !recordPath || extra.length) throw new Error("Usage: bun check-verdict.ts <expected.json> <record.json>");
-  const expected: unknown = JSON.parse(readFileSync(expectedPath, "utf8"));
+  const expected = parseExpectedRecord(readFileSync(expectedPath, "utf8"));
   const record: unknown = JSON.parse(readFileSync(recordPath, "utf8"));
-  if (!object(expected) || !sha(expected.head_sha) || !sha(expected.base_sha) || typeof expected.patch_id !== "string" ||
-      !Array.isArray(expected.required_steps) || expected.required_steps.length === 0 || !expected.required_steps.every(text) ||
-      new Set(expected.required_steps).size !== expected.required_steps.length) {
-    throw new Error("Parent expectations need full head_sha and base_sha, a string patch_id, and nonempty unique required_steps IDs");
-  }
   if (!object(record)) throw new Error("Verdict record must be a JSON object");
   const problems: string[] = [];
   if (typeof record.verdict !== "string" || !verdicts.has(record.verdict)) problems.push("Unknown verdict");
@@ -37,12 +51,22 @@ try {
   if (!Array.isArray(record.proof_steps)) problems.push("proof_steps must be an array of per-step outcomes");
   else for (const step of record.proof_steps) {
     if (!object(step) || !text(step.id) || typeof step.outcome !== "string" || !outcomes.has(step.outcome) ||
-        !Array.isArray(step.evidence) || step.evidence.length === 0 || !step.evidence.every(text)) {
+        !hasEvidence(step.evidence)) {
       problems.push("Each proof step needs an ID, passed/failed/unavailable outcome, and nonempty evidence strings");
       continue;
     }
+    if (Object.hasOwn(step, "recovery")) {
+      const problem = recoveryProblem(step.recovery, step.outcome);
+      if (problem) problems.push(`Proof step ${step.id} recovery ${problem}`);
+    }
     if (steps.has(step.id)) problems.push(`Duplicate proof step ${step.id}`);
     steps.set(step.id, { outcome: step.outcome, evidence: step.evidence });
+  }
+  const unavailable = expected.required_steps.find(id => steps.get(id)?.outcome === "unavailable");
+  if (unavailable && (record.verdict === "FAIL" || record.verdict === "DRIFT")) {
+    problems.push(`Required proof ${unavailable} unavailable; use an UNAVAILABLE Verdict`);
+  } else if (!unavailable && record.verdict === "UNAVAILABLE") {
+    problems.push("UNAVAILABLE needs an unavailable required proof step");
   }
   const valid = problems.length === 0;
   for (const id of expected.required_steps) {

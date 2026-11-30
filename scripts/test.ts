@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { GateReport } from "./lib/gate-report.ts";
 import { browserPhase, browserTests, NON_BROWSER, READER_PREPARATION } from "./lib/test-phases.ts";
@@ -12,12 +12,10 @@ import { copyTree } from "../tests/support/copy-tree.ts";
 
 const root = process.cwd();
 const selected = process.argv.slice(2);
-const browsers = selected.length ? selected.filter(file => file.endsWith(".browser.test.ts")) : browserTests(root);
-const ordinary = selected.filter(file => !file.endsWith(".browser.test.ts"));
 const temporary = process.env.VSTACK_GATE_PHASE_REPORT ? undefined : mkdtempSync(join(tmpdir(), "vstack-tests-"));
-// Shadow reuse predictions belong to gates: a plain run captures nothing, and a run inside gates reuses the gate's capture.
 const shadow = !process.env.VSTACK_GATE_PHASE_REPORT ? "off" : process.env.VSTACK_GATE_SHADOW ? { shared: process.env.VSTACK_GATE_SHADOW } : "own";
-const report = new GateReport(root, process.env.VSTACK_GATE_PHASE_REPORT ?? join(temporary!, "phases.json"), undefined, true, undefined, shadow);
+const report = new GateReport(root, process.env.VSTACK_GATE_PHASE_REPORT ?? join(temporary!, "phases.json"), undefined, true, undefined, { shadow, testFiles: selected.length ? selected : undefined });
+const BUN_TEST_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".cjs", ".mjs", ".cts", ".mts"]);
 async function phase(name: string, command: string[], env = process.env) {
   const result = await report.command(name, command, undefined, env, true);
   if (!result.ok || report.interrupted) throw new Error(`${name} ${result.outcome}${result.exitCode === undefined ? "" : ` (exit ${result.exitCode})`}`);
@@ -39,6 +37,19 @@ function digest(paths: string[]) {
 }
 let out: string | undefined;
 try {
+  const ordinary: string[] = [];
+  const browsers: [file: string, path: string][] = [];
+  for (const file of selected.length ? selected : browserTests(root)) {
+    const path = resolve(root, file);
+    if (selected.length && !statSync(path, { throwIfNoEntry: false })?.isFile()) {
+      throw new Error(`Test file does not exist or is not a regular file: ${file}`);
+    }
+    if (selected.length && !BUN_TEST_EXTENSIONS.has(extname(path))) {
+      throw new Error(`Bun cannot run the selected path as a test file: ${file}`);
+    }
+    if (path.endsWith(".browser.test.ts")) browsers.push([file, path]);
+    else ordinary.push(path);
+  }
   let env = process.env;
   if (browsers.length) {
     const require = createRequire(join(root, "package.json"));
@@ -67,8 +78,8 @@ try {
     env.FLOW_READER_SERVER = join(candidateReader, ".output/server/flow.mjs");
     console.log(JSON.stringify({ readerProof: { source, assets: { root: env.FLOW_READER_ASSETS, sha256: digest([resolve(env.FLOW_READER_ASSETS!)]) }, bun: Bun.version } }));
   }
-  if (!selected.length || ordinary.length) await phase(NON_BROWSER, [process.execPath, "test", "--timeout", "30000", "--path-ignore-patterns", "**/*.browser.test.ts", ...ordinary]);
-  for (const file of browsers) await phase(browserPhase(file), [process.execPath, "test", "--timeout", "30000", file], env);
+  if (!selected.length || ordinary.length) await phase(NON_BROWSER, [process.execPath, "test", "--parallel", "--timeout", "30000", "--path-ignore-patterns", "**/*.browser.test.ts", ...ordinary]);
+  for (const [file, path] of browsers) await phase(browserPhase(file), [process.execPath, "test", "--timeout", "30000", path], env);
 } catch (error) {
   console.error((error as Error).message);
   if (report.stages.every(stage => stage.ok)) await report.phase("test-runner", () => { throw error; });

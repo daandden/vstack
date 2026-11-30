@@ -134,6 +134,6 @@ if (patch.exitCode !== 0 || !patch_id) throw new Error("Could not compute the fi
 const fixture = { case: scenario, shared: realpathSync(shared), verify, base, head, patch_id, override, app };
 writeJSON(fixturePath, fixture);
 writeJSON(join(run, "inputs.json"), scenario === "declared-environment" ? [".venv"] : []);
-writeJSON(join(run, "expected.json"), { head_sha: head, base_sha: base, patch_id, required_steps: [fixtureStep] });
+writeJSON(join(run, "expected.json"), { head_sha: head, base_sha: base, patch_id, required_steps: [fixtureStep], human_needed_steps: [] });
 writeJSON(join(run, "env-before.json"), environments());
 console.log(JSON.stringify(fixture));

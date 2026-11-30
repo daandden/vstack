@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { writeExecutable } from "./support/executable.ts";
@@ -34,8 +34,10 @@ function fixture() {
   symlinkSync(gitBin, join(bin, "git"));
   const env = { ...process.env, PATH: bin, FAKE_OVNFS_ROOT: dir, FAKE_GIT: gitBin,
     GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
-  function run(command: string, options = args) {
-    const p = Bun.spawnSync([process.execPath, script, command, ...options], { cwd: clone, env });
+  function run(command: string, options = args, gitOverrides?: Record<string, string>) {
+    const p = Bun.spawnSync([process.execPath, script, command, ...options], {
+      cwd: clone, env: gitOverrides ? { ...env, ...gitOverrides } : env,
+    });
     return { code: p.exitCode, record: JSON.parse(p.stdout.toString()) };
   }
   function create(revision = head, inputs: string[] = []) {
@@ -48,6 +50,101 @@ function fixture() {
   const snapshot = (repo: string) => [git(repo, "rev-parse", "HEAD"), git(repo, "status", "--porcelain=v1", "--untracked-files=all"), readFileSync(join(repo, ".git/index"))];
   return { dir, shared, clone, get worktree() { return worktree; }, recordPath, inputsPath, declare, base, head, args, env, run, create, snapshot };
 }
+
+function preSpawnFixture() {
+  const f = fixture();
+  const scratch = join(f.dir, "scratch"); mkdirSync(scratch);
+  const expectedPath = join(scratch, "expected.json");
+  const expected = {
+    head_sha: f.head, base_sha: f.base, patch_id: "a".repeat(40),
+    required_steps: ["tests", "picker"], human_needed_steps: [],
+  };
+  writeFileSync(expectedPath, JSON.stringify(expected));
+  const args = [
+    "--shared", f.shared, "--scratch-dir", scratch,
+    "--session-id", "01a2176c-a619-73a3-bad2-ebd3cd9c7aed", "--expected", expectedPath,
+  ];
+  const snapshot = () => [f.shared, f.clone].map(repo =>
+    readdirSync(repo, { encoding: "utf8", recursive: true }).sort().map(name => {
+      const path = join(repo, name);
+      const stat = lstatSync(path);
+      return [name, stat.mode, stat.isFile() ? readFileSync(path) : null];
+    })
+  );
+  return { ...f, expectedPath, expected, args, snapshot };
+}
+
+test.each([
+  ["--scratch-dir", "Pass the absolute project Scratch dir"],
+  ["--session-id", "Pass the parent Scratch session id"],
+])("pre-spawn refuses a missing %s without changing either checkout", (flag, fix) => {
+  const f = preSpawnFixture();
+  const before = f.snapshot();
+  const i = f.args.indexOf(flag);
+  const result = f.run("pre-spawn", f.args.toSpliced(i, 2));
+  expect(result.code).toBe(2);
+  expect(result.record).toMatchObject({ ok: false, error: expect.stringContaining(fix) });
+  expect(f.snapshot()).toEqual(before);
+});
+
+test("pre-spawn refuses a malformed Scratch session id without changing either checkout", () => {
+  const f = preSpawnFixture();
+  const before = f.snapshot();
+  const i = f.args.indexOf("--session-id");
+  const result = f.run("pre-spawn", f.args.toSpliced(i + 1, 1, "invalid-id"));
+  expect(result.code).toBe(2);
+  expect(result.record).toMatchObject({
+    ok: false,
+    error: expect.stringMatching(/Pass the parent Scratch session id with --session-id.*valid PI_SESSION_ID/),
+  });
+  expect(f.snapshot()).toEqual(before);
+});
+
+test.each([
+  ["malformed expected record", () => "{", ["Write expected.json as a valid JSON object"]],
+  ["missing human-needed declaration", ({ expected }: ReturnType<typeof preSpawnFixture>) =>
+    JSON.stringify({ ...expected, human_needed_steps: undefined }), ["Set human_needed_steps", "Use [] when none need a human answer"]],
+  ["required human answer", ({ expected }: ReturnType<typeof preSpawnFixture>) =>
+    JSON.stringify({ ...expected, human_needed_steps: ["picker"] }), ['"picker"', "Revise the proof plan under the existing proof and waiver rules"]],
+] as const)("pre-spawn refuses %s without changing either checkout", (_case, contents, fixes) => {
+  const f = preSpawnFixture();
+  writeFileSync(f.expectedPath, contents(f));
+  const before = f.snapshot();
+  const result = f.run("pre-spawn", f.args);
+  expect(result.code).toBe(2);
+  expect(result.record.ok).toBe(false);
+  for (const fix of fixes) expect(result.record.error).toContain(fix);
+  expect(f.snapshot()).toEqual(before);
+});
+
+test.each([
+  ["head", false],
+  ["base", false],
+  ["head", true],
+] as const)("pre-spawn refuses a clone-only %s commit with Git overrides=%s", (role, overrideGit) => {
+  const f = preSpawnFixture();
+  git(f.clone, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-qm", "clone only");
+  const cloneOnly = git(f.clone, "rev-parse", "HEAD");
+  writeFileSync(f.expectedPath, JSON.stringify({ ...f.expected, [`${role}_sha`]: cloneOnly }));
+  const overrides = overrideGit ? { GIT_DIR: join(f.clone, ".git"), GIT_WORK_TREE: f.shared } : undefined;
+  const before = f.snapshot();
+  const result = f.run("pre-spawn", f.args, overrides);
+  expect(result.code).toBe(2);
+  expect(result.record).toMatchObject({
+    ok: false,
+    error: expect.stringContaining(`Fetch the ${role} commit ${cloneOnly} into the Shared checkout`),
+  });
+  expect(f.snapshot()).toEqual(before);
+});
+
+test("pre-spawn accepts a complete assignment without changing either checkout", () => {
+  const f = preSpawnFixture();
+  const before = f.snapshot();
+  const result = f.run("pre-spawn", f.args);
+  expect(result.code).toBe(0);
+  expect(result.record).toMatchObject({ ok: true, head_sha: f.head, base_sha: f.base });
+  expect(f.snapshot()).toEqual(before);
+});
 
 test("validates an ovnfs head checkout opened and removed through the worktree CLI", () => {
   const f = fixture();

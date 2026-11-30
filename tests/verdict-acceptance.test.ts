@@ -9,6 +9,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 const expected = {
   head_sha: "a".repeat(40), base_sha: "b".repeat(40), patch_id: "c".repeat(40),
   required_steps: ["tests", "branch-race-negative", "native-journey"],
+  human_needed_steps: [],
 };
 function passing(verdict = "PASS") {
   return {
@@ -102,6 +103,125 @@ test("proof coverage comes from the parent, not producer requirements, legacy re
     expect(check(passing(), { ...expected, required_steps }).code).toBe(2);
   }
   expect(check(passing(), { ...expected, required_steps: [...expected.required_steps, "new-required-journey"] }).code).toBe(2);
+});
+
+function recovered() {
+  const record = passing();
+  const step = {
+    ...record.proof_steps[0]!,
+    recovery: {
+      earlier_runs: [{ outcome: "stopped", stop_kind: "tool_deadline", evidence: ["verify/run/tests-first.log"] }],
+      run: { outcome: "passed", evidence: ["verify/run/tests-recovery.log"] },
+      cause: "The tool stopped the suite before it exited.",
+      repair: "Removed the outer tool deadline.",
+    },
+  };
+  return { record: { ...record, proof_steps: [step, ...record.proof_steps.slice(1)] }, recovery: step.recovery };
+}
+
+test("a passing recovery counts only after a recognized infrastructure stop", () => {
+  const { check } = fixture();
+  const { record, recovery } = recovered();
+  for (const kind of ["tool_deadline", "control_timeout", "host_failure"]) {
+    recovery.earlier_runs[0]!.stop_kind = kind;
+    const accepted = check(record);
+    expect(accepted.code).toBe(0);
+    expect(accepted.result.record).toEqual(record);
+    expect(accepted.result.requires_review).toBe(true);
+  }
+  recovery.earlier_runs[0]!.stop_kind = "test_timeout";
+  const rejected = check(record);
+  expect(rejected.code).toBe(2);
+  expect(rejected.result.valid).toBe(false);
+  expect(rejected.result.problems).toContain("Proof step tests recovery has an unknown stop kind");
+});
+
+test("a proof step cannot claim recovery after two earlier runs", () => {
+  const { record, recovery } = recovered();
+  recovery.earlier_runs.push({ outcome: "stopped", stop_kind: "host_failure", evidence: ["verify/run/tests-second.log"] });
+  const rejected = fixture().check(record);
+  expect(rejected.code).toBe(2);
+  expect(rejected.result.valid).toBe(false);
+  expect(rejected.result.problems).toContain("Proof step tests recovery needs exactly one earlier run");
+});
+
+test("a behavioral failure cannot be relabeled as an infrastructure stop", () => {
+  const { record, recovery } = recovered();
+  recovery.earlier_runs[0]!.outcome = "failed";
+  const rejected = fixture().check(record);
+  expect(rejected.code).toBe(2);
+  expect(rejected.result.valid).toBe(false);
+  expect(rejected.result.problems).toContain("Proof step tests recovery needs a stopped earlier run");
+});
+
+test("an unsuccessful recovery leaves a required step and the Verdict unavailable", () => {
+  const { check } = fixture();
+  for (const outcome of ["failed", "unavailable"]) {
+    const { record, recovery } = recovered();
+    recovery.run.outcome = outcome;
+    const contradictory = check(record);
+    expect(contradictory.code).toBe(2);
+    expect(contradictory.result.valid).toBe(false);
+    expect(contradictory.result.problems).toContain("Proof step tests recovery run outcome requires an unavailable step");
+
+    record.proof_steps[0]!.outcome = "unavailable";
+    for (const verdict of ["FAIL", "DRIFT"]) {
+      record.verdict = verdict;
+      const rejected = check(record);
+      expect(rejected.code).toBe(2);
+      expect(rejected.result.valid).toBe(false);
+      expect(rejected.result.problems).toContain("Required proof tests unavailable; use an UNAVAILABLE Verdict");
+    }
+    record.verdict = "UNAVAILABLE";
+    const unavailable = check(record);
+    expect(unavailable.code).toBe(2);
+    expect(unavailable.result.valid).toBe(true);
+    expect(unavailable.result.problems).toContain("Required proof tests unavailable");
+    expect(unavailable.result.record).toEqual(record);
+  }
+});
+
+test("an unavailable required step without a rerun is not a product failure", () => {
+  const { check } = fixture();
+  const record = passing("FAIL");
+  record.proof_steps[0]!.outcome = "failed";
+  expect(check(record).result.valid).toBe(true);
+
+  record.proof_steps[0]!.outcome = "unavailable";
+  record.proof_steps[0]!.evidence = ["Tool deadline stopped the suite; there was no safe run-owned repair."];
+  const mislabeled = check(record);
+  expect(mislabeled.result.valid).toBe(false);
+  expect(mislabeled.result.problems).toContain("Required proof tests unavailable; use an UNAVAILABLE Verdict");
+
+  record.verdict = "UNAVAILABLE";
+  const unavailable = check(record);
+  expect(unavailable.code).toBe(2);
+  expect(unavailable.result.valid).toBe(true);
+  expect(unavailable.result.record).toEqual(record);
+  expect(check(passing("UNAVAILABLE")).result.valid).toBe(false);
+});
+
+test("caller expectations must declare which required proof steps need a human", () => {
+  const { check } = fixture();
+  const { human_needed_steps: _declaration, ...undeclared } = expected;
+  const missing = check(passing(), undeclared);
+  expect(missing.code).toBe(2);
+  expect(missing.result.valid).toBe(false);
+  expect(missing.result.problems[0]).toMatch(/human_needed_steps.*\[\]/);
+
+  for (const human_needed_steps of [null, "tests", [1], ["tests", "tests"]]) {
+    const malformed = check(passing(), { ...expected, human_needed_steps });
+    expect(malformed.code).toBe(2);
+    expect(malformed.result.valid).toBe(false);
+    expect(malformed.result.problems[0]).toMatch(/human_needed_steps/);
+  }
+
+  const unknown = check(passing(), { ...expected, human_needed_steps: ["approval"] });
+  expect(unknown.code).toBe(2);
+  expect(unknown.result.valid).toBe(false);
+  expect(unknown.result.problems[0]).toMatch(/human_needed_steps.*approval.*required_steps/);
+
+  expect(check(passing(), { ...expected, human_needed_steps: ["native-journey"] }).result.valid).toBe(true);
 });
 
 test("an empty patch identity remains valid and optional nonpassing proof does not replace required coverage", () => {
