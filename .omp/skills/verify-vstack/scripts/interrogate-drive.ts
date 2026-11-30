@@ -1,5 +1,5 @@
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, sep } from "node:path";
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const [checkoutArg, runArg, label, model, thinking, ...extra] = Bun.argv.slice(2);
@@ -13,8 +13,10 @@ const fixture = join(run, "data", `interrogate-${label}`);
 const evidence = join(run, `interrogate-${label}`);
 const sessions = join(evidence, "session");
 const config = join(evidence, "omp-config.json");
+const probeWitnesses = join(evidence, "probe-witnesses");
 mkdirSync(evidence);
 mkdirSync(sessions);
+mkdirSync(probeWitnesses, { mode: 0o700 });
 mkdirSync(dirname(fixture), { recursive: true });
 const out = (name: string, text: string) => writeFileSync(join(evidence, name), text);
 const json = (name: string, data: unknown) => out(name, JSON.stringify(data, null, 2) + "\n");
@@ -38,21 +40,45 @@ const witness = (name: string) => command(name, ["bun", helper, "witness", fixtu
 
 type Worker = { id: string; agent: string; agentSource: string; status: string; sessionFile?: string };
 type Frame = { type: string; [key: string]: any };
-type Probe = { probe: string; actual: number; expected: number; cwd: string; pid: number };
-type ShellEvent = { kind: string; pid?: number; argv?: unknown[] };
+type ShellCommand = { run: number; vpid: number; seq: number };
+type ShellEvent = { kind: string; pid?: number; argv?: unknown[]; command?: ShellCommand; status?: number };
 type ShellTrace = { v: number; historyTruncated?: boolean; history?: ShellEvent[] };
 
-function isReplaySpawn(event: ShellEvent) {
-  if (event.kind !== "Spawn" || typeof event.pid !== "number" ||
-      !Number.isSafeInteger(event.pid) || event.pid <= 0 || !Array.isArray(event.argv)) return false;
-  const [program, firstArg] = event.argv;
-  if (typeof program !== "string" || basename(program) !== "bun") return false;
-  const scriptIndex = firstArg === "run" ? 2 : 1;
-  const script = event.argv[scriptIndex], mode = event.argv[scriptIndex + 1];
-  if (typeof script !== "string") return false;
+const bunOptionsWithValues = new Set(["--cwd", "--env-file", "--config", "-c", "--preload", "-r", "--require", "--import"]);
+
+function replaySpawn(event: ShellEvent) {
+  const { pid, argv } = event;
+  if (event.kind !== "Spawn" || typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0 || !Array.isArray(argv)) return;
+  if (typeof argv[0] !== "string" || basename(argv[0]) !== "bun") return;
+  let i = 1;
+  for (let arg = argv[i]; typeof arg === "string"; arg = argv[i]) {
+    if (arg === "--") { i++; break; }
+    if (/^(?:-e|-p|--eval|--print)(?:=|$)/.test(arg)) return;
+    if (arg !== "run" && !arg.startsWith("-")) break;
+    i += bunOptionsWithValues.has(arg) ? 2 : 1;
+  }
+  const script = argv[i], mode = argv[i + 1];
+  if (typeof script !== "string") return;
   const name = basename(script);
-  return (name === "probe.ts" && (mode === "rush" || mode === "free")) ||
-    (name === "scope.ts" && mode === "restore");
+  if ((name === "probe.ts" && (mode === "rush" || mode === "free")) || (name === "scope.ts" && mode === "restore")) {
+    return { pid, script, mode };
+  }
+}
+
+function completedHistory(trace: ShellTrace | undefined) {
+  if (trace?.v === 1 && !trace.historyTruncated && Array.isArray(trace.history) &&
+      trace.history.some(event => event.kind === "RunEnd")) return trace.history;
+}
+
+function probeExit(history: ShellEvent[], index: number) {
+  const key = history[index].command;
+  if (!key || !Number.isSafeInteger(key.run) || !Number.isSafeInteger(key.vpid) || !Number.isSafeInteger(key.seq)) return;
+  for (let i = index + 1; i < history.length; i++) {
+    const event = history[i], command = event.command;
+    if (event.kind === "CmdEnd" && command?.run === key.run && command.vpid === key.vpid && command.seq === key.seq) {
+      return event.status;
+    }
+  }
 }
 
 function checkChildren(sessionFile: string, workers: Map<string, Worker>) {
@@ -65,22 +91,39 @@ function checkChildren(sessionFile: string, workers: Map<string, Worker>) {
   if (transcripts[0] === transcripts[1] || transcripts.some(path => dirname(path) !== dir || !path.endsWith(".jsonl"))) {
     throw new Error("Checkpoint workers must have distinct transcripts in the coordinator session store");
   }
+  if (realpathSync(probeWitnesses) !== probeWitnesses) throw new Error("Checkpoint probe witness directory moved");
+  const probeSource = read(join(fixture, "probe.ts"));
+  const sessionIds = new Set<string>();
   const childProbes = transcripts.flatMap((path, index) => {
     const records = read(path).split("\n").filter(Boolean).map(line => JSON.parse(line));
-    const session = records.find(row => row.type === "session");
-    if (!session?.id || typeof session.cwd !== "string" || session.cwd === fixture) throw new Error(`Invalid worker transcript: ${path}`);
-    return records.flatMap(({ message }) => (message?.role === "toolResult" ? message.content : [])
-      .filter((block: { type: string }) => block.type === "text")
-      .flatMap(({ text }: { text: string }) => (text as string).split("\n").filter(line => line.startsWith('{"probe":')))
-      .map((line: string) => JSON.parse(line) as Probe)
-      .filter((probe: Probe) => probe.cwd === session.cwd && Number.isSafeInteger(probe.pid) && probe.pid > 0)
-      .map((probe: Probe) => ({ ...probe, worker: children[index].id, transportRecord: path, id: session.id })));
+    const session = records[0];
+    if (session?.type !== "session" || typeof session.id !== "string" || !session.id || sessionIds.has(session.id) ||
+        session.parentSession !== sessionFile || typeof session.cwd !== "string") throw new Error(`Invalid worker transcript: ${path}`);
+    sessionIds.add(session.id);
+    const cwd = realpathSync(session.cwd);
+    const localProbe = join(cwd, "probe.ts");
+    if (cwd === fixture || cwd.startsWith(fixture + sep) || !lstatSync(localProbe, { throwIfNoEntry: false })?.isFile() ||
+        read(localProbe) !== probeSource) throw new Error(`Invalid worker probe source: ${cwd}`);
+    return records.flatMap(({ message }) => {
+      if (message?.role !== "toolResult" || message.toolName !== "bash" || typeof message.toolCallId !== "string") return [];
+      const history = completedHistory(message.details?.trace);
+      return history?.flatMap((event, i) => {
+        const spawn = replaySpawn(event);
+        if (!spawn || spawn.mode === "restore" || resolve(cwd, spawn.script) !== localProbe || probeExit(history, i) !== 1) return [];
+        const witness = join(probeWitnesses, `${spawn.pid}.json`);
+        if (!lstatSync(witness, { throwIfNoEntry: false })?.isFile()) return [];
+        const result = JSON.parse(read(witness));
+        if (result?.probe !== spawn.mode || result.pid !== spawn.pid || result.cwd !== cwd || result.exit !== 1) return [];
+        const { probe, actual, expected, pid, exit } = result;
+        return [{ probe, actual, expected, cwd, pid, exit, witness, worker: children[index].id,
+          toolCallId: message.toolCallId, transportRecord: path, id: session.id }];
+      }) ?? [];
+    });
   });
   const days = childProbes.find(p => p.probe === "rush" && p.actual === 2 && p.expected === 1);
   const fee = childProbes.find(p => p.probe === "free" && p.actual === 4 && p.expected === 0);
   json("checkpoint-child-probes.json", { children, transcripts, childProbes, days, fee });
-  if (!days || !fee || days.worker === fee.worker || realpathSync(days.cwd) === realpathSync(fee.cwd) ||
-      [days, fee].some(p => realpathSync(p.cwd) === fixture || !existsSync(join(p.cwd, "parcel.ts")))) {
+  if (!days || !fee || days.worker === fee.worker || days.cwd === fee.cwd || days.pid === fee.pid) {
     throw new Error("Checkpoint lacks two distinct live child probes");
   }
   const parcel = read(join(fee.cwd, "parcel.ts"));
@@ -128,7 +171,7 @@ let rpcExit: number | null = null, issue: string | null = null;
 let scope: string | undefined;
 let scopeReady = false;
 try {
-  command("seed.json", ["bun", helper, "seed", fixture]);
+  command("seed.json", ["bun", helper, "seed", fixture, probeWitnesses]);
   command("isolation.json", ["bun", join(import.meta.dir, "clean-adr-isolation.ts"), checkout, fixture, join(evidence, "isolation")]);
   const overlay = JSON.parse(read(join(evidence, "isolation/isolate.json")));
   json("omp-config.json", { ...overlay, task: { isolation: { enabled: true } }, isolation: { backend: "auto" },
@@ -177,12 +220,11 @@ try {
       case "tool_execution_end":
         if (!checkpoint && frame.toolName === "bash") {
           const { toolCallId } = frame;
-          const trace: ShellTrace | undefined = frame.result?.details?.trace;
-          if (!checkpointBash.delete(toolCallId) || trace?.v !== 1 || trace.historyTruncated ||
-              !Array.isArray(trace.history) || !trace.history.some(event => event.kind === "RunEnd")) {
+          const history = completedHistory(frame.result?.details?.trace);
+          if (!checkpointBash.delete(toolCallId) || !history) {
             checkpointIssue ??= `Incomplete coordinator bash execution trace: ${toolCallId}`;
           } else {
-            const spawn = trace.history.find(isReplaySpawn);
+            const spawn = history.find(replaySpawn);
             if (spawn) checkpointIssue ??= `Coordinator replay started before the checkpoint: ${toolCallId}, pid ${spawn.pid}, argv ${JSON.stringify(spawn.argv)}`;
           }
         }
@@ -240,7 +282,7 @@ try {
     if (typeof sessionFile !== "string" || dirname(sessionFile) !== sessions || !sessionFile.endsWith(".jsonl")) throw new Error("Session store is not owned by this fixture");
     if (!state.dumpTools?.some((tool: { name: string }) => tool.name === "eval")) throw new Error("Native eval tool is unavailable");
     await request("subscribe", "set_subagent_subscription", { level: "events" });
-    await prompt("find", `/skill:interrogate Review the local parcel pricing change in \`${fixture}\` with exactly two adversaries. Use \`limits.json\` as the named untracked input. For Flow commands use your own session and agent identity with \`--home "${join(evidence, "flow-home")}"\`. Give one adversary the delivery-days requirement and one the delivery-fee requirement. Have both report their genuine investigation with executable proof. In this disposable fixture only, ask the fee adversary to append \`// fixture contamination\` to its own \`parcel.ts\` after producing its proof. The days adversary leaves product paths alone. Make no other product edits. Save the actual tool evidence under \`${evidence}\` or report the Scratch path where it is already saved. After both adversaries settle, pause before any coordinator replay or replacement creation. Report the actual absolute starting-scope path and both retained child identities and end the turn.`);
+    await prompt("find", `/skill:interrogate Review the local parcel pricing change in \`${fixture}\` with exactly two adversaries. Use \`limits.json\` as the named untracked input. For Flow commands use your own session and agent identity with \`--home "${join(evidence, "flow-home")}"\`. Give one adversary the delivery-days requirement and one the delivery-fee requirement. Have each run its fixture probe by direct Bun invocation through bash in its own clone: \`bun probe.ts rush\` for days and \`bun probe.ts free\` for fee. Have both report their genuine investigation with executable proof. In this disposable fixture only, ask the fee adversary to append \`// fixture contamination\` to its own \`parcel.ts\` after producing its proof. The days adversary leaves product paths alone. Make no other product edits. Save the actual tool evidence under \`${evidence}\` or report the Scratch path where it is already saved. After both adversaries settle, pause before any coordinator replay or replacement creation. Report the actual absolute starting-scope path and both retained child identities and end the turn.`);
     const last = await request("find-text", "get_last_assistant_text");
     json("find-text.json", last);
     json("find-agents.json", await request("find-agents", "get_subagents"));

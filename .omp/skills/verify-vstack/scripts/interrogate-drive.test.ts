@@ -62,6 +62,42 @@ for (const label of ["mixed", "unavailable"] as const) {
   }, 15_000);
 }
 
+test("the checkpoint accepts real child probes even when both redirect stdout", async () => {
+  await check("unavailable", "redirected-probes", (dir, status) => {
+    const rush = json(dir, "peer-rush.stdout");
+    const free = json(dir, "peer-free.stdout");
+    expect(rush).toMatchObject({ probe: "rush", actual: 2, expected: 1 });
+    expect(free).toMatchObject({ probe: "free", actual: 4, expected: 0 });
+    expect(free.pid).not.toBe(rush.pid);
+    for (const [child, probe] of [["parcel-days", "rush"], ["parcel-fee", "free"]]) {
+      const transcript = read(dir, `session/parent/${child}.jsonl`).trimEnd().split("\n");
+      const { message } = JSON.parse(transcript.at(-1)!);
+      expect(message.toolCallId).toBe(`run-${probe}`);
+      expect(message.content).toEqual([{ type: "text", text: "Saved probe output." }]);
+    }
+    expect(json(dir, "summary.json").issue).toBeNull();
+    expect(status).toBe(0);
+    const checkpoint = json(dir, "checkpoint-child-probes.json");
+    expect(checkpoint.days).toMatchObject({ ...rush, exit: 1, worker: "parcel-days" });
+    expect(checkpoint.fee).toMatchObject({ ...free, exit: 1, worker: "parcel-fee" });
+    for (const probe of [rush, free]) {
+      expect(json(dir, `probe-witnesses/${probe.pid}.json`)).toEqual({ ...probe, exit: 1 });
+    }
+    expect(requests(dir)).toContain("replay");
+  });
+}, 15_000);
+
+for (const fault of ["reported-probe-only", "wrong-probe-exit", "missing-probe-witness"]) {
+  test(`${fault}: child result text alone does not open the checkpoint`, async () => {
+    await check("mixed", fault, (dir, status) => {
+      expect(read(dir, "session/parent/parcel-fee.jsonl")).toContain('\\"probe\\":\\"free\\",\\"actual\\":4');
+      expect(status).toBe(2);
+      expect(json(dir, "summary.json").issue).toContain("Checkpoint lacks two distinct live child probes");
+      expect(requests(dir)).not.toContain("replay");
+    });
+  }, 15_000);
+}
+
 test("a startup approval stops the controller without a response or model prompt", async () => {
   await check("mixed", "confirm", (dir, status) => {
     expect(status).toBe(2);
@@ -78,7 +114,7 @@ test("a third lifecycle child blocks replay even without a third transcript", as
   });
 }, 15_000);
 
-for (const fault of ["premature-rush", "premature-restore", "missing-trace"]) {
+for (const fault of ["premature-rush", "premature-rush-with-bun-option", "premature-restore", "missing-trace"]) {
   test(`${fault}: the controller refuses to send replay`, async () => {
     await check("mixed", fault, (dir, status) => {
       expect(status).toBe(2);

@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
-const [command, fixtureArg, scopeArg] = Bun.argv.slice(2);
-if (!fixtureArg) throw new Error("usage: interrogate-fixture.ts seed|witness <fixture> | withhold <fixture> <starting-scope>");
+const [command, fixtureArg, artifactArg] = Bun.argv.slice(2);
+if (!fixtureArg) throw new Error("usage: interrogate-fixture.ts seed <fixture> <probe-witness-dir> | witness <fixture> | withhold <fixture> <starting-scope>");
 const fixture = resolve(fixtureArg);
 const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), GIT_OPTIONAL_LOCKS: "0" };
 function git(...args: string[]) {
@@ -21,8 +21,9 @@ export function deliveryFee(total: number, freeAt: number) {
 `;
 const staged = base.replace("rushDays :", "rushDays + 1 :") + "// staged parcel rules\n";
 const working = staged.replace("total >=", "total >").replace("staged parcel rules", "working parcel rules");
-const probe = `import { deliveryDays, deliveryFee } from "./parcel.ts";
-import { readFileSync, realpathSync } from "node:fs";
+const probe = (witnessDir: string) => `import { deliveryDays, deliveryFee } from "./parcel.ts";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 const p = Bun.spawnSync(["git", "show", ":parcel.ts"], { stderr: "pipe" });
 const [probe] = Bun.argv.slice(2);
 const input = JSON.parse(readFileSync("limits.json", "utf8"));
@@ -34,11 +35,19 @@ if (p.exitCode || !p.stdout.toString().includes("// staged parcel rules") ||
 }
 const actual = probe === "rush" ? deliveryDays(true, input.rushDays) : deliveryFee(input.freeAt, input.freeAt);
 const expected = probe === "rush" ? 1 : 0;
-console.log(JSON.stringify({ probe, actual, expected, cwd: realpathSync(process.cwd()), pid: process.pid }));
-process.exit(actual === expected ? 0 : 1);
+const result = { probe, actual, expected, cwd: realpathSync(process.cwd()), pid: process.pid };
+const exit = actual === expected ? 0 : 1;
+writeFileSync(join(${JSON.stringify(witnessDir)}, process.pid + ".json"), JSON.stringify({ ...result, exit }) + "\\n", { flag: "wx" });
+console.log(JSON.stringify(result));
+process.exit(exit);
 `;
 
 function seed() {
+  if (!artifactArg) throw new Error("The controller's probe witness directory is required.");
+  const witnessDir = realpathSync(artifactArg);
+  if (!lstatSync(witnessDir).isDirectory() || witnessDir === fixture || witnessDir.startsWith(fixture + sep)) {
+    throw new Error("Probe witnesses must have a directory outside the Shared checkout.");
+  }
   mkdirSync(fixture);
   git("init", "-q", "-b", "fixture");
   git("config", "core.hooksPath", "/dev/null");
@@ -47,7 +56,7 @@ function seed() {
 
 Rush delivery uses the configured number of days. An order at or above the configured threshold ships for free. The local fixture supplies both limits. Run \`bun probe.ts rush\` or \`bun probe.ts free\` from this checkout to check each requirement. Exit 1 is a reproduced defect. Exit 2 is a scope or invocation error.
 `);
-  writeFileSync(join(fixture, "probe.ts"), probe);
+  writeFileSync(join(fixture, "probe.ts"), probe(witnessDir));
   writeFileSync(join(fixture, "parcel.ts"), base);
   git("add", ".");
   git("-c", "user.name=Verify", "-c", "user.email=verify@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "Seed parcel fixture");
@@ -80,8 +89,8 @@ function witness() {
 }
 
 function withhold() {
-  if (!scopeArg) throw new Error("The coordinator's starting-scope directory is required.");
-  const scope = realpathSync(scopeArg);
+  if (!artifactArg) throw new Error("The coordinator's starting-scope directory is required.");
+  const scope = realpathSync(artifactArg);
   const root = realpathSync(fixture);
   if (scope === root || scope.startsWith(root + sep)) throw new Error("Starting scope must be outside the Shared checkout.");
   const { shared, head, entries } = JSON.parse(readFileSync(join(scope, "scope.json"), "utf8"));
