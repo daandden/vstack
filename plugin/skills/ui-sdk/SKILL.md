@@ -46,3 +46,7 @@ Both paths lead to the same [agent-ready requirements](references/agent-ready.md
 - **Right to left needs no provider.** Components read the direction from the page.
 - **Comments are rare.** Write one only when a reader would get the code wrong without it, like a browser quirk or a trade-off, in one or two lines. Never comment what the code does, what a value is, or which section starts here, and no JSDoc blocks on app code.
 - **Don't hand-roll what we ship.** Before you write any `role=` attribute, look for the component in the table in [references/build-interface.md](references/build-interface.md). A `div` with `role="listbox"`, `"menu"`, `"dialog"`, `"tablist"`, `"separator"`, `"switch"`, `"slider"`, `"radiogroup"`, `"toolbar"` or `"tree"` next to an installed ui-sdk package is almost always a bug.
+
+## When ui-sdk has a bug
+
+If the behavior conflicts with the installed docs, an error originates in `@ui-sdk/*`, or a type and the docs disagree, follow [Report a bug](references/report-a-bug.md) for ordinary bugs. For a possible security bug, point the user to [the project's private reporting policy](https://github.com/vercel-labs/ui/security/policy) and stop before reproducing or disclosing it. For an ordinary bug, confirm the cause, use a workaround within the current task, and offer to report it once per bug. The reproduction supports the report. The running workflow still owns general test seams and proof.

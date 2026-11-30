@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { sha256 as digest, walkFiles } from "./files.ts";
 
@@ -30,6 +30,20 @@ export function runtimePackages(base = skillsRoot): Map<string, string> {
   const from = realpathSync(base);
   return new Map(packages.map(name => [name, dirname(Bun.resolveSync(`${name}/package.json`, from))]));
 }
+
+function copyPackage(source: string, destination: string): void {
+  // Bun's recursive cpSync can mistake directories on ovnfs for files.
+  const entry = statSync(source);
+  if (entry.isDirectory()) {
+    mkdirSync(destination, { recursive: true });
+    for (const name of readdirSync(source)) copyPackage(join(source, name), join(destination, name));
+  } else if (entry.isFile()) {
+    copyFileSync(source, destination);
+  } else {
+    throw new Error(`Flow runtime package contains an unsupported entry: ${source}`);
+  }
+}
+
 /** Writes `files` and a copy of each package under `destination`, so the generation resolves imports without the installed plugin. */
 export function stageRuntime(files: Map<string, Buffer>, packages: Map<string, string>, destination: string): void {
   for (const [path, bytes] of files) {
@@ -37,8 +51,7 @@ export function stageRuntime(files: Map<string, Buffer>, packages: Map<string, s
     mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
     writeFileSync(out, bytes, { mode: 0o600 });
   }
-  // A filter avoids Bun's directory clone path, which fails on ovnfs.
-  for (const [name, folder] of packages) cpSync(folder, join(destination, "node_modules", name), { recursive: true, filter: () => true });
+  for (const [name, folder] of packages) copyPackage(folder, join(destination, "node_modules", name));
   sealRuntime(destination);
 }
 if (import.meta.main) {
