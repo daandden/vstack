@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
+import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 import type { Connection } from "../plugin/skills/flow-page/scripts/live.ts";
 import type { Stage, State, View } from "../plugin/skills/flow-page/scripts/model.ts";
 
@@ -26,7 +27,7 @@ const port = () => {
 function copy(name: string) {
   const plugin = join(root, name);
   for (const skill of ["flow-page", "vstack-tmp", "vstack-figures"]) copyTree(join(skills, skill), join(plugin, "skills", skill));
-  symlinkSync(join(import.meta.dir, "../node_modules"), join(plugin, "node_modules"));
+  installFlowRuntimePackage(plugin);
   return join(plugin, "skills/flow-page/scripts/flow-page.ts");
 }
 function cli(script: string, home: string, cwd: string, port: number, args: string[], input?: object) {
