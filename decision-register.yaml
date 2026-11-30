@@ -621,7 +621,7 @@ items:
     tree: f8530de72921e487b8b1e5d53a0f7867d31d6053
     disposition: adapt
     artifacts: [plugin/skills/explain]
-    reason: "Renamed from pstack teach, starts from its description, and combines how and why as Fan-out; why scopes its own search. Flow publication is conditional and chat keeps the full output (#321, ADR 0046)."
+    reason: "Renamed from pstack teach, starts from its description, and combines how and why as Fan-out; why scopes its own search. Flow publication is conditional and chat keeps the full output, with figures as Mermaid code blocks (#321, #655, ADR 0040, ADR 0046)."
   - id: pstack/technical-writing
     upstream: pstack
     kind: skill
