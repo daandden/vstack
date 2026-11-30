@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSyn
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { chromium, type Response as BrowserResponse } from "playwright-core";
-import { copyFixture } from "./support/copy-fixture.ts";
+import { copyTree } from "./support/copy-tree.ts";
 import { ENV } from "./support/fixture.ts";
 
 const SOURCE = resolve(import.meta.dir, "..");
@@ -50,7 +50,7 @@ test("nested Standard Schema errors and parsed output survive omptype compilatio
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-omptype-")));
   const candidate = join(root, "reader");
   try {
-    copyFixture(join(SOURCE, "reader"), candidate, path => !OMIT.has(basename(path)));
+    copyTree(join(SOURCE, "reader"), candidate, { filter: path => !OMIT.has(basename(path)) });
     symlinkSync(join(SOURCE, "node_modules"), join(candidate, "node_modules"), "dir");
     copyFileSync(join(import.meta.dir, "fixtures/flow-reader-omptype/app.vue"), join(candidate, "app/app.vue"));
     const build = Bun.spawn([process.execPath, join(SOURCE, "reader/build.ts"), candidate], {

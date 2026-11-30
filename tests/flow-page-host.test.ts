@@ -3,7 +3,7 @@ import { decisionBrief } from "./support/decision-brief.ts";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyFixture } from "./support/copy-fixture.ts";
+import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { storedFolder } from "./support/flow-store.ts";
 
@@ -499,9 +499,9 @@ test("a host another user home started on the port is reported and left running"
 
 function copiedPlugin(): string {
   const skills = join(root, `copy-${n++}`, "skills");
-  copyFixture(join(SKILLS, "flow-page"), join(skills, "flow-page"));
-  copyFixture(join(SKILLS, "vstack-tmp"), join(skills, "vstack-tmp"));
-  copyFixture(join(SKILLS, "vstack-figures"), join(skills, "vstack-figures"));
+  copyTree(join(SKILLS, "flow-page"), join(skills, "flow-page"));
+  copyTree(join(SKILLS, "vstack-tmp"), join(skills, "vstack-tmp"));
+  copyTree(join(SKILLS, "vstack-figures"), join(skills, "vstack-figures"));
   return skills;
 }
 
