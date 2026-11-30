@@ -22,8 +22,7 @@ function recoveryProblem(recovery: unknown, stepOutcome: string): string | undef
   if (!object(run) || typeof run.outcome !== "string" || !outcomes.has(run.outcome) || !hasEvidence(run.evidence)) {
     return "needs a passed/failed/unavailable recovery run with evidence";
   }
-  const expectedOutcome = run.outcome === "passed" ? "passed" : "unavailable";
-  if (stepOutcome !== expectedOutcome) return `run outcome requires ${expectedOutcome === "passed" ? "a passed" : "an unavailable"} step`;
+  if (stepOutcome !== run.outcome) return `run outcome ${run.outcome} does not match step outcome ${stepOutcome}`;
 }
 
 try {
@@ -47,7 +46,7 @@ try {
     if (!strings(record.notes) || !record.notes.some(text)) problems.push("REFUSED needs nonempty reason notes naming the refusal and needed setup");
   } else if (strings(record.evidence) && !record.evidence.some(text)) problems.push("A completed Verdict needs concrete evidence");
   if (Object.hasOwn(record, "cleanup_error") && !text(record.cleanup_error)) problems.push("cleanup_error must be a nonempty string when supplied");
-  const steps = new Map<string, { outcome: string; evidence: string[] }>();
+  const steps = new Map<string, { outcome: string; recovered: boolean }>();
   if (!Array.isArray(record.proof_steps)) problems.push("proof_steps must be an array of per-step outcomes");
   else for (const step of record.proof_steps) {
     if (!object(step) || !text(step.id) || typeof step.outcome !== "string" || !outcomes.has(step.outcome) ||
@@ -55,18 +54,23 @@ try {
       problems.push("Each proof step needs an ID, passed/failed/unavailable outcome, and nonempty evidence strings");
       continue;
     }
-    if (Object.hasOwn(step, "recovery")) {
-      const problem = recoveryProblem(step.recovery, step.outcome);
-      if (problem) problems.push(`Proof step ${step.id} recovery ${problem}`);
-    }
+    const hasRecovery = Object.hasOwn(step, "recovery");
+    const problem = hasRecovery ? recoveryProblem(step.recovery, step.outcome) : undefined;
+    if (problem) problems.push(`Proof step ${step.id} recovery ${problem}`);
     if (steps.has(step.id)) problems.push(`Duplicate proof step ${step.id}`);
-    steps.set(step.id, { outcome: step.outcome, evidence: step.evidence });
+    steps.set(step.id, { outcome: step.outcome, recovered: hasRecovery && !problem });
   }
   const unavailable = expected.required_steps.find(id => steps.get(id)?.outcome === "unavailable");
   if (unavailable && (record.verdict === "FAIL" || record.verdict === "DRIFT")) {
     problems.push(`Required proof ${unavailable} unavailable; use an UNAVAILABLE Verdict`);
   } else if (!unavailable && record.verdict === "UNAVAILABLE") {
     problems.push("UNAVAILABLE needs an unavailable required proof step");
+  } else if (record.verdict === "DRIFT") {
+    const failedRecovery = expected.required_steps.find(id => {
+      const step = steps.get(id);
+      return step?.outcome === "failed" && step.recovered;
+    });
+    if (failedRecovery) problems.push(`Required proof ${failedRecovery} recovery failed; use a FAIL Verdict`);
   }
   const valid = problems.length === 0;
   for (const id of expected.required_steps) {

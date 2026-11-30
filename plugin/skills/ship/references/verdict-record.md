@@ -40,7 +40,7 @@ When the same Verifier reruns a required step under the own-run recovery rule, a
 
 - `earlier_runs` is an array containing exactly one object. Its `outcome` is `stopped`, its `stop_kind` is `tool_deadline`, `control_timeout`, or `host_failure`, and its `evidence` records the stop.
 - `cause` and `repair` are nonempty strings. Record what stopped the earlier run and what run-owned repair allowed the rerun in the same head checkout.
-- `run` is the recovery run. Record its observed `outcome` as `passed`, `failed`, or `unavailable`. Its `evidence` records the rerun and observed result. A passed recovery makes the step `passed`. A failed or unavailable recovery leaves the step `unavailable`.
+- `run` is the recovery run. Record its observed `outcome` as `passed` if it passes, `failed` if it completes and shows wrong behavior, or `unavailable` if it yields no result. Its `evidence` records the rerun and what it showed. Use the same outcome for the step. Only `passed` satisfies required proof. A failed recovery of a required step gives a FAIL Verdict if no required step is unavailable.
 
 Both runs' `evidence` fields follow the same nonempty array and string requirements as the step's `evidence`. A behavioral failure is not an infrastructure stop and cannot appear in `earlier_runs`. If a step stops and cannot be rerun, omit `recovery` and record the stop and reason in its unavailable proof. This exception adds no repair-and-retry cycle and does not carry passing steps into a later attempt.
 

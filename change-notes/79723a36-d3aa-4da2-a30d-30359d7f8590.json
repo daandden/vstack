@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Report a completed failing Verifier rerun as FAIL unless a required proof step is unavailable."
+  ]
+}
