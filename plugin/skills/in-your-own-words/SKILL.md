@@ -1,6 +1,6 @@
 ---
 name: in-your-own-words
-description: Restate your intent, find the expert terms for your problem, and propose a deeper prompt without starting the task.
+description: Restate your intent and clarify your request with expert terms from checked sources without starting the task.
 disable-model-invocation: true
 ---
 
@@ -20,14 +20,14 @@ Give 8 to 12 expert terms ranked by how much each would change what gets built. 
 
 Choose two or three neighboring fields that solved the same kind of problem under different names. For each, explain what carries over, where the analogy breaks, and which terms are useful here. Call out relevant concerns the request leaves out.
 
-## Propose one deeper prompt
+## Rewrite the description
 
-Name the professional practices the request omits, the raw sources a practitioner would use instead of digests, the specific methods and tools, and the evidence someone besides you or the user could check. Use those details and the checked terms to rewrite the prompt. Keep its original scope.
+Use the checked terms to rewrite the user's description. Clarify what the user asked for without adding goals or requirements. Keep concerns the user did not raise separate from the rewrite.
 
-Have the proposed prompt call for a prototype or experiment for each choice that evidence can settle. Have it request a recommendation based on the observations. Leave product and preference decisions to the user. Return the proposed rewrite separately from the restatement. Stop at prompt preparation. Do not execute the task or treat the rewrite as approved.
+Stop at request preparation. Do not execute the task or treat the rewrite as approved.
 
 ## Return the result
 
-Follow `skill://flow-page`'s "Stage entry/exit line". Publish the restatement, vocabulary, and proposed rewrite as distinct sections of a Document Result. In a Flow, summarize the Result in chat without a separate report page. When not enrolled, put the full result in chat.
+Follow `skill://flow-page`'s "Stage entry/exit line". Publish the restatement, vocabulary, and rewritten description as distinct sections of a Document Result. In a Flow, summarize the Result in chat without a separate report page. When not enrolled, put the full result in chat.
 
-Derived from pstack's `in-your-own-words`, `reframe`, and `sharpen`. See the [MIT notice](LICENSE).
+Derived from pstack's `in-your-own-words` and `reframe`. See the [MIT notice](LICENSE).
