@@ -964,9 +964,9 @@ items:
     kind: skill
     path: pstack/skills/sharpen
     tree: 672ef555c7b4c24b4a5bd016647c5d836a1d6aa6
-    disposition: merge
-    artifacts: [ plugin/skills/in-your-own-words ]
-    reason: "Contributes prompt deepening without expanding scope to the existing request-preparation skill."
+    disposition: reject
+    artifacts: []
+    reason: "Deferred at 4d5593ed7f5d978ab643800443aad3d8c131d289: grilling already covers prompt deepening."
   - id: pstack/statechart
     upstream: pstack
     kind: skill

@@ -65,7 +65,7 @@ Read-only motion audits reach [improve-animations](plugin/skills/improve-animati
 
 [Interrogate](plugin/skills/interrogate/SKILL.md) runs adversaries in isolated clones on the Session model and keeps only failures the coordinator independently reproduces. It reports findings without fixes and does not replace code-review or the final Verifier.
 
-Use [`/skill:in-your-own-words`](plugin/skills/in-your-own-words/SKILL.md) to prepare a request without starting the task. It restates your intent, teaches expert terms with checked sources, and proposes a deeper prompt separately from the restatement.
+Use [`/skill:in-your-own-words`](plugin/skills/in-your-own-words/SKILL.md) to clarify a request without starting the task. It restates your intent, teaches expert terms with checked sources, and uses those terms to rewrite your description without widening its scope. The rewrite stays separate from the restatement.
 
 ## Documentation
 
