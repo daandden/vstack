@@ -74,7 +74,8 @@ export function flowPageFixture() {
   beforeEach(() => {
     fixture.home = join(root, String(fixture.n), "home");
     fixture.cwd = join(root, String(fixture.n++), "work");
-    Bun.spawnSync(["mkdir", "-p", fixture.home, fixture.cwd]);
+    mkdirSync(fixture.home, { recursive: true });
+    mkdirSync(fixture.cwd, { recursive: true });
     fixture.observedFlows = new Set();
     fixture.observedSessions = new Set();
   });

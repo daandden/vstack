@@ -15,7 +15,7 @@ The repo scripts need Bun. For changes to `plugin/`, the register, or the Pins, 
 | `scripts/` | no | Bun CLIs: `check-register.ts`, `vstack-maintain.ts`, and `addon-judge-check.ts`. `lib/` holds shared modules. `load-smoke.sh` checks a fresh omp load. |
 | `addon-questions.json`, `sample-prompts.json`, `sample-briefs.json` | no | The Addon judge catalog and its two sample corpora, read from the linked clone. |
 | `.omp/skills/verify-vstack/` | no | The Verify skill, feature recipes, and omp driver. |
-| `tests/` | no | Test suites, run with `bun run test`. Each script is run as a process over temp-dir fixtures (`tests/support/`). |
+| `tests/` | no | Test suites, run with `bun run test`. CLI tests launch the scripts they exercise as subprocesses against fixtures in `tests/support/`. |
 | `.github/workflows/` | no | CI: the tests and `check-register` on every push and pull request. |
 | `change-notes/` | no | Pending Change notes, one JSON file per change, with its version level and CHANGELOG entries. |
 | `plugin-release.json` | no | The latest Plugin release receipt, with its prepared commit, version, and date. |
@@ -559,7 +559,9 @@ Consult the skill instead of maintaining a second copy of its procedure here:
 
 Run `bun run test` for the full suite through `scripts/test.ts`. It limits discovery to `tests/` through `bunfig.toml` and sets a 30-second timeout because suites launch real `git`, `omp`, and `bun` processes. A preload's `setDefaultTimeout` applies to only one test file, so the runner passes the timeout to every Bun test command.
 
-The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chromium first. It builds the shell and Nitro server into a temporary directory, then runs one non-browser phase with Bun's file-level `--parallel` scheduling. It runs each browser file in its own process after that phase. Missing tools fail early with the required dependency named. A failed preparation or test stops the runner before later phases. When gates sets `VSTACK_GATE_PHASE_REPORT`, the runner records the real candidate-reader readiness, candidate-reader build, non-browser, and browser phases through the same measured report.
+The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chromium first. It builds the shell and Nitro server into a temporary directory, then runs the non-browser tests serially in one Bun process. It runs each browser file in its own process after that phase. Missing tools fail early with the required dependency named. A failed preparation or test stops the runner before later phases. When gates sets `VSTACK_GATE_PHASE_REPORT`, the runner records the real candidate-reader readiness, candidate-reader build, non-browser, and browser phases through the same measured report.
+
+The non-browser phase stays serial because Bun's `--parallel` starts one worker per core, and each worker's tests launch their own subprocesses. [Issue #658](https://github.com/daandden/vstack/issues/658) records how two parallel runs competed for CPU time on a 12-core machine.
 
 Browser tests receive only the temporary candidate assets and server. The `readerProof` JSON line records source and asset SHA-256 identities alongside the runtime. Temporary build directories are deleted on completion or failure. Neither `reader/.nuxt`, `reader/.output`, nor the shipped bundle is replaced.
 
@@ -589,7 +591,7 @@ To capture per-file durations for the non-browser phase, use a new timings file 
 
 ```sh
 timings="$(mktemp -d)/timings.json"
-bun test --parallel --timeout 30000 --path-ignore-patterns '**/*.browser.test.ts' --timings "$timings" --update-timings
+bun test --timeout 30000 --path-ignore-patterns '**/*.browser.test.ts' --timings "$timings" --update-timings
 ```
 
 Bun writes each file's duration in milliseconds. Keep the command, revision, runtime, platform, exit status, timings file, and raw output for both versions. Repeat the same selection with a fresh timings file to report variation. A failed run is diagnostic evidence, not a passing baseline.
