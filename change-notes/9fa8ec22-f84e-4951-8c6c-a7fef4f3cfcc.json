@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "explain shows figures in a native chat reply as Mermaid code blocks instead of rendered SVGs, whose arrow labels Tern could not read (#655)."
+  ]
+}

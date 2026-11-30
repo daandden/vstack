@@ -10,7 +10,7 @@ Explain what the thing is, how it works, and why it has that shape. The goal is 
 ## Step 1. Orient
 
 Read the conversation to learn why the person asks and what they already know. Skip familiar material and put depth where their question is. Read just enough code to identify the target.
-Use the caller's vstack root if supplied. Otherwise resolve the root per the Private-mode rule. Open the marked `explain` session folder through `skill://vstack-tmp` and keep figure sources inside it, in a distinct run entry.
+Use the caller's vstack root if supplied. Otherwise resolve the root per the Private-mode rule. Open the marked `explain` session folder through `skill://vstack-tmp` and keep Flow figure sources inside it, in a distinct run entry.
 
 Check enrollment through `skill://flow-page`'s "Stage entry/exit line" before any Flow discovery or creation. An explanation outside a Flow stays in chat. Read-only investigators return findings to the coordinator.
 
@@ -38,7 +38,11 @@ No quizzes, pacing labels, or requests to repeat the explanation. Stop at a natu
 
 In a Flow, publish the explanation as a Document Result through `flow-page submit`. Use headed `sections` with prose, lists, code with source locations, and numbered citations. Keep citations and inference labels beside the claims. Follow-up ad-hoc answers in this Flow are Documents too, not separate report pages. Revise the same explanation with `revises` when correcting or extending it during this run.
 
-Draw every figure through `skill://vstack-figures`. Write each figure's Mermaid in this caller's context. For three or more moving parts, plan a short build-up series: each figure redraws the last one and adds one part. Use this run's Scratch entry and a unique basename per figure. In a Flow, capture each source as a `mermaid` attachment and place `figure` blocks in reading order. The reader draws them with Pele. In chat, include the rendered figures with the explanation. Keep an unavailable figure's reason visible instead of substituting a drawing.
+Write each figure's Mermaid in your own context. For three or more moving parts, draw a build-up series of two to four figures. Show the core path in the first figure. Each later figure redraws the previous one and adds one part.
+
+In a Flow, draw figures through `skill://vstack-figures`. Write each source to this run's Scratch entry with a unique basename. Capture each source as a `mermaid` attachment and place `figure` blocks in reading order. The reader draws them with Pele. Keep an unavailable figure's reason visible instead of substituting a drawing.
+
+In native chat, put each figure's Mermaid in a `mermaid` code block in the reply, in reading order. Do not use `skill://vstack-figures` or `render.ts`, and write no figure files.
 
 In a Flow, publish the Document before returning. Never open the page automatically.
 
