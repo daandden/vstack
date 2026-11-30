@@ -154,30 +154,99 @@ test("a behavioral failure cannot be relabeled as an infrastructure stop", () =>
   expect(rejected.result.problems).toContain("Proof step tests recovery needs a stopped earlier run");
 });
 
-test("an unsuccessful recovery leaves a required step and the Verdict unavailable", () => {
+test("a failed recovery is valid nonpassing proof when the required step and Verdict report failure", () => {
   const { check } = fixture();
-  for (const outcome of ["failed", "unavailable"]) {
-    const { record, recovery } = recovered();
-    recovery.run.outcome = outcome;
+  const { record, recovery } = recovered();
+  const step = record.proof_steps[0]!;
+  recovery.run.outcome = "failed";
+  step.outcome = "failed";
+  record.verdict = "FAIL";
+
+  const failed = check(record);
+  expect(failed.code).toBe(2);
+  expect(failed.result.ok).toBe(false);
+  expect(failed.result.valid).toBe(true);
+  expect(failed.result.problems).toContain("Required proof tests failed");
+  expect(failed.result.record).toEqual(record);
+
+  record.verdict = "DRIFT";
+  const drift = check(record);
+  expect(drift.code).toBe(2);
+  expect(drift.result.valid).toBe(false);
+  expect(drift.result.problems).toContain("Required proof tests recovery failed; use a FAIL Verdict");
+  expect(check(record, { ...expected, required_steps: expected.required_steps.slice(1) }).result.valid).toBe(true);
+
+  const otherStep = record.proof_steps[1]!;
+  otherStep.outcome = "unavailable";
+  const mixed = check(record);
+  expect(mixed.result.valid).toBe(false);
+  expect(mixed.result.problems).toContain("Required proof branch-race-negative unavailable; use an UNAVAILABLE Verdict");
+  expect(mixed.result.problems).not.toContain("Required proof tests recovery failed; use a FAIL Verdict");
+  expect(check({ ...record, verdict: "UNAVAILABLE" }).result.valid).toBe(true);
+  otherStep.outcome = "passed";
+
+  step.outcome = "unavailable";
+  record.verdict = "UNAVAILABLE";
+  const mismatched = check(record);
+  expect(mismatched.code).toBe(2);
+  expect(mismatched.result.valid).toBe(false);
+
+  for (const verdict of ["PASS", "PASS+NOTES"]) {
+    record.verdict = verdict;
+    step.outcome = "failed";
+    const nonpassing = check(record);
+    expect(nonpassing.code).toBe(2);
+    expect(nonpassing.result.ok).toBe(false);
+    expect(nonpassing.result.valid).toBe(true);
+
+    step.outcome = "passed";
     const contradictory = check(record);
     expect(contradictory.code).toBe(2);
     expect(contradictory.result.valid).toBe(false);
-    expect(contradictory.result.problems).toContain("Proof step tests recovery run outcome requires an unavailable step");
+  }
+});
 
-    record.proof_steps[0]!.outcome = "unavailable";
-    for (const verdict of ["FAIL", "DRIFT"]) {
-      record.verdict = verdict;
-      const rejected = check(record);
-      expect(rejected.code).toBe(2);
-      expect(rejected.result.valid).toBe(false);
-      expect(rejected.result.problems).toContain("Required proof tests unavailable; use an UNAVAILABLE Verdict");
-    }
-    record.verdict = "UNAVAILABLE";
-    const unavailable = check(record);
-    expect(unavailable.code).toBe(2);
-    expect(unavailable.result.valid).toBe(true);
-    expect(unavailable.result.problems).toContain("Required proof tests unavailable");
-    expect(unavailable.result.record).toEqual(record);
+test("an unavailable recovery leaves its required step and the Verdict unavailable", () => {
+  const { check } = fixture();
+  const { record, recovery } = recovered();
+  const step = record.proof_steps[0]!;
+  recovery.run.outcome = "unavailable";
+  step.outcome = "unavailable";
+  record.verdict = "UNAVAILABLE";
+
+  const unavailable = check(record);
+  expect(unavailable.code).toBe(2);
+  expect(unavailable.result.ok).toBe(false);
+  expect(unavailable.result.valid).toBe(true);
+  expect(unavailable.result.problems).toContain("Required proof tests unavailable");
+  expect(unavailable.result.record).toEqual(record);
+
+  step.outcome = "failed";
+  record.verdict = "FAIL";
+  const mismatched = check(record);
+  expect(mismatched.code).toBe(2);
+  expect(mismatched.result.valid).toBe(false);
+
+  for (const verdict of ["PASS", "PASS+NOTES"]) {
+    record.verdict = verdict;
+    step.outcome = "unavailable";
+    const nonpassing = check(record);
+    expect(nonpassing.code).toBe(2);
+    expect(nonpassing.result.ok).toBe(false);
+
+    step.outcome = "passed";
+    const contradictory = check(record);
+    expect(contradictory.code).toBe(2);
+    expect(contradictory.result.valid).toBe(false);
+  }
+
+  step.outcome = "unavailable";
+  for (const verdict of ["FAIL", "DRIFT"]) {
+    record.verdict = verdict;
+    const rejected = check(record);
+    expect(rejected.code).toBe(2);
+    expect(rejected.result.valid).toBe(false);
+    expect(rejected.result.problems).toContain("Required proof tests unavailable; use an UNAVAILABLE Verdict");
   }
 });
 
@@ -186,6 +255,7 @@ test("an unavailable required step without a rerun is not a product failure", ()
   const record = passing("FAIL");
   record.proof_steps[0]!.outcome = "failed";
   expect(check(record).result.valid).toBe(true);
+  expect(check({ ...record, verdict: "DRIFT" }).result.valid).toBe(true);
 
   record.proof_steps[0]!.outcome = "unavailable";
   record.proof_steps[0]!.evidence = ["Tool deadline stopped the suite; there was no safe run-owned repair."];
