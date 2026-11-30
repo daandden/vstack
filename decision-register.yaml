@@ -581,7 +581,7 @@ items:
     tree: e55de8143f337465bbbe2a7320065c4c9e7f14fe
     disposition: merge
     artifacts: [plugin/skills/session]
-    reason: "Merges with Matt's retro and pstack's correct into the session Addon: one transcript pass with the environment enforcement ladder and design-correction signals, one ask per finding, implement-owned edits (ADR 0019)."
+    reason: "Merges with Matt's retro and pstack's correct into the session Addon: one transcript pass with the environment enforcement ladder, one ask per finding, implement-owned edits (ADR 0019)."
   - id: pstack/setup-pstack
     upstream: pstack
     kind: skill
@@ -621,7 +621,7 @@ items:
     tree: f8530de72921e487b8b1e5d53a0f7867d31d6053
     disposition: adapt
     artifacts: [plugin/skills/explain]
-    reason: "Renamed from pstack teach, starts from its description, and combines how and why as Fan-out; why scopes its own search. Flow publication is conditional and chat keeps the full output (#321, ADR 0046)."
+    reason: "Renamed from pstack teach, starts from its description, and combines how and why as Fan-out; why scopes its own search. Flow publication is conditional and chat keeps the full output, with figures as Mermaid code blocks (#321, #655, ADR 0040, ADR 0046)."
   - id: pstack/technical-writing
     upstream: pstack
     kind: skill
@@ -1143,10 +1143,10 @@ items:
     kind: skill
     path: skills/learn-taste
     tree: 4d26b3fcff1c91b4fa82709839ca2f7f3e479c93
-    disposition: merge
-    artifacts:
-      - plugin/skills/session
-    reason: Its design-correction signals join session's single pass. Session's asks and implement routing replace its DESIGN.md writes.
+    disposition: reject
+    artifacts: []
+    reason: The user distills design taste in their own repo, and session reviews skill and environment lessons only.
+    adr: docs/adr/20261130-session-reviews-skill-and-environment-lessons-only.md
   - id: ui-sdk/ui-sdk
     upstream: ui-sdk
     kind: skill

@@ -38,7 +38,11 @@ Run every required suite with no outer tool deadline. For bash, set `timeout: 0`
 
 If a tool deadline, control timeout, or host failure stops a required step, preserve its command, stop, and evidence before doing anything else. Rerun only if you are still running, the same head checkout and restore remain usable, the earlier run has stopped, and you can make a safe repair owned by this run under the own-run recovery rule. Do not change global settings, restart shared services, or weaken a check to make the rerun possible.
 
-When those conditions hold and the allowance is unspent, make the repair and rerun that step once without an outer tool deadline. Record both runs under the same step ID using `recovery` in the Verdict record contract. Record the cause, repair, consumed own-run allowance, and observed recovery outcome. Mark the step `passed` only if the rerun passes. If the rerun does not pass or no safe rerun is possible, mark the step `unavailable` and return UNAVAILABLE with the evidence. Keep the original stop and any unsuccessful rerun. Never repeat a failed recovery or use this rule to rerun a behavioral failure. A later attempt runs full proof under the existing caller rules.
+When those conditions hold and the allowance is unspent, make the repair and rerun that step once without an outer tool deadline. Record both runs under the same step ID in `recovery`. Record the cause, repair, consumed own-run allowance, and observed recovery outcome.
+
+Set the step's outcome to the rerun's outcome. A rerun that passes is `passed`. A rerun that completes and shows wrong behavior is `failed` and gives a FAIL Verdict if no required step is unavailable. A rerun that yields no result is `unavailable`. If no safe rerun is possible, mark the step `unavailable` without a `recovery` object. Return UNAVAILABLE if a required step is `unavailable`.
+
+Keep the original stop and any unsuccessful rerun. Never repeat a failed recovery or use this rule to rerun a behavioral failure. A later attempt runs full proof under the existing caller rules.
 
 ### Restore a Python environment
 

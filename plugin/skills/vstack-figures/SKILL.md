@@ -10,18 +10,20 @@ A caller is a skill step that shows figures to a person. The caller writes each 
 
 This is a rendering helper, not a result-producing run. It opens no Stage. The caller follows `skill://flow-page`'s "Stage entry/exit line" and owns publication.
 
+In native omp chat, write figures as `mermaid` code blocks without this helper.
+
 ## Draw one figure
 
 1. Choose the Mermaid type from the [Mermaid type reference](references/mermaid-types.md). Read it when choosing a type or writing its syntax.
 2. Write the Mermaid to `<slug>.mmd` in the caller's Scratch entry. The slug is a basename that is unique on the page. Follow every rule in [Make Pele figures look good](#make-pele-figures-look-good).
 3. Capture the source through a typed `attachment` with `type: "mermaid"`, its actual `path`, a `caption` that titles the figure in one line of at most 80 characters, and provenance in `origin`. Put what the reader needs to know beyond the title in `description`. Add `focus` with the one or two focal Mermaid ids, as [Mark one or two focal elements](#mark-one-or-two-focal-elements) says. Capture runs Pele and the export's shared Color role pass. Unknown or conflicting roles, authored paints, and focus ids without visible owned marks are refused with the renderer's message. Nothing in the contribution commits.
-4. If the capture is refused, fix the Mermaid and submit again. If it still fails, place no figure, and say in one line which figure was not drawn and why. Never show a hand-built figure, a Mermaid code block, or a generated image in its place.
+4. If the capture is refused, fix the Mermaid and submit again. If it still fails, place no figure, and say in one line which figure was not drawn and why. Never substitute a hand-built figure, a Mermaid code block, or a generated image for an unavailable Flow figure.
 
 ## Place the figure
 
 Place figures in the order the caller drew them. Put each attachment's reference in a Document `figure` block, a question or Background `figures` list, or an option `preview`, as flow-page's captured-attachment contract says. A question figure or preview also declares its Visual `kind` and satisfies a declared reader need. Write sources in the caller's Scratch entry, not the Flow's managed assets.
 
-A figure outside the Flow, such as an offline lesson export, is an SVG file. Render it with the script, with one `--focus` per focal Mermaid id:
+For a figure outside the Flow and native omp chat, such as one in an offline lesson, use an SVG file. Render it with the script, with one `--focus` per focal Mermaid id:
 
 ```sh
 bun "$(realpath skill://vstack-figures/scripts/render.ts)" <slug>.mmd <out dir>/<slug>.svg --focus <id>

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
-import { seedLegacyRuntimePackages } from "./support/legacy-flow-runtime.ts";
+import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 import type { Connection } from "../plugin/skills/flow-page/scripts/live.ts";
 import type { Stage, State, View } from "../plugin/skills/flow-page/scripts/model.ts";
 
@@ -27,7 +27,7 @@ const port = () => {
 function copy(name: string) {
   const plugin = join(root, name);
   for (const skill of ["flow-page", "vstack-tmp", "vstack-figures"]) copyTree(join(skills, skill), join(plugin, "skills", skill));
-  symlinkSync(join(import.meta.dir, "../node_modules"), join(plugin, "node_modules"));
+  installFlowRuntimePackage(plugin);
   return join(plugin, "skills/flow-page/scripts/flow-page.ts");
 }
 function cli(script: string, home: string, cwd: string, port: number, args: string[], input?: object) {
@@ -286,7 +286,6 @@ test("missing Nitro output refuses an isolated host without losing committed Flo
 
 test("the pinned previous-release supervisor swaps its JSON router to self-contained Nitro output and rejects broken or incomplete candidates", async () => {
   const w = world();
-  seedLegacyRuntimePackages(join(w.script, "../../../.."));
   const fixture: { commit: string; files: Record<string, string> } = JSON.parse(readFileSync(join(import.meta.dir, "fixtures/flow-supervisor-f73626bd/scripts.json"), "utf8"));
   expect(fixture.commit).toBe("f73626bdbe8f341f677251daa8bbe4cbf7fd2b04");
   for (const [name, bytes] of Object.entries(fixture.files)) writeFileSync(join(w.script, "..", name), bytes);

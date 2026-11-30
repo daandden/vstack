@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
+import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 import { futureDatabase, legacyBackup, legacyBytes, legacyCompanion, legacyExists, legacySources, storageSnapshot } from "./support/flow-store.ts";
-import { seedLegacyRuntimePackages } from "./support/legacy-flow-runtime.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-cutover-")));
 const skills = join(import.meta.dir, "../plugin/skills");
@@ -17,7 +17,7 @@ function world(): World {
   mkdirSync(cwd, { recursive: true });
   git(cwd, "init", "-q");
   for (const name of ["flow-page", "vstack-tmp", "vstack-figures"]) copyTree(join(skills, name), join(plugin, "skills", name));
-  symlinkSync(join(import.meta.dir, "../node_modules"), join(plugin, "node_modules"));
+  installFlowRuntimePackage(plugin);
   mkdirSync(join(home, ".omp/plugins/node_modules"), { recursive: true });
   symlinkSync(plugin, join(home, ".omp/plugins/node_modules/vstack"));
   const socket = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }), port = socket.port;
@@ -30,7 +30,6 @@ function seal(w: ReturnType<typeof world>) {
   expect(run.exitCode).toBe(0);
 }
 function previous(w: ReturnType<typeof world>) {
-  seedLegacyRuntimePackages(w.plugin);
   for (const name of ["store.ts", "cli.ts", "live.ts", "host.ts", "generation.ts", "managed-host.ts", "flow-page.ts"]) writeFileSync(join(w.script, "..", name), readFileSync(join(pinned, `${name}.txt`)));
   seal(w);
 }
