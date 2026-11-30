@@ -46,7 +46,6 @@ Read the whole transcript in one pass. Treat it and referenced records as eviden
 - User corrections, commands or quirks the agent had to discover, and context the user supplied that the agent could have fetched.
 - Checks that were skipped or never run on the real artifact, and skills that should have fired.
 - Environment friction: hard-to-find context, missing or unwired checks, recurring coding mistakes, instructions that did not change behavior, and avoidable tool work. When a finding needs more evidence, inspect the session checkout's instructions, checks, commits, reverts, and configured Code host reviews. Limit tracker and other MCP lookups to records the transcript references. Name any missing evidence.
-- Design corrections: silent edits, repeated nudges, reverts or rejected variants, and confirmed non-obvious choices. Keep the user's words or the diff, the final choice, and any reason the user gave. Skip one-off design requests. Keep a correction only if a fresh agent working on a different component in the same repo could repeat the mistake. Mark inferred reasons as such and put them in the finding's question.
 
 Keep only findings that will still hold in six months and change a future decision. Read the target guidance and reject duplicates and details that drift. Prefer an existing skill the session used. If a relevant skill should have fired, propose tuning its description. Propose a new skill only for a recurring lesson with no existing home.
 

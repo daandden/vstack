@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": ["The Local Flow host can start when the installed plugin is linked from an ovnfs checkout."]
+}

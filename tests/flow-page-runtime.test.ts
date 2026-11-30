@@ -1,10 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
+import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 import type { Connection } from "../plugin/skills/flow-page/scripts/live.ts";
 import type { Stage, State, View } from "../plugin/skills/flow-page/scripts/model.ts";
 
@@ -26,7 +27,7 @@ const port = () => {
 function copy(name: string) {
   const plugin = join(root, name);
   for (const skill of ["flow-page", "vstack-tmp", "vstack-figures"]) copyTree(join(skills, skill), join(plugin, "skills", skill));
-  symlinkSync(join(import.meta.dir, "../node_modules"), join(plugin, "node_modules"));
+  installFlowRuntimePackage(plugin);
   return join(plugin, "skills/flow-page/scripts/flow-page.ts");
 }
 function cli(script: string, home: string, cwd: string, port: number, args: string[], input?: object) {
@@ -47,12 +48,12 @@ function ok<T = FlowReceipt>(result: Awaited<ReturnType<typeof cli>>): T {
   expect(result.json).not.toBeUndefined();
   return result.json as T;
 }
-function world() {
+function world(installedScript?: string) {
   const base = join(root, `world-${serial++}`), home = join(base, "home"), cwd = join(base, "project");
   mkdirSync(join(home, "node_modules"), { recursive: true });
   mkdirSync(cwd, { recursive: true });
   git(cwd, "init", "-q");
-  const script = copy(`installed-${serial}`), installed = join(home, ".omp/plugins/node_modules");
+  const script = installedScript ?? copy(`installed-${serial}`), installed = join(home, ".omp/plugins/node_modules");
   mkdirSync(installed, { recursive: true });
   symlinkSync(join(script, "../../../.."), join(installed, "vstack"));
   const w = { home, cwd, script, port: port() };
@@ -68,6 +69,29 @@ const content = async (url: string) => {
   expect(response.status).toBe(200);
   return response.json() as Promise<Pick<View, "flow" | "revision" | "stages">>;
 };
+
+test("the managed host serves content from the linked checkout and resolves Pele from its staged worker", async () => {
+  const w = world(resolve(skills, "flow-page/scripts/flow-page.ts"));
+  const opened = await cli(w.script, w.home, w.cwd, w.port, ["open", "--skill", "implement", "--title", "Linked checkout"]);
+  expect(opened.json).toMatchObject({ live: { state: "serving" } });
+  const flow = ok(opened);
+  const submitted = ok<FlowReceipt & { revision: number }>(await cli(w.script, w.home, w.cwd, w.port, ["submit"], {
+    version: 1, items: [{ kind: "result", shape: "table", title: "Served from the linked checkout", columns: ["Value"], rows: [{ cells: ["ready"] }] }],
+  }));
+  const view = await content(flow.live.url);
+  expect(view).toMatchObject({
+    flow: { id: flow.flow, title: "Linked checkout" },
+    revision: submitted.revision,
+    stages: [{ results: [{ title: "Served from the linked checkout" }] }],
+  });
+
+  const generations = join(w.home, ".vstack/host/generations");
+  const staged = readdirSync(generations);
+  expect(staged).toHaveLength(1);
+  const candidate = join(generations, staged[0]!);
+  const pele = realpathSync(Bun.resolveSync("pele", join(candidate, "flow-page/scripts")));
+  expect(pele.startsWith(join(candidate, "node_modules/pele") + "/")).toBe(true);
+}, 30_000);
 
 test("differing worktree CLIs author and serve through installed code with caller identities, while development hosts stay isolated", async () => {
   const w = world(), cwdA = join(root, "worktree a"), cwdB = join(root, "worktree b");

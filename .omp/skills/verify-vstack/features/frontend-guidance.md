@@ -81,7 +81,7 @@ bun scripts/vstack-maintain.ts plan emil@64eb3deb9a5fbfa041faf783e0bc3fd635872e9
 bun .omp/skills/verify-vstack/scripts/frontend-maintenance.ts "$CHECKOUT" "$VERIFY_RUN_DIR/future-source" "$CACHE"
 ```
 
-The register must account for twenty UI-upstream items at this Pin. Twelve are shipped adaptations with matching source identities and artifact associations. Six are permanent exclusions. Confirm `ask-emil` is also reject, with no artifact, and `learn-taste` is merge into `plugin/skills/session`. None of the adaptations is deferred.
+The register must account for twenty UI-upstream items at this Pin. Twelve are shipped adaptations with matching source identities and artifact associations. Six are permanent exclusions. Confirm `ask-emil` and `learn-taste` both have Disposition `reject` and no artifacts. None of the adaptations is deferred.
 
 The helper runs the real register CLI, then reads the cache's configured source URL and explicitly fetches the exact Pin and its objects into an isolated fixture remote. The normal cache may be blobless and contain only `refs/vstack/pins/*`, with no local branches. It changes an upstream timing recommendation deterministically, constructs fixture-only Git objects, and runs public `plan` and `check` commands over an isolated checkout. The resulting plan must identify the changed UI item and retain its adapted Disposition and artifact group. It compares content hashes before and after to prove the real Pin and checkout and the fixture checkout stayed unchanged. The fixture baseline commit is not a product commit. Each command's stdout, stderr, exit result, plan, and final `outcome.json` remain in the new evidence directory.
 
@@ -97,7 +97,7 @@ Step `frontend-guidance-package`: Use the public package command from `$CHECKOUT
 npm pack --ignore-scripts --json --pack-destination "$VERIFY_RUN_DIR" --cache "$VERIFY_RUN_DIR/npm-cache"
 ```
 
-Inspect the emitted tarball's file inventory and read each shipped UI guidance skill's `LICENSE` from the archive. Compare its bytes with the MIT notice at the actual Pin. Confirm the required copyright, permission, and disclaimer ship, along with required companion references. Confirm no skill directory for `animation-vocabulary`, `ask-sonner`, `pick-ui-library`, `animate-expo`, `write-swift`, `ask-emil`, or `learn-taste` entered the archive. The taste contribution belongs in the packaged `session`. Vstack's existing `prototype` must still ship. Compare its packaged bytes with the unchanged local prototype rather than treating the name alone as the excluded upstream contribution.
+Inspect the emitted tarball's file inventory and read each shipped UI guidance skill's `LICENSE` from the archive. Compare its bytes with the MIT notice at the actual Pin. Confirm the required copyright, permission, and disclaimer ship, along with required companion references. Confirm no skill directory for `animation-vocabulary`, `ask-sonner`, `pick-ui-library`, `animate-expo`, `write-swift`, `ask-emil`, or `learn-taste` entered the archive. Vstack's existing `prototype` must still ship. Compare its packaged bytes with the unchanged local prototype rather than treating the name alone as the excluded upstream contribution.
 
 Inspect `skills/ui-sdk/SKILL.md` and its companion references in the same archive. Compare `skills/ui-sdk/LICENSE` byte for byte with the root `LICENSE` at the `ui-sdk` commit Pin. This is the Apache-2.0 license, not one of the Emil MIT notices.
 
