@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, unlink
 import { dirname, isAbsolute, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { declaredInput, readInputs, refuseCommittedOverlap } from "../../vstack-worktree/scripts/inputs.ts";
+import { isScratchSessionId } from "../../vstack-tmp/scripts/scratch.ts";
 import { parseExpectedRecord } from "./expected-record.ts";
 
 const record = { verdict: "REFUSED", head_sha: null as string | null, base_sha: null as string | null, patch_id: null as string | null, evidence: [] as string[], notes: [] as string[], proof_steps: [] };
@@ -26,8 +27,8 @@ function preSpawn(options: Map<string, string>) {
   if (!isAbsolute(options.get("--scratch-dir") ?? "")) {
     throw new Error("Pass the absolute project Scratch dir with --scratch-dir.");
   }
-  if (!options.get("--session-id")?.trim()) {
-    throw new Error("Pass the parent Scratch session id with --session-id.");
+  if (!isScratchSessionId(options.get("--session-id"))) {
+    throw new Error("Pass the parent Scratch session id with --session-id. Use the parent omp session's valid PI_SESSION_ID.");
   }
   const expectedPath = options.get("--expected");
   if (!expectedPath || !isAbsolute(expectedPath)) {

@@ -89,6 +89,19 @@ test.each([
   expect(f.snapshot()).toEqual(before);
 });
 
+test("pre-spawn refuses a malformed Scratch session id without changing either checkout", () => {
+  const f = preSpawnFixture();
+  const before = f.snapshot();
+  const i = f.args.indexOf("--session-id");
+  const result = f.run("pre-spawn", f.args.toSpliced(i + 1, 1, "invalid-id"));
+  expect(result.code).toBe(2);
+  expect(result.record).toMatchObject({
+    ok: false,
+    error: expect.stringMatching(/Pass the parent Scratch session id with --session-id.*valid PI_SESSION_ID/),
+  });
+  expect(f.snapshot()).toEqual(before);
+});
+
 test.each([
   ["malformed expected record", () => "{", ["Write expected.json as a valid JSON object"]],
   ["missing human-needed declaration", ({ expected }: ReturnType<typeof preSpawnFixture>) =>

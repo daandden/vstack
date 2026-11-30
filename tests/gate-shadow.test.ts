@@ -86,7 +86,6 @@ test("scoped gates cannot predict or seed full gate reuse even with the same pha
   expect(validate(afterScoped)?.predictedReuse).toBe(true);
   expect(validate(afterScoped)?.previousEvidence).toBe(control.evidence);
 
-  // Even a saved report with otherwise eligible receipts cannot seed reuse when marked scoped.
   const scopedEvidence = join(f.dir, "marked-scoped.json");
   const bytes = JSON.stringify({ ...afterScoped, testFiles: [selected] });
   writeFileSync(scopedEvidence, bytes);

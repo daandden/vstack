@@ -59,7 +59,6 @@ export class GateReport {
     }
   };
 
-  /** Full reports can capture their own shadow inputs or reuse an outer gate's capture. Scoped reports do neither. */
   constructor(readonly root: string, readonly file: string, base?: string, private readonly phasesOnly = false, upstreams?: string, private readonly options: { shadow?: "own" | "off" | { shared: string }; testFiles?: readonly string[] } = {}) {
     mkdirSync(dirname(file), { recursive: true });
     const environment = Object.fromEntries(Object.entries(process.env).sort(([a], [b]) => a.localeCompare(b)));

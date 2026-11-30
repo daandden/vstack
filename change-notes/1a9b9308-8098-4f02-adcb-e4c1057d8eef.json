@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Run non-browser test files in parallel and split the slowest suites. Scoped runs execute only the selected files and refuse missing or unsupported paths (#644, #645, #646).",
+    "Keep maintainer gates scoped in workers while retaining validation, register, and smoke checks. Run one full suite on the integrated branch before review and keep independent verification on the committed head (#647, #648).",
+    "Check each Verifier assignment before delegation and refuse missing or malformed inputs or plans that need a human answer (#649, #650).",
+    "Recover once from an infrastructure stop in the same Verifier attempt and keep evidence from both runs. Report unresolved proof as unavailable instead of a product failure (#651).",
+    "Batch implement and implement-spec task and Timeline updates at delivery milestones without changing question or proof timing (#652)."
+  ]
+}

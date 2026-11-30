@@ -154,7 +154,7 @@ test("a behavioral failure cannot be relabeled as an infrastructure stop", () =>
   expect(rejected.result.problems).toContain("Proof step tests recovery needs a stopped earlier run");
 });
 
-test("failed or unavailable recovery cannot satisfy the required step", () => {
+test("an unsuccessful recovery leaves a required step and the Verdict unavailable", () => {
   const { check } = fixture();
   for (const outcome of ["failed", "unavailable"]) {
     const { record, recovery } = recovered();
@@ -162,16 +162,43 @@ test("failed or unavailable recovery cannot satisfy the required step", () => {
     const contradictory = check(record);
     expect(contradictory.code).toBe(2);
     expect(contradictory.result.valid).toBe(false);
-    expect(contradictory.result.problems).toContain("Proof step tests recovery run outcome does not match the step outcome");
+    expect(contradictory.result.problems).toContain("Proof step tests recovery run outcome requires an unavailable step");
 
-    record.proof_steps[0]!.outcome = outcome;
-    record.verdict = "FAIL";
-    const nonpassing = check(record);
-    expect(nonpassing.code).toBe(2);
-    expect(nonpassing.result.valid).toBe(true);
-    expect(nonpassing.result.problems).toContain(`Required proof tests ${outcome}`);
-    expect(nonpassing.result.record).toEqual(record);
+    record.proof_steps[0]!.outcome = "unavailable";
+    for (const verdict of ["FAIL", "DRIFT"]) {
+      record.verdict = verdict;
+      const rejected = check(record);
+      expect(rejected.code).toBe(2);
+      expect(rejected.result.valid).toBe(false);
+      expect(rejected.result.problems).toContain("Required proof tests unavailable; use an UNAVAILABLE Verdict");
+    }
+    record.verdict = "UNAVAILABLE";
+    const unavailable = check(record);
+    expect(unavailable.code).toBe(2);
+    expect(unavailable.result.valid).toBe(true);
+    expect(unavailable.result.problems).toContain("Required proof tests unavailable");
+    expect(unavailable.result.record).toEqual(record);
   }
+});
+
+test("an unavailable required step without a rerun is not a product failure", () => {
+  const { check } = fixture();
+  const record = passing("FAIL");
+  record.proof_steps[0]!.outcome = "failed";
+  expect(check(record).result.valid).toBe(true);
+
+  record.proof_steps[0]!.outcome = "unavailable";
+  record.proof_steps[0]!.evidence = ["Tool deadline stopped the suite; there was no safe run-owned repair."];
+  const mislabeled = check(record);
+  expect(mislabeled.result.valid).toBe(false);
+  expect(mislabeled.result.problems).toContain("Required proof tests unavailable; use an UNAVAILABLE Verdict");
+
+  record.verdict = "UNAVAILABLE";
+  const unavailable = check(record);
+  expect(unavailable.code).toBe(2);
+  expect(unavailable.result.valid).toBe(true);
+  expect(unavailable.result.record).toEqual(record);
+  expect(check(passing("UNAVAILABLE")).result.valid).toBe(false);
 });
 
 test("caller expectations must declare which required proof steps need a human", () => {

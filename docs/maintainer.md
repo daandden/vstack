@@ -434,7 +434,7 @@ bun scripts/vstack-maintain.ts gates [--scratch <dir> [--session-id <id>]] [--te
 | `prepare` | Prints JSON `{note, level, rows, targets, taken}`. It rebuilds the register, Pins, Hold fields, House style, adopt copies, and takes from branch HEAD, then writes one Change note. Version and CHANGELOG stay unchanged. implement must write adapt and merge text, move renamed artifacts, remove deleted artifacts, and update callers first. |
 | `gates` | Prints JSON `{ok, outcome, stages, durationMs, phaseOccupancyMs, identity, evidence}`. It validates changed skills, prepares the required Upstream cache, checks the register, runs tests, and runs the load smoke. Each phase records its outcome, duration, command, working directory, and timestamps. The register phase includes cache preparation. Test subphases record the non-browser tests, browser tests, and candidate-reader preparation that ran. The smoke runs outside the home directory. `gates` does not run the live Addon judge. |
 
-By default, `gates` runs the full test suite. Pass `--tests <file> ...` to replace only the test phase with an exact file selection. The test runner refuses a selection that includes a missing file before it runs any tests. A scoped report includes the requested paths in `testFiles`. For full gate proof, require a passing report without `testFiles`.
+By default, `gates` runs the full test suite. Pass `--tests <file> ...` to replace only the test phase with an exact file selection. The test runner refuses the whole selection before running any tests if a path does not name an existing file that Bun can select as a test. A scoped report includes the requested paths in `testFiles`. For full gate proof, require a passing report without `testFiles`.
 
 Before landing a draft or review fix, require the worker's typecheck and scoped gate to pass. Run `bun scripts/vstack-maintain.ts gates --tests <file> ...` on the test files that cover the affected paths. Validate, the register check, and the load smoke are unchanged. This keeps ungated drafts out of the checkout the installed plugin loads from. Between a draft landing and the pre-review full gate, that checkout can contain a tree whose full suite has not run.
 
@@ -545,7 +545,7 @@ The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chrom
 
 Browser tests receive only the temporary candidate assets and server. The `readerProof` JSON line records source and asset SHA-256 identities alongside the runtime. Temporary build directories are deleted on completion or failure. Neither `reader/.nuxt`, `reader/.output`, nor the shipped bundle is replaced.
 
-Pass file paths to `bun run test` to run only those files. The runner refuses the whole selection before any phase starts if a path does not name an existing file. Selecting a browser file still prepares the candidate reader:
+Pass file paths to `bun run test` to run only those files. The runner refuses the whole selection before any test phase starts if a path does not name an existing file with an extension Bun accepts for explicit test selection. Selecting a browser file still prepares the candidate reader:
 
 ```sh
 bun run test tests/flow-reader-foundation.browser.test.ts

@@ -329,7 +329,7 @@ An independent agent that did not write a change and runs it the way a user woul
 _Avoid_: checker, reviewer
 
 **Verdict**:
-A Verifier's judgment of one patch, with evidence: PASS, PASS+NOTES, FAIL, DRIFT, or REFUSED. REFUSED is unavailable proof. An optional `cleanup_error` preserves the judgment and evidence but makes the proof unavailable, even for PASS or PASS+NOTES.
+A Verifier's judgment of one patch, with evidence: PASS, PASS+NOTES, FAIL, DRIFT, REFUSED, or UNAVAILABLE. REFUSED means verification could not start. UNAVAILABLE means a required step could not supply proof after preparation. A cleanup error preserves the judgment and evidence but makes proof unavailable, even for PASS or PASS+NOTES.
 _Avoid_: status, result
 
 **Drift**:

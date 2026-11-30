@@ -28,13 +28,13 @@ Never verify your own PRs. Only a Verdict from an agent that did not write the c
 
 Fetch each exact base and head commit. Read the base and head SHAs from `read-pr`; do not substitute the default branch for a stacked PR's parent. Compute each PR's stable patch id with the three-dot diff in END-STATE step 6b. Read [the required-proof contract](references/verdict-record.md) and derive the current caller-owned required proof set for each PR before delegation or reuse. Reuse a caller's accepted Verdict only when its patch id matches and its recorded passing steps cover that current set. Preserve the expectations, per-step outcomes, and checker output, and record the verified and current SHAs. An old record without structured outcomes needs fresh verification.
 
-For each new verification or reverification, save an `expected.json` for that PR. Set `human_needed_steps` to the required IDs that need a human answer. Use `[]` when none do.
+For each new verification or reverification, save an `expected.json` for that PR using [the expected-record contract](references/verdict-record.md).
 
 Prepare END-STATE step 6b's Verifier brief for each PR that needs a new Verdict, with a distinct Scratch entry per PR. Use the SHAs and PR number from `read-pr`. Resolve ship's own `git rev-parse --show-toplevel` to an absolute path for the Shared checkout. Choose the Verify skill through END-STATE step 4. Count changed files and diff lines for each PR.
 
-Run END-STATE step 6b's `prepare-verifier.ts pre-spawn` check separately for each prepared PR, before its first spawn and again before any retry. A refusal leaves that PR unspawned and its proof unavailable for step 2. Keep the refusal and report its fix. Skip this check for a reused Verdict.
+Run END-STATE step 6b's `prepare-verifier.ts pre-spawn` check separately for each prepared PR before you start its Verifier, including on retries. On refusal, do not start that PR's Verifier. Its proof is unavailable for step 2. Keep the refusal and report its fix. Skip this check for a reused Verdict.
 
-If one PR passes the pre-spawn check, use the single-subagent line below. If two or more pass, use the Fan-out line. Keep the calls schemaless so their result text includes omp's isolation notice.
+If one PR passes the `pre-spawn` check, use the single-subagent line below. If two or more pass, use the Fan-out line. Keep the calls schemaless so their result text includes omp's isolation notice.
 
 For every new Verifier, including batch, partial-start, and step 3 reverification paths, follow END-STATE step 6b's lifecycle duty and skill://vstack-fan-out/WORKER-LIFECYCLE.md. Release only after checking the machine record and runtime isolation suffix, preserving evidence, and resolving every need for the worker. Preserve unavailable or malformed results and useful failure work before deciding release. Reconcile all started workers before a ceiling or early stop; retain running or needed children with reasons. A reused Verdict starts no worker. Report clone-release outcomes separately from detached head worktree `cleanup_error` and the app Verdict.
 
@@ -48,7 +48,7 @@ Check each result's isolation notice and JSON record as END-STATE step 6b says. 
 
 Publish each validated verifier record as a human-readable table row with PR, Verdict, Verifier, Verified base, Verified head, Patch id, and Proof. Attach its unchanged JSON and captured evidence; retain notes, open questions, and isolation failures in a Document. Record unavailable and malformed verdicts honestly rather than turning them into passing rows. The verifier itself stays run-only and authors no Flow content.
 
-For a run-owned infrastructure failure, including missing clone inputs, use END-STATE step 6b's once-only recovery before applying step 2's ceiling. Preserve the original Verdict and evidence, rebuild only this run's inputs, and require a fresh isolated Verifier with unchanged proof. The retry does not turn a refusal into a pass or add a behavioral retry for FAIL or DRIFT.
+For a run-owned infrastructure failure, use END-STATE step 6b's recovery rules before applying step 2's ceiling. Preserve the original Verdict and evidence. Retry only when those rules permit a safe repair under an unspent allowance. Use a fresh isolated Verifier with unchanged proof requirements. This route adds no behavioral retry for FAIL or DRIFT.
 
 ## 2. Find the contiguous verified run
 

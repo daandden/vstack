@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { GateReport } from "./lib/gate-report.ts";
 import { browserPhase, browserTests, NON_BROWSER, READER_PREPARATION } from "./lib/test-phases.ts";
@@ -12,9 +12,9 @@ import { walkFiles } from "../plugin/skills/flow-page/scripts/files.ts";
 const root = process.cwd();
 const selected = process.argv.slice(2);
 const temporary = process.env.VSTACK_GATE_PHASE_REPORT ? undefined : mkdtempSync(join(tmpdir(), "vstack-tests-"));
-// A full test run inside gates can reuse the gate's shadow capture. Scoped and plain runs capture nothing.
 const shadow = !process.env.VSTACK_GATE_PHASE_REPORT ? "off" : process.env.VSTACK_GATE_SHADOW ? { shared: process.env.VSTACK_GATE_SHADOW } : "own";
 const report = new GateReport(root, process.env.VSTACK_GATE_PHASE_REPORT ?? join(temporary!, "phases.json"), undefined, true, undefined, { shadow, testFiles: selected.length ? selected : undefined });
+const BUN_TEST_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".cjs", ".mjs", ".cts", ".mts"]);
 async function phase(name: string, command: string[], env = process.env) {
   const result = await report.command(name, command, undefined, env, true);
   if (!result.ok || report.interrupted) throw new Error(`${name} ${result.outcome}${result.exitCode === undefined ? "" : ` (exit ${result.exitCode})`}`);
@@ -42,6 +42,9 @@ try {
     const path = resolve(root, file);
     if (selected.length && !statSync(path, { throwIfNoEntry: false })?.isFile()) {
       throw new Error(`Test file does not exist or is not a regular file: ${file}`);
+    }
+    if (selected.length && !BUN_TEST_EXTENSIONS.has(extname(path))) {
+      throw new Error(`Bun cannot run the selected path as a test file: ${file}`);
     }
     if (path.endsWith(".browser.test.ts")) browsers.push([file, path]);
     else ordinary.push(path);

@@ -47,17 +47,19 @@ test("runs only the exact selected file when another path contains its name", ()
   expect(f.phases().map(({ name, outcome }) => [name, outcome])).toEqual([["non-browser", "passed"]]);
 });
 
-test.each(["tests/missing.test.ts", "tests/directory", "tests/missing.browser.test.ts"])(
+test.each(["tests/missing.test.ts", "tests/directory", "tests/missing.browser.test.ts", "tests/fixtures/input.html"])(
   "refuses invalid selection %s before running any phase",
   invalid => {
     const f = fixture({
       "tests/chosen.test.ts": marks("chosen"),
       "tests/directory/other.test.ts": marks("other"),
+      "tests/fixtures/input.html": "<p>Fixture</p>",
     });
     const run = f.run("tests/chosen.test.ts", invalid);
     expect(run.exitCode, run.stderr.toString()).not.toBe(0);
     expect(f.ran("chosen")).toBe(false);
     expect(f.ran("other")).toBe(false);
+    expect(run.stderr.toString()).toContain(invalid);
     const phases = f.phases();
     expect(phases.map(({ name, outcome }) => [name, outcome])).toEqual([["test-runner", "failed"]]);
     expect(phases[0]!.output).toContain(invalid);

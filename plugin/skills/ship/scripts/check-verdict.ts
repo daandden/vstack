@@ -5,7 +5,7 @@ const object = (value: unknown): value is Record<string, unknown> => value !== n
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 const hasEvidence = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every(text);
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
-const verdicts = new Set(["PASS", "PASS+NOTES", "FAIL", "DRIFT", "REFUSED"]);
+const verdicts = new Set(["PASS", "PASS+NOTES", "FAIL", "DRIFT", "REFUSED", "UNAVAILABLE"]);
 const outcomes = new Set(["passed", "failed", "unavailable"]);
 const stopKinds = new Set(["tool_deadline", "control_timeout", "host_failure"]);
 
@@ -22,7 +22,8 @@ function recoveryProblem(recovery: unknown, stepOutcome: string): string | undef
   if (!object(run) || typeof run.outcome !== "string" || !outcomes.has(run.outcome) || !hasEvidence(run.evidence)) {
     return "needs a passed/failed/unavailable recovery run with evidence";
   }
-  if (run.outcome !== stepOutcome) return "run outcome does not match the step outcome";
+  const expectedOutcome = run.outcome === "passed" ? "passed" : "unavailable";
+  if (stepOutcome !== expectedOutcome) return `run outcome requires ${expectedOutcome === "passed" ? "a passed" : "an unavailable"} step`;
 }
 
 try {
@@ -60,6 +61,12 @@ try {
     }
     if (steps.has(step.id)) problems.push(`Duplicate proof step ${step.id}`);
     steps.set(step.id, { outcome: step.outcome, evidence: step.evidence });
+  }
+  const unavailable = expected.required_steps.find(id => steps.get(id)?.outcome === "unavailable");
+  if (unavailable && (record.verdict === "FAIL" || record.verdict === "DRIFT")) {
+    problems.push(`Required proof ${unavailable} unavailable; use an UNAVAILABLE Verdict`);
+  } else if (!unavailable && record.verdict === "UNAVAILABLE") {
+    problems.push("UNAVAILABLE needs an unavailable required proof step");
   }
   const valid = problems.length === 0;
   for (const id of expected.required_steps) {
