@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { storedFolder } from "./support/flow-store.ts";
+import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 
 import { secrets } from "../plugin/skills/flow-page/scripts/live.ts";
 const SKILLS = join(import.meta.dir, "..", "plugin", "skills");
@@ -498,10 +499,12 @@ test("a host another user home started on the port is reported and left running"
 });
 
 function copiedPlugin(): string {
-  const skills = join(root, `copy-${n++}`, "skills");
+  const plugin = join(root, `copy-${n++}`);
+  const skills = join(plugin, "skills");
   copyTree(join(SKILLS, "flow-page"), join(skills, "flow-page"));
   copyTree(join(SKILLS, "vstack-tmp"), join(skills, "vstack-tmp"));
   copyTree(join(SKILLS, "vstack-figures"), join(skills, "vstack-figures"));
+  installFlowRuntimePackage(plugin);
   return skills;
 }
 
