@@ -6,6 +6,7 @@ import { chromium } from "playwright-core";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
+import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 import type { ReaderComment } from "../plugin/skills/flow-page/scripts/comments.ts";
 
 type Receipt = { flow: string; stage: string; revision: number; live: { state: string; url?: string; error?: string }; refs: Record<string, string> };
@@ -24,7 +25,7 @@ test("served generation swaps refresh unchanged content and reload readers witho
     mkdirSync(join(skills, "flow-page/reader/server"), { recursive: true });
     copyFileSync(process.env.FLOW_READER_SERVER, join(skills, "flow-page/reader/server/index.mjs"));
   }
-  symlinkSync(join(import.meta.dir, "../node_modules"), join(root, "plugin/node_modules"));
+  installFlowRuntimePackage(join(root, "plugin"));
   const installed = join(home, ".omp/plugins/node_modules");
   mkdirSync(installed, { recursive: true });
   symlinkSync(join(root, "plugin"), join(installed, "vstack"));
