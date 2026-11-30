@@ -205,7 +205,7 @@ The document one Flow keeps across all its Stages, including questions, answers,
 _Avoid_: Grilling page, Grilling HTML, question page, round page
 
 **Flow panel**:
-The omp panel above the composer that shows the live Flow page link while a question picker in a Flow is open. It goes away when the picker closes, and its text never reaches the model.
+The omp panel above the composer that shows the live Flow page link during an accepted Flow ask or Ratchet approval. Its text never reaches the model.
 _Avoid_: Flow popup, Flow card, Flow link note, Flow notification
 
 **Focused Stage**:
@@ -213,7 +213,7 @@ The Stage the Flow page shows. Its open questions are the ones the page's `n` ke
 _Avoid_: current Stage, active Stage, followed Stage
 
 **Picker presence**:
-The Local Flow host's short-lived record that one omp session has a question picker open, with its Stage and asked questions. It is not Flow content and is gone when the picker closes, the host restarts, or it expires.
+The Local Flow host's short-lived record of the ask or Ratchet approval that owns an omp session's Flow panel, with its Stage and asked questions. It is not Flow content.
 _Avoid_: open ask, asking state, active ask
 
 **Map panel**:

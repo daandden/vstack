@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Restore the Flow panel and Tern page following for the omp-tools Ask card and stock omp 19.3.0, including Eval asks. The panel shows only the Flow URL when the host is serving (#661)."
+  ]
+}
