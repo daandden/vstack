@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GatePhase } from "../scripts/lib/gate-report.ts";
 import { lifecycleFixture } from "./support/update-lifecycle-fixture.ts";
@@ -43,6 +43,57 @@ test("unchanged inputs predict reuse but every measured command executes afresh"
   expect(second.stages.every(phase => phase.exitCode === 0 && phase.shadow?.freshResult === "passed")).toBe(true);
   expect(readFileSync(f.calls, "utf8")).toBe("executed\nexecuted\n");
   expect(second.stages[0]!.shadow?.inputs.sourceInventory).toMatch(/^[a-f0-9]{64}$/);
+}, 30000);
+
+test("scoped gates cannot predict or seed full gate reuse even with the same phase names", async () => {
+  const f = lifecycleFixture();
+  fixtures.push(f);
+  mkdirSync(f.cache);
+  symlinkSync(f.mattRepo, join(f.cache, "matt"), "dir");
+  symlinkSync(f.pstackRepo, join(f.cache, "pstack"), "dir");
+  const runner = join(import.meta.dir, "../scripts/test.ts");
+  const selected = "tests/selected.test.ts";
+  const testBody = 'import { test } from "bun:test"; test("fixture", () => {});';
+  const summary = JSON.stringify({ skillCommands: readdirSync(join(f.root, "plugin/skills")) });
+  writeFiles(f.root, {
+    "bun.lock": "fixture dependency identity\n",
+    "package.json": JSON.stringify({ scripts: { test: `bun ${JSON.stringify(runner)}` } }),
+    "bunfig.toml": '[test]\nroot = "tests"\n',
+    [selected]: testBody,
+    "tests/not-selected.test.ts": testBody,
+    "plugin/skills/wording/SKILL.md": "Changed text.\n",
+    "plugin/skills/skill-creator/scripts/quick_validate.ts": 'console.log("fixture validation");',
+    "scripts/check-register.ts": 'console.log("fixture register");',
+    "scripts/load-smoke.sh": `#!/bin/sh\nprintf '%s\\n' '${summary}'\n`,
+  });
+  chmodSync(join(f.root, "scripts/load-smoke.sh"), 0o755);
+  const run = async (...args: string[]) => {
+    const result = await f.run(f.root, ["gates", "--scratch", join(f.dir, "scratch"), ...args]);
+    expect(result.code, result.stdout + result.stderr).toBe(0);
+    return JSON.parse(result.stdout) as { evidence: string; stages: GatePhase[] };
+  };
+  const phases = (items: GatePhase[]): GatePhase[] => items.flatMap(p => [p, ...phases(p.phases ?? [])]);
+  const validate = (report: { stages: GatePhase[] }) => report.stages.find(p => p.name === "validate")!.shadow;
+
+  const first = await run();
+  const control = await run();
+  const scoped = await run("--tests", selected);
+  const afterScoped = await run();
+  expect(validate(control)?.predictedReuse).toBe(true);
+  expect(validate(control)?.previousEvidence).toBe(first.evidence);
+  expect(phases(scoped.stages).map(p => p.name)).toEqual(phases(control.stages).map(p => p.name));
+  expect(phases(scoped.stages).some(p => p.shadow?.predictedReuse || p.shadow?.reusablePass)).toBe(false);
+  expect(validate(afterScoped)?.predictedReuse).toBe(true);
+  expect(validate(afterScoped)?.previousEvidence).toBe(control.evidence);
+
+  const scopedEvidence = join(f.dir, "marked-scoped.json");
+  const bytes = JSON.stringify({ ...afterScoped, testFiles: [selected] });
+  writeFileSync(scopedEvidence, bytes);
+  const pointer = join(git(f.root, "rev-parse", "--path-format=absolute", "--git-path", "vstack-gate-shadow"), "report.json/latest.json");
+  writeFileSync(pointer, JSON.stringify({ evidence: scopedEvidence, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") }));
+  const afterMarkedScope = await run();
+  expect(phases(afterMarkedScope.stages).some(p => p.shadow?.predictedReuse)).toBe(false);
+  expect(validate(afterMarkedScope)?.previousEvidence).toBeUndefined();
 }, 30000);
 
 for (const change of ["document", "discovery", "base", "dependency", "runtime", "upstream", "evidence"] as const) test(`shadow refuses changed ${change} inputs`, async () => {

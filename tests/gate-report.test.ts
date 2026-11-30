@@ -153,7 +153,7 @@ if (command === "generate") {
   expect(tests.ok).toBe(!failure);
   const preparation = ["candidate-reader-readiness", "candidate-reader-build"];
   expect(tests.phases.map((phase: GatePhase) => phase.name)).toEqual([...preparation, ...(failure === "FAIL_NON_BROWSER" ? ["non-browser"] : failure === "FAIL_BROWSER" ? ["non-browser", "browser:tests/first.browser.test.ts"] : ["non-browser", "browser:tests/first.browser.test.ts", "browser:tests/second.browser.test.ts"])]);
-  expect(tests.phases[2].command).toEqual([process.execPath, "test", "--timeout", "30000", "--path-ignore-patterns", "**/*.browser.test.ts"]);
+  expect(tests.phases[2].command).toEqual([process.execPath, "test", "--parallel", "--timeout", "30000", "--path-ignore-patterns", "**/*.browser.test.ts"]);
   expect(tests.phases.every((phase: GatePhase) => phase.durationMs !== undefined && phase.durationMs > 0)).toBe(true);
   expect(tests.output).toContain(failure ? "1 fail" : "1 pass");
   expect(report.stages.at(-1).name).toBe("smoke");

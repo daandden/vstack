@@ -720,10 +720,10 @@ function changedSkills(root: string): string[] {
   const files = [...git(root, "diff", "--name-only", defaultBase(root), "--", "plugin/skills").split("\n"), ...git(root, "ls-files", "--others", "--exclude-standard", "--", "plugin/skills").split("\n")];
   return [...new Set(files.filter(Boolean).map(f => f.split("/").slice(0, 3).join("/")))].filter(p => existsSync(join(root, p))).sort();
 }
-async function gates(root: string, opts: UpstreamOptions, scratch: string | undefined, sessionId: string) {
+async function gates(root: string, opts: UpstreamOptions, scratch: string | undefined, sessionId: string, testFiles?: string[]) {
   const commands: Record<string, string[]> = JSON.parse(process.env.VSTACK_MAINTAIN_COMMANDS ?? "{}");
   const retained = maintainEntry(root, scratch, sessionId);
-  const report = new GateReport(root, join(retained, "report.json"), defaultBase(root), false, opts.upstreams);
+  const report = new GateReport(root, join(retained, "report.json"), defaultBase(root), false, opts.upstreams, { testFiles });
   try {
     for (const skill of changedSkills(root)) {
       if (report.interrupted) break;
@@ -742,9 +742,11 @@ async function gates(root: string, opts: UpstreamOptions, scratch: string | unde
       stage.exitCode = check.exitCode;
     });
     if (cacheFailed || report.interrupted) return report.finish();
-    const phaseFile = join(retained, "test-phases.json"), shadowFile = join(retained, "shadow-inputs.json");
-    report.shareShadow(shadowFile);
-    const tests = await report.command("test", commands.test ?? [process.execPath, "run", "test"], undefined, { ...process.env, VSTACK_GATE_PHASE_REPORT: phaseFile, VSTACK_GATE_SHADOW: shadowFile });
+    const phaseFile = join(retained, "test-phases.json");
+    const shadowFile = testFiles ? undefined : join(retained, "shadow-inputs.json");
+    if (shadowFile) report.shareShadow(shadowFile);
+    const testCommand = commands.test ?? [process.execPath, "run", "test"];
+    const tests = await report.command("test", testFiles ? [...testCommand, ...testFiles] : testCommand, undefined, { ...process.env, VSTACK_GATE_PHASE_REPORT: phaseFile, VSTACK_GATE_SHADOW: shadowFile });
     if (existsSync(phaseFile)) {
       const phases = JSON.parse(readFileSync(phaseFile, "utf8"));
       if (!Array.isArray(phases)) throw new Error(`Invalid test phase report: ${phaseFile}`);
@@ -784,7 +786,7 @@ const USAGE = `Usage: bun scripts/vstack-maintain.ts <command> [options]
         [--take <upstream>:<path>] [--rename <artifact>=<to>] [--remove <artifact>]
   prepare --decisions <file> [--plan <path>]  Write bookkeeping from HEAD.
   release                                Fold HEAD's Change notes into a Plugin release.
-  gates                                  Run validation, checks, tests, and load smoke.
+  gates [--tests <file> ...]              Run all gates, with optional exact test file selection.
   --scratch <dir>                        Absolute project Scratch dir for plan and gates.
   --session-id <id>                      Parent session id. Requires --scratch. Defaults to PI_SESSION_ID when omitted.
   --root <dir> --upstreams <cache> --remote <url> --source clones|github
@@ -794,11 +796,13 @@ VSTACK_MAINTAIN_COMMANDS (a JSON object). Smoke commands receive the plugin and 
 try {
   const args = parseArgs({ allowPositionals: true, options: {
     root: { type: "string" }, plan: { type: "string" }, decisions: { type: "string" }, upstreams: { type: "string" }, remote: { type: "string" }, source: { type: "string" }, scratch: { type: "string" }, "session-id": { type: "string" },
-    take: { type: "string", multiple: true }, rename: { type: "string", multiple: true }, remove: { type: "string", multiple: true }, help: { type: "boolean", short: "h" }
+    take: { type: "string", multiple: true }, rename: { type: "string", multiple: true }, remove: { type: "string", multiple: true }, tests: { type: "boolean" }, help: { type: "boolean", short: "h" }
   } });
   if (args.values.help) console.log(USAGE);
   else {
     const [command, ...positionals] = args.positionals, opts = args.values;
+    if (opts.tests && command !== "gates") throw new Error("--tests is only supported by gates");
+    if (opts.tests && !positionals.length) throw new Error("--tests requires at least one test file");
     if (opts.scratch !== undefined && !isAbsolute(opts.scratch)) throw new Error("--scratch needs an absolute path");
     const scratch = opts.scratch === undefined ? undefined : outsideCheckout(opts.scratch, "Scratch");
     const p = opts.plan ? planAt(opts.plan) : undefined, root = resolve(opts.root ?? p?.root ?? scriptRoot);
@@ -808,7 +812,7 @@ try {
       if (suppliedId !== undefined && scratch === undefined) throw new Error("--session-id needs --scratch with the parent's absolute project Scratch dir");
       const sessionId = suppliedId ?? process.env.PI_SESSION_ID;
       if (!isScratchSessionId(sessionId)) throw new Error("Run from an omp session with a valid PI_SESSION_ID, or pass the parent's id with --session-id and --scratch");
-      result = command === "plan" ? await plan(root, positionals, opts, scratch, sessionId) : await gates(root, opts, scratch, sessionId);
+      result = command === "plan" ? await plan(root, positionals, opts, scratch, sessionId) : await gates(root, opts, scratch, sessionId, opts.tests ? positionals : undefined);
       if (command === "gates" && !(result as { ok: boolean }).ok) process.exitCode = 2;
     } else if (command === "merge") { if (!p) throw new Error("merge needs --plan"); result = mergePreview(p, root, opts.decisions ? readJson(opts.decisions).file_maps : undefined); }
     else if (command === "check") {

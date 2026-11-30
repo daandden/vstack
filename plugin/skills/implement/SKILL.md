@@ -42,7 +42,7 @@ Publish each slice's red and green commands, observed outcomes, and captured pro
 
 ## 3. Run checks
 
-Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+During implementation, run typechecking and the tests that cover the changed paths. Shared step 4 owns the full suite.
 
 When you find a defect the change did not cause, follow [Found defects](END-STATE.md#found-defects). The implementer owns an in-scope blocking repair. Keep its hunks separate for step 6. If an Addon requires an isolated drafting worker, keep that route for the repair.
 

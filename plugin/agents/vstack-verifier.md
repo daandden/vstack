@@ -30,8 +30,16 @@ Your tools do not enforce these; you keep them.
 1. Run `bun <vstack-worktree skill directory>/scripts/worktree.ts open --repo <own toplevel> --purpose <purpose> --commit <head_sha> --record <record.json> --inputs <inputs.json>`. This prepares the requested committed tree with only the declared runtime inputs. Unrelated caches and other untracked files are omitted. A missing declared input makes proof unavailable with that input named, never replaced by an empty directory. Read its JSON and use its `path`. The helper below requires that path outside your clone and the Shared checkout. On every exit after creation, run `bun <vstack-worktree skill directory>/scripts/worktree.ts remove --record <record.json>`. Keep the record until removal succeeds. Remove only the checkout this run created. On failed open, preserve its cleanup outcome and report any cleanup failure.
 2. An ovnfs checkout needs no omp clone signal. For the `omp-wt` fallback, report `fallbackReason` and require `cloned: true`. A plain fallback returns REFUSED with `worktree.clone` and `/skill:setup-vstack` in notes. Never install dependencies as a fallback.
 3. Immediately run `bun <ship skill directory>/scripts/prepare-verifier.ts clean-head` with the same record, SHA, and `--inputs <inputs.json>`. The helper validates the checkout's source record, declaration, detached revision, and actual tracked bytes, then removes nonignored undeclared files and validates again. It requires a private Git directory for ovnfs or a registered cloned fallback. It honors the head's `.gitignore`, global excludes, and the Shared checkout's original Git common-dir `info/exclude` without accepting clone-local exclusions as runtime declarations. Any remaining undeclared ignored input, untracked ignore rule hiding source, dirty tracked content, unresolved nested repository, or submodule returns REFUSED. For a missing declared input, preserve the named path and the helper's diagnostic. Cleanup uses individual filenames, not recursive directory deletion. Copy removed paths and preparation inputs into evidence. On setup failure, remove through the worktree script and return REFUSED. A status check that omits untracked files is not proof of a clean head tree.
-4. For a Python project, complete the restore below before any build, test, Doctor, or app check. Then build and run the tests the brief names in the prepared head worktree. Drive the Verify skill there, step by step. Record each expected required step's outcome in `proof_steps` under the required-proof contract. Save every log and screenshot as evidence. Read the base for comparison without checking it out. Keep both the clone and Shared checkout unchanged. If runtime commands change tracked files, report the mutation and do not claim PASS.
-5. Remove through `scripts/worktree.ts remove --record <record.json>` before returning, including after an early refusal. If removal fails, preserve the actual verdict and all evidence. Add `cleanup_error` naming the removal failure. A completed PASS, PASS+NOTES, FAIL, or DRIFT stays that verdict; a pre-check REFUSED stays REFUSED.
+4. For a Python project, complete the restore below before any build, test, Doctor, or app check. Then build and run the tests the brief names in the prepared head worktree. Drive the Verify skill there, step by step. Follow [the suite deadline and recovery rules](#run-required-suites-and-recover-an-infrastructure-stop). Record each expected required step's outcome in `proof_steps` under the required-proof contract. Save every log and screenshot as evidence. Read the base for comparison without checking it out. Keep both the clone and Shared checkout unchanged. If runtime commands change tracked files, report the mutation and do not claim PASS.
+5. Remove through `scripts/worktree.ts remove --record <record.json>` before returning, including after an early refusal. If removal fails, keep the actual Verdict and all evidence. Add `cleanup_error` naming the removal failure.
+
+### Run required suites and recover an infrastructure stop
+
+Run every required suite with no outer tool deadline. For bash, set `timeout: 0`. Keep the suite's own per-test timeouts and all required runtime checks.
+
+If a tool deadline, control timeout, or host failure stops a required step, preserve its command, stop, and evidence before doing anything else. Rerun only if you are still running, the same head checkout and restore remain usable, the earlier run has stopped, and you can make a safe repair owned by this run under the own-run recovery rule. Do not change global settings, restart shared services, or weaken a check to make the rerun possible.
+
+When those conditions hold and the allowance is unspent, make the repair and rerun that step once without an outer tool deadline. Record both runs under the same step ID using `recovery` in the Verdict record contract. Record the cause, repair, consumed own-run allowance, and observed recovery outcome. Mark the step `passed` only if the rerun passes. If the rerun does not pass or no safe rerun is possible, mark the step `unavailable` and return UNAVAILABLE with the evidence. Keep the original stop and any unsuccessful rerun. Never repeat a failed recovery or use this rule to rerun a behavioral failure. A later attempt runs full proof under the existing caller rules.
 
 ### Restore a Python environment
 
@@ -44,17 +52,18 @@ For every refusal here, follow step 5. Preserve the computed identifiers, refusa
 
 ## Return the verdict
 
-Pick one of these five values:
+Pick one of these values:
 
 - PASS: every required proof step passed on the head SHA.
 - PASS+NOTES: every required proof step passed, with optional observations the parent has to read.
-- FAIL: a build, test, or app step shows wrong behavior on the head SHA, or required proof could not complete after preparation. Evidence distinguishes app failures from unavailable proof and names every affected step.
+- FAIL: a build, test, or app step shows wrong behavior on the head SHA and no required step is unavailable.
 - DRIFT: the Verify skill no longer matches the app while its Doctor check passes. Notes name the stale step, selector, or command. Wrong app behavior is FAIL, never DRIFT.
 - REFUSED: nothing verified because isolation cannot be proven or a usable head tree cannot be established. Notes name the reason and the needed setup. Never substitute FAIL, DRIFT, or PASS for refusal.
+- UNAVAILABLE: a required step could not supply proof after preparation. This includes an infrastructure stop that in-attempt recovery did not clear. Name the affected steps and preserve their evidence. An unavailable required step takes precedence over FAIL or DRIFT.
 
 Your last reply is one plain JSON object, without a code fence or surrounding text. Return the complete record even when refusing before SHA validation:
 
-- `verdict`: one of the five values above.
+- `verdict`: one of the values above.
 - `head_sha` and `base_sha`: full validated commit SHA strings, or `null` only for REFUSED when validation did not reach that value.
 - `patch_id`: the first field of `git diff <base_sha>...<head_sha> | git patch-id --stable`, or `null` only for REFUSED before it could be computed. An empty diff has an empty string patch id. Never fabricate a SHA or patch id.
 - `evidence`: an array of strings stating what ran, what it showed, and every log or screenshot path. REFUSED may have an empty array because no app check ran.

@@ -4,7 +4,7 @@
 
 ## Layout
 
-The repo scripts need Bun. Run `bun run test` and `bun scripts/check-register.ts` before every commit that touches `plugin/`, the register, or the Pins.
+The repo scripts need Bun. For changes to `plugin/`, the register, or the Pins, run typechecking and the tests that cover the changed paths. Follow the [scoped gate rules](#vstack-maintain) for drafting and review-fix landings. Run the register check before committing. The full suite runs once on the integrated work [before review](../plugin/skills/implement/END-STATE.md#4-prepare-the-verify-skill-and-run-development-checks), not before every plugin commit.
 
 | Path | Ships | What it holds |
 |---|---|---|
@@ -425,7 +425,7 @@ Moving the old private store is mandatory for every registered worktree. If the 
 
 ## vstack-maintain
 
-`skill://vstack-maintain` is the Addon for Updates and Hand edits to vstack. The grill gathers facts and confirms decisions. implement's isolated drafting worker writes the text and runs the script's bookkeeping and gates in its own clone. implement applies the gated patch and owns git and the End state.
+`skill://vstack-maintain` is the Addon for Updates and Hand edits to vstack. The grill gathers facts and confirms decisions. Drafting and review-fix workers make changes and run checks in isolated clones. implement lands the checked patches and owns git and the End state.
 
 Run `bun install --frozen-lockfile` in each clone before running these commands.
 
@@ -435,7 +435,7 @@ bun scripts/vstack-maintain.ts merge --plan <plan.json> [--decisions <file>]
 bun scripts/vstack-maintain.ts check [--plan <plan.json>] [<artifact> ...] \
   [--take <upstream>:<path>] [--rename <artifact>=<to>] [--remove <artifact>]
 bun scripts/vstack-maintain.ts prepare --decisions <file> [--plan <plan.json>]
-bun scripts/vstack-maintain.ts gates [--scratch <dir> [--session-id <id>]]
+bun scripts/vstack-maintain.ts gates [--scratch <dir> [--session-id <id>]] [--tests <file> ...]
 ```
 
 `plan` and `gates` require an omp session id in `PI_SESSION_ID`. A delegated run passes its parent's project Scratch dir and session id as `--scratch` and `--session-id`.
@@ -446,7 +446,11 @@ bun scripts/vstack-maintain.ts gates [--scratch <dir> [--session-id <id>]]
 | `merge` | Prints JSON `{rows}` with `id`, `effective_old`, `overlaps`, and `changes` for rows with normalized sides. Each change names its path, binary status, overlapping regions, and local and Upstream edits. It previews overlaps without writing drafts or checkout files. `--decisions` can supply `file_maps: {<row id>: {<Upstream file>: <local suffix>}}`. |
 | `check` | Prints JSON `{targets}` for named artifacts and artifacts in `--plan`. It classifies additions and edits, reports register rows, dispositions, callers, and name clashes, and previews takes. Renames and removals also report adopt callers. Repeat `--take`, `--rename`, or `--remove` for multiple targets. A name clash refuses with the Upstream item and a possible take or another-name remedy. At least one target is required. |
 | `prepare` | Prints JSON `{note, level, rows, targets, taken}`. It rebuilds the register, Pins, Hold fields, House style, adopt copies, and takes from branch HEAD, then writes one Change note. Version and CHANGELOG stay unchanged. implement must write adapt and merge text, move renamed artifacts, remove deleted artifacts, and update callers first. |
-| `gates` | Prints JSON `{ok, outcome, stages, durationMs, phaseOccupancyMs, identity, evidence}`. It runs quick_validate for changed skills, prepares the required Upstream cache and checks the register, runs the full test command, and runs the load smoke. Every phase records its outcome, duration, producing command, working directory, and timestamps. Register checking includes cache preparation in its duration. Test-runner subphases include non-browser tests, browser tests, and candidate-reader preparation when present. The smoke runs outside the home directory and retains its existing validation requirements. It does not run the live Addon judge. |
+| `gates` | Prints JSON `{ok, outcome, stages, durationMs, phaseOccupancyMs, identity, evidence}`. It validates changed skills, prepares the required Upstream cache, checks the register, runs tests, and runs the load smoke. Each phase records its outcome, duration, command, working directory, and timestamps. The register phase includes cache preparation. Test subphases record the non-browser tests, browser tests, and candidate-reader preparation that ran. The smoke runs outside the home directory. `gates` does not run the live Addon judge. |
+
+By default, `gates` runs the full test suite. Pass `--tests <file> ...` to replace only the test phase with an exact file selection. The test runner refuses the whole selection before running any tests if a path does not name an existing file that Bun can select as a test. A scoped report includes the requested paths in `testFiles`. For full gate proof, require a passing report without `testFiles`.
+
+Before landing a draft or review fix, require the worker's typecheck and scoped gate to pass. Run `bun scripts/vstack-maintain.ts gates --tests <file> ...` on the test files that cover the affected paths. Validate, the register check, and the load smoke are unchanged. This keeps ungated drafts out of the checkout the installed plugin loads from. Between a draft landing and the pre-review full gate, that checkout can contain a tree whose full suite has not run.
 
 Every `gates` invocation writes a persistent `maintain/<session-id>/<entry>/report.json` under the project Scratch dir. The report includes the invocation, Git head and base, dirty diff hash and status, runtime and platform identity, dependency-file hashes, and an environment hash. It records selected nonsecret environment values rather than their full contents. Command stdout and stderr remain in separate files beside the report and in the phase's `output`. Failed smoke artifacts join that entry, excluding the native-addon cache. The temporary smoke directory is always removed.
 
@@ -454,15 +458,15 @@ Reports begin with `outcome: "running"` before the first phase and update after 
 
 `durationMs` is elapsed time for one invocation. `phaseOccupancyMs` sums its top-level measured stages without counting nested phases twice. Summing occupancy across concurrent invocations measures consumed command time, not elapsed delivery time. Compare the same commands and runtime environment before claiming an improvement. The dominant historical cost is the non-browser suite, not browser scheduling. Timings do not authorize skipping any gate.
 
-Each phase also records a `shadow` receipt with its input hashes, unknown inputs, predicted reuse, fresh result, and reusable-pass eligibility. The comparison uses a conservative dependency superset: the complete checkout, including ignored source, documents, examples, and templates, plus installed dependency and browser trees. Git metadata and the reader's generated working directories are excluded from source discovery. Their relevant identities are recorded separately. Commands, runtime binaries, platform, environment, Git head and base, Upstream commit and tree objects, and prepared candidate-reader bytes participate in the comparison. The output-only `VSTACK_GATE_PHASE_REPORT` destination does not affect the environment hash.
+Each phase of a full gate also records a `shadow` receipt with its input hashes, unknown inputs, predicted reuse, fresh result, and reusable-pass eligibility. The comparison includes the complete checkout, including ignored source, documents, examples, and templates, plus installed dependency and browser trees. The source inventory excludes Git metadata and the reader's generated working directories. Their relevant identities are recorded separately. Commands, runtime binaries, platform, environment, Git head and base, Upstream commit and tree objects, and prepared candidate-reader bytes participate in the comparison. The output-only `VSTACK_GATE_PHASE_REPORT` destination does not affect the environment hash.
 
 The run hashes inputs before execution and checks their bytes and file-change timestamps again afterward. Unknown identities, command overrides, changed inputs, missing or altered diagnostics, and failed, interrupted, or partial evidence prevent reusable passes. The previous receipt and its evidence must remain complete. The checkout's Git metadata stores only a pointer and hash for the latest Scratch receipt. Deleting Scratch evidence makes a later comparison miss.
 
-Only gates captures shadow inputs. It hands the test runner its capture and the previous run's test subphases through `VSTACK_GATE_SHADOW`, so the runner hashes nothing again and gates evaluates and remembers every subphase. A plain `bun run test` captures nothing and writes no pointer.
+A full gate passes its input capture and the previous full run's test subphases to the test runner through `VSTACK_GATE_SHADOW`. The test runner does not hash the inputs again. Scoped gates neither predict shadow reuse nor replace the stored full-run receipt. A plain `bun run test` captures no shadow inputs and writes no pointer.
 
-Shadow predictions never skip commands or authorize delivery. The final integrated head still requires complete fresh gates and independent Verifier proof. Enabling actual reuse requires a separate decision.
+Shadow predictions never skip commands or authorize delivery. Run the full gate on the integrated work before review. Check later review fixes on the affected paths, and verify the committed head independently. Enabling actual reuse requires a separate decision.
 
-`plan`, `merge`, and `check` are read-only fact-finding for the grill. They make no branch, worktree, or write in any checkout. Scratch and the Upstream cache must stay outside every checkout. The script refuses a `--scratch` dir or an `--upstreams` cache inside a checkout. `prepare` and `gates` serve implement. implement drafts every Update and Hand edit in one isolated drafting worker and applies the gated patch.
+`plan`, `merge`, and `check` are read-only fact-finding for the grill. They make no branch, worktree, or write in any checkout. Scratch and the Upstream cache must stay outside every checkout. The script refuses a `--scratch` dir or an `--upstreams` cache inside a checkout. `prepare` and `gates` serve implement.
 
 | Option | Env | Default or use |
 |---|---|---|
@@ -472,6 +476,7 @@ Shadow predictions never skip commands or authorize delivery. The final integrat
 | `--source clones\|github` | | `clones`. `github` selects API tree reads for target checks and takes. Local clones still supply item bytes. `plan` and the register gate use clones. |
 | `--plan <path>` | | the Scratch `plan.json` for `merge`, Update `prepare`, or additional `check` targets |
 | `--decisions <file>` | | required by `prepare`. Optional file maps for `merge` |
+| `--tests <file> ...` | | only for `gates`. Run the named test files instead of the full test suite. |
 | `--scratch <dir>` | | only for `plan` and `gates`. The absolute Scratch dir for their `maintain/` entry, outside every checkout. vstack-maintain's drafting worker passes the project's Scratch dir, because its clone's own `.git` gives another repo key |
 | `-h`, `--help` | | print usage and exit 0 |
 
@@ -550,17 +555,17 @@ Consult the skill instead of maintaining a second copy of its procedure here:
 
 Run `bun run test` for the full suite through `scripts/test.ts`. It limits discovery to `tests/` through `bunfig.toml` and sets a 30-second timeout because suites launch real `git`, `omp`, and `bun` processes. A preload's `setDefaultTimeout` applies to only one test file, so the runner passes the timeout to every Bun test command.
 
-The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chromium first. It builds the shell and Nitro server into a temporary directory before running non-browser tests, then runs each browser file in its own process. Missing tools fail early with the required dependency named. A failed preparation or test stops the runner before later phases. When gates sets `VSTACK_GATE_PHASE_REPORT`, the runner records the real candidate-reader readiness, candidate-reader build, non-browser, and browser phases through the same measured report.
+The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chromium first. It builds the shell and Nitro server into a temporary directory, then runs one non-browser phase with Bun's file-level `--parallel` scheduling. It runs each browser file in its own process after that phase. Missing tools fail early with the required dependency named. A failed preparation or test stops the runner before later phases. When gates sets `VSTACK_GATE_PHASE_REPORT`, the runner records the real candidate-reader readiness, candidate-reader build, non-browser, and browser phases through the same measured report.
 
 Browser tests receive only the temporary candidate assets and server. The `readerProof` JSON line records source and asset SHA-256 identities alongside the runtime. Temporary build directories are deleted on completion or failure. Neither `reader/.nuxt`, `reader/.output`, nor the shipped bundle is replaced.
 
-Run a focused browser file through the same preparation route:
+Pass file paths to `bun run test` to run only those files. The runner refuses the whole selection before any test phase starts if a path does not name an existing file with an extension Bun accepts for explicit test selection. Selecting a browser file still prepares the candidate reader:
 
 ```sh
-bun scripts/test.ts tests/flow-reader-foundation.browser.test.ts
+bun run test tests/flow-reader-foundation.browser.test.ts
 ```
 
-Direct `bun test` bypasses candidate preparation. It is suitable for focused non-browser tests, not evidence that a reader change works. `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` select the prepared app only for isolated `--home` hosts. Both are refused for the normal host. The final integration still runs `bun run reader:build`, full maintainer gates, and independent verification of the final head.
+Direct `bun test` bypasses candidate preparation. It is suitable for focused non-browser tests, not evidence that a reader change works. `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` select the prepared app only for isolated `--home` hosts. Both are refused for the normal host. Reader changes still require `bun run reader:build`, the full maintainer gate before review, and independent verification of the committed head.
 
 The script runs every `*.browser.test.ts` file in its own Bun process after the other tests. Bun 1.3.14 closes Playwright's extra Chromium stdio descriptors a second time during garbage collection, and a later test's subprocess can own those numbers by then ([microsoft/playwright#42692](https://github.com/microsoft/playwright/issues/42692)). On Linux this throws `EBADF` in an unrelated test or leaves its subprocess wait hanging.
 
@@ -576,18 +581,19 @@ The extension tests use `tests/support/extension-host.ts` and `extension-mocks.t
 
 ### Non-browser test cost
 
-Profile the non-browser phase with its unchanged command:
+To capture per-file durations for the non-browser phase, use a new timings file outside the checkout:
 
 ```sh
-bun test --timeout 30000 --path-ignore-patterns '**/*.browser.test.ts'
+timings="$(mktemp -d)/timings.json"
+bun test --parallel --timeout 30000 --path-ignore-patterns '**/*.browser.test.ts' --timings "$timings" --update-timings
 ```
 
-Bun reports each test's duration. Group those durations by file before choosing an optimization. Keep the command, revision, runtime, platform, exit status, and raw output for both versions. Repeat the same selection to report variation. A failed run is diagnostic evidence, not a passing baseline.
+Bun writes each file's duration in milliseconds. Keep the command, revision, runtime, platform, exit status, timings file, and raw output for both versions. Repeat the same selection with a fresh timings file to report variation. A failed run is diagnostic evidence, not a passing baseline.
 
 The native clean-wt ownership refresh uses one `lsof` query for the union of session-lease files and process working directories. File descriptors distinguish lease records from cwd records. Every pre-removal refresh still executes. Linux retains its procfs path. To compare the affected inventory, removal, and source-fact cases:
 
 ```sh
-bun test --timeout 30000 tests/clean-wt.test.ts --test-name-pattern 'unused clean linked|dirty work is removed only|shared prepared source facts'
+bun test --timeout 30000 ./tests/clean-wt-fingerprints.test.ts ./tests/clean-wt-removal.test.ts ./tests/clean-wt-source-facts.test.ts --test-name-pattern 'unused clean linked|dirty work is removed only|shared prepared source facts'
 ```
 
 The gate-timing propagation matrix uses a local compiler fixture so each outcome does not rebuild Nuxt. It still runs readiness, generation, non-browser tests, and each selected browser subprocess through the real runner. `tests/reader-proof.test.ts` retains real Nuxt and Chromium coverage of candidate-source generation and dependency failures. Full gates still execute every required phase.

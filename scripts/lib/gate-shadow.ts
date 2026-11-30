@@ -96,7 +96,7 @@ export class GateShadow {
           let serial = 0;
           const visit = (phases: GatePhase[]) => { for (const phase of phases) { this.previous.set(`${++serial}:${phase.name}`, phase); visit(phase.phases ?? []); } };
           if (Array.isArray(prior)) visit(prior);
-          else if (prior.ok && prior.outcome === "passed" && prior.finishedAt) {
+          else if (!("testFiles" in prior) && prior.ok && prior.outcome === "passed" && prior.finishedAt) {
             visit(prior.stages ?? []);
             this.priorTests = prior.stages?.find(stage => stage.name === "test")?.phases ?? [];
           }
