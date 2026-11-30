@@ -2,9 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyFixture } from "./support/copy-fixture.ts";
+import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
-import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 import { futureDatabase, legacyBackup, legacyBytes, legacyCompanion, legacyExists, legacySources, storageSnapshot } from "./support/flow-store.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-cutover-")));
@@ -16,8 +15,8 @@ function world(): World {
   const base = join(root, String(homes.length)), home = join(base, "home"), cwd = join(base, "project"), plugin = join(base, "installed");
   mkdirSync(cwd, { recursive: true });
   git(cwd, "init", "-q");
-  for (const name of ["flow-page", "vstack-tmp", "vstack-figures"]) copyFixture(join(skills, name), join(plugin, "skills", name));
-  installFlowRuntimePackage(plugin);
+  for (const name of ["flow-page", "vstack-tmp", "vstack-figures"]) copyTree(join(skills, name), join(plugin, "skills", name));
+  symlinkSync(join(import.meta.dir, "../node_modules"), join(plugin, "node_modules"));
   mkdirSync(join(home, ".omp/plugins/node_modules"), { recursive: true });
   symlinkSync(plugin, join(home, ".omp/plugins/node_modules/vstack"));
   const socket = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }), port = socket.port;
@@ -34,7 +33,7 @@ function previous(w: ReturnType<typeof world>) {
   seal(w);
 }
 function current(w: ReturnType<typeof world>, broken = false) {
-  copyFixture(join(skills, "flow-page/scripts"), join(w.script, ".."));
+  copyTree(join(skills, "flow-page/scripts"), join(w.script, ".."));
   if (broken) writeFileSync(join(w.script, "../host.ts"), "throw new Error('broken SQLite candidate');\n");
   seal(w);
 }
