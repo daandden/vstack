@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "clean-wt inventory no longer fails when omp 19.4 lists an ovnfs checkout. It reports the checkout once through its ovnfs record and protects it when the omp and ovnfs listings disagree (#687)."
+  ]
+}
