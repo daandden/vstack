@@ -1,0 +1,7 @@
+# Final verification starts automatically with a five-minute local approval cutoff
+
+A settled End state already calls for independent proof under [ADR 0043](0043-an-independent-verifier-owns-final-proof-at-every-end-state.md). The delivery caller starts the required Verifier when its proof plan is ready, without a launch question. Raise the duration criterion for a Costly seam from more than 180 seconds to more than 300 seconds per test command. At exactly 300 seconds, duration alone does not require approval. The change raises an approval threshold, not a test timeout. The skill implementation follows separately.
+
+Ask about an uncovered Costly use, not the Verifier. Group known uses with explicit limits in a run-scoped approval. Preserve the existing criteria for real services, credentials, accounts, and paid quota, and the separate interactive approvals those actions require. Reuse consent only for the same covered use with allowance left, as [the Settle-or-ask decision](20261125-every-vstack-question-passes-the-settle-or-ask-test.md) requires. Do not add retries or accept missing proof.
+
+This refines [ADR 0062](0062-the-agent-picks-test-seams-and-asks-only-for-costly-ones.md) without adding standing project grants. A shared cutoff removes the time-only interruption for checks over three minutes and at most five minutes. It leaves longer checks subject to explicit approval and avoids storing a new consent policy for each project.

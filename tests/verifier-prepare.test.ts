@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { writeExecutable } from "./support/executable.ts";
 
 const script = resolve(import.meta.dir, "../plugin/skills/ship/scripts/prepare-verifier.ts");
+const costlyScript = resolve(import.meta.dir, "../plugin/skills/tdd/scripts/costly-use.ts");
 const temps: string[] = [];
 afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }); });
 function git(cwd: string, ...args: string[]) {
@@ -144,6 +145,323 @@ test("pre-spawn accepts a complete assignment without changing either checkout",
   expect(result.code).toBe(0);
   expect(result.record).toMatchObject({ ok: true, head_sha: f.head, base_sha: f.base });
   expect(f.snapshot()).toEqual(before);
+});
+
+test("a ready ordinary plan can dispatch once without a launch approval", () => {
+  const f = preSpawnFixture();
+  const ledger = join(f.dir, "costly.sqlite");
+  expect(Bun.spawnSync([process.execPath, costlyScript, "init", ledger]).exitCode).toBe(0);
+  const plan = join(f.dir, "uses.json");
+  writeFileSync(plan, JSON.stringify([
+    { crew: "delivery/pr-7", step: "tests", activity: "suite", identity: "bun test", triggers: [], seconds: 300 },
+    { crew: "delivery/pr-7", step: "picker", activity: "local check", identity: "localhost fixture", triggers: [], seconds: 5 },
+  ]));
+  const args = [...f.args, "--ledger", ledger, "--uses", plan];
+  const preview = f.run("plan-dispatch", args);
+  expect(preview).toMatchObject({ code: 0, record: { ok: true, ready: true, uncovered: [] } });
+  expect(typeof preview.record.token).toBe("string");
+  expect(existsSync(ledger)).toBe(true);
+  const claim = [...args, "--token", preview.record.token];
+  expect(f.run("claim-dispatch", claim)).toMatchObject({ code: 0, record: { ok: true, dispatch: expect.any(String) } });
+  expect(f.run("claim-dispatch", claim)).toMatchObject({ code: 2, record: { ok: false, code: "already-dispatched" } });
+});
+
+test("a required plan dispatches with named optional uses but only eligible optional activities can run", () => {
+  const f = deliveryFixture();
+  const required = proofUse(5);
+  const ordinary = proofUse(300, { step: "optional-local" });
+  const covered = proofUse(10, { step: "optional-covered", triggers: ["account"] });
+  const held = proofUse(301, { step: "optional-held" });
+  expect(f.action("approve", answer([allowance(covered, 1)])).code).toBe(0);
+  const plan = f.ready([required], f.head, [ordinary, covered, held]);
+  expect(plan.preview).toMatchObject({
+    code: 0, record: { ready: true, uncovered: [], decisions: [{ use: required }], optional: {
+      uncovered: [{ use: held }], decisions: [
+        { use: ordinary, status: "ordinary" }, { use: covered, status: "covered" }, { use: held, status: "approval-needed" },
+      ],
+    } },
+  });
+
+  const optionalPath = plan.args.at(-1)!;
+  writeFileSync(optionalPath, JSON.stringify([ordinary, { ...covered, identity: "different account" }, held]));
+  expect(plan.dispatch()).toMatchObject({ code: 2, record: { code: "plan-changed" } });
+  writeFileSync(optionalPath, JSON.stringify([ordinary, covered, held]));
+  const { code, record } = plan.dispatch();
+  expect(code).toBe(0);
+  const claim = (use: ReturnType<typeof proofUse>) => f.action("claim", { dispatch: record.dispatch, phase: "initial", use });
+  expect(claim(required)).toMatchObject({ code: 0, record: { status: "ordinary" } });
+  expect(claim(ordinary)).toMatchObject({ code: 0, record: { status: "ordinary" } });
+  expect(claim(covered)).toMatchObject({ code: 0, record: { remaining: 0 } });
+  expect(claim(held)).toMatchObject({ code: 2, record: { code: "optional-held" } });
+  expect(f.action("approve", answer([allowance(held, 1, null, true)], "fixture-flow/later-optional")).code).toBe(0);
+  expect(claim(held)).toMatchObject({ code: 2, record: { code: "optional-held" } });
+  expect(claim({ ...ordinary, identity: "undeclared candidate" })).toMatchObject({ code: 2, record: { code: "plan-changed" } });
+});
+
+function deliveryFixture(initialize = true) {
+  const f = preSpawnFixture();
+  const ledger = join(f.dir, "costly.sqlite");
+  let next = 0;
+  const write = (value: unknown) => {
+    const path = join(f.dir, `${next++}.json`);
+    writeFileSync(path, JSON.stringify(value));
+    return path;
+  };
+  const costly = (command: string, value?: unknown) => [
+    process.execPath, costlyScript, command, ledger, ...(value === undefined ? [] : [write(value)]),
+  ];
+  const parse = (code: number, stdout: string) => ({ code, record: JSON.parse(stdout) });
+  const action = (command: string, value?: unknown) => {
+    const p = Bun.spawnSync(costly(command, value));
+    return parse(p.exitCode, p.stdout.toString());
+  };
+  const race = async (...requests: unknown[]) => {
+    const processes = requests.map(value => Bun.spawn(costly("claim", value), { stdout: "pipe" }));
+    return Promise.all(processes.map(async p => parse(await p.exited, await new Response(p.stdout).text())));
+  };
+  const ready = (uses: ReturnType<typeof proofUse>[], head = f.head, optional?: ReturnType<typeof proofUse>[]) => {
+    const expected = write({ ...f.expected, head_sha: head, required_steps: [...new Set(uses.map(u => u.step))] });
+    const args = [...f.args.slice(0, -2), "--expected", expected, "--ledger", ledger, "--uses", write(uses)];
+    if (optional) args.push("--optional-uses", write(optional));
+    const preview = f.run("plan-dispatch", args);
+    return { args, expected, preview, dispatch: () => f.run("claim-dispatch", [...args, "--token", preview.record.token]) };
+  };
+  if (initialize) expect(action("init")).toMatchObject({ code: 0, record: { ok: true } });
+  return { ...f, ledger, costly, action, race, ready };
+}
+
+const proofUse = (seconds: number | null, overrides: Partial<{
+  crew: string; step: string; activity: string; identity: string; triggers: string[];
+}> = {}) => ({
+  crew: "delivery/pr-12", step: "proof", activity: "local tests", identity: "bun test tests/boundary.test.ts",
+  triggers: [] as string[], seconds, ...overrides,
+});
+const allowance = (use: ReturnType<typeof proofUse>, attempts: number, max_seconds: number | null = null, covers_duration = false) =>
+  ({ use, attempts, covers_duration, max_seconds });
+const answer = (allowances: ReturnType<typeof allowance>[], source = "fixture-flow/answer-1") =>
+  ({ channel: "flow", decision: "approved", answer: source, allowances });
+
+test("fresh ledger initialization permits only one concurrent creator", async () => {
+  const f = deliveryFixture(false);
+  expect(f.action("preview", [proofUse(5)])).toMatchObject({ code: 2, record: { code: "ledger-missing" } });
+  const starts = Array.from({ length: 2 }, () => Bun.spawn(f.costly("init"), { stdout: "pipe" }));
+  const results = await Promise.all(starts.map(async p => ({ code: await p.exited, record: await new Response(p.stdout).json() })));
+  expect(results).toContainEqual({ code: 0, record: { ok: true } });
+  expect(results.find(result => result.code === 2)).toMatchObject({ record: { code: "ledger-exists" } });
+  expect(f.action("preview", [proofUse(5)])).toMatchObject({ code: 0, record: { ready: true } });
+});
+
+test("the same interactive answer and spent claim stay held after the run ledger disappears", () => {
+  const f = deliveryFixture();
+  const use = proofUse(5, { triggers: ["account"] });
+  const approval = answer([allowance(use, 1)]);
+  const request = { attempt: "same run execution", use };
+  expect(f.action("approve", approval)).toMatchObject({ code: 0, record: { recorded: true } });
+  const claimed = f.action("claim", request);
+  expect(claimed).toMatchObject({ code: 0, record: { remaining: 0 } });
+  expect(f.action("init")).toMatchObject({ code: 2, record: { code: "ledger-exists" } });
+  const plan = f.ready([proofUse(5)]);
+  expect(plan.preview).toMatchObject({ code: 0, record: { ready: true } });
+  renameSync(f.ledger, `${f.ledger}.original`);
+
+  const missing = { code: 2, record: { code: "ledger-missing" } };
+  expect(f.action("preview", [use])).toMatchObject(missing);
+  expect(f.run("plan-dispatch", plan.args)).toMatchObject(missing);
+  expect(plan.dispatch()).toMatchObject(missing);
+  expect(f.action("claim", request)).toMatchObject(missing);
+  expect(f.action("measure", { claim: claimed.record.claim, seconds: 5 })).toMatchObject(missing);
+  expect(f.action("approve", approval)).toMatchObject(missing);
+  expect(existsSync(f.ledger)).toBe(false);
+
+  renameSync(`${f.ledger}.original`, f.ledger);
+  expect(f.action("approve", approval)).toMatchObject({ code: 0, record: { recorded: false } });
+  expect(f.action("claim", request)).toMatchObject({ code: 2, record: { code: "already-claimed" } });
+});
+
+test("duration approval bounded by starts accepts longer estimates without inventing a time cap", () => {
+  const f = deliveryFixture();
+  const use = proofUse(330);
+  const approval = answer([allowance(use, 2, null, true)]);
+  expect(f.action("approve", approval)).toMatchObject({ code: 0, record: { recorded: true } });
+  expect(f.action("claim", { attempt: "first", use })).toMatchObject({ code: 0, record: { status: "covered", remaining: 1 } });
+  expect(f.action("claim", { attempt: "second", use: { ...use, seconds: 421 } })).toMatchObject({
+    code: 0, record: { status: "covered", remaining: 0 },
+  });
+  expect(f.action("approve", approval)).toMatchObject({ code: 0, record: { recorded: false } });
+  expect(f.action("claim", { attempt: "third", use })).toMatchObject({ code: 2, record: { code: "approval-needed" } });
+});
+
+test.each([0, 60])("an account grant capped at %i seconds requires a known duration before a claim", maxSeconds => {
+  const f = deliveryFixture();
+  const use = proofUse(null, { triggers: ["account"] });
+  expect(f.action("approve", answer([allowance({ ...use, seconds: maxSeconds }, 1, maxSeconds)])).code).toBe(0);
+  const attempt = "account";
+  const held = { code: 2, record: { code: "approval-needed", reasons: ["account"], approval: null } };
+  expect(f.action("claim", { attempt, use })).toMatchObject(held);
+  expect(f.action("claim", { attempt, use: { ...use, seconds: maxSeconds + 1 } })).toMatchObject(held);
+  expect(f.action("claim", { attempt, use: { ...use, seconds: maxSeconds } })).toMatchObject({
+    code: 0, record: { status: "covered", measure: false, remaining: 0 },
+  });
+});
+
+test("an uncapped account-only grant permits measurement but cannot cover a later Costly duration", () => {
+  const f = deliveryFixture();
+  const use = proofUse(null, { triggers: ["account"] });
+  expect(f.action("approve", answer([allowance({ ...use, seconds: 5 }, 2)])).code).toBe(0);
+  const initial = f.action("claim", { attempt: "account", use });
+  expect(initial).toMatchObject({ code: 0, record: { measure: true, remaining: 1 } });
+  expect(f.action("measure", { claim: initial.record.claim, seconds: 301 })).toMatchObject({
+    code: 0, record: { costly_on_duration: true },
+  });
+  expect(f.action("claim", { attempt: "later", use: { ...use, seconds: 5 } })).toMatchObject({
+    code: 2, record: { code: "approval-needed", reasons: ["account", "duration"] },
+  });
+  expect(f.action("approve", answer([allowance(use, 1, 301, true)], "fixture-flow/answer-2")).code).toBe(0);
+  expect(f.action("claim", { attempt: "later", use: { ...use, seconds: 302 } })).toMatchObject({
+    code: 2, record: { code: "approval-needed", elapsed_seconds: 301, reasons: ["account", "duration"] },
+  });
+  expect(f.action("claim", { attempt: "later", use })).toMatchObject({
+    code: 0, record: { status: "covered", elapsed_seconds: 301, measure: false, remaining: 0 },
+  });
+});
+
+test.each([180, 181, 300, 301])("the Private MCP proof classifies a %i-second command at the shared cutoff", seconds => {
+  const dir = mkdtempSync(join(tmpdir(), "private-mcp-proof-")); temps.push(dir);
+  const clock = join(dir, "clock.ts");
+  writeFileSync(clock, `const clock = [0, ${seconds * 1000}, 0, 301_000]; Date.now = () => clock.shift() ?? 0;`);
+  const checkout = resolve(import.meta.dir, "..");
+  const script = join(checkout, ".omp/skills/verify-vstack/scripts/private-mcp.ts");
+  const evidence = join(dir, "evidence");
+  const proc = Bun.spawnSync([process.execPath, "--preload", clock, script, checkout, evidence]);
+  expect(proc.exitCode).toBe(1);
+  const result = JSON.parse(proc.stdout.toString());
+  expect(result.error).toContain("Costly seam");
+  expect(result.commands.map((command: { name: string }) => command.name))
+    .toEqual(seconds === 301 ? ["omp-version"] : ["omp-version", "git-version"]);
+  expect(JSON.parse(readFileSync(result.commands[0].path, "utf8"))).toMatchObject({ duration_ms: seconds * 1000, exit_code: 0 });
+});
+
+test("dispatch groups only the over-limit and non-time uses, without accepting non-consent", () => {
+  const f = deliveryFixture();
+  const local = [180, 181, 299, 300, 301].map(seconds => proofUse(seconds, { activity: `fixture ${seconds}` }));
+  const other = ["service", "credential", "account", "paid-quota"].map(trigger =>
+    proofUse(10, { activity: trigger, identity: `fixture:${trigger}`, triggers: [trigger] }));
+  const plan = f.ready([...local, ...other]);
+  expect(plan.preview).toMatchObject({ code: 0, record: { ok: true, ready: false } });
+  expect(plan.preview.record.decisions.map((d: { status: string }) => d.status)).toEqual([
+    "ordinary", "ordinary", "ordinary", "ordinary", "approval-needed",
+    "approval-needed", "approval-needed", "approval-needed", "approval-needed",
+  ]);
+  expect(plan.preview.record.uncovered.map((d: { reasons: string[] }) => d.reasons)).toEqual([
+    ["duration"], ["service"], ["credential"], ["account"], ["paid-quota"],
+  ]);
+  const approval = answer([allowance(local[4], 1, 320, true)]);
+  for (const decision of ["pending", "declined", "cancelled", "timeout", "empty", "unavailable"]) {
+    expect(f.action("approve", { ...approval, decision })).toMatchObject({ code: 2, record: { code: "no-consent" } });
+  }
+  expect(f.action("approve", { ...approval, channel: "headless" })).toMatchObject({ code: 2, record: { code: "no-consent" } });
+  expect(existsSync(f.ledger)).toBe(true);
+  expect(plan.dispatch()).toMatchObject({ code: 2, record: { ok: false, code: "uses-held" } });
+  expect(f.action("claim", { dispatch: plan.expected, phase: "initial", use: local[4] }))
+    .toMatchObject({ code: 2, record: { code: "plan-changed" } });
+});
+
+test("an unmeasured local use runs once for measurement and a later use holds after crossing the cutoff", () => {
+  const f = deliveryFixture();
+  const use = proofUse(null);
+  const initial = f.action("claim", { attempt: "red", use });
+  expect(initial).toMatchObject({ code: 0, record: { ok: true, status: "ordinary", measure: true } });
+  expect(f.action("claim", { attempt: "red", use })).toMatchObject({ code: 2, record: { code: "already-claimed" } });
+  expect(f.ready([use]).preview.record).toMatchObject({ ready: false, decisions: [{ status: "measurement-pending" }] });
+  expect(f.action("measure", { claim: initial.record.claim, seconds: 301 })).toMatchObject({ code: 0, record: { costly_on_duration: true } });
+  expect(f.action("measure", { claim: initial.record.claim, seconds: 300 }).code).toBe(2);
+  expect(f.action("claim", { attempt: "green", use: { ...use, seconds: 180 } })).toMatchObject({
+    code: 2, record: { code: "approval-needed", elapsed_seconds: 301, reasons: ["duration"] },
+  });
+  const plan = f.ready([use]);
+  expect(plan.dispatch()).toMatchObject({ code: 2, record: { code: "uses-held", uncovered: [{ elapsed_seconds: 301 }] } });
+});
+
+test("approval survives preview, refused preparation, resume and a changed head without expanding its scope", () => {
+  const f = deliveryFixture();
+  const use = proofUse(301);
+  const paid = proofUse(10, { activity: "paid case", identity: "fixture account A, scenario B", triggers: ["paid-quota"] });
+  const approval = answer([allowance(use, 2, 320, true), allowance(paid, 1)]);
+  expect(f.action("approve", approval)).toMatchObject({ code: 0, record: { recorded: true } });
+  expect(f.action("approve", approval)).toMatchObject({ code: 0, record: { recorded: false } });
+  expect(f.action("approve", answer([allowance(use, 3, 320, true)]))).toMatchObject({ code: 2, record: { code: "answer-changed" } });
+
+  const refused = f.ready([use, paid]);
+  const refusedExpected = refused.args[refused.args.indexOf("--expected") + 1];
+  writeFileSync(refusedExpected, JSON.stringify({ ...f.expected, required_steps: ["proof"], human_needed_steps: ["proof"] }));
+  expect(refused.dispatch()).toMatchObject({ code: 2, record: { error: expect.stringContaining("need a human answer") } });
+  expect(f.action("preview", [use, paid]).record.decisions.map((d: { approval: { remaining: number } }) => d.approval.remaining)).toEqual([2, 1]);
+
+  const first = f.ready([use, paid]);
+  const dispatched = first.dispatch();
+  expect(dispatched).toMatchObject({ code: 0, record: { ok: true } });
+  const dispatch = dispatched.record.dispatch;
+  expect(f.action("claim", { dispatch, phase: "initial", use: { ...use, identity: "different command" } }))
+    .toMatchObject({ code: 2, record: { code: "plan-changed" } });
+  expect(f.action("claim", { dispatch, phase: "recovery", use })).toMatchObject({ code: 2, record: { code: "no-initial-use" } });
+  expect(f.action("claim", { dispatch, phase: "initial", use })).toMatchObject({
+    code: 0, record: { status: "covered", remaining: 1, approval: { answer: "fixture-flow/answer-1", attempts: 2 } },
+  });
+  expect(f.action("claim", { dispatch, phase: "initial", use })).toMatchObject({ code: 2, record: { code: "already-claimed" } });
+  git(f.shared, "commit", "--allow-empty", "-qm", "new head");
+  const head = git(f.shared, "rev-parse", "HEAD");
+  const changed = [
+    { ...use, crew: "delivery/pr-13" }, { ...use, step: "other-step" }, { ...use, activity: "other activity" },
+    { ...use, identity: "other command or destination" }, { ...use, seconds: 321 }, { ...use, triggers: ["account"] },
+  ];
+  for (const different of changed) {
+    const next = f.ready([different], head).preview;
+    expect(next.record).toMatchObject({ ready: false, uncovered: [{ use: different }] });
+  }
+  const second = f.ready([use], head).dispatch();
+  expect(second).toMatchObject({ code: 0, record: { ok: true } });
+  expect(f.action("claim", { dispatch: second.record.dispatch, phase: "initial", use }))
+    .toMatchObject({ code: 0, record: { remaining: 0 } });
+  expect(f.action("claim", { dispatch, phase: "recovery", use }))
+    .toMatchObject({ code: 2, record: { code: "approval-needed" } });
+  expect(f.ready([use, paid], head).preview.record).toMatchObject({
+    ready: false, uncovered: [{ use }], decisions: [{ status: "approval-needed" }, { status: "covered" }],
+  });
+});
+
+test("a changed dispatch plan requires a new preview and the same approved use cannot be double-spent", async () => {
+  const f = deliveryFixture();
+  const use = proofUse(5, { triggers: ["credential"] });
+  const first = f.ready([use]);
+  const usePath = first.args.at(-1)!;
+  writeFileSync(usePath, JSON.stringify([{ ...use, identity: "changed target" }]));
+  expect(first.dispatch()).toMatchObject({ code: 2, record: { code: "plan-changed" } });
+  expect(f.action("approve", answer([allowance(use, 1)])).code).toBe(0);
+  const requests = [f.ready([use]), f.ready([use])].map(plan => {
+    const { code, record } = plan.dispatch();
+    expect(code).toBe(0);
+    return { dispatch: record.dispatch, phase: "initial", use };
+  });
+  const results = await f.race(...requests);
+  expect(results.map(result => result.code).sort()).toEqual([0, 2]);
+  expect(results.find(result => result.code === 0)?.record).toMatchObject({ remaining: 0 });
+  expect(results.find(result => result.code === 2)?.record).toMatchObject({ code: "approval-needed" });
+});
+
+test("one in-attempt recovery per dispatch and step cannot spend a second activity's allowance", () => {
+  const f = deliveryFixture();
+  const use = proofUse(5, { triggers: ["account"] });
+  const second = { ...use, activity: "second activity" };
+  const otherStep = { ...use, step: "other proof step" };
+  expect(f.action("approve", answer([allowance(use, 2), allowance(second, 2), allowance(otherStep, 2)])).code).toBe(0);
+  const { record } = f.ready([use, second, otherStep]).dispatch();
+  const claim = (phase: string, use: ReturnType<typeof proofUse>) => f.action("claim", { dispatch: record.dispatch, phase, use });
+  for (const activity of [use, second, otherStep]) expect(claim("initial", activity)).toMatchObject({ code: 0, record: { remaining: 1 } });
+  expect(claim("recovery", use)).toMatchObject({ code: 0, record: { remaining: 0 } });
+  expect(claim("recovery", use)).toMatchObject({ code: 2, record: { code: "already-claimed" } });
+  expect(claim("recovery", second)).toMatchObject({ code: 2, record: { code: "recovery-used" } });
+  expect(f.action("preview", [second]).record.decisions[0].approval.remaining).toBe(1);
+  expect(claim("recovery", otherStep)).toMatchObject({ code: 0, record: { remaining: 0 } });
 });
 
 test("validates an ovnfs head checkout opened and removed through the worktree CLI", () => {

@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { declaredInput, readInputs, refuseCommittedOverlap } from "../../vstack-worktree/scripts/inputs.ts";
 import { isScratchSessionId } from "../../vstack-tmp/scripts/scratch.ts";
 import { parseExpectedRecord } from "./expected-record.ts";
+import { CostlyRefusal, dispatchPlan, parseUses } from "../../tdd/scripts/costly-use.ts";
 
 const record = { verdict: "REFUSED", head_sha: null as string | null, base_sha: null as string | null, patch_id: null as string | null, evidence: [] as string[], notes: [] as string[], proof_steps: [] };
 const removed: string[] = [];
@@ -40,7 +41,8 @@ function preSpawn(options: Map<string, string>) {
   } catch {
     throw new Error(`Write a readable expected.json at ${JSON.stringify(expectedPath)} or correct --expected.`);
   }
-  const { human_needed_steps, head_sha, base_sha } = parseExpectedRecord(source);
+  const expected = parseExpectedRecord(source);
+  const { human_needed_steps, head_sha, base_sha } = expected;
   if (human_needed_steps.length > 0) {
     throw new Error(`Required steps need a human answer: ${human_needed_steps.map(id => JSON.stringify(id)).join(", ")}. Revise the proof plan under the existing proof and waiver rules before spawning.`);
   }
@@ -63,7 +65,31 @@ function preSpawn(options: Map<string, string>) {
       throw new Error(fix, { cause: error });
     }
   }
-  return { ok: true, head_sha, base_sha };
+  return expected;
+}
+
+function planDispatch(options: Map<string, string>, claim: boolean) {
+  const expected = preSpawn(options);
+  const plan = options.get("--uses") ?? "";
+  const optionalPlan = options.get("--optional-uses");
+  const ledger = options.get("--ledger") ?? "";
+  const token = options.get("--token");
+  if (!isAbsolute(plan) || !isAbsolute(ledger) || (optionalPlan !== undefined && !isAbsolute(optionalPlan)) || (claim && !token)) {
+    throw new Error("Pass absolute paths for --uses, --ledger, and any --optional-uses. For claim-dispatch, pass the preview's --token.");
+  }
+  const uses = parseUses(JSON.parse(readFileSync(plan, "utf8")));
+  const steps = new Set(uses.map(use => use.step));
+  if (steps.size !== expected.required_steps.length || !expected.required_steps.every(step => steps.has(step))) {
+    throw new Error("Map each required proof step to its planned activities in --uses.");
+  }
+  const optional = optionalPlan === undefined ? [] : parseUses(JSON.parse(readFileSync(optionalPlan, "utf8")));
+  if (optional.some(use => steps.has(use.step))) {
+    throw new Error("Keep required proof steps in --uses, not --optional-uses.");
+  }
+  return dispatchPlan(ledger, realpathSync(options.get("--expected")!), [
+    realpathSync(options.get("--shared")!), realpathSync(options.get("--scratch-dir")!),
+    options.get("--session-id"), expected,
+  ], uses, optional, token);
 }
 
 function prepareVerifier(command: string, options: Map<string, string>) {
@@ -172,26 +198,34 @@ function prepareVerifier(command: string, options: Map<string, string>) {
 }
 
 const [command, ...args] = process.argv.slice(2);
-const callerSide = command === "pre-spawn";
+const dispatch = command === "plan-dispatch" || command === "claim-dispatch";
+const callerSide = command === "pre-spawn" || dispatch;
 try {
   const allowed = callerSide
-    ? ["--shared", "--scratch-dir", "--session-id", "--expected"]
+    ? ["--shared", "--scratch-dir", "--session-id", "--expected",
+       ...(dispatch ? ["--ledger", "--uses", "--optional-uses"] : []), ...(command === "claim-dispatch" ? ["--token"] : [])]
     : ["--repo", "--shared", "--head", "--base", "--record", "--inputs"];
   const options = new Map<string, string>();
   for (let i = 0; i < args.length; i += 2) {
     if (!allowed.includes(args[i]) || args[i + 1] === undefined || options.has(args[i]) || (!callerSide && !args[i + 1])) {
       throw new Error(callerSide
-        ? "Use pre-spawn with --shared, --scratch-dir, --session-id, and --expected."
+        ? `Use ${command} with --shared, --scratch-dir, --session-id, and --expected${dispatch ? ", plus --ledger, --uses, and optionally --optional-uses" : ""}${command === "claim-dispatch" ? " and --token" : ""}.`
         : "Use preflight or clean-head with --repo, --shared, --head, --base, --record, and --inputs.");
     }
     options.set(args[i], args[i + 1]);
   }
-  if (callerSide) console.log(JSON.stringify(preSpawn(options)));
-  else prepareVerifier(command, options);
+  if (dispatch) {
+    const result = planDispatch(options, command === "claim-dispatch");
+    console.log(JSON.stringify(result));
+    if (!result.ok) process.exitCode = 2;
+  } else if (callerSide) {
+    const { head_sha, base_sha } = preSpawn(options);
+    console.log(JSON.stringify({ ok: true, head_sha, base_sha }));
+  } else prepareVerifier(command, options);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   if (callerSide) {
-    console.log(JSON.stringify({ ok: false, error: message }));
+    console.log(JSON.stringify({ ok: false, ...(error instanceof CostlyRefusal ? { code: error.code } : {}), error: message }));
   } else {
     record.notes.push(message);
     if (removed.length) record.notes.push(`Removed untracked paths: ${JSON.stringify(removed)}`);
