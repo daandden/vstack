@@ -1,6 +1,6 @@
 # Run the PikPak proof
 
-The driver creates one uniquely named folder in the PikPak root. It records the folder ID, name, and parent from the `mkdir` response in `runtime/folder-receipt.json`. The remove request accepts no ID. Before calling `rm`, the driver checks that the parent listing contains the recorded ID and name. It calls `rm` with that ID alone, then checks exit status, one-item acceptance, and absence from a fresh paginated parent listing. It never lists account-wide trash or prints the parent inventory. The consumer launcher cannot create or remove a folder.
+The driver creates one uniquely named folder in the PikPak root. That run folder is the root presented to the consumer. The driver records its ID, name, and parent in `runtime/folder-receipt.json`. For cleanup, the driver matches the ID and name in the real parent listing, passes only the recorded ID to `rm`, and checks one-item acceptance and absence in a fresh paginated listing. The driver never prints the real root inventory or visits another folder. The consumer cannot remove folders.
 
 ## Stage the launcher
 
@@ -15,15 +15,33 @@ The driver creates one uniquely named folder in the PikPak root. It records the 
 /path/to/install/driver run --preflight /path/to/fixture -- /path/to/trusted-proof-command
 ```
 
-The proof command runs after the driver confirms the new folder is empty. It receives `PIKPAK_RUN_FOLDER_ID`, `PIKPAK_FIXTURE_DIR`, `PIKPAK_RW`, `PIKPAK_DRIVER`, and `PIKPAK_STATE`, without `PIKPAK_TOKEN`. Give each native consumer only the `PIKPAK_RW` launcher path and the relevant fixture details. For file-mode consumption, request only the exact-ID download and local checks. The token can write, but that does not authorize the consumer to write.
+The proof command runs after the driver confirms the new folder is empty. It receives `PIKPAK_RUN_FOLDER_ID`, `PIKPAK_FIXTURE_DIR`, `PIKPAK_RW`, `PIKPAK_DRIVER`, and `PIKPAK_STATE`, without `PIKPAK_TOKEN`. Give each native consumer only the absolute `PIKPAK_RW` launcher path and the relevant fixture details. For file-mode consumption, request only the exact-ID download and local checks.
 
-Before starting the file-mode consumer, finish the handoff and all writable checks. Run `"$PIKPAK_DRIVER" download-only "$file_id"` and retain its receipt, including the recorded empty initial CLI home. The launcher then accepts only downloads of that ID to a new `.fig` destination in the fixture directory. The launcher refuses non-download calls before the CLI starts. The driver can still perform receipt-bound cleanup.
+### Writable mode
 
-The launcher accepts `ls ID [-t CURSOR] -F json`, `get ID -F json`, `upload PATH -p ID -n NAME -w -F json`, and `download ID -o PATH`. The `ls` cursor must come from an in-scope listing. A completed upload registers its file ID before returning so the consumer can download it by exact ID. A listing registers only file entries whose `parent_id` matches the owned folder.
+Use these commands through `PIKPAK_RW`:
 
-The driver creates distinct empty CLI homes under `runtime/rw-home` for writable and driver commands and `runtime/download-home` for the download-only consumer. Both use the same token. The launcher sets `PIKPAK_DIR`, `PIKPAK_PAT_PATH`, and `PIKPAK_CREDENTIALS` within the selected home. It also sets `HOME`, `XDG_CONFIG_HOME`, and `TMPDIR` to that home. Only the official CLI child gets `PIKPAK_TOKEN`. The launcher disables CLI diagnostic logging, update checks, and skill sync. It redacts the token on stdout and stderr and preserves the CLI exit status.
+| Command | Scope |
+| --- | --- |
+| `ls [ID] [-t CURSOR] -F json` | List the presented root when `ID` is absent. Otherwise list an owned folder. An issued cursor works only in the parent that issued it. |
+| `mkdir NAME [-p ID] -F json` | Create a folder in the presented root or the named owned parent. A receipt must identify a new ID, the requested name, and the expected parent. A listing alone does not register a folder. |
+| `get ID -F json` | Read metadata for a registered file ID. |
+| `upload PATH -p ID -n NAME -w -F json` | Upload a fixture `.fig` with a SHA-256 filename to an owned folder. A completed receipt registers the file ID. |
+| `download ID -o PATH` | Download a registered file ID to a new fixture `.fig` path. |
 
-The driver archives `runtime/state.jsonl` to `last-state.jsonl` and removes both CLI homes after the proof command ends. It attempts receipt-bound remote cleanup even if the archive fails. Retain both outcomes, then remove the private installation. If cleanup fails, preserve the report and exact owned folder ID. The driver cannot clean up after `SIGKILL` or identify a folder if creation succeeded on the server but returned no usable receipt.
+A scoped listing also registers files whose `parent_id` matches the listed folder. For root aliases, the launcher passes the driver's run-folder ID to the CLI. The consumer cannot list or create directly in the real account root.
+
+### Failing auth
+
+Run `"$PIKPAK_DRIVER" failing-auth -- "$case_command"` while writable. Give the trusted case command the launcher path and fixture details it needs. The driver starts an empty `runtime/failing-auth-home`. The launcher allows only an unpaginated presented-root listing. That read reaches the CLI with a generated invalid token instead of the token file and returns the CLI's authentication error. The launcher refuses all writes before the CLI starts. After the command exits, the driver removes the failing-auth home and returns the launcher to writable mode.
+
+### Download-only mode
+
+Complete the writable cases before running `"$PIKPAK_DRIVER" download-only "$file_id"`. Retain the receipt for the empty initial CLI home. The sealed launcher accepts only downloads of the bound ID to a new in-fixture `.fig` path. The exact-ID download is the consumer's first read. An authentication error on that read is the login failure. The driver can still perform receipt-bound cleanup.
+
+Writable and driver commands use `runtime/rw-home`. The sealed consumer uses `runtime/download-home`. The two homes start empty and use the same token. Each mode sets `PIKPAK_DIR`, `PIKPAK_PAT_PATH`, and `PIKPAK_CREDENTIALS` within its CLI home. It sets `HOME`, `XDG_CONFIG_HOME`, and `TMPDIR` to that home. Only the official CLI child receives `PIKPAK_TOKEN`. The launcher disables diagnostic logging, update checks, and skill sync. It redacts the token on stdout and stderr.
+
+The driver archives `runtime/state.jsonl` to `last-state.jsonl` and removes the runtime directories when the proof command ends. It attempts receipt-bound remote cleanup even if the archive fails. Retain both outcomes, then remove the private installation. If cleanup fails, preserve the report and exact owned folder ID. The driver cannot clean up after `SIGKILL` or identify a folder when the server creates it without returning a usable receipt.
 
 ## Confirm the live CLI contract
 

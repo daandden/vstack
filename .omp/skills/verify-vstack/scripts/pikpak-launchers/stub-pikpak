@@ -4,7 +4,9 @@ set -eu
 private=$(cd -- "${BASH_SOURCE[0]%/*}" && pwd -P)
 mock=${private%/*}
 sub=${1-}
-[[ $HOME == "$mock/runtime/rw-home" || ( $sub == download && $HOME == "$mock/runtime/download-home" ) ]] || exit 97
+[[ $HOME == "$mock/runtime/rw-home" ||
+   ( $sub == download && $HOME == "$mock/runtime/download-home" ) ||
+   $HOME == "$mock/runtime/failing-auth-home" ]] || exit 97
 IFS= read -r expected < "$private/rw-token"
 correct=no
 if [[ -n ${PIKPAK_TOKEN-} && $expected == "$PIKPAK_TOKEN" ]]; then correct=yes; fi
@@ -14,20 +16,49 @@ if [[ $PWD == "$HOME" && $HOME == "$XDG_CONFIG_HOME" && $HOME == "$PIKPAK_DIR" &
       $PIKPAK_NO_LOG == 1 && ${PIKPAK_PROFILE-unset} == unset ]]; then config=yes; fi
 ps_args=$(/bin/ps -ww -p "$$" -o command=)
 ps_check=clean
-case "$ps_args" in ''|*"$expected"*) ps_check=failed;; esac
+case "$ps_args" in ''|*"$expected"*|*"$PIKPAK_TOKEN"*) ps_check=failed;; esac
 shopt -s nullglob dotglob
 entries=("$HOME"/*)
 printf 'command=%s correct_token=%s isolated_config=%s ps_check=%s entries=%s pid=%s home=%s argv=' \
   "$sub" "$correct" "$config" "$ps_check" "${#entries[@]}" "$$" "${HOME##*/}" >> "$mock/cli.log"
 printf '%q ' "$@" >> "$mock/cli.log"
 printf '\n' >> "$mock/cli.log"
+if [[ $HOME == "$mock/runtime/failing-auth-home" ]]; then
+  [[ $# == 4 && $sub == ls && $2 == folder_621 && $3 == -F && $4 == json &&
+     $correct == no && $PIKPAK_TOKEN =~ ^invalid-[a-f0-9]{48}$ &&
+     $config == yes && $ps_check == clean ]] || exit 98
+  printf 'UNAUTHENTICATED: Rejected token %s (HTTP 401)\n' "$PIKPAK_TOKEN" >&2
+  exit 1
+fi
+if [[ $HOME == "$mock/runtime/download-home" && -f $mock/download-unauthenticated ]]; then
+  [[ $correct == yes && $config == yes && $ps_check == clean ]] || exit 98
+  printf 'UNAUTHENTICATED: Download failed (HTTP 401)\n' >&2
+  exit 1
+fi
 [[ $correct == yes && $config == yes && $ps_check == clean ]] || exit 98
 : > "$HOME/mock-device"
 folder=folder_621
 file=baseline_621
 planted=planted_621
+vstack=vstack_folder_621
+repo=repo_folder_621
+repo_file=repo_file_621
 case "$sub" in
   mkdir)
+    if [[ ${3-} == -p ]]; then
+      case "$2:$4" in
+        "vstack:$folder") item=$vstack ;;
+        "disposable-a1b2c3:$vstack") item=$repo ;;
+        "malformed:$vstack") printf '{invalid\n'; exit 0 ;;
+        "wrong-parent:$vstack") printf '{"id":"unverified_folder_621","name":"%s","parent_id":"unrelated_parent_id"}\n' "$2"; exit 0 ;;
+        "missing-parent:$vstack") printf '{"id":"unverified_folder_621","name":"%s"}\n' "$2"; exit 0 ;;
+        "wrong-name:$vstack") printf '{"id":"unverified_folder_621","name":"other","parent_id":"%s"}\n' "$4"; exit 0 ;;
+        *) exit 99 ;;
+      esac
+      printf '%s\n' "$2" > "$mock/$item"
+      printf '{"id":"%s","name":"%s","kind":"folder","parent_id":"%s"}\n' "$item" "$2" "$4"
+      exit 0
+    fi
     printf '%s\n' "$2" > "$mock/folder-record"
     printf '{"id":"%s","name":"%s"}\n' "$folder" "$2"
     ;;
@@ -37,11 +68,30 @@ case "$sub" in
         printf '{"files":[{"kind":"file","id":"unverified_621","parent_id":"%s"},null],"next_page_token":"unverified-page"}\n' "$folder"
       elif [[ ! -f $mock/upload-1 ]]; then printf '{"files":[]}\n'
       elif [[ $3 == -t ]]; then
-        printf '{"files":[{"kind":"file","id":"listed_621","parent_id":"%s"},{"kind":"file","id":"foreign_621","parent_id":"other_folder"},{"kind":"folder","id":"subfolder_621","parent_id":"%s"}]}\n' "$folder" "$folder"
+        printf '{"files":[{"kind":"file","id":"listed_621","parent_id":"%s"},{"kind":"file","id":"foreign_621","parent_id":"other_folder"},{"kind":"folder","id":"subfolder_621","parent_id":"%s"}' "$folder" "$folder"
+        if [[ -f $mock/$vstack ]]; then
+          printf ',{"kind":"folder","id":"%s","name":"vstack","parent_id":"%s"}' "$vstack" "$folder"
+        fi
+        printf ']}\n'
       else
         printf '{"files":[{"kind":"file","id":"%s","parent_id":"%s"}],"next_page_token":"page-621"}\n' "$file" "$folder"
       fi
+    elif [[ $2 == "$vstack" ]]; then
+      if [[ ${3-} == -t && ${4-} == vstack-page-621 && -f $mock/$repo ]]; then
+        IFS= read -r repo_name < "$mock/$repo"
+        printf '{"files":[{"kind":"folder","id":"%s","name":"%s","parent_id":"%s"}]}\n' "$repo" "$repo_name" "$vstack"
+      else
+        printf '{"files":[],"next_page_token":"vstack-page-621"}\n'
+      fi
+    elif [[ $2 == "$repo" ]]; then
+      IFS= read -r upload_name < "$mock/repo-upload-name"
+      printf '{"files":[{"kind":"file","id":"%s","name":"%s","parent_id":"%s"},{"kind":"file","id":"listed_repo_621","parent_id":"%s"}]}\n' "$repo_file" "$upload_name" "$repo" "$repo"
     elif [[ $2 == -l && $3 == 1 ]]; then
+      if [[ -f $mock/preflight-error ]]; then
+        printf '{"files":[{"id":"unrelated_parent_id","name":"unrelated_parent_name"}]}\n'
+        printf 'provider rejected pagination for unrelated_parent_id\n' >&2
+        exit 43
+      fi
       if [[ ${4-} == -t && $5 == root-page-621 ]]; then
         printf '{"files":[]}\n'
       else
@@ -57,7 +107,12 @@ case "$sub" in
     else exit 99; fi
     ;;
   upload)
-    if [[ ! -f $mock/upload-1 ]]; then
+    if [[ $4 == "$repo" && -f $mock/$repo ]]; then
+      /bin/cp "$2" "$mock/repo-upload"
+      printf '%s\n' "$6" > "$mock/repo-upload-name"
+      printf '{"file_id":"%s","name":"%s","parent_id":"%s","phase":"PHASE_TYPE_COMPLETE"}\n' "$repo_file" "$6" "$repo"
+      exit 0
+    elif [[ ! -f $mock/upload-1 ]]; then
       /bin/cp "$2" "$mock/upload-1"
       result=$file
     else
@@ -74,6 +129,7 @@ case "$sub" in
     case "$2" in
       "$file"|listed_621) /bin/cp "$mock/upload-1" "$4" ;;
       "$planted") /bin/cp "$mock/upload-2" "$4" ;;
+      "$repo_file"|listed_repo_621) /bin/cp "$mock/repo-upload" "$4" ;;
       *) exit 99 ;;
     esac
     printf 'Downloaded.\n'
@@ -85,6 +141,7 @@ case "$sub" in
     [[ $mode != nonzero ]] || exit 45
     if [[ $mode != still-listed ]]; then
       /bin/rm -f "$mock/folder-record" "$mock/upload-1" "$mock/upload-2"
+      /bin/rm -f "$mock/$vstack" "$mock/$repo" "$mock/repo-upload" "$mock/repo-upload-name"
     fi
     count=1
     if [[ $mode == wrong-count ]]; then count=2; fi

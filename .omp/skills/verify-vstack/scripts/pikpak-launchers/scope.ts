@@ -12,6 +12,7 @@ const journal = join(runtime, "state.jsonl");
 const archive = join(root, "last-state.jsonl");
 const rwHome = join(runtime, "rw-home");
 const downloadHome = join(runtime, "download-home");
+const failingAuthHome = join(runtime, "failing-auth-home");
 const privateDir = join(root, "private");
 const rwToken = join(privateDir, "rw-token");
 const ownerRequest = join(runtime, "owner-request.json");
@@ -28,14 +29,19 @@ const runName = /^vstack-621-[a-f0-9]{24}$/;
 const cursor = /^[a-zA-Z0-9_+\/=%.-]{1,1024}$/;
 
 type Start = { type: "start"; folder: string; name: string; fixture: string };
-type RecordEntry = Start | { type: "file" | "cursor"; value: string };
-type State = Start & { files: Set<string>; cursors: Set<string>; downloadOnly?: string };
+type RecordEntry = Start | { type: "file" | "cursor"; value: string; parent: string } |
+  { type: "folder"; value: string; parent: string; name: string };
+type State = Start & {
+  folders: Set<string>;
+  files: Set<string>;
+  cursors: Map<string, Set<string>>;
+  downloadOnly?: string;
+};
 type Result = { status: number; out: string; err: string };
 type ListedItem = { id: string; kind: string; name?: string; parent: string };
 type Listing = { files: ListedItem[]; next: string };
 type FolderReceipt = { id: string; name: string; parent: "" };
-type DriverRequest = { action: "create"; value: string } | { action: "remove" | "preflight"; value?: never } |
-  { action: "parent"; value?: string };
+type DriverRequest = { action: "create"; value: string } | { action: "remove" | "preflight" };
 
 class Refusal extends Error {}
 function refuse(reason: string): never { throw new Refusal(reason); }
@@ -63,12 +69,17 @@ function state(): State {
   if (start.type !== "start" || !matches(id, start.folder) || !matches(runName, start.name) ||
       typeof start.fixture !== "string" || !isAbsolute(start.fixture)) refuse("invalid run state");
   const s: State = { type: "start", folder: start.folder, name: start.name, fixture: start.fixture,
-    files: new Set(), cursors: new Set() };
+    folders: new Set([start.folder]), files: new Set(), cursors: new Map() };
   for (const row of rows) {
     const e = parse(row, "invalid run state");
-    if (e.type === "file" && matches(id, e.value) && e.value !== s.folder) s.files.add(e.value);
-    else if (e.type === "cursor" && matches(cursor, e.value) && !e.value.startsWith("-")) s.cursors.add(e.value);
-    else refuse("invalid run state");
+    if (typeof e.parent !== "string" || !s.folders.has(e.parent)) refuse("invalid run state");
+    if (e.type === "folder" && matches(id, e.value) && !s.folders.has(e.value) && !s.files.has(e.value)) s.folders.add(e.value);
+    else if (e.type === "file" && matches(id, e.value) && !s.folders.has(e.value)) s.files.add(e.value);
+    else if (e.type === "cursor" && matches(cursor, e.value) && !e.value.startsWith("-")) {
+      let tokens = s.cursors.get(e.parent);
+      if (!tokens) s.cursors.set(e.parent, tokens = new Set());
+      tokens.add(e.value);
+    } else refuse("invalid run state");
   }
   if (exists(downloadOnlyPath)) {
     const file = readFileSync(downloadOnlyPath, "utf8");
@@ -114,17 +125,32 @@ function localPath(s: State, input: string, download: boolean) {
   }
 }
 function isJsonFlag(a: string[], i: number) { return a[i] === "-F" && a[i + 1] === "json"; }
-function guard(s: State, a: string[]) {
+function guard(s: State, a: string[], failingAuth: boolean) {
   if (s.downloadOnly && (a[0] !== "download" || a[1] !== s.downloadOnly)) {
     refuse("download-only launcher accepts only the bound file ID");
   }
+  if (failingAuth && !(a[0] === "ls" && (a.length === 3 || (a.length === 4 && a[1] === s.folder)))) {
+    refuse("failing-auth launcher accepts only an unpaginated presented-root listing");
+  }
   switch (a[0]) {
-    case "ls":
+    case "ls": {
+      if (a[1] === "-F" || a[1] === "-t") a = [a[0], s.folder, ...a.slice(1)];
       if (!(a.length === 4 && isJsonFlag(a, 2)) &&
           !(a.length === 6 && a[2] === "-t" && isJsonFlag(a, 4))) refuse("unsupported ls arguments");
-      if (a[1] !== s.folder) refuse("folder ID not in run scope");
-      if (a.length === 6 && !s.cursors.has(a[3])) refuse("unknown listing cursor");
+      if (!s.folders.has(a[1])) refuse("folder ID not in run scope");
+      if (a.length === 6 && !s.cursors.get(a[1])?.has(a[3])) refuse("unknown listing cursor");
       return a;
+    }
+    case "mkdir": {
+      if (a[2] === "-F") a = [a[0], a[1], "-p", s.folder, ...a.slice(2)];
+      if (a.length !== 6 || a[2] !== "-p" || !isJsonFlag(a, 4)) refuse("unsupported mkdir arguments");
+      const name = a[1];
+      if (!name.trim() || name === "." || name === ".." || name.startsWith("-") || /[/\\\x00-\x1f\x7f]/.test(name)) {
+        refuse("invalid folder name");
+      }
+      if (!s.folders.has(a[3])) refuse("folder ID not in run scope");
+      return a;
+    }
     case "get":
       if (a.length !== 4 || !isJsonFlag(a, 2)) refuse("unsupported get arguments");
       if (!s.files.has(a[1])) refuse("file ID not in run scope");
@@ -137,7 +163,7 @@ function guard(s: State, a: string[]) {
       if (a.length !== 9 || a[2] !== "-p" || a[4] !== "-n" || a[6] !== "-w" || !isJsonFlag(a, 7)) {
         refuse("unsupported upload arguments");
       }
-      if (a[3] !== s.folder) refuse("folder ID not in run scope");
+      if (!s.folders.has(a[3])) refuse("folder ID not in run scope");
       const path = localPath(s, a[1], false);
       if (!matches(baselineName, a[5])) refuse("upload name must be a SHA-256 .fig");
       return [a[0], path, ...a.slice(2)];
@@ -162,19 +188,29 @@ function listing(text: string, reason: string): Listing {
   return { files, next };
 }
 function register(s: State, args: string[], out: string) {
-  if (args[0] === "upload") {
+  if (args[0] === "mkdir") {
+    const item = parse(out, "unexpected mkdir response");
+    const parent = args[3];
+    if (!matches(id, item.id) || item.parent_id !== parent || item.name !== args[1] ||
+        (item.kind !== undefined && item.kind !== "folder") || s.folders.has(item.id) || s.files.has(item.id)) {
+      refuse("mkdir response does not prove a new folder in the expected parent");
+    }
+    appendJournalEntry({ type: "folder", value: item.id, parent, name: args[1] });
+  } else if (args[0] === "upload") {
     const file = parse(out, "unexpected upload response");
-    if (file.phase !== "PHASE_TYPE_COMPLETE" || !matches(id, file.file_id) || file.file_id === s.folder ||
-        (file.parent_id !== undefined && file.parent_id !== s.folder)) refuse("upload response does not prove an in-scope file ID");
-    if (!s.files.has(file.file_id)) appendJournalEntry({ type: "file", value: file.file_id });
+    const parent = args[3];
+    if (file.phase !== "PHASE_TYPE_COMPLETE" || !matches(id, file.file_id) || s.folders.has(file.file_id) ||
+        (file.parent_id !== undefined && file.parent_id !== parent)) refuse("upload response does not prove an in-scope file ID");
+    if (!s.files.has(file.file_id)) appendJournalEntry({ type: "file", value: file.file_id, parent });
   } else if (args[0] === "ls") {
     const { files, next } = listing(out, "unexpected listing response");
+    const parent = args[1];
     for (const f of files) {
-      if (f.kind === "file" && f.parent === s.folder && f.id !== s.folder && !s.files.has(f.id)) {
-        appendJournalEntry({ type: "file", value: f.id });
+      if (f.kind === "file" && f.parent === parent && !s.folders.has(f.id) && !s.files.has(f.id)) {
+        appendJournalEntry({ type: "file", value: f.id, parent });
       }
     }
-    if (next && !s.cursors.has(next)) appendJournalEntry({ type: "cursor", value: next });
+    if (next && !s.cursors.get(parent)?.has(next)) appendJournalEntry({ type: "cursor", value: next, parent });
   }
 }
 function cleanEnvironment() {
@@ -191,7 +227,8 @@ async function captured(cmd: string[], options: { env?: Record<string, string | 
 }
 async function callCli(args: string[], home = rwHome): Promise<Result> {
   let token: string;
-  try {
+  if (home === failingAuthHome) token = `invalid-${randomBytes(24).toString("hex")}`;
+  else try {
     const st = statSync(rwToken);
     if (!st.isFile() || (st.mode & 0o777) !== 0o600 || st.uid !== process.getuid!()) refuse("token file must be owned and mode 0600");
     token = readFileSync(rwToken, "utf8").replace(/\r?\n$/, "");
@@ -217,13 +254,16 @@ function emit(result: Result) {
 }
 async function launch(args: string[]) {
   const s = state();
-  const safe = guard(s, args);
-  const result = await callCli(safe, s.downloadOnly ? downloadHome : rwHome);
+  const failing = exists(failingAuthHome);
+  const safe = guard(s, args, failing);
+  const result = await callCli(safe, failing ? failingAuthHome : s.downloadOnly ? downloadHome : rwHome);
+  if (failing && result.status === 0) refuse("invalid token unexpectedly listed the presented root");
   if (result.status === 0) register(s, safe, result.out);
   return emit(result);
 }
 function restrictToDownload([file, ...rest]: string[]) {
   const s = state();
+  if (exists(failingAuthHome)) refuse("failing-auth mode is active");
   if (s.downloadOnly) refuse("launcher is already download-only");
   if (!file || rest.length || !s.files.has(file)) refuse("download-only needs one in-scope file ID");
   try {
@@ -242,13 +282,26 @@ function commandAfterSeparator(args: string[]) {
   if (args[0] !== "--" || !args[1]) refuse("expected -- followed by a command");
   return args.slice(1);
 }
+async function failingAuth(args: string[]) {
+  if (state().downloadOnly) refuse("launcher is already download-only");
+  const command = commandAfterSeparator(args);
+  try { mkdirSync(failingAuthHome, { mode: 0o700 }); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") refuse("failing-auth mode is active");
+    throw error;
+  }
+  try {
+    console.log(JSON.stringify({ initial_home: basename(failingAuthHome), entries: readdirSync(failingAuthHome) }));
+    const child = spawn(command, { stdin: "inherit", stdout: "inherit", stderr: "inherit", env: cleanEnvironment() });
+    return await child.exited;
+  } finally {
+    rmSync(failingAuthHome, { recursive: true });
+  }
+}
 async function runDriverCliInChild(request: DriverRequest) {
   writeFileSync(ownerRequest, JSON.stringify(request), { flag: "wx", mode: 0o600 });
   try { return await captured([...inner, "driver-cli"]); }
   finally { rmSync(ownerRequest, { force: true }); }
-}
-function parentArgs(next?: string) {
-  return ["ls", ...(next ? ["-t", next] : []), ...jsonFlags];
 }
 function readFolderReceipt(): FolderReceipt {
   let text: string;
@@ -286,22 +339,25 @@ async function driverCli(args: string[]) {
   if (action === "remove") {
     if (Object.keys(request).length !== 1) refuse("remove request must contain only the action");
     const receipt = readFolderReceipt();
-    const item = await findInParent(receipt.id, (next) => callCli(parentArgs(next)));
+    const item = await findInParent(receipt.id);
     if (item?.kind !== "folder" || item.name !== receipt.name || item.parent !== receipt.parent) {
       refuse("run-folder receipt does not match the parent listing");
     }
-    return emit(await callCli(["rm", receipt.id, ...jsonFlags]));
-  }
-  if (action === "parent" && (value === undefined || matches(cursor, value) && !value.startsWith("-"))) {
-    return emit(await callCli(parentArgs(value)));
+    const removed = await callCli(["rm", receipt.id, ...jsonFlags]);
+    emit(removed);
+    if (removed.status !== 0) refuse("run folder removal did not succeed");
+    if (await findInParent(receipt.id)) refuse("run folder still appears in its parent");
+    requireRemovalAccepted(removed.out);
+    console.log(JSON.stringify({ removed: receipt.id, absent_from_parent: true }));
+    return 0;
   }
   refuse("unsupported driver CLI operation");
 }
-async function findInParent(folder: string, loadPage: (next: string) => Promise<Result>) {
+async function findInParent(folder: string) {
   const seen = new Set<string>();
   let next = "";
   do {
-    const p = await loadPage(next);
+    const p = await callCli(["ls", ...(next ? ["-t", next] : []), ...jsonFlags]);
     if (p.status !== 0) refuse("parent listing failed during cleanup");
     const page = listing(p.out, "unexpected parent listing response");
     const item = page.files.find((f) => f.id === folder);
@@ -319,7 +375,7 @@ function requireRemovalAccepted(out: string) {
 async function preflight() {
   const page = async (args: string[]) => {
     const result = await callCli(args);
-    if (result.status !== 0) { emit(result); refuse("preflight listing failed"); }
+    if (result.status !== 0) refuse("preflight listing failed");
     return listing(result.out, "unexpected preflight listing response");
   };
   const first = await page(["ls", "-l", "1", ...jsonFlags]);
@@ -396,12 +452,7 @@ async function drive(args: string[]) {
       if (folder) {
         const removed = await runDriverCliInChild({ action: "remove" });
         emit(removed);
-        if (removed.status !== 0) refuse("run folder removal did not succeed");
-        if (await findInParent(folder, (next) => runDriverCliInChild({ action: "parent", value: next || undefined }))) {
-          refuse("run folder still appears in its parent");
-        }
-        requireRemovalAccepted(removed.out);
-        console.log(JSON.stringify({ removed: folder, absent_from_parent: true }));
+        if (removed.status !== 0) refuse("run folder cleanup did not complete");
       }
     } catch (e) {
       if (folder) console.error(JSON.stringify({ cleanup_unverified: folder }));
@@ -422,8 +473,9 @@ try {
     case "launch": process.exitCode = await launch(args); break;
     case "run": process.exitCode = await drive(args); break;
     case "download-only": process.exitCode = restrictToDownload(args); break;
+    case "failing-auth": process.exitCode = await failingAuth(args); break;
     case "driver-cli": process.exitCode = await driverCli(args); break;
-    default: refuse("expected run or download-only");
+    default: refuse("expected run, download-only, or failing-auth");
   }
 } catch (error) {
   console.error(`PikPak proof: ${error instanceof Refusal ? error.message : "local tooling or CLI start failed"}`);

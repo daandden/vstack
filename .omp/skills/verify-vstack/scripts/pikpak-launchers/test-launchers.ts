@@ -18,13 +18,16 @@ const casesLog = join(evidence, "cases.log");
 const folder = "folder_621";
 const file = "baseline_621";
 const planted = "planted_621";
+const vstackFolder = "vstack_folder_621";
+const repoFolder = "repo_folder_621";
+const repoFile = "repo_file_621";
 const fig = join(fixture, "Target.fig");
 const decoy = join(fixture, "Decoy.fig");
 const bytes = "agreed fixture bytes\n";
 const digest = createHash("sha256").update(bytes).digest("hex");
 const name = digest + ".fig";
 const revisionName = "c".repeat(64) + ".fig";
-const cmd = [process.execPath, import.meta.path];
+const cmd = [process.execPath, "--no-env-file", import.meta.path];
 const flags = ["-F", "json"];
 const dummyTokenPath = join(evidence, "rw-dummy-token-file");
 
@@ -68,6 +71,7 @@ function removeRequest(fields = {}) {
 function cleanupRefusals() {
   deny("forged remove request with an unrelated folder ID never reaches the CLI",
     removeRequest({ value: "unrelated_parent_id" }), "remove request must contain only the action");
+  deny("driver CLI cannot emit an account-root page on request", removeRequest({ action: "parent" }), "unsupported driver CLI operation");
   const receipt = readFileSync(folderReceipt, "utf8");
   try {
     rmSync(folderReceipt);
@@ -85,17 +89,89 @@ function cleanupRefusals() {
   }
 }
 
+function unauthenticatedProof() {
+  const before = trace().length;
+  const rejected = exec([rw, "ls", ...flags]);
+  const calls = trace().slice(before);
+  event("failing auth sends the first read to the presented root with an invalid token in a separate empty CLI home",
+    { ...rejected, calls }, rejected.status === 1 && rejected.stderr.includes("UNAUTHENTICATED") && calls.length === 1 &&
+    /^command=ls correct_token=no isolated_config=yes ps_check=clean entries=0 .*home=failing-auth-home /.test(calls[0]) &&
+    calls[0].trimEnd().endsWith(`argv=ls ${folder} -F json`));
+  event("failing-auth read redacts the generated token", rejected,
+    !rejected.stdout.includes("invalid-") && !rejected.stderr.includes("invalid-") && rejected.stderr.includes("[redacted]"));
+  for (const args of [
+    ["ls", "unrelated_parent_id", ...flags], ["ls", folder, "-t", "root-page-621", ...flags],
+    ["mkdir", "vstack", ...flags],
+    ["mkdir", "nested", "-p", folder, ...flags],
+    ["get", file, ...flags], upload(fig).slice(1), download(file, local("unauthenticated.fig")).slice(1),
+  ]) {
+    deny(`failing auth refuses ${args.join(" ")} before the CLI`, [rw, ...args], "failing-auth launcher accepts only an unpaginated presented-root listing");
+  }
+  deny("failing auth mode cannot seal a download", [driver, "download-only", file], "failing-auth mode is active");
+}
+
+function failingAuthProof() {
+  const failedAuth = exec([driver, "failing-auth", "--", ...cmd, "unauthenticated", evidence]);
+  event("driver returns from the failing-auth case and removes its CLI home", failedAuth,
+    failedAuth.status === 0 && !existsSync(source("runtime/failing-auth-home")));
+  allow("RW listing uses the writable home after failing-auth mode ends", [rw, "ls", ...flags],
+    () => trace().at(-1)?.includes("home=rw-home ") === true);
+}
+
+function folderProof() {
+  const repoKey = "disposable-a1b2c3";
+  const mkdir = (name: string, parent?: string) => [rw, "mkdir", name, ...(parent ? ["-p", parent] : []), ...flags];
+  const ls = (parent?: string, page?: string) => [rw, "ls", ...(parent ? [parent] : []), ...(page ? ["-t", page] : []), ...flags];
+  const owns = (key: string, item: string, parent: string) => ({ stdout }: { stdout: string }) =>
+    JSON.parse(stdout).files.some((row: Record<string, string>) => row.name === key && row.id === item && row.parent_id === parent);
+  allow("presented-root mkdir creates vstack inside the run folder", mkdir("vstack"),
+    ({ stdout }) => JSON.parse(stdout).id === vstackFolder && JSON.parse(stdout).parent_id === folder &&
+      trace().at(-1)?.trimEnd().endsWith(`argv=mkdir vstack -p ${folder} -F json`) === true);
+  allow("listing the presented root finds vstack on the next page", ls(undefined, "page-621"), owns("vstack", vstackFolder, folder));
+  allow("newly created folder is an owned mkdir parent", mkdir(repoKey, vstackFolder),
+    ({ stdout }) => JSON.parse(stdout).id === repoFolder && JSON.parse(stdout).parent_id === vstackFolder);
+  allow("owned folder issues its own pagination cursor", ls(vstackFolder),
+    ({ stdout }) => JSON.parse(stdout).next_page_token === "vstack-page-621");
+  allow("exact repo folder lookup follows a page in the owned parent", ls(vstackFolder, "vstack-page-621"),
+    owns(repoKey, repoFolder, vstackFolder));
+  deny("root cursor is refused in the nested folder", ls(vstackFolder, "page-621"), "unknown listing cursor");
+  deny("nested cursor is refused at the presented root", ls(undefined, "vstack-page-621"), "unknown listing cursor");
+  deny("nested cursor is refused in another owned parent", ls(repoFolder, "vstack-page-621"), "unknown listing cursor");
+  deny("mkdir rejects a foreign parent", mkdir("stray", "unrelated_parent_id"), "folder ID not in run scope");
+  deny("mkdir rejects a folder ID learned only from listings", mkdir("stray", "subfolder_621"), "folder ID not in run scope");
+  deny("list rejects a folder ID learned only from listings", ls("subfolder_621"), "folder ID not in run scope");
+  deny("mkdir rejects an explicit empty parent", [rw, "mkdir", "stray", "-p", "", ...flags], "folder ID not in run scope");
+  deny("mkdir rejects another profile", [...mkdir("stray"), "--profile", "other"], "unsupported mkdir arguments");
+  deny("mkdir rejects option-like names", mkdir("--help"), "invalid folder name");
+  deny("mkdir rejects multi-segment names", mkdir("../stray"), "invalid folder name");
+  for (const name of ["malformed", "wrong-parent", "missing-parent", "wrong-name"]) {
+    const before = trace().length;
+    const result = exec(mkdir(name, vstackFolder));
+    const executed = trace().length - before;
+    event(`mkdir refuses a ${name} receipt`, { ...result, executed },
+      result.status === 1 && result.stdout === "" && result.stderr.includes("mkdir response") && executed === 1);
+    deny(`a ${name} receipt grants no ownership`, ls("unverified_folder_621"), "folder ID not in run scope");
+  }
+  allow("upload accepts the receipt-owned repo folder", upload(fig, repoFolder),
+    ({ stdout }) => JSON.parse(stdout).file_id === repoFile);
+  allow("listing the repo folder finds the completed upload", ls(repoFolder), owns(name, repoFile, repoFolder));
+  allow("exact-ID download accepts an upload in the repo folder", download(repoFile, local("repo.fig")),
+    () => readFileSync(local("repo.fig"), "utf8") === bytes);
+  allow("exact-ID download accepts a listed file in the repo folder", download("listed_repo_621", local("repo-listed.fig")),
+    () => readFileSync(local("repo-listed.fig"), "utf8") === bytes);
+}
+
 function proof() {
   event("driver callback has run scope but no credential", { assigned_folder: process.env.PIKPAK_RUN_FOLDER_ID },
     process.env.PIKPAK_RUN_FOLDER_ID === folder && process.env.PIKPAK_RW === rw &&
     process.env.PIKPAK_TOKEN === undefined && process.env.PIKPAK_PROFILE === undefined);
-  deny("RW launcher cannot mkdir", [rw, "mkdir", "stray", ...flags], "subcommand not allowed");
+  failingAuthProof();
+  deny("RW launcher cannot move remote files", [rw, "mv", file, "-p", folder, ...flags], "subcommand not allowed");
   deny("RW launcher cannot remove even the owned folder", [rw, "rm", folder, ...flags], "subcommand not allowed");
-  deny("RW launcher cannot mutate credentials", [rw, "auth", "logout"], "subcommand not allowed");
+  deny("RW launcher cannot rename remote files", [rw, "rename", file, "stray.fig", ...flags], "subcommand not allowed");
   deny("driver helper cannot be called without an owner request", [driver, "driver-cli"], "missing owner request");
   cleanupRefusals();
   deny("scope rejects unrelated folder for ls", [rw, "ls", "other_folder", ...flags], "folder ID not in run scope");
-  deny("scope rejects a root listing", [rw, "ls", ...flags], "unsupported ls arguments");
   deny("scope rejects unrelated upload parent", upload(fig, "other_folder"), "folder ID not in run scope");
   deny("scope rejects unrelated download ID", download("other_file", local("stray.fig")), "file ID not in run scope");
   deny("scope rejects unrelated get ID", [rw, "get", "other_file", ...flags], "file ID not in run scope");
@@ -131,6 +207,13 @@ function proof() {
   }
   allow("RW allowed get redacts token on stdout and stderr", [rw, "get", file, ...flags],
     ({ stdout, stderr }) => stdout.includes("[redacted]") && stderr.includes("[redacted]"));
+  allow("presented root maps to the driver folder, not the real root", [rw, "ls", ...flags],
+    ({ stdout }) => JSON.parse(stdout).next_page_token === "page-621" && !stdout.includes("unrelated_parent") &&
+      trace().at(-1)?.trimEnd().endsWith(`argv=ls ${folder} -F json`) === true);
+  allow("presented root follows its cursor", [rw, "ls", "-t", "page-621", ...flags],
+    ({ stdout }) => JSON.parse(stdout).files.some((row: { id: string }) => row.id === "listed_621") &&
+      trace().at(-1)?.trimEnd().endsWith(`argv=ls ${folder} -t page-621 -F json`) === true);
+  deny("presented root refuses cursors from driver parent reads", [rw, "ls", "-t", "root-page-621", ...flags], "unknown listing cursor");
   allow("RW scoped ls returns the cursor", [rw, "ls", folder, ...flags], ({ stdout }) => JSON.parse(stdout).next_page_token === "page-621");
   allow("RW listed page accepts only returned cursor", [rw, "ls", folder, "-t", "page-621", ...flags]);
   allow("RW in-folder listed ID becomes downloadable", download("listed_621", local("listed.fig")));
@@ -144,6 +227,7 @@ function proof() {
   deny("scope rejects download traversal", download(file, `${fixture}/subdir.fig/../not-present.fig`), "invalid local path or traversal");
   allow("RW can plant mismatched bytes under a different digest", upload(decoy, folder, revisionName));
   allow("RW verifies exact planted ID bytes", download(planted, local("planted-check.fig")), () => readFileSync(local("planted-check.fig"), "utf8") === "decoy bytes\n");
+  folderProof();
   deny("download-only scope rejects an unknown file ID", [driver, "download-only", "foreign_621"], "in-scope file ID");
   const sealed = exec([driver, "download-only", file]);
   event("driver binds the launcher to exactly one file ID", sealed,
@@ -153,10 +237,26 @@ function proof() {
     initial?.name === "download-home" && Array.isArray(initial.entries) && initial.entries.length === 0);
   deny("download-only scope cannot change IDs", [driver, "download-only", planted], "already download-only");
   deny("sealed launcher refuses listing", [rw, "ls", folder, ...flags], "only the bound file");
+  deny("sealed launcher refuses presented-root listing", [rw, "ls", ...flags], "only the bound file");
+  deny("sealed launcher refuses presented-root mkdir", [rw, "mkdir", "stray", ...flags], "only the bound file");
+  deny("sealed launcher refuses nested mkdir", [rw, "mkdir", "stray", "-p", vstackFolder, ...flags], "only the bound file");
+  deny("sealed launcher cannot enable failing-auth mode", [driver, "failing-auth", "--", "/usr/bin/true"], "already download-only");
   deny("sealed launcher refuses metadata lookups", [rw, "get", file, ...flags], "only the bound file");
   deny("sealed launcher refuses uploads", upload(fig), "only the bound file");
   deny("sealed launcher refuses a different known ID", download(planted, local("wrong-id.fig")), "only the bound file");
   deny("sealed launcher refuses download outside fixtures", download(file, join(evidence, "outside-download.fig")), "outside the fixture directory");
+  writeFileSync(source("download-unauthenticated"), "");
+  try {
+    const before = trace().length;
+    const output = local("offline-unauthenticated.fig");
+    const result = exec(download(file, output));
+    const calls = trace().slice(before);
+    event("sealed exact-ID download surfaces the provider's authentication error", { ...result, calls },
+      result.status === 1 && result.stderr.includes("UNAUTHENTICATED") && calls.length === 1 &&
+      /\bentries=0\b.*\bhome=download-home\b/.test(calls[0]) && !existsSync(output) && !existsSync(output + ".part"));
+  } finally {
+    rmSync(source("download-unauthenticated"));
+  }
   allow("sealed launcher downloads the exact file with the fresh CLI home", download(file, local("offline.fig")),
     () => readFileSync(local("offline.fig"), "utf8") === bytes &&
       /\bentries=0\b.*\bhome=download-home\b/.test(trace().at(-1) ?? ""));
@@ -225,12 +325,15 @@ function suite() {
     verifyRun("callback-interrupted", exec([driver, "run", fixture, "--", "/bin/sh", "-c", 'kill -TERM "$PPID"; sleep 1'], env), 143);
     const calls = trace();
     event("correct scoped token and isolated config checked for every exec", { cli_calls: calls.length },
-      calls.every((line) => line.includes("correct_token=yes isolated_config=yes")));
+      calls.every((line) => line.includes("home=failing-auth-home ")
+        ? line.startsWith("command=ls correct_token=no isolated_config=yes")
+        : line.includes("correct_token=yes isolated_config=yes")));
     event("ps argv contains no token on every CLI call", {}, calls.every((line) => line.includes("ps_check=clean")));
-    event("CLI home is empty before the first command of every run", {}, calls.filter((line) => line.startsWith("command=mkdir "))
+    const driverCreates = calls.filter((line) => line.startsWith("command=mkdir ") && !line.includes(" -p "));
+    event("CLI home is empty before the first command of every run", {}, driverCreates
       .every((line) => line.includes("entries=0")));
-    event("only the driver created and removed the folder; no trash listing", {},
-      calls.filter((line) => line.startsWith("command=mkdir ")).length === 4 && calls.filter((line) => line.startsWith("command=rm ")).length === 4 &&
+    event("only the driver created and removed run folders; no trash listing", {},
+      driverCreates.length === 4 && calls.filter((line) => line.startsWith("command=rm ")).length === 4 &&
       !calls.some((line) => line.startsWith("command=trash ")));
     const archivePath = source("last-state.jsonl");
     rmSync(archivePath);
@@ -253,6 +356,13 @@ function suite() {
         observed.stderr.includes('"cleanup_unverified":"folder_621"') && !observed.stdout.includes('"removed":'));
       rmSync(source("folder-record"), { force: true });
     }
+    rmSync(source("rm-mode"));
+    writeFileSync(source("preflight-error"), "");
+    const preflightError = exec([driver, "run", "--preflight", fixture, "--", "/usr/bin/true"], env);
+    event("failed root pagination does not disclose the provider's root inventory", preflightError,
+      preflightError.status === 1 && preflightError.stderr.includes("preflight listing failed") &&
+      preflightError.stdout.includes('"absent_from_parent":true') &&
+      !`${preflightError.stdout}${preflightError.stderr}`.includes("unrelated_parent"));
     for (const filePath of [casesLog, cliLog, archiveSuccess, source("last-state.jsonl"), ...readdirSync(evidence)
       .filter((name) => name.endsWith(".stdout") || name.endsWith(".stderr")).map((name) => join(evidence, name))]) {
       const data = readFileSync(filePath, "utf8");
@@ -269,6 +379,7 @@ function suite() {
 try {
   if (phase === "suite") suite();
   else if (phase === "proof") proof();
+  else if (phase === "unauthenticated") unauthenticatedProof();
   else throw new Error("expected suite or proof");
 } catch (e) {
   console.error(`Launcher test failed: ${(e as Error).message}`);
