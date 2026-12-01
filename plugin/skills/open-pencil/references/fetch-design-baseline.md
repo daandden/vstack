@@ -2,20 +2,18 @@
 
 ## Fetch for implement or Verify
 
-Use the PikPak file ID and full SHA-256 in the spec. Use the official PikPak CLI with the same `Read & write files` Personal Access Token as handoff. Supply it privately as `PIKPAK_TOKEN` to the CLI process only. Keep it out of command arguments, logs, transcripts, and vstack files. Use no cached login or other store. The token can write, but this fetch authorizes only a download.
-
-PikPak accepted a file upload with a `Read files` token in the live proof, so a second token did not enforce write protection. Verify integrity using the exact file ID and agreed SHA-256.
+Use the PikPak file ID and full SHA-256 in the spec. Follow the [PikPak login rules](pikpak-login.md) for ordinary implement and Verify fetches. Use the isolated launcher only for the open-pencil Verify recipe's own proof. The credential can write, but this fetch authorizes only a download by exact ID.
 
 ```sh
 pikpak download "$file_id" -o "$downloaded_fig"
 shasum -a 256 "$downloaded_fig"
 ```
 
-Download to a new path and compare the full SHA-256 with the spec before using the `.fig`. Stop if the token is missing or expired, PikPak is unreachable, the download fails, or the hash differs. Name the failing step and file ID when known. On a mismatch, include both hashes. The user regenerates an expired token. Do not substitute the active document, regenerate the baseline, or obtain a copy from another store. Fetch does not require the OpenPencil desktop app or MCP server.
+Download to a new path and compare the full SHA-256 with the spec before using the `.fig`. If the download fails or the hash differs, stop and name the failing step and file ID. On a mismatch, include both hashes. Do not substitute the active document, regenerate the baseline, or obtain a copy from another store. Fetch does not require the OpenPencil desktop app or MCP server.
 
 ## Verify renders and checks the build
 
-Verify needs the official PikPak CLI, the OpenPencil CLI, the token and access to the PikPak file, and the required fonts. After the byte check, export each agreed frame by its exact node ID. Pass the verified file path to select file mode.
+Verify needs the official PikPak and OpenPencil CLIs, access to the PikPak file, and the required fonts. After the byte check, export each agreed frame by its exact node ID. Pass the verified file path to select file mode.
 
 ```sh
 openpencil export "$downloaded_fig" --node "$node_id" -f png --font-policy strict -o "$frame_png"

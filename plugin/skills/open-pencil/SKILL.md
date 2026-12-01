@@ -1,6 +1,6 @@
 ---
 name: open-pencil
-description: "Design or inspect in OpenPencil via MCP, or build or verify against a Design baseline."
+description: "Use whenever the user mentions OpenPencil, a .fig design, or a Design baseline. Covers live design and inspection, upload on design approval, and building or verifying against the agreed file."
 ---
 
 # Work with OpenPencil designs
@@ -9,7 +9,7 @@ Use the user's existing OpenPencil MCP server for live design work. This Utility
 
 For standalone result-producing work, follow `skill://flow-page`'s "Stage entry/exit line" before discovery. When another workflow reads this skill as a reference, keep design work and handoff in that owner's Stage. Open no separate Stage.
 
-- To save and agree frames before handoff, or to hand over the exact saved file the user agreed to in the grill, follow [Create a Design baseline](references/create-design-baseline.md).
+- When you prepare an OpenPencil design for approval or receive approval in words or in a grill answer, follow [Upload an approved Design baseline](references/create-design-baseline.md). Save and pin the revision before presenting it. Saving alone never uploads.
 - To build or verify against an existing Design baseline, follow [Fetch and verify a Design baseline](references/fetch-design-baseline.md). Start there even when the editor or MCP server is unavailable.
 
 ## Locate the live target
