@@ -421,3 +421,122 @@ test.each([
   expect(unresolved.reasons.join(" ")).toContain("source");
   expect(existsSync(path)).toBe(true);
 });
+
+const ompListsOvnfs = (path: string, parentRepo?: string) => ({
+  FAKE_OMP_LISTING: JSON.stringify([{ path, kind: "ovnfs", ...(parentRepo ? { parentRepo } : {}), branch: "wt/20261130-141022" }]),
+});
+
+test("inventory reports an omp-listed ovnfs checkout once, removal uses ovnfs rm, and verification confirms its absence", () => {
+  const path = ovnfsCheckout("omp-listed-123");
+  const unlisted = inventory()[path];
+  const env = ompListsOvnfs(path, fixture.repo);
+  const listed = cleanWt(["inventory"], env);
+  expect(listed.stderr).toBe("");
+  expect(listed.code).toBe(0);
+  const records = listed.json.checkouts.filter((record: Checkout) => record.path === path);
+  expect(records).toHaveLength(1);
+  expect(records[0]).toMatchObject({ kind: "ovnfs", entry: path, verdict: unlisted.verdict, reasons: unlisted.reasons, state: "clean", automatic: true });
+
+  const out = cleanWt(["remove", `${path}=${records[0].fingerprint}`], env);
+  expect(out.json).toEqual({ removed: [{ path, method: "ovnfs rm" }], skipped: [], failed: [] });
+  const verified = cleanWt(["inventory", "--verify", fixture.verificationInput(listed.json)], { FAKE_OMP_LISTING: "[]" });
+  expect(verified.code).toBe(0);
+  expect(verified.json.observations.find((observation: { path: string }) => observation.path === path))
+    .toMatchObject({ omp_listed: false, ovnfs_listed: false, disk: "absent" });
+});
+
+test.each([
+  ["a different parentRepo", "other-source"],
+  ["no parentRepo", undefined],
+])("an omp ovnfs entry with %s is protected once while the rest of the run continues", (_, parent) => {
+  const path = ovnfsCheckout("omp-mismatch-123");
+  const other = ovnfsCheckout("omp-bystander-456");
+  const { fingerprint } = inventory()[path];
+  const env = ompListsOvnfs(path, parent && join(fixture.dir, parent));
+  if (parent) mkdirSync(join(fixture.dir, parent));
+  const result = cleanWt(["inventory"], env);
+  expect(result.code).toBe(0);
+  const records = result.json.checkouts.filter((record: Checkout) => record.path === path);
+  expect(records).toHaveLength(1);
+  expect(records[0]).toMatchObject({ kind: "ovnfs", verdict: "uncertain", state: "not checked", fingerprint: "" });
+  expect(records[0].reasons.join(" ")).toContain("omp lists ovnfs checkout");
+  expect(result.json.checkouts.find((record: Checkout) => record.path === other)).toMatchObject({ verdict: "unused", state: "clean", automatic: true });
+
+  const out = cleanWt(["remove", `${path}=${fingerprint}`], env);
+  expect(out.json.removed).toEqual([]);
+  expect(out.json.skipped).toEqual([{ path, reason: expect.stringContaining("omp lists ovnfs checkout") }]);
+  expect(existsSync(path)).toBe(true);
+});
+
+test("verification keeps an omp ovnfs entry uncertain when its parentRepo stops matching ovnfs", () => {
+  const path = ovnfsCheckout("omp-drift-123");
+  const discovered = cleanWt(["inventory"], ompListsOvnfs(path, fixture.repo));
+  expect(discovered.code).toBe(0);
+  const other = join(fixture.dir, "other-source");
+  mkdirSync(other);
+  const verified = cleanWt(["inventory", "--verify", fixture.verificationInput(discovered.json)], ompListsOvnfs(path, other));
+  expect(verified.code).toBe(0);
+  const checkout = verified.json.checkouts.find((record: Checkout) => record.path === path);
+  expect(checkout).toMatchObject({ verdict: "uncertain" });
+  expect(checkout.reasons.join(" ")).toContain("omp lists ovnfs checkout");
+});
+
+test("removal skips an omp ovnfs entry that ovnfs stopped listing and still removes the rest of the batch", () => {
+  const path = ovnfsCheckout("omp-dropped-123");
+  const bystander = ovnfsCheckout("omp-bystander-456");
+  const env = ompListsOvnfs(path, fixture.repo);
+  const before = inventory();
+  const file = join(fixture.ovnfsRoot, "checkouts.json");
+  writeFileSync(file, JSON.stringify(JSON.parse(readFileSync(file, "utf8")).filter((entry: { path: string }) => entry.path !== path)));
+  const out = cleanWt(["remove", `${path}=${before[path].fingerprint}`, `${bystander}=${before[bystander].fingerprint}`], env);
+  expect(out.code).toBe(0);
+  expect(out.json.removed).toEqual([{ path: bystander, method: "ovnfs rm" }]);
+  expect(out.json.skipped).toEqual([{ path, reason: expect.stringContaining("omp lists ovnfs checkout") }]);
+  expect(existsSync(path)).toBe(true);
+});
+
+test.each([
+  ["omits it", {}],
+  ["cannot be read", { FAKE_OVNFS_LIST_FAIL: "1" }],
+])("an omp ovnfs entry is reported once and protected when the ovnfs listing %s", (_, ovnfsEnv) => {
+  const path = join(fixture.dir, "checkouts-elsewhere", "wt-20261130-141022-8d205ec");
+  git(fixture.dir, "clone", "-q", fixture.repo, path);
+  const result = cleanWt(["inventory"], { ...ompListsOvnfs(path, fixture.repo), ...ovnfsEnv });
+  expect(result.code).toBe(0);
+  const records = result.json.checkouts.filter((record: Checkout) => record.path === path);
+  expect(records).toHaveLength(1);
+  expect(records[0]).toMatchObject({ kind: "ovnfs", verdict: "uncertain", fingerprint: "" });
+  expect(records[0].reasons.join(" ")).toContain("omp lists ovnfs checkout");
+});
+
+test.each([
+  ["an ovnfs checkout that omp also lists as native", "listed"],
+  ["a task mount that omp also lists as ovnfs", "mount"],
+])("inventory exits nonzero for %s", (_, shape) => {
+  const path = shape === "listed" ? ovnfsCheckout("omp-both-123") : join(taskSandbox("t-both", { id: "task-both" }), "m");
+  const env = { FAKE_OMP_LISTING: JSON.stringify([
+    shape === "listed" ? { path, kind: "pr-checkout", parentRepo: fixture.repo } : { path: join(fixture.base, "t-both"), kind: "task-isolation" },
+    { path, kind: "ovnfs", parentRepo: fixture.repo },
+  ]) };
+  const result = cleanWt(["inventory"], env);
+  expect(result.code).not.toBe(0);
+  expect(result.stderr).toContain(`cannot account for duplicate checkout path: ${path}`);
+});
+
+test.each([
+  ["ovnfs omits", false],
+  ["ovnfs records another source for", true],
+])("the omp parentRepo of an entry %s stays protected as an ovnfs source", (_, listedByOvnfs) => {
+  const source = linkedWorktree("wt-omp-source");
+  const path = listedByOvnfs ? ovnfsCheckout("omp-elsewhere-123") : join(fixture.dir, "checkouts-elsewhere", "wt-omp-dependent");
+  if (!listedByOvnfs) git(fixture.dir, "clone", "-q", fixture.repo, path);
+  const env = { FAKE_OMP_LISTING: JSON.stringify([
+    { path: source, kind: "pr-checkout", parentRepo: fixture.repo },
+    { path, kind: "ovnfs", parentRepo: source },
+  ]) };
+  const result = cleanWt(["inventory"], env);
+  expect(result.code).toBe(0);
+  const record = result.json.checkouts.find((checkout: Checkout) => checkout.path === source);
+  expect(record).toMatchObject({ verdict: "uncertain", fingerprint: "" });
+  expect(record.reasons.join(" ")).toContain(`source for ovnfs checkouts: ${path}`);
+});

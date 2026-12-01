@@ -131,7 +131,7 @@ const realpath = (path: string) => {
   try { return realpathSync(path); } catch { return ""; }
 };
 
-export function ompWorktreeListing(base: string): { ok: boolean; reason?: string; paths: Set<string>; parentRepos: Map<string, string> } {
+export function ompWorktreeListing(base: string): { ok: boolean; reason?: string; paths: Set<string>; parentRepos: Map<string, string>; ovnfsParentRepos: Map<string, string | undefined> } {
   return readOmpWorktreeListing(base);
 }
 
@@ -143,16 +143,23 @@ function readOmpWorktreeListing(base: string, normalizePath = (path: string) => 
     if (!Array.isArray(entries) || !entries.every((e) => typeof e?.path === "string")) throw new Error("unrecognized output");
     const paths = new Set<string>();
     const parentRepos = new Map<string, string>();
+    const native = new Set<string>();
+    const ovnfsParentRepos = new Map<string, string | undefined>();
     for (const entry of entries) {
       const path = normalizePath(entry.path);
       paths.add(path);
-      if (typeof entry.parentRepo === "string" && entry.parentRepo.startsWith("/")) {
-        parentRepos.set(path, realpath(entry.parentRepo) || resolve(entry.parentRepo));
+      const parentRepo = typeof entry.parentRepo === "string" && entry.parentRepo.startsWith("/")
+        ? realpath(entry.parentRepo) || resolve(entry.parentRepo) : undefined;
+      if (entry.kind === "ovnfs") ovnfsParentRepos.set(path, parentRepo);
+      else {
+        native.add(path);
+        if (parentRepo) parentRepos.set(path, parentRepo);
       }
     }
-    return { ok: true, paths, parentRepos };
+    for (const path of native) ovnfsParentRepos.delete(path);
+    return { ok: true, paths, parentRepos, ovnfsParentRepos };
   } catch (e) {
-    return { ok: false, reason: `cannot read omp worktree list --json for ${base}: ${(e as Error).message}`, paths: new Set(), parentRepos: new Map() };
+    return { ok: false, reason: `cannot read omp worktree list --json for ${base}: ${(e as Error).message}`, paths: new Set(), parentRepos: new Map(), ovnfsParentRepos: new Map() };
   }
 }
 
@@ -340,7 +347,7 @@ export function listNativeCheckoutsForCleanup(base: string) {
   }
   const paths = listedPaths();
   const listing = readOmpWorktreeListing(base, paths.normalize);
-  const locations = scanCheckoutLocations(base, listing);
+  const locations = scanCheckoutLocations(base, { ...listing, paths: new Set([...listing.paths].filter((path) => !listing.ovnfsParentRepos.has(path))) });
   const instances = collectListedInstances(locations, ({ path, entry, kind }) => {
     const original = paths.original.get(entry) ?? entry;
     const observed = original ? before.get(join(original, path.slice(entry.length))) : undefined;
@@ -376,7 +383,7 @@ export interface OvnfsCleanupLocation {
   path: string;
   entry: string;
   kind: "ovnfs";
-  gaps: { kind: "scope" | "origin" | "directory" | "run-record"; message: string }[];
+  gaps: { kind: "scope" | "origin" | "directory" | "run-record" | "identity"; message: string }[];
   name: string;
   source: string;
   record?: string;
@@ -386,6 +393,7 @@ export function cleanupOvnfsLocations(
   base: string,
   listing: ReturnType<typeof ovnfsListing>,
   sourcePaths: Set<string>,
+  ompParentRepos: ReturnType<typeof ompWorktreeListing>["ovnfsParentRepos"],
 ): OvnfsCleanupLocation[] {
   const records = new Map<string, { file: string; gap?: string }>();
   let recordsGap: string | undefined;
@@ -426,6 +434,11 @@ export function cleanupOvnfsLocations(
     if (!lstat(checkout.path)?.isDirectory()) gaps.push({ kind: "directory", message: `ovnfs checkout directory is missing: ${checkout.path}` });
     if (recordsGap) gaps.push({ kind: "run-record", message: recordsGap });
     if (record?.gap) gaps.push({ kind: "run-record", message: record.gap });
+    if (ompParentRepos.has(checkout.path)) {
+      const parentRepo = ompParentRepos.get(checkout.path);
+      if (!parentRepo) gaps.push({ kind: "identity", message: `omp lists ovnfs checkout ${checkout.path} without a parentRepo, so it cannot be matched to ovnfs checkout ${checkout.name}` });
+      else if (parentRepo !== checkout.source) gaps.push({ kind: "identity", message: `omp lists ovnfs checkout ${checkout.path} from ${parentRepo}, but ovnfs records its source as ${checkout.source}` });
+    }
     return {
       path: checkout.path, entry: checkout.path, kind: "ovnfs" as const, name: checkout.name,
       source: checkout.source, record: record?.file, gaps,

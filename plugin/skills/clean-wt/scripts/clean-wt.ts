@@ -245,9 +245,11 @@ const ownSession = process.env.PI_SESSION_ID;
 let sessionHeaders: SessionHeader[] = [];
 let leases: Leases = { ok: false, held: new Map(), unknown: new Map() };
 let cwds: { ok: boolean; reason?: string; list: ProcessCwd[] } = { ok: false, list: [] };
-let listing: ReturnType<typeof ompWorktreeListing> = { ok: false, paths: new Set(), parentRepos: new Map() };
+let listing: ReturnType<typeof ompWorktreeListing> = { ok: false, paths: new Set(), parentRepos: new Map(), ovnfsParentRepos: new Map() };
 let ovnfs: ReturnType<typeof ovnfsListing> = { ok: false, checkouts: [] };
 let ovnfsLocations: OvnfsCleanupLocation[] = [];
+/** Reasons for each checkout that omp lists as ovnfs and ovnfs cannot confirm, by path. */
+let unconfirmedOvnfs = new Map<string, string>();
 let nativeLocations: CheckoutLocation[] = [];
 const sources = new Map<string, Source | null | Error>();
 const plainInventory = command === "inventory" && !values.target && !values["prepare-source"] && values.verify === undefined;
@@ -328,7 +330,14 @@ function refreshLocalCheckoutEvidence() {
     const result = sourceResult(source);
     if (result && !(result instanceof Error)) sourcePaths.add(source);
   }
-  ovnfsLocations = cleanupOvnfsLocations(base, ovnfs, sourcePaths);
+  ovnfsLocations = cleanupOvnfsLocations(base, ovnfs, sourcePaths, listing.ovnfsParentRepos);
+  const virtualPaths = new Set(ovnfs.checkouts.map(({ path }) => path));
+  unconfirmedOvnfs = new Map([...listing.ovnfsParentRepos.keys()].filter((path) => !virtualPaths.has(path)).map((path) => [path, ovnfs.ok
+    ? `omp lists ovnfs checkout ${path}, but ovnfs does not list it`
+    : `omp lists ovnfs checkout ${path}, but the ovnfs listing is unavailable to confirm it`]));
+  for (const path of unconfirmedOvnfs.keys()) {
+    if (listedInstances.has(path)) throw new Error(`cannot account for duplicate checkout path: ${path}`);
+  }
   evidenceGaps = [ownershipFailure, leaseDetectionGap(), cwds.ok ? undefined : cwds.reason, listing.ok ? undefined : listing.reason, ovnfs.ok ? undefined : ovnfs.reason].filter((g): g is string => !!g);
   progress("evidence", { stage: "complete", blockers: evidenceGaps });
 }
@@ -1061,13 +1070,17 @@ async function inspectLocatedCheckout(location: Location, instance: string, insp
   atStage("layout");
   const registered = kind === "worktree" ? registeredGitDir(path) : undefined;
   atStage("source resolution");
-  const dependents = ovnfs.checkouts.filter((checkout) => inside(checkout.source, entry));
+  const dependents = [
+    ...ovnfs.checkouts.filter((checkout) => inside(checkout.source, entry)).map(({ name }) => name),
+    ...[...listing.ovnfsParentRepos].filter(([dependent, parentRepo]) => parentRepo && inside(parentRepo, entry) &&
+      !ovnfs.checkouts.some((checkout) => checkout.path === dependent && checkout.source === parentRepo)).map(([dependent]) => dependent),
+  ];
   const source = kind === "excluded" || (registered?.exists === false && !listing.parentRepos.has(entry))
     ? null : sourceRepository(path);
   const gaps = [
     ...(kind === "ovnfs" ? location.gaps.map(({ message }) => message) : location.gaps),
     ...(kind !== "excluded" && !source ? [`cannot establish source repository for ${path}: missing or unreadable parentRepo, source chain, session ancestry, or Git alternates`] : []),
-    ...(dependents.length ? [`source for ovnfs checkouts: ${dependents.map((checkout) => checkout.name).join(", ")}`] : []),
+    ...(dependents.length ? [`source for ovnfs checkouts: ${dependents.join(", ")}`] : []),
   ];
   atStage("inspection");
   if (kind === "ovnfs") {
@@ -1097,7 +1110,20 @@ function missingPath(path: string): boolean {
   }
 }
 
+function unconfirmedOvnfsCheckout(path: string, reason: string): Checkout {
+  progress("checkout", { stage: "protected", path, blockers: [reason], owners: [] });
+  return {
+    path, entry: path, kind: "ovnfs", outcome: "protected", verdict: "uncertain", reasons: [reason], owners: [], state: "not checked",
+    changes: {}, unique_history: [], fingerprint: "", automatic: false, branch: null, sessions: [], moved_sessions: [],
+  };
+}
+
 async function scan(): Promise<Checkout[]> {
+  const unconfirmed = [...unconfirmedOvnfs].map(([path, reason]) => unconfirmedOvnfsCheckout(path, reason));
+  return [...await scanLocations(), ...unconfirmed];
+}
+
+async function scanLocations(): Promise<Checkout[]> {
   const locations = [...nativeLocations, ...ovnfsLocations];
   const inspected = [];
   for (const location of locations) inspected.push(await inspectLocation(location, discoveryInspection));
@@ -1130,12 +1156,14 @@ async function scan(): Promise<Checkout[]> {
 async function rescan(entry: string, path: string, inspection: Inspection): Promise<Checkout | undefined> {
   const ovnfsLocation = ovnfsLocations.find((location) => location.path === path && location.entry === entry);
   if (ovnfsLocation) return inspectLocation(ovnfsLocation, inspection);
+  const unconfirmed = entry === path ? unconfirmedOvnfs.get(path) : undefined;
+  if (unconfirmed) return unconfirmedOvnfsCheckout(path, unconfirmed);
   const location = nativeLocations.find((candidate) => candidate.path === path && candidate.entry === entry);
   return location ? inspectLocation(location, inspection) : undefined;
 }
 
 function entryFor(path: string): string | undefined {
-  if (ovnfsLocations.some((location) => location.path === path)) return path;
+  if (ovnfsLocations.some((location) => location.path === path) || unconfirmedOvnfs.has(path)) return path;
   return checkoutEntry(path, base, listing);
 }
 
@@ -1361,7 +1389,7 @@ function verification(file: string) {
   const virtualPaths = new Map(virtual.checkouts.map((checkout) => [checkout.path, checkout.name]));
   const virtualNames = new Map(virtual.checkouts.map((checkout) => [checkout.name, checkout.path]));
   const virtualLocations = new Map(virtual.ok && virtual.checkouts.length
-    ? cleanupOvnfsLocations(base, virtual, new Set()).map((location) => [location.path, location]) : []);
+    ? cleanupOvnfsLocations(base, virtual, new Set(), native.ovnfsParentRepos).map((location) => [location.path, location]) : []);
   const checkouts: Pick<Checkout, "path" | "verdict" | "owners" | "reasons">[] = [];
   const registrations = new Map<string, Set<string> | null>();
   const branches = new Map<string, Set<string> | null>();
@@ -1374,7 +1402,7 @@ function verification(file: string) {
       const recordEntry = location?.record ? dirname(location.record) : undefined;
       const task = kind === "task-isolation" ? taskOwner(entry)
         : kind === "ovnfs" && recordEntry && lstat(join(recordEntry, ".omp-isolation-owner.json")) ? taskOwner(recordEntry) : {};
-      const recordGaps = location?.gaps.filter(({ kind }) => kind === "run-record").map(({ message }) => message) ?? [];
+      const recordGaps = location?.gaps.filter(({ kind }) => kind === "run-record" || kind === "identity").map(({ message }) => message) ?? [];
       const owners = ownersOf(entry, task.owner ? [task.owner] : [], sessionLinks(entry).sessions);
       const gaps = [...ownership_gaps, ...recordGaps, ...(task.gap ? [task.gap] : [])];
       checkouts.push({ path, owners, ...verdictOf(owners, gaps) });
