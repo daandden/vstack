@@ -293,10 +293,23 @@ test("duration approval bounded by starts accepts longer estimates without inven
   expect(f.action("claim", { attempt: "third", use })).toMatchObject({ code: 2, record: { code: "approval-needed" } });
 });
 
-test.each([null, 600])("an account-only grant with cap %p cannot cover a later measured duration", maxSeconds => {
+test.each([0, 60])("an account grant capped at %i seconds requires a known duration before a claim", maxSeconds => {
   const f = deliveryFixture();
   const use = proofUse(null, { triggers: ["account"] });
-  expect(f.action("approve", answer([allowance({ ...use, seconds: 5 }, 2, maxSeconds)])).code).toBe(0);
+  expect(f.action("approve", answer([allowance({ ...use, seconds: maxSeconds }, 1, maxSeconds)])).code).toBe(0);
+  const attempt = "account";
+  const held = { code: 2, record: { code: "approval-needed", reasons: ["account"], approval: null } };
+  expect(f.action("claim", { attempt, use })).toMatchObject(held);
+  expect(f.action("claim", { attempt, use: { ...use, seconds: maxSeconds + 1 } })).toMatchObject(held);
+  expect(f.action("claim", { attempt, use: { ...use, seconds: maxSeconds } })).toMatchObject({
+    code: 0, record: { status: "covered", measure: false, remaining: 0 },
+  });
+});
+
+test("an uncapped account-only grant permits measurement but cannot cover a later Costly duration", () => {
+  const f = deliveryFixture();
+  const use = proofUse(null, { triggers: ["account"] });
+  expect(f.action("approve", answer([allowance({ ...use, seconds: 5 }, 2)])).code).toBe(0);
   const initial = f.action("claim", { attempt: "account", use });
   expect(initial).toMatchObject({ code: 0, record: { measure: true, remaining: 1 } });
   expect(f.action("measure", { claim: initial.record.claim, seconds: 301 })).toMatchObject({
@@ -304,6 +317,13 @@ test.each([null, 600])("an account-only grant with cap %p cannot cover a later m
   });
   expect(f.action("claim", { attempt: "later", use: { ...use, seconds: 5 } })).toMatchObject({
     code: 2, record: { code: "approval-needed", reasons: ["account", "duration"] },
+  });
+  expect(f.action("approve", answer([allowance(use, 1, 301, true)], "fixture-flow/answer-2")).code).toBe(0);
+  expect(f.action("claim", { attempt: "later", use: { ...use, seconds: 302 } })).toMatchObject({
+    code: 2, record: { code: "approval-needed", elapsed_seconds: 301, reasons: ["account", "duration"] },
+  });
+  expect(f.action("claim", { attempt: "later", use })).toMatchObject({
+    code: 0, record: { status: "covered", elapsed_seconds: 301, measure: false, remaining: 0 },
   });
 });
 

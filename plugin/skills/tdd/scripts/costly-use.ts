@@ -137,12 +137,13 @@ function decision(db: Database, u: Use) {
       COUNT(CASE WHEN needs_measurement = 1 AND measured IS NULL THEN 1 END) AS pending
     FROM claims WHERE scope = ?
   `).get(key);
-  const seconds = Math.max(u.seconds ?? 0, known?.measured ?? 0);
-  const long = costlyOnDuration(seconds);
+  const measured = known?.measured ?? null;
+  const seconds = u.seconds === null || measured === null ? u.seconds ?? measured : Math.max(u.seconds, measured);
+  const long = seconds !== null && costlyOnDuration(seconds);
   const reasons = long ? [...u.triggers, "duration" as const] : u.triggers;
   const approval = reasons.length ? db.query<{
     source: string; channel: string; answer: string; attempts: number; covers_duration: number; max_seconds: number | null; remaining: number;
-  }, [string, number, number]>(`
+  }, [string, number, number | null]>(`
     SELECT a.source,
       json_extract(p.body, '$.channel') AS channel, json_extract(p.body, '$.answer') AS answer,
       a.attempts, a.covers_duration, a.max_seconds,
@@ -152,7 +153,7 @@ function decision(db: Database, u: Use) {
     ORDER BY p.rowid
   `).all(key, Number(long), seconds).find(row => row.remaining > 0) ?? null : null;
   const status = known?.pending ? "measurement-pending" : !reasons.length ? "ordinary" : approval ? "covered" : "approval-needed";
-  return { use: u, status, reasons, elapsed_seconds: known?.measured ?? null,
+  return { use: u, status, reasons, elapsed_seconds: measured,
     approval: approval && { ...approval, covers_duration: approval.covers_duration === 1 } };
 }
 

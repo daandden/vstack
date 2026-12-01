@@ -55,6 +55,8 @@ Run `bun <tdd skill directory>/scripts/costly-use.ts approve <ledger> <approval.
 
 Use `channel: "chat"` for ordinary `ask`. List only what the answer approves. `attempts` is the total count of approved starts. Set `covers_duration` to `true` only when the answer explicitly covers the Costly duration. Set `max_seconds` to a hard per-command limit only when the answer sets one. The ledger checks that limit against the estimate and known measurements before a claim. It does not stop a running process. Use `null` when the answer sets no hard limit, including a duration approval bounded only by starts. A duration estimate is not a cap. A later measurement cannot extend a non-time-only approval to Costly duration.
 
+If approval sets a finite cap and the use has no known duration, supply a grounded estimate or obtain explicit consent for a first measurement without a time cap.
+
 Replaying the identical answer cannot add executions. Obtain a new explicit answer for expanded scope or allowance. Record reuse as an Assumed pick with the original answer and remaining allowance. An allowance changes no proof requirement or retry limit.
 
 ## Prepare final verification
