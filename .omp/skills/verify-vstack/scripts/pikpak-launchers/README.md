@@ -24,7 +24,7 @@ Use these commands through `PIKPAK_RW`:
 | Command | Scope |
 | --- | --- |
 | `ls [ID] [-t CURSOR] -F json` | List the presented root when `ID` is absent. Otherwise list an owned folder. An issued cursor works only in the parent that issued it. |
-| `mkdir NAME [-p ID] -F json` | Create a folder in the presented root or the named owned parent. A receipt must identify a new ID, the requested name, and the expected parent. A listing alone does not register a folder. |
+| `mkdir NAME [-p ID] -F json` | Create a folder in the presented root or the named owned parent. The CLI receipt must give a new ID and the requested name. A paginated listing of the expected parent must confirm that ID, name, `kind` of `folder`, and `parent_id`. A listing alone does not register a folder. |
 | `get ID -F json` | Read metadata for a registered file ID. |
 | `upload PATH -p ID -n NAME -w -F json` | Upload a fixture `.fig` with a SHA-256 filename to an owned folder. A completed receipt registers the file ID. |
 | `download ID -o PATH` | Download a registered file ID to a new fixture `.fig` path. |

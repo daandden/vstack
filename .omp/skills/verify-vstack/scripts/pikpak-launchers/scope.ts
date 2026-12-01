@@ -187,16 +187,24 @@ function listing(text: string, reason: string): Listing {
   }
   return { files, next };
 }
+async function registerFolder(s: State, args: string[], out: string) {
+  const { id: folder, name, parent_id, kind } = parse(out, "mkdir response is not a JSON object");
+  const parent = args[3];
+  if (!matches(id, folder)) refuse("mkdir response id is missing or invalid");
+  if (s.folders.has(folder) || s.files.has(folder)) refuse("mkdir response id is already in scope");
+  if (name !== args[1]) refuse("mkdir response name does not match the requested name");
+  if (parent_id !== undefined && parent_id !== parent) refuse("mkdir response parent_id does not match the expected parent");
+  if (kind !== undefined && kind !== "folder") refuse("mkdir response kind is not folder");
+
+  const item = await findInParent(folder, parent);
+  if (!item) refuse("mkdir response id was not found in the expected parent");
+  if (item.parent !== parent) refuse("mkdir listing parent_id does not match the expected parent");
+  if (item.kind !== "folder") refuse("mkdir listing kind is not folder");
+  if (item.name !== name) refuse("mkdir listing name does not match the requested name");
+  appendJournalEntry({ type: "folder", value: folder, parent, name });
+}
 function register(s: State, args: string[], out: string) {
-  if (args[0] === "mkdir") {
-    const item = parse(out, "unexpected mkdir response");
-    const parent = args[3];
-    if (!matches(id, item.id) || item.parent_id !== parent || item.name !== args[1] ||
-        (item.kind !== undefined && item.kind !== "folder") || s.folders.has(item.id) || s.files.has(item.id)) {
-      refuse("mkdir response does not prove a new folder in the expected parent");
-    }
-    appendJournalEntry({ type: "folder", value: item.id, parent, name: args[1] });
-  } else if (args[0] === "upload") {
+  if (args[0] === "upload") {
     const file = parse(out, "unexpected upload response");
     const parent = args[3];
     if (file.phase !== "PHASE_TYPE_COMPLETE" || !matches(id, file.file_id) || s.folders.has(file.file_id) ||
@@ -258,7 +266,10 @@ async function launch(args: string[]) {
   const safe = guard(s, args, failing);
   const result = await callCli(safe, failing ? failingAuthHome : s.downloadOnly ? downloadHome : rwHome);
   if (failing && result.status === 0) refuse("invalid token unexpectedly listed the presented root");
-  if (result.status === 0) register(s, safe, result.out);
+  if (result.status === 0) {
+    if (safe[0] === "mkdir") await registerFolder(s, safe, result.out);
+    else register(s, safe, result.out);
+  }
   return emit(result);
 }
 function restrictToDownload([file, ...rest]: string[]) {
@@ -353,13 +364,15 @@ async function driverCli(args: string[]) {
   }
   refuse("unsupported driver CLI operation");
 }
-async function findInParent(folder: string) {
+async function findInParent(folder: string, parent = "") {
+  const args = parent ? ["ls", parent] : ["ls"];
+  const operation = parent ? "mkdir" : "cleanup";
   const seen = new Set<string>();
   let next = "";
   do {
-    const p = await callCli(["ls", ...(next ? ["-t", next] : []), ...jsonFlags]);
-    if (p.status !== 0) refuse("parent listing failed during cleanup");
-    const page = listing(p.out, "unexpected parent listing response");
+    const p = await callCli([...args, ...(next ? ["-t", next] : []), ...jsonFlags]);
+    if (p.status !== 0) refuse(`parent listing failed during ${operation}`);
+    const page = listing(p.out, parent ? "unexpected mkdir parent listing response" : "unexpected parent listing response");
     const item = page.files.find((f) => f.id === folder);
     if (item) return item;
     next = page.next;

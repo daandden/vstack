@@ -50,13 +50,23 @@ case "$sub" in
         "vstack:$folder") item=$vstack ;;
         "disposable-a1b2c3:$vstack") item=$repo ;;
         "malformed:$vstack") printf '{invalid\n'; exit 0 ;;
-        "wrong-parent:$vstack") printf '{"id":"unverified_folder_621","name":"%s","parent_id":"unrelated_parent_id"}\n' "$2"; exit 0 ;;
-        "missing-parent:$vstack") printf '{"id":"unverified_folder_621","name":"%s"}\n' "$2"; exit 0 ;;
-        "wrong-name:$vstack") printf '{"id":"unverified_folder_621","name":"other","parent_id":"%s"}\n' "$4"; exit 0 ;;
+        "missing-id:$vstack") printf '{"name":"%s"}\n' "$2"; exit 0 ;;
+        "wrong-name:$vstack") printf '{"id":"unverified_folder_621","name":"other"}\n'; exit 0 ;;
+        "duplicate-id:$vstack") printf '{"id":"%s","name":"%s"}\n' "$file" "$2"; exit 0 ;;
+        "unlisted:$vstack") printf '{"id":"unverified_folder_621","name":"%s"}\n' "$2"; exit 0 ;;
+        "wrong-parent:$vstack")
+          printf '{"files":[{"id":"unverified_folder_621","name":"%s","kind":"folder","parent_id":"unrelated_parent_id"}]}\n' "$2" > "$mock/mkdir-listing"
+          printf '{"id":"unverified_folder_621","name":"%s"}\n' "$2"; exit 0 ;;
+        "non-folder:$vstack")
+          printf '{"files":[{"id":"unverified_folder_621","name":"%s","kind":"file","parent_id":"%s"}]}\n' "$2" "$4" > "$mock/mkdir-listing"
+          printf '{"id":"unverified_folder_621","name":"%s"}\n' "$2"; exit 0 ;;
+        "listing-error:$vstack")
+          printf '{"files":[{"id":"unrelated_parent_id","name":"unrelated_parent_name"}]}\n' > "$mock/mkdir-listing"
+          printf '{"id":"unverified_folder_621","name":"%s"}\n' "$2"; exit 0 ;;
         *) exit 99 ;;
       esac
       printf '%s\n' "$2" > "$mock/$item"
-      printf '{"id":"%s","name":"%s","kind":"folder","parent_id":"%s"}\n' "$item" "$2" "$4"
+      printf '{"id":"%s","name":"%s"}\n' "$item" "$2"
       exit 0
     fi
     printf '%s\n' "$2" > "$mock/folder-record"
@@ -77,7 +87,11 @@ case "$sub" in
         printf '{"files":[{"kind":"file","id":"%s","parent_id":"%s"}],"next_page_token":"page-621"}\n' "$file" "$folder"
       fi
     elif [[ $2 == "$vstack" ]]; then
-      if [[ ${3-} == -t && ${4-} == vstack-page-621 && -f $mock/$repo ]]; then
+      if [[ -f $mock/mkdir-listing ]]; then
+        /bin/cat "$mock/mkdir-listing"
+        /bin/rm "$mock/mkdir-listing"
+        [[ ! -f $mock/mkdir-listing-error ]] || exit 43
+      elif [[ ${3-} == -t && ${4-} == vstack-page-621 && -f $mock/$repo ]]; then
         IFS= read -r repo_name < "$mock/$repo"
         printf '{"files":[{"kind":"folder","id":"%s","name":"%s","parent_id":"%s"}]}\n' "$repo" "$repo_name" "$vstack"
       else

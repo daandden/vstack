@@ -124,12 +124,18 @@ function folderProof() {
   const ls = (parent?: string, page?: string) => [rw, "ls", ...(parent ? [parent] : []), ...(page ? ["-t", page] : []), ...flags];
   const owns = (key: string, item: string, parent: string) => ({ stdout }: { stdout: string }) =>
     JSON.parse(stdout).files.some((row: Record<string, string>) => row.name === key && row.id === item && row.parent_id === parent);
-  allow("presented-root mkdir creates vstack inside the run folder", mkdir("vstack"),
-    ({ stdout }) => JSON.parse(stdout).id === vstackFolder && JSON.parse(stdout).parent_id === folder &&
-      trace().at(-1)?.trimEnd().endsWith(`argv=mkdir vstack -p ${folder} -F json`) === true);
+  const create = (label: string, name: string, expectedID: string, parent?: string) => {
+    const before = trace().length;
+    const result = exec(mkdir(name, parent));
+    const calls = trace().slice(before);
+    event(label, { ...result, calls }, result.status === 0 &&
+      JSON.parse(result.stdout).id === expectedID && JSON.parse(result.stdout).name === name &&
+      calls[0]?.trimEnd().endsWith(`argv=mkdir ${name} -p ${parent ?? folder} -F json`) === true);
+  };
+  create("PikPak v0.6.0 mkdir receipt creates vstack in the presented root", "vstack", vstackFolder);
   allow("listing the presented root finds vstack on the next page", ls(undefined, "page-621"), owns("vstack", vstackFolder, folder));
-  allow("newly created folder is an owned mkdir parent", mkdir(repoKey, vstackFolder),
-    ({ stdout }) => JSON.parse(stdout).id === repoFolder && JSON.parse(stdout).parent_id === vstackFolder);
+  create("newly created folder is an owned mkdir parent", repoKey, repoFolder, vstackFolder);
+  deny("mkdir verification does not grant its internal listing cursor", ls(vstackFolder, "vstack-page-621"), "unknown listing cursor");
   allow("owned folder issues its own pagination cursor", ls(vstackFolder),
     ({ stdout }) => JSON.parse(stdout).next_page_token === "vstack-page-621");
   allow("exact repo folder lookup follows a page in the owned parent", ls(vstackFolder, "vstack-page-621"),
@@ -144,12 +150,25 @@ function folderProof() {
   deny("mkdir rejects another profile", [...mkdir("stray"), "--profile", "other"], "unsupported mkdir arguments");
   deny("mkdir rejects option-like names", mkdir("--help"), "invalid folder name");
   deny("mkdir rejects multi-segment names", mkdir("../stray"), "invalid folder name");
-  for (const name of ["malformed", "wrong-parent", "missing-parent", "wrong-name"]) {
+  for (const [name, reason, lists] of [
+    ["malformed", "mkdir response is not a JSON object", false],
+    ["missing-id", "mkdir response id is missing or invalid", false],
+    ["wrong-name", "mkdir response name does not match the requested name", false],
+    ["duplicate-id", "mkdir response id is already in scope", false],
+    ["wrong-parent", "mkdir listing parent_id does not match the expected parent", true],
+    ["non-folder", "mkdir listing kind is not folder", true],
+    ["unlisted", "mkdir response id was not found in the expected parent", true],
+    ["listing-error", "parent listing failed during mkdir", true],
+  ] as const) {
+    if (name === "listing-error") writeFileSync(source("mkdir-listing-error"), "");
     const before = trace().length;
     const result = exec(mkdir(name, vstackFolder));
-    const executed = trace().length - before;
-    event(`mkdir refuses a ${name} receipt`, { ...result, executed },
-      result.status === 1 && result.stdout === "" && result.stderr.includes("mkdir response") && executed === 1);
+    const calls = trace().slice(before);
+    if (name === "listing-error") rmSync(source("mkdir-listing-error"));
+    event(`mkdir refuses a ${name} receipt without provider data`, { ...result, calls },
+      result.status === 1 && result.stdout === "" && result.stderr.trim() === `PikPak proof: ${reason}` &&
+      (lists ? calls.length > 1 : calls.length === 1) &&
+      calls.slice(1).every(line => line.includes(`argv=ls ${vstackFolder} `)));
     deny(`a ${name} receipt grants no ownership`, ls("unverified_folder_621"), "folder ID not in run scope");
   }
   allow("upload accepts the receipt-owned repo folder", upload(fig, repoFolder),
