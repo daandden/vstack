@@ -12,6 +12,8 @@ For standalone result-producing work, follow `skill://flow-page`'s "Stage entry/
 - When you prepare an OpenPencil design for approval or receive approval in words or in a grill answer, follow [Upload an approved Design baseline](references/create-design-baseline.md). Save and pin the revision before presenting it. Saving alone never uploads.
 - To build or verify against an existing Design baseline, follow [Fetch and verify a Design baseline](references/fetch-design-baseline.md). Start there even when the editor or MCP server is unavailable.
 
+For ordinary upload or fetch, read the [saved-token and authentication failure rules](references/pikpak-login.md) before the first PikPak call.
+
 ## Locate the live target
 
 1. Discover the connected OpenPencil server's current tools and argument schemas before acting. Use the tools it actually exposes. Do not install or configure the server, add project config, or widen a restricted connection.

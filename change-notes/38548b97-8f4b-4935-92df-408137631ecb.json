@@ -2,6 +2,6 @@
   "schema": 1,
   "level": "patch",
   "entries": [
-    "OpenPencil now uploads the approved saved design to PikPak without a separate transfer question. Ordinary uploads and fetches use the PikPak CLI's saved login."
+    "OpenPencil now uploads the approved saved design to PikPak without a separate transfer question. Ordinary uploads and fetches use the PikPak CLI's saved token and start with a storage read instead of a separate login probe."
   ]
 }

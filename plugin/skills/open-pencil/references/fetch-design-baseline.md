@@ -2,7 +2,7 @@
 
 ## Fetch for implement or Verify
 
-Use the PikPak file ID and full SHA-256 in the spec. Follow the [PikPak login rules](pikpak-login.md) for ordinary implement and Verify fetches. Use the isolated launcher only for the open-pencil Verify recipe's own proof. The credential can write, but this fetch authorizes only a download by exact ID.
+Use the PikPak file ID and full SHA-256 in the spec. For ordinary implement and Verify fetches, follow the [saved-token rules](pikpak-login.md). Use the isolated launcher only for the open-pencil Verify recipe's own proof. Make the exact-ID download the first PikPak call. The credential can write, but this fetch authorizes only that download.
 
 ```sh
 pikpak download "$file_id" -o "$downloaded_fig"

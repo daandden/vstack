@@ -22,7 +22,7 @@ Start these checks only after the user approves the saved revision you presented
 
 Design approval authorizes this storage handoff. Ask no extra question about agreement, transfer, or destination. This approval authorizes no other publication.
 
-Follow the [PikPak login rules](pikpak-login.md) before each storage operation. On every listing, follow each `next_page_token` with `-t "$next_page_token"` on the same command until no token remains.
+For ordinary upload, follow the [saved-token rules](pikpak-login.md). Make the root listing below the first PikPak call. On every listing, follow each `next_page_token` with `-t "$next_page_token"` on the same command until no token remains.
 
 1. Use `vstack/<repo key>` at the PikPak account root. Get the project's existing Scratch repo key through `skill://vstack-tmp`. Use `_global` only outside Git. Do not configure or cache a folder ID.
 2. Find the exact folder `vstack` at the root with `pikpak ls -F json`. Then find the exact `<repo key>` folder inside it with `pikpak ls "$vstack_folder_id" -F json`. Match folder names exactly. For either level, create the folder only after the full listing shows no match. Use `pikpak mkdir vstack -F json` at the root and `pikpak mkdir "$repo_key" -p "$vstack_folder_id" -F json` inside it. After creation, list that level again and require one exact folder match before using its ID. If either level has several exact folder matches, stop with their IDs.
