@@ -524,6 +524,89 @@ test.each([
 });
 
 test.each([
+  ["omits the path", {}],
+  ["cannot be read", { FAKE_OVNFS_LIST_FAIL: "1" }],
+])("conflicting omp kinds stop inventory when ovnfs %s", (_, ovnfsEnv) => {
+  const path = linkedWorktree("wt-conflicting-kinds");
+  const result = cleanWt(["inventory"], {
+    FAKE_OMP_LISTING: JSON.stringify([
+      { path, kind: "pr-checkout", parentRepo: fixture.repo },
+      { path, kind: "ovnfs", parentRepo: fixture.repo },
+    ]),
+    ...ovnfsEnv,
+  });
+  expect(result.code).not.toBe(0);
+  expect(result.stderr).toContain(`cannot account for duplicate checkout path: ${path}`);
+});
+
+test.each([
+  ["omits the path", "native"],
+  ["lists the path", "ovnfs"],
+  ["stops listing the path", "vanished"],
+  ["cannot be read", "unreadable"],
+])("conflicting omp kinds do not abort a removal batch when ovnfs %s", (_, mode) => {
+  const path = mode === "ovnfs" || mode === "vanished"
+    ? ovnfsCheckout("omp-conflicting-kinds") : linkedWorktree("wt-conflicting-kinds");
+  const other = linkedWorktree("wt-other");
+  const before = inventory();
+  if (mode === "vanished") writeFileSync(join(fixture.ovnfsRoot, "checkouts.json"), "[]");
+  const env = {
+    ...(mode === "unreadable" ? { FAKE_OVNFS_LIST_FAIL: "1" } : {}),
+    FAKE_OMP_LISTING: JSON.stringify([
+      { path, kind: "pr-checkout", parentRepo: fixture.repo },
+      { path, kind: "ovnfs", parentRepo: fixture.repo },
+      { path: other, kind: "pr-checkout", parentRepo: fixture.repo },
+    ]),
+  };
+  const out = cleanWt(["remove", `${path}=${before[path].fingerprint}`, `${other}=${before[other].fingerprint}`], env);
+  expect(out.code).toBe(0);
+  expect(out.json).toEqual({
+    removed: mode === "unreadable" ? [] : [{ path: other, method: "git worktree remove" }],
+    skipped: [
+      { path, reason: expect.stringContaining("as both native and ovnfs") },
+      ...(mode === "unreadable" ? [{ path: other, reason: expect.stringContaining("fixture listing unavailable") }] : []),
+    ],
+    failed: [],
+  });
+  expect(existsSync(path)).toBe(true);
+  expect(existsSync(other)).toBe(mode === "unreadable");
+
+  const verification = cleanWt(["inventory", "--verify", fixture.verificationInput({ checkouts: Object.values(before) })], env);
+  expect(verification.code).toBe(0);
+  expect(verification.json.checkouts).toContainEqual({
+    path, verdict: "uncertain", owners: [], reasons: [expect.stringContaining("as both native and ovnfs")],
+  });
+});
+
+test("a task mount with conflicting kind claims keeps its wrapper without blocking removal", () => {
+  const wrapper = taskSandbox("t-conflict", { pid: Bun.spawnSync(["true"]).pid, id: "conflict-task" });
+  const path = join(wrapper, "m");
+  const other = linkedWorktree("wt-other");
+  const before = inventory();
+  const env = {
+    FAKE_OMP_LISTING: JSON.stringify([
+      { path: wrapper, kind: "task-isolation" },
+      { path, kind: "pr-checkout", parentRepo: fixture.repo },
+      { path, kind: "ovnfs", parentRepo: fixture.repo },
+      { path: other, kind: "pr-checkout", parentRepo: fixture.repo },
+    ]),
+  };
+  const discovery = cleanWt(["inventory"], env);
+  expect(discovery.code).not.toBe(0);
+  expect(discovery.stderr).toContain(`cannot account for duplicate checkout path: ${path}`);
+
+  const out = cleanWt(["remove", `${path}=${before[path].fingerprint}`, `${other}=${before[other].fingerprint}`], env);
+  expect(out.code).toBe(0);
+  expect(out.json).toEqual({
+    removed: [{ path: other, method: "git worktree remove" }],
+    skipped: [{ path, reason: expect.stringContaining("as both native and ovnfs") }],
+    failed: [],
+  });
+  expect(existsSync(path)).toBe(true);
+  expect(existsSync(other)).toBe(false);
+});
+
+test.each([
   ["ovnfs omits", false],
   ["ovnfs records another source for", true],
 ])("the omp parentRepo of an entry %s stays protected as an ovnfs source", (_, listedByOvnfs) => {
@@ -539,4 +622,24 @@ test.each([
   const record = result.json.checkouts.find((checkout: Checkout) => checkout.path === source);
   expect(record).toMatchObject({ verdict: "uncertain", fingerprint: "" });
   expect(record.reasons.join(" ")).toContain(`source for ovnfs checkouts: ${path}`);
+});
+
+test("conflicting omp kinds still protect the claimed ovnfs source during removal", () => {
+  const source = linkedWorktree("wt-omp-source");
+  const path = linkedWorktree("wt-conflicting-kinds");
+  const { fingerprint } = inventory()[source];
+  const out = cleanWt(["remove", `${source}=${fingerprint}`], {
+    FAKE_OMP_LISTING: JSON.stringify([
+      { path: source, kind: "pr-checkout", parentRepo: fixture.repo },
+      { path, kind: "pr-checkout", parentRepo: fixture.repo },
+      { path, kind: "ovnfs", parentRepo: source },
+    ]),
+  });
+  expect(out.code).toBe(0);
+  expect(out.json).toEqual({
+    removed: [],
+    skipped: [{ path: source, reason: expect.stringContaining(`source for ovnfs checkouts: ${path}`) }],
+    failed: [],
+  });
+  expect(existsSync(source)).toBe(true);
 });
