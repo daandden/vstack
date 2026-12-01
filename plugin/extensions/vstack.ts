@@ -2,7 +2,6 @@ import type { JudgmentState, TSchema } from "@oh-my-pi/pi-ai";
 import type { ExtensionAPI, ExtensionContext, ToolCallEvent } from "@oh-my-pi/pi-coding-agent";
 import { settings } from "@oh-my-pi/pi-coding-agent";
 import { hasNativeJudge, journalJudgmentUsage, resolveJudge, sharedJudgmentCache } from "@oh-my-pi/pi-coding-agent/judgment";
-import { toolApprovalScopeToken } from "@oh-my-pi/pi-coding-agent/tools/approval-scope";
 import { jsx } from "@oh-my-pi/pi-tui";
 import { type Document, type Element, parseHTML } from "@oh-my-pi/pi-utils/dom";
 import catalogFile from "../../addon-questions.json";
@@ -217,13 +216,15 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     signal?.addEventListener("abort", close, { once: true });
     return close;
   };
-  type Ask = { scope?: object; html?: unknown; panel?: Panel; close?: () => void };
+  // omp sets parentToolCallId on a call that eval makes. That call's form carries no tool call id,
+  // so its input html gets a comment unique to the call, which the formDialog wrapper matches and strips.
+  type Ask = { nested: boolean; html?: string; panel?: Panel; close?: () => void };
   const calls = new Map<string, Ask>();
   pi.on("tool_call", async (event: ToolCallEvent, ctx: ExtensionContext) => {
     if (event.toolName !== "ask" || !interactive(ctx)) return;
     const { toolCallId } = event;
-    const scope = toolApprovalScopeToken();
-    const call: Ask = { scope, html: scope ? event.input.html : undefined };
+    const nested = event.parentToolCallId !== undefined;
+    const call: Ask = { nested };
     calls.set(toolCallId, call);
     const { names, duplicates, hidden } = askControlNames(event.input.html);
     let readError: string | undefined;
@@ -244,7 +245,9 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     if (!names.length && !hidden.size) reasons.push("the form has no controls");
     if (!reasons.length) {
       call.panel = { ctx, ids: names, readError };
-      return;
+      if (!nested || typeof event.input.html !== "string") return;
+      call.html = `${event.input.html}<!-- vstack-ask:${randomUUID()} -->`;
+      return { input: { ...event.input, html: call.html } };
     }
     calls.delete(toolCallId);
     return {
@@ -255,7 +258,7 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
   pi.on("tool_execution_start", (event, ctx) => {
     if (event.toolName !== "ask" || !interactive(ctx)) return;
     const call = calls.get(event.toolCallId);
-    if (call?.panel && !call.close && !call.scope) call.close = holdPanel(call.panel);
+    if (call?.panel && !call.close && !call.nested) call.close = holdPanel(call.panel);
   });
   const finishAsk = (id: string) => {
     const call = calls.get(id);
@@ -266,23 +269,22 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     if (event.toolName === "ask") finishAsk(event.toolCallId);
   });
   pi.on("tool_result", event => {
-    if (event.toolName === "ask" && calls.get(event.toolCallId)?.scope) finishAsk(event.toolCallId);
+    if (event.toolName === "ask" && calls.get(event.toolCallId)?.nested) finishAsk(event.toolCallId);
   });
   pi.on("tool_approval_resolved", event => {
     if (event.toolName === "ask" && !event.approved) finishAsk(event.toolCallId);
   });
 
   const openEval = (html: unknown, signal?: AbortSignal, id?: string) => {
-    const scope = toolApprovalScopeToken();
-    if (!scope) return;
-    if (id !== undefined) return show(calls.get(id));
-    for (const call of calls.values()) {
-      if (call.scope === scope) return show(call);
+    let call: Ask | undefined;
+    if (id === undefined) {
+      for (const each of calls.values()) if (each.html === html) { call = each; break; }
+    } else {
+      call = calls.get(id);
+      if (call?.html === undefined || typeof html !== "string" || unmarkAsk(call.html) !== unmarkAsk(html)) return;
     }
-    function show(call: Ask | undefined) {
-      if (!call?.panel || call.close || call.scope !== scope || call.html !== html) return;
-      return call.close = holdPanel(call.panel, signal);
-    }
+    if (!call?.panel || call.close) return;
+    return call.close = holdPanel(call.panel, signal);
   };
   const resetPickers = () => {
     owners.clear();
@@ -341,7 +343,7 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
         const original = form.original;
         const wrapped: Form = async function(this: UI, html, options) {
           const close = evalRoute.eval?.(html, options?.signal);
-          try { return await original.call(this, html, options); }
+          try { return await original.call(this, unmarkAsk(html), options); }
           finally { close?.(); }
         };
         if (Reflect.set(form.owner, "formDialog", wrapped)) evalRoute.forms.add(wrapped);
@@ -384,6 +386,9 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
   pi.on("session_switch", (event, ctx) => { stop(); install(event, ctx); });
   pi.on("session_shutdown", stop);
 }
+
+const askMark = /<!-- vstack-ask:[0-9a-f-]{36} -->$/;
+const unmarkAsk = (html: string) => html.replace(askMark, "");
 
 function flowNote(text: string) {
   return jsx("col", {
