@@ -4,7 +4,6 @@ import { decisionBrief } from "./support/decision-brief.ts";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { withToolApprovalScope } from "./support/extension-mocks.ts";
 import { fakeHost, type FakeAgent } from "./support/extension-host.ts";
 import { ENV, git } from "./support/fixture.ts";
 
@@ -530,32 +529,43 @@ test.each(["stock", "read fault", "Ask card"])("Eval only shows the panel when i
       : exec(...args);
   }
   const form = Promise.withResolvers<string>();
-  const view = perExtensionView(h, { formDialog: () => form.promise });
+  const presented: string[] = [];
+  const view = perExtensionView(h, { formDialog: (shown: string) => { presented.push(shown); return form.promise; } });
   await h.emit("before_agent_start");
   const html = receipt.ask.html;
-  const check = (toolCallId: string) => h.emit("tool_call", { toolName: "ask", toolCallId, input: { html } });
+  const check = async (toolCallId: string) => {
+    const [outcome] = await h.emit("tool_call", { toolName: "ask", toolCallId, parentToolCallId: "eval", input: { html } }) as [{ input: { html: string } }];
+    expect(outcome.input.html).toStartWith(html);
+    return outcome.input.html;
+  };
   const lookups = () => h.execCalls.filter(({ args }) => args[1] === "bound").length;
   const before = lookups();
   // Another extension can refuse the call without a tool_result or a dialog.
-  expect(await withToolApprovalScope(() => check("vetoed"))).toEqual([undefined]);
+  const vetoed = await check("vetoed");
   expect(ui.widgets).toEqual([]);
   expect(lookups()).toBe(before);
-  await withToolApprovalScope(async () => {
-    expect(await check("retry")).toEqual([undefined]);
-    expect(ui.widgets).toEqual([]);
-    const settle = route === "Ask card"
-      ? Reflect.get(view.sharedUi, Symbol.for("vstack.flow-page.ask-dialog"))({
-          html, toolCallId: "retry", signal: new AbortController().signal,
-        })
-      : () => form.resolve("closed");
-    const picker = route === "Ask card" ? undefined : h.ctx.ui.formDialog(html);
-    const body = failedRead ? error : `<${opened.live.url}#${receipt.refs.first}>`;
-    await until(() => ui.panel()?.includes(body) === true, 2000);
-    await waitPresence(opened.live.url, 1);
-    settle();
-    if (picker) expect(await picker).toBe("closed");
-    expect(ui.panel()).toBeUndefined();
-  });
+  // A form with the receipt's html that no checked call opened is not that call's picker.
+  const execs = h.execCalls.length;
+  void h.ctx.ui.formDialog(html);
+  await Bun.sleep(200);
+  expect(h.execCalls).toHaveLength(execs);
+  expect(ui.widgets).toEqual([]);
+  const retry = await check("retry");
+  expect(retry).not.toBe(vetoed);
+  expect(ui.widgets).toEqual([]);
+  const settle = route === "Ask card"
+    ? Reflect.get(view.sharedUi, Symbol.for("vstack.flow-page.ask-dialog"))({
+        html, toolCallId: "retry", signal: new AbortController().signal,
+      })
+    : () => form.resolve("closed");
+  const picker = route === "Ask card" ? undefined : h.ctx.ui.formDialog(retry);
+  const body = failedRead ? error : `<${opened.live.url}#${receipt.refs.first}>`;
+  await until(() => ui.panel()?.includes(body) === true, 2000);
+  await waitPresence(opened.live.url, 1);
+  settle();
+  if (picker) expect(await picker).toBe("closed");
+  expect(presented).toEqual(picker ? [html, html] : [html]);
+  expect(ui.panel()).toBeUndefined();
   expect(ui.shown()).toBe(1);
   await waitPresence(opened.live.url, 0);
 });
@@ -654,11 +664,9 @@ test("an eval refusal without execution events does not keep a stale denial acro
   const openForm = nativeForms(h);
   await h.emit("session_start");
   const id = { toolName: "ask", toolCallId: "eval-id" };
-  await withToolApprovalScope(async () => {
-    expect(await h.emit("tool_call", { ...id, input: askForm("unpublished") })).toEqual([{
-      block: true, reason: expect.stringContaining('"unpublished": not a published question'),
-    }]);
-  });
+  expect(await h.emit("tool_call", { ...id, parentToolCallId: "eval", input: askForm("unpublished") })).toEqual([{
+    block: true, reason: expect.stringContaining('"unpublished": not a published question'),
+  }]);
   await h.emit("agent_end");
   const args = { html: first.ask.html };
   const form = await openForm(id.toolCallId, args);
