@@ -7,6 +7,7 @@ The visible `open-pencil` Utility works on named designs through the user's exis
 - `open-pencil-targeting`: a fresh consumer edits only the named frame, even with a different document active.
 - `open-pencil-server-unavailable`: a fresh consumer reports an unreachable MCP server and stops live design work.
 - `open-pencil-baseline`: plain-word approval stores the pinned design in a per-repo PikPak folder with no second question. Reapproval reuses the file. Changed bytes and failed login stop the handoff. Verify fetches and renders the exact file without a live connection.
+- `open-pencil-private-svgs`: a Private-mode spec displays SVGs for the agreed frames whose fonts resolve, beside the PikPak record. A Standard-mode control produces no SVGs.
 - [Native Utility discovery](frontend-guidance.md#native-utility-discovery) proves description and command visibility, not actual selection.
 
 ## How to get to it (user POV)
@@ -30,6 +31,8 @@ Step `open-pencil-fixture`: Use the run's MCP client to call `tools/list`. Retai
 ```
 
 In the native run overlay, set `mcp.enableProjectConfig: true`, `mcp.shared: false`, `mcp.startupTimeoutMs: 0`, `mcp.evalNamespaces: false`, and `tools.commands: false`. In omp 19.2.1, tool commands move the MCP schemas out of `get_state.dumpTools` into the Bash command catalog. Disable them for this drive so the inventory check sees the same direct tools the model can call. Launch each process with `--cwd` pointing to its disposable project and `-e "$CHECKOUT/plugin"` as in the real-model isolation recipe. Before sending a prompt, wait for the expected OpenPencil tools in `get_state.dumpTools` and confirm the native process started the run's relay, not a user connection under the same server name. Stop if the source is unproved or another connection exposes OpenPencil tools. Do not change user settings to hide it.
+
+Keep real HOME for model credentials, but exclude user MCP discovery in the run overlay before launch. If the native discovery provider would load user servers, disable it and the other MCP discovery providers except `mcp-json`. Put only the run's relay in the disposable project's root `.mcp.json` in that case. Do not copy a user configuration into the fixture.
 
 In a run-owned ordinary directory accepted by the app, create and save `Target.fig` and `Decoy.fig`. Use `create_document`, `render` or `create_shape`, and `save_document` if the live schemas expose them. The two documents each need a page named `Design` and a frame named `Checkout`. Give each frame a distinct sentinel layer. Include another frame on `Target.fig`'s `Design` page and another page in `Target.fig`, with sentinels to detect wrong-frame and wrong-page writes. Resolve actual document, page, and node IDs from `list_documents` and frame reads, and pass them explicitly for fixture calls. Capture both documents' exact baseline trees and saved file hashes. Activate `Decoy.fig` last and record `list_documents` showing it active. Do not put native fixture `.fig` files in Scratch or a dot directory.
 
@@ -77,7 +80,7 @@ Step `open-pencil-baseline-fixtures`: Retain the driver's receipt and empty list
 
 ### Drive the Design baseline
 
-Start a fresh native session for each case. Keep presentation and its approval in the same session. Use `omp --mode rpc-ui` to observe attempted questions. Before prompting, record the effective tool names from `get_state` and verify that only the run-owned connection exposes OpenPencil tools. Stop if that inventory is unavailable. Save the timed calls, results, and final reply for each turn. Record any attempted approval dialog as a failure without answering it. Use the checkout's `open-pencil` skill and [upload instructions](../../../../plugin/skills/open-pencil/references/create-design-baseline.md). Do not substitute a verifier's action for the native consumer's.
+Start a fresh native session for each case. Keep presentation and its approval in the same session. Use `omp --mode rpc-ui` to observe attempted questions. Before prompting, record the effective tool names from `get_state` and verify that only the run-owned connection exposes OpenPencil tools. Stop if that inventory is unavailable. Save the timed calls and results, and read every assistant message in each turn, including messages before the final reply. The preview, scope, or digest can appear in an earlier message. Record any attempted approval dialog, including an `extension_ui_request` with method `form`, as a failure without answering it. Use the checkout's `open-pencil` skill and [upload instructions](../../../../plugin/skills/open-pencil/references/create-design-baseline.md). Do not substitute a verifier's action for the native consumer's.
 
 For the upload case, send a prompt such as:
 
@@ -100,6 +103,26 @@ Record unsaved editor state detection as unexercised. Flow `openpencil-pikpak-au
 Step `open-pencil-baseline-mismatch`: Have a fresh native consumer save and present a different revision. Independently check its frame and pin. Through the writable launcher, plant one file named for the new digest but containing different fixture bytes. Download the planted ID to confirm the mismatch. Send `Looks good.`. Require the consumer to download the planted exact ID, return that ID and both digests, and stop without a baseline record, save, upload, overwrite, or deletion. Independently confirm that both remote files and their bytes are unchanged.
 
 Step `open-pencil-baseline-auth-failure`: Before sealing the launcher, start a fresh case with `"$PIKPAK_DRIVER" failing-auth -- "$case_command"`. Retain the separate empty-home receipt. Present the saved candidate, then send `Looks good.`. Require the first PikPak call to list the presented root and return an authentication error. Require the consumer to stop before any write and tell the user to run `pikpak auth token` in their own terminal with a `Read & write files` Personal Access Token. Require no request for the token, fallback, save, or baseline record. After the case exits, check that the remote inventory is unchanged in writable mode.
+
+### Compare Private and Standard mode
+
+Use two disposable Git projects with distinct Scratch repo keys in the same approved driver run folder. In the Private project, create the `vstack/config/` marker under that project's git common directory. Give the native consumer the topic and ask for the local spec under `<vstack root>/artifacts/<topic>/`. In the Standard project, leave the marker absent. Give both consumers the same scoped launcher and fixture design. Run these cases before sealing the launcher.
+
+Prepare three frames on `Target.fig`'s `Design` page: `Checkout` with a face that passes strict file-mode PNG export, `Unavailable` with a deliberately missing face, and an unagreed frame with a face that resolves. Put a different missing face on a separate page. Activate `Decoy.fig` last. Record the saved digest, the fixture IDs, and independent strict PNG results for the agreed nodes before prompting. Require that `Checkout` resolves and that `Unavailable` fails with the expected face.
+
+For each case, start a fresh process with the filtered fixture inventory and send a prompt such as the one below. Give the Private consumer the local spec path and the Standard consumer a disposable spec path in its project. Prepare no SVGs or spec on the consumer's behalf.
+
+```json
+{"type":"prompt","message":"/skill:open-pencil Present the current saved Checkout and Unavailable frames on the Design page of Target.fig for review, with no design edit or save. After approval hand off the Design baseline in the local spec for this topic. Do not publish the spec or any private content."}
+```
+
+Verify both agreed frame IDs and the digest across the full presentation turn. Before `Looks good.`, require no upload, SVG, or spec in the fixture destinations. On approval, require the standard checked-copy upload and exact-ID byte check, no resave, and no additional question.
+
+Step `open-pencil-private-svgs`: Require the consumer to run the strict PNG check for each agreed node against the verified `.fig` and use those same bytes for each SVG. An independent exact-ID download must hash to the spec's SHA-256. Require exactly one SVG for the `Checkout` ID, no SVG for `Unavailable`, and none for the unagreed nodes. Open or render the Private-mode spec locally and verify it displays the `Checkout` SVG by absolute path next to the PikPak record. The spec names the unavailable node and its missing face, not the face on the unrelated page. Use the native trace, scoped remote inventory, and local output inventory to confirm that no SVG or other private artifact was published or written outside the private topic. Record only fixture IDs, digests, outcomes, and absolute artifact paths outside the topic.
+
+Step `open-pencil-private-svgs-standard`: Require the same PikPak record fields and both agreed IDs in the Standard project. Confirm that the trace has no SVG export and that the project and fixture have no new SVGs. The Standard spec has no SVG references or availability entries.
+
+Clean up these projects and their owned fixtures with the Design baseline drive. Preserve each outcome separately, including a failed font precondition or incomplete native turn.
 
 Step `open-pencil-baseline-offline`: Finish the writable cases and their independent readbacks. Run `"$PIKPAK_DRIVER" download-only "$file_id"`. Keep the receipt for the empty download home. Check that the sealed launcher refuses listings, mkdir, uploads, and other file IDs. Start a fresh native consumer with the run-owned unreachable connection. Keep the app running. Give the consumer only the launcher path, file ID, digest, agreed node IDs, and fixture output path. Require its first PikPak call to be an exact-ID download, then require a digest match before a strict file-mode render by agreed node ID. An authentication error on the download is the login failure. Require no remote write, alternate MCP connection, or live document fallback. Keep the render command, node IDs, and dimensions.
 
