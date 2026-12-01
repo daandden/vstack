@@ -26,6 +26,8 @@ Before opening the head checkout, the Verifier compares a missing declared input
 
 Amended on 2026-11-24. Other sessions create and remove checkouts during a long inventory, and two runs lost their whole scan when one checkout vanished. clean-wt now records each listed checkout separately. When a listed checkout fails or is missing on disk, inventory reads both native listings once more after the scan. It uses that read only to confirm that checkouts it already listed are gone, and never adds a checkout to the run. It marks a checkout `vanished` only when that listing and the disk agree. Keeping a single listing and labelling such checkouts as unconfirmed was rejected because the record would rest on disk evidence alone.
 
+Amended on 2026-11-26 by [ADR 20261126-vstack-opens-a-checkout-only-where-omp-cannot](20261126-vstack-opens-a-checkout-only-where-omp-cannot.md). vstack opens its own ovnfs views only for the Verifier's head tree, the Merger's view, and the Private-mode app-bound prototype. Other flows use omp Isolated clones or Git reads. The `omp wt add` fallback described above is removed. The ovnfs v0.1.1 `--rev` limitation is obsolete, but views still place the revision through Git, because `--rev` takes inputs from the root folder.
+
 ## Considered Options
 
 - **Support both backends and detect which one each run used**: rejected. The user chose one layout to support over keeping vstack working on machines without ovnfs.

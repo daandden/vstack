@@ -82,6 +82,10 @@ test("unsupported ovnfs rm flags fail closed without retrying or dropping a snap
   const calls = readFileSync(join(fixture.ovnfsRoot, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
   expect(calls.filter(call => call.args.includes("rm")).map(call => call.args))
     .toEqual([["--json", "rm", "--force", "--sticky-snapshots", name]]);
+  expect(calls.map(call => call.args)).toEqual([
+    ...calls.slice(0, -1).map(() => expect.arrayContaining(["--json", expect.stringMatching(/^(status|ls)$/)])),
+    ["--json", "rm", "--force", "--sticky-snapshots", name],
+  ]);
 });
 
 test("ovnfs removal waits for mounted directory visibility without repeating deletion", async () => {

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Open only detached ovnfs views through vstack-worktree. Report ovnfs creation failures with the setup remedy, and keep legacy linked checkouts and their records for review."
+  ]
+}

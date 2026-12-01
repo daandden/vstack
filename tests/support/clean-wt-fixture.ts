@@ -197,7 +197,7 @@ export function cleanWtFixture() {
     git(fixture.dir, "clone", "-q", "--no-hardlinks", "--separate-git-dir", gitDir, fixture.repo, path);
     const file = join(fixture.ovnfsRoot, "checkouts.json");
     const entries = JSON.parse(readFileSync(file, "utf8"));
-    entries.push({ name, path, source, dirty: false, git: gitDir });
+    entries.push({ name, path, source, created: new Date().toISOString(), dirty: false, git: gitDir });
     writeFileSync(file, JSON.stringify(entries));
     return path;
   }

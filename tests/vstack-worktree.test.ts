@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { writeExecutable } from "./support/executable.ts";
@@ -14,7 +14,7 @@ function fixture(ovnfs = true, blockedRecord = false, repoName = "repo") {
   if (blockedRecord) writeFileSync(join(dir, "blocked"), "not a directory");
   mkdirSync(repo); mkdirSync(bin);
   const gitBin = Bun.which("git")!;
-  const env = { ...process.env, PATH: bin, FAKE_OVNFS_ROOT: dir, FAKE_GIT: gitBin, OMP_WORKTREE_DIR: join(dir, "fallback"), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+  const env = { ...process.env, PATH: bin, FAKE_OVNFS_ROOT: dir, FAKE_GIT: gitBin, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
   symlinkSync(gitBin, join(bin, "git"));
   for (const name of ovnfs ? ["ovnfs", "omp"] : ["omp"]) writeExecutable(join(bin, name), "bun", `await import(${JSON.stringify(fake)});`);
   const git = (...args: string[]) => {
@@ -31,89 +31,188 @@ function fixture(ovnfs = true, blockedRecord = false, repoName = "repo") {
     const p = Bun.spawnSync([process.execPath, script, command, "--record", recordPath, ...args], { cwd: repo, env: { ...env, ...extra } });
     return { code: p.exitCode, stdout: p.stdout.toString(), stderr: p.stderr.toString(), record: p.stdout.length ? JSON.parse(p.stdout.toString()) : null };
   }
-  const open = (args = ["--commit", base], extra: Record<string, string> = {}) => run("open", ["--repo", repo, "--purpose", "test", ...args], extra);
+  const open = (args: readonly string[] = ["--commit", base], extra: Record<string, string> = {}) => run("open", ["--repo", repo, "--purpose", "test", ...args], extra);
   const calls = () => readFileSync(join(dir, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
   return { dir, repo, record, bin, base, git, run, open, calls };
 }
 
+test.each(["ovnfs", "configured-binary"])("a build mismatch names the resolved %s executable before creating a checkout", name => {
+  const f = fixture();
+  const binary = name === "ovnfs" ? join(f.bin, name) : join(f.dir, name);
+  if (name !== "ovnfs") writeExecutable(binary, "bun", `await import(${JSON.stringify(fake)});`);
+  const r = f.open(["--commit", f.base], { FAKE_OVNFS_PATH: binary, FAKE_OVNFS_DAEMON_BUILD: "v0.10.0" });
+  expect(r.code).toBe(2);
+  expect(r.record.error).toContain(`${binary} restart`);
+  expect(existsSync(f.record)).toBe(false);
+  const ovnfsCalls = f.calls().filter(c => c.cli === name).map(c => c.args);
+  expect(ovnfsCalls).toContainEqual(["--json", "version"]);
+  expect(ovnfsCalls).toContainEqual(["--json", "status"]);
+  expect(f.calls().some(c => c.args.some((arg: string) => ["new", "add", "restart", "stop"].includes(arg)))).toBe(false);
+  const listing = Bun.spawnSync([join(f.bin, "ovnfs"), "--json", "ls"], { env: { FAKE_OVNFS_ROOT: f.dir } });
+  expect(listing.exitCode).toBe(0);
+  expect(JSON.parse(listing.stdout.toString()).checkouts).toEqual([]);
+});
+
 test("opens a detached revision with ignored inputs and removes it through ovnfs", () => {
   const f = fixture(); const before = f.git("rev-parse", "HEAD");
   const r = f.open(); expect(r.code).toBe(0);
-  expect(r.record).toMatchObject({ backend: "ovnfs", fallback: false, fallbackReason: null, cloned: null, branchCreated: false });
+  for (const key of ["backend", "fallback", "fallbackReason", "cloned", "branch", "branchCreated", "inputs"]) {
+    expect(r.record).not.toHaveProperty(key);
+  }
   expect(readFileSync(join(r.record.path, "tracked"), "utf8")).toBe("base\n");
   expect(readFileSync(join(r.record.path, "node_modules/input"), "utf8")).toBe("ignored input");
   expect(JSON.parse(readFileSync(f.record, "utf8"))).toEqual(r.record);
   expect(Bun.spawnSync([Bun.which("git")!, "rev-parse", "HEAD"], { cwd: r.record.path }).stdout.toString().trim()).toBe(f.base);
   expect(f.git("rev-parse", "HEAD")).toBe(before);
   const removed = f.run("remove"); expect(removed.code).toBe(0); expect(removed.record.path).toBe(r.record.path);
-  expect(existsSync(r.record.path)).toBe(false); expect(f.calls().at(-1).args).toContain("rm");
+  expect(existsSync(r.record.path)).toBe(false);
+  expect(f.calls().slice(-2).map(c => c.args)).toEqual([["--json", "rm", r.record.name], ["--json", "ls"]]);
 });
 
-test("creates a branch without moving the source and deletes only that branch on removal", () => {
-  const f = fixture(); const before = f.git("rev-parse", "HEAD");
-  writeFileSync(join(f.repo, "tracked"), "uncommitted source edit\n");
-  const r = f.open(["--new-branch", "research/test", "--ref", f.base]);
-  expect(r.code).toBe(0);
-  expect(r.record).toMatchObject({ branch: "research/test", branchCreated: true, backend: "ovnfs" });
-  expect(f.git("rev-parse", "research/test")).toBe(f.base);
-  expect(f.git("rev-parse", "HEAD")).toBe(before);
-  expect(Bun.spawnSync(["git", "symbolic-ref", "--short", "HEAD"], { cwd: r.record.path }).stdout.toString().trim()).toBe("research/test");
-  expect(readFileSync(join(r.record.path, "tracked"), "utf8")).toBe("base\n");
-  expect(f.run("remove").code).toBe(0);
-  expect(f.git("branch", "--list", "research/test")).toBe("");
-  expect(f.git("branch", "--list", "main")).not.toBe("");
-});
-
-test("an ovnfs removal refusal retains the checkout, record and new source branch", () => {
+test.each([
+  { flag: "--new-branch", args: ["--new-branch", "must-not-exist"] },
+  { flag: "--branch", args: ["--branch", "main"] },
+  { flag: "--ref", args: ["--ref", "HEAD", "--new-branch", "must-not-exist"] },
+])("rejects the retired open flag $flag", ({ flag, args }) => {
   const f = fixture();
-  const branch = "research/unsaved";
-  const opened = f.open(["--new-branch", branch, "--ref", f.base]);
+  const r = f.open(args);
+  expect(r.code).toBe(2);
+  expect(r.record.error).toBe(`Invalid argument ${flag}`);
+  expect(existsSync(f.record)).toBe(false);
+  expect(existsSync(join(f.dir, "calls.jsonl"))).toBe(false);
+  expect(f.git("branch", "--list", "must-not-exist")).toBe("");
+});
+
+test("an ovnfs removal refusal retains the detached checkout and record", () => {
+  const f = fixture();
+  const opened = f.open();
   expect(opened.code).toBe(0);
   const path = opened.record.path;
   const committed = Bun.spawnSync([Bun.which("git")!, "-C", path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
     "commit", "--allow-empty", "-qm", "unsaved landing commit"]);
   expect(committed.exitCode).toBe(0);
   const before = readFileSync(f.record, "utf8");
+  const calls = f.calls();
   const result = f.run("remove", [], { FAKE_OVNFS_PROTECT_COMMITS: "1" });
   expect(result.code).toBe(2);
   expect(result.record.error).toContain("checkout has unsaved commits");
   expect(readFileSync(f.record, "utf8")).toBe(before);
   expect(JSON.parse(before).removed).toBe(false);
-  expect(f.git("rev-parse", branch)).toBe(f.base);
   expect(existsSync(path)).toBe(true);
-  expect(f.calls().filter(call => call.args.includes("rm")).map(call => call.args)).toEqual([["--json", "rm", opened.record.name]]);
+  expect(f.calls().slice(calls.length)).toEqual([
+    { cli: "ovnfs", args: ["--json", "ls"] },
+    { cli: "ovnfs", args: ["--json", "rm", opened.record.name] },
+  ]);
 });
 
-test("checks out an existing branch without deleting it", () => {
-  const f = fixture(); f.git("branch", "existing", f.base);
-  const r = f.open(["--branch", "existing"]); expect(r.code).toBe(0);
-  expect(r.record.branchCreated).toBe(false);
-  expect(readFileSync(join(r.record.path, "tracked"), "utf8")).toBe("base\n");
-  expect(f.run("remove").code).toBe(0);
-  expect(f.git("rev-parse", "existing")).toBe(f.base);
+test.each(["name", "path", "unavailable"])("keeps the record when post-removal listing reports %s", match => {
+  const f = fixture();
+  const opened = f.open();
+  expect(opened.code).toBe(0);
+  const before = readFileSync(f.record, "utf8");
+  const { name, path, created, repo: source } = opened.record;
+  const after = match === "unavailable" ? "{" : JSON.stringify({ checkouts: [{
+    name: match === "name" ? name : "replacement",
+    path: match === "path" ? path : join(f.dir, "replacement"),
+    created,
+    source,
+  }] });
+  const calls = f.calls();
+  const result = f.run("remove", [], { FAKE_OVNFS_AFTER_RM_LISTING: after });
+  expect(result.code).toBe(2);
+  expect(result.record.error).toMatch(match === "unavailable" ? /cannot confirm removal.*record.*kept/i : /still.*listed.*record.*kept/i);
+  expect(readFileSync(f.record, "utf8")).toBe(before);
+  expect(f.calls().slice(calls.length)).toEqual([
+    { cli: "ovnfs", args: ["--json", "ls"] },
+    { cli: "ovnfs", args: ["--json", "rm", opened.record.name] },
+    { cli: "ovnfs", args: ["--json", "ls"] },
+  ]);
 });
 
-test("falls back on a failed ovnfs new, reports clone status, and removes with git", () => {
-  for (const cloned of [false, true]) {
-    const f = fixture();
-    const extra = { FAKE_OVNFS_FAIL: "1", ...(cloned ? { FAKE_OMP_CLONED: "1" } : {}) };
-    const r = f.open(["--new-branch", "fallback-test", "--ref", f.base], extra);
-    expect(r.code).toBe(0);
-    expect(r.record).toMatchObject({ backend: "omp-wt", fallback: true, fallbackReason: "fixture daemon unavailable", cloned, branchCreated: true });
-    expect(readFileSync(join(r.record.path, "tracked"), "utf8")).toBe("base\n");
-    expect(f.run("remove").code).toBe(0);
-    expect(existsSync(r.record.path)).toBe(false);
-    expect(f.git("branch", "--list", "fallback-test")).toBe("");
-    expect(f.calls().some(c => c.args.includes("rm"))).toBe(false);
-    expect(f.git("worktree", "list", "--porcelain")).not.toContain(r.record.path);
-  }
+test("retains a legacy omp-wt checkout and record without calling ovnfs or Git removal", () => {
+  const f = fixture();
+  const path = join(f.dir, "legacy");
+  f.git("worktree", "add", "--detach", path, f.base);
+  const before = JSON.stringify({ repo: f.repo, purpose: "legacy", name: "legacy", path, backend: "omp-wt", removed: false });
+  writeFileSync(f.record, before);
+  const result = f.run("remove");
+  expect(result.code).toBe(2);
+  expect(result.record.error).toMatch(/missing creation time.*kept/i);
+  expect(readFileSync(f.record, "utf8")).toBe(before);
+  expect(existsSync(path)).toBe(true);
+  expect(existsSync(join(f.dir, "calls.jsonl"))).toBe(false);
 });
 
-test("stops without ovnfs before creating a checkout or branch", () => {
+test("refuses to remove a resumable legacy view without recorded creation time", () => {
+  const f = fixture();
+  const opened = f.open();
+  expect(opened.code).toBe(0);
+  const { name, path, repo, purpose } = opened.record;
+  const before = JSON.stringify({ name, path, repo, purpose, removed: false, backend: "ovnfs", fallback: false, cloned: true });
+  writeFileSync(f.record, before);
+  expect(readFileSync(join(JSON.parse(readFileSync(f.record, "utf8")).path, "tracked"), "utf8")).toBe("base\n");
+  const calls = f.calls();
+  const result = f.run("remove");
+  expect(result.code).toBe(2);
+  expect(result.record.error).toMatch(/missing creation time.*kept/i);
+  expect(readFileSync(f.record, "utf8")).toBe(before);
+  expect(existsSync(path)).toBe(true);
+  expect(f.calls()).toEqual(calls);
+});
+
+test("refuses removal when the name and path match but the creation time differs", () => {
+  const f = fixture();
+  const opened = f.open();
+  expect(opened.code).toBe(0);
+  const { name, path, repo } = opened.record;
+  const before = readFileSync(f.record, "utf8");
+  const listing = { checkouts: [{ name, path, source: repo, created: "2000-01-01T00:00:00.000Z" }] };
+  const calls = f.calls();
+  const result = f.run("remove", [], { FAKE_OVNFS_LISTING: JSON.stringify(listing) });
+  expect(result.code).toBe(2);
+  expect(result.record.error).toMatch(/identity.*does not match.*kept/i);
+  expect(readFileSync(f.record, "utf8")).toBe(before);
+  expect(existsSync(path)).toBe(true);
+  expect(f.calls().slice(calls.length)).toEqual([{ cli: "ovnfs", args: ["--json", "ls"] }]);
+});
+
+test.each(["missing", "not executable"])("keeps the record when its saved executable is %s", state => {
+  const f = fixture();
+  const binary = join(f.dir, "configured-ovnfs");
+  writeExecutable(binary, "bun", `await import(${JSON.stringify(fake)});`);
+  const opened = f.open(["--commit", f.base], { FAKE_OVNFS_PATH: binary });
+  expect(opened.code).toBe(0);
+  if (state === "missing") rmSync(binary);
+  else chmodSync(binary, 0o644);
+  const before = readFileSync(f.record, "utf8");
+  const calls = f.calls();
+  const result = f.run("remove");
+  expect(result.code).toBe(2);
+  expect(result.record.error).toMatch(/saved.*not executable.*kept/i);
+  expect(result.record.error).toContain(binary);
+  expect(readFileSync(f.record, "utf8")).toBe(before);
+  expect(existsSync(opened.record.path)).toBe(true);
+  expect(f.calls()).toEqual(calls);
+});
+
+test("a failed ovnfs new stops without creating a checkout or record", () => {
+  const f = fixture();
+  const before = f.git("worktree", "list", "--porcelain");
+  const r = f.open(["--commit", f.base], { FAKE_OVNFS_FAIL: "1" });
+  expect(r.code).toBe(2);
+  expect(r.record.error).toContain("fixture daemon unavailable");
+  expect(r.record.error).toContain("/skill:setup-vstack");
+  expect(f.calls().some(c => c.cli === "ovnfs" && c.args.includes("new"))).toBe(true);
+  expect(f.calls().some(c => c.cli === "omp" && c.args[0] === "wt")).toBe(false);
+  expect(f.git("worktree", "list", "--porcelain")).toBe(before);
+  expect(existsSync(f.record)).toBe(false);
+});
+
+test("stops without ovnfs before creating a checkout", () => {
   const f = fixture(false);
-  const r = f.open(["--new-branch", "must-not-exist"]);
+  const r = f.open();
   expect(r.code).toBe(2); expect(r.record.error).toContain("/skill:setup-vstack");
-  expect(existsSync(f.record)).toBe(false); expect(f.git("branch", "--list", "must-not-exist")).toBe("");
+  expect(existsSync(f.record)).toBe(false);
   expect(f.calls().some(c => c.args.includes("add"))).toBe(false);
 });
 
@@ -121,18 +220,28 @@ test("uses omp's configured ovnfs binary when it is not on PATH", () => {
   const f = fixture(false); const binary = join(f.dir, "configured-ovnfs");
   writeExecutable(binary, "bun", `await import(${JSON.stringify(fake)});`);
   const r = f.open(["--commit", f.base], { FAKE_OVNFS_PATH: binary });
-  expect(r.code).toBe(0); expect(r.record.backend).toBe("ovnfs");
+  expect(r.code).toBe(0);
   expect(f.run("remove", [], { FAKE_OVNFS_PATH: binary }).code).toBe(0);
 });
 
-test("prefers the configured ovnfs executable over a different one on PATH", () => {
+test("removes through the executable saved by open, without omp or the PATH ovnfs", () => {
   const f = fixture(); const binary = join(f.dir, "configured-ovnfs");
   writeExecutable(binary, "bun", `await import(${JSON.stringify(fake)});`);
-  writeExecutable(join(f.bin, "ovnfs"), "bun", `console.error("wrong ovnfs");process.exit(1);`);
   const r = f.open(["--commit", f.base], { FAKE_OVNFS_PATH: binary });
-  expect(r.code).toBe(0); expect(r.record.backend).toBe("ovnfs");
-  expect(f.calls().find(c => c.args.includes("new")).cli).toBe("configured-ovnfs");
-  expect(f.run("remove", [], { FAKE_OVNFS_PATH: binary }).code).toBe(0);
+  expect(r.code).toBe(0);
+  const [checkout] = JSON.parse(readFileSync(join(f.dir, "checkouts.json"), "utf8"));
+  const callsBeforeRemove = f.calls();
+  expect(callsBeforeRemove.find(c => c.args.includes("new")).cli).toBe("configured-ovnfs");
+  rmSync(join(f.bin, "omp"));
+  const removed = f.run("remove");
+  expect(removed.code).toBe(0);
+  expect(r.record).toMatchObject({ name: checkout.name, path: checkout.path, created: checkout.created, ovnfsExecutable: binary });
+  expect(removed.record).toEqual({ ...r.record, removed: true });
+  expect(f.calls().slice(callsBeforeRemove.length)).toEqual([
+    { cli: "configured-ovnfs", args: ["--json", "ls"] },
+    { cli: "configured-ovnfs", args: ["--json", "rm", checkout.name] },
+    { cli: "configured-ovnfs", args: ["--json", "ls"] },
+  ]);
   expect(existsSync(r.record.path)).toBe(false);
 });
 
@@ -143,55 +252,85 @@ test("an invalid configured ovnfs does not use the PATH executable", () => {
   expect(f.calls().some(c => c.args.includes("new") || c.args.includes("add"))).toBe(false);
 });
 
-test("preserves existing records and branches on collisions", () => {
-  const f = fixture(); f.git("branch", "existing");
-  expect(f.open(["--new-branch", "existing"]).code).toBe(2);
-  expect(f.git("branch", "--list", "existing")).not.toBe("");
+test("preserves an existing record on collision", () => {
+  const f = fixture();
   writeFileSync(f.record, "owned by another run");
   expect(f.open().code).toBe(2);
   expect(readFileSync(f.record, "utf8")).toBe("owned by another run");
 });
 
-test.each([false, true])("record persistence failure rolls back the checkout and new branch, fallback=%s", (fallback) => {
+test("record persistence failure rolls back the checkout", () => {
   const f = fixture(true, true);
-  const r = f.open(["--new-branch", "must-roll-back"], fallback ? { FAKE_OVNFS_FAIL: "1" } : {});
+  const r = f.open();
   expect(r.code).toBe(2);
   expect(r.record.cleanup.checkout.removed).toBe(true);
-  expect(r.record.cleanup.branch).toMatchObject({ name: "must-roll-back", removed: true });
+  expect(r.record.cleanup).not.toHaveProperty("branch");
   expect(existsSync(r.record.cleanup.checkout.path)).toBe(false);
-  expect(f.git("branch", "--list", "must-roll-back")).toBe("");
   expect(f.git("worktree", "list", "--porcelain")).not.toContain(r.record.cleanup.checkout.path);
-  if (!fallback) expect(JSON.parse(readFileSync(join(f.dir, "checkouts.json"), "utf8"))).toEqual([]);
+  expect(JSON.parse(readFileSync(join(f.dir, "checkouts.json"), "utf8"))).toEqual([]);
 });
 
-test("opens an older detached revision from an ovnfs parent with a private git dir and ignored inputs", () => {
+test.each([
+  { label: "a different creation time", key: "FAKE_OVNFS_NEW_CREATED", value: "2000-01-01T00:00:00.000Z", error: /identity.*does not match.*kept/i },
+  { label: "no creation time", key: "FAKE_OVNFS_NEW_CREATED", value: "", error: /creation time.*kept/i },
+  { label: "an unavailable listing", key: "FAKE_OVNFS_LIST_FAIL", value: "1", error: /cannot list.*listing unavailable.*kept/i },
+])("keeps the checkout when rollback sees $label", ({ key, value, error }) => {
+  const f = fixture(true, true);
+  const binary = join(f.dir, "configured-ovnfs");
+  writeExecutable(binary, "bun", `await import(${JSON.stringify(fake)});`);
+  const result = f.open(["--commit", f.base], { [key]: value, FAKE_OVNFS_PATH: binary });
+  expect(result.code).toBe(2);
+  const checkout = result.record.cleanup.checkout;
+  expect(checkout.removed).toBe(false);
+  expect(checkout.error).toMatch(error);
+  expect(existsSync(checkout.path)).toBe(true);
+  expect(existsSync(f.record)).toBe(false);
+  expect(f.calls().filter(c => c.args.includes("rm"))).toEqual([]);
+  expect(f.calls().filter(c => c.args.includes("ls"))).toEqual(value
+    ? [{ cli: "configured-ovnfs", args: ["--json", "ls"] }] : []);
+});
+
+test.each([
+  { mode: "without a declaration", inputs: undefined },
+  { mode: "with a runtime input", inputs: ["node_modules/input"] },
+  { mode: "with an empty declaration", inputs: [] },
+])("opens a detached revision from an ovnfs source $mode", ({ inputs }) => {
   const f = fixture(); const parent = f.open(["--commit", "HEAD"]);
   expect(parent.code).toBe(0);
   writeFileSync(join(parent.record.path, "tracked"), "dirty parent\n");
+  writeFileSync(join(parent.record.path, "node_modules/input"), "caller's ignored input");
+  writeFileSync(join(parent.record.path, "other"), "carried only without a declaration");
   const record = join(f.dir, "nested.json");
-  const nested = f.run("open", ["--repo", parent.record.path, "--purpose", "nested", "--commit", f.base], {}, record);
+  const declaration = join(f.dir, "inputs.json");
+  if (inputs) writeFileSync(declaration, JSON.stringify(inputs));
+  const nested = f.run("open", ["--repo", parent.record.path, "--purpose", "nested", "--commit", f.base,
+    ...(inputs ? ["--inputs", declaration] : [])], {}, record);
   expect(nested.code).toBe(0);
-  expect(nested.record).toMatchObject({ backend: "ovnfs", fallback: false });
+  expect(nested.record.inputs).toEqual(inputs);
   expect(readFileSync(join(nested.record.path, "tracked"), "utf8")).toBe("base\n");
-  expect(readFileSync(join(nested.record.path, "node_modules/input"), "utf8")).toBe("ignored input");
+  const input = join(nested.record.path, "node_modules/input");
+  if (inputs?.length === 0) expect(existsSync(input)).toBe(false);
+  else expect(readFileSync(input, "utf8")).toBe("caller's ignored input");
+  expect(existsSync(join(nested.record.path, "other"))).toBe(inputs === undefined);
   const git = (path: string, ...args: string[]) => Bun.spawnSync([Bun.which("git")!, ...args], { cwd: path });
   expect(git(nested.record.path, "rev-parse", "HEAD").stdout.toString().trim()).toBe(f.base);
   expect(git(nested.record.path, "symbolic-ref", "-q", "HEAD").exitCode).toBe(1);
   expect(git(nested.record.path, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.toString())
     .not.toBe(git(parent.record.path, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.toString());
+  expect(readFileSync(join(parent.record.path, "other"), "utf8")).toBe("carried only without a declaration");
+  expect(readFileSync(join(f.repo, "node_modules/input"), "utf8")).toBe("ignored input");
   expect(readFileSync(join(parent.record.path, "tracked"), "utf8")).toBe("dirty parent\n");
   expect(f.run("remove", [], {}, record).code).toBe(0);
   expect(f.run("remove").code).toBe(0);
 });
 
-test("opens an uppercase long repository with a bounded backend-valid unique name", () => {
+test("opens an uppercase long repository with a bounded ovnfs name", () => {
   const f = fixture(true, false, "My Repo+".repeat(16));
   const opened = [];
   for (const index of [1, 2]) {
     const record = join(f.dir, `long-${index}.json`);
     const result = f.run("open", ["--repo", f.repo, "--purpose", "LongPurpose".repeat(8), "--commit", f.base], {}, record);
     expect(result.code).toBe(0);
-    expect(result.record.backend).toBe("ovnfs");
     expect(result.record.name).toMatch(/^[a-z0-9][a-z0-9._-]{0,63}$/);
     expect(result.record.name).toMatch(/-[0-9a-f]{8}$/);
     expect(readFileSync(join(result.record.path, "tracked"), "utf8")).toBe("base\n");
@@ -201,34 +340,30 @@ test("opens an uppercase long repository with a bounded backend-valid unique nam
   expect(opened[0]).not.toBe(opened[1]);
 });
 
-test("failed creation from an ovnfs source cannot fall back to a shared Git directory", () => {
+test("a failed creation from an ovnfs source also stops", () => {
   const f = fixture(); const parent = f.open();
   expect(parent.code).toBe(0);
   const record = join(f.dir, "failed-nested.json");
-  const result = f.run("open", ["--repo", parent.record.path, "--purpose", "nested", "--new-branch", "must-not-exist"], { FAKE_OVNFS_FAIL: "1" }, record);
+  const result = f.run("open", ["--repo", parent.record.path, "--purpose", "nested", "--commit", f.base], { FAKE_OVNFS_FAIL: "1" }, record);
   expect(result.code).toBe(2);
-  expect(result.record.error).toContain("refusing a fallback");
+  expect(result.record.error).toContain("fixture daemon unavailable");
+  expect(result.record.error).toContain("/skill:setup-vstack");
   expect(existsSync(record)).toBe(false);
   expect(f.calls().some(call => call.args.includes("add"))).toBe(false);
-  expect(Bun.spawnSync([Bun.which("git")!, "branch", "--list", "must-not-exist"], { cwd: parent.record.path }).stdout.toString().trim()).toBe("");
+  expect(existsSync(parent.record.path)).toBe(true);
   expect(f.run("remove").code).toBe(0);
 });
 
-test.each([true, false])("open reports a missing runtime input according to the head backend, ovnfs=%s", ovnfs => {
+test("open reports a missing runtime input and rolls back the head checkout", () => {
   const f = fixture();
   const inputs = join(f.dir, "inputs.json");
   writeFileSync(inputs, '["node_modules/missing"]');
-  const result = f.open(["--commit", f.base, "--inputs", inputs], ovnfs ? {} : { FAKE_OVNFS_FAIL: "1", FAKE_OMP_CLONED: "1" });
+  const result = f.open(["--commit", f.base, "--inputs", inputs]);
   expect(result.code).toBe(2);
-  expect(result.record.cleanup.checkout).toMatchObject({ backend: ovnfs ? "ovnfs" : "omp-wt", removed: true });
+  expect(result.record.cleanup.checkout).toMatchObject({ removed: true });
   expect(result.record.error).toContain("node_modules/missing");
   expect(result.record.error).toMatch(/missing.*head checkout/);
-  if (ovnfs) {
-    expect(result.record.error).not.toContain("worktree.clone");
-    expect(result.record.error).not.toContain("/skill:setup-vstack");
-  } else {
-    expect(result.record.error).toContain("worktree.clone");
-    expect(result.record.error).toContain("/skill:setup-vstack");
-  }
+  expect(result.record.error).not.toContain("worktree.clone");
+  expect(result.record.error).not.toContain("/skill:setup-vstack");
   expect(existsSync(f.record)).toBe(false);
 });

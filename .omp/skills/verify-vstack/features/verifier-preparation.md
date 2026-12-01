@@ -5,8 +5,8 @@ The independent Verifier checks runtime inputs before opening a head checkout. A
 ## Sub-features
 
 - `input-preflight` distinguishes a missing input that exists in the Shared checkout from one missing there too. It refuses before opening a head checkout.
-- `head-input` reports a missing input from an ovnfs head without omp clone settings. An `omp-wt` fallback names its own settings.
-- `unsaved-checkout` a failed `remove` keeps the record, checkout, and source branch. A caller, including wayfinder, reports the refusal instead of forcing removal.
+- `head-input` reports the missing path when a declared input is absent from the head checkout.
+- `unsaved-checkout` a failed `remove` keeps the record and detached checkout. A caller, including wayfinder, reports the refusal instead of forcing removal.
 - `python-restore` the declared locked restore builds an environment for an editable install in the head checkout. A prefix check uses the Verify skill's interpreter before the app starts.
 - `python-refusal` an unsafe or failed restore, outside prefix, or missing input returns REFUSED before app checks.
 
@@ -23,7 +23,7 @@ Preconditions:
 - For the native cases, use installed `omp`, a running ovnfs daemon, `uv`, and local Python 3.10 or later. The editable fixture has no network or new interpreter dependency. Use the actual Session model and real HOME only with approval for the native provider. Never reuse the current session or a provider transcript.
 - Use new disposable fixtures and log paths. Only the `data/` subtree is disposable. Keep all observed commands, raw results, and saved baseline and after-state outside it.
 
-Step `verifier-preparation-cli`: Run `bun test --timeout 30000 tests/verifier-prepare.test.ts tests/vstack-worktree.test.ts`. Require the preflight refusal for both Shared-checkout cases, both backends' distinct missing-input diagnostics at open and clean-head, and the removal-refusal regression to pass. These tests use real Git and substitute only the ovnfs and omp processes. They do not exercise model behavior or an actual Isolated clone.
+Step `verifier-preparation-cli`: Run `bun test --timeout 30000 tests/verifier-prepare.test.ts tests/vstack-worktree.test.ts`. Require the preflight refusal for both Shared-checkout cases, missing-input diagnostics at open and clean-head, private Git directory and detached head validation, and the removal-refusal regression to pass. These tests use real Git and substitute only the ovnfs and omp processes. They do not exercise model behavior or an actual Isolated clone.
 
 Step `verifier-preparation-python-fixture`: In a fresh Verify run, create separate cases named `pinned`, `inherited-override`, `unsafe-restore`, `outside-prefix`, `broken-lock`, and `declared-environment`. For each case, run:
 

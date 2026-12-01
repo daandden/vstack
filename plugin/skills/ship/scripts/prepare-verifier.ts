@@ -79,7 +79,7 @@ function prepareVerifier(command: string, options: Map<string, string>) {
   const recordPath = options.get("--record");
   if (!recordPath || !isAbsolute(recordPath)) throw new Error("Checkout record absolute path is required.");
   const checkout = command === "clean-head" ? JSON.parse(readFileSync(recordPath, "utf8")) : null;
-  if (command === "clean-head" && (!checkout || checkout.removed !== false || checkout.branch !== null ||
+  if (command === "clean-head" && (!checkout || checkout.removed !== false ||
       typeof checkout.repo !== "string" || realpathSync(checkout.repo) !== repo ||
       typeof checkout.path !== "string" || !isAbsolute(checkout.path))) throw new Error("A live detached checkout record from vstack-worktree is required.");
   if (command === "preflight" && existsSync(recordPath)) throw new Error("Checkout record collision. Never reuse an existing record.");
@@ -109,13 +109,8 @@ function prepareVerifier(command: string, options: Map<string, string>) {
   if (command === "clean-head") {
     if (!worktree || !existsSync(worktree) || realpathSync(git(worktree, ["rev-parse", "--show-toplevel"]).trim()) !== worktree) throw new Error("Head checkout is not a Git toplevel.");
     const headCommon = realpathSync(git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim());
-    if (checkout.backend === "omp-wt") {
-      if (checkout.cloned !== true) throw new Error("Fallback is a plain checkout. Check worktree.clone and /skill:setup-vstack; do not install dependencies as a fallback.");
-      const registered = git(repo, ["worktree", "list", "--porcelain", "-z"]).split("\0").includes(`worktree ${worktree}`);
-      if (!registered || headCommon !== common) throw new Error("Head worktree is not registered in the verifier repository.");
-    } else if (checkout.backend === "ovnfs") {
-      if (headCommon === common || headCommon === sharedCommon) throw new Error("ovnfs head checkout must have a private Git directory.");
-    } else throw new Error("Unknown checkout backend.");
+    const headGit = realpathSync(git(worktree, ["rev-parse", "--absolute-git-dir"]).trim());
+    if (headGit !== headCommon || headCommon === common || headCommon === sharedCommon) throw new Error("Head checkout must have an independent private Git directory.");
     if (git(worktree, ["rev-parse", "HEAD"]).trim() !== record.head_sha || git(worktree, ["rev-parse", "--abbrev-ref", "HEAD"]).trim() !== "HEAD") throw new Error("Head worktree must be detached at the requested head SHA.");
     if (!Array.isArray(checkout.inputs) || JSON.stringify(checkout.inputs) !== JSON.stringify(requiredInputs)) throw new Error("Head checkout must be constructed with the same declared --inputs through vstack-worktree.");
     function validateTracked(worktree: string) {
@@ -142,10 +137,7 @@ function prepareVerifier(command: string, options: Map<string, string>) {
     validateTracked(worktree);
     const tracked = new Set(git(worktree, ["ls-files", "-z"]).split("\0").filter(Boolean));
     for (const input of requiredInputs) {
-      if (!existsSync(resolve(worktree, input))) {
-        const advice = checkout.backend === "omp-wt" ? " Check worktree.clone and /skill:setup-vstack." : "";
-        throw new Error(`Required runtime input ${JSON.stringify(input)} is missing from the head checkout.${advice}`);
-      }
+      if (!existsSync(resolve(worktree, input))) throw new Error(`Required runtime input ${JSON.stringify(input)} is missing from the head checkout.`);
     }
     const runtimeExclusions = [".", ...requiredInputs.map(input => `:(exclude,literal)${input}`)];
     const rawOthers = git(worktree, ["ls-files", "--others", "-z", "--", ...runtimeExclusions]);

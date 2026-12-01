@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { resolveOvnfs } from "../../vstack-worktree/scripts/ovnfs.ts";
+import { checkOvnfsBuild, resolveOvnfs } from "../../vstack-worktree/scripts/ovnfs.ts";
 
 const JUDGE = "typesafe/jev-latest";
 /** The id omp gives the vstack extension module (`plugin/extensions/vstack.ts`) in `disabledExtensions`. */
@@ -194,7 +194,7 @@ async function check(): Promise<Result[]> {
           id: 7,
           name: "worktree clone",
           status: "fail",
-          detail: "worktree.clone is off, so omp wt add makes plain checkouts and prototype cannot mount in Private mode",
+          detail: "worktree.clone is off, so /wt and user PR checkouts do not carry ignored inputs",
           remedy: "setup-vstack sets worktree.clone to true once you approve",
         },
   );
@@ -220,11 +220,12 @@ async function check(): Promise<Result[]> {
   );
 
   const configuredOvnfs = cfg.get("ovnfs.path");
+  let ovnfsBinary: string | undefined;
   let ovnfsError = "";
-  try { resolveOvnfs(typeof configuredOvnfs === "string" ? configuredOvnfs : null); }
+  try { ovnfsBinary = resolveOvnfs(typeof configuredOvnfs === "string" ? configuredOvnfs : null); }
   catch (error) { ovnfsError = (error as Error).message; }
   results.push(
-    !ovnfsError
+    ovnfsBinary
       ? { id: 9, name: "ovnfs", status: "ok" }
       : {
           id: 9,
@@ -271,6 +272,13 @@ async function check(): Promise<Result[]> {
         ? { id: plugin.check, name, status: "warn", detail, remedy: `run ${ternLinkCommand(plugin.dir)} through setup-vstack's tern setter once you approve` }
         : { id: plugin.check, name, status: "ok" });
     }
+  }
+
+  if (ovnfsBinary) {
+    const problem = checkOvnfsBuild(ovnfsBinary);
+    results.push(problem
+      ? { id: 14, name: "ovnfs build", status: "fail", ...problem }
+      : { id: 14, name: "ovnfs build", status: "ok" });
   }
 
   return results;
