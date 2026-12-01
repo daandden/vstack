@@ -77,7 +77,7 @@ Step `frontend-guidance-source`: Prepare the normal cache clones named in `pins.
 
 ```sh
 bun scripts/check-register.ts --json --upstreams "$CACHE"
-bun scripts/vstack-maintain.ts plan emil@64eb3deb9a5fbfa041faf783e0bc3fd635872e9c --upstreams "$CACHE" --scratch "$VERIFY_RUN_DIR"
+bun scripts/vstack-maintain.ts plan emil@3fea8f7b56ded89a8bd61c0b3942e6a2844e64ad --upstreams "$CACHE" --scratch "$VERIFY_RUN_DIR"
 bun .omp/skills/verify-vstack/scripts/frontend-maintenance.ts "$CHECKOUT" "$VERIFY_RUN_DIR/future-source" "$CACHE"
 ```
 

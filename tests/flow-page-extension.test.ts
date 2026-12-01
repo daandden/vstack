@@ -173,13 +173,13 @@ function panelUI(h: ReturnType<typeof fakeHost>) {
   const widgets: { key: string; content: any; options: any }[] = [];
   h.ctx.ui.setWidget = (key: string, content: any, options?: any) => { widgets.push({ key, content, options }); };
   h.ctx.ui.custom = async () => { throw new Error("The Flow panel opens no custom dialog"); };
-  type Tree = { kind: string; role?: string; head?: string; text?: string; children: Tree[] };
+  type Tree = { kind: string; role?: string; text?: string; children: Tree[] };
   const describe = (node: any): Tree => ({ kind: node.kind, ...node.props(), children: node.children().map(describe) });
   const tree = () => {
     const last = widgets.at(-1);
     return last?.content ? describe(last.content({}, {})) : undefined;
   };
-  const texts = (node: Tree): string[] => [node.head, node.text, ...node.children.flatMap(texts)].filter((text): text is string => text !== undefined);
+  const texts = (node: Tree): string[] => [node.text, ...node.children.flatMap(texts)].filter((text): text is string => text !== undefined);
   const panel = () => {
     const root = tree();
     return root && texts(root).join("\n");
@@ -249,13 +249,14 @@ function nativeForms(h: ReturnType<typeof fakeHost>) {
     const call = { toolName: "ask", toolCallId: id };
     expect(await h.emit("tool_call", { ...call, input })).toEqual([undefined]);
     await h.emit("tool_execution_start", { ...call, args: input });
-    const settled = h.ctx.ui.formDialog(input.html);
+    const form: Promise<unknown> = h.ctx.ui.formDialog(input.html);
+    const settled = form.finally(() => h.emit("tool_execution_end", { ...call, isError: false }));
     const { resolve, reject } = dialog;
     return { call, settled, fail: reject, close: (value?: unknown) => { resolve(value); return settled; } };
   };
 }
 
-test("overlapping native asks keep the Flow link and presence on the form omp presents", async () => {
+test("overlapping native asks keep the Flow link and presence on the earliest unsettled call", async () => {
   const w = setup();
   const opened = await w.ok(["open", "--title", "Overlapping asks", "--skill", "implement", "--session", "overlap"]);
   const receipt = await publishQuestions(w, "overlap", "first", "second");
@@ -279,7 +280,7 @@ test("overlapping native asks keep the Flow link and presence on the form omp pr
     const call = { toolName: "ask", toolCallId: ref };
     expect(await h.emit("tool_call", { ...call, input })).toEqual([undefined]);
     await h.emit("tool_execution_start", { ...call, args: input });
-    const settled = h.ctx.ui.formDialog(input.html);
+    const settled = h.ctx.ui.formDialog(input.html).finally(() => h.emit("tool_execution_end", { ...call, isError: false }));
     return { ...input, settled };
   };
   const first = await start("first");
@@ -313,7 +314,7 @@ test("overlapping native asks keep the Flow link and presence on the form omp pr
   await until(async () => (await target()).picker === null);
 });
 
-test.each(["cancelled", "failed"])("a queued form takes over after a %s Ratchet dialog", async outcome => {
+test.each(["cancelled", "failed"])("a queued ask takes over after a %s Ratchet dialog", async outcome => {
   const w = setup();
   const opened = await w.ok(["open", "--title", "Ratchet then ask", "--skill", "tune-llm-flow", "--session", "ratchet-overlap"]);
   const receipt = await publishQuestions(w, "ratchet-overlap", "next");
@@ -346,7 +347,7 @@ test.each(["cancelled", "failed"])("a queued form takes over after a %s Ratchet 
     const call = { toolName: "ask", toolCallId: "queued", input: { html: receipt.ask.html } };
     expect(await h.emit("tool_call", call)).toEqual([undefined]);
     await h.emit("tool_execution_start", { ...call, args: call.input });
-    formResult = h.ctx.ui.formDialog(call.input.html);
+    formResult = h.ctx.ui.formDialog(call.input.html).finally(() => h.emit("tool_execution_end", { ...call, isError: false }));
     expect(formPresented).toBe(false);
     expect(ui.panel()).toContain(stageUrl);
     expect(await target()).toMatchObject({ target: stageUrl, picker: before.picker });
@@ -514,7 +515,7 @@ test("a read fault on a current receipt shows the read error for the native form
   expect(ui.panel()).toBeUndefined();
 });
 
-test.each([false, true])("Eval links only the guarded native form and clears its panel on settlement (failed Flow read: %s)", async (failedRead) => {
+test.each(["stock", "read fault", "Ask card"])("Eval only shows the panel when its checked picker opens (%s)", async route => {
   const w = setup();
   const opened = await w.ok(["open", "--title", "Eval question", "--skill", "implement", "--session", "eval-picker"]);
   const receipt = await publishQuestions(w, "eval-picker", "first");
@@ -522,39 +523,70 @@ test.each([false, true])("Eval links only the guarded native form and clears its
   const ui = panelUI(h);
   const error = "injected failure reading ask status";
   const exec = h.pi.exec;
+  const failedRead = route === "read fault";
   if (failedRead) {
     h.pi.exec = async (...args: any[]) => args[1][1] === "ask-status"
       ? { code: 1, stdout: "", stderr: error, killed: false }
       : exec(...args);
   }
-  const displayed = Promise.withResolvers<void>();
-  const picker = Promise.withResolvers<string>();
-  let nativeFormCalls = 0;
-  h.ctx.ui.custom = () => displayed.promise;
-  h.ctx.ui.formDialog = () => ++nativeFormCalls === 1 ? Promise.resolve("unrelated") : picker.promise;
-  await h.emit("session_start");
+  const form = Promise.withResolvers<string>();
+  const view = perExtensionView(h, { formDialog: () => form.promise });
+  await h.emit("before_agent_start");
+  const html = receipt.ask.html;
+  const check = (toolCallId: string) => h.emit("tool_call", { toolName: "ask", toolCallId, input: { html } });
+  const lookups = () => h.execCalls.filter(({ args }) => args[1] === "bound").length;
+  const before = lookups();
+  // Another extension can refuse the call without a tool_result or a dialog.
+  expect(await withToolApprovalScope(() => check("vetoed"))).toEqual([undefined]);
+  expect(ui.widgets).toEqual([]);
+  expect(lookups()).toBe(before);
   await withToolApprovalScope(async () => {
-    const input = { html: receipt.ask.html };
-    const call = { toolName: "ask", toolCallId: "js-ask-bridged", input };
-    expect(await h.emit("tool_call", call)).toEqual([undefined]);
-    expect(await withToolApprovalScope(() => h.ctx.ui.formDialog(input.html))).toBe("unrelated");
+    expect(await check("retry")).toEqual([undefined]);
     expect(ui.widgets).toEqual([]);
-    const unrelated = h.ctx.ui.custom(() => undefined);
-    try {
-      expect(await until(() => ui.shown() > 0, 1000).then(() => "shown", () => "absent")).toBe("absent");
-    } finally {
-      displayed.resolve();
-      await unrelated;
-    }
-
-    const result = h.ctx.ui.formDialog(input.html);
+    const settle = route === "Ask card"
+      ? Reflect.get(view.sharedUi, Symbol.for("vstack.flow-page.ask-dialog"))({
+          html, toolCallId: "retry", signal: new AbortController().signal,
+        })
+      : () => form.resolve("closed");
+    const picker = route === "Ask card" ? undefined : h.ctx.ui.formDialog(html);
     const body = failedRead ? error : `<${opened.live.url}#${receipt.refs.first}>`;
     await until(() => ui.panel()?.includes(body) === true, 2000);
-    picker.resolve("closed");
-    expect(await result).toBe("closed");
+    await waitPresence(opened.live.url, 1);
+    settle();
+    if (picker) expect(await picker).toBe("closed");
     expect(ui.panel()).toBeUndefined();
-    expect(ui.shown()).toBe(1);
   });
+  expect(ui.shown()).toBe(1);
+  await waitPresence(opened.live.url, 0);
+});
+
+test("a guard check that completes after cleanup cannot give an old call a Flow panel", async () => {
+  const w = setup();
+  const opened = await w.ok(["open", "--title", "Interrupted check", "--skill", "implement", "--session", "old-check"]);
+  const receipt = await publishQuestions(w, "old-check", "first");
+  const h = w.host("old-check");
+  const ui = panelUI(h);
+  const result = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  const exec = h.pi.exec;
+  h.pi.exec = async (...args: any[]) => {
+    if (args[1][1] === "ask-status") {
+      entered.resolve();
+      await result.promise;
+    }
+    return exec(...args);
+  };
+  const call = { toolName: "ask", toolCallId: "old-check" };
+  const input = { html: receipt.ask.html };
+  const checking = h.emit("tool_call", { ...call, input });
+  await entered.promise;
+  await h.emit("agent_end");
+  result.resolve();
+  await checking;
+  await h.emit("tool_execution_start", { ...call, args: input });
+  expect(h.execCalls.map(({ args }) => args[1])).toEqual(["ask-status"]);
+  expect(ui.widgets).toEqual([]);
+  expect(await waitPresence(opened.live.url, 0)).toEqual([]);
 });
 
 test("the bound Stage accepts only the latest unretired questions with no recorded answer", async () => {
@@ -716,6 +748,105 @@ test("a stray ask execution event shows no panel without a guarded native form",
   expect(ui.widgets).toEqual([]);
 });
 
+async function waitPresence(url: string, count: number) {
+  const deadline = Date.now() + 10_000;
+  let rows: any[] = [];
+  do {
+    rows = (await (await fetch(new URL("presence", url))).json() as { presences: any[] }).presences;
+    if (rows.length === count) return rows;
+    await Bun.sleep(20);
+  } while (Date.now() < deadline);
+  expect(rows).toHaveLength(count);
+  return rows;
+}
+
+test("an ask drawn without formDialog shows only the Flow URL until execution ends", async () => {
+  const w = setup();
+  const opened = await w.ok(["open", "--title", "Ask card", "--skill", "implement", "--session", "card"]);
+  const receipt = await publishQuestions(w, "card", "first", "second");
+  const h = w.host("card");
+  const ui = panelUI(h);
+  await h.emit("session_start");
+  const call = { toolName: "ask", toolCallId: "card-call" };
+  const input = { html: receipt.ask.html };
+  const target = () => w.ok(["target", "--session", "card"]);
+  const questionUrl = `${opened.live.url}#${receipt.refs.first}`;
+  expect(await h.emit("tool_call", { ...call, input })).toEqual([undefined]);
+  expect(ui.panel()).toBeUndefined();
+  await h.emit("tool_execution_start", { ...call, args: input });
+  await until(() => ui.panel() !== undefined);
+  expect(ui.tree()).toEqual({
+    kind: "col", role: "omp.btw.note", children: [
+      { kind: "md", role: "vstack.flow-panel.body", text: `<${questionUrl}>`, children: [] },
+    ],
+  });
+  expect(ui.widgets.filter(widget => widget.content).map(widget => widget.options)).toEqual([{ placement: "aboveEditor" }]);
+  expect(await waitPresence(opened.live.url, 1)).toMatchObject([{ session: "card", questions: [receipt.refs.first, receipt.refs.second] }]);
+  expect(await target()).toMatchObject({ target: questionUrl, picker: expect.any(String) });
+  await h.emit("tool_result", { ...call, isError: false });
+  expect(ui.panel()).toBe(`<${questionUrl}>`);
+  expect(await target()).toMatchObject({ target: questionUrl, picker: expect.any(String) });
+  await h.emit("tool_execution_end", { ...call, isError: false });
+  expect(ui.panel()).toBeUndefined();
+  await waitPresence(opened.live.url, 0);
+  expect(await target()).toMatchObject({ target: `${opened.live.url}#${opened.stage}`, picker: null });
+  expect(h.sent).toEqual([]);
+  expect(h.saved).toEqual([]);
+});
+
+/** omp 19.3.0's handler ui: a per-extension proxy view over a child of the shared ui object, which alone holds the dialogs. */
+function perExtensionView(h: ReturnType<typeof fakeHost>, shared: Record<string, unknown> = {}) {
+  const sharedUi = new Proxy(shared, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const view = Object.create(sharedUi, Object.getOwnPropertyDescriptors(h.ctx.ui));
+  h.ctx.ui = new Proxy(view, { get: (target, key) => Reflect.get(target, key, target) });
+  return { shared, sharedUi };
+}
+
+test("Ratchet's approval on omp 19.3.0's per-extension ui view shows the Flow panel for the bound Stage", async () => {
+  const w = setup();
+  const opened = await w.ok(["open", "--title", "Ratchet view", "--skill", "tune-llm-flow", "--session", "view"]);
+  const h = w.host("view");
+  const ui = panelUI(h);
+  let finish!: (value: unknown) => void;
+  const { sharedUi } = perExtensionView(h, { askDialog: async () => new Promise(resolve => { finish = resolve; }) });
+  await h.emit("session_start");
+  await h.emit("before_agent_start");
+  const stageUrl = `${opened.live.url}#${opened.stage}`;
+  const answer = { kind: "submit", results: [] };
+  const pending = (sharedUi as any).askDialog([{ id: "approval", question: "Approve?", options: [{ label: "Approve" }] }]);
+  await until(() => ui.panel()?.includes(`<${stageUrl}>`) ?? false);
+  expect(ui.panel()).toBe(`<${stageUrl}>`);
+  expect(await waitPresence(opened.live.url, 1)).toMatchObject([{ session: "view", questions: [] }]);
+  finish(answer);
+  expect(await pending).toBe(answer);
+  expect(ui.panel()).toBeUndefined();
+  await waitPresence(opened.live.url, 0);
+  expect(h.uiCalls.filter(call => call.method === "notify")).toEqual([]);
+});
+
+test("a ui with no askDialog to wrap warns once per session and leaves the session's dialogs alone", async () => {
+  const w = setup(true);
+  await w.ok(["open", "--title", "No dialog", "--skill", "tune-llm-flow", "--session", "bare-a"]);
+  const h = w.host("bare-a");
+  panelUI(h);
+  const { shared } = perExtensionView(h);
+  const warnings = () => h.uiCalls.filter(call => call.method === "notify");
+  await h.emit("session_start");
+  await h.emit("before_agent_start");
+  await h.emit("before_agent_start");
+  expect(warnings()).toEqual([{ method: "notify", args: [expect.stringMatching(/Ratchet.*no Flow panel.*askDialog/is), "warning"] }]);
+  expect(Object.keys(shared)).toEqual([]);
+  h.ctx.sessionManager = { ...h.ctx.sessionManager, getSessionId: () => "bare-b" };
+  await h.emit("session_switch");
+  await h.emit("before_agent_start");
+  expect(warnings()).toHaveLength(2);
+});
+
 test("a bound ask shows the Flow panel above the composer while it runs, without holding the picker", async () => {
   const w = setup();
   await w.ok(["open", "--title", "Question handoff", "--skill", "implement", "--session", "panel"]);
@@ -735,10 +866,8 @@ test("a bound ask shows the Flow panel above the composer while it runs, without
   await until(() => lookups.held() === 1);
   lookups.release();
   await until(() => ui.panel() !== undefined);
-  expect(ui.tree()).toEqual({
-    kind: "card", role: "vstack.flow-panel", head: "Flow page",
-    children: [{ kind: "md", text: `<${current.live.url}#${receipt.refs.first}>`, children: [] }],
-  });
+  expect(ui.tree()?.role).toBe("omp.btw.note");
+  expect(ui.panel()).toBe(`<${current.live.url}#${receipt.refs.first}>`);
   const panel = ui.panel()!;
   expect(panel).not.toContain("Enter or Esc");
   expect(ui.widgets.filter(widget => widget.content).map(widget => widget.options)).toEqual([{ placement: "aboveEditor" }]);
@@ -750,7 +879,7 @@ test("a bound ask shows the Flow panel above the composer while it runs, without
   expect(h.saved).toEqual([]);
 });
 
-test("an ordinary native form owns the Flow panel and presence before tool completion", async () => {
+test("a native ask owns the Flow panel and presence from its call's start to its end, not its form", async () => {
   const w = setup();
   const opened = await w.ok(["open", "--title", "Native form", "--skill", "implement", "--session", "native"]);
   const receipt = await publishQuestions(w, "native", "first", "second");
@@ -767,36 +896,29 @@ test("an ordinary native form owns the Flow panel and presence before tool compl
   const args = { html: receipt.ask.html };
 
   const history = h.ctx.ui.formDialog(args.html);
+  await Bun.sleep(300);
   expect(await target()).toMatchObject({ target: stageUrl, picker: null });
-  expect(ui.panel()).toBeUndefined();
+  expect(ui.shown()).toBe(0);
   submit();
   await history;
 
   expect(await h.emit("tool_call", { ...call, input: args })).toEqual([undefined]);
+  await Bun.sleep(300);
+  expect(ui.shown()).toBe(0);
   await h.emit("tool_execution_start", { ...call, args });
-  expect(await target()).toMatchObject({ target: stageUrl, picker: null });
-  expect(ui.panel()).toBeUndefined();
+  await until(() => ui.panel()?.includes(questionUrl) ?? false);
+  expect(await waitPresence(opened.live.url, 1)).toMatchObject([{ session: "native", questions: [receipt.refs.first, receipt.refs.second] }]);
 
   const pending = h.ctx.ui.formDialog(args.html);
-  await until(() => ui.panel()?.includes(questionUrl) ?? false);
-  const presenceUrl = new URL("presence", opened.live.url);
-  const presence = async () => (await (await fetch(presenceUrl)).json() as { presences: unknown[] }).presences;
-  const waitPresence = async (count: number) => {
-    const deadline = Date.now() + 5000;
-    let rows = await presence();
-    while (rows.length !== count && Date.now() < deadline) {
-      await Bun.sleep(20);
-      rows = await presence();
-    }
-    return rows;
-  };
-  expect(await waitPresence(1)).toMatchObject([{ session: "native", questions: [receipt.refs.first, receipt.refs.second] }]);
   submit();
   await pending;
+  expect(ui.panel()).toContain(questionUrl);
+  expect(await target()).toMatchObject({ target: questionUrl });
+
+  await h.emit("tool_execution_end", { ...call, isError: false });
   expect(ui.panel()).toBeUndefined();
-  expect(await waitPresence(0)).toEqual([]);
+  await waitPresence(opened.live.url, 0);
   expect(await target()).toMatchObject({ target: stageUrl, picker: null });
-  await h.emit("tool_execution_end", call);
 });
 
 test("a picker that closes before its link lookup finishes leaves no panel behind", async () => {
@@ -915,7 +1037,7 @@ test("a failed, cancelled, or abandoned picker removes the panel", async () => {
   }
 });
 
-test("each retry gets a fresh panel that closes with the native form, before the tool ends", async () => {
+test("each retry gets a fresh panel that closes when its call ends", async () => {
   const w = setup();
   await w.ok(["open", "--title", "Repeated questions", "--skill", "implement", "--session", "retry"]);
   const receipt = await publishQuestions(w, "retry", "first");
@@ -930,33 +1052,12 @@ test("each retry gets a fresh panel that closes with the native form, before the
     expect(ui.shown()).toBe(index + 1);
     expect(await form.close()).toBeUndefined();
     expect(ui.panel()).toBeUndefined();
-    await h.emit("tool_execution_end", { ...form.call, isError: false });
-    expect(ui.panel()).toBeUndefined();
   }
   expect(h.saved).toEqual([]);
   expect(h.sent).toEqual([]);
 });
 
-test("a lookup that finishes after the native form closes shows no panel while the tool still runs", async () => {
-  const w = setup();
-  await w.ok(["open", "--title", "Slow answer images", "--skill", "implement", "--session", "images"]);
-  const receipt = await publishQuestions(w, "images", "first");
-  const h = w.host("images");
-  const ui = panelUI(h);
-  const openForm = nativeForms(h);
-  await h.emit("session_start");
-  const lookups = holdLookups(h);
-  const form = await openForm("images", { html: receipt.ask.html });
-  expect(await form.close("answered")).toBe("answered");
-  lookups.release();
-  await until(() => lookups.finished() === 1);
-  await Bun.sleep(100);
-  expect(ui.shown()).toBe(0);
-  await h.emit("tool_execution_end", { toolName: "ask", toolCallId: "images", isError: false });
-  expect(ui.shown()).toBe(0);
-});
-
-test("a dialog from an earlier ask never clears the panel of a newer ask", async () => {
+test("an earlier ask's end never clears the panel of a newer ask", async () => {
   const w = setup();
   await w.ok(["open", "--title", "Earlier ask", "--skill", "implement", "--session", "owner-a"]);
   await w.ok(["open", "--title", "Newer ask", "--skill", "implement", "--session", "owner-b"]);

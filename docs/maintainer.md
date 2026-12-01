@@ -15,7 +15,7 @@ The repo scripts need Bun. For changes to `plugin/`, the register, or the Pins, 
 | `scripts/` | no | Bun CLIs: `check-register.ts`, `vstack-maintain.ts`, and `addon-judge-check.ts`. `lib/` holds shared modules. `load-smoke.sh` checks a fresh omp load. |
 | `addon-questions.json`, `sample-prompts.json`, `sample-briefs.json` | no | The Addon judge catalog and its two sample corpora, read from the linked clone. |
 | `.omp/skills/verify-vstack/` | no | The Verify skill, feature recipes, and omp driver. |
-| `tests/` | no | Test suites, run with `bun run test`. Each script is run as a process over temp-dir fixtures (`tests/support/`). |
+| `tests/` | no | Test suites, run with `bun run test`. CLI tests launch the scripts they exercise as subprocesses against fixtures in `tests/support/`. |
 | `.github/workflows/` | no | CI: the tests and `check-register` on every push and pull request. |
 | `change-notes/` | no | Pending Change notes, one JSON file per change, with its version level and CHANGELOG entries. |
 | `plugin-release.json` | no | The latest Plugin release receipt, with its prepared commit, version, and date. |
@@ -187,7 +187,7 @@ Each entry's `items:` list says which tree entries at the Pin are Upstream items
 
 ### UI upstream
 
-The UI upstream is `emilkowalski/skills`, keyed as `emil`, pinned at `64eb3deb9a5fbfa041faf783e0bc3fd635872e9c`. Its `skills/*` pattern discovers twenty items. Twelve ship as adapted visible Utility skills, each with an upstream MIT notice. Existing implementation, review, verification, and evidence owners keep their roles. `choreograph` covers coordinated motion, and `gestures` covers direct manipulation with Vaul guidance only for projects already using it. Apple-derived guidance and mobile-native cover web work, not Expo or Swift. Break-ui remains reference knowledge for existing implementation and Verify owners.
+The UI upstream is `emilkowalski/skills`, keyed as `emil`, pinned at `3fea8f7b56ded89a8bd61c0b3942e6a2844e64ad`. Its `skills/*` pattern discovers twenty items. Twelve ship as adapted visible Utility skills, each with an upstream MIT notice. Existing implementation, review, verification, and evidence owners keep their roles. `choreograph` covers coordinated motion. `gestures` covers direct manipulation and suggests Base UI Drawer or Vaul only when the project already depends on one. Apple-derived guidance and mobile-native cover web work, not Expo or Swift. Break-ui remains reference knowledge for existing implementation and Verify owners.
 
 `code-review` conditionally reaches motion review guidance in the coordinator and delegated Standards reviewers. The existing review owns blocking decisions and evidence. A browser-supported clip-path effect is not blocked by the upstream's broad property preference alone. [ADR 0051](adr/0051-selected-emil-skills-govern-animation-guidance.md), as amended by [ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css](adr/0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.md), governs applicability.
 
@@ -207,7 +207,9 @@ The [mobile-web Verify recipe](../.omp/skills/verify-vstack/features/frontend-mo
 
 The [audit-to-selected-change recipe](../.omp/skills/verify-vstack/features/frontend-motion-audit.md) covers read-only main and delegated surveys, vetted priorities, rejected additive candidates, explicit diagnostic selection, and safe scoped subtraction through existing implementation and motion review. Audit findings enter the existing Flow owner rather than upstream execute dispatch or another plan-status workflow. Source hashes bracket selection; browser observations cover visibility, unmount, callbacks, focus, and retained useful motion.
 
-The Update moves pstack to `0b46ec399d55f2829e88822998f53b84944837d3` and emil to the UI Pin above. Matt stays at `v1.3.2` and css at `92d436ba1937d1b1407c47e35abb3e199eaace2e`. Motion shorthand performance findings apply before Motion 14.2; layout animations, `onUpdate`, `transformTemplate`, inertia, and motion-value-driven values remain main-thread in every version. Browser acceleration still needs scenario-specific evidence.
+This Update moves pstack to `4d5593ed7f5d978ab643800443aad3d8c131d289`, emil to the UI Pin above, and ui-sdk to the Pin below. Matt, css, and cloudflare keep their Pins. Motion shorthand performance findings apply before Motion 14.2. Layout animations, `onUpdate`, `transformTemplate`, inertia, and motion-value-driven values remain main-thread in every version. Browser acceleration still needs scenario-specific evidence.
+
+The `pstack/reframe` row merges into the existing `in-your-own-words` Utility skill. A direct invocation restates intent, teaches expert vocabulary with checked sources, and uses it to rewrite the user's description without widening the scope or starting the task. The rewrite stays separate from the restatement. `interrogate` uses only the read-only intent restatement. The `pstack/sharpen` row is deferred at the current Pin because grilling already covers prompt deepening.
 
 `interrogate` is an answer-only Utility skill, not a review axis or End state step. It uses three isolated Session-model adversaries by default, independently reruns findings, merges shared root causes, reports dropped counts, and applies no fix. Failed starts or missing isolation stop its review; only started failures drop out, with at least two substantive candidates required. Existing review and final Verifier ownership remains unchanged.
 
@@ -215,9 +217,11 @@ Selection-only trigger evals across the twelve UI descriptions and interrogate, 
 
 ### UI SDK Upstream
 
-The `ui-sdk` Upstream is `vercel-labs/ui`. Its commit Pin tracks `packages/core/skills`, with only `packages/core/skills/ui-sdk` registered as an item. Row `ui-sdk/ui-sdk` adapts the skill as the visible [ui-sdk Utility skill](../plugin/skills/ui-sdk/SKILL.md), with its Apache-2.0 license. It loads by description or by `/skill:ui-sdk` and has no Addon catalog key.
+The `ui-sdk` Upstream is `vercel-labs/ui`, pinned at `10724ddc72b09dd78cde3ea42ad8b7dd979443dc`. Its commit Pin tracks `packages/core/skills`, with only `packages/core/skills/ui-sdk` registered as an item. Row `ui-sdk/ui-sdk` adapts the skill as the visible [ui-sdk Utility skill](../plugin/skills/ui-sdk/SKILL.md), with its Apache-2.0 license. It loads by description or by `/skill:ui-sdk` and has no Addon catalog key.
 
 The skill uses the installed package docs for API facts. It keeps the agent bridge and its agent test for every UI SDK interface. The running workflow owns all other test seams and proof. See the [UI SDK ADR](adr/20261126-web-fullstack-recommends-ui-sdk-and-the-reader-keeps-reka-for-now.md) for the adaptation decision and the [frontend guidance Verify recipe](../.omp/skills/verify-vstack/features/frontend-guidance.md#native-utility-discovery) for loadability proof.
+
+For ordinary library bugs, the skill can offer to report the bug. Posting requires separate approval through `ask` of the exact public text and target. Possible security bugs stop at the project's private reporting policy.
 
 ### Cloudflare upstream
 
@@ -555,7 +559,9 @@ Consult the skill instead of maintaining a second copy of its procedure here:
 
 Run `bun run test` for the full suite through `scripts/test.ts`. It limits discovery to `tests/` through `bunfig.toml` and sets a 30-second timeout because suites launch real `git`, `omp`, and `bun` processes. A preload's `setDefaultTimeout` applies to only one test file, so the runner passes the timeout to every Bun test command.
 
-The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chromium first. It builds the shell and Nitro server into a temporary directory, then runs one non-browser phase with Bun's file-level `--parallel` scheduling. It runs each browser file in its own process after that phase. Missing tools fail early with the required dependency named. A failed preparation or test stops the runner before later phases. When gates sets `VSTACK_GATE_PHASE_REPORT`, the runner records the real candidate-reader readiness, candidate-reader build, non-browser, and browser phases through the same measured report.
+The test runner checks the candidate's Nuxt CLI, Playwright, and installed Chromium first. It builds the shell and Nitro server into a temporary directory, then runs the non-browser tests serially in one Bun process. It runs each browser file in its own process after that phase. Missing tools fail early with the required dependency named. A failed preparation or test stops the runner before later phases. When gates sets `VSTACK_GATE_PHASE_REPORT`, the runner records the real candidate-reader readiness, candidate-reader build, non-browser, and browser phases through the same measured report.
+
+The non-browser phase stays serial because Bun's `--parallel` starts one worker per core, and each worker's tests launch their own subprocesses. [Issue #658](https://github.com/daandden/vstack/issues/658) records how two parallel runs competed for CPU time on a 12-core machine.
 
 Browser tests receive only the temporary candidate assets and server. The `readerProof` JSON line records source and asset SHA-256 identities alongside the runtime. Temporary build directories are deleted on completion or failure. Neither `reader/.nuxt`, `reader/.output`, nor the shipped bundle is replaced.
 
@@ -585,7 +591,7 @@ To capture per-file durations for the non-browser phase, use a new timings file 
 
 ```sh
 timings="$(mktemp -d)/timings.json"
-bun test --parallel --timeout 30000 --path-ignore-patterns '**/*.browser.test.ts' --timings "$timings" --update-timings
+bun test --timeout 30000 --path-ignore-patterns '**/*.browser.test.ts' --timings "$timings" --update-timings
 ```
 
 Bun writes each file's duration in milliseconds. Keep the command, revision, runtime, platform, exit status, timings file, and raw output for both versions. Repeat the same selection with a fresh timings file to report variation. A failed run is diagnostic evidence, not a passing baseline.

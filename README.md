@@ -51,9 +51,11 @@ When native or installed controls are not enough, web-fullstack recommends UI SD
 
 Sixteen [Cloudflare platform skills](docs/maintainer.md#cloudflare-upstream) are visible Utility skills. They load by description in any session or by name, for example `/skill:cloudflare`, `/skill:wrangler`, or `/skill:durable-objects`. `web-fullstack` still owns the curated Nuxt setup and confirmed deploy procedure.
 
-The twelve Emil-derived skills are visible Utility skills. They can load by description in any session or by name, without Addon judge selection. Their guidance takes precedence over good-css for CSS and animation under [ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css](docs/adr/0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.md). [Choreograph](plugin/skills/choreograph/SKILL.md) coordinates several moving elements; [gestures](plugin/skills/gestures/SKILL.md) covers direct manipulation and suggests Vaul only when the project already depends on it.
+The twelve Emil-derived skills are visible Utility skills. They can load by description in any session or by name, without Addon judge selection. Their guidance takes precedence over good-css for CSS and animation under [ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css](docs/adr/0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.md). [Choreograph](plugin/skills/choreograph/SKILL.md) coordinates several moving elements. [Gestures](plugin/skills/gestures/SKILL.md) covers direct manipulation and suggests Base UI Drawer or Vaul only when the project already depends on one.
 
 Use the [ui-sdk Utility skill](plugin/skills/ui-sdk/SKILL.md) when a project has `@ui-sdk/*` installed or the task names UI SDK. You can also start it with `/skill:ui-sdk`. It covers composing UI SDK controls, building missing components from core behaviors, and making each interface usable by agents. It uses the installed package docs for API details and leaves general test and proof decisions to the running workflow.
+
+For an ordinary UI SDK bug, the skill can offer to file a report. It posts only after you approve the exact text and destination.
 
 Use the [open-pencil Utility skill](plugin/skills/open-pencil/SKILL.md) to work on named documents, pages, and frames through your existing OpenPencil MCP server. Start it with `/skill:open-pencil` or name OpenPencil in your request. It maps design intent to the project's UI SDK components and tokens. After you agree to the frames, the skill keeps the agreed `.fig` in PikPak as a Design baseline. The spec records the file ID, SHA-256, frame node IDs, and required behaviors and tokens. Handoff, implementation, and verification use one PikPak token. Implementation and verification fetch and check the exact bytes without opening the live document.
 
@@ -62,6 +64,8 @@ Frontend implementation and delegated UI workers can reach [emil-design-eng](plu
 Read-only motion audits reach [improve-animations](plugin/skills/improve-animations/SKILL.md), while [find-animation-opportunities](plugin/skills/find-animation-opportunities/SKILL.md) distinguishes useful additions from rejected candidates. The current grill or planning owner obtains explicit selection in the existing Flow. Selected subtraction uses [remove-animations](plugin/skills/remove-animations/SKILL.md) through the normal implementation and motion-review path, with visibility, callbacks, unmount, focus, and dependency approval preserved. No separate animation executor or plan-status system is added.
 
 [Interrogate](plugin/skills/interrogate/SKILL.md) runs adversaries in isolated clones on the Session model and keeps only failures the coordinator independently reproduces. It reports findings without fixes and does not replace code-review or the final Verifier.
+
+Use [`/skill:in-your-own-words`](plugin/skills/in-your-own-words/SKILL.md) to clarify a request without starting the task. It restates your intent, teaches expert terms with checked sources, and uses those terms to rewrite your description without widening its scope. The rewrite stays separate from the restatement.
 
 ## Documentation
 

@@ -133,9 +133,9 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
   const interactive = (ctx: ExtensionContext) => ctx.mode === "tui" && ctx.hasUI && ctx.agent.kind === "main";
   const panelKey = "vstack-flow-panel";
   type Panel = { ctx: ExtensionContext; ids?: readonly string[]; readError?: string };
-  type WrappedDialog = { panel?: Panel; signal?: AbortSignal };
-  const dialogs = new Set<WrappedDialog>();
-  const firstDialog = () => dialogs.values().next().value;
+  type Owner = { panel: Panel };
+  const owners = new Set<Owner>();
+  const firstOwner = () => owners.values().next().value;
   let presenceWrites: Promise<unknown> = Promise.resolve();
   const writePresence = (write: () => Promise<unknown>) => {
     presenceWrites = presenceWrites.then(write).catch(() => {});
@@ -164,9 +164,8 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
   };
   let clearPresence: (() => void) | undefined;
   let shownIn: ExtensionContext | undefined;
-  const showPanel = async (dialog: WrappedDialog) => {
-    if (!dialog.panel || dialog.signal?.aborted) return;
-    const { ctx, ids = [], readError } = dialog.panel;
+  const showPanel = async (owner: Owner) => {
+    const { ctx, ids = [], readError } = owner.panel;
     clearPresence = startPresence(ctx, ids);
     let text: string;
     if (readError !== undefined) {
@@ -176,13 +175,7 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
         const current = await flowPage<Bound>(pi, ctx, ["bound"]);
         if (!current.binding) return;
         if (current.live?.state === "serving" && current.live.url) {
-          let target = current.binding.stage;
-          if (ids.length) {
-            const response = await fetch(new URL("content", current.live.url));
-            if (!response.ok) throw new Error(`Flow content lookup failed: HTTP ${response.status}`);
-            const content = await response.json() as { questions: { id: string }[] };
-            target = ids.find(id => content.questions.some(saved => saved.id === id)) ?? target;
-          }
+          const target = ids[0] ?? current.binding.stage;
           text = `<${current.live.url}#${target}>`;
         } else {
           text = `Unavailable: ${current.live?.error ?? `Local Flow host is ${current.live?.state ?? "unavailable"}`}`;
@@ -191,11 +184,9 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
         text = `Flow binding lookup failed: ${error instanceof Error ? error.message : String(error)}`;
       }
     }
-    if (firstDialog() !== dialog) return;
+    if (firstOwner() !== owner) return;
     shownIn = ctx;
-    ctx.ui.setWidget(panelKey, () => jsx("card", {
-      role: "vstack.flow-panel", head: "Flow page", children: jsx("md", { text }),
-    }), { placement: "aboveEditor" });
+    ctx.ui.setWidget(panelKey, () => flowNote(text), { placement: "aboveEditor" });
   };
   const hidePanel = () => {
     clearPresence?.();
@@ -203,54 +194,59 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     shownIn?.ui.setWidget(panelKey, undefined);
     shownIn = undefined;
   };
-  // omp queues the native dialogs. Track their order without delaying the native calls.
-  const trackDialog = async <T>(invoke: () => Promise<T>, signal?: AbortSignal, panel?: Panel): Promise<T> => {
-    const dialog = { signal, panel };
-    dialogs.add(dialog);
-    if (firstDialog() === dialog) void showPanel(dialog);
-    try {
-      return await invoke();
-    } finally {
-      const wasFirst = firstDialog() === dialog;
-      dialogs.delete(dialog);
-      if (wasFirst) {
-        hidePanel();
-        const next = firstDialog();
-        if (next) void showPanel(next);
-      }
-    }
+  const take = (owner: Owner) => {
+    owners.add(owner);
+    if (firstOwner() === owner) void showPanel(owner);
   };
-  type ReadyAsk = { state: "ready" | "started"; html: unknown; names: string[]; scope?: object; readError?: string };
-  type AskCall = { state: "checking" | "open" } | ReadyAsk;
-  const calls = new Map<string, AskCall>();
+  const release = (owner: Owner) => {
+    const wasFirst = firstOwner() === owner;
+    owners.delete(owner);
+    if (!wasFirst) return;
+    hidePanel();
+    const next = firstOwner();
+    if (next) void showPanel(next);
+  };
+  const holdPanel = (panel: Panel, signal?: AbortSignal) => {
+    if (signal?.aborted) return;
+    const owner = { panel };
+    const close = () => {
+      signal?.removeEventListener("abort", close);
+      release(owner);
+    };
+    take(owner);
+    signal?.addEventListener("abort", close, { once: true });
+    return close;
+  };
+  type Ask = { scope?: object; html?: unknown; panel?: Panel; close?: () => void };
+  const calls = new Map<string, Ask>();
   pi.on("tool_call", async (event: ToolCallEvent, ctx: ExtensionContext) => {
     if (event.toolName !== "ask" || !interactive(ctx)) return;
     const { toolCallId } = event;
-    const checking: AskCall = { state: "checking" };
-    calls.set(toolCallId, checking);
     const scope = toolApprovalScopeToken();
-    const { html } = event.input;
-    const { names, duplicates, hidden } = askControlNames(html);
-    const ready: ReadyAsk = { state: "ready", html, names, scope };
+    const call: Ask = { scope, html: scope ? event.input.html : undefined };
+    calls.set(toolCallId, call);
+    const { names, duplicates, hidden } = askControlNames(event.input.html);
+    let readError: string | undefined;
     let current: { binding: null } | { binding: { stage: string }; refusals: string[] } | undefined;
     try {
       current = await flowPage(pi, ctx, ["ask-status"], flowIdentity(ctx), names);
     } catch (error) {
-      ready.readError = error instanceof Error ? error.message : String(error);
+      readError = error instanceof Error ? error.message : String(error);
     }
+    if (calls.get(toolCallId) !== call) return;
     if (current?.binding === null) {
-      if (calls.get(toolCallId) === checking) calls.delete(toolCallId);
+      calls.delete(toolCallId);
       return;
     }
     const reasons = current?.refusals ?? [];
     for (const name of duplicates) reasons.push(`${JSON.stringify(name)}: more than one field uses this name`);
     for (const name of hidden) reasons.push(`${name ? JSON.stringify(name) : "unnamed input"}: hidden controls are not permitted`);
     if (!names.length && !hidden.size) reasons.push("the form has no controls");
-    if (calls.get(toolCallId) === checking) {
-      if (!reasons.length) calls.set(toolCallId, ready);
-      else calls.delete(toolCallId);
+    if (!reasons.length) {
+      call.panel = { ctx, ids: names, readError };
+      return;
     }
-    if (!reasons.length) return;
+    calls.delete(toolCallId);
     return {
       block: true,
       reason: `Flow ask refused${current ? ` for ${current.binding.stage}` : ""}: ${reasons.join("; ")}. Publish the round and pass the receipt's ask.html unchanged to ask. For a re-ask, publish with again.`,
@@ -259,88 +255,141 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
   pi.on("tool_execution_start", (event, ctx) => {
     if (event.toolName !== "ask" || !interactive(ctx)) return;
     const call = calls.get(event.toolCallId);
-    if (call?.state === "ready") call.state = "started";
+    if (call?.panel && !call.close && !call.scope) call.close = holdPanel(call.panel);
   });
-  const finishAsk = (event: { toolName: string; toolCallId: string }) => {
-    if (event.toolName === "ask") calls.delete(event.toolCallId);
+  const finishAsk = (id: string) => {
+    const call = calls.get(id);
+    calls.delete(id);
+    call?.close?.();
   };
-  pi.on("tool_execution_end", finishAsk);
-  pi.on("tool_result", finishAsk);
+  pi.on("tool_execution_end", event => {
+    if (event.toolName === "ask") finishAsk(event.toolCallId);
+  });
+  pi.on("tool_result", event => {
+    if (event.toolName === "ask" && calls.get(event.toolCallId)?.scope) finishAsk(event.toolCallId);
+  });
+  pi.on("tool_approval_resolved", event => {
+    if (event.toolName === "ask" && !event.approved) finishAsk(event.toolCallId);
+  });
+
+  const openEval = (html: unknown, signal?: AbortSignal, id?: string) => {
+    const scope = toolApprovalScopeToken();
+    if (!scope) return;
+    if (id !== undefined) return show(calls.get(id));
+    for (const call of calls.values()) {
+      if (call.scope === scope) return show(call);
+    }
+    function show(call: Ask | undefined) {
+      if (!call?.panel || call.close || call.scope !== scope || call.html !== html) return;
+      return call.close = holdPanel(call.panel, signal);
+    }
+  };
   const resetPickers = () => {
+    owners.clear();
+    for (const call of calls.values()) call.close?.();
     calls.clear();
-    dialogs.clear();
     hidePanel();
   };
   pi.on("agent_end", resetPickers);
-  type Dialog = NonNullable<ExtensionContext["ui"]["askDialog"]>;
-  type FormDialog = NonNullable<ExtensionContext["ui"]["formDialog"]>;
-  type Route = { ctx: ExtensionContext; enabled: boolean; wrappers: Set<Dialog | FormDialog> };
-  // An integration can call an earlier wrapper in the same invocation.
-  const invoking = new AsyncLocalStorage<Route>();
-  const duringForm = (route: Route, dialog: FormDialog, args: Parameters<FormDialog>): ReturnType<FormDialog> => {
-    const { ctx } = route;
-    const invoke = () => dialog.apply(ctx.ui, args);
-    const signal = args[1]?.signal;
-    if (!route.enabled || !interactive(ctx) || signal?.aborted || invoking.getStore() === route) return invoke();
-    const invokeWrapped = () => invoking.run(route, invoke);
-    const scope = toolApprovalScopeToken();
-    for (const [id, pending] of calls) {
-      if (pending.state !== "ready" && pending.state !== "started") continue;
-      if (pending.html !== args[0]) continue;
-      const matchesScope = scope !== undefined && (pending.scope === undefined || pending.scope === scope);
-      const startedOutsideScope = pending.scope === undefined && pending.state === "started";
-      if (!matchesScope && !startedOutsideScope) continue;
-      const open: AskCall = { state: "open" };
-      calls.set(id, open);
-      return (async () => {
-        try {
-          return await trackDialog(invokeWrapped, signal, { ctx, ids: pending.names, readError: pending.readError });
-        } finally {
-          if (calls.get(id) === open) calls.delete(id);
-        }
-      })();
-    }
-    return trackDialog(invokeWrapped, signal);
+  type UI = ExtensionContext["ui"];
+  type Approval = NonNullable<UI["askDialog"]>;
+  type Form = NonNullable<UI["formDialog"]>;
+  type Route = {
+    approval?: (signal?: AbortSignal) => (() => void) | undefined;
+    eval?: typeof openEval;
+    invoking: AsyncLocalStorage<boolean>;
+    approvals: WeakSet<Approval>;
+    forms: WeakSet<Form>;
   };
-  const routeKey = Symbol("vstack.flow-questions");
-  let active: Route | undefined;
-  const install = (_event: unknown, ctx: ExtensionContext) => {
-    const own = (key: PropertyKey) => Object.getOwnPropertyDescriptor(ctx.ui, key)?.value;
-    let route = own(routeKey) as Route | undefined;
+  const routeKey = Symbol.for("vstack.flow-page.dialog-route");
+  const evalKey = Symbol.for("vstack.flow-page.ask-dialog");
+  const active = new Set<Route>();
+  const warned = new Set<string>();
+  // omp 19.3.0 gives each extension its own view of the shared dialogs.
+  const dialogOwner = <K extends "askDialog" | "formDialog">(ui: UI, key: K) => {
+    for (let owner: object | null = ui; owner; owner = Object.getPrototypeOf(owner)) {
+      const original = Object.getOwnPropertyDescriptor(owner, key)?.value;
+      if (typeof original === "function") return { owner, original: original as NonNullable<UI[K]> };
+    }
+  };
+  const routeFor = (owner: object): Route | undefined => {
+    let route = Object.getOwnPropertyDescriptor(owner, routeKey)?.value as Route | undefined;
     if (!route) {
-      route = { ctx, enabled: true, wrappers: new Set() };
-      Object.defineProperty(ctx.ui, routeKey, { value: route, configurable: true });
+      route = { invoking: new AsyncLocalStorage<boolean>(), approvals: new WeakSet(), forms: new WeakSet() };
+      if (!Reflect.defineProperty(owner, routeKey, { value: route })) return;
     }
-    route.ctx = ctx;
-    route.enabled = true;
-    active = route;
-    const state = route;
-    const form = own("formDialog") as FormDialog | undefined;
-    if (typeof form === "function" && !state.wrappers.has(form)) {
-      const wrapped: FormDialog = (...args) => duringForm(state, form, args);
-      state.wrappers.add(wrapped);
-      ctx.ui.formDialog = wrapped;
+    active.add(route);
+    return route;
+  };
+  const install = (_event: unknown, ctx: ExtensionContext) => {
+    if (!interactive(ctx)) return;
+    const form = dialogOwner(ctx.ui, "formDialog");
+    const approval = dialogOwner(ctx.ui, "askDialog");
+    const evalOwner = form?.owner ?? approval?.owner;
+    const evalRoute = evalOwner && routeFor(evalOwner);
+    if (evalRoute) {
+      evalRoute.eval = openEval;
+      if (!Object.hasOwn(evalOwner, evalKey)) {
+        Reflect.defineProperty(evalOwner, evalKey, {
+          // omp's UI proxy binds function values on read.
+          configurable: true,
+          value: ({ html, signal, toolCallId }: { html: string; signal: AbortSignal; toolCallId: string }) =>
+            evalRoute.eval?.(html, signal, toolCallId),
+        });
+      }
+      if (form && !evalRoute.forms.has(form.original)) {
+        const original = form.original;
+        const wrapped: Form = async function(this: UI, html, options) {
+          const close = evalRoute.eval?.(html, options?.signal);
+          try { return await original.call(this, html, options); }
+          finally { close?.(); }
+        };
+        if (Reflect.set(form.owner, "formDialog", wrapped)) evalRoute.forms.add(wrapped);
+      }
     }
-    const original = own("askDialog") as Dialog | undefined;
-    if (typeof original !== "function" || route.wrappers.has(original)) return;
-    const wrapped: Dialog = async (questions, options) => {
-      const current = state.ctx;
-      const invoke = () => original.call(current.ui, questions, options);
-      const signal = options?.signal;
-      if (!state.enabled || !interactive(current) || signal?.aborted || invoking.getStore() === state) return invoke();
-      return trackDialog(() => invoking.run(state, invoke), signal, { ctx: current });
-    };
-    state.wrappers.add(wrapped);
-    ctx.ui.askDialog = wrapped;
+    if (approval) {
+      const route = routeFor(approval.owner);
+      if (route) {
+        route.approval = signal => holdPanel({ ctx }, signal);
+        if (route.approvals.has(approval.original)) return;
+        const original = approval.original;
+        const wrapped: Approval = async function(this: UI, questions, options) {
+          if (!route.approval || route.invoking.getStore()) return original.call(this, questions, options);
+          const close = route.approval(options?.signal);
+          try { return await route.invoking.run(true, () => original.call(this, questions, options)); }
+          finally { close?.(); }
+        };
+        if (Reflect.set(approval.owner, "askDialog", wrapped)) {
+          route.approvals.add(wrapped);
+          return;
+        }
+      }
+    }
+    const session = ctx.sessionManager.getSessionId();
+    if (!warned.has(session)) {
+      warned.add(session);
+      ctx.ui.notify("vstack: Ratchet approvals show no Flow panel in this session, because omp offers no ui.askDialog to wrap.", "warning");
+    }
   };
   const stop = () => {
     resetPickers();
-    if (active) active.enabled = false;
+    for (const route of active) {
+      route.approval = undefined;
+      route.eval = undefined;
+    }
+    active.clear();
   };
   pi.on("session_start", install);
   pi.on("before_agent_start", install);
   pi.on("session_switch", (event, ctx) => { stop(); install(event, ctx); });
   pi.on("session_shutdown", stop);
+}
+
+function flowNote(text: string) {
+  return jsx("col", {
+    role: "omp.btw.note",
+    children: jsx("md", { role: "vstack.flow-panel.body", text }),
+  });
 }
 
 function readAddonCatalog(): AddonCatalog | undefined {

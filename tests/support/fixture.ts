@@ -23,6 +23,7 @@ export const ENV: Record<string, string> = (() => {
     GIT_AUTHOR_EMAIL: "fixture@example.invalid",
     GIT_COMMITTER_NAME: "fixture",
     GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+    VSTACK_FLOW_IDLE_SECONDS: "120",
   };
 })();
 

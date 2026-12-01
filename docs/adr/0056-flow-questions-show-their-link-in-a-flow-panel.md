@@ -19,3 +19,5 @@ The popup cost one keypress before every question round, and it covered the scre
 - Keep the panel until the user's next prompt, or for as long as the session is bound to a Flow. Both widen ADR 0047's rule that only question handoffs show the link.
 
 [ADR 0065-n-stays-in-the-focused-stage-and-tern-tabs-follow-their-selected-session](0065-n-stays-in-the-focused-stage-and-tern-tabs-follow-their-selected-session.md) points the panel link at the first asked question and adds a Picker presence on the Local Flow host while the picker is open.
+
+[ADR 20261130-a-checked-ask-call-owns-the-flow-panel](20261130-a-checked-ask-call-owns-the-flow-panel.md) moves the ordinary `ask` panel's lifetime to the checked tool call. Eval and Ratchet keep dialog-owned lifetimes. The panel displays the link without a title.

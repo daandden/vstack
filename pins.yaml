@@ -17,7 +17,7 @@ upstreams:
     repo: cursor/plugins
     path: pstack
     pin_kind: commit
-    pin: 0b46ec399d55f2829e88822998f53b84944837d3
+    pin: 4d5593ed7f5d978ab643800443aad3d8c131d289
     items:
       - { match: "pstack/skills/principle-*", type: tree, kind: principle }
       - { match: "pstack/skills/*", type: tree, kind: skill }
@@ -39,14 +39,14 @@ upstreams:
     repo: emilkowalski/skills
     path: skills
     pin_kind: commit
-    pin: 64eb3deb9a5fbfa041faf783e0bc3fd635872e9c
+    pin: 3fea8f7b56ded89a8bd61c0b3942e6a2844e64ad
     items:
       - { match: "skills/*", type: tree, kind: skill }
   ui-sdk:
     repo: vercel-labs/ui
     path: packages/core/skills
     pin_kind: commit
-    pin: d5c6249e1a0b1df47334d3012180bfba9b9374ec
+    pin: 10724ddc72b09dd78cde3ea42ad8b7dd979443dc
     items:
       - { match: "packages/core/skills/ui-sdk", type: tree, kind: skill }
 

@@ -26,7 +26,7 @@ exit 97`);
   writeExecutable(join(bin, "omp"), "bun", `
     const { appendFileSync } = await import("node:fs");
     const args = Bun.argv.slice(2);
-    if (args[0] === "--version") { console.log("omp/19.2.1"); process.exit(0); }
+    if (args[0] === "--version") { console.log("omp/19.3.0"); process.exit(0); }
     if (args[0] === "plugin" && args[1] === "list") { console.log("fixture plugins"); process.exit(0); }
     const probe = Bun.spawnSync(["bun", "-p", "process.execPath"], { env: process.env, stdout: "pipe", stderr: "pipe" });
     appendFileSync(${JSON.stringify(ompLog)}, JSON.stringify({ args, home: process.env.HOME, exit: probe.exitCode, bun: probe.stdout.toString().trim() }) + "\\n");

@@ -923,7 +923,7 @@ items:
     upstream: pstack
     kind: skill
     path: pstack/skills/poteto-help
-    tree: 6df0d4e395d53347f6f65756439ea16eb61a7544
+    tree: 6470fbd6a81d14128c40bd8c43cda7c435ccfa2e
     disposition: reject
     artifacts: []
     reason: "Documents pstack's Cursor workflows; vstack starts changes through the Matt flow (ADR 0015)."
@@ -966,15 +966,15 @@ items:
     tree: 672ef555c7b4c24b4a5bd016647c5d836a1d6aa6
     disposition: reject
     artifacts: []
-    reason: "Deferred at 0b46ec399d55f2829e88822998f53b84944837d3: prompt rewriter, not needed yet."
+    reason: "Deferred at 4d5593ed7f5d978ab643800443aad3d8c131d289: grilling already covers prompt deepening."
   - id: pstack/statechart
     upstream: pstack
     kind: skill
     path: pstack/skills/statechart
-    tree: d3d60f78916e8c17a598c39738e45ab419603f06
+    tree: 77c6ef9ac36e8ae5dc922bc538973cec92ccf901
     disposition: reject
     artifacts: []
-    reason: "Deferred at 0b46ec399d55f2829e88822998f53b84944837d3: both sides now draw with Pele, but TLC and Java provisioning and the Figure role mapping are undecided."
+    reason: "Deferred at 4d5593ed7f5d978ab643800443aad3d8c131d289: both sides draw with Pele, but TLA+ and Lean 4 toolchain provisioning (TLC, Java, Lean v4.34.1) and the Figure role mapping are undecided."
   - id: emil/animate-expo
     upstream: emil
     kind: skill
@@ -1068,7 +1068,7 @@ items:
     upstream: emil
     kind: skill
     path: skills/pick-ui-library
-    tree: 0fec768a94dee684dcbd0b8da8a438ca214443d0
+    tree: 334d4ea8c0e85462389925d88ffd513b8de7ae62
     disposition: reject
     artifacts: []
     reason: "Dependency curation is outside the selected UI scope of spec 338."
@@ -1125,11 +1125,11 @@ items:
     upstream: emil
     kind: skill
     path: skills/gestures
-    tree: 759639ab6e4ad2a8578dbf3a4d8cae7a43ecc64f
+    tree: 5ba4049881b07f9781e2156ef311637f4b4b6daf
     disposition: adapt
     artifacts:
       - plugin/skills/gestures
-    reason: Visible Utility skill for direct-manipulation web gestures with dependency-conditional Vaul guidance, preserving existing execution, review, verification, and evidence owners with Emil precedence under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css (#458).
+    reason: Visible Utility skill for direct-manipulation web gestures with dependency-conditional Base UI Drawer and Vaul guidance, preserving existing execution, review, verification, and evidence owners with Emil precedence under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css (#458).
   - id: emil/ask-emil
     upstream: emil
     kind: skill
@@ -1151,11 +1151,11 @@ items:
     upstream: ui-sdk
     kind: skill
     path: packages/core/skills/ui-sdk
-    tree: 581e3510d850dccfab8dc9b82ab10a7b8f019a1e
+    tree: 65b2ce06c378183a0f42d3b0d82bf25352eb9ac2
     disposition: adapt
     artifacts:
       - plugin/skills/ui-sdk
-    reason: Keep the agent bridge and its interface test while implement and Verify own general test seams and proof, per ADR 20261126-web-fullstack-recommends-ui-sdk-and-the-reader-keeps-reka-for-now (#618).
+    reason: Keep the agent bridge and its interface test while implement and Verify own general test seams and proof, and route the bug-report offer and exact-text approval through ask, per ADR 20261126-web-fullstack-recommends-ui-sdk-and-the-reader-keeps-reka-for-now (#618).
   - id: cloudflare/agents-sdk
     upstream: cloudflare
     kind: skill
@@ -1365,6 +1365,15 @@ items:
       - plugin/skills/wrangler
     reason: "Rewrite the flagged ask-tool wording and route skill and feedback questions through omp's ask with the Flow contract (#614; ADR 20261126-cloudflare-platform-skills-are-adapted-utility-skills)."
     adr: docs/adr/20261126-cloudflare-platform-skills-are-adapted-utility-skills.md
+  - id: pstack/reframe
+    upstream: pstack
+    kind: skill
+    path: pstack/skills/reframe
+    tree: 69c91262372cacf9182c0434077c4b8c844a9ebf
+    disposition: merge
+    artifacts:
+      - plugin/skills/in-your-own-words
+    reason: Contributes checked expert vocabulary and a rewrite to the existing request-preparation skill.
 originals:
   - plugin/agents/vstack-explorer.md
   - plugin/agents/vstack-verifier.md
