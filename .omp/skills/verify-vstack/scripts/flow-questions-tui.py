@@ -1126,10 +1126,11 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         def nodes(selector):
             return ctl("tree", selector)["nodes"]
 
-        def contains(parent, child):
+        def contains(parent, child, slack=1):
+            # The two queries run back to back while the panel settles, so edges can differ by under a pixel.
             x, y, w, h = parent["rect"]
             a, b, c, d = child["rect"]
-            return x <= a and y <= b and a + c <= x + w and b + d <= y + h
+            return x - slack <= a and y - slack <= b and a + c <= x + w + slack and b + d <= y + h + slack
 
         bodies = nodes(f"{NOTE} > {PANEL_BODY}")
         if not bodies:
