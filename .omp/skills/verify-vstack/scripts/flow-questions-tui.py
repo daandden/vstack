@@ -462,11 +462,14 @@ def main():
     for binary in binaries:
         if not shutil.which(binary):
             parser.error(f"missing prerequisite: {binary}")
+    probe = subprocess.run(["bun", "-p", "process.execPath"], capture_output=True, text=True, timeout=10)
+    if probe.returncode:
+        parser.error(f"bun -p process.execPath failed: {probe.stderr.strip()}")
     with ExitStack() as stack:
-        return run_case(args, checkout, run, native, stack)
+        return run_case(args, checkout, run, native, stack, probe.stdout.strip())
 
 
-def run_case(args, checkout, run, native, stack):
+def run_case(args, checkout, run, native, stack, bun):
     case = getattr(args, "evidence_case", args.case)
     out = run / ("flow-questions-" + case)
     out.mkdir(parents=True, exist_ok=False)
@@ -486,7 +489,9 @@ def run_case(args, checkout, run, native, stack):
     project = outside / "proj"
     project.mkdir()
     (data / "home").symlink_to(home, target_is_directory=True)
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(home), "TERM": "xterm-256color"}
+    bun_dir = str(Path(bun).parent)
+    env = {"PATH": os.pathsep.join([bun_dir, os.environ.get("PATH", "")]),
+           "HOME": str(home), "TERM": "xterm-256color"}
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
@@ -528,7 +533,7 @@ def run_case(args, checkout, run, native, stack):
             native_tern("ctl", "system")
             raise
         native_tern("doctor")
-        path = os.pathsep.join([str(Path(shutil.which("bun")).resolve().parent),
+        path = os.pathsep.join([bun_dir,
                                 str(Path(shutil.which("tern")).resolve().parent), "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
         (home / ".zprofile").write_text(f"export PATH={shlex.quote(path)}\n")
     (home / ".omp/agent").mkdir(parents=True)
@@ -537,7 +542,6 @@ def run_case(args, checkout, run, native, stack):
     failures_path = out / "ask-status-failures.txt"
     fault_marker = outside / "fail-ask-status"
     if read_fault:
-        bun = Path(shutil.which("bun")).resolve()
         bin_dir = outside / "bin"
         bin_dir.mkdir()
         shim = bin_dir / "bun"
@@ -550,7 +554,7 @@ def run_case(args, checkout, run, native, stack):
                         "      exit 1;;\n"
                         "  esac\n"
                         "fi\n"
-                        f'exec {shlex.quote(str(bun))} "$@"\n')
+                        f'exec {shlex.quote(bun)} "$@"\n')
         shim.chmod(0o755)
         env["PATH"] = str(bin_dir) + os.pathsep + env["PATH"]
     competing = None
@@ -592,7 +596,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
     save(out / "identity.json", {"checkout": str(checkout), "home": str(home),
          "project": str(project), "env": env, "versions": versions,
          "omp": str(Path(shutil.which("omp")).resolve()),
-         "bun": str(Path(shutil.which("bun")).resolve()),
+         "bun": bun,
          "plugins": command(["omp", "plugin", "list"], "list plugins"),
          "human_consent": False})
     contribution = {"version": 1, "items": [
