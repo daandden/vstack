@@ -69,7 +69,9 @@ Draft every Update and Hand edit in one isolated `vstack-worker`. The installed 
 
 The parent tracks each drafting and review-fix-wave worker through skill://vstack-fan-out/WORKER-LIFECYCLE.md. After its accepted patch lands and no question, conflict, or follow-up needs it, release the settled worker and record the observed outcome. On gate failure, a changed plan, an unavailable notice, a failed apply, or any early return, preserve useful unapplied drafts and diagnostics outside the clone before deciding release. Keep exact held and retry patches in stable Scratch copies. Running or still-needed workers stay retained with concrete reasons. Each fresh fix wave or retry has its own lifecycle entry; the drafting worker never releases itself.
 
-Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`: the drafting brief below, the confirmed hand-off, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: report the Update or Hand edit as not done, and point at `/skill:setup-vstack` when `task.isolation.enabled` is off.
+Record a stable proof context for the draft or review-fix wave. Pass its `crew` and the delivery run's absolute Costly use ledger path in every drafting brief, including retries and after resume. The coordinator alone records approvals.
+
+Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`: the drafting brief below, the confirmed hand-off, the shared ledger path and stable proof context, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: report the Update or Hand edit as not done, and point at `/skill:setup-vstack` when `task.isolation.enabled` is off.
 
 Read the worker's patch path from omp's completion notice, `Isolation: changes captured at … (apply=false). Not applied.`, as skill://implement/END-STATE.md step 6b does. Never derive a path from an agent id. Require passing typecheck and a passing `gates --tests <files>` report for the patch. If either check fails, land nothing and report the failing check and evidence path. Read the patch and apply it on implement's branch in the Shared checkout with `git apply -- "<patchPath>"`.
 
@@ -80,6 +82,8 @@ For each wave of review fixes, as implement's END-STATE.md step 5 defines them, 
 Write only in your clone and in the marked `maintain` session folder. Open that folder in explicit subagent mode through `skill://vstack-tmp` before saving manual evidence. Never commit. Run every command from your clone's root. Pass `--scratch <project Scratch dir> --session-id <parent session id>` to every `plan` and `gates` run.
 
 Run `bun install --frozen-lockfile` in your clone before the maintainer commands.
+
+Use the passed ledger and proof context to classify, claim, and measure checks under `skill://tdd/references/costly-use.md`. Save the receipts with the gate evidence. On resume keep prior execution IDs and receipts. A fresh execution gets a distinct ID. Return a held check and its refusal to the coordinator rather than recording approval yourself.
 
 For an Update, rerun `plan` at each stated `<upstream>@<ref>`. Compare its row set and new-item paths with the confirmed hand-off. If they differ, stop with a report of the difference. Do not apply decisions to unseen rows. Write the decisions file yourself from the confirmed decisions. For a Hand edit, rerun `check` at the current Pins for the targets and their callers.
 

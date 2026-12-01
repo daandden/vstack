@@ -8,7 +8,7 @@ Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) before class
 
 Hold non-gating questions in the run record and continue delivery, including through chained skills. Holding a question grants no approval for its action. Routine release of the run's eligible workers and closure of proved tickets under the configured tracker rules are [close-out actions](#close-out), not held questions.
 
-For a Costly seam retry, use skill://tdd's approval-reuse path before classifying an approval question. When the recorded approval covers the retry, record the reuse and skip that question. If new approval is needed for an optional test, hold the non-gating question until the requested End state is reached or the run stops at a blocker. If the test is required for End state proof, its approval question is gating. Run only with applicable explicit approval. Record each unrun test and its proof gap. Reusing approval preserves the existing retry limits and proof requirements. Claim neither missing proof nor its End state.
+Use the [Costly use contract](../tdd/references/costly-use.md) for delivery checks, including development checks and independent proof. Ask only about uncovered uses. Group the known gating uses and their limits. Hold a question about an optional check until the requested End state is reached or delivery stops. If a required use stays uncovered, run an alternative only when it meets the same proof requirement. Otherwise record the unrun action and hold the affected End state. Allowance reuse changes neither the retry limit nor the evidence required.
 
 At close-out, apply the Settle-or-ask rule again to the held list. Use `ask` only for a question that still needs an answer. When enrolled, follow `skill://flow-page`'s "Every ask in a Flow" contract, including CLI publication and separate answer recording. In chat, use plain `ask`. Preserve unanswered questions and their pending actions in the run record and reply.
 
@@ -26,7 +26,11 @@ Record each disposition and its reason as the Settle-or-ask rule says. In the ru
 
 If the caller supplies a vstack root, reuse it. Otherwise, resolve the vstack root once through the Private-mode rule. Reuse the caller's project Scratch dir and session id when supplied. At the top level, resolve the project dir once through `skill://vstack-tmp` with no kind and take the id from `PI_SESSION_ID`. Follow the subagent rule there if the brief lacks either value. The project's config directory is `<vstack root>/docs/vstack/` in Standard mode or `<vstack root>/config/` in Private mode. Run Code host operations through `code-host.md` there. Run `ci-logs`, `rerun-ci`, `set-secret`, and `set-variable` through `ci.md` there. Operation ids name the steps; CLI configs supply command rows, while MCP configs supply the server, project facts, and pins. Use git for local history and pushes. Chained skills use the paths that the run passes them. They never resolve these paths again.
 
-Keep one run record across every ticket. It holds the requested End state and the chain facts. Retain each chained skill's hand-back in the record. The chain facts are what step 7 passes to each chained skill:
+Keep one run record across every ticket. It holds the requested End state and the chain facts. Retain each chained skill's hand-back in the record.
+
+For a fresh delivery run, [initialize its Costly use ledger once](../tdd/references/costly-use.md#initialize-once). Use the recorded path on resume and hold affected checks if the original ledger is unavailable.
+
+The chain facts are what step 7 passes to each chained skill:
 
 - The effective End state
 - The `code-host.md` and `ci.md` paths
@@ -42,6 +46,7 @@ Keep one run record across every ticket. It holds the requested End state and th
 - The development check evidence paths from step 4
 - The accepted Verdict from step 6b, with Verifier identity, base and head SHAs, patch id, and evidence paths
 - Held non-gating questions and their pending actions
+- The absolute path of the shared Costly use ledger in this run record entry. Record stable proof contexts for each delegated ticket, review wave, or delivery lineage. Reuse the ledger and those contexts across handoffs, retries, and resume.
 
 Follow `skill://flow-page`'s "Stage entry/exit line" for the caller's implement or implement-spec run. Record the Flow id, Stage id, and URL in the run record and chain facts. Follow [Publish delivery progress](#publish-delivery-progress) throughout the run.
 
@@ -100,6 +105,8 @@ Record "prune-comments already run" for open-pr even when the pass stopped, toge
 
 List the project's Verify skills: skills named `verify-*`, plus, in Private mode, directories `<vstack root>/skills/verify-*/`. Deduplicate links and targets. For a Private copy missing its checkout link, create an absolute symlink at `.omp/skills/verify-<app>` and ensure `.omp/skills/verify-*` is in the resolved git common dir's `info/exclude`, following skill://setup-app-verification. Leave shared ignores unchanged; preserve unrelated exclude lines and existing destinations. Read its SKILL.md by absolute path for the rest of this session; helpers stay relative to that directory.
 
+Before running any development test command or journey here or in step 5, follow the Costly use contract above. Use the same ledger for scoped checks, the pre-review suite, and reruns. Classify each command with its estimate or first measurement, and claim each execution before running it.
+
 If there is one Verify skill, use it. If several exist, match their descriptions and feature maps to the changed behavior and required proof. Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) before using `ask` for a proof choice the evidence leaves open. Follow the caller's question contract. If no Verify skill exists, run skill://setup-app-verification in the same run to create one, and state that implement commits its output in step 6. Then use it. Run scoped development tests and targeted smoke checks of the changed surface through the chosen Verify skill. The full drive belongs to the independent Verifier in step 6b. Open the marked `verify` session folder through `skill://vstack-tmp`. Save check output, notes, and disposable `data/` under `<app>-<run-id>/` inside it. Preserve unavailable or failed checks as such, never as a passing result.
 
 For data-bearing frontend changes, read skill://break-ui before choosing robustness cases. Exercise realistic adverse content and applicable collection boundaries through that project's existing Verify interfaces. Include the same conditional reference in delegated UI verification briefs. The existing Verify owner retains execution and evidence; a loaded reference is not a passing check.
@@ -145,15 +152,9 @@ Resolve your own `git rev-parse --show-toplevel` to an absolute path. Include `S
 
 Before delegation, prepare the attempt's `expected.json` and required-step brief under `skill://ship/references/verdict-record.md`, deriving the complete required set from the ticket, chosen Verify skill, and named development checks.
 
-Before starting each Verifier, including on retries, run the caller-side check against the same Shared checkout, Scratch dir, Scratch session id, and absolute `expected.json` path you use for the attempt:
+Follow [Prepare final verification](../tdd/references/costly-use.md#prepare-final-verification). Save the required activities and any planned optional activities separately. Resolve only uncovered gating uses under [Question timing](#question-timing). Immediately before starting the Verifier, require a successful `claim-dispatch` for that attempt. Start automatically without a launch question. On refusal, keep the fix and proof gap. A caller refusal is unavailable proof, not the Verifier's Verdict. Reuse of an accepted Verdict for a matching patch with current required coverage starts no attempt and spends no allowance.
 
-```sh
-bun "$(realpath skill://ship/scripts/prepare-verifier.ts)" pre-spawn \
-	--shared "$shared_checkout" --scratch-dir "$scratch_dir" \
-	--session-id "$scratch_session_id" --expected "$expected_json"
-```
-
-Save the result with the attempt. Require exit 0 and `ok: true` before starting the Verifier. On refusal, report the fix and do not start the Verifier unless you can correct the assignment under the existing proof rules. A caller refusal is unavailable proof, not a Verifier's Verdict. Reusing an accepted Verdict for an unchanged patch does not run the check.
+Give the Verifier the `dispatch` receipt, shared ledger path, and both exact planned use lists. The Verifier claims each actual use before running it, including any permitted in-attempt rerun. A missing claim holds the action, except mandatory teardown. An uncovered optional activity stays unrun and is not passing proof. Permission to start and allowance receipts are never evidence that proof passed.
 
 Verifier brief: before any mutation, follow `vstack-verifier`'s authoritative system Working Tree notice and canonical Shared checkout guard. Keep the Isolated clone's baseline unchanged, even when clean. Declare required untracked dependency and runtime paths in one Scratch JSON array, using `[]` when none are required. Prepare a separate detached head checkout through skill://vstack-worktree's `scripts/worktree.ts open --commit <head_sha> --record <record.json> --inputs <inputs.json>` and the bundled ship `scripts/prepare-verifier.ts` preflight and clean-head commands with that same declaration and record. Construction excludes unrelated caches; subsequent validation still refuses hidden undeclared source, clone-local masking, dirty tracked bytes, or missing declared inputs. Accept ovnfs or a fallback with `cloned: true`; report its fallback reason. A plain fallback or failed isolation or head setup returns REFUSED with reason and needed setup, without app checks or dependency-install fallback. The caller may rebuild its own clone inputs and retry as described below; the Verifier never weakens these checks. Run the named builds and tests and the Verify skill's Doctor, Launch, and Drive steps in the prepared head checkout. Read the base without checking it out. Keep tracked files unchanged and remove through `scripts/worktree.ts remove --record <record.json>` on every exit. If removal fails, preserve the actual Verdict and evidence and add a nonempty `cleanup_error`. Save logs, screenshots, and notes inside the marked `verify` session folder at `<app>-<run-id>/`, with a distinct entry per verification. Wrong app behavior is FAIL. A stale instruction while Doctor passes is DRIFT. Name the failing step and evidence. Return the complete `vstack-verifier` Verdict record as one plain JSON object, without a code fence or surrounding text. The Verifier authors no Flow content. Only omp adds the isolation notice after the reply.
 
