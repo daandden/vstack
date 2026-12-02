@@ -221,7 +221,7 @@ The Flow page menu that the `m` key opens. It lists the Flow's Overview and Topi
 _Avoid_: Map panel, Stage tree, Stages popup, path banner
 
 **Catch-up**:
-The lines at the top of the Flow page's Overview and Stage views that restore the big picture: Goal, Now, Next, and on the Overview the Matt flow path. Now says what is settled, and Next says who acts next.
+The lines at the top of the Flow page's Overview and Stage views, and of an opened row on the All tasks page, that restore the big picture: Goal, Now, Next, and on the Overview the Matt flow path. Now says what is settled, and Next says who acts next.
 _Avoid_: masthead, status header, summary block
 
 **All tasks page**:
