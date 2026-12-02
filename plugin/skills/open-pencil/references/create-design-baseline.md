@@ -11,8 +11,10 @@ Make the design edits yourself. The user requests changes in words or through ca
 
    In Private mode, set each `$frame_png` path under `<vstack root>/artifacts/<topic>/`. Render every frame from the same checked snapshot with `openpencil export "$preview_fig" --node "$node_id" -f png -o "$frame_png"`. Remove the temporary snapshot when rendering finishes or stops.
 
-   Recheck the saved path's SHA-256 before presenting the previews. If it differs from the pin, stop and report both hashes. Present the previews with the frame scope and pinned digest. In Private mode, give only absolute preview paths outside the private artifacts. Publishing the images anywhere else, including a Flow or a tracker, needs separate recorded approval under the [Private-mode rule](../../../rules/vstack-private-mode.md).
-3. Approval in words, such as "looks good" or "go with this," or in a grill answer covers only the pinned file you presented. Read the open canvas comments on the named document and page with `list_comments` before acting on approval. An open comment asking for a change to the design, or a reply that approves and also asks for a change, is a change request, not approval. A save, a suggestion, or silence does not count as approval.
+   Recheck the saved path's SHA-256 before presenting the previews. If it differs from the pin, stop and report both hashes. In Private mode, give only absolute preview paths outside the private artifacts. Publishing the images anywhere else, including a Flow or a tracker, needs separate recorded approval under the [Private-mode rule](../../../rules/vstack-private-mode.md).
+3. Present the previews, frame scope, and pinned digest in your reply. End the turn and use the user's next words as approval or a change request. Do not open an `ask` form or other dialog to collect design approval. If the presentation is itself a round of a running grill or Flow question, use that round's recorded answer instead.
+
+   Approval covers only the pinned file you presented. Read the open canvas comments on the named document and page with `list_comments` before acting on approval. An open comment asking for a change to the design, or a reply that approves and also asks for a change, is a change request, not approval. A save, a suggestion, or silence does not count as approval.
 4. If you edit the design after pinning, discard the prior pin and any approval of it. Save, pin the new SHA-256, render and present the new preview, and proceed only after the user approves that revision. Do not try to detect unsaved editor edits or save or close the document to probe. Edits never saved before the preview are outside the approval.
 
 ## Check the approved revision
@@ -26,7 +28,9 @@ Start these checks only after the user approves the saved revision you presented
 
 Design approval authorizes this storage handoff. Ask no extra question about agreement, transfer, or destination. This approval authorizes no other publication.
 
-For ordinary upload, follow the [saved-token rules](pikpak-login.md). Make the root listing below the first PikPak call. On every listing, follow each `next_page_token` with `-t "$next_page_token"` on the same command until no token remains.
+For ordinary upload, follow the [saved-token rules](pikpak-login.md). Make the root listing below the first PikPak call. If that read returns an authentication error, stop before any write. Report the failing step and any known IDs. Whatever `pikpak` command or substitute path you used, tell the user to run `pikpak auth token` in their own terminal with a `Read & write files` Personal Access Token. Never ask for the token.
+
+On every listing, follow each `next_page_token` with `-t "$next_page_token"` on the same command until no token remains.
 
 1. Use `vstack/<repo key>` at the PikPak account root. Get the project's existing Scratch repo key through `skill://vstack-tmp`. Use `_global` only outside Git. Do not configure or cache a folder ID.
 2. Find the exact folder `vstack` at the root with `pikpak ls -F json`. Then find the exact `<repo key>` folder inside it with `pikpak ls "$vstack_folder_id" -F json`. Match folder names exactly. For either level, create the folder only after the full listing shows no match. Use `pikpak mkdir vstack -F json` at the root and `pikpak mkdir "$repo_key" -p "$vstack_folder_id" -F json` inside it. After creation, list that level again and require one exact folder match before using its ID. If either level has several exact folder matches, stop with their IDs.
