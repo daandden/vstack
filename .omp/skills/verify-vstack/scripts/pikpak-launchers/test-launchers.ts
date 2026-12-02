@@ -155,6 +155,7 @@ function folderProof() {
     ["missing-id", "mkdir response id is missing or invalid", false],
     ["wrong-name", "mkdir response name does not match the requested name", false],
     ["duplicate-id", "mkdir response id is already in scope", false],
+    ["wrong-receipt-parent", "mkdir response parent_id does not match the expected parent", false],
     ["wrong-parent", "mkdir listing parent_id does not match the expected parent", true],
     ["non-folder", "mkdir listing kind is not folder", true],
     ["unlisted", "mkdir response id was not found in the expected parent", true],
@@ -171,6 +172,11 @@ function folderProof() {
       calls.slice(1).every(line => line.includes(`argv=ls ${vstackFolder} `)));
     deny(`a ${name} receipt grants no ownership`, ls("unverified_folder_621"), "folder ID not in run scope");
   }
+  allow("newly created repo folder lists as empty before upload", ls(repoFolder),
+    ({ stdout }) => {
+      const { files, next_page_token } = JSON.parse(stdout);
+      return files.length === 0 && !next_page_token;
+    });
   allow("upload accepts the receipt-owned repo folder", upload(fig, repoFolder),
     ({ stdout }) => JSON.parse(stdout).file_id === repoFile);
   allow("listing the repo folder finds the completed upload", ls(repoFolder), owns(name, repoFile, repoFolder));

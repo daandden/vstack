@@ -1,13 +1,17 @@
 # Upload an approved Design baseline
 
-If a step before the Design baseline record fails, stop and report the failing step and any known IDs. Keep the local save, leave remote items unchanged, and return no Design baseline record.
+If any step required for the Design baseline record fails, stop further PikPak writes. Report the failing step, completed PikPak writes, and all known IDs. Keep the local save and return no Design baseline record. PikPak writes are create-only. Leave existing and newly created remote items in place. Never overwrite, rename, or delete remote items, even to roll back a handoff.
 
 ## Present the saved revision
 
 Make the design edits yourself. The user requests changes in words or through canvas comments.
 
-1. Use the [live targeting and save rules](../SKILL.md) to save the named document. Before presenting the design for approval, pin the saved `.fig` with `shasum -a 256 "$saved_fig"`. Keep the document ID, saved path, page and frame node IDs, and full lowercase SHA-256 in the current workflow's record.
-2. Render a preview of each frame from the pinned saved file with `openpencil export "$saved_fig" --node "$node_id" -f png -o "$frame_png"`. Recheck the file's SHA-256 before presenting the previews. If it differs from the pin, stop and report both hashes. Present the previews, frame scope, and pinned digest together.
+1. If you made an authorized design edit, save it using the [live targeting and save rules](../SKILL.md). Otherwise, use the existing saved file without resaving it. Pin the saved `.fig` with `shasum -a 256 "$saved_fig"`. Keep the document ID, saved path, page and frame node IDs, and full lowercase SHA-256 in the current workflow's record.
+2. Copy the saved `.fig` to `$preview_fig` in a fresh private directory with mode `0700`. Hash the snapshot with `shasum -a 256 "$preview_fig"`. If its hash differs from the pin, stop and report both hashes.
+
+   In Private mode, set each `$frame_png` path under `<vstack root>/artifacts/<topic>/`. Render every frame from the same checked snapshot with `openpencil export "$preview_fig" --node "$node_id" -f png -o "$frame_png"`. Remove the temporary snapshot when rendering finishes or stops.
+
+   Recheck the saved path's SHA-256 before presenting the previews. If it differs from the pin, stop and report both hashes. Present the previews with the frame scope and pinned digest. In Private mode, give only absolute preview paths outside the private artifacts. Publishing the images anywhere else, including a Flow or a tracker, needs separate recorded approval under the [Private-mode rule](../../../rules/vstack-private-mode.md).
 3. Approval in words, such as "looks good" or "go with this," or in a grill answer covers only the pinned file you presented. Read the open canvas comments on the named document and page with `list_comments` before acting on approval. An open comment asking for a change to the design, or a reply that approves and also asks for a change, is a change request, not approval. A save, a suggestion, or silence does not count as approval.
 4. If you edit the design after pinning, discard the prior pin and any approval of it. Save, pin the new SHA-256, render and present the new preview, and proceed only after the user approves that revision. Do not try to detect unsaved editor edits or save or close the document to probe. Edits never saved before the preview are outside the approval.
 
@@ -27,8 +31,8 @@ For ordinary upload, follow the [saved-token rules](pikpak-login.md). Make the r
 1. Use `vstack/<repo key>` at the PikPak account root. Get the project's existing Scratch repo key through `skill://vstack-tmp`. Use `_global` only outside Git. Do not configure or cache a folder ID.
 2. Find the exact folder `vstack` at the root with `pikpak ls -F json`. Then find the exact `<repo key>` folder inside it with `pikpak ls "$vstack_folder_id" -F json`. Match folder names exactly. For either level, create the folder only after the full listing shows no match. Use `pikpak mkdir vstack -F json` at the root and `pikpak mkdir "$repo_key" -p "$vstack_folder_id" -F json` inside it. After creation, list that level again and require one exact folder match before using its ID. If either level has several exact folder matches, stop with their IDs.
 3. List the repo folder with `pikpak ls "$folder_id" -F json`. If exactly one file is named `$sha256.fig`, reuse its ID without uploading. If several files have that name, stop with their IDs.
-4. If the file name is absent, run `pikpak upload "$upload_fig" -p "$folder_id" -n "$sha256.fig" -w -F json`. Require a returned `file_id` and `PHASE_TYPE_COMPLETE`. List the repo folder again and require the returned ID to be the only file with that exact name. If the receipt or listing check fails, stop with the relevant names and IDs. The list and upload are not atomic. Report any observed concurrent same-name or suffixed duplicate with its name and ID. Never overwrite, rename, or delete a remote item. A changed design needs new approval. Earlier files remain in place.
-5. For either a new or reused file, run `pikpak download "$file_id" -o "$downloaded_fig"` to a new path in the private handoff directory. Hash the downloaded bytes with `shasum -a 256 "$downloaded_fig"` and compare them with the pinned digest. A metadata hash is not a byte check. On a mismatch, report the file ID and both hashes.
+4. If the file name is absent, run `pikpak upload "$upload_fig" -p "$folder_id" -n "$sha256.fig" -w -F json`. Require a returned `file_id` and `PHASE_TYPE_COMPLETE`. List the repo folder again and require the returned ID to be the only file with that exact name. If the receipt or listing check fails, include the relevant names and IDs in the stop report. The list and upload are not atomic. Report any observed concurrent same-name or suffixed duplicate with its name and ID. A changed design needs new approval.
+5. For either a new or reused file, run `pikpak download "$file_id" -o "$downloaded_fig"` to a new path in the private handoff directory. Hash the downloaded bytes with `shasum -a 256 "$downloaded_fig"` and compare them with the pinned digest. A metadata hash is not a byte check. On a mismatch, stop and report the file ID and both hashes.
 
 ## Return the Design baseline record
 

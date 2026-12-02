@@ -54,6 +54,8 @@ case "$sub" in
         "wrong-name:$vstack") printf '{"id":"unverified_folder_621","name":"other"}\n'; exit 0 ;;
         "duplicate-id:$vstack") printf '{"id":"%s","name":"%s"}\n' "$file" "$2"; exit 0 ;;
         "unlisted:$vstack") printf '{"id":"unverified_folder_621","name":"%s"}\n' "$2"; exit 0 ;;
+        "wrong-receipt-parent:$vstack")
+          printf '{"id":"unverified_folder_621","name":"%s","parent_id":"unrelated_parent_id"}\n' "$2"; exit 0 ;;
         "wrong-parent:$vstack")
           printf '{"files":[{"id":"unverified_folder_621","name":"%s","kind":"folder","parent_id":"unrelated_parent_id"}]}\n' "$2" > "$mock/mkdir-listing"
           printf '{"id":"unverified_folder_621","name":"%s"}\n' "$2"; exit 0 ;;
@@ -98,8 +100,12 @@ case "$sub" in
         printf '{"files":[],"next_page_token":"vstack-page-621"}\n'
       fi
     elif [[ $2 == "$repo" ]]; then
-      IFS= read -r upload_name < "$mock/repo-upload-name"
-      printf '{"files":[{"kind":"file","id":"%s","name":"%s","parent_id":"%s"},{"kind":"file","id":"listed_repo_621","parent_id":"%s"}]}\n' "$repo_file" "$upload_name" "$repo" "$repo"
+      if [[ -f $mock/repo-upload-name ]]; then
+        IFS= read -r upload_name < "$mock/repo-upload-name"
+        printf '{"files":[{"kind":"file","id":"%s","name":"%s","parent_id":"%s"},{"kind":"file","id":"listed_repo_621","parent_id":"%s"}]}\n' "$repo_file" "$upload_name" "$repo" "$repo"
+      else
+        printf '{"files":[]}\n'
+      fi
     elif [[ $2 == -l && $3 == 1 ]]; then
       if [[ -f $mock/preflight-error ]]; then
         printf '{"files":[{"id":"unrelated_parent_id","name":"unrelated_parent_name"}]}\n'

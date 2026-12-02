@@ -189,10 +189,10 @@ function listing(text: string, reason: string): Listing {
 }
 async function registerFolder(s: State, args: string[], out: string) {
   const { id: folder, name, parent_id, kind } = parse(out, "mkdir response is not a JSON object");
-  const parent = args[3];
+  const [, requestedName, , parent] = args;
   if (!matches(id, folder)) refuse("mkdir response id is missing or invalid");
   if (s.folders.has(folder) || s.files.has(folder)) refuse("mkdir response id is already in scope");
-  if (name !== args[1]) refuse("mkdir response name does not match the requested name");
+  if (name !== requestedName) refuse("mkdir response name does not match the requested name");
   if (parent_id !== undefined && parent_id !== parent) refuse("mkdir response parent_id does not match the expected parent");
   if (kind !== undefined && kind !== "folder") refuse("mkdir response kind is not folder");
 
