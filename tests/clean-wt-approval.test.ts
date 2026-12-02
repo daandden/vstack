@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { parseHtmlForm, spansText } from "@oh-my-pi/pi-coding-agent/tools/html-form/parse";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -187,6 +188,75 @@ test("Flow receipt labels distinguish names with invisible characters without ch
   expect(round.mapping).toEqual(input.targets.map(({ checkout: { path, fingerprint } }, i) => ({
     letter: labels[i][0], label: labels[i].slice(3), path, fingerprint, recommendation: "remove",
   })));
+});
+
+test("the native confirmation identifies same-named checkouts beside their unchanged checkbox values", () => {
+  const { root, input } = fixture(2);
+  for (const [i, target] of input.targets.entries()) {
+    const parent = i === 0 ? "left & 'old'" : "right <new>  copy";
+    target.checkout.path = target.checkout.entry = join(root, parent, "work");
+    target.repository = i === 0 ? "team/one&two" : "team/one<two> ";
+    target.verdict = i === 0 ? 'Unique draft "draft.ts".' : "Loses <input type=checkbox>.";
+    target.recommendation.action = "remove";
+  }
+  const planned = plan(input, root);
+  expect(planned.stderr).toBe("");
+  const [round] = JSON.parse(planned.stdout).rounds;
+  expect(flow(["open", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root).code).toBe(0);
+  const published = flow(["submit", "-"], root, round.contribution);
+  expect(published.stderr).toBe("");
+  const { ask, refs } = JSON.parse(published.stdout);
+  const { fields } = parseHtmlForm(ask.html);
+  expect(fields).toHaveLength(1);
+  const [field] = fields;
+  if (field.kind !== "choice") throw new Error("expected a native checkbox group");
+  expect(field.name).toBe(refs[round.question_ref]);
+  expect(field.multi).toBe(true);
+  const values = [
+    "A. Checkout 1: work · team one two · Agent says remove",
+    "B. Checkout 2: work · team one two · Agent says remove",
+  ];
+  expect(field.options.map(o => o.value)).toEqual(values);
+  expect(field.options.map(o => o.checked)).toEqual([false, false]);
+  for (const [i, target] of input.targets.entries()) {
+    const path = i === 0 ? target.checkout.path : join(root, "right <new>\\u0020\\u0020copy", "work");
+    const repository = i === 0 ? target.repository : "team/one<two>\\u0020";
+    expect(spansText(field.options[i].label)).toBe(`${values[i]} · ${path} · ${repository} · ${target.verdict}`);
+    expect(round.mapping[i]).toMatchObject({ letter: values[i][0], label: values[i].slice(3), path: target.checkout.path, fingerprint: target.checkout.fingerprint });
+  }
+  const replay = JSON.parse(flow(["submit", "-"], root, round.contribution).stdout);
+  expect(replay.repeated).toBe(true);
+  expect(replay.ask).toEqual(ask);
+});
+
+test("a receipt without the investigated facts on its own checkboxes cannot authorize a removal", () => {
+  const { root, input } = fixture(2);
+  input.targets[1].repository = "second-repo";
+  const planned = plan(input, root);
+  expect(planned.stderr).toBe("");
+  const [round] = JSON.parse(planned.stdout).rounds;
+  const args = ["check-form", join(root, "investigation.json"), round.question_ref, join(root, "receipt.json")];
+  writeFileSync(args[1], JSON.stringify(input));
+  expect(flow(["open", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root).code).toBe(0);
+  const published = flow(["submit", "-"], root, round.contribution);
+  expect(published.stderr).toBe("");
+  const receipt = JSON.parse(published.stdout);
+  const check = (html: string) => {
+    writeFileSync(args[3], JSON.stringify({ ...receipt, ask: { ...receipt.ask, html } }));
+    return Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  };
+  expect(check(receipt.ask.html).exitCode).toBe(0);
+  const target = input.targets[1];
+  for (const [fact, replacement] of [
+    [target.checkout.path, input.targets[0].checkout.path],
+    [target.repository, ""],
+    [target.verdict, ""],
+  ]) {
+    const displaced = receipt.ask.html.replace(fact, replacement).replace("</form>", `<p>${fact}</p></form>`);
+    const refused = check(displaced);
+    expect(refused.exitCode).toBe(2);
+    expect(refused.stderr.toString()).toContain("does not match");
+  }
 });
 
 test.each([

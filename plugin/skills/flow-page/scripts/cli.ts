@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { canonicalFile, capture, type Root } from "./assets.ts";
+import { askFormHtml } from "./ask-form.ts";
 import { addAliases, aliasesOf, closeFlow, contribute, latestAsks, newFlow, nowIso, openStage, parseAlias, reopenFlow, SLUG, slugOf, snapshot, stageOf, view, type Io, type State } from "./model.ts";
 import { projectStore, type FlowWrite } from "./store.ts";
 import { connect, flowUrl, hostCommand, originOf, prepareStorage } from "./live.ts";
@@ -53,21 +54,6 @@ every command: [--session <id>] [--agent <id>] [--home <dir>]
 const refuse = (message: string): never => {
   throw new Refusal(message);
 };
-
-function askFormHtml(questions: NonNullable<ReturnType<typeof contribute>["ask"]>["questions"]): string {
-  let html = "<form>";
-  for (const q of questions) {
-    const name = Bun.escapeHTML(q.id);
-    const type = q.multi ? "checkbox" : "radio";
-    html += `<fieldset><legend>${Bun.escapeHTML(q.question)}</legend>`;
-    for (const [i, option] of q.options.entries()) {
-      const label = Bun.escapeHTML(option.label);
-      html += `<label><input type="${type}" name="${name}" value="${label}"${i === q.recommended ? " checked" : ""}>${label}</label>`;
-    }
-    html += "</fieldset>";
-  }
-  return html + "</form>";
-}
 
 const stringOptions = ["skill", "title", "slug", "flow", "stage", "parent", "ticket", "to", "session", "agent", "home", "picker"] as const;
 let parsed;
@@ -331,8 +317,17 @@ async function main(): Promise<object> {
         try {
           const { revision, repeated, refs, ask } = contribute(s, t.stage, input, time, io);
           if (command === "validate") return { ok: true, diagnostics: [] };
+          let details: Map<string, string[]> | undefined;
+          if (ask && stageOf(s, t.stage, "submit").skill === "clean-wt") {
+            for (const [ref, id] of Object.entries(refs)) {
+              if (!/^cleanup-approval-[1-9]\d*$/.test(ref)) continue;
+              const question = s.questions.find(q => q.id === id);
+              if (question) (details ??= new Map()).set(id, question.options.map(o => o.does));
+            }
+          }
+          const form = ask && { ...ask, html: askFormHtml(ask.questions, details) };
           if (!repeated) publish(write!, s);
-          return { flow: s.flow.id, stage: t.stage, revision, ...(repeated ? { repeated } : {}), refs, ...(ask ? { ask: { ...ask, html: askFormHtml(ask.questions) } } : {}) };
+          return { flow: s.flow.id, stage: t.stage, revision, ...(repeated ? { repeated } : {}), refs, ...(form ? { ask: form } : {}) };
         } catch (error) {
           if (error instanceof ContributionRefusal) throw error;
           throw new ContributionRefusal([refusalDiagnostic(error, input)]);

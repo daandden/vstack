@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { basename, isAbsolute, parse, resolve } from "node:path";
-import type { Option, Question } from "../../flow-page/scripts/model.ts";
+import { isDeepStrictEqual } from "node:util";
+import { askFormHtml } from "../../flow-page/scripts/ask-form.ts";
+import type { Option, Question, Receipt } from "../../flow-page/scripts/model.ts";
 import { displayField, FIELD_SEPARATOR } from "./display.ts";
 import { isTargetedFingerprint, type Fingerprint } from "./fingerprint.ts";
 
@@ -43,7 +45,7 @@ function text(value: unknown, at: string): string {
 function oneLine(value: unknown, at: string): string {
   const line = text(value, at);
   if (/[\r\n\u0085\u2028\u2029]/.test(line)) throw new Error(`${at} must be one line`);
-  return line.trim();
+  return line;
 }
 
 function empty(value: unknown, at: string): void {
@@ -98,6 +100,9 @@ function pickerName(value: string): string {
   return value.replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\badr\s*\d+/giu, " ").trim();
 }
 
+function pickerField(value: string): string {
+  return displayField(value).replace(/^ +| {2,}| +$/g, spaces => "\\u0020".repeat(spaces.length));
+}
 
 function plan(targets: InspectedTarget[]): ApprovalPlan {
   const rounds: ApprovalRound[] = [];
@@ -129,7 +134,7 @@ function plan(targets: InspectedTarget[]): ApprovalPlan {
         multi: true,
         options: mapping.map(({ label }, i) => ({
           label,
-          does: [displayField(batch[i]!.path), displayField(batch[i]!.repository), displayField(batch[i]!.verdict)].join(FIELD_SEPARATOR),
+          does: [batch[i]!.path, batch[i]!.repository, batch[i]!.verdict].map(pickerField).join(FIELD_SEPARATOR),
           gains: ["Frees the checkout directory."],
           costs: ["Discards local changes in that copy."],
         })),
@@ -148,11 +153,36 @@ function plan(targets: InspectedTarget[]): ApprovalPlan {
   return { version: 1, rounds };
 }
 
+function checkForm(round: ApprovalRound, receipt: Receipt & { ask?: { html: string } }): void {
+  const id = receipt?.refs?.[round.question_ref];
+  const title = typeof receipt?.ask?.questions?.[0]?.question === "string" && receipt.ask.questions[0].question;
+  const prefix = title && /^Q[1-9]\d*\. /.exec(title)?.[0];
+  if (typeof id !== "string" || !/^question-[1-9]\d*$/.test(id) || !prefix) throw new Error("receipt does not identify the approval question");
+  const question = round.contribution.items[0].questions[0];
+  const expected = [{
+    id, question: prefix + question.title, multi: true,
+    options: round.mapping.map(({ letter, label }) => ({ label: `${letter}. ${label}` })),
+  }];
+  const details = new Map([[id, question.options.map(o => o.does)]]);
+  if (!isDeepStrictEqual(receipt.ask?.questions, expected) || receipt.ask?.html !== askFormHtml(expected, details)) {
+    throw new Error("native confirmation does not match the investigated targets; do not ask or authorize removal");
+  }
+}
+
 try {
   const args = Bun.argv.slice(2);
-  if (args.length !== 1 || args[0].startsWith("--")) throw new Error("usage: bun approval.ts <investigated-evidence.json | ->");
-  const input: unknown = JSON.parse(readFileSync(args[0] === "-" ? 0 : args[0], "utf8"));
-  process.stdout.write(`${JSON.stringify(plan(readTargets(input)), null, 2)}\n`);
+  const check = args[0] === "check-form";
+  if (args.length !== (check ? 4 : 1) || args[0].startsWith("--")) {
+    throw new Error("usage: bun approval.ts <investigated-evidence.json | -> | check-form <investigated-evidence.json> <question-ref> <receipt.json>");
+  }
+  const file = args[check ? 1 : 0];
+  const approval = plan(readTargets(JSON.parse(readFileSync(file === "-" ? 0 : file, "utf8"))));
+  if (check) {
+    const round = approval.rounds.find(r => r.question_ref === args[2]);
+    if (!round) throw new Error(`no investigated approval round named ${args[2]}`);
+    checkForm(round, JSON.parse(readFileSync(args[3], "utf8")));
+    process.stdout.write('{"ok":true}\n');
+  } else process.stdout.write(`${JSON.stringify(approval, null, 2)}\n`);
 } catch (error) {
   process.stderr.write(`clean-wt approval: ${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = 2;

@@ -144,6 +144,8 @@ A submit receipt holds the Flow and Stage ids, the committed `revision`, `live`,
 
 `ask.html` is the short form for the picker. Each question has its numbered title, and each option has its lettered label as the control's value. The controls use Flow question ids as names. They are radio buttons unless `multi` calls for checkboxes. A recommended option is checked. When there is no recommendation, nothing is selected. The Decision brief, descriptions, Today facts, figures, and the Flow URL stay off the form.
 
+For dirty checkout approvals, the form also shows the full checkout path, source repository, and investigation verdict beside each checkbox. The submitted value is still the plain lettered label. No checkout is preselected.
+
 `ask.questions` keeps the same ids, titles, labels, `multi` flags, and recommendation indices for checks and answer recording. Both fields follow declared round order, even when a re-ask keeps an earlier Q number. A repeated submit returns the same form, including when the stored receipt predates `ask.html`.
 
 ## Every ask in a Flow

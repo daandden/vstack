@@ -1,8 +1,9 @@
 {
   "version": 1,
   "files": {
+    "flow-page/scripts/ask-form.ts": "0fdfc7031b8e358bd7cedd900d5ee6c3d5cc8f78a987f2d38e3373b8a94e1b86",
     "flow-page/scripts/assets.ts": "617f245cae28773fd5c063c51d90f263573295dd1824e4b00040fac4eff2e55f",
-    "flow-page/scripts/cli.ts": "a1c46c260035812ffb6a93f530505b14397699205687a14fe2d6bc6b6f72dab0",
+    "flow-page/scripts/cli.ts": "d7de824f52e02ca98ba24b7cb1f805e71b47b6ba986e2ada0103441777be976e",
     "flow-page/scripts/code.ts": "083e0d45892d01b192e9d49e4f5517c97bbed69110e6bbbccb49b33505f440e2",
     "flow-page/scripts/comments.ts": "8efa45fd5ddc56fa88fab78e05e35a798efe46e9c56a9dab48fdfb000be1281f",
     "flow-page/scripts/contracts.ts": "0e8a4d76cbcfac686cacd65424876a43854683dfa5c00de0763cef060e62488f",
