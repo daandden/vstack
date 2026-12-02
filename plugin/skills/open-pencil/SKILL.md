@@ -21,9 +21,9 @@ For ordinary upload or fetch, read the [saved-token and authentication failure r
 3. Pass `document_id` and `page_id` wherever the live schema accepts them. Use the resolved frame or child node IDs, and set the parent explicitly when creating layers in a frame. Do not substitute the active tab, a session's remembered document, or the current selection for named targets. If the exposed tools cannot target the named design reliably, stop.
 4. Keep inspection and presentation of an already-saved revision read-only. Change only the designs, comments, or statuses the user asked to change. A design edit does not authorize comment resolution or status changes. Read the named frames back with the same IDs to check the result.
 
-If this session's configured OpenPencil MCP connection is missing or fails discovery or transport, report the unavailable server and the observed error, if any. Stop live design work and wait for a working connection. Let the MCP client handle discovery and retries. Do not retry the connection yourself or probe the endpoint with `curl`, raw HTTP, another MCP server, or any other tool.
+If this session cannot discover or call the configured OpenPencil MCP server because its tool inventory is missing or discovery or transport failed, report that the session cannot use that server. Include any diagnostic the session exposes. State that the desktop app's status is unknown. Stop live design work and let the MCP client handle discovery and retries. Do not retry the connection yourself or probe the endpoint with `curl`, raw HTTP, another MCP server, or any other tool.
 
-If a reachable server reports that it cannot connect to the OpenPencil desktop app, report the unavailable app and that evidence. If the evidence does not distinguish the two, report what failed and what remains unknown.
+Report the desktop app as unavailable only if a reachable OpenPencil MCP server explicitly reports that it cannot connect to the app. Include the server's report.
 
 Without the app or MCP server, pause live design work and new Design baselines. Work against an existing Design baseline can continue in file mode.
 

@@ -4,6 +4,8 @@
 
 Use the PikPak file ID and full SHA-256 in the spec. For ordinary implement and Verify fetches, follow the [saved-token rules](pikpak-login.md). Use the isolated launcher only for the open-pencil Verify recipe's own proof. Make the exact-ID download the first PikPak call. The credential can write, but this fetch authorizes only that download.
 
+Choose a fresh `.fig` download path in a private local directory. If the caller supplies an absolute fixture output directory for the scoped launcher, use that directory or a fresh subdirectory beneath it. Keep the path inside the supplied directory after resolving symlinks. Do not fall back to a default temp location outside it. Leave the `.fig` path and its `.part` sibling uncreated before the download. Use the same `$downloaded_fig` for the exact-ID download, byte check, and file-mode render.
+
 ```sh
 pikpak download "$file_id" -o "$downloaded_fig"
 shasum -a 256 "$downloaded_fig"

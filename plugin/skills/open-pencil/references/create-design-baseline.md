@@ -14,6 +14,8 @@ Make the design edits yourself. The user requests changes in words or through ca
    Recheck the saved path's SHA-256 before presenting the previews. If it differs from the pin, stop and report both hashes. In Private mode, give only absolute preview paths outside the private artifacts. Publishing the images anywhere else, including a Flow or a tracker, needs separate recorded approval under the [Private-mode rule](../../../rules/vstack-private-mode.md).
 3. Present the previews, frame scope, and pinned digest in your reply. End the turn and use the user's next words as approval or a change request. Do not open an `ask` form or other dialog to collect design approval. If the presentation is itself a round of a running grill or Flow question, use that round's recorded answer instead.
 
+   If a review render substitutes a font, disclose the substitution in the preview feedback. Keep preview diagnostics out of the Design baseline record.
+
    Approval covers only the pinned file you presented. Read the open canvas comments on the named document and page with `list_comments` before acting on approval. An open comment asking for a change to the design, or a reply that approves and also asks for a change, is a change request, not approval. A save, a suggestion, or silence does not count as approval.
 4. If you edit the design after pinning, discard the prior pin and any approval of it. Save, pin the new SHA-256, render and present the new preview, and proceed only after the user approves that revision. Do not try to detect unsaved editor edits or save or close the document to probe. Edits never saved before the preview are outside the approval.
 
@@ -42,4 +44,6 @@ On every listing, follow each `next_page_token` with `-t "$next_page_token"` on 
 
 Return the record to the current workflow owner only after the exact-ID byte check passes. Include the PikPak folder ID, file ID, full SHA-256, and agreed frame node IDs. Include required behaviors mapped to the project's UI SDK components, explicit requirements the editor cannot annotate, and design tokens mapped to project tokens. Follow the [design intent rules](../SKILL.md#read-design-intent-for-implementation). The spec carries this record, not a local path, PNG, token, or live document reference.
 
-In Private mode only, follow [Export private SVGs](export-private-svgs.md) after the exact-ID byte check passes and before removing the verified download. The SVGs accompany the Design baseline record. In Standard mode, return the record unchanged and export no SVGs.
+In Private mode only, follow [Export private SVGs](export-private-svgs.md) after the exact-ID byte check passes and before removing the verified download. The SVGs and per-frame availability reports accompany the Design baseline record.
+
+In Standard mode, write only the record above in the spec's Design baseline section: the PikPak folder ID, file ID, full SHA-256, agreed frame node IDs, and agreed design intent. Keep the mapped behaviors, explicit requirements, and token mappings. Do not add SVG exports or references, render availability entries, or preview font substitutions to the Standard spec. A font can be an agreed design requirement without recording whether it resolved in the preview.
