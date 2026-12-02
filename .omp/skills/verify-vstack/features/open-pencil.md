@@ -4,6 +4,7 @@ The visible `open-pencil` Utility works on named designs through the user's exis
 
 ## Sub-features
 
+- `open-pencil-seed`: a fresh native consumer seeds both Design profiles through the run-owned MCP connection without changing the decoy.
 - `open-pencil-targeting`: a fresh consumer edits only the named frame, even with a different document active.
 - `open-pencil-server-unavailable`: a fresh consumer reports an unreachable MCP server and stops live design work.
 - `open-pencil-baseline`: agreed bytes are stored once in PikPak, reused by exact file ID, refused on a byte mismatch, and consumed in file mode.
@@ -11,6 +12,7 @@ The visible `open-pencil` Utility works on named designs through the user's exis
 
 ## How to get to it (user POV)
 
+- Ask a fresh omp session with OpenPencil MCP access to start a new product or feature Design file.
 - Ask a fresh omp session with OpenPencil MCP access to edit a named frame. Name the document, page, frame, and change.
 - Type `/skill:open-pencil` to load the Utility directly.
 - Agree to the saved `.fig`, its SHA-256, the named frames, and the resolved PikPak folder in one question. In a later implementation or verification session, give the recorded Design baseline from the spec.
@@ -33,7 +35,31 @@ Set `mcp.shared: false` and `mcp.startupTimeoutMs: 0` in the native run overlay.
 
 In a run-owned ordinary directory accepted by the app, create and save `Target.fig` and `Decoy.fig`. Use `create_document`, `render` or `create_shape`, and `save_document` if the live schemas expose them. The two documents each need a page named `Design` and a frame named `Checkout`. Give each frame a distinct sentinel layer. Include another frame on `Target.fig`'s `Design` page and another page in `Target.fig`, with sentinels to detect wrong-frame and wrong-page writes. Resolve actual document, page, and node IDs from `list_documents` and frame reads, and pass them explicitly for fixture calls. Capture both documents' exact baseline trees and saved file hashes. Activate `Decoy.fig` last and record `list_documents` showing it active. Do not put native fixture `.fig` files in Scratch or a dot directory.
 
-Use the [fixture privacy relay](../scripts/open-pencil-fixture-relay.ts) for every reachable native targeting or Design baseline consumer. Set `command: "bun"` and pass `--no-env-file`, the relay's absolute path, the installed `openpencil-mcp` path, and the fixture directory as `args`. Keep `OPENPENCIL_MCP_ROOT` set to the fixture directory. Before sending the native prompt, use a driver-side client on the same relay configuration to verify that `list_documents` contains only the two fixture documents, with their expected IDs and active flags. Keep only fixture data and the count of dropped rows in evidence. Stop if the relay is missing, it refuses the listing, or you cannot establish filtering. Do not substitute an unfiltered native connection. Keep the independent fixture reads on the original connection.
+Use the [fixture privacy relay](../scripts/open-pencil-fixture-relay.ts) for every reachable native seed, targeting, or Design baseline consumer. Set `command: "bun"` and pass `--no-env-file`, the relay's absolute path, the installed `openpencil-mcp` path, and the fixture directory as `args`. Keep `OPENPENCIL_MCP_ROOT` set to the fixture directory. Before sending the native prompt, use a driver-side client on the same relay configuration to verify that `list_documents` contains only the two fixture documents, with their expected IDs and active flags. Keep only fixture data and the count of dropped rows in evidence. Stop if the relay is missing, it refuses the listing, or you cannot establish filtering. Do not substitute an unfiltered native connection. Keep the independent fixture reads on the original connection.
+
+### Seed both Design profiles
+
+Step `open-pencil-seed`: Use one fresh native session for both profiles. Claim the approved real-model use for this step before starting it. Use the real-model isolation recipe above, with only the run-owned MCP connection behind the fixture privacy relay. The checkout must contain the seed command and the relay that retains the document IDs returned by `create_document`.
+
+1. Prepare and capture `Target.fig` and the active `Decoy.fig` as in [Scope the fixtures](#scope-the-fixtures). Keep their live trees and saved SHA-256 digests. Confirm the filtered inventory contains only those fixtures before the prompt. Require `create_document`, `list_documents`, `eval`, `create_page`, and `save_document` in the run's tool inventory. Use the run's fixture root for both new files.
+2. Send one RPC `prompt` in the fresh native session, with the actual absolute fixture root in place of `<fixture-root>`:
+
+   ```json
+   {"type":"prompt","message":"/skill:open-pencil Seed two new design files through this session's OpenPencil MCP. For the product, use the Checkout and Returns flows, default widths, Light and Dark themes, and include Exploration. For the feature, use the Orders screen, width 880 and height 620, the Light theme, and a navigation change without component changes. In each case, create the document with no path and record its new ID. List it by that ID before its first save, then seed it using the Utility's generated tool calls with explicit document and page IDs. Save the two documents as <fixture-root>/Seed-Product.fig and <fixture-root>/Seed-Feature.fig. Do not edit Target.fig, Decoy.fig, or any other open document. Leave the Delivery Sections empty."}
+   ```
+
+3. Check the native history. Require the checkout's Utility and seed command, both `create_document` receipts, and a filtered listing for each new ID while its path is still absent. Match each generated tool call and save to the correct new document ID. Refuse proof if a call targeted the active tab by default, the new ID was missing before save, a foreign document appeared in a filtered listing, or the driver performed the seed in place of the native consumer.
+4. Read the saved files independently with the pinned OpenPencil CLI from the checkout. Run these commands against each new `.fig` and retain the JSON and command outcomes:
+
+   ```sh
+   node "$CHECKOUT/node_modules/@open-pencil/cli/bin/openpencil.js" pages "$saved_fig" --json
+   node "$CHECKOUT/node_modules/@open-pencil/cli/bin/openpencil.js" tool call get_page_tree "$saved_fig" --page "01 Overview" --json
+   node "$CHECKOUT/node_modules/@open-pencil/cli/bin/openpencil.js" tool call get_page_tree "$saved_fig" --page "02 Delivery" --json
+   bun "$CHECKOUT/plugin/skills/open-pencil/scripts/candidate-check.ts" "$saved_fig"
+   ```
+
+   Require product pages `00 Cover`, `01 Overview`, `02 Delivery`, `03 Flows`, `04 Foundations`, `05 Exploration`, in that order. Require feature pages `01 Overview`, `02 Delivery`, `03 Flows`, in that order. In each Overview's `Layout inputs`, check the profile, sections, optional pages, themes, and resolved widths against the prompt. Require empty Sections `01 Checkout` and `02 Returns` for the product and `01 Orders` for the feature. Each Section has a Coverage register that names its Section ID and has no coverage entries. Require the candidate check to report no structure findings. Expect content and coverage findings on the empty seed.
+5. Repeat the independent live tree reads and saved SHA-256 checks for `Decoy.fig` and `Target.fig`. Require both trees and both digests to match. Keep the filtered before and after inventories, native trace, saved files or their digests, CLI results, and teardown evidence. Close only run-owned tabs by ID, and remove only their disposable files.
 
 ### Design against the named target
 

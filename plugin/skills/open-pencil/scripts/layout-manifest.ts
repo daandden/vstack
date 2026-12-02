@@ -71,3 +71,19 @@ export const layoutManifest = {
     grid: { columns: "screen", rows: "state" },
   },
 } as const;
+
+export type LayoutProfile = keyof typeof layoutManifest.profiles;
+export type PageDefinition = { role: string; name: string; required: boolean; when?: string };
+
+export function resolveLayoutPages(profile: LayoutProfile, selection?: unknown) {
+  const pages: readonly PageDefinition[] = layoutManifest.profiles[profile].pages;
+  const optional = (page: PageDefinition) => page.when ?? page.role;
+  if (selection !== undefined && (!Array.isArray(selection) || new Set(selection).size !== selection.length
+    || selection.some(key => !pages.some(page => !page.required && optional(page) === key)))) return;
+
+  return pages.flatMap(page => {
+    const selected = page.required || (selection?.includes(optional(page)) ?? false);
+    if (page.when && selection !== undefined && !selected) return [];
+    return [{ ...page, selected, required: page.required || (page.when !== undefined && selected) }];
+  });
+}

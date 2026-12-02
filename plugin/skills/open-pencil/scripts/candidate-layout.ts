@@ -1,11 +1,10 @@
-import { layoutManifest as manifest } from "./layout-manifest.ts";
+import { layoutManifest as manifest, type PageDefinition } from "./layout-manifest.ts";
 
 export type DesignNode = {
   id: string; type: string; name: string; x: number; y: number; width: number; height: number;
   rotation: number; text?: string; locked?: boolean; hasImage?: boolean; children: DesignNode[];
 };
 export type Report = (group: "structure" | "content" | "coverage", code: string, message: string, node?: DesignNode) => void;
-export type PageDefinition = { role: string; name: string; required: boolean };
 export type Viewport = { width: number; height: number };
 
 type Cell = { screen: string; state: string; width: number; theme: string };

@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { checkCoverage, lintKey } from "./candidate-coverage.ts";
 import { namedText, names, readLayout, readObject, record, text, viewports,
-  type DesignNode as Node, type PageDefinition, type Report } from "./candidate-layout.ts";
-import { layoutManifest as manifest } from "./layout-manifest.ts";
+  type DesignNode as Node, type Report } from "./candidate-layout.ts";
+import { layoutManifest as manifest, resolveLayoutPages, type LayoutProfile } from "./layout-manifest.ts";
 import { openPencilCLI } from "./openpencil-cli.ts";
 
 type Finding = { group: Parameters<Report>[0]; code: string; message: string; nodeId?: string };
@@ -93,7 +93,7 @@ async function check(file: string, agreedIds: string[]) {
   const run = openPencilCLI();
   const work = mkdtempSync(join(tmpdir(), "open-pencil-candidate-"));
   const findings: Finding[] = [];
-  let profile: string | null = null;
+  let profile: LayoutProfile | null = null;
   const report: Report = (group, code, message, node) => {
     findings.push({ group, code, message, ...(node && { nodeId: node.id }) });
   };
@@ -108,8 +108,8 @@ async function check(file: string, agreedIds: string[]) {
       throw new Error("OpenPencil returned an invalid document tree");
     }
     const pages: Node[] = tree;
-    const profiles = Object.values(manifest.profiles) as { pages: readonly PageDefinition[] }[];
-    const overviewNames = profiles.flatMap(profile => profile.pages.filter(page => page.role === "overview").map(page => page.name));
+    const overviewNames: string[] = Object.values(manifest.profiles).flatMap(({ pages }) =>
+      pages.filter(page => page.role === "overview").map(page => page.name));
     const overviewPage = pages.find(page => overviewNames.includes(page.name));
     const overviewName = overviewPage?.name ?? overviewNames[0];
     const overview = overviewPage?.children.find(node => node.type === "FRAME" && node.name === manifest.overview.frame);
@@ -122,10 +122,10 @@ async function check(file: string, agreedIds: string[]) {
     } else if (!Object.hasOwn(manifest.profiles, inputs.profile)) {
       report("content", "unknown-profile", `Unknown Design profile ${inputs.profile} on ${overviewName}`, overviewPage);
     } else {
-      profile = inputs.profile;
+      profile = inputs.profile as LayoutProfile;
     }
-    const definition = profile ? manifest.profiles[profile as keyof typeof manifest.profiles] : undefined;
-    const exploration = definition?.pages.find(page => page.role === "exploration")?.name;
+    const definition = profile && manifest.profiles[profile];
+    const exploration = definition ? definition.pages.find(page => page.role === "exploration")?.name : undefined;
     const location = new Map<string, NodeLocation>();
     function index(node: Node, page: Node) {
       if (location.has(node.id)) report("structure", "duplicate-node-id", `Duplicate ID for ${node.name} on ${page.name}`, node);
@@ -133,10 +133,13 @@ async function check(file: string, agreedIds: string[]) {
       for (const child of node.children) index(child, page);
     }
     for (const page of pages) index(page, page);
-    if (definition && inputs) {
+    if (profile && definition && inputs) {
       const feature = "comparison" in definition ? definition : undefined;
-      const { sections, registers } = readLayout(pages, definition.pages, report, !!feature?.oneScreenPerSection);
-      const covers = definition.pages.filter(page => page.role === "cover");
+      const resolved = resolveLayoutPages(profile, inputs.optionalPages);
+      if (!resolved) report("content", "optional-pages-invalid", `${overviewName} needs valid optional page keys for ${profile}`, overview);
+      const definitions = resolved ?? definition.pages;
+      const { sections, registers } = readLayout(pages, definitions, report, !!feature?.oneScreenPerSection);
+      const covers = definitions.filter(page => page.role === "cover");
       for (const page of pages) if (covers.some(cover => cover.name === page.name)) checkCover(page, report);
       if (overviewPage && overviewPage.children.filter(node => node.type === "FRAME" && node.name === manifest.overview.frame).length > 1) {
         report("structure", "duplicate-overview", `${overviewName} has more than one ${manifest.overview.frame} frame`, overviewPage);

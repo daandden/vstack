@@ -16,6 +16,7 @@ Read page roles, names, and geometry from the [Layout manifest](../scripts/layou
 
 - **Cover.** Under the Cover page, draw one direct frame. Use the manifest's frame name, dimensions, and field names. Each field is a direct text layer named for the field. Put the URL in the ticket link layer and keep the purpose on one line.
 - **Overview.** In the Overview frame, add one direct `Layout inputs` text layer containing a JSON object. Use `profile: "product"` or `profile: "feature"`. Record `widths` as an ordered list of viewport objects, such as `{ "width": 880, "height": 620 }`. A product file may omit `widths` to use the manifest defaults. A feature file records the resolved widths even when it uses the defaults. Record the project's ordered `themes` string list. The check never supplies a theme.
+  In a seeded file, `optionalPages` records the chosen optional page keys, with `[]` recording that none apply. For a feature, the check requires the pages whose conditions are recorded and rejects those whose conditions are not recorded in that list. When the field itself is absent, the check treats the conditions as unspecified and does not infer them from page presence. Exploration stays optional in the product profile.
 - **Coverage register.** On the Delivery page, put one frame beside each Section. Use the manifest's register prefix followed by the Section name. Add one direct `Coverage entries` text layer with the JSON below. Use the Section's node ID so the register identifies the Section even if a name is repeated.
 
 ```json

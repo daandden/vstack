@@ -8,7 +8,9 @@ const root = realpathSync(fixture);
 const child = spawn([bridge], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' });
 type JsonObject = Record<string, unknown>;
 type RpcId = string | number;
-const pendingCalls = new Map<RpcId, boolean>();
+const pendingCalls = new Map<RpcId, string | undefined>();
+const createdDocuments = new Set<string>();
+const fixtureFiles = new Set(['Target.fig', 'Decoy.fig', 'Seed-Product.fig', 'Seed-Feature.fig']);
 
 function object(value: unknown): JsonObject {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Unexpected MCP object');
@@ -26,8 +28,7 @@ function isRpcId(value: unknown): value is RpcId {
 
 function localDocument(path: string) {
   try {
-    const rel = relative(root, realpathSync(path));
-    return rel === 'Target.fig' || rel === 'Decoy.fig';
+    return fixtureFiles.has(relative(root, realpathSync(path)));
   } catch { return false; }
 }
 
@@ -38,7 +39,10 @@ function filter(value: unknown) {
   for (const row of input as unknown[]) {
     const doc = object(row);
     const path = doc.path;
-    if (path == null) continue;
+    if (path == null) {
+      if (typeof doc.id === 'string' && createdDocuments.has(doc.id)) documents.push(doc);
+      continue;
+    }
     if (typeof path !== 'string') throw new Error('Unexpected list_documents path');
     if (localDocument(path)) documents.push(doc);
   }
@@ -50,14 +54,26 @@ type ListResult = {
   structuredContent?: { documents: JsonObject[] };
 };
 
-function filterResult(value: unknown) {
+function resultText(value: unknown) {
   const result = object(value);
   if (result.isError === true || !Array.isArray(result.content) || result.content.length !== 1) {
-    throw new Error('Unexpected list_documents content');
+    throw new Error('Unexpected tool result content');
   }
   const content = object(result.content[0]);
-  if (content.type !== 'text' || typeof content.text !== 'string') throw new Error('Unexpected list_documents text');
-  const { documents, dropped } = filter(parseObject(content.text));
+  if (content.type !== 'text' || typeof content.text !== 'string') throw new Error('Unexpected tool result text');
+  return { result, data: parseObject(content.text) };
+}
+
+function retainCreatedDocument(value: unknown) {
+  const { data } = resultText(value);
+  const id = data.created === true ? object(data.target).documentId : undefined;
+  if (typeof id !== 'string' || !id) throw new Error('Missing created document ID');
+  createdDocuments.add(id);
+}
+
+function filterResult(value: unknown) {
+  const { result, data } = resultText(value);
+  const { documents, dropped } = filter(data);
   const safe: ListResult = { content: [{ type: 'text', text: JSON.stringify({ documents }) }] };
   if (result.structuredContent !== undefined) {
     safe.structuredContent = { documents: filter(result.structuredContent).documents };
@@ -70,8 +86,8 @@ async function requests() {
     const message = parseObject(line);
     if (typeof message.method === 'string' && message.id !== undefined) {
       if (!isRpcId(message.id) || pendingCalls.has(message.id)) throw new Error('Unexpected MCP request ID');
-      const listing = message.method === 'tools/call' && object(message.params).name === 'list_documents';
-      pendingCalls.set(message.id, listing);
+      const name = message.method === 'tools/call' ? object(message.params).name : undefined;
+      pendingCalls.set(message.id, typeof name === 'string' ? name : undefined);
     }
     child.stdin.write(line + '\n');
     await child.stdin.flush();
@@ -95,9 +111,19 @@ async function responses() {
         continue;
       }
       if (!isRpcId(message.id) || !pendingCalls.has(message.id)) throw new Error('Unmatched MCP response');
-      const listing = pendingCalls.get(message.id);
+      const name = pendingCalls.get(message.id);
       pendingCalls.delete(message.id);
-      if (!listing) {
+      if (name !== 'list_documents') {
+        if (name === 'create_document' && message.error === undefined) {
+          try {
+            if (object(message.result).isError !== true) retainCreatedDocument(message.result);
+          } catch {
+            process.stdout.write(JSON.stringify({
+              jsonrpc: '2.0', id: message.id, error: { code: -32603, message: 'Could not retain the created fixture document ID' },
+            }) + '\n');
+            continue;
+          }
+        }
         process.stdout.write(line + '\n');
         continue;
       }
