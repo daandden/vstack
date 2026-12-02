@@ -30,7 +30,7 @@ async function candidate(variant: string, inspect: (file: string, id: string, fr
   }
 }
 
-test.concurrent("a saved product candidate passes on its exact bytes without changing them", async () => {
+test.serial("a saved product candidate passes on its exact bytes without changing them", async () => {
   await candidate("conforming", async (file, id) => {
     const before = sha256(file);
     const result = await run("candidate-check.ts", file, id);
@@ -52,7 +52,7 @@ const structureCases = [
 ] as const;
 
 for (const [variant, code, named] of structureCases) {
-  test.concurrent(`reports ${variant} with its page or frame`, async () => {
+  test.serial(`reports ${variant} with its page or frame`, async () => {
     await candidate(variant, async (file) => {
       const result = await run("candidate-check.ts", file);
       if (result.exitCode !== 1) throw new Error(`Expected findings, got exit ${result.exitCode}\n${result.stdout}${result.stderr}`);
@@ -74,7 +74,7 @@ const findingCases = [
 ] as const;
 
 for (const [variant, group, code, named, render] of findingCases) {
-  test.concurrent(`reports ${variant} with actionable findings`, async () => {
+  test.serial(`reports ${variant} with actionable findings`, async () => {
     await candidate(variant, async (file, id) => {
       const before = sha256(file);
       const result = await run("candidate-check.ts", file, ...(render ? [id] : []));
@@ -91,7 +91,7 @@ for (const [variant, group, code, named, render] of findingCases) {
 }
 
 for (const variant of ["product-na", "custom-width", "defaults", "grid", "lint-accounted"]) {
-  test.concurrent(`accepts ${variant}`, async () => {
+  test.serial(`accepts ${variant}`, async () => {
     await candidate(variant, async (file) => {
       const result = await run("candidate-check.ts", file);
       if (result.exitCode !== 0) throw new Error(`${result.stdout}${result.stderr}`);
@@ -100,7 +100,7 @@ for (const variant of ["product-na", "custom-width", "defaults", "grid", "lint-a
   });
 }
 
-test.concurrent("a compact feature candidate passes on its exact bytes", async () => {
+test.serial("a compact feature candidate passes on its exact bytes", async () => {
   await candidate("feature-compact", async (file, id) => {
     const before = sha256(file);
     const result = await run("candidate-check.ts", file, id);
@@ -111,7 +111,7 @@ test.concurrent("a compact feature candidate passes on its exact bytes", async (
 });
 
 for (const variant of ["feature-optional-pages", "feature-flows", "feature-foundations", "feature-na"]) {
-  test.concurrent(`accepts ${variant}`, async () => {
+  test.serial(`accepts ${variant}`, async () => {
     await candidate(variant, async (file) => {
       const result = await run("candidate-check.ts", file);
       if (result.exitCode !== 0) throw new Error(`${result.stdout}${result.stderr}`);
@@ -124,7 +124,6 @@ const featureFindings = [
   ["feature-page-order", "feature", "page-order", "03 Flows"],
   ["feature-misnamed-section", "feature", "section-name", "01 Not Orders"],
   ["feature-misnamed-frame", "feature", "frame-name", "Proposed Orders"],
-  ["feature-missing-overview", null, "no-profile", "01 Overview"],
   ["feature-cover", "feature", "unexpected-page", "00 Cover"],
   ["feature-exploration", "feature", "unexpected-page", "05 Exploration"],
   ["feature-product-rules", "product", "required-page-missing", "00 Cover"],
@@ -143,7 +142,7 @@ const featureFindings = [
 ] as const;
 
 for (const [variant, profile, code, named] of featureFindings) {
-  test.concurrent(`reports ${variant} for its recorded profile`, async () => {
+  test.serial(`reports ${variant} for its recorded profile`, async () => {
     await candidate(variant, async (file) => {
       const result = await run("candidate-check.ts", file);
       if (result.exitCode !== 1) throw new Error(`Expected findings, got exit ${result.exitCode}\n${result.stdout}${result.stderr}`);
@@ -153,3 +152,36 @@ for (const [variant, profile, code, named] of featureFindings) {
     });
   });
 }
+
+// Use the actual saved files in both the full check and the pre-standard inspection.
+for (const [variant, code, location] of [
+  ["feature-missing-overview", "profile-misplaced", "Unmarked notes"],
+  ["ambiguous-profile", "profile-ambiguous", "03 Flows"],
+] as const) {
+  test.serial(`profile-gate blocks ${variant} instead of reporting no profile`, async () => {
+    await candidate(variant, async file => {
+      const before = sha256(file);
+      for (const flags of [[], ["--profile-only"]]) {
+        const result = await run("candidate-check.ts", ...flags, file);
+        if (result.exitCode !== 1) throw new Error(`Expected blocking drift, got exit ${result.exitCode}\n${result.stdout}${result.stderr}`);
+        const report = JSON.parse(result.stdout);
+        expect(report).toMatchObject({ ok: false, profile: null, sha256: before });
+        expect(report.findings).toContainEqual(expect.objectContaining({
+          code, nodeId: expect.any(String), message: expect.stringContaining(location),
+        }));
+        expect(report.findings).not.toContainEqual(expect.objectContaining({ code: "no-profile" }));
+      }
+      expect(sha256(file)).toBe(before);
+    });
+  });
+}
+
+test.serial("profile-gate inspection accepts a truly unprofiled legacy file", async () => {
+  await candidate("legacy", async file => {
+    const before = sha256(file);
+    const result = await run("candidate-check.ts", "--profile-only", file);
+    if (result.exitCode !== 0) throw new Error(`${result.stdout}${result.stderr}`);
+    expect(JSON.parse(result.stdout)).toEqual({ ok: true, profile: null, sha256: before, findings: [] });
+    expect(sha256(file)).toBe(before);
+  });
+});

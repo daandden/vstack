@@ -10,6 +10,16 @@ Pass the IDs of all frames proposed for agreement. With no IDs, the command chec
 
 Exit `0` returns `ok: true`, the profile, and the SHA-256 of the checked bytes. Exit `1` returns structure, content, or coverage findings under `findings`, with node IDs when available. Exit `2` means the check could not run. A `no-profile` finding does not decide whether a file predates the standard.
 
+## Inspect for a recorded profile
+
+Use this read-only inspection when the [Design baseline workflow](create-design-baseline.md) has pre-standard evidence. It reads the saved tree, but does not check the layout, lint, or renders.
+
+```sh
+bun "$(realpath skill://open-pencil/scripts/candidate-check.ts)" --profile-only "$candidate_fig"
+```
+
+Exit `0` with `ok: true` and `profile: null` means there is no recorded profile on the returned `sha256`. A named profile still requires the full check. Misplaced, ambiguous, invalid, or unknown `Layout inputs` records fail the inspection. An inspection failure never qualifies the file for the pre-standard route.
+
 ## Canvas records
 
 Read page roles, names, and geometry from the [Layout manifest](../scripts/layout-manifest.ts). Write each record as editable canvas text, not plugin data.

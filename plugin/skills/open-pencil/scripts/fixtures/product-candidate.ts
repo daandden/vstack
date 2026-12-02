@@ -24,6 +24,13 @@ function text(parent, name, value, y = 0) {
   t.name = name; t.fontSize = 16; t.characters = value; t.y = y;
   return t;
 }
+if (variant === "legacy") {
+  const page = figma.currentPage;
+  page.name = "Design";
+  const checkout = frame(page, "Checkout", 0, 0, 390, 640);
+  text(checkout, "Order summary", "Your orders");
+  return { id: checkout.id, frameName: checkout.name };
+}
 if (variant.startsWith("feature-")) {
   const overview = figma.currentPage; overview.name = "01 Overview";
   const delivery = figma.createPage(); delivery.name = "02 Delivery";
@@ -132,6 +139,10 @@ const section = figma.createSection();
 delivery.appendChild(section); section.name = "01 Orders"; section.x = 0; section.y = 0;
 const screens = variant === "grid" ? ["01 Orders", "02 Detail"] : ["01 Orders"];
 const states = variant === "grid" ? ["Ideal", "Error"] : ["Ideal"];
+if (variant === "ambiguous-profile") {
+  const duplicate = frame(figma.root.children.find(page => page.name === "03 Flows"), "Copied Overview", 0, 0, 800, 400);
+  text(duplicate, "Layout inputs", JSON.stringify({ profile: "product", widths, themes }));
+}
 const entries = [];
 const lint = [];
 let y = 64;

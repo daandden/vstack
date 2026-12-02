@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Require a passing OpenPencil candidate check and a Design review with no open gaps before Design baseline agreement. Disclose when a file without a profile predates the standard and was not checked."
+  ]
+}

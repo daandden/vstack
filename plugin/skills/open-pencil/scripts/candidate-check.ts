@@ -89,7 +89,7 @@ function checkLint(run: ReturnType<typeof openPencilCLI>, snapshot: string, reco
   }
 }
 
-async function check(file: string, agreedIds: string[]) {
+async function check(file: string, agreedIds: string[], profileOnly: boolean) {
   const run = openPencilCLI();
   const work = mkdtempSync(join(tmpdir(), "open-pencil-candidate-"));
   const findings: Finding[] = [];
@@ -97,6 +97,10 @@ async function check(file: string, agreedIds: string[]) {
   const report: Report = (group, code, message, node) => {
     findings.push({ group, code, message, ...(node && { nodeId: node.id }) });
   };
+  async function finish(digest: string) {
+    if (await sha256(file) !== digest) report("structure", "candidate-changed", "The candidate file changed during the check");
+    return { ok: findings.length === 0, profile, sha256: digest, findings };
+  }
 
   try {
     const snapshot = join(work, "candidate.fig");
@@ -113,26 +117,37 @@ async function check(file: string, agreedIds: string[]) {
     const overviewPage = pages.find(page => overviewNames.includes(page.name));
     const overviewName = overviewPage?.name ?? overviewNames[0];
     const overview = overviewPage?.children.find(node => node.type === "FRAME" && node.name === manifest.overview.frame);
-    const rows = overview ? namedText(overview, manifest.overview.inputs) : [];
-    const inputs = rows.length === 1 ? readObject(rows[0].text) : undefined;
-    if (rows.length > 1 || (rows.length === 1 && !inputs) || (inputs && Object.hasOwn(inputs, "profile") && !text(inputs.profile))) {
-      report("content", "profile-invalid", `${overviewName} needs one readable ${manifest.overview.inputs} text layer`, overviewPage);
+    const location = profileOnly ? undefined : new Map<string, NodeLocation>();
+    const markers: (NodeLocation & { parent: Node | undefined })[] = [];
+    function index(node: Node, page: Node, parent?: Node) {
+      if (node.type === "TEXT" && node.name === manifest.overview.inputs) markers.push({ node, page, parent });
+      if (location?.has(node.id)) report("structure", "duplicate-node-id", `Duplicate ID for ${node.name} on ${page.name}`, node);
+      else location?.set(node.id, { node, page });
+      for (const child of node.children) index(child, page, node);
+    }
+    for (const page of pages) index(page, page);
+
+    const marker = markers[0];
+    const inputs = readObject(marker?.node.text);
+    if (markers.length > 1) {
+      const places = markers.map(({ page, parent }) => `${parent?.name} on ${page.name}`).join(", ");
+      report("content", "profile-ambiguous", `Keep only one ${manifest.overview.inputs} layer. Found layers in ${places}`, markers[1].node);
+    } else if (marker && (marker.page !== overviewPage || marker.parent !== overview)) {
+      report("structure", "profile-misplaced",
+        `Move ${marker.node.name} from ${marker.page.name} into the ${manifest.overview.frame} frame on ${overviewName}`, marker.node);
+    } else if (marker && (!inputs || (Object.hasOwn(inputs, "profile") && !text(inputs.profile)))) {
+      report("content", "profile-invalid", `${overviewName} needs one readable ${manifest.overview.inputs} text layer`, marker.node);
     } else if (!inputs || !text(inputs.profile)) {
-      report("content", "no-profile", `No profile recorded on ${overviewName}`, overviewPage);
+      if (!profileOnly) report("content", "no-profile", `No profile recorded on ${overviewName}`, overviewPage);
     } else if (!Object.hasOwn(manifest.profiles, inputs.profile)) {
       report("content", "unknown-profile", `Unknown Design profile ${inputs.profile} on ${overviewName}`, overviewPage);
     } else {
       profile = inputs.profile as LayoutProfile;
     }
+    if (!location) return await finish(digest);
     const definition = profile && manifest.profiles[profile];
     const exploration = definition ? definition.pages.find(page => page.role === "exploration")?.name : undefined;
-    const location = new Map<string, NodeLocation>();
-    function index(node: Node, page: Node) {
-      if (location.has(node.id)) report("structure", "duplicate-node-id", `Duplicate ID for ${node.name} on ${page.name}`, node);
-      else location.set(node.id, { node, page });
-      for (const child of node.children) index(child, page);
-    }
-    for (const page of pages) index(page, page);
+
     if (profile && definition && inputs) {
       const feature = "comparison" in definition ? definition : undefined;
       const resolved = resolveLayoutPages(profile, inputs.optionalPages);
@@ -185,20 +200,20 @@ async function check(file: string, agreedIds: string[]) {
       }
       rmSync(output, { force: true });
     }
-    if (await sha256(file) !== digest) report("structure", "candidate-changed", "The candidate file changed during the check");
-    return { ok: findings.length === 0, profile, sha256: digest, findings };
+    return await finish(digest);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
-const [input, ...ids] = process.argv.slice(2);
-if (!input || extname(input).toLowerCase() !== ".fig" || ids.some(id => !text(id))) {
-  console.error("Usage: bun candidate-check.ts FILE.fig [AGREED_FRAME_ID ...]");
+const profileOnly = process.argv[2] === "--profile-only";
+const [input, ...ids] = process.argv.slice(profileOnly ? 3 : 2);
+if (!input || extname(input).toLowerCase() !== ".fig" || (profileOnly ? ids.length > 0 : ids.some(id => !text(id)))) {
+  console.error("Usage: bun candidate-check.ts FILE.fig [AGREED_FRAME_ID ...]\n       bun candidate-check.ts --profile-only FILE.fig");
   process.exitCode = 2;
 } else {
   try {
-    const result = await check(resolve(input), ids);
+    const result = await check(resolve(input), ids, profileOnly);
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = result.ok ? 0 : 1;
   } catch (error) {
