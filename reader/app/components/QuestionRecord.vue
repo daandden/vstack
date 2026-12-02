@@ -1,20 +1,16 @@
 <script setup lang="ts">
 import { current } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
-import { askLabel, foldedQuestionOutcome, type QuestionView } from "~/utils/flow";
+import { foldedQuestionOutcome, type QuestionView } from "~/utils/flow";
 
-const { q } = defineProps<{ q: QuestionView }>();
+const { q, card } = defineProps<{ q: QuestionView; card?: boolean }>();
 const { flow } = useReaderState();
 const disclosure = useTemplateRef<HTMLDetailsElement>("disclosure");
 const expanded = shallowRef(false);
 const rank = computed(() => flow.value!.waiting.rank.get(q.id));
-const outcome = computed(() => foldedQuestionOutcome(q));
-const latest = computed(() => flow.value!.latestAttempt.get(q.id));
-const latestLabel = computed(() => {
-  if (!latest.value) return;
-  const f = flow.value!;
-  const title = askLabel(f, latest.value.id);
-  return latest.value.stage === q.stage ? title : `${title} in ${f.stage.get(latest.value.stage)?.label}`;
+const outcome = computed(() => {
+  const status = foldedQuestionOutcome(q);
+  return /^(You|Agent)/.test(status) ? status : status.charAt(0).toLowerCase() + status.slice(1);
 });
 
 watch(() => q.open, open => {
@@ -23,18 +19,31 @@ watch(() => q.open, open => {
 </script>
 
 <template>
-  <article :id="q.id" class="question grid gap-2.5" :data-fold-target="`${q.id}-fold`" :data-state="q.answer.state" :data-next="rank" :data-retired="q.retired ? '' : undefined" data-stop>
+  <article v-if="card" :id="q.id" class="question" :data-state="q.answer.state" :data-next="rank" :data-retired="q.retired ? '' : undefined" data-stop>
+    <QuestionBlock :q="q" />
+  </article>
+  <article v-else :id="q.id" class="question grid gap-2.5" :data-fold-target="`${q.id}-fold`" :data-state="q.answer.state" :data-next="rank" :data-retired="q.retired ? '' : undefined" data-stop>
     <details :id="`${q.id}-fold`" ref="disclosure" data-reading-fold :open="q.open || expanded" @toggle="expanded = !q.open && disclosure?.open === true">
-      <summary v-show="!q.open" class="min-h-8 py-1 [overflow-wrap:anywhere]">
-        <template v-if="!expanded">
-          <span class="text-flow-text"><span class="tabular-nums">Q{{ q.q }}: </span><span v-html="inline(q.title)" /></span>
-          <span class="text-small font-normal text-flow-subtext"> · {{ outcome }}</span>
-          <span v-if="q.context.correction || q.answer.correction" class="text-small text-flow-peach"> · Corrected</span>
-          <template v-if="latest"> · <a :href="`#${latest.id}`" class="text-small font-normal">Latest attempt: {{ latestLabel }}</a></template>
-        </template>
-        <template v-else>Collapse question</template>
+      <summary v-show="!q.open" class="history-question" :title="q.title" :aria-current="current === q.id ? 'location' : undefined">
+        <span class="i-lucide-chevron-right history-chevron" aria-hidden="true" />
+        <span class="history-title"><span class="history-number">Q{{ q.q }} </span>{{ q.title }}</span>
+        <span class="history-state">
+          <span class="state-dot" aria-hidden="true" />{{ outcome }}
+          <span v-if="q.context.correction || q.answer.correction"> · Corrected</span>
+        </span>
       </summary>
       <QuestionBlock :q="q" />
     </details>
   </article>
 </template>
+
+<style scoped>
+.history-question { display: flex; align-items: center; inline-size: 100%; min-block-size: var(--spacing-control); gap: var(--spacing-1); border-radius: var(--radius-sm); }
+.history-chevron { flex: none; inline-size: 10px; block-size: 10px; color: var(--color-overlay0); }
+details[open] > .history-question > .history-chevron { rotate: 90deg; }
+.history-number { display: inline-block; min-inline-size: calc(2 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); }
+.history-question[aria-current="location"] { background: var(--color-surface0); }
+.history-question[aria-current="location"] .history-title { font-weight: var(--font-weight-semibold); }
+.history-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; color: var(--color-text); }
+.history-state { flex: none; display: flex; gap: 6px; margin-inline-start: var(--indent); font-size: var(--text-small); font-weight: normal; }
+</style>

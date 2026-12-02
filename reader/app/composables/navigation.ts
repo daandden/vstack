@@ -6,6 +6,19 @@ export const mapOpen = ref(false);
 export const mapTab = ref("stages");
 export const jumpOpen = ref(false);
 export const tab = ref("overview");
+export const stageCards = shallowReactive(new Map<string, string>());
+export const readerFolds = shallowReactive(new Set<string>());
+
+export function setReaderFold(id: string, open: boolean) {
+  if (open) readerFolds.add(id);
+  else readerFolds.delete(id);
+}
+
+function openReaderAncestors(el: HTMLElement | null) {
+  for (let parent = el?.parentElement; parent; parent = parent.parentElement) {
+    if (parent.dataset.readerFoldPanel) setReaderFold(parent.dataset.readerFoldPanel, true);
+  }
+}
 
 const shown = (el: Element) => el.getClientRects().length > 0;
 export const stops = () => [...document.querySelectorAll<HTMLElement>("[data-stop]:not(details[open])")].filter(el => {
@@ -66,12 +79,25 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false):
     heldMove = { id, focus, replaceFragment };
     return true;
   }
+  const f = useReaderState().flow.value;
+  if (f?.stage.has(id)) stageCards.delete(id);
+  const existing = findTarget(id);
+  const question = f?.question.get(id) ?? f?.question.get(existing?.closest<HTMLElement>("[data-reading]")?.dataset.reading ?? "");
+  if (question?.open) stageCards.set(question.stage, question.id);
   document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
+  await nextTick();
+  const fold = findTarget(id)?.dataset.readerFoldToggle;
+  if (fold) setReaderFold(fold, true);
+  openReaderAncestors(findTarget(id));
   await nextTick();
   const el = resolve(id);
   if (!el) return false;
+  const entering = tabOf(el) !== tab.value;
   await reveal(el);
-  bringIntoView(el);
+  if (entering && (el.dataset.tab !== undefined || el.closest("[data-stage-card]")?.getAttribute("data-reading") === el.id)) {
+    scrollTo({ top: 0, behavior: "instant" });
+    keepSelectionAtCurrentScroll();
+  } else bringIntoView(el);
   const stop = el.closest<HTMLElement>("[data-stop]");
   if (stop) current.value = stop.id;
   else markFromScroll();
@@ -87,6 +113,11 @@ export async function applyReaderUpdate(change: () => void) {
   const focused = document.activeElement;
   change();
   const updated = flow.value;
+  const oldCard = previous?.stageEntries.get(tab.value)?.openEntry;
+  if (oldCard?.kind === "question" && !stageCards.has(tab.value)
+    && previous?.question.get(oldCard.id)?.open && updated?.question.get(oldCard.id)?.open === false) {
+    stageCards.set(tab.value, oldCard.id);
+  }
   const question = previous && updated !== previous
     ? updated?.waiting.byStage.get(tab.value)?.items.findLast(({ q }) => !previous.question.has(q.id))?.q
     : undefined;
@@ -210,6 +241,8 @@ export function captureReadingPlace() {
   const anchor = readingAnchor();
   const focused = document.activeElement;
   return {
+    stageCard: stageCards.get(tab.value),
+    readerFolds: [...readerFolds],
     hash: location.hash, tab: tab.value, current: current.value, y: scrollY,
     anchor: anchor?.el.id, top: anchor?.top,
     openDetails: [...readingDetails()].filter(el => el.open).map(detailKey),
@@ -219,10 +252,12 @@ export function captureReadingPlace() {
 }
 
 export async function restoreReadingPlace(value: unknown): Promise<boolean> {
-  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", focusKey: "string", focus: "string", selection: "number pair", anchor: "string", top: "number" });
+  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", readerFolds: "list", stageCard: "string", focusKey: "string", focus: "string", selection: "number pair", anchor: "string", top: "number" });
   if (!saved || saved.hash !== location.hash) return false;
   if (!tabs().includes(saved.tab)) return false;
   tab.value = saved.tab;
+  if (saved.stageCard) stageCards.set(saved.tab, saved.stageCard);
+  for (const fold of saved.readerFolds ?? []) if (typeof fold === "string") setReaderFold(fold, true);
   if (saved.current !== undefined) current.value = saved.current;
   await nextTick();
   if (saved.openDetails) {
@@ -327,11 +362,12 @@ export function onKey(e: KeyboardEvent) {
   if (e.key === "n") {
     const f = flow.value;
     const items = f?.stage.has(tab.value) ? f.waiting.byStage.get(tab.value)?.items : f?.waiting.items;
-    const queue = (items ?? []).map(({ q }) => document.getElementById(q.id)).filter((el): el is HTMLElement => !!el);
-    if (!queue.length) return;
+    if (!items?.length) return;
     e.preventDefault();
-    const at = queue.findIndex((el) => el.id === current.value);
-    void select(queue[(at + 1) % queue.length]);
+    const at = items.findIndex(({ q }) => q.id === stageCards.get(tab.value) || q.id === current.value);
+    const id = items[(at + 1) % items.length]!.q.id;
+    history.replaceState(null, "", `#${id}`);
+    void goTo(id, true);
   } else if (e.key === "j" || e.key === "ArrowDown") {
     e.preventDefault();
     step(stops(), 1);

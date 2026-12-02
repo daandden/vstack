@@ -1,32 +1,46 @@
 <script setup lang="ts">
+import { readerFolds, stageCards, tab } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
-const { flow } = useReaderState();
-import { tab } from "~/composables/navigation";
-import type { StageView } from "~/utils/flow";
+import { stageView, type StageView } from "~/utils/flow";
 
-const props = defineProps<{ stage: StageView }>();
+const { stage } = defineProps<{ stage: StageView }>();
+const { flow } = useReaderState();
 const f = computed(() => flow.value!);
-const label = (id: string) => f.value.stage.get(id)?.label ?? id;
-const entries = computed(() => f.value.stageEntries.get(props.stage.id)!);
-const openCount = computed(() => f.value.waiting.byStage.get(props.stage.id)?.count ?? 0);
+const entries = computed(() => stageView(f.value, stage.id, stageCards.get(stage.id)));
+const earlier = computed(() => `${stage.id}-earlier`);
+const later = computed(() => `${stage.id}-later`);
+const openCount = computed(() => f.value.waiting.byStage.get(stage.id)?.count ?? 0);
+const earlierCount = computed(() => {
+  const { earlierCount: count, decidedCount } = entries.value;
+  return `${count} ${count === 1 ? "entry" : "entries"} · ${decidedCount} decided`;
+});
 </script>
 
 <template>
-  <section :id="stage.id" class="panel grid border-bs border-flow-line" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-labelledby="`${stage.id}-title`">
-    <header class="grid gap-1 pbs-2">
-      <h2 :id="`${stage.id}-title`">{{ stage.label }}</h2>
-      <p class="meta">
-        <span class="text-flow-state font-semibold">{{ STATE_LABELS[stage.state] }}</span>
-        <span>{{ stage.skill }}</span>
-        <span v-if="stage.parent">Continues <a :href="`#${stage.parent}`">{{ label(stage.parent) }}</a></span>
-        <span v-if="stage.children.length">Continued in <template v-for="(id, i) in stage.children" :key="id">{{ i ? ", " : "" }}<a :href="`#${id}`">{{ label(id) }}</a></template></span>
-      </p>
-    </header>
+  <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
+    <FlowCatchUp :flow="f" :stage="stage.id" :card="entries.card?.id" :earlier-open="readerFolds.has(earlier)" />
+    <ReaderFold v-if="entries.earlierCount" :id="earlier" label="Earlier in this Stage" :count="earlierCount" :keep-card="entries.card?.id">
+      <p v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="quiet pbs-3">Historical content in retained order. Exact publication order is unknown.</p>
+      <StageReading :sections="entries.earlierHistorical" />
+      <div v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="border-bs border-flow-line" />
+      <StageReading :sections="entries.earlierPublished" />
+    </ReaderFold>
+    <ReadingEntry v-if="entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
+    <ReaderFold v-if="entries.later.length" :id="later" label="Later in this Stage" :count="`${entries.laterWaiting} waiting for you`" :state="entries.laterWaiting ? 'waiting' : undefined">
+      <StageEntryRow v-for="{ block, title } in entries.later" :key="block.id" :block="block" :title="title" />
+    </ReaderFold>
     <p v-if="openCount === 0" class="quiet" role="status">This Stage has no open questions.</p>
-    <p v-if="entries.historical.length" :id="`${stage.id}-historical`" class="quiet pbs-3">Historical content in retained order. Exact publication order is unknown.</p>
-    <StageReading v-if="entries.historical.length" :sections="entries.historicalSections" />
-    <div v-if="entries.historical.length && entries.publications.length" :id="`${stage.id}-publication`" class="border-bs border-flow-line" />
-    <StageReading v-if="entries.publications.length" :sections="entries.publicationSections" />
-    <p v-if="!entries.historical.length && !entries.publications.length" class="quiet">Nothing recorded yet.</p>
+    <p v-if="!entries.card && !entries.earlierCount" class="quiet">Nothing recorded yet.</p>
   </section>
 </template>
+
+<style scoped>
+.stage-view:not([hidden]) {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-4);
+  padding-block-start: 12px;
+  padding-block-end: var(--stage-scroll-space, 0px);
+  overflow-anchor: none;
+}
+</style>

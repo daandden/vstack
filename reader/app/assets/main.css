@@ -1,5 +1,41 @@
+@layer ui-sdk;
 @layer reset, base;
 @import "./theme.css";
+
+@layer ui-sdk {
+  :where([data-slot][hidden]:not([hidden="until-found"])) { display: none !important; }
+}
+
+.reader-card {
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-4);
+  background: var(--color-mantle);
+}
+.state-dot {
+  display: inline-block;
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  align-self: center;
+  border-radius: 50%;
+  background: var(--state, var(--color-overlay0));
+}
+[data-slot="button"][data-reader-button] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-1);
+  border-radius: var(--radius-sm);
+  padding-inline: var(--spacing-3);
+  min-block-size: var(--spacing-control);
+  cursor: pointer;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-subtext1);
+}
+[data-slot="button"]:is([data-reader-button="normal"], [data-reader-button="off"]) { border: 1px solid var(--color-surface1); color: var(--color-text); }
+[data-slot="button"][data-reader-button="off"], [data-slot="button"][data-reader-button][data-disabled] { opacity: 0.45; cursor: default; }
+[data-slot="button"][data-reader-button]:hover:not([data-disabled], [data-reader-button="off"]) { background: var(--color-surface0); }
 
 .reader-field:focus {
   border-color: var(--color-blue);
@@ -42,8 +78,7 @@
   h2, h3 { font-weight: var(--font-weight-heading); }
   h3 { font-size: var(--text-body); }
   a { color: var(--color-blue); text-underline-offset: 0.2em; touch-action: manipulation; }
-  :focus-visible { outline: 2px solid var(--color-blue); outline-offset: 0.2em; }
-  a:focus-visible { outline-offset: 0; }
+  :focus-visible { outline: 2px solid var(--color-blue); outline-offset: 0; }
   [tabindex="-1"]:focus-visible { outline-color: transparent; }
   code, pre, kbd, button, input { font: inherit; }
   code { padding-inline: 0.25em; border-radius: var(--radius-xs); background-color: var(--color-surface0); }
@@ -73,7 +108,7 @@
   }
   li:target { background-color: var(--color-surface0); }
 
-  .quiet, .eyebrow, .meta { color: var(--color-subtext0); font-size: var(--text-small); }
+  .quiet, .eyebrow, .meta { color: var(--color-subtext1); font-size: var(--text-small); line-height: var(--leading-small); }
   .label { color: var(--color-subtext0); font-weight: var(--font-weight-semibold); }
   .eyebrow { font-weight: var(--font-weight-heading); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
   .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing-1) var(--spacing-2); }

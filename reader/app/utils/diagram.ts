@@ -89,7 +89,7 @@ function pageMeasurer(probe: HTMLElement) {
   };
 }
 
-export async function drawMermaid(source: string, focus: string[]): Promise<Drawn> {
+export async function drawMermaid(source: string, focus: string[], todayLetter?: string): Promise<Drawn> {
   await document.fonts.ready;
   const { detectType, load, parse: parseModel, render } = await import("pele/lazy");
   await load(detectType(source));
@@ -100,6 +100,13 @@ export async function drawMermaid(source: string, focus: string[]): Promise<Draw
   try {
     const fontSize = parseFloat(getComputedStyle(document.body).fontSize);
     const model = parseModel(source, { config: DIAGRAM_CONFIG });
+    if (todayLetter && model.type === "flowchart") {
+      for (const edge of model.edges) {
+        if (edge.text?.trim() === todayLetter && (edge.type === "arrow_point" || edge.type === "double_arrow_point")) {
+          edge.text = `${todayLetter}, as today`;
+        }
+      }
+    }
     const { svg } = render(model, { config: DIAGRAM_CONFIG, measurer: pageMeasurer(probe), fontFamily: DIAGRAM_FONT, fontFamilyMono: DIAGRAM_FONT, fontSize, links: false, images: false });
     let painted = svg;
     let css = "";

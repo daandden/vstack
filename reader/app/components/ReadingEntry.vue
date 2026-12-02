@@ -3,7 +3,7 @@ import { useReaderState } from "~/composables/reader";
 const { flow } = useReaderState();
 import type { ReadingBlock } from "~/utils/flow";
 
-const props = defineProps<{ block: ReadingBlock; position?: number }>();
+const props = defineProps<{ block: ReadingBlock; position?: number; card?: boolean; rowContent?: boolean }>();
 const f = computed(() => flow.value!);
 const st = computed(() => (props.block.stage ? f.value.stage.get(props.block.stage) : undefined));
 const question = computed(() => (props.block.kind === "question" ? f.value.question.get(props.block.id) : undefined));
@@ -19,7 +19,7 @@ const ordinal = computed(() => (props.position === undefined || question.value ?
 </script>
 
 <template>
-  <div class="entry grid gap-2 [&+.entry]:border-bs [&+.entry]:border-flow-line" :class="question && !question.open ? 'py-1' : 'py-entry'" data-block :data-reading="block.id" :data-position="position" :data-historical="position === undefined ? '' : undefined">
+  <div class="entry grid gap-2" :class="card ? 'reader-card' : question && !question.open ? 'py-1' : 'py-entry'" data-block :data-stage-card="card ? '' : undefined" :data-reading="block.id" :data-position="position" :data-historical="position === undefined ? '' : undefined">
     <p v-if="!question" class="meta">
       <span v-if="ordinal" class="text-flow-toned font-bold tabular-nums" :title="`First published at position ${position}`">{{ ordinal }}</span>
       <span v-if="result">{{ SHAPE_LABELS[result.demo ? "demo" : result.shape] ?? result.shape }} · revision {{ result.revision }}</span>
@@ -29,7 +29,7 @@ const ordinal = computed(() => (props.position === undefined || question.value ?
       <span v-else-if="reading">Corrected answer reading</span>
       <span v-else-if="close">Summary</span>
     </p>
-    <QuestionRecord v-if="question" :q="question" />
+    <QuestionRecord v-if="question" :q="question" :card="card || rowContent" />
     <ResultBlock v-else-if="result" :r="result" />
     <BackgroundBlock v-else-if="block.kind === 'background' && st?.background" :bg="st.background" />
     <TopicBlock v-else-if="topic" :topic="topic" />

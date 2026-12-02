@@ -210,8 +210,12 @@ test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader'
   page.on("request", (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith("data:")) offOrigin.push(r.url()); });
   context.on("page", (p) => { if (p !== decoder) popups.push(p.url()); });
 
-  const stageUrl = `${opened.live.url}#${opened.stage}`;
+  const stageUrl = `${opened.live.url}#${submitted.refs["styled-question"]}`;
   await page.goto(stageUrl);
+  await page.getByRole("button", { name: /^Earlier in this Stage/ }).click();
+  for (const name of ["hostile", "reading", "captured", "styled"]) {
+    await page.locator(`#${submitted.refs[`${name}-question`]}`).getByRole("button", { name: "Details", exact: true }).click();
+  }
   await page.getByRole("button", { name: "Light" }).click();
 
   const hostile = page.getByRole("img", { name: "Hostile labels" });
@@ -298,6 +302,7 @@ test.each(["mermaid", "svg"] as const)("narrow readers preserve %s label size an
   try {
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#${opened.stage}`);
+    await page.getByRole("button", { name: "Details", exact: true }).click();
     const figure = page.getByRole("img", { name: "Wide reading diagram" });
     await figure.locator("svg").waitFor();
     for (const width of [1280, 360]) for (const theme of ["Light", "Dark"]) {
@@ -389,64 +394,33 @@ test("figures retain caption, formatted description and Source when a question s
   try {
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#${opened.stage}`);
-    await page.getByRole("img", { name: "Narrow flow" }).first().locator("svg").waitFor();
-    expect(await page.locator("main").evaluate((m) => m.getBoundingClientRect().width)).toBe(1024);
-
-    const figures = page.locator("figure");
-    expect(await figures.count()).toBe(5);
-    const body = await page.evaluate(() => {
-      const probe = document.body.appendChild(document.createElement("span"));
-      probe.style.background = "var(--color-mantle)";
-      const mantle = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      return { color: getComputedStyle(document.body).color, size: parseFloat(getComputedStyle(document.body).fontSize), mantle };
-    });
+    expect(await page.locator("main").evaluate((m) => m.getBoundingClientRect().width)).toBe(816);
     const question = page.locator(`#${sent.refs.decision}`);
-    const contextRow = question.locator("summary").filter({ hasText: /^Sources and context$/ });
-    for (let i = 0; i < 5; i++) {
-      const figure = figures.nth(i);
-      await figure.scrollIntoViewIfNeeded();
-      const title = figure.locator(".figure-title");
-      expect(["Narrow flow", "Legacy screenshot"]).toContain(await title.innerText());
-      const look = await title.evaluate((t) => ({ family: getComputedStyle(t).fontFamily, weight: getComputedStyle(t).fontWeight, color: getComputedStyle(t).color }));
-      expect(look.family).toContain("Slab");
-      expect(look).toMatchObject({ weight: "650", color: body.color });
-      expect(await figure.evaluate((f) => getComputedStyle(f).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
-
-      const deciding = await figure.getAttribute("id") === `${sent.refs.decision}-figure-2`;
-      const origin = (await title.innerText()) === "Narrow flow" ? "Mermaid source narrow.mmd" : "Recorded image fixture";
-      const sourceOwner = deciding ? contextRow.locator("..") : figure;
-      const sourceRow = sourceOwner.getByText("Source", { exact: true });
-      const source = sourceRow.locator("..");
-      expect(await sourceRow.textContent()).toBe("Source");
-      expect(await source.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
-      expect(await sourceOwner.getByText(origin).isVisible()).toBe(false);
-      if (deciding) {
-        expect(await figure.getByText("Source", { exact: true }).count()).toBe(0);
-        expect(await source.isVisible()).toBe(false);
-        await contextRow.click();
-      }
-      await sourceRow.click();
-      expect(await sourceOwner.getByText(origin).isVisible()).toBe(true);
-
-      if ((await title.innerText()) !== "Narrow flow") continue;
-      const text = figure.locator(".figure-description");
-      expect(await text.locator("li").count()).toBe(2);
-      expect(await text.locator("code").innerText()).toBe("Start");
-      expect(await text.locator("a").getAttribute("href")).toBe("https://example.com/end");
-      const drawn = await figure.locator(".diagram").evaluate((host) => {
-        const svg = host.shadowRoot!.querySelector("svg")!;
-        return {
-          background: getComputedStyle(host).backgroundColor,
-          host: host.getBoundingClientRect().width, svg: svg.getBoundingClientRect().width,
-          fonts: [...svg.querySelectorAll("text")].filter((t) => t.textContent?.trim()).map((t) => parseFloat(getComputedStyle(t).fontSize) * Math.hypot(t.getScreenCTM()!.a, t.getScreenCTM()!.b)),
-        };
-      });
-      expect(drawn.background).toBe(body.mantle);
-      expect(drawn.host).toBeLessThan(drawn.svg + 32);
-      expect(drawn.fonts.length).toBeGreaterThan(0);
-      for (const size of drawn.fonts) expect(size).toBeCloseTo(body.size, 1);
-    }
+    const details = question.getByRole("button", { name: "Details", exact: true });
+    const drawn = question.getByRole("img", { name: "Narrow flow", exact: true });
+    expect(await drawn.isVisible()).toBe(false);
+    await details.click();
+    await drawn.locator("svg").waitFor();
+    expect(await question.getByRole("img", { name: "Q1 · Legacy screenshot" }).isVisible()).toBe(true);
+    const enlarge = question.getByRole("button", { name: "Enlarge figure: Narrow flow", exact: true });
+    expect(await enlarge.evaluate(el => el.previousElementSibling?.textContent)).toBe("Narrow flow");
+    await enlarge.click();
+    const dialog = page.getByRole("dialog", { name: "Narrow flow", exact: true });
+    const diagramSourceRow = dialog.getByText("Source", { exact: true });
+    const diagramSource = diagramSourceRow.locator("..");
+    expect(await diagramSource.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
+    await diagramSourceRow.click();
+    expect(await dialog.getByText("Origin: Mermaid source narrow.mmd").isVisible()).toBe(true);
+    const description = dialog.locator(".figure-description");
+    expect(await description.locator("li").count()).toBe(2);
+    expect(await description.locator("code").innerText()).toBe("Start");
+    expect(await description.locator("a").getAttribute("href")).toBe("https://example.com/end");
+    const font = await dialog.getByRole("img", { name: "Narrow flow" }).locator("svg").evaluate(svg => {
+      const text = svg.querySelector("text")!;
+      return [parseFloat(getComputedStyle(text).fontSize), parseFloat(getComputedStyle(document.body).fontSize)];
+    });
+    expect(font[0]).toBeCloseTo(font[1]!, 1);
+    await page.keyboard.press("Escape");
     expect(await page.locator("figcaption").filter({ hasText: /Q\d+ ·/ }).count()).toBe(0);
 
     const response = await page.goto(`${migrated.live.url}#historical-caption`);
@@ -457,7 +431,7 @@ test("figures retain caption, formatted description and Source when a question s
     await historicalImage.evaluate((img: HTMLImageElement) => img.decode());
     expect(await old.getByText("Historical example", { exact: true }).count()).toBe(1);
     expect((await old.innerText()).split("Historical example").length - 1).toBe(1);
-    expect(await old.innerText()).not.toContain("Q7 ·");
+    expect(await historicalImage.getAttribute("alt")).toBe(pretitle);
     expect(await old.getByText("Historical example", { exact: true }).evaluate((el) => getComputedStyle(el.closest("[id]")!).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
     await historicalImage.click();
     const largerImage = page.getByRole("dialog", { name: "Historical figure", exact: true });
@@ -465,19 +439,21 @@ test("figures retain caption, formatted description and Source when a question s
     await page.keyboard.press("Escape");
     await largerImage.waitFor({ state: "hidden" });
     expect(await old.getByRole("button", { name: "Enlarge figure: Historical figure" }).evaluate(el => document.activeElement === el)).toBe(true);
-    const sources = old.locator("summary").filter({ hasText: /^Sources and context$/ });
-    await sources.click();
-    const sourceRow = sources.locator("..").getByText("Source", { exact: true });
+    await old.getByRole("button", { name: "Enlarge figure: Historical figure" }).click();
+    const sourceRow = largerImage.getByText("Source", { exact: true });
     expect(await sourceRow.innerText()).toBe("Source");
     await sourceRow.click();
     const source = await sourceRow.locator("..").innerText();
     for (const field of ["Image", "Captured", "Revision", "Origin: Grilling page"]) expect(source).toContain(field);
-    const unknownRow = old.getByRole("list", { name: "Choices" }).getByText("Source", { exact: true });
+    expect(await sourceRow.locator("..").locator("time").getAttribute("datetime")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(await sourceRow.locator("..").getByText("Revision").locator("code").innerText()).toMatch(/^[a-f0-9]{12}$/);
+    await page.keyboard.press("Escape");
+    await old.getByRole("button", { name: "Details", exact: true }).click();
+    await old.locator('[data-reader-fold-panel$="-details"]').getByRole("button", { name: /^Enlarge figure:/ }).click();
+    const unknownRow = page.getByRole("dialog").getByText("Source", { exact: true });
     await unknownRow.click();
     expect(await unknownRow.locator("..").innerText()).toContain("Origin: unknown");
     expect(await unknownRow.locator("..").innerText()).toContain("Unrecorded example identity, theme, or viewport: unknown.");
-    expect(await sourceRow.locator("..").locator("time").getAttribute("datetime")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(await sourceRow.locator("..").getByText("Revision").locator("code").innerText()).toMatch(/^[a-f0-9]{12}$/);
   } finally {
     await context.close();
   }

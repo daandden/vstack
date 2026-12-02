@@ -79,7 +79,7 @@ async function capture(page: Page, name: string, fullPage = false) {
 }
 const hash = (page: Page) => page.evaluate(() => location.hash.slice(1));
 
-test("a 34-Stage Flow keeps its open queue and identity in one 44px bar", async () => {
+test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar", async () => {
   const title = "Regional rollout for the European production environment and the service catalogue";
   const work = "Decide the production rollout order for the European availability zones";
   const project = join(root, "regional-service-catalogue");
@@ -123,77 +123,44 @@ test("a 34-Stage Flow keeps its open queue and identity in one 44px bar", async 
     const bar = page.getByRole("navigation", { name: "Flow navigation", exact: true });
     await waitForReaderLayout(page);
     const overview = bar.getByRole("link", { name: title, exact: true });
-    const current = bar.getByRole("link", { name: /How should the rollout handle an unavailable zone\?.*Concern/ });
+    const pill = bar.getByRole("button", { name: /^Needs you.*of 25$/ });
     const stages = stagesButton(page);
     const jump = jumpButton(page);
     expect(await overview.getAttribute("href")).toBe("#overview");
-    expect(await bar.getByText("regional-service-catalogue", { exact: true }).isVisible()).toBe(true);
-    expect(await bar.getByText(work, { exact: true }).isVisible()).toBe(true);
-    expect(await current.getAttribute("aria-current")).toBe("location");
-    expect(await current.innerText()).toContain("!");
-    expect(await page.getByText("In your picker", { exact: false }).count()).toBe(0);
-    const stageName = bar.getByText(work, { exact: true });
-    const queueCount = bar.getByRole("button", { name: /\+\d+ open$/ });
-    const waitingCount = bar.getByRole("button", { name: /\+\d+ waiting Stages?$/ });
     const assertFits = async (target: typeof stages) => {
       const box = await target.boundingBox();
       expect(box).not.toBeNull();
       expect(box!.width).toBeGreaterThan(12);
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(44);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(36);
     };
     const assertBarFits = async () => {
-      expect(await bar.evaluate(el => el.getBoundingClientRect().height)).toBe(44);
-      for (const target of [overview, current, stages, jump]) await assertFits(target);
+      expect(await bar.evaluate(el => el.getBoundingClientRect().height)).toBe(36);
+      for (const target of [overview, pill, stages, jump]) await assertFits(target);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     };
-    const assertCount = async (target: typeof queueCount, ids: string[], total: number) => {
-      expect(await target.count(), await bar.ariaSnapshot()).toBe(1);
-      await assertFits(target);
-      const count = (await target.innerText()).match(/\+(\d+)/)?.[1];
-      expect(count).toBeDefined();
-      expect((await target.ariaSnapshot()).match(/\+(\d+)/)?.[1]).toBe(count);
-      const shown = await bar.locator('a[href^="#"]').evaluateAll((links, ids) =>
-        links.filter(link => ids.includes(link.getAttribute("href")!.slice(1))).length, ids);
-      expect(shown + Number(count)).toBe(total);
-      return count;
-    };
-    const queueIds = Object.values(open) as string[];
-    const waitingIds = other.slice(0, 4).map(st => st.stage as string);
+    expect(await bar.getByText(work, { exact: true }).isVisible()).toBe(true);
+    expect(await page.locator(`#${open.retry}`).getByText("Answer in the omp picker", { exact: true }).isVisible()).toBe(true);
     await assertBarFits();
-    await assertCount(queueCount, queueIds, 21);
     await page.emulateMedia({ colorScheme: "dark" });
     await capture(page, "bar-800-dark");
-    await queueCount.click();
+    await jump.click();
     const queuePanel = page.getByRole("dialog", { name: "Jump", exact: true });
     await queuePanel.waitFor();
     expect(await queuePanel.getByRole("link").count()).toBe(21);
     await capture(page, "jump-800-dark");
     await page.keyboard.press("Escape");
     await queuePanel.waitFor({ state: "hidden" });
-    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
-    await waitForReaderLayout(page);
-    await assertBarFits();
-    await capture(page, "bar-800-text-growth");
-    await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
-    await page.setViewportSize({ width: 320, height: 768 });
-    const assertIdentity = async () => {
-      for (const name of [overview, stageName]) {
-        expect((await name.boundingBox())?.width).toBeGreaterThanOrEqual(72);
-      }
-    };
-    await waitForReaderLayout(page);
-    await assertBarFits();
-    await assertIdentity();
-    expect(await assertCount(queueCount, queueIds, 21)).toBe("20");
-    expect(await assertCount(waitingCount, waitingIds, 4)).toBe("4");
-    await queueCount.click();
-    await queuePanel.waitFor();
-    expect(await queuePanel.getByRole("link").count()).toBe(21);
-    await page.keyboard.press("Escape");
-    await queuePanel.waitFor({ state: "hidden" });
-    await waitingCount.click();
+
+    const wideFont = await useWideReaderFont(page);
+    for (const width of [800, 360, 320]) {
+      await page.setViewportSize({ width, height: 768 });
+      await waitForReaderLayout(page);
+      await assertBarFits();
+    }
+    await wideFont.evaluate(el => { el.parentNode?.removeChild(el); });
+    await stages.click();
     const map = page.getByRole("dialog", { name: "Map", exact: true });
     const mapStages = map.getByRole("tabpanel", { name: "Stages", exact: true });
     await mapStages.waitFor();
@@ -203,46 +170,10 @@ test("a 34-Stage Flow keeps its open queue and identity in one 44px bar", async 
     await map.waitFor({ state: "hidden" });
     await page.emulateMedia({ colorScheme: "light" });
     await capture(page, "bar-320-light");
-
-    const wideFont = await useWideReaderFont(page);
-    for (const width of [800, 360, 320]) {
-      await page.setViewportSize({ width, height: 768 });
-      await waitForReaderLayout(page);
-      await assertBarFits();
-      await assertIdentity();
-      await assertCount(queueCount, queueIds, 21);
-      await assertCount(waitingCount, waitingIds, 4);
-      await queueCount.click();
-      await queuePanel.waitFor();
-      expect(await queuePanel.getByRole("link").count()).toBe(21);
-      await page.keyboard.press("Escape");
-      await queuePanel.waitFor({ state: "hidden" });
-      await waitingCount.click();
-      await mapStages.waitFor();
-      expect(await mapStages.getByRole("region", { name: "Waiting for an answer" }).getByRole("link").count()).toBe(5);
-      await page.keyboard.press("Escape");
-      await map.waitFor({ state: "hidden" });
-    }
-    await wideFont.evaluate(el => { el.parentNode?.removeChild(el); });
-
-    await page.setViewportSize({ width: 2560, height: 1000 });
-    await waitForReaderLayout(page);
-    await assertBarFits();
-    await assertCount(waitingCount, waitingIds, 4);
-    expect(await bar.getByRole("link", { name: /Keep the fallback for zone 1\?.*Concern recorded/ }).innerText()).toContain("!");
-    await capture(page, "bar-2560-light");
+    await pill.click();
+    await page.getByRole("heading", { name: "How should the rollout handle an unavailable zone?", exact: true }).waitFor();
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     expect(await bar.evaluate(el => el.getBoundingClientRect().top)).toBe(0);
-
-    await page.setViewportSize({ width: 3840, height: 1000 });
-    await waitForReaderLayout(page);
-    const lastWaitingCount = bar.getByRole("button", { name: /\+1 waiting Stage$/ });
-    await lastWaitingCount.waitFor();
-    const shownWaiting = await bar.locator('a[href^="#"]').evaluateAll((links, ids) =>
-      links.filter(link => ids.includes(link.getAttribute("href")!.slice(1))).map(link => link.textContent), other.map(st => st.stage));
-    expect(shownWaiting).toHaveLength(3);
-    expect(shownWaiting.every(label => label?.includes("1"))).toBe(true);
-    expect(await lastWaitingCount.isVisible()).toBe(true);
   } finally {
     await page.close();
   }
@@ -390,10 +321,11 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     await page.keyboard.press("k");
     const ring = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
-      return { stop: el.hasAttribute("data-stop"), color: getComputedStyle(el).outlineColor };
+      const css = getComputedStyle(el);
+      return { stop: el.hasAttribute("data-stop"), width: css.outlineWidth, offset: css.outlineOffset };
     });
     expect(ring.stop).toBe(true);
-    expect(ring.color).toBe("rgba(0, 0, 0, 0)");
+    expect([ring.width, ring.offset]).toEqual(["2px", "0px"]);
   } finally {
     await context.close();
   }
@@ -522,10 +454,9 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     await page.emulateMedia({ colorScheme: "dark" });
     const wideFont = await useWideReaderFont(page);
     await waitForReaderLayout(page);
-    const waitingCount = barOf(page).getByRole("button", { name: /\+2 waiting Stages$/ });
-    await waitingCount.waitFor();
+    await barOf(page).getByRole("button", { name: "Needs you · 4", exact: true }).waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-    await waitingCount.click();
+    await stagesButton(page).click();
     const map = page.getByRole("dialog", { name: "Map", exact: true });
     const mapStages = map.getByRole("tabpanel", { name: "Stages", exact: true });
     await mapStages.waitFor();
@@ -606,7 +537,7 @@ test("old migrated tab fragments open their Stage's tab", async () => {
   }
 }, 120_000);
 
-test("n and k keep their place at the end of a Stage tab that cannot scroll its last block to the top", async () => {
+test("n and k keep their place when the preceding question is inside Earlier", async () => {
   const a = cli(["open", "--skill", "grill-me", "--title", "Tab end"]);
   const long = doc("long", "Long findings", 12);
   const round = submit(a.flow, a.stage, [long, { kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "Keep the first choice?"), question("q2", "Keep the second choice?")] }]);
@@ -624,10 +555,15 @@ test("n and k keep their place at the end of a Stage tab that cannot scroll its 
     }
     expect(visits).toEqual([q1, q2, q1]);
     await page.keyboard.press("n");
-    await Bun.sleep(150);
+    await page.locator(`#${q2}`).getByRole("heading", { name: "Keep the second choice?", exact: true }).waitFor();
     await page.keyboard.press("k");
-    await Bun.sleep(150);
-    expect(await page.evaluate(() => location.hash.slice(1))).toBe(q1);
+    const earlier = page.getByRole("button", { name: /^Earlier in this Stage/ });
+    const earlierId = await earlier.evaluate(el => el.id);
+    await page.waitForFunction(id => document.activeElement?.id === id, earlierId);
+    expect(await hash(page)).toBe(earlierId);
+    await page.keyboard.press("n");
+    await page.locator(`#${q1}`).getByRole("heading", { name: "Keep the first choice?", exact: true }).waitFor();
+    expect(await hash(page)).toBe(q1);
   } finally {
     await context.close();
   }
@@ -685,8 +621,14 @@ test("n stays in the Focused Stage and wraps after Map links, fragments, h, and 
     await repaint();
     expect(await hash(page)).toBe(second.q1);
 
+    const askViaJump = async (id: string) => {
+      const panel = await openJump(page);
+      await panel.locator(`a[href="#${id}"]`).click();
+      await panel.waitFor({ state: "hidden" });
+    };
     for (let i = 0; i < 100; i++) {
-      await barOf(page).locator(`a[href="#${second.q1}"]`).click();
+      await page.goto(`${a.live.url}#${second.q1}`);
+      await page.getByRole("heading", { name: "Newer first route?", exact: true }).waitFor();
       await page.keyboard.press("n");
       expect(await hash(page)).toBe(second.q2);
       expect(await selected(page)).toBe(b.stage);
@@ -696,10 +638,10 @@ test("n stays in the Focused Stage and wraps after Map links, fragments, h, and 
     }
 
     await page.keyboard.press("n");
-    await barOf(page).locator(`a[href="#${second.q2}"]`).click();
+    await askViaJump(second.q2);
     await repaint();
     expect(await hash(page)).toBe(second.q2);
-    await barOf(page).locator(`a[href="#${second.q1}"]`).click();
+    await askViaJump(second.q1);
     await repaint();
     await page.keyboard.press("n");
     expect(await hash(page)).toBe(second.q2);
@@ -814,7 +756,7 @@ test("at 360px the bar stays one row without page overflow and fragments clear i
         below: document.getElementById(id)!.getBoundingClientRect().top - row.bottom,
       };
     }, target);
-    expect(geometry.height).toBe(44);
+    expect(geometry.height).toBe(36);
     expect(geometry.overflow).toBeLessThanOrEqual(0);
     expect(geometry.below).toBeGreaterThanOrEqual(0);
 

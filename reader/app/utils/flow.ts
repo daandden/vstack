@@ -51,9 +51,16 @@ export function flowOf({ next, reading, ...content }: Content) {
     aliases,
   };
   const rounds = new Map<string, Round>();
+  let latestRound: Round | undefined;
   for (const stage of index.stages) {
-    for (const item of stage.items) if (item.type === "round") rounds.set(item.round.id, item.round);
+    for (const item of stage.items) {
+      if (item.type !== "round") continue;
+      const { round } = item;
+      rounds.set(round.id, round);
+      if (!latestRound || round.seq >= latestRound.seq) latestRound = round;
+    }
   }
+  const activeStage = index.stages.findLast(stage => stage.state === "in-progress");
   const waiting = projectWaiting(index, next, rounds);
   const entries = new Map<string, StageEntries>();
   for (const st of index.stages) entries.set(st.id, { historical: [], publications: [] });
@@ -73,7 +80,7 @@ export function flowOf({ next, reading, ...content }: Content) {
     const nextQuestion = waiting.byStage.get(stage.id)?.items[0]?.q;
     const openEntry = (nextQuestion && byId.get(nextQuestion.id))
       ?? blocks.publications.findLast(b => b.kind === "result") ?? blocks.historical.findLast(b => b.kind === "result");
-    stageEntries.set(stage.id, projectStageEntries(index, blocks, rounds, openEntry));
+    stageEntries.set(stage.id, projectStageEntries(index, blocks, openEntry));
     for (const item of stage.items) {
       if (item.type !== "close") continue;
       summaries.set(item.close.id, {
@@ -86,6 +93,8 @@ export function flowOf({ next, reading, ...content }: Content) {
     ...index,
     waiting,
     stageEntries,
+    rounds,
+    catchUp: { goal: index.flow.title, now: latestRound?.now, agent: activeStage },
     stageless,
     summaries,
     stageGroups: projectStageGroups(index.stages, waiting.byStage),
@@ -125,45 +134,86 @@ function projectWaiting(flow: FlowIndex, next: string[], rounds: ReadonlyMap<str
     group.items.push(item);
     group.count++;
   }
-  return { items, byStage, rank, count: items.length };
+  const oldest = items.reduce<WaitingItem | undefined>((earlier, item) => {
+    if (!earlier) return item;
+    const previousTime = Number.isFinite(earlier.timestamp) ? earlier.timestamp : Infinity;
+    const candidateTime = Number.isFinite(item.timestamp) ? item.timestamp : Infinity;
+    if (candidateTime !== previousTime) return candidateTime < previousTime ? item : earlier;
+    const previousRound = rounds.get(earlier.q.round)?.seq ?? Infinity;
+    const candidateRound = rounds.get(item.q.round)?.seq ?? Infinity;
+    return candidateRound < previousRound ? item : earlier;
+  }, undefined);
+  return { items, byStage, rank, oldest, count: items.length };
 }
 
-function projectStageEntries(flow: FlowIndex, blocks: StageEntries, rounds: ReadonlyMap<string, Round>, openEntry?: Entry) {
+function projectStageEntries(flow: FlowIndex, blocks: StageEntries, openEntry?: Entry) {
   const jump: Jump[] = [];
   let includedAssumed = false;
-  const sections = (entries: Entry[]) => {
-    const ordered: ReadingSection[] = [];
-    for (const block of entries) {
-      const previous = ordered.at(-1);
-      if (block.kind === "assumed") {
-        if (previous?.type === "assumed") {
-          previous.blocks.push(block);
-          previous.count++;
-        } else ordered.push({ type: "assumed", id: block.id, blocks: [block], count: 1 });
-        if (!includedAssumed) {
-          jump.push({ id: `${block.id}-batch`, label: "Assumed picks" });
-          includedAssumed = true;
-        }
-        continue;
-      }
-      const q = block.kind === "question" ? flow.question.get(block.id) : undefined;
-      const round = q && rounds.get(q.round);
-      if (q && round) {
-        if (previous?.type === "round" && previous.id === round.id) {
-          previous.blocks.push(block);
-          previous.numbers.push(q.q);
-        } else ordered.push({ type: "round", id: round.id, round, blocks: [block], numbers: [q.q] });
-      } else ordered.push({ type: "entry", id: block.id, block });
-      if (block.kind === "background" || block.kind === "result") {
+  for (const group of [blocks.historical, blocks.publications]) {
+    for (const block of group) {
+      if (block.kind === "assumed" && !includedAssumed) {
+        jump.push({ id: `${block.id}-batch`, label: "Assumed picks" });
+        includedAssumed = true;
+      } else if (block.kind === "background" || block.kind === "result") {
         jump.push({ id: block.id, label: blockLabel(flow, block) });
-      } else if (q?.latest && !flow.latestAttempt.has(q.id)) {
-        const state = q.open && questionHasConcern(flow, q) ? "Concern" : q.answer.state === "open" && q.open ? "Open" : foldedQuestionOutcome(q);
+      } else if (block.kind === "question") {
+        const q = flow.question.get(block.id);
+        if (!q?.latest || flow.latestAttempt.has(q.id)) continue;
+        const state = q.open && questionHasConcern(flow, q) ? "Concern"
+          : q.answer.state === "open" && q.open ? "Open" : foldedQuestionOutcome(q);
         jump.push({ id: q.id, label: `Q${q.q}. ${q.title}`, state });
       }
     }
-    return ordered;
+  }
+  return { ...blocks, openEntry, jump };
+}
+
+function readingSections(flow: Flow, entries: Entry[]): ReadingSection[] {
+  const ordered: ReadingSection[] = [];
+  for (const block of entries) {
+    const previous = ordered.at(-1);
+    if (block.kind === "assumed") {
+      if (previous?.type === "assumed") {
+        previous.blocks.push(block);
+        previous.count++;
+      } else ordered.push({ type: "assumed", id: block.id, blocks: [block], count: 1 });
+      continue;
+    }
+    const q = block.kind === "question" ? flow.question.get(block.id) : undefined;
+    const round = q && flow.rounds.get(q.round);
+    if (q && round) {
+      if (previous?.type === "round" && previous.id === round.id) {
+        previous.blocks.push(block);
+        previous.numbers.push(q.q);
+      } else ordered.push({ type: "round", id: round.id, round, blocks: [block], numbers: [q.q] });
+    } else ordered.push({ type: "entry", id: block.id, block });
+  }
+  return ordered;
+}
+
+export function stageView(flow: Flow, stage: string, selected?: string) {
+  const blocks = flow.stageEntries.get(stage)!;
+  const id = selected ?? blocks.openEntry?.id;
+  const publishedAt = id ? blocks.publications.findIndex(block => block.id === id) : -1;
+  const historicalAt = id && publishedAt < 0 ? blocks.historical.findIndex(block => block.id === id) : -1;
+  const card = blocks.publications[publishedAt] ?? blocks.historical[historicalAt];
+  const earlierHistory = historicalAt < 0 ? blocks.historical : blocks.historical.slice(0, historicalAt);
+  const earlierPublications = publishedAt < 0 ? (card ? [] : blocks.publications) : blocks.publications.slice(0, publishedAt);
+  const later = publishedAt >= 0 ? blocks.publications.slice(publishedAt + 1)
+    : historicalAt >= 0 ? [...blocks.historical.slice(historicalAt + 1), ...blocks.publications] : [];
+  const decided = (entries: Entry[]) => entries.reduce((count, block) => {
+    const q = block.kind === "question" && flow.question.get(block.id);
+    return q && (q.answer.state === "picked" || q.answer.state === "resolved") ? count + 1 : count;
+  }, 0);
+  return {
+    card,
+    earlierCount: earlierHistory.length + earlierPublications.length,
+    decidedCount: decided(earlierHistory) + decided(earlierPublications),
+    earlierHistorical: readingSections(flow, earlierHistory),
+    earlierPublished: readingSections(flow, earlierPublications),
+    later: later.map(block => ({ block, title: blockLabel(flow, block) })),
+    laterWaiting: later.reduce((count, block) => count + (flow.question.get(block.id)?.open ? 1 : 0), 0),
   };
-  return { ...blocks, openEntry, historicalSections: sections(blocks.historical), publicationSections: sections(blocks.publications), jump };
 }
 
 function projectStageGroups(stages: StageView[], byStage: ReadonlyMap<string, WaitingStage>) {
@@ -361,7 +411,7 @@ export function askLabel(flow: Pick<FlowIndex, "question" | "questions">, id: st
 
 function blockLabel(flow: FlowIndex, b: ReadingBlock): string {
   const st = b.stage ? flow.stage.get(b.stage) : undefined;
-  if (b.kind === "question") return askLabel(flow, b.id);
+  if (b.kind === "question") return flow.question.get(b.id)?.title ?? b.id;
   if (b.kind === "result") {
     const r = st?.results.find((x) => x.id === b.id);
     return r?.jump ?? r?.title ?? b.id;

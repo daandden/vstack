@@ -94,7 +94,7 @@ test("the reader shows a compact reconnecting notice without dropping the render
           css.borderInlineStartWidth, css.borderBlockStartWidth, css.borderInlineStartColor, css.backgroundColor,
         ];
       })).toEqual([
-        1024, "8px", "4px", "2px", "0px",
+        816, "8px", "4px", "2px", "0px",
         theme === "light" ? "oklch(0.692 0.204 42.4)" : "oklch(0.824 0.101 52.6)",
         theme === "light" ? "oklch(0.933 0.009 264.5)" : "oklch(0.216 0.025 284.1)",
       ]);
@@ -230,6 +230,7 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     expect(authored.next).toEqual([submitted.refs.choice]);
     expect(authored.progress.complete).toBe(false);
     await page.goto(`${opened.live.url}#${submitted.refs.choice}`);
+    await page.getByRole("button", { name: "Details", exact: true }).click();
     await page.getByRole("img", { name: "Read then choose" }).locator("svg").waitFor();
     const drawing = await page.getByRole("img", { name: "Read then choose" }).locator("svg").elementHandle();
     const colors: Record<string, string> = {};
@@ -245,7 +246,7 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
         const css = getComputedStyle(el);
         const entry = getComputedStyle(el.closest("[data-reading]")!);
         return [css.fontSize, css.lineHeight, entry.paddingBlockStart, entry.paddingBlockEnd];
-      })).toEqual(["17px", "22.95px", "16px", "16px"]);
+      })).toEqual(["18px", "24px", "16px", "16px"]);
       await page.mouse.move(0, 0);
       await page.evaluate(async () => { await Promise.all(document.getAnimations().map((animation) => animation.finished)); });
       expect(await colorOf(page, ".theme button:first-child", "color")).toBe(label === "Light" ? "#5c5f77" : "#bac2de");
@@ -260,7 +261,7 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
       expect(await page.getByRole("region", { name: "Authored progress" }).evaluate(el => {
         const css = getComputedStyle(el);
         return [css.padding, css.borderTopWidth, css.borderRadius, css.boxShadow, el.getBoundingClientRect().width];
-      })).toEqual(["8px", "1px", "4px", "none", 1024]);
+      })).toEqual(["8px", "1px", "4px", "none", 816]);
       await capture(page, `${label!.toLowerCase()}-overview`);
       await stagesButton(page).click();
       await page.getByRole("tabpanel", { name: "Stages", exact: true }).getByRole("link", { name: "Implement", exact: true }).click();

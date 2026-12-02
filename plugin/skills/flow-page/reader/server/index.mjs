@@ -41439,1969 +41439,3571 @@ var init_utils2 = __esm(() => {
   init_unhead_DJuZwX9c();
 });
 
-// node_modules/aria-hidden/dist/es5/index.js
-var require_es5 = __commonJS(function(exports) {
-  Object.defineProperty(exports, "__esModule", { value: true });
-  exports.suppressOthers = exports.supportsInert = exports.inertOthers = exports.hideOthers = undefined;
-  var getDefaultParent = function(originalTarget) {
-    if (typeof document === "undefined") {
-      return null;
+// node_modules/@ui-sdk/core/dist/foundation/kernel/early-text.js
+function noteEarlyText() {
+  if (early || typeof document === "undefined") {
+    return;
+  }
+  early = /* @__PURE__ */ new WeakMap;
+  for (const input of Array.from(document.querySelectorAll("input"))) {
+    if (input.value !== input.defaultValue) {
+      early.set(input, input.value);
     }
-    var sampleTarget = Array.isArray(originalTarget) ? originalTarget[0] : originalTarget;
-    return sampleTarget.ownerDocument.body;
-  };
-  var counterMap = new WeakMap;
-  var uncontrolledNodes = new WeakMap;
-  var markerMap = {};
-  var lockCount = 0;
-  var unwrapHost = function(node) {
-    return node && (node.host || unwrapHost(node.parentNode));
-  };
-  var correctTargets = function(parent, targets) {
-    return targets.map(function(target) {
-      if (parent.contains(target)) {
-        return target;
-      }
-      var correctedTarget = unwrapHost(target);
-      if (correctedTarget && parent.contains(correctedTarget)) {
-        return correctedTarget;
-      }
-      console.error("aria-hidden", target, "in not contained inside", parent, ". Doing nothing");
-      return null;
-    }).filter(function(x) {
-      return Boolean(x);
-    });
-  };
-  var applyAttributeToOthers = function(originalTarget, parentNode, markerName, controlAttribute) {
-    var targets = correctTargets(parentNode, Array.isArray(originalTarget) ? originalTarget : [originalTarget]);
-    if (!markerMap[markerName]) {
-      markerMap[markerName] = new WeakMap;
-    }
-    var markerCounter = markerMap[markerName];
-    var hiddenNodes = [];
-    var elementsToKeep = new Set;
-    var elementsToStop = new Set(targets);
-    var keep = function(el) {
-      if (!el || elementsToKeep.has(el)) {
-        return;
-      }
-      elementsToKeep.add(el);
-      keep(el.parentNode);
-    };
-    targets.forEach(keep);
-    var deep = function(parent) {
-      if (!parent || elementsToStop.has(parent)) {
-        return;
-      }
-      Array.prototype.forEach.call(parent.children, function(node) {
-        if (elementsToKeep.has(node)) {
-          deep(node);
-        } else {
-          try {
-            var attr = node.getAttribute(controlAttribute);
-            var alreadyHidden = attr !== null && attr !== "false";
-            var counterValue = (counterMap.get(node) || 0) + 1;
-            var markerValue = (markerCounter.get(node) || 0) + 1;
-            counterMap.set(node, counterValue);
-            markerCounter.set(node, markerValue);
-            hiddenNodes.push(node);
-            if (counterValue === 1 && alreadyHidden) {
-              uncontrolledNodes.set(node, true);
-            }
-            if (markerValue === 1) {
-              node.setAttribute(markerName, "true");
-            }
-            if (!alreadyHidden) {
-              node.setAttribute(controlAttribute, "true");
-            }
-          } catch (e) {
-            console.error("aria-hidden: cannot operate on ", node, e);
+  }
+}
+var early;
+var init_early_text = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/trusted.js
+var trusted = (event) => event.isTrusted;
+var init_trusted = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/forms/form.js
+function watchFieldsets(el, onChange) {
+  let disabled;
+  let observer;
+  let active = true;
+  const check = () => {
+    let lastFieldset = null;
+    let now = false;
+    for (let node = el.parentElement;node; node = node.parentElement) {
+      if (node instanceof HTMLFieldSetElement) {
+        lastFieldset = node;
+        if (!now && node.disabled) {
+          const legend = node.querySelector(":scope > legend");
+          if (!legend?.contains(el)) {
+            now = true;
           }
         }
-      });
-    };
-    deep(parentNode);
-    elementsToKeep.clear();
-    lockCount++;
-    return function() {
-      hiddenNodes.forEach(function(node) {
-        var counterValue = counterMap.get(node) - 1;
-        var markerValue = markerCounter.get(node) - 1;
-        counterMap.set(node, counterValue);
-        markerCounter.set(node, markerValue);
-        if (!counterValue) {
-          if (!uncontrolledNodes.has(node)) {
-            node.removeAttribute(controlAttribute);
-          }
-          uncontrolledNodes.delete(node);
-        }
-        if (!markerValue) {
-          node.removeAttribute(markerName);
-        }
-      });
-      lockCount--;
-      if (!lockCount) {
-        counterMap = new WeakMap;
-        counterMap = new WeakMap;
-        uncontrolledNodes = new WeakMap;
-        markerMap = {};
       }
-    };
-  };
-  var hideOthers = function(originalTarget, parentNode, markerName) {
-    if (markerName === undefined) {
-      markerName = "data-aria-hidden";
     }
-    var targets = Array.from(Array.isArray(originalTarget) ? originalTarget : [originalTarget]);
-    var activeParentNode = parentNode || getDefaultParent(originalTarget);
-    if (!activeParentNode) {
-      return function() {
-        return null;
-      };
+    if (lastFieldset && typeof MutationObserver !== "undefined") {
+      observer ??= new MutationObserver(check);
+      observer.disconnect();
+      for (let node = el.parentElement;node; node = node.parentElement) {
+        observer.observe(node, {
+          childList: true,
+          attributeFilter: ["disabled"]
+        });
+        if (node === lastFieldset) {
+          break;
+        }
+      }
+    } else {
+      observer?.disconnect();
     }
-    targets.push.apply(targets, Array.from(activeParentNode.querySelectorAll("[aria-live], script")));
-    return applyAttributeToOthers(targets, activeParentNode, markerName, "aria-hidden");
-  };
-  exports.hideOthers = hideOthers;
-  var inertOthers = function(originalTarget, parentNode, markerName) {
-    if (markerName === undefined) {
-      markerName = "data-inert-ed";
+    if (now !== disabled) {
+      onChange(disabled = now);
     }
-    var activeParentNode = parentNode || getDefaultParent(originalTarget);
-    if (!activeParentNode) {
-      return function() {
-        return null;
-      };
+  };
+  const watch = () => {
+    if (!active) {
+      return;
     }
-    return applyAttributeToOthers(originalTarget, activeParentNode, markerName, "inert");
+    check();
+    moves.set(el, check);
   };
-  exports.inertOthers = inertOthers;
-  var supportsInert = function() {
-    return typeof HTMLElement !== "undefined" && HTMLElement.prototype.hasOwnProperty("inert");
+  if (el.isConnected) {
+    watch();
+  } else {
+    queueMicrotask(watch);
+  }
+  return () => {
+    active = false;
+    observer?.disconnect();
+    moves.delete(el);
   };
-  exports.supportsInert = supportsInert;
-  var suppressOthers = function(originalTarget, parentNode, markerName) {
-    if (markerName === undefined) {
-      markerName = "data-suppressed";
-    }
-    return ((0, exports.supportsInert)() ? exports.inertOthers : exports.hideOthers)(originalTarget, parentNode, markerName);
-  };
-  exports.suppressOthers = suppressOthers;
+}
+var moves, isDisabled = (state) => state.disabled || state.formDisabled, watchFormDisabled = (el, store) => watchFieldsets(el, (formDisabled) => store.set({ formDisabled })), labelCount;
+var init_form = __esm(() => {
+  moves = /* @__PURE__ */ new WeakMap;
+  labelCount = globalThis[/* @__PURE__ */ Symbol.for("ui-sdk.label-ids@1")] ??= { count: 0 };
 });
 
-// node_modules/@floating-ui/utils/dist/floating-ui.utils.mjs
-function clamp(start, value, end) {
-  return max(start, min(value, end));
-}
-function evaluate(value, param) {
-  return typeof value === "function" ? value(param) : value;
-}
-function getSide(placement) {
-  return placement.split("-")[0];
-}
-function getAlignment(placement) {
-  return placement.split("-")[1];
-}
-function getOppositeAxis(axis) {
-  return axis === "x" ? "y" : "x";
-}
-function getAxisLength(axis) {
-  return axis === "y" ? "height" : "width";
-}
-function getSideAxis(placement) {
-  const firstChar = placement[0];
-  return firstChar === "t" || firstChar === "b" ? "y" : "x";
-}
-function getAlignmentAxis(placement) {
-  return getOppositeAxis(getSideAxis(placement));
-}
-function getAlignmentSides(placement, rects, rtl) {
-  if (rtl === undefined) {
-    rtl = false;
-  }
-  const alignment = getAlignment(placement);
-  const alignmentAxis = getAlignmentAxis(placement);
-  const length = getAxisLength(alignmentAxis);
-  let mainAlignmentSide = alignmentAxis === "x" ? alignment === (rtl ? "end" : "start") ? "right" : "left" : alignment === "start" ? "bottom" : "top";
-  if (rects.reference[length] > rects.floating[length]) {
-    mainAlignmentSide = getOppositePlacement(mainAlignmentSide);
-  }
-  return [mainAlignmentSide, getOppositePlacement(mainAlignmentSide)];
-}
-function getExpandedPlacements(placement) {
-  const oppositePlacement = getOppositePlacement(placement);
-  return [getOppositeAlignmentPlacement(placement), oppositePlacement, getOppositeAlignmentPlacement(oppositePlacement)];
-}
-function getOppositeAlignmentPlacement(placement) {
-  return placement.includes("start") ? placement.replace("start", "end") : placement.replace("end", "start");
-}
-function getSideList(side, isStart, rtl) {
-  switch (side) {
-    case "top":
-    case "bottom":
-      if (rtl)
-        return isStart ? rlPlacement : lrPlacement;
-      return isStart ? lrPlacement : rlPlacement;
-    case "left":
-    case "right":
-      return isStart ? tbPlacement : btPlacement;
-    default:
-      return [];
-  }
-}
-function getOppositeAxisPlacements(placement, flipAlignment, direction, rtl) {
-  const alignment = getAlignment(placement);
-  let list = getSideList(getSide(placement), direction === "start", rtl);
-  if (alignment) {
-    list = list.map((side) => side + "-" + alignment);
-    if (flipAlignment) {
-      list = list.concat(list.map(getOppositeAlignmentPlacement));
-    }
-  }
-  return list;
-}
-function getOppositePlacement(placement) {
-  const side = getSide(placement);
-  return oppositeSideMap[side] + placement.slice(side.length);
-}
-function expandPaddingObject(padding) {
-  var _padding$top, _padding$right, _padding$bottom, _padding$left;
-  return {
-    top: (_padding$top = padding.top) != null ? _padding$top : 0,
-    right: (_padding$right = padding.right) != null ? _padding$right : 0,
-    bottom: (_padding$bottom = padding.bottom) != null ? _padding$bottom : 0,
-    left: (_padding$left = padding.left) != null ? _padding$left : 0
-  };
-}
-function getPaddingObject(padding) {
-  return typeof padding !== "number" ? expandPaddingObject(padding) : {
-    top: padding,
-    right: padding,
-    bottom: padding,
-    left: padding
-  };
-}
-function rectToClientRect(rect) {
-  const {
-    x,
-    y,
-    width,
-    height
-  } = rect;
-  return {
-    width,
-    height,
-    top: y,
-    left: x,
-    right: x + width,
-    bottom: y + height,
-    x,
-    y
-  };
-}
-var sides, min, max, round, floor, createCoords = (v) => ({
-  x: v,
-  y: v
-}), oppositeSideMap, lrPlacement, rlPlacement, tbPlacement, btPlacement;
-var init_floating_ui_utils = __esm(() => {
-  sides = ["top", "right", "bottom", "left"];
-  min = Math.min;
-  max = Math.max;
-  round = Math.round;
-  floor = Math.floor;
-  oppositeSideMap = {
-    left: "right",
-    right: "left",
-    bottom: "top",
-    top: "bottom"
-  };
-  lrPlacement = ["left", "right"];
-  rlPlacement = ["right", "left"];
-  tbPlacement = ["top", "bottom"];
-  btPlacement = ["bottom", "top"];
-});
+// node_modules/@ui-sdk/core/dist/foundation/kernel/option-names.js
+var capitalized = (key) => `${key[0].toUpperCase()}${key.slice(1)}`, callbackName = (key, kind) => `on${capitalized(key)}${kind}`, defaultName = (key) => `default${capitalized(key)}`;
+var init_option_names = () => {};
 
-// node_modules/@floating-ui/core/dist/floating-ui.core.mjs
-function computeCoordsFromPlacement(_ref, placement, rtl) {
-  let {
-    reference,
-    floating
-  } = _ref;
-  const sideAxis = getSideAxis(placement);
-  const alignmentAxis = getAlignmentAxis(placement);
-  const alignLength = getAxisLength(alignmentAxis);
-  const side = getSide(placement);
-  const isVertical = sideAxis === "y";
-  const commonX = reference.x + reference.width / 2 - floating.width / 2;
-  const commonY = reference.y + reference.height / 2 - floating.height / 2;
-  const commonAlign = reference[alignLength] / 2 - floating[alignLength] / 2;
-  let coords;
-  switch (side) {
-    case "top":
-      coords = {
-        x: commonX,
-        y: reference.y - floating.height
-      };
-      break;
-    case "bottom":
-      coords = {
-        x: commonX,
-        y: reference.y + reference.height
-      };
-      break;
-    case "right":
-      coords = {
-        x: reference.x + reference.width,
-        y: commonY
-      };
-      break;
-    case "left":
-      coords = {
-        x: reference.x - floating.width,
-        y: commonY
-      };
-      break;
-    default:
-      coords = {
-        x: reference.x,
-        y: reference.y
-      };
+// node_modules/@ui-sdk/core/dist/foundation/kernel/roles.js
+function unmetNeeds(role, slot) {
+  const unmet = [];
+  if (focusable.has(role) && !slot.focus) {
+    unmet.push("focus");
   }
-  const alignment = getAlignment(placement);
-  if (alignment) {
-    coords[alignmentAxis] += commonAlign * (alignment === "end" ? 1 : -1) * (rtl && isVertical ? -1 : 1);
+  if (pressable.has(role) && !slot.press) {
+    unmet.push("press");
   }
-  return coords;
-}
-async function detectOverflow(state, options) {
-  var _await$platform$isEle;
-  if (options === undefined) {
-    options = {};
+  if (keyed.has(role) && !slot.keys) {
+    unmet.push("keys");
   }
-  const {
-    x,
-    y,
-    platform,
-    rects,
-    elements,
-    strategy
-  } = state;
-  const {
-    boundary = "clippingAncestors",
-    rootBoundary = "viewport",
-    elementContext = "floating",
-    altBoundary = false,
-    padding = 0
-  } = evaluate(options, state);
-  const paddingObject = getPaddingObject(padding);
-  const altContext = elementContext === "floating" ? "reference" : "floating";
-  const element = elements[altBoundary ? altContext : elementContext];
-  const clippingClientRect = rectToClientRect(await platform.getClippingRect({
-    element: ((_await$platform$isEle = await (platform.isElement == null ? undefined : platform.isElement(element))) != null ? _await$platform$isEle : true) ? element : element.contextElement || await (platform.getDocumentElement == null ? undefined : platform.getDocumentElement(elements.floating)),
-    boundary,
-    rootBoundary,
-    strategy
-  }));
-  const rect = elementContext === "floating" ? {
-    x,
-    y,
-    width: rects.floating.width,
-    height: rects.floating.height
-  } : rects.reference;
-  const offsetParent = await (platform.getOffsetParent == null ? undefined : platform.getOffsetParent(elements.floating));
-  const offsetScale = await (platform.isElement == null ? undefined : platform.isElement(offsetParent)) && await (platform.getScale == null ? undefined : platform.getScale(offsetParent)) || {
-    x: 1,
-    y: 1
-  };
-  const elementClientRect = rectToClientRect(platform.convertOffsetParentRelativeRectToViewportRelativeRect ? await platform.convertOffsetParentRelativeRectToViewportRelativeRect({
-    elements,
-    rect,
-    offsetParent,
-    strategy
-  }) : rect);
-  return {
-    top: (clippingClientRect.top - elementClientRect.top + paddingObject.top) / offsetScale.y,
-    bottom: (elementClientRect.bottom - clippingClientRect.bottom + paddingObject.bottom) / offsetScale.y,
-    left: (clippingClientRect.left - elementClientRect.left + paddingObject.left) / offsetScale.x,
-    right: (elementClientRect.right - clippingClientRect.right + paddingObject.right) / offsetScale.x
-  };
-}
-function getSideOffsets(overflow, rect) {
-  return {
-    top: overflow.top - rect.height,
-    right: overflow.right - rect.width,
-    bottom: overflow.bottom - rect.height,
-    left: overflow.left - rect.width
-  };
-}
-function isAnySideFullyClipped(overflow) {
-  return sides.some((side) => overflow[side] >= 0);
-}
-async function convertValueToCoords(state, options) {
-  const {
-    placement,
-    platform,
-    elements
-  } = state;
-  const rtl = await (platform.isRTL == null ? undefined : platform.isRTL(elements.floating));
-  const side = getSide(placement);
-  const alignment = getAlignment(placement);
-  const isVertical = getSideAxis(placement) === "y";
-  const mainAxisMulti = originSides.has(side) ? -1 : 1;
-  const crossAxisMulti = rtl && isVertical ? -1 : 1;
-  const rawValue = evaluate(options, state);
-  let {
-    mainAxis,
-    crossAxis,
-    alignmentAxis
-  } = typeof rawValue === "number" ? {
-    mainAxis: rawValue,
-    crossAxis: 0,
-    alignmentAxis: null
-  } : {
-    mainAxis: rawValue.mainAxis || 0,
-    crossAxis: rawValue.crossAxis || 0,
-    alignmentAxis: rawValue.alignmentAxis
-  };
-  if (alignment && typeof alignmentAxis === "number") {
-    crossAxis = alignment === "end" ? alignmentAxis * -1 : alignmentAxis;
+  if ((Array.isArray(slot.keys) || typeof slot.keys === "function") && !slot.on?.keydown) {
+    unmet.push("keydown");
   }
-  return isVertical ? {
-    x: crossAxis * crossAxisMulti,
-    y: mainAxis * mainAxisMulti
-  } : {
-    x: mainAxis * mainAxisMulti,
-    y: crossAxis * crossAxisMulti
-  };
+  return unmet;
 }
-var MAX_RESET_COUNT = 50, computePosition = async (reference, floating, config) => {
-  const {
-    placement = "bottom",
-    strategy = "absolute",
-    middleware = [],
-    platform
-  } = config;
-  const platformWithDetectOverflow = platform.detectOverflow ? platform : {
-    ...platform,
-    detectOverflow
-  };
-  const rtl = await (platform.isRTL == null ? undefined : platform.isRTL(floating));
-  let rects = await platform.getElementRects({
-    reference,
-    floating,
-    strategy
-  });
-  let {
-    x,
-    y
-  } = computeCoordsFromPlacement(rects, placement, rtl);
-  let statefulPlacement = placement;
-  let resetCount = 0;
-  const middlewareData = {};
-  for (let i = 0;i < middleware.length; i++) {
-    const currentMiddleware = middleware[i];
-    if (!currentMiddleware) {
+function ariaProblems(role, attrs) {
+  const notAllowed = [];
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value === undefined) {
       continue;
     }
-    const {
-      name,
-      fn
-    } = currentMiddleware;
-    const {
-      x: nextX,
-      y: nextY,
-      data,
-      reset
-    } = await fn({
-      x,
-      y,
-      initialPlacement: placement,
-      placement: statefulPlacement,
-      strategy,
-      middlewareData,
-      rects,
-      platform: platformWithDetectOverflow,
-      elements: {
-        reference,
-        floating
-      }
-    });
-    x = nextX != null ? nextX : x;
-    y = nextY != null ? nextY : y;
-    middlewareData[name] = {
-      ...middlewareData[name],
-      ...data
-    };
-    if (reset && resetCount < MAX_RESET_COUNT) {
-      resetCount++;
-      if (typeof reset === "object") {
-        if (reset.placement) {
-          statefulPlacement = reset.placement;
-        }
-        if (reset.rects) {
-          rects = reset.rects === true ? await platform.getElementRects({
-            reference,
-            floating,
-            strategy
-          }) : reset.rects;
-        }
-        ({
-          x,
-          y
-        } = computeCoordsFromPlacement(rects, statefulPlacement, rtl));
-      }
-      i = -1;
+    const supported = ariaSupport[name];
+    if (supported && !supported.includes(role)) {
+      notAllowed.push(name);
+    }
+    if (naming.includes(name) && namelessRoles.includes(role)) {
+      notAllowed.push(name);
     }
   }
+  const required = requiredStates[role] ?? [];
+  const native = nativeStates[attrs.type] ?? [];
   return {
-    x,
-    y,
-    placement: statefulPlacement,
-    strategy,
-    middlewareData
+    notAllowed,
+    missing: required.filter((name) => attrs[name] === undefined && !native.includes(name))
   };
-}, arrow = (options) => ({
-  name: "arrow",
-  options,
-  async fn(state) {
-    const {
-      x,
-      y,
-      placement,
-      rects,
-      platform,
-      elements,
-      middlewareData
-    } = state;
-    const {
-      element,
-      padding = 0
-    } = evaluate(options, state) || {};
-    if (element == null) {
-      return {};
-    }
-    const paddingObject = getPaddingObject(padding);
-    const coords = {
-      x,
-      y
-    };
-    const axis = getAlignmentAxis(placement);
-    const length = getAxisLength(axis);
-    const arrowDimensions = await platform.getDimensions(element);
-    const isYAxis = axis === "y";
-    const minProp = isYAxis ? "top" : "left";
-    const maxProp = isYAxis ? "bottom" : "right";
-    const clientProp = isYAxis ? "clientHeight" : "clientWidth";
-    const endDiff = rects.reference[length] + rects.reference[axis] - coords[axis] - rects.floating[length];
-    const startDiff = coords[axis] - rects.reference[axis];
-    const arrowOffsetParent = await (platform.getOffsetParent == null ? undefined : platform.getOffsetParent(element));
-    let clientSize = arrowOffsetParent ? arrowOffsetParent[clientProp] : 0;
-    if (!clientSize || !await (platform.isElement == null ? undefined : platform.isElement(arrowOffsetParent))) {
-      clientSize = elements.floating[clientProp] || rects.floating[length];
-    }
-    const centerToReference = endDiff / 2 - startDiff / 2;
-    const largestPossiblePadding = clientSize / 2 - arrowDimensions[length] / 2 - 1;
-    const minPadding = min(paddingObject[minProp], largestPossiblePadding);
-    const maxPadding = min(paddingObject[maxProp], largestPossiblePadding);
-    const max = clientSize - arrowDimensions[length] - maxPadding;
-    const center = clientSize / 2 - arrowDimensions[length] / 2 + centerToReference;
-    const offset = clamp(minPadding, center, max);
-    const shouldAddOffset = !middlewareData.arrow && getAlignment(placement) != null && center !== offset && rects.reference[length] / 2 - (center < minPadding ? minPadding : maxPadding) - arrowDimensions[length] / 2 < 0;
-    const alignmentOffset = shouldAddOffset ? center < minPadding ? center - minPadding : center - max : 0;
-    return {
-      [axis]: coords[axis] + alignmentOffset,
-      data: {
-        [axis]: offset,
-        centerOffset: center - offset - alignmentOffset,
-        ...shouldAddOffset && {
-          alignmentOffset
-        }
-      },
-      reset: shouldAddOffset
-    };
-  }
-}), flip = function(options) {
-  if (options === undefined) {
-    options = {};
-  }
-  return {
-    name: "flip",
-    options,
-    async fn(state) {
-      var _middlewareData$arrow, _middlewareData$flip;
-      const {
-        placement,
-        middlewareData,
-        rects,
-        initialPlacement,
-        platform,
-        elements
-      } = state;
-      const {
-        mainAxis: checkMainAxis = true,
-        crossAxis: checkCrossAxis = true,
-        fallbackPlacements: specifiedFallbackPlacements,
-        fallbackStrategy = "bestFit",
-        fallbackAxisSideDirection = "none",
-        flipAlignment = true,
-        ...detectOverflowOptions
-      } = evaluate(options, state);
-      if ((_middlewareData$arrow = middlewareData.arrow) != null && _middlewareData$arrow.alignmentOffset) {
-        return {};
-      }
-      const side = getSide(placement);
-      const initialSideAxis = getSideAxis(initialPlacement);
-      const isBasePlacement = getSide(initialPlacement) === initialPlacement;
-      const rtl = await (platform.isRTL == null ? undefined : platform.isRTL(elements.floating));
-      const fallbackPlacements = specifiedFallbackPlacements || (isBasePlacement || !flipAlignment ? [getOppositePlacement(initialPlacement)] : getExpandedPlacements(initialPlacement));
-      const hasFallbackAxisSideDirection = fallbackAxisSideDirection !== "none";
-      if (!specifiedFallbackPlacements && hasFallbackAxisSideDirection) {
-        fallbackPlacements.push(...getOppositeAxisPlacements(initialPlacement, flipAlignment, fallbackAxisSideDirection, rtl));
-      }
-      const placements = [initialPlacement, ...fallbackPlacements];
-      const overflow = await platform.detectOverflow(state, detectOverflowOptions);
-      const overflows = [];
-      let overflowsData = ((_middlewareData$flip = middlewareData.flip) == null ? undefined : _middlewareData$flip.overflows) || [];
-      if (checkMainAxis) {
-        overflows.push(overflow[side]);
-      }
-      if (checkCrossAxis) {
-        const sides2 = getAlignmentSides(placement, rects, rtl);
-        overflows.push(overflow[sides2[0]], overflow[sides2[1]]);
-      }
-      overflowsData = [...overflowsData, {
-        placement,
-        overflows
-      }];
-      if (!overflows.every((side) => side <= 0)) {
-        var _middlewareData$flip2, _overflowsData$filter;
-        const nextIndex = (((_middlewareData$flip2 = middlewareData.flip) == null ? undefined : _middlewareData$flip2.index) || 0) + 1;
-        const nextPlacement = placements[nextIndex];
-        if (nextPlacement) {
-          const ignoreCrossAxisOverflow = checkCrossAxis === "alignment" ? initialSideAxis !== getSideAxis(nextPlacement) : false;
-          if (!ignoreCrossAxisOverflow || overflowsData.every((d) => getSideAxis(d.placement) === initialSideAxis ? d.overflows[0] > 0 : true)) {
-            return {
-              data: {
-                index: nextIndex,
-                overflows: overflowsData
-              },
-              reset: {
-                placement: nextPlacement
-              }
-            };
-          }
-        }
-        let resetPlacement = (_overflowsData$filter = overflowsData.filter((d) => d.overflows[0] <= 0).sort((a, b) => a.overflows[1] - b.overflows[1])[0]) == null ? undefined : _overflowsData$filter.placement;
-        if (!resetPlacement) {
-          switch (fallbackStrategy) {
-            case "bestFit": {
-              var _overflowsData$filter2;
-              const placement = (_overflowsData$filter2 = overflowsData.filter((d) => {
-                if (hasFallbackAxisSideDirection) {
-                  const currentSideAxis = getSideAxis(d.placement);
-                  return currentSideAxis === initialSideAxis || currentSideAxis === "y";
-                }
-                return true;
-              }).map((d) => [d.placement, d.overflows.filter((overflow) => overflow > 0).reduce((acc, overflow) => acc + overflow, 0)]).sort((a, b) => a[1] - b[1])[0]) == null ? undefined : _overflowsData$filter2[0];
-              if (placement) {
-                resetPlacement = placement;
-              }
-              break;
-            }
-            case "initialPlacement":
-              resetPlacement = initialPlacement;
-              break;
-          }
-        }
-        if (placement !== resetPlacement) {
-          return {
-            reset: {
-              placement: resetPlacement
-            }
-          };
-        }
-      }
-      return {};
-    }
+}
+var roles, focusableRoles, pressableRoles, keyedRoles, ariaSupport, namelessRoles, requiredStates, focusable, pressable, keyed, knownRoles, naming, nativeStates;
+var init_roles = __esm(() => {
+  roles = [
+    "alert",
+    "alertdialog",
+    "application",
+    "article",
+    "banner",
+    "blockquote",
+    "button",
+    "caption",
+    "cell",
+    "checkbox",
+    "code",
+    "columnheader",
+    "combobox",
+    "complementary",
+    "contentinfo",
+    "definition",
+    "deletion",
+    "dialog",
+    "document",
+    "emphasis",
+    "feed",
+    "figure",
+    "form",
+    "generic",
+    "grid",
+    "gridcell",
+    "group",
+    "heading",
+    "img",
+    "insertion",
+    "link",
+    "list",
+    "listbox",
+    "listitem",
+    "log",
+    "main",
+    "marquee",
+    "math",
+    "menu",
+    "menubar",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "meter",
+    "navigation",
+    "none",
+    "note",
+    "option",
+    "paragraph",
+    "presentation",
+    "progressbar",
+    "radio",
+    "radiogroup",
+    "region",
+    "row",
+    "rowgroup",
+    "rowheader",
+    "scrollbar",
+    "search",
+    "searchbox",
+    "separator",
+    "slider",
+    "spinbutton",
+    "status",
+    "strong",
+    "subscript",
+    "superscript",
+    "switch",
+    "tab",
+    "table",
+    "tablist",
+    "tabpanel",
+    "term",
+    "textbox",
+    "time",
+    "timer",
+    "toolbar",
+    "tooltip",
+    "tree",
+    "treegrid",
+    "treeitem"
+  ];
+  focusableRoles = [
+    "button",
+    "checkbox",
+    "combobox",
+    "gridcell",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "radio",
+    "searchbox",
+    "slider",
+    "spinbutton",
+    "switch",
+    "tab",
+    "textbox",
+    "treeitem"
+  ];
+  pressableRoles = [
+    "button",
+    "checkbox",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "radio",
+    "switch",
+    "tab",
+    "treeitem"
+  ];
+  keyedRoles = [
+    "combobox",
+    "grid",
+    "listbox",
+    "menu",
+    "menubar",
+    "radiogroup",
+    "slider",
+    "spinbutton",
+    "tablist",
+    "toolbar",
+    "tree",
+    "treegrid"
+  ];
+  ariaSupport = {
+    "aria-activedescendant": [
+      "application",
+      "combobox",
+      "grid",
+      "group",
+      "listbox",
+      "menu",
+      "menubar",
+      "radiogroup",
+      "row",
+      "searchbox",
+      "spinbutton",
+      "tablist",
+      "textbox",
+      "toolbar",
+      "tree",
+      "treegrid"
+    ],
+    "aria-autocomplete": ["combobox", "searchbox", "textbox"],
+    "aria-checked": [
+      "checkbox",
+      "menuitemcheckbox",
+      "menuitemradio",
+      "option",
+      "radio",
+      "switch",
+      "treeitem"
+    ],
+    "aria-colcount": ["grid", "table", "treegrid"],
+    "aria-colindex": ["cell", "columnheader", "gridcell", "row", "rowheader"],
+    "aria-colspan": ["cell", "columnheader", "gridcell", "rowheader"],
+    "aria-expanded": [
+      "application",
+      "button",
+      "checkbox",
+      "columnheader",
+      "combobox",
+      "gridcell",
+      "link",
+      "listbox",
+      "menuitem",
+      "menuitemcheckbox",
+      "menuitemradio",
+      "row",
+      "rowheader",
+      "switch",
+      "tab",
+      "treeitem"
+    ],
+    "aria-level": ["heading", "listitem", "row", "treeitem"],
+    "aria-modal": ["alertdialog", "dialog"],
+    "aria-multiline": ["searchbox", "textbox"],
+    "aria-multiselectable": ["grid", "listbox", "tablist", "tree", "treegrid"],
+    "aria-orientation": [
+      "listbox",
+      "menu",
+      "menubar",
+      "radiogroup",
+      "scrollbar",
+      "separator",
+      "slider",
+      "tablist",
+      "toolbar",
+      "tree",
+      "treegrid"
+    ],
+    "aria-placeholder": ["searchbox", "textbox"],
+    "aria-posinset": [
+      "article",
+      "listitem",
+      "menuitem",
+      "menuitemcheckbox",
+      "menuitemradio",
+      "option",
+      "radio",
+      "row",
+      "tab",
+      "treeitem"
+    ],
+    "aria-pressed": ["button"],
+    "aria-readonly": [
+      "checkbox",
+      "columnheader",
+      "combobox",
+      "grid",
+      "gridcell",
+      "listbox",
+      "menuitemcheckbox",
+      "menuitemradio",
+      "radiogroup",
+      "rowheader",
+      "searchbox",
+      "slider",
+      "spinbutton",
+      "switch",
+      "textbox"
+    ],
+    "aria-required": [
+      "checkbox",
+      "columnheader",
+      "combobox",
+      "gridcell",
+      "listbox",
+      "radiogroup",
+      "rowheader",
+      "searchbox",
+      "spinbutton",
+      "switch",
+      "textbox",
+      "tree",
+      "treegrid"
+    ],
+    "aria-rowcount": ["grid", "table", "treegrid"],
+    "aria-rowindex": ["cell", "columnheader", "gridcell", "row", "rowheader"],
+    "aria-rowspan": ["cell", "columnheader", "gridcell", "rowheader"],
+    "aria-selected": [
+      "columnheader",
+      "gridcell",
+      "option",
+      "row",
+      "rowheader",
+      "tab",
+      "treeitem"
+    ],
+    "aria-setsize": [
+      "article",
+      "listitem",
+      "menuitem",
+      "menuitemcheckbox",
+      "menuitemradio",
+      "option",
+      "radio",
+      "row",
+      "tab",
+      "treeitem"
+    ],
+    "aria-sort": ["columnheader", "rowheader"],
+    "aria-valuemax": [
+      "meter",
+      "progressbar",
+      "scrollbar",
+      "separator",
+      "slider",
+      "spinbutton"
+    ],
+    "aria-valuemin": [
+      "meter",
+      "progressbar",
+      "scrollbar",
+      "separator",
+      "slider",
+      "spinbutton"
+    ],
+    "aria-valuenow": [
+      "meter",
+      "progressbar",
+      "scrollbar",
+      "separator",
+      "slider",
+      "spinbutton"
+    ],
+    "aria-valuetext": [
+      "meter",
+      "progressbar",
+      "scrollbar",
+      "separator",
+      "slider",
+      "spinbutton"
+    ]
   };
-}, hide = function(options) {
-  if (options === undefined) {
-    options = {};
-  }
-  return {
-    name: "hide",
-    options,
-    async fn(state) {
-      const {
-        rects,
-        platform
-      } = state;
-      const {
-        strategy = "referenceHidden",
-        ...detectOverflowOptions
-      } = evaluate(options, state);
-      switch (strategy) {
-        case "referenceHidden": {
-          const overflow = await platform.detectOverflow(state, {
-            ...detectOverflowOptions,
-            elementContext: "reference"
-          });
-          const offsets = getSideOffsets(overflow, rects.reference);
-          return {
-            data: {
-              referenceHiddenOffsets: offsets,
-              referenceHidden: isAnySideFullyClipped(offsets)
-            }
-          };
-        }
-        case "escaped": {
-          const overflow = await platform.detectOverflow(state, {
-            ...detectOverflowOptions,
-            altBoundary: true
-          });
-          const offsets = getSideOffsets(overflow, rects.floating);
-          return {
-            data: {
-              escapedOffsets: offsets,
-              escaped: isAnySideFullyClipped(offsets)
-            }
-          };
-        }
-        default: {
-          return {};
-        }
-      }
-    }
+  namelessRoles = [
+    "caption",
+    "code",
+    "deletion",
+    "emphasis",
+    "generic",
+    "insertion",
+    "none",
+    "paragraph",
+    "presentation",
+    "strong",
+    "subscript",
+    "superscript"
+  ];
+  requiredStates = {
+    checkbox: ["aria-checked"],
+    combobox: ["aria-expanded"],
+    menuitemcheckbox: ["aria-checked"],
+    menuitemradio: ["aria-checked"],
+    meter: ["aria-valuenow"],
+    option: ["aria-selected"],
+    radio: ["aria-checked"],
+    slider: ["aria-valuenow"],
+    switch: ["aria-checked"],
+    tab: ["aria-selected"]
   };
-}, originSides, offset = function(options) {
-  if (options === undefined) {
-    options = 0;
-  }
-  return {
-    name: "offset",
-    options,
-    async fn(state) {
-      var _middlewareData$offse, _middlewareData$arrow;
-      const {
-        x,
-        y,
-        placement,
-        middlewareData
-      } = state;
-      const diffCoords = await convertValueToCoords(state, options);
-      if (placement === ((_middlewareData$offse = middlewareData.offset) == null ? undefined : _middlewareData$offse.placement) && (_middlewareData$arrow = middlewareData.arrow) != null && _middlewareData$arrow.alignmentOffset) {
-        return {};
-      }
-      return {
-        x: x + diffCoords.x,
-        y: y + diffCoords.y,
-        data: {
-          ...diffCoords,
-          placement
-        }
-      };
-    }
+  focusable = new Set(focusableRoles);
+  pressable = new Set(pressableRoles);
+  keyed = new Set(keyedRoles);
+  knownRoles = new Set(roles);
+  naming = ["aria-label", "aria-labelledby"];
+  nativeStates = {
+    checkbox: ["aria-checked"],
+    number: ["aria-valuenow"],
+    radio: ["aria-checked"],
+    range: ["aria-valuenow"]
   };
-}, shift = function(options) {
-  if (options === undefined) {
-    options = {};
-  }
-  return {
-    name: "shift",
-    options,
-    async fn(state) {
-      const {
-        x,
-        y,
-        placement,
-        platform
-      } = state;
-      const {
-        mainAxis: checkMainAxis = true,
-        crossAxis: checkCrossAxis = false,
-        limiter = {
-          fn: (_ref) => {
-            let {
-              x,
-              y
-            } = _ref;
-            return {
-              x,
-              y
-            };
-          }
-        },
-        ...detectOverflowOptions
-      } = evaluate(options, state);
-      const coords = {
-        x,
-        y
-      };
-      const overflow = await platform.detectOverflow(state, detectOverflowOptions);
-      const crossAxis = getSideAxis(placement);
-      const mainAxis = getOppositeAxis(crossAxis);
-      let mainAxisCoord = coords[mainAxis];
-      let crossAxisCoord = coords[crossAxis];
-      const clampCoord = (axis, coord) => clamp(coord + overflow[axis === "y" ? "top" : "left"], coord, coord - overflow[axis === "y" ? "bottom" : "right"]);
-      if (checkMainAxis) {
-        mainAxisCoord = clampCoord(mainAxis, mainAxisCoord);
-      }
-      if (checkCrossAxis) {
-        crossAxisCoord = clampCoord(crossAxis, crossAxisCoord);
-      }
-      const limitedCoords = limiter.fn({
-        ...state,
-        [mainAxis]: mainAxisCoord,
-        [crossAxis]: crossAxisCoord
-      });
-      return {
-        ...limitedCoords,
-        data: {
-          x: limitedCoords.x - x,
-          y: limitedCoords.y - y,
-          enabled: {
-            [mainAxis]: checkMainAxis,
-            [crossAxis]: checkCrossAxis
-          }
-        }
-      };
-    }
-  };
-}, limitShift = function(options) {
-  if (options === undefined) {
-    options = {};
-  }
-  return {
-    options,
-    fn(state) {
-      var _rawOffset$mainAxis, _rawOffset$crossAxis;
-      const {
-        x,
-        y,
-        placement,
-        rects,
-        middlewareData
-      } = state;
-      const {
-        offset = 0,
-        mainAxis: checkMainAxis = true,
-        crossAxis: checkCrossAxis = true
-      } = evaluate(options, state);
-      const coords = {
-        x,
-        y
-      };
-      const crossAxis = getSideAxis(placement);
-      const mainAxis = getOppositeAxis(crossAxis);
-      let mainAxisCoord = coords[mainAxis];
-      let crossAxisCoord = coords[crossAxis];
-      const rawOffset = evaluate(offset, state);
-      const computedOffset = typeof rawOffset === "number" ? {
-        mainAxis: rawOffset,
-        crossAxis: 0
-      } : {
-        mainAxis: (_rawOffset$mainAxis = rawOffset.mainAxis) != null ? _rawOffset$mainAxis : 0,
-        crossAxis: (_rawOffset$crossAxis = rawOffset.crossAxis) != null ? _rawOffset$crossAxis : 0
-      };
-      if (checkMainAxis) {
-        const len = mainAxis === "y" ? "height" : "width";
-        const limitMin = rects.reference[mainAxis] - rects.floating[len] + computedOffset.mainAxis;
-        const limitMax = rects.reference[mainAxis] + rects.reference[len] - computedOffset.mainAxis;
-        if (mainAxisCoord < limitMin) {
-          mainAxisCoord = limitMin;
-        } else if (mainAxisCoord > limitMax) {
-          mainAxisCoord = limitMax;
-        }
-      }
-      if (checkCrossAxis) {
-        var _middlewareData$offse, _middlewareData$offse2;
-        const len = mainAxis === "y" ? "width" : "height";
-        const isOriginSide = originSides.has(getSide(placement));
-        const limitMin = rects.reference[crossAxis] - rects.floating[len] + (isOriginSide ? ((_middlewareData$offse = middlewareData.offset) == null ? undefined : _middlewareData$offse[crossAxis]) || 0 : 0) + (isOriginSide ? 0 : computedOffset.crossAxis);
-        const limitMax = rects.reference[crossAxis] + rects.reference[len] + (isOriginSide ? 0 : ((_middlewareData$offse2 = middlewareData.offset) == null ? undefined : _middlewareData$offse2[crossAxis]) || 0) - (isOriginSide ? computedOffset.crossAxis : 0);
-        if (crossAxisCoord < limitMin) {
-          crossAxisCoord = limitMin;
-        } else if (crossAxisCoord > limitMax) {
-          crossAxisCoord = limitMax;
-        }
-      }
-      return {
-        [mainAxis]: mainAxisCoord,
-        [crossAxis]: crossAxisCoord
-      };
-    }
-  };
-}, size = function(options) {
-  if (options === undefined) {
-    options = {};
-  }
-  return {
-    name: "size",
-    options,
-    async fn(state) {
-      const {
-        placement,
-        rects,
-        platform,
-        elements
-      } = state;
-      const {
-        apply = () => {},
-        ...detectOverflowOptions
-      } = evaluate(options, state);
-      const overflow = await platform.detectOverflow(state, detectOverflowOptions);
-      const side = getSide(placement);
-      const alignment = getAlignment(placement);
-      const isYAxis = getSideAxis(placement) === "y";
-      const {
-        width,
-        height
-      } = rects.floating;
-      let heightSide;
-      let widthSide;
-      if (side === "top" || side === "bottom") {
-        heightSide = side;
-        widthSide = alignment === (await (platform.isRTL == null ? undefined : platform.isRTL(elements.floating)) ? "start" : "end") ? "left" : "right";
-      } else {
-        widthSide = side;
-        heightSide = alignment === "end" ? "top" : "bottom";
-      }
-      const maximumClippingHeight = height - overflow.top - overflow.bottom;
-      const maximumClippingWidth = width - overflow.left - overflow.right;
-      const overflowAvailableHeight = min(height - overflow[heightSide], maximumClippingHeight);
-      const overflowAvailableWidth = min(width - overflow[widthSide], maximumClippingWidth);
-      const shiftData = state.middlewareData.shift;
-      const noShift = !shiftData;
-      let availableHeight = overflowAvailableHeight;
-      let availableWidth = overflowAvailableWidth;
-      if (shiftData != null && shiftData.enabled.x) {
-        availableWidth = maximumClippingWidth;
-      }
-      if (shiftData != null && shiftData.enabled.y) {
-        availableHeight = maximumClippingHeight;
-      }
-      if (noShift && !alignment) {
-        if (isYAxis) {
-          availableWidth = width - 2 * max(overflow.left, overflow.right);
-        } else {
-          availableHeight = height - 2 * max(overflow.top, overflow.bottom);
-        }
-      }
-      await apply({
-        ...state,
-        availableWidth,
-        availableHeight
-      });
-      const nextDimensions = await platform.getDimensions(elements.floating);
-      if (width !== nextDimensions.width || height !== nextDimensions.height) {
-        return {
-          reset: {
-            rects: true
-          }
-        };
-      }
-      return {};
-    }
-  };
-};
-var init_floating_ui_core = __esm(() => {
-  init_floating_ui_utils();
-  init_floating_ui_utils();
-  originSides = /* @__PURE__ */ new Set(["left", "top"]);
 });
 
-// node_modules/@floating-ui/utils/dist/floating-ui.utils.dom.mjs
-function hasWindow() {
-  return typeof window !== "undefined";
-}
-function getNodeName(node) {
-  if (isNode(node)) {
-    return (node.nodeName || "").toLowerCase();
+// node_modules/@ui-sdk/core/dist/foundation/kernel/dev.js
+function keep(list, item) {
+  list.push(item);
+  if (list.length > limit) {
+    list.splice(0, list.length - limit);
   }
-  return "#document";
 }
-function getWindow(node) {
-  var _node$ownerDocument;
-  return (node == null || (_node$ownerDocument = node.ownerDocument) == null ? undefined : _node$ownerDocument.defaultView) || window;
-}
-function getDocumentElement(node) {
-  var _ref;
-  return (_ref = (isNode(node) ? node.ownerDocument : node.document) || window.document) == null ? undefined : _ref.documentElement;
-}
-function isNode(value) {
-  if (!hasWindow()) {
-    return false;
+function emit(event) {
+  if (!installed) {
+    install();
   }
-  return value instanceof Node || value instanceof getWindow(value).Node;
-}
-function isElement(value) {
-  if (!hasWindow()) {
-    return false;
+  if (event.type === "change") {
+    keep(history2.changes, event);
+  } else if (event.type === "warn") {
+    keep(history2.warnings, event);
+  } else if (event.type === "relay") {
+    keep(history2.relays ??= [], event);
+  } else if (event.type === "layers") {
+    history2.layers = event.stack;
   }
-  return value instanceof Element || value instanceof getWindow(value).Element;
+  const hook = globalThis[hookKey];
+  hook?.emit?.(event);
 }
-function isHTMLElement(value) {
-  if (!hasWindow()) {
-    return false;
+function warn(message, from, detail) {
+  say(message, from, detail, true);
+}
+function note(message, from, detail) {
+  say(message, from, detail, false);
+}
+function say(message, from, detail, strict) {
+  const flags = globalThis;
+  if (flags.__UI_SDK_DEV__ === false) {
+    return;
   }
-  return value instanceof HTMLElement || value instanceof getWindow(value).HTMLElement;
-}
-function isShadowRoot(value) {
-  if (!hasWindow() || typeof ShadowRoot === "undefined") {
-    return false;
+  const name = from ? `${from.component}${from.id ? `#${from.id}` : ""}: ` : "";
+  emit({ type: "warn", message, component: from?.component, id: from?.id });
+  if (strict && flags.__UI_SDK_STRICT__) {
+    throw new Error(`[ui-sdk] ${name}${message}`, { cause: detail });
   }
-  return value instanceof ShadowRoot || value instanceof getWindow(value).ShadowRoot;
+  if (detail === undefined) {
+    console.warn(`[ui-sdk] ${name}${message}`);
+  } else {
+    console.warn(`[ui-sdk] ${name}${message}`, detail);
+  }
 }
-function isOverflowElement(element) {
-  const {
-    overflow,
-    overflowX,
-    overflowY,
-    display
-  } = getComputedStyle2(element);
-  return /auto|scroll|overlay|hidden|clip/.test(overflow + overflowY + overflowX) && display !== "inline" && display !== "contents";
+function checkRoles(slots, from) {
+  for (const [slot, definition] of Object.entries(slots)) {
+    const { role, roles } = definition;
+    if (role === undefined) {
+      continue;
+    }
+    if (typeof role === "function" && !roles?.length) {
+      warn(`the "${slot}" part picks its role from state, so its slot lists every role it can pick in \`roles\`.`, from);
+    }
+    for (const each of typeof role === "string" ? [role] : roles ?? []) {
+      if (!knownRoles.has(each)) {
+        warn(`the "${slot}" part's role "${each}" isn't a WAI-ARIA role.`, from);
+      }
+      for (const need of unmetNeeds(each, definition)) {
+        warn(`the "${slot}" part is ${/^[aeiou]/.test(each) ? "an" : "a"} ${each}, which ${needMessages[need]}.`, from);
+      }
+    }
+  }
 }
-function isTableElement(element) {
-  return /^(table|td|th)$/.test(getNodeName(element));
+function checkRole(definition, slot, own, role, from, live) {
+  if (typeof role === "string") {
+    checkAria(definition, slot, role, { ...own, ...live }, from);
+  }
+  if (warnedRole.has(definition)) {
+    return;
+  }
+  if (own?.role !== undefined && definition.role !== undefined) {
+    warnedRole.add(definition);
+    warn(`the "${slot}" part declares its role, and its \`attrs\` writes one too. Leave \`role\` out of \`attrs\`.`, from);
+  } else if (typeof definition.role === "function" && role !== undefined && !definition.roles?.includes(role)) {
+    warnedRole.add(definition);
+    warn(`the "${slot}" part picked the role "${String(role)}", which its slot's \`roles\` doesn't list.`, from);
+  }
 }
-function isTopLayer(element) {
+function checkAria(definition, slot, role, written, from) {
+  const { notAllowed, missing } = ariaProblems(role, written);
+  if (!notAllowed.length && !missing.length) {
+    return;
+  }
+  let warned = warnedAria.get(definition);
+  if (!warned) {
+    warnedAria.set(definition, warned = /* @__PURE__ */ new Set);
+  }
+  const a = /^[aeiou]/.test(role) ? "an" : "a";
+  for (const name of notAllowed) {
+    if (warned.has(name)) {
+      continue;
+    }
+    warned.add(name);
+    warn(`the "${slot}" part is ${a} ${role}, which doesn't take \`${name}\`, so assistive technology ignores it.`, from);
+  }
+  for (const name of missing) {
+    if (warned.has(name)) {
+      continue;
+    }
+    warned.add(name);
+    warn(`the "${slot}" part is ${a} ${role}, which needs \`${name}\`, and neither its \`attrs\` nor its \`live\` writes it.`, from);
+  }
+}
+function checkFocus(focus, slot, el, from) {
+  if (typeof focus !== "string" || typeof Element === "undefined" || !(el instanceof Element)) {
+    return;
+  }
+  setTimeout(() => {
+    if (!el.isConnected || el.closest('[aria-disabled="true"], [disabled], [inert], [hidden]')) {
+      return;
+    }
+    const tag = `<${el.localName}>`;
+    if (focus === "native" && !el.matches(focusesOnItsOwn)) {
+      warn(`the "${slot}" part's focus is "native", but a ${tag} doesn't take focus on its own. Render a native control, or use "roving" or "tab-stop" with a tabindex.`, from);
+    } else if ((focus === "roving" || focus === "tab-stop") && !el.hasAttribute("tabindex") && !el.matches(focusesOnItsOwn)) {
+      warn(`the "${slot}" part's focus is "${focus}", but its ${tag} has no tabindex, so it can't take focus.`, from);
+    } else if (focus === "active-descendant" && !el.id) {
+      warn(`the "${slot}" part's focus is "active-descendant", but it has no id for \`aria-activedescendant\` to point at.`, from);
+    }
+  });
+}
+function warnMissing(slots, from) {
+  const warned = warnedMissing.get(slots) ?? /* @__PURE__ */ new Set;
+  warnedMissing.set(slots, warned);
+  return new Proxy(slots, {
+    get(target, slot) {
+      if (typeof slot != "string" || slot in target) {
+        return target[slot];
+      }
+      if (!warned.has(slot)) {
+        warned.add(slot);
+        warn(`the "${slot}" part isn't defined. A part that ships with a feature registers it with \`use\` before it renders.`, from);
+      }
+      return {};
+    }
+  });
+}
+function checkEvent(reason, event, from) {
+  if (!event || typeof window === "undefined") {
+    return;
+  }
+  const allowed = reasonEvents[reason];
+  if (!allowed) {
+    return;
+  }
+  const constructors = window;
+  const matches = allowed.some((name) => {
+    const constructor = constructors[name];
+    return !!constructor && event instanceof constructor;
+  });
+  if (matches) {
+    return;
+  }
+  const key = `${reason}:${event.constructor.name}`;
+  if (checked.has(key)) {
+    return;
+  }
+  checked.add(key);
+  warn(`reported \`${reason}\` with a ${event.constructor.name} (\`${event.type}\`), which the vocabulary doesn't list.`, from);
+}
+function checkPrevented(name, prevented, details, from) {
+  if (prevented || !details.event?.defaultPrevented || details.canceled) {
+    return;
+  }
+  const key = `${from.component}:${name}`;
+  if (preventedOnce.has(key)) {
+    return;
+  }
+  preventedOnce.add(key);
+  warn(`\`details.event.preventDefault()\` in \`${name}\` stopped the browser's default, not the change. Call \`details.cancel()\` to stop the change.`, from);
+}
+function checkControlled(from, keys, options) {
+  const values = options;
+  let control = controls.get(from);
+  if (!control) {
+    controls.set(from, control = { was: /* @__PURE__ */ new Map, warned: /* @__PURE__ */ new Set });
+  }
+  const { was, warned } = control;
+  const once = (key, message) => {
+    if (warned.has(key)) {
+      return;
+    }
+    warned.add(key);
+    warn(message, from);
+  };
+  for (const key of keys) {
+    const fallback = defaultName(key);
+    const isControlled = values[key] !== undefined;
+    if (isControlled && !was.has(key) && values[fallback] !== undefined) {
+      once(`${key}+`, `got \`${key}\` and \`${fallback}\`. Pass one.`);
+    }
+    if (was.get(key) && !isControlled) {
+      once(key, `stopped controlling \`${key}\`: it was passed and is now undefined, so the component keeps its last value.`);
+    }
+    was.set(key, isControlled);
+  }
+}
+function expectControlled(instance, info, current) {
+  let waiting = pending.get(instance);
+  if (!waiting) {
+    pending.set(instance, waiting = /* @__PURE__ */ new Map);
+  }
+  clearTimeout(waiting.get(info.key)?.timer);
+  const before = current();
+  const timer = setTimeout(() => {
+    waiting.delete(info.key);
+    if (!Object.is(current(), before) || Object.is(before, info.value)) {
+      return;
+    }
+    const asked = info.key === "open" ? info.value ? "to open" : "to close" : `for \`${info.key}\` ${JSON.stringify(info.value)}`;
+    const callback = callbackName(info.key, "Change");
+    warn(`asked ${asked} (\`${info.reason}\`, \`${info.source}\`), and \`${info.key}\` stayed ${JSON.stringify(before)}. Update it in \`${callback}\`, right away even when a save or navigation follows, or call \`details.cancel()\` there to refuse.`, info);
+  }, 1000);
+  waiting.set(info.key, { timer, before });
+}
+function heardControlled(instance, options) {
+  const waiting = pending.get(instance);
+  if (!waiting) {
+    return;
+  }
+  const values = options;
+  for (const [key, { timer, before }] of waiting) {
+    if (!Object.is(values[key], before)) {
+      clearTimeout(timer);
+      waiting.delete(key);
+    }
+  }
+}
+function forgetControlled(instance) {
+  pending.get(instance)?.forEach(({ timer }) => clearTimeout(timer));
+  pending.delete(instance);
+}
+function install() {
+  installed = true;
+  const realm = globalThis;
+  realm.__UI_SDK__ ??= {
+    changes: (filter = {}) => history2.changes.filter((change) => (!filter.component || change.component === filter.component) && (!filter.id || change.id === filter.id) && (!filter.key || change.key === filter.key)),
+    layers: () => history2.layers,
+    shortcuts: () => history2.shortcuts?.() ?? [],
+    warnings: () => history2.warnings
+  };
+}
+function measured(read) {
+  measuring++;
   try {
-    if (element.matches(":popover-open")) {
+    read();
+  } finally {
+    measuring--;
+  }
+}
+var dev = true, hookKey, historyKey, limit = 500, history2, needMessages, warnedRole, warnedAria, focusesOnItsOwn = 'button, input, select, textarea, a[href], summary, iframe, [contenteditable]:not([contenteditable="false"])', warnedMissing, reasonEvents, checked, preventedOnce, controls, pending, installed = false, measuring = 0, isMeasuring = () => measuring > 0;
+var init_dev = __esm(() => {
+  init_option_names();
+  init_roles();
+  hookKey = /* @__PURE__ */ Symbol.for("ui-sdk.devtools@1");
+  historyKey = /* @__PURE__ */ Symbol.for("ui-sdk.devtools.history@1");
+  history2 = globalThis[historyKey] ??= {
+    changes: [],
+    warnings: [],
+    layers: [],
+    relays: [],
+    shortcuts: undefined
+  };
+  needMessages = {
+    focus: 'takes focus, so its slot needs `focus`: "roving", "tab-stop", "active-descendant" or "native", or `{ none: "why" }` when another element takes it',
+    press: "activates, so its slot needs `press`",
+    keys: 'moves with keys, so its slot needs `keys`, the keys its `on.keydown` handles, or `{ none: "why" }` when another element handles them',
+    keydown: "lists `keys`, so its slot needs an `on.keydown` that handles them"
+  };
+  warnedRole = /* @__PURE__ */ new WeakSet;
+  warnedAria = /* @__PURE__ */ new WeakMap;
+  warnedMissing = /* @__PURE__ */ new WeakMap;
+  reasonEvents = {
+    "trigger-press": ["MouseEvent", "KeyboardEvent", "TouchEvent"],
+    "trigger-hover": ["PointerEvent"],
+    "trigger-focus": ["FocusEvent"],
+    "item-press": ["MouseEvent", "KeyboardEvent"],
+    "close-press": ["MouseEvent", "KeyboardEvent", "SubmitEvent"],
+    press: ["MouseEvent", "KeyboardEvent"],
+    "list-navigation": ["KeyboardEvent"],
+    "link-press": ["MouseEvent", "KeyboardEvent"],
+    "item-hover": ["PointerEvent"],
+    "outside-press": ["MouseEvent"],
+    "escape-key": ["KeyboardEvent"],
+    "focus-out": ["FocusEvent", "KeyboardEvent"],
+    "window-blur": ["Event"],
+    "submenu-switch": ["PointerEvent", "KeyboardEvent"],
+    "parent-close": [],
+    "anchor-hidden": [],
+    "trigger-release": ["PointerEvent"],
+    "find-in-page": ["Event"],
+    "item-removed": [],
+    reset: [],
+    restore: [],
+    "storage-sync": ["StorageEvent"],
+    swipe: ["PointerEvent", "TouchEvent"],
+    scroll: ["Event"],
+    "focus-in": ["FocusEvent"],
+    "handle-press": ["MouseEvent", "KeyboardEvent"],
+    "handle-key": ["KeyboardEvent"],
+    "content-resize": [],
+    back: ["Event"],
+    imperative: [],
+    shortcut: ["KeyboardEvent"],
+    timeout: [],
+    action: ["MouseEvent", "KeyboardEvent"],
+    unmount: [],
+    "clear-press": ["MouseEvent", "KeyboardEvent"],
+    "input-change": ["Event"],
+    "history-key": ["KeyboardEvent"],
+    "remove-press": ["MouseEvent", "KeyboardEvent"],
+    "input-commit": ["FocusEvent", "KeyboardEvent"],
+    "step-key": ["KeyboardEvent"],
+    "track-press": ["PointerEvent"],
+    drag: ["PointerEvent"],
+    "move-key": ["KeyboardEvent"],
+    collapse: ["KeyboardEvent", "MouseEvent"],
+    resize: [],
+    "increment-press": ["PointerEvent", "MouseEvent"],
+    "decrement-press": ["PointerEvent", "MouseEvent"],
+    wheel: ["WheelEvent"],
+    scrub: ["PointerEvent"],
+    "accessibility-adjust": ["Event"],
+    drop: ["DragEvent"],
+    paste: ["ClipboardEvent"],
+    picker: ["Event"],
+    "caret-move": ["Event"],
+    cut: ["ClipboardEvent"],
+    undo: ["KeyboardEvent", "InputEvent"],
+    redo: ["KeyboardEvent", "InputEvent"],
+    "image-load": ["Event"],
+    "image-error": ["Event"],
+    "src-change": [],
+    "toggle-press": ["MouseEvent", "KeyboardEvent"],
+    "form-submit": ["SubmitEvent"],
+    "page-hide": ["PageTransitionEvent"],
+    "previous-press": ["MouseEvent", "KeyboardEvent"],
+    "next-press": ["MouseEvent", "KeyboardEvent"],
+    "first-press": ["MouseEvent", "KeyboardEvent"],
+    "last-press": ["MouseEvent", "KeyboardEvent"]
+  };
+  checked = /* @__PURE__ */ new Set;
+  preventedOnce = /* @__PURE__ */ new Set;
+  controls = /* @__PURE__ */ new WeakMap;
+  pending = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/details.js
+function resolveSource(reason, eventSource) {
+  if (cause === "agent") {
+    return cause;
+  }
+  if (programmaticReasons.has(reason)) {
+    return "programmatic";
+  }
+  if (eventSource) {
+    const source = eventSource();
+    return source === "programmatic" && cause ? cause : source;
+  }
+  return cause ?? "programmatic";
+}
+function withSource(source, run) {
+  const outer = cause;
+  cause = source;
+  try {
+    return run();
+  } finally {
+    cause = outer;
+  }
+}
+function createDetails(given, source, cancelable = true) {
+  if (!cancelable) {
+    return { ...given, source };
+  }
+  let canceled = false;
+  return {
+    ...given,
+    source,
+    cancel: () => {
+      canceled = true;
+    },
+    get canceled() {
+      return canceled;
+    }
+  };
+}
+var programmaticReasons, cause;
+var init_details = __esm(() => {
+  programmaticReasons = /* @__PURE__ */ new Set([
+    "image-load",
+    "image-error",
+    "imperative",
+    "item-removed",
+    "unmount",
+    "reset",
+    "restore",
+    "timeout",
+    "resize",
+    "page-hide"
+  ]);
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/platform/announce.js
+function regionIn(doc, priority) {
+  let found = regions.get(doc);
+  if (!found) {
+    regions.set(doc, found = {});
+  }
+  const existing = found[priority];
+  if (existing?.isConnected) {
+    return existing;
+  }
+  const region = doc.createElement("div");
+  region.setAttribute("role", priority === "assertive" ? "alert" : "status");
+  region.setAttribute("aria-live", priority);
+  region.setAttribute("aria-atomic", "true");
+  region.setAttribute("data-ui-sdk-announcer", priority === "assertive" ? "assertive" : "");
+  region.style.cssText = "position:fixed;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
+  doc.body.append(region);
+  found[priority] = region;
+  return region;
+}
+function announce(text, {
+  priority = "polite",
+  doc = typeof document === "undefined" ? undefined : document
+} = {}) {
+  if (!text) {
+    return;
+  }
+  if (announcer) {
+    return announcer(text, priority);
+  }
+  if (!doc?.body) {
+    return;
+  }
+  const region = regionIn(doc, priority);
+  region.textContent = "";
+  clearTimeout(pending2[priority]);
+  pending2[priority] = setTimeout(() => {
+    region.textContent = text;
+  }, 100);
+}
+var regions, announcer, pending2;
+var init_announce = __esm(() => {
+  regions = /* @__PURE__ */ new WeakMap;
+  pending2 = {};
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/action.js
+function runAction(action, source, handlers) {
+  const failed = (error) => {
+    note("an action failed. The error is in its part's `error` state.", undefined, error);
+    handlers.failed(error);
+  };
+  const done = () => withSource(source, handlers.done);
+  let result;
+  try {
+    result = action({ source });
+  } catch (error) {
+    return failed(error);
+  }
+  if (result === canceledAction) {
+    return;
+  }
+  if (!isPromise(result)) {
+    return done();
+  }
+  handlers.pending(true);
+  result.then(() => {
+    handlers.pending(false);
+    done();
+  }, (error) => {
+    handlers.pending(false);
+    failed(error);
+  });
+}
+function announcePending(context, isPending) {
+  const say = () => {
+    const text = context.options().pendingAnnouncement ?? DEFAULT_PENDING_ANNOUNCEMENT;
+    Promise.resolve().then(() => (init_announce(), {})).then(({}) => wasPending && announce(text), () => {});
+  };
+  let timer;
+  let wasPending = false;
+  const unsubscribe = context.store.subscribe(() => {
+    const pending = isPending();
+    if (pending === wasPending) {
+      return;
+    }
+    wasPending = pending;
+    clearTimeout(timer);
+    if (pending) {
+      timer = setTimeout(say, PENDING_ANNOUNCE_DELAY);
+    }
+  });
+  context.onDestroy(() => {
+    wasPending = false;
+    clearTimeout(timer);
+    unsubscribe();
+  });
+}
+var DEFAULT_PENDING_ANNOUNCEMENT = "Loading", PENDING_ANNOUNCE_DELAY = 1000, popupResults, isPromise = (value) => !!value && typeof value.then === "function" && !popupResults.has(value), canceledAction;
+var init_action = __esm(() => {
+  init_dev();
+  init_details();
+  popupResults = /* @__PURE__ */ new WeakSet;
+  canceledAction = /* @__PURE__ */ Symbol("canceled action");
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/platform/button.js
+function buttonElement(el) {
+  if (el.tagName === "BUTTON") {
+    return "button";
+  }
+  if (el.matches("a[href]")) {
+    return "link";
+  }
+  return "other";
+}
+function buttonRole(elementOf) {
+  return {
+    role: (state, context) => elementOf(state, context) === "other" ? "button" : undefined,
+    roles: ["button"]
+  };
+}
+function buttonElementAttrs(element, options) {
+  const native = element === "button";
+  const unknown = element === "unknown";
+  const mayBeNative = native || unknown;
+  const unfocusable = options.disabled && !options.focusable;
+  const leavesTabOrder = unfocusable && !mayBeNative;
+  const defaultTabindex = leavesTabOrder ? "-1" : element === "other" ? "0" : undefined;
+  return {
+    type: mayBeNative ? options.type : undefined,
+    disabled: mayBeNative && unfocusable ? "" : undefined,
+    "aria-disabled": options.disabled && (unknown || !(native && unfocusable)) ? "true" : undefined,
+    tabindex: options.tabindex ?? defaultTabindex
+  };
+}
+function keyClick(event, el) {
+  const click = () => typeof el.click === "function" ? el.click() : el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  if (trusted(event)) {
+    withSource("keyboard", click);
+  } else {
+    click();
+  }
+}
+function buttonKeydown(event, el) {
+  if (event.target !== el || buttonElement(el) !== "other") {
+    return;
+  }
+  if (event.key === "Enter") {
+    event.preventDefault();
+    if (!event.repeat) {
+      keyClick(event, el);
+    }
+  } else if (event.key === " ") {
+    event.preventDefault();
+  }
+}
+function buttonKeyup(event, el) {
+  if (event.target === el && event.key === " " && buttonElement(el) === "other") {
+    keyClick(event, el);
+  }
+}
+var init_button = __esm(() => {
+  init_details();
+  init_trusted();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/keep.js
+function whileDestroying(run) {
+  destroying++;
+  try {
+    run();
+  } finally {
+    destroying--;
+  }
+}
+function withLifecycle(make) {
+  const outer = making;
+  const lifecycle = { starts: [] };
+  making = lifecycle;
+  let instance;
+  try {
+    instance = make();
+  } finally {
+    making = outer;
+  }
+  lifecycles.set(instance, lifecycle);
+  if (outer) {
+    outer.starts.push(() => {
+      keep2(instance);
+      return () => release(instance);
+    });
+  } else if (!deferring && typeof document !== "undefined") {
+    keep2(instance);
+  }
+  return instance;
+}
+function unwatched(make) {
+  const outer = deferring;
+  deferring = true;
+  try {
+    return make();
+  } finally {
+    deferring = outer;
+  }
+}
+function whenKept(start) {
+  if (making) {
+    making.starts.push(start);
+  } else if (dev) {
+    warn("`whenKept` runs only while an instance is made, so this work never starts.");
+  }
+}
+function extendLifecycle(instance, run) {
+  const outer = making;
+  const added = { starts: [] };
+  making = added;
+  try {
+    run();
+  } finally {
+    making = outer;
+  }
+  const lifecycle = lifecycles.get(instance);
+  if (!lifecycle) {
+    return;
+  }
+  lifecycle.starts.push(...added.starts);
+  for (const start of lifecycle.stops ? added.starts : []) {
+    const stop = start();
+    if (stop) {
+      lifecycle.stops.push(stop);
+    }
+  }
+}
+function keep2(instance) {
+  const lifecycle = lifecycles.get(instance);
+  if (!lifecycle || lifecycle.stops) {
+    return;
+  }
+  const stops = lifecycle.stops = [];
+  for (const start of lifecycle.starts) {
+    const stop = start();
+    if (stop) {
+      stops.push(stop);
+    }
+  }
+}
+function release(instance) {
+  const lifecycle = lifecycles.get(instance);
+  const stops = lifecycle?.stops;
+  if (!stops) {
+    return;
+  }
+  lifecycle.stops = undefined;
+  stops.forEach((stop) => stop());
+}
+function discard(instance) {
+  release(instance);
+  lifecycles.delete(instance);
+}
+var lifecycles, making, deferring = false, destroying = 0;
+var init_keep = __esm(() => {
+  init_dev();
+  lifecycles = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/controller.js
+function attachController(controller, api) {
+  controller?.[attach]?.(api);
+}
+function detachController(controller, api) {
+  controller?.[detach]?.(api);
+}
+function connectController(context, api) {
+  let current = context.options().controller;
+  let kept = false;
+  whenKept(() => {
+    kept = true;
+    attachController(current, api);
+    return () => {
+      kept = false;
+      detachController(current, api);
+    };
+  });
+  context.onOptions(({ controller }) => {
+    if (controller === current) {
+      return;
+    }
+    detachController(current, api);
+    current = controller;
+    if (kept) {
+      attachController(controller, api);
+    }
+  });
+}
+var attach, detach;
+var init_controller = __esm(() => {
+  init_keep();
+  attach = /* @__PURE__ */ Symbol.for("ui-sdk.controller.attach");
+  detach = /* @__PURE__ */ Symbol.for("ui-sdk.controller.detach");
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/derive.js
+function register(store, derivation) {
+  let list = derivations.get(store);
+  if (!list) {
+    derivations.set(store, list = []);
+  }
+  list.push(derivation);
+}
+function deriveFromOptions(context, keys, derive) {
+  register(context.store, {
+    from: "options",
+    keys,
+    derive
+  });
+}
+function withDerived(store, options, synced, state) {
+  const list = derivations.get(store);
+  if (!list) {
+    return synced;
+  }
+  let result = synced ?? {};
+  let copied = !synced;
+  let hasKeys = !!synced;
+  for (let index = 0;index < list.length; index++) {
+    const derivation = list[index];
+    if (!synced && derivation.from === "state") {
+      continue;
+    }
+    const next = hasKeys ? { ...state, ...result } : state;
+    const derived = derivation.from === "state" ? store.view(next, () => derivation.derive(next)) : derivation.derive(result, state, options);
+    if (!derived && derivation.from === "options") {
+      continue;
+    }
+    if (!copied) {
+      result = { ...result };
+      copied = true;
+    }
+    for (let keyIndex = 0;keyIndex < derivation.keys.length; keyIndex++) {
+      const key = derivation.keys[keyIndex];
+      if (derived && key in derived) {
+        result[key] = derived[key];
+        hasKeys = true;
+      } else if (derivation.from === "state") {
+        result[key] = next[key];
+        hasKeys = true;
+      }
+    }
+  }
+  return hasKeys ? result : undefined;
+}
+var derivations, derives = (store) => derivations.has(store);
+var init_derive = __esm(() => {
+  derivations = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/after-bind.js
+function afterBind(write) {
+  pending3.add(write);
+  if (!scheduled) {
+    scheduled = true;
+    queueMicrotask(runBindWrites);
+  }
+}
+function runBindWrites() {
+  scheduled = false;
+  try {
+    for (const write of pending3) {
+      pending3.delete(write);
+      write();
+    }
+  } finally {
+    if (pending3.size && !scheduled) {
+      scheduled = true;
+      queueMicrotask(runBindWrites);
+    }
+  }
+}
+var pending3, scheduled = false;
+var init_after_bind = __esm(() => {
+  pending3 = /* @__PURE__ */ new Set;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/platform/style.js
+function pageNonce(doc) {
+  if (nonces.has(doc)) {
+    return nonces.get(doc);
+  }
+  let meta;
+  for (let at = doc;at && !meta; at = at.defaultView?.frameElement?.ownerDocument) {
+    meta = at.head?.querySelector('meta[property="csp-nonce"]');
+  }
+  const nonce = meta ? meta.nonce || meta.getAttribute("nonce") || "" : null;
+  nonces.set(doc, nonce);
+  return nonce;
+}
+function writeStyle(doc, id, css) {
+  if (!doc.head) {
+    return;
+  }
+  const view = doc.defaultView;
+  if (pageNonce(doc) === "" && view && "adoptedStyleSheets" in doc) {
+    adoptStyle(doc, view, id, css);
+  } else {
+    appendStyle(doc, id, css);
+  }
+}
+function appendStyle(doc, id, css) {
+  const existing = doc.getElementById(id);
+  if (existing) {
+    if (styleText.get(existing) === css) {
+      return;
+    }
+    if (existing.textContent !== css) {
+      existing.textContent = css;
+    }
+    styleText.set(existing, css);
+    return;
+  }
+  const style = doc.createElement("style");
+  style.id = id;
+  const nonce = pageNonce(doc);
+  if (nonce) {
+    style.nonce = nonce;
+  }
+  style.textContent = css;
+  styleText.set(style, css);
+  const ours = doc.head.querySelectorAll(':scope > style[id^="ui-sdk-"]');
+  if (ours.length) {
+    ours[ours.length - 1].after(style);
+  } else {
+    doc.head.prepend(style);
+  }
+}
+function adoptStyle(doc, view, id, css) {
+  let sheets = adopted().get(doc);
+  if (!sheets) {
+    adopted().set(doc, sheets = /* @__PURE__ */ new Map);
+  }
+  let entry = sheets.get(id);
+  if (!entry) {
+    sheets.set(id, entry = { sheet: new view.CSSStyleSheet, css: "" });
+  }
+  if (entry.css !== css) {
+    entry.sheet.replaceSync(css);
+    entry.css = css;
+  }
+  if (!doc.adoptedStyleSheets.includes(entry.sheet)) {
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, entry.sheet];
+  }
+}
+function enforceHidden(doc) {
+  writeStyle(doc, "ui-sdk-hidden", '@layer ui-sdk { :where([data-slot][hidden]:not([hidden="until-found"])) { display: none !important } }');
+}
+var adopted = () => globalThis[/* @__PURE__ */ Symbol.for("ui-sdk.styles@1")] ??= /* @__PURE__ */ new WeakMap, nonces, styleText, entering;
+var init_style = __esm(() => {
+  nonces = /* @__PURE__ */ new WeakMap;
+  styleText = /* @__PURE__ */ new WeakMap;
+  entering = /* @__PURE__ */ new WeakSet;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/events.js
+function on(target, type, listener, options) {
+  target.addEventListener(type, listener, options);
+  return () => target.removeEventListener(type, listener, options);
+}
+function isComposing(event) {
+  const key = "nativeEvent" in event ? event.nativeEvent : event;
+  return key.isComposing === true || key.keyCode === 229;
+}
+var init_events = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/store.js
+function markChangedInPlace(list) {
+  changedInPlace.add(list);
+  return list;
+}
+function sameValue(a, b) {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+    return false;
+  }
+  if (changedInPlace.has(a) || changedInPlace.has(b)) {
+    return false;
+  }
+  return a.every((item, index) => Object.is(item, b[index]));
+}
+function sameSlotState(a, b) {
+  return sameWithin(a, b, undefined);
+}
+function sameWithin(a, b, open) {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  const arrays = Array.isArray(a) && Array.isArray(b);
+  if (!arrays && !(isPlainObject(a) && isPlainObject(b))) {
+    return false;
+  }
+  if (open) {
+    for (let index = 0;index < open.length; index += 2) {
+      if (open[index] === a && open[index + 1] === b) {
+        return true;
+      }
+    }
+  }
+  const within = open ?? [];
+  within.push(a, b);
+  try {
+    if (arrays) {
+      const left2 = a;
+      const right2 = b;
+      if (left2.length !== right2.length || changedInPlace.has(left2) || changedInPlace.has(right2)) {
+        return false;
+      }
+      for (let index = 0;index < left2.length; index++) {
+        if (!sameWithin(left2[index], right2[index], within)) {
+          return false;
+        }
+      }
       return true;
     }
-  } catch (_e) {}
-  try {
-    return element.matches(":modal");
-  } catch (_e) {
+    const left = a;
+    const right = b;
+    const keys = Object.keys(left);
+    if (keys.length !== Object.keys(right).length) {
+      return false;
+    }
+    for (const key of keys) {
+      if (!(key in right) || !sameWithin(left[key], right[key], within)) {
+        return false;
+      }
+    }
+    return true;
+  } finally {
+    within.length -= 2;
+  }
+}
+function createStore(initial, live) {
+  let state = initial;
+  let followed;
+  let merged;
+  let reading = false;
+  let viewed;
+  const listeners = /* @__PURE__ */ new Set;
+  const skipping = /* @__PURE__ */ new Map;
+  let fanout;
+  const meta = {
+    state: initial,
+    renders: 0,
+    writes: 0,
+    touch: () => notify([], state, false, false),
+    skipping
+  };
+  const store = {
+    get() {
+      return viewed ?? withFollowed();
+    },
+    set(patch, delivered = false) {
+      if (followed && !delivered && !reading) {
+        const over = withFollowed();
+        if (over !== state) {
+          const rest = { ...over };
+          for (const key in patch) {
+            delete rest[key];
+          }
+          store.set(rest, true);
+        }
+      }
+      let changed;
+      for (const key in patch) {
+        if (!sameValue(state[key], patch[key])) {
+          (changed ??= []).push(key);
+        }
+      }
+      if (!changed) {
+        return;
+      }
+      const previous = state;
+      state = { ...state, ...patch };
+      meta.state = state;
+      let liveOnly = live.length > 0;
+      if (liveOnly) {
+        for (let index = 0;index < changed.length; index++) {
+          if (!live.includes(changed[index])) {
+            liveOnly = false;
+            break;
+          }
+        }
+      }
+      notify(changed, previous, liveOnly, delivered);
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    setFanout(next) {
+      fanout = next;
+    },
+    follow(read) {
+      followed = read;
+    },
+    view(next, read) {
+      const before = viewed;
+      viewed = next;
+      try {
+        return read();
+      } finally {
+        viewed = before;
+      }
+    }
+  };
+  function withFollowed() {
+    if (!followed || reading) {
+      return state;
+    }
+    reading = true;
+    let over;
+    try {
+      over = followed(state);
+    } finally {
+      reading = false;
+    }
+    if (!over) {
+      return state;
+    }
+    if (merged?.state === state && merged.over === over) {
+      return merged.result;
+    }
+    let result = state;
+    for (const key in over) {
+      if (!sameValue(state[key], over[key])) {
+        result = { ...state, ...over };
+        break;
+      }
+    }
+    merged = { state, over, result };
+    return result;
+  }
+  function notify(changed, previous, liveOnly, delivered) {
+    if (!liveOnly) {
+      meta.renders++;
+    }
+    if (!delivered) {
+      meta.writes++;
+    }
+    for (const listener of listeners) {
+      listener(liveOnly, delivered, changed);
+    }
+    for (const [skip, group] of skipping) {
+      let notifyGroup = !changed.length;
+      if (!notifyGroup) {
+        for (let index = 0;index < changed.length; index++) {
+          if (!Object.hasOwn(skip, changed[index])) {
+            notifyGroup = true;
+            break;
+          }
+        }
+      }
+      if (notifyGroup) {
+        for (const listener of group) {
+          listener(liveOnly, delivered, changed);
+        }
+      }
+    }
+    fanout?.(changed, previous, liveOnly, delivered);
+  }
+  held.set(store, meta);
+  return store;
+}
+function subscribeSkipping(store, skip, listener) {
+  return join(held.get(store).skipping, skip, listener);
+}
+function join(groups, group, listener) {
+  let members = groups.get(group);
+  if (!members) {
+    groups.set(group, members = /* @__PURE__ */ new Set);
+  }
+  members.add(listener);
+  return () => {
+    members.delete(listener);
+    if (!members.size && groups.get(group) === members) {
+      groups.delete(group);
+    }
+  };
+}
+var changedInPlace, isPlainObject = (value) => {
+  if (typeof value !== "object" || value === null) {
     return false;
   }
-}
-function isContainingBlock(elementOrCss) {
-  const css = isElement(elementOrCss) ? getComputedStyle2(elementOrCss) : elementOrCss;
-  return isNotNone(css.transform) || isNotNone(css.translate) || isNotNone(css.scale) || isNotNone(css.rotate) || isNotNone(css.perspective) || !isWebKit() && (isNotNone(css.backdropFilter) || isNotNone(css.filter)) || willChangeRe.test(css.willChange || "") || containRe.test(css.contain || "");
-}
-function getContainingBlock(element) {
-  let currentNode = getParentNode(element);
-  while (isHTMLElement(currentNode) && !isLastTraversableNode(currentNode)) {
-    if (isContainingBlock(currentNode)) {
-      return currentNode;
-    } else if (isTopLayer(currentNode)) {
-      return null;
-    }
-    currentNode = getParentNode(currentNode);
-  }
-  return null;
-}
-function isWebKit() {
-  if (isWebKitValue == null) {
-    isWebKitValue = typeof CSS !== "undefined" && CSS.supports && CSS.supports("-webkit-backdrop-filter", "none");
-  }
-  return isWebKitValue;
-}
-function isLastTraversableNode(node) {
-  return /^(html|body|#document)$/.test(getNodeName(node));
-}
-function getComputedStyle2(element) {
-  return getWindow(element).getComputedStyle(element);
-}
-function getNodeScroll(element) {
-  if (isElement(element)) {
-    return {
-      scrollLeft: element.scrollLeft,
-      scrollTop: element.scrollTop
-    };
-  }
-  return {
-    scrollLeft: element.scrollX,
-    scrollTop: element.scrollY
-  };
-}
-function getParentNode(node) {
-  if (getNodeName(node) === "html") {
-    return node;
-  }
-  const result = node.assignedSlot || node.parentNode || isShadowRoot(node) && node.host || getDocumentElement(node);
-  return isShadowRoot(result) ? result.host : result;
-}
-function getNearestOverflowAncestor(node) {
-  const parentNode = getParentNode(node);
-  if (isLastTraversableNode(parentNode)) {
-    return (node.ownerDocument || node).body;
-  }
-  if (isHTMLElement(parentNode) && isOverflowElement(parentNode)) {
-    return parentNode;
-  }
-  return getNearestOverflowAncestor(parentNode);
-}
-function getOverflowAncestors(node, list, traverseIframes) {
-  var _node$ownerDocument2;
-  if (list === undefined) {
-    list = [];
-  }
-  if (traverseIframes === undefined) {
-    traverseIframes = true;
-  }
-  const scrollableAncestor = getNearestOverflowAncestor(node);
-  const isBody = scrollableAncestor === ((_node$ownerDocument2 = node.ownerDocument) == null ? undefined : _node$ownerDocument2.body);
-  const win = getWindow(scrollableAncestor);
-  if (isBody) {
-    const frameElement = getFrameElement(win);
-    return list.concat(win, win.visualViewport || [], isOverflowElement(scrollableAncestor) ? scrollableAncestor : [], frameElement && traverseIframes ? getOverflowAncestors(frameElement) : []);
-  } else {
-    return list.concat(scrollableAncestor, getOverflowAncestors(scrollableAncestor, [], traverseIframes));
-  }
-}
-function getFrameElement(win) {
-  return win.parent && Object.getPrototypeOf(win.parent) ? win.frameElement : null;
-}
-var willChangeRe, containRe, isNotNone = (value) => !!value && value !== "none", isWebKitValue;
-var init_floating_ui_utils_dom = __esm(() => {
-  willChangeRe = /transform|translate|scale|rotate|perspective|filter/;
-  containRe = /paint|layout|strict|content/;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}, held, heldState = (store) => held.get(store).state, renders = (store) => held.get(store).renders, standFor = (owner, store) => {
+  held.set(owner, held.get(store));
+}, touch = (store) => held.get(store).touch();
+var init_store = __esm(() => {
+  changedInPlace = /* @__PURE__ */ new WeakSet;
+  held = /* @__PURE__ */ new WeakMap;
 });
 
-// node_modules/@floating-ui/dom/dist/floating-ui.dom.mjs
-function getCssDimensions(element) {
-  const css = getComputedStyle2(element);
-  let width = parseFloat(css.width) || 0;
-  let height = parseFloat(css.height) || 0;
-  const hasOffset = isHTMLElement(element);
-  const offsetWidth = hasOffset ? element.offsetWidth : width;
-  const offsetHeight = hasOffset ? element.offsetHeight : height;
-  const shouldFallback = round(width) !== offsetWidth || round(height) !== offsetHeight;
-  if (shouldFallback) {
-    width = offsetWidth;
-    height = offsetHeight;
+// node_modules/@ui-sdk/core/dist/foundation/kernel/part.js
+function view(part, props) {
+  const kept = part;
+  if (kept.owner.sleeping) {
+    return new AsleepView(kept, props);
   }
-  return {
-    width,
-    height,
-    $: shouldFallback
-  };
+  const cached = kept.view;
+  if (cached && cached.props === props && cached.api === part.api) {
+    return cached;
+  }
+  const next = { id: part.id, key: part.key, props, api: part.api };
+  if (props === part.props) {
+    kept.view = next;
+  }
+  return next;
 }
-function unwrapElement(element) {
-  return !isElement(element) ? element.contextElement : element;
-}
-function getScale(element) {
-  const domElement = unwrapElement(element);
-  if (!isHTMLElement(domElement)) {
-    return createCoords(1);
+function lease(part) {
+  if (part.dropped && !part.owner.parts.has(part.mapKey)) {
+    enlist(part);
+    part.dropped = false;
   }
-  const rect = domElement.getBoundingClientRect();
-  const {
-    width,
-    height,
-    $
-  } = getCssDimensions(domElement);
-  let x = ($ ? round(rect.width) : rect.width) / width;
-  let y = ($ ? round(rect.height) : rect.height) / height;
-  if (!x || !Number.isFinite(x)) {
-    x = 1;
-  }
-  if (!y || !Number.isFinite(y)) {
-    y = 1;
-  }
-  return {
-    x,
-    y
-  };
-}
-function getVisualOffsets(element) {
-  const win = getWindow(element);
-  if (!isWebKit() || !win.visualViewport) {
-    return noOffsets;
-  }
-  return {
-    x: win.visualViewport.offsetLeft,
-    y: win.visualViewport.offsetTop
-  };
-}
-function shouldAddVisualOffsets(element, isFixed, floatingOffsetParent) {
-  if (isFixed === undefined) {
-    isFixed = false;
-  }
-  return !!floatingOffsetParent && isFixed && floatingOffsetParent === getWindow(element);
-}
-function getBoundingClientRect(element, includeScale, isFixedStrategy, offsetParent) {
-  if (includeScale === undefined) {
-    includeScale = false;
-  }
-  if (isFixedStrategy === undefined) {
-    isFixedStrategy = false;
-  }
-  const clientRect = element.getBoundingClientRect();
-  const domElement = unwrapElement(element);
-  let scale = createCoords(1);
-  if (includeScale) {
-    if (offsetParent) {
-      if (isElement(offsetParent)) {
-        scale = getScale(offsetParent);
-      }
+  part.leases++;
+  let held2 = true;
+  return () => {
+    if (!held2) {
+      return;
+    }
+    held2 = false;
+    if (--part.leases) {
+      return;
+    }
+    const { owner } = part;
+    if (!owner.released) {
+      owner.released = [part];
+      queueMicrotask(() => sweep(owner));
     } else {
-      scale = getScale(element);
+      owner.released.push(part);
     }
-  }
-  const visualOffsets = shouldAddVisualOffsets(domElement, isFixedStrategy, offsetParent) ? getVisualOffsets(domElement) : createCoords(0);
-  let x = (clientRect.left + visualOffsets.x) / scale.x;
-  let y = (clientRect.top + visualOffsets.y) / scale.y;
-  let width = clientRect.width / scale.x;
-  let height = clientRect.height / scale.y;
-  if (domElement && offsetParent) {
-    const win = getWindow(domElement);
-    const offsetWin = isElement(offsetParent) ? getWindow(offsetParent) : offsetParent;
-    let currentWin = win;
-    let currentIFrame = getFrameElement(currentWin);
-    while (currentIFrame && offsetWin !== currentWin) {
-      const iframeScale = getScale(currentIFrame);
-      const iframeRect = currentIFrame.getBoundingClientRect();
-      const css = getComputedStyle2(currentIFrame);
-      const left = iframeRect.left + (currentIFrame.clientLeft + parseFloat(css.paddingLeft)) * iframeScale.x;
-      const top = iframeRect.top + (currentIFrame.clientTop + parseFloat(css.paddingTop)) * iframeScale.y;
-      x *= iframeScale.x;
-      y *= iframeScale.y;
-      width *= iframeScale.x;
-      height *= iframeScale.y;
-      x += left;
-      y += top;
-      currentWin = getWindow(currentIFrame);
-      currentIFrame = getFrameElement(currentWin);
-    }
-  }
-  return rectToClientRect({
-    width,
-    height,
-    x,
-    y
-  });
-}
-function getWindowScrollBarX(element, rect) {
-  const leftScroll = getNodeScroll(element).scrollLeft;
-  if (!rect) {
-    return getBoundingClientRect(getDocumentElement(element)).left + leftScroll;
-  }
-  return rect.left + leftScroll;
-}
-function getHTMLOffset(documentElement, scroll) {
-  const htmlRect = documentElement.getBoundingClientRect();
-  const x = htmlRect.left + scroll.scrollLeft - getWindowScrollBarX(documentElement, htmlRect);
-  const y = htmlRect.top + scroll.scrollTop;
-  return {
-    x,
-    y
   };
 }
-function convertOffsetParentRelativeRectToViewportRelativeRect(_ref) {
-  let {
-    elements,
-    rect,
-    offsetParent,
-    strategy
-  } = _ref;
-  const isFixed = strategy === "fixed";
-  const documentElement = getDocumentElement(offsetParent);
-  const topLayer = elements ? isTopLayer(elements.floating) : false;
-  if (offsetParent === documentElement || topLayer && isFixed) {
-    return rect;
-  }
-  let scroll = {
-    scrollLeft: 0,
-    scrollTop: 0
-  };
-  let scale = createCoords(1);
-  const offsets = createCoords(0);
-  const isOffsetParentAnElement = isHTMLElement(offsetParent);
-  if (isOffsetParentAnElement || !isFixed) {
-    if (getNodeName(offsetParent) !== "body" || isOverflowElement(documentElement)) {
-      scroll = getNodeScroll(offsetParent);
-    }
-    if (isOffsetParentAnElement) {
-      const offsetRect = getBoundingClientRect(offsetParent);
-      scale = getScale(offsetParent);
-      offsets.x = offsetRect.x + offsetParent.clientLeft;
-      offsets.y = offsetRect.y + offsetParent.clientTop;
-    }
-  }
-  const htmlOffset = documentElement && !isOffsetParentAnElement && !isFixed ? getHTMLOffset(documentElement, scroll) : createCoords(0);
-  return {
-    width: rect.width * scale.x,
-    height: rect.height * scale.y,
-    x: rect.x * scale.x - scroll.scrollLeft * scale.x + offsets.x + htmlOffset.x,
-    y: rect.y * scale.y - scroll.scrollTop * scale.y + offsets.y + htmlOffset.y
-  };
-}
-function getClientRects(element) {
-  return element.getClientRects ? Array.from(element.getClientRects()) : [];
-}
-function getDocumentRect(html) {
-  const scroll = getNodeScroll(html);
-  const body = html.ownerDocument.body;
-  const width = max(html.scrollWidth, html.clientWidth, body.scrollWidth, body.clientWidth);
-  const height = max(html.scrollHeight, html.clientHeight, body.scrollHeight, body.clientHeight);
-  let x = -scroll.scrollLeft + getWindowScrollBarX(html);
-  const y = -scroll.scrollTop;
-  if (getComputedStyle2(body).direction === "rtl") {
-    x += max(html.clientWidth, body.clientWidth) - width;
-  }
-  return {
-    width,
-    height,
-    x,
-    y
-  };
-}
-function getViewportRect(element, strategy, rootBoundary) {
-  if (rootBoundary === undefined) {
-    rootBoundary = "viewport";
-  }
-  const isLayoutViewport = rootBoundary === "layoutViewport";
-  const win = getWindow(element);
-  const html = getDocumentElement(element);
-  const visualViewport = win.visualViewport;
-  let width = html.clientWidth;
-  let height = html.clientHeight;
-  let x = 0;
-  let y = 0;
-  if (visualViewport) {
-    const layoutRelativeClientCoords = !isWebKit() || strategy === "fixed";
-    if (isLayoutViewport) {
-      if (!layoutRelativeClientCoords) {
-        x = -visualViewport.offsetLeft;
-        y = -visualViewport.offsetTop;
-      }
-    } else {
-      width = visualViewport.width;
-      height = visualViewport.height;
-      if (layoutRelativeClientCoords) {
-        x = visualViewport.offsetLeft;
-        y = visualViewport.offsetTop;
-      }
-    }
-  }
-  const windowScrollbarX = getWindowScrollBarX(html);
-  if (windowScrollbarX <= 0) {
-    const doc = html.ownerDocument;
-    const body = doc.body;
-    const bodyStyles = getComputedStyle(body);
-    const bodyMarginInline = doc.compatMode === "CSS1Compat" ? parseFloat(bodyStyles.marginLeft) + parseFloat(bodyStyles.marginRight) || 0 : 0;
-    const reservedWidth = Math.abs(html.clientWidth - body.clientWidth - bodyMarginInline);
-    const gutter = getComputedStyle(html).scrollbarGutter === "stable both-edges" ? reservedWidth / 2 : reservedWidth;
-    if (gutter <= SCROLLBAR_MAX) {
-      width -= gutter;
-    }
-  }
-  return {
-    width,
-    height,
-    x,
-    y
-  };
-}
-function getInnerBoundingClientRect(element, strategy) {
-  const clientRect = getBoundingClientRect(element, true, strategy === "fixed");
-  const top = clientRect.top + element.clientTop;
-  const left = clientRect.left + element.clientLeft;
-  const scale = getScale(element);
-  const width = element.clientWidth * scale.x;
-  const height = element.clientHeight * scale.y;
-  const x = left * scale.x;
-  const y = top * scale.y;
-  return {
-    width,
-    height,
-    x,
-    y
-  };
-}
-function getClientRectFromClippingAncestor(element, clippingAncestor, strategy) {
-  let rect;
-  if (clippingAncestor === "viewport" || clippingAncestor === "layoutViewport") {
-    rect = getViewportRect(element, strategy, clippingAncestor);
-  } else if (clippingAncestor === "document") {
-    rect = getDocumentRect(getDocumentElement(element));
-  } else if (isElement(clippingAncestor)) {
-    rect = getInnerBoundingClientRect(clippingAncestor, strategy);
+function provisional(part) {
+  const { owner } = part;
+  if (!owner.released) {
+    owner.released = [part];
+    queueMicrotask(() => sweep(owner));
   } else {
-    const visualOffsets = getVisualOffsets(element);
-    rect = {
-      x: clippingAncestor.x - visualOffsets.x,
-      y: clippingAncestor.y - visualOffsets.y,
-      width: clippingAncestor.width,
-      height: clippingAncestor.height
+    owner.released.push(part);
+  }
+}
+function sweep(owner) {
+  const released = owner.released;
+  if (!released) {
+    return;
+  }
+  owner.released = undefined;
+  for (let index = 0;index < released.length; index++) {
+    const part = released[index];
+    if (!part.leases && owner.parts.get(part.mapKey) === part) {
+      owner.parts.delete(part.mapKey);
+      const slot = owner.keyed.get(part.slot);
+      if (slot === part) {
+        owner.keyed.delete(part.slot);
+      } else if (slot instanceof Map && slot.get(part.key) === part) {
+        slot.delete(part.key);
+      }
+      part.dropped = true;
+    }
+  }
+}
+function ordered(owner) {
+  const { parts } = owner;
+  if (owner.unordered) {
+    owner.unordered = false;
+    let last = 0;
+    let sorted = true;
+    for (const part of parts.values()) {
+      if (part.rank < last) {
+        sorted = false;
+        break;
+      }
+      last = part.rank;
+    }
+    if (!sorted) {
+      const all = [...parts.values()].sort((a, b) => a.rank - b.rank);
+      parts.clear();
+      for (const part of all) {
+        parts.set(part.mapKey, part);
+      }
+    }
+  }
+  return parts;
+}
+function enlist(part) {
+  const { owner } = part;
+  const { parts, keyed } = owner;
+  part.rank = ++owner.rank;
+  parts.set(part.mapKey, part);
+  const slot = keyed.get(part.slot);
+  if (!slot) {
+    keyed.set(part.slot, part);
+  } else if (slot instanceof Map) {
+    slot.set(part.key, part);
+  } else if (slot.key === part.key) {
+    keyed.set(part.slot, part);
+  } else {
+    const map = /* @__PURE__ */ new Map;
+    map.set(slot.key, slot);
+    map.set(part.key, part);
+    keyed.set(part.slot, map);
+  }
+}
+function attrs(part, props = part.props, state = part.store.get()) {
+  const owner = ownerOf(part);
+  const definition = owner.slots[part.slot];
+  const declared = definition.role;
+  const context2 = definition.attrs || typeof declared === "function" || dev && definition.live ? view(part, props) : undefined;
+  const own = definition.attrs?.(state, context2);
+  const role = typeof declared === "function" ? declared(state, context2) : declared;
+  if (dev) {
+    checkRole(definition, part.slot, own, role, { component: owner.label, id: part.id }, definition.live?.read(state, context2));
+  }
+  if (own) {
+    const known = slotFlags.get(definition);
+    if (known === undefined) {
+      slotFlags.set(definition, ("hidden" in own ? canHide : 0) | ("id" in own ? canMakeId : 0));
+    } else if (!(known & canMakeId) && "id" in own) {
+      slotFlags.set(definition, known | canMakeId);
+    }
+  }
+  const authored = props.id;
+  part.made = authored === undefined || own?.id !== authored ? own?.id ?? null : undefined;
+  const dataSlot = owner.slotNames[part.slot] ?? (owner.slotNames[part.slot] = part.slot === "root" ? owner.name : `${owner.name}-${part.slot}`);
+  const result = declared === undefined ? { "data-slot": dataSlot, ...own } : { "data-slot": dataSlot, role, ...own };
+  if (declared !== undefined) {
+    result.role = role;
+  }
+  return aliased(part, result);
+}
+function yieldToAuthor(attrs2, given) {
+  let result;
+  for (const name in attrs2) {
+    if (attrs2[name] !== undefined && authorOwned.has(name) && given(name)) {
+      (result ??= { ...attrs2 })[name] = undefined;
+    }
+  }
+  return result ?? attrs2;
+}
+function partState(part, props = part.props, state = part.store.get()) {
+  const read = definitionOf(part).state;
+  return read ? read(state, view(part, props)) : emptyState;
+}
+function present(part, props = part.props, state = part.store.get()) {
+  const read = definitionOf(part).present;
+  return read ? read(state, view(part, props)) : true;
+}
+function subscribe(part, listener, props = part.props) {
+  const narrowed = definitionOf(part).selects;
+  const unlease = lease(part);
+  const unsubscribe = narrowed ? narrowed.subscribe(part, listener, props) : subscribeSkipping(part.store, skipNone, listener);
+  return () => {
+    unlease();
+    unsubscribe();
+  };
+}
+function handlers(part) {
+  const kept = part;
+  const definition = definitionOf(part);
+  if (kept.handlersFor === definition && kept.handlers) {
+    return kept.handlers;
+  }
+  const { on: events, press: activate } = definition;
+  if (!events && typeof activate !== "function") {
+    kept.handlersFor = definition;
+    return kept.handlers = emptyHandlers;
+  }
+  const result = {};
+  for (const type in events) {
+    const handler = events[type];
+    result[type] = (event) => {
+      if (event.defaultPrevented || ignoredKey(event)) {
+        return;
+      }
+      handler(event, context(part));
     };
   }
-  return rectToClientRect(rect);
+  if (typeof activate === "function" && !result.click) {
+    result.click = (event) => {
+      if (!event.defaultPrevented) {
+        kept.owner.sleeping?.wake();
+        activate(context(part), event);
+      }
+    };
+  }
+  kept.handlersFor = definition;
+  return kept.handlers = result;
 }
-function getClippingElementAncestors(element, cache) {
-  const cachedResult = cache.get(element);
-  if (cachedResult) {
-    return cachedResult;
+function propsRendered(part) {
+  part.propsListeners?.forEach((listener) => listener());
+}
+function awake(part) {
+  ownerOf(part).sleeping?.wake();
+  return part.api;
+}
+function onProps(part, listener) {
+  const listeners = part.propsListeners ??= /* @__PURE__ */ new Set;
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+function attachedSet(list) {
+  let set = attachedSets.get(list);
+  if (!set) {
+    set = new Set(list);
+    attachedSets.set(list, set);
   }
-  let result = getOverflowAncestors(element, [], false).filter((el) => isElement(el) && getNodeName(el) !== "body");
-  let lastKeptComputedStyle = null;
-  const elementIsFixed = getComputedStyle2(element).position === "fixed";
-  let currentNode = elementIsFixed ? getParentNode(element) : element;
-  while (isElement(currentNode) && !isLastTraversableNode(currentNode)) {
-    const computedStyle = getComputedStyle2(currentNode);
-    const currentNodeIsContaining = isContainingBlock(currentNode);
-    const lastPosition = lastKeptComputedStyle ? lastKeptComputedStyle.position : elementIsFixed ? "fixed" : "";
-    const shouldDropCurrentNode = !currentNodeIsContaining && (lastPosition === "fixed" || lastPosition === "absolute" && computedStyle.position === "static");
-    if (shouldDropCurrentNode) {
-      result = result.filter((ancestor) => ancestor !== currentNode);
-    } else {
-      lastKeptComputedStyle = computedStyle;
+  return set;
+}
+function flagsOf(part) {
+  const definition = definitionOf(part);
+  let flags = slotFlags.get(definition);
+  if (flags === undefined) {
+    const own = definition.attrs?.(part.store.get(), view(part, part.props));
+    flags = own ? ("hidden" in own ? canHide : 0) | ("id" in own ? canMakeId : 0) : 0;
+    slotFlags.set(definition, flags);
+  }
+  return flags;
+}
+function bind(part, el, host = { by: "core" }) {
+  const kept = part;
+  const { owner } = kept;
+  const listed = part.el ? kept : owner.parts.get(kept.mapKey);
+  if (!listed) {
+    enlist(kept);
+  } else if (!part.el && listed === kept && kept.rank !== owner.rank) {
+    kept.rank = ++owner.rank;
+    owner.unordered = true;
+  }
+  const definition = definitionOf(part);
+  if (dev) {
+    checkShared(part, part.el, el);
+    const { focus } = definition;
+    checkFocus(typeof focus === "function" ? focus(part.store.get(), view(part, part.props)) : focus, part.slot, el, {
+      component: owner.label,
+      id: part.id
+    });
+  }
+  const binding = {};
+  part.el = el;
+  kept.binding = binding;
+  const cleanups = [lease(kept)];
+  const flags = flagsOf(part);
+  if (flags & canHide) {
+    enforceHidden(el.ownerDocument);
+  }
+  if ((host.by === "core" || host.attaches !== "all") && (definition.on || typeof definition.press === "function")) {
+    const attached = host.by === "framework" && host.attaches !== "all" ? attachedSet(host.attaches) : undefined;
+    let needsAttach = host.by === "core";
+    if (attached) {
+      for (const type in definition.on) {
+        if (!attached.has(type)) {
+          needsAttach = true;
+          break;
+        }
+      }
+      if (!needsAttach && typeof definition.press === "function" && !attached.has("click")) {
+        needsAttach = true;
+      }
     }
-    currentNode = getParentNode(currentNode);
+    if (needsAttach) {
+      const boundHandlers = handlers(part);
+      for (const type in boundHandlers) {
+        if (!attached || !attached.has(type)) {
+          cleanups.push(on(el, type, boundHandlers[type]));
+        }
+      }
+    }
   }
-  cache.set(element, result);
+  if (definition.live) {
+    cleanups.push(definition.live.attach(part, el));
+  }
+  if (host.by === "framework" && definition.direct) {
+    cleanups.push(definition.direct.attach(part, el));
+  }
+  const early = definition.asleep?.(el, part);
+  if (early) {
+    cleanups.push(early);
+  }
+  const { sleeping } = owner;
+  if (sleeping && definition.bind) {
+    const late = () => {
+      const cleanup = definition.bind?.(el, part);
+      if (cleanup) {
+        cleanups.push(cleanup);
+      }
+    };
+    sleeping.binds.add(late);
+    cleanups.push(() => sleeping.binds.delete(late));
+  } else if (definition.bind) {
+    const cleanup = definition.bind(el, part);
+    if (cleanup) {
+      cleanups.push(cleanup);
+    }
+  }
+  if (flags & canMakeId && typeof MutationObserver !== "undefined") {
+    cleanups.push(followId(kept, el));
+  }
+  return () => {
+    for (let index = 0;index < cleanups.length; index++) {
+      cleanups[index]();
+    }
+    if (kept.binding !== binding) {
+      return;
+    }
+    part.el = kept.binding = undefined;
+    if (kept.own !== undefined) {
+      readIdLater(kept);
+    }
+  };
+}
+function checkShared(part, bound, el) {
+  if (!part.key || !bound || bound === el) {
+    return;
+  }
+  queueMicrotask(() => {
+    if (part.el !== el || !bound.isConnected || !el.isConnected) {
+      return;
+    }
+    const { parts, label } = ownerOf(part);
+    for (const other of parts.values()) {
+      if (other.el === bound) {
+        return;
+      }
+    }
+    warn(`two "${part.slot}" parts share the key "${part.key}". Give each an id or a unique value.`, {
+      component: label,
+      id: part.id
+    });
+  });
+}
+function ref(part, host) {
+  const kept = part;
+  if (kept.ref) {
+    return kept.ref;
+  }
+  let current = null;
+  let unbind = () => {};
+  return kept.ref = (el) => {
+    if (el === current) {
+      return;
+    }
+    if (dev && el) {
+      checkShared(part, current, el);
+    }
+    unbind();
+    current = el;
+    unbind = el ? bind(part, el, host) : () => {};
+  };
+}
+function aliased(part, attrs2) {
+  const { owner } = part;
+  if (!owner.named?.size || !references.some((name) => attrs2[name])) {
+    return attrs2;
+  }
+  const aliases = aliasesOf(owner, part.store);
+  if (!aliases.size) {
+    return attrs2;
+  }
+  const result = { ...attrs2 };
+  for (const name of references) {
+    const ids = result[name];
+    if (ids) {
+      result[name] = ids.split(" ").map((id) => aliases.get(id) ?? id).join(" ");
+    }
+  }
   return result;
 }
-function getClippingRect(_ref) {
-  let {
-    element,
-    boundary,
-    rootBoundary,
-    strategy
-  } = _ref;
-  const elementClippingAncestors = boundary === "clippingAncestors" ? isTopLayer(element) ? [] : getClippingElementAncestors(element, this._c) : [].concat(boundary);
-  const clippingAncestors = [...elementClippingAncestors, rootBoundary];
-  const firstRect = getClientRectFromClippingAncestor(element, clippingAncestors[0], strategy);
-  let top = firstRect.top;
-  let right = firstRect.right;
-  let bottom = firstRect.bottom;
-  let left = firstRect.left;
-  for (let i = 1;i < clippingAncestors.length; i++) {
-    const rect = getClientRectFromClippingAncestor(element, clippingAncestors[i], strategy);
-    top = max(rect.top, top);
-    right = min(rect.right, right);
-    bottom = min(rect.bottom, bottom);
-    left = max(rect.left, left);
+function aliasesOf(owner, store) {
+  const version = renders(store);
+  if (owner.aliases?.version === version) {
+    return owner.aliases.map;
   }
-  return {
-    width: right - left,
-    height: bottom - top,
-    x: left,
-    y: top
-  };
-}
-function getDimensions(element) {
-  const {
-    width,
-    height
-  } = getCssDimensions(element);
-  return {
-    width,
-    height
-  };
-}
-function getRectRelativeToOffsetParent(element, offsetParent, strategy) {
-  const isOffsetParentAnElement = isHTMLElement(offsetParent);
-  const documentElement = getDocumentElement(offsetParent);
-  const isFixed = strategy === "fixed";
-  const rect = getBoundingClientRect(element, true, isFixed, offsetParent);
-  let scroll = {
-    scrollLeft: 0,
-    scrollTop: 0
-  };
-  const offsets = createCoords(0);
-  if (isOffsetParentAnElement || !isFixed) {
-    if (getNodeName(offsetParent) !== "body" || isOverflowElement(documentElement)) {
-      scroll = getNodeScroll(offsetParent);
-    }
-    if (isOffsetParentAnElement) {
-      const offsetRect = getBoundingClientRect(offsetParent, true, isFixed, offsetParent);
-      offsets.x = offsetRect.x + offsetParent.clientLeft;
-      offsets.y = offsetRect.y + offsetParent.clientTop;
+  const map = /* @__PURE__ */ new Map;
+  for (const part of owner.named) {
+    const made = madeId(part);
+    if (made !== undefined && made !== part.own) {
+      map.set(made, part.own);
     }
   }
-  if (!isOffsetParentAnElement && documentElement) {
-    offsets.x = getWindowScrollBarX(documentElement);
-  }
-  const htmlOffset = documentElement && !isOffsetParentAnElement && !isFixed ? getHTMLOffset(documentElement, scroll) : createCoords(0);
-  const x = rect.left + scroll.scrollLeft - offsets.x - htmlOffset.x;
-  const y = rect.top + scroll.scrollTop - offsets.y - htmlOffset.y;
-  return {
-    x,
-    y,
-    width: rect.width,
-    height: rect.height
-  };
+  owner.aliases = { version, map };
+  return map;
 }
-function isStaticPositioned(element) {
-  return getComputedStyle2(element).position === "static";
-}
-function getTrueOffsetParent(element, polyfill) {
-  if (!isHTMLElement(element) || getComputedStyle2(element).position === "fixed") {
-    return null;
+function followId(part, el) {
+  const id = idOf(el);
+  if (part.own !== undefined || id && id !== part.made) {
+    readIdLater(part);
   }
-  if (polyfill) {
-    return polyfill(element);
+  const existing = idParts.get(el);
+  if (!existing) {
+    idParts.set(el, part);
+    watchIds().observe(el, idWatchOptions);
+  } else if (existing instanceof Set) {
+    existing.add(part);
+  } else if (existing !== part) {
+    idParts.set(el, /* @__PURE__ */ new Set([existing, part]));
   }
-  let rawOffsetParent = element.offsetParent;
-  if (getDocumentElement(element) === rawOffsetParent) {
-    rawOffsetParent = rawOffsetParent.ownerDocument.body;
-  }
-  return rawOffsetParent;
-}
-function getOffsetParent(element, polyfill) {
-  const win = getWindow(element);
-  if (isTopLayer(element)) {
-    return win;
-  }
-  if (!isHTMLElement(element)) {
-    let svgOffsetParent = getParentNode(element);
-    while (svgOffsetParent && !isLastTraversableNode(svgOffsetParent)) {
-      if (isElement(svgOffsetParent) && !isStaticPositioned(svgOffsetParent)) {
-        return svgOffsetParent;
-      }
-      svgOffsetParent = getParentNode(svgOffsetParent);
-    }
-    return win;
-  }
-  let offsetParent = getTrueOffsetParent(element, polyfill);
-  while (offsetParent && isTableElement(offsetParent) && isStaticPositioned(offsetParent)) {
-    offsetParent = getTrueOffsetParent(offsetParent, polyfill);
-  }
-  if (offsetParent && isLastTraversableNode(offsetParent) && isStaticPositioned(offsetParent) && !isContainingBlock(offsetParent)) {
-    return win;
-  }
-  return offsetParent || getContainingBlock(element) || win;
-}
-function isRTL(element) {
-  return getComputedStyle2(element).direction === "rtl";
-}
-function rectsAreEqual(a, b) {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-}
-function observeMove(element, onMove, ancestorResize) {
-  let io = null;
-  let timeoutId;
-  const root = getDocumentElement(element);
-  function cleanup() {
-    var _io;
-    clearTimeout(timeoutId);
-    (_io = io) == null || _io.disconnect();
-    io = null;
-  }
-  function refresh(skip, threshold) {
-    if (skip === undefined) {
-      skip = false;
-    }
-    if (threshold === undefined) {
-      threshold = 1;
-    }
-    cleanup();
-    const elementRectForRootMargin = element.getBoundingClientRect();
-    const {
-      left,
-      top,
-      width,
-      height
-    } = elementRectForRootMargin;
-    if (!skip) {
-      onMove();
-    }
-    if (!width || !height) {
+  idBound++;
+  let active = true;
+  return () => {
+    if (!active) {
       return;
     }
-    const insetTop = floor(top);
-    const insetRight = floor(root.clientWidth - (left + width));
-    const insetBottom = floor(root.clientHeight - (top + height));
-    const insetLeft = floor(left);
-    const rootMargin = -insetTop + "px " + -insetRight + "px " + -insetBottom + "px " + -insetLeft + "px";
-    const options = {
-      rootMargin,
-      threshold: max(0, min(1, threshold)) || 1
-    };
-    let isFirstUpdate = true;
-    function handleObserve(entries) {
-      const ratio = entries[0].intersectionRatio;
-      if (!rectsAreEqual(elementRectForRootMargin, element.getBoundingClientRect())) {
-        return refresh();
+    active = false;
+    const current = idParts.get(el);
+    if (current === part) {
+      idParts.delete(el);
+    } else if (current instanceof Set) {
+      current.delete(part);
+      if (!current.size) {
+        idParts.delete(el);
       }
-      if (ratio !== threshold) {
-        if (!isFirstUpdate) {
-          return refresh();
-        }
-        if (!ratio) {
-          timeoutId = setTimeout(() => {
-            refresh(false, 0.0000001);
-          }, 1000);
-        } else {
-          refresh(false, ratio);
-        }
-      }
-      isFirstUpdate = false;
     }
-    try {
-      io = new IntersectionObserver(handleObserve, {
-        ...options,
-        root: root.ownerDocument
-      });
-    } catch (_e) {
-      io = new IntersectionObserver(handleObserve, options);
+    if (!--idBound && idWatcher) {
+      idWatcher.disconnect();
+      idWatcher = undefined;
     }
-    io.observe(element);
-  }
-  const win = getWindow(element);
-  const handleResize = () => refresh(ancestorResize);
-  win.addEventListener("resize", handleResize);
-  refresh(true);
-  return () => {
-    win.removeEventListener("resize", handleResize);
-    cleanup();
   };
 }
-function autoUpdate(reference, floating, update, options) {
-  if (options === undefined) {
-    options = {};
+function watchIds() {
+  if (!idWatcher) {
+    idWatcher = new MutationObserver((records) => {
+      for (const { target } of records) {
+        const entry = idParts.get(target);
+        if (entry instanceof Set) {
+          for (const part of entry) {
+            readIdLater(part);
+          }
+        } else if (entry) {
+          readIdLater(entry);
+        }
+      }
+    });
   }
-  const {
-    ancestorScroll = true,
-    ancestorResize = true,
-    elementResize = typeof ResizeObserver === "function",
-    layoutShift = typeof IntersectionObserver === "function",
-    animationFrame = false
-  } = options;
-  const referenceEl = unwrapElement(reference);
-  const ancestors = ancestorScroll || ancestorResize ? [...referenceEl ? getOverflowAncestors(referenceEl) : [], ...floating ? getOverflowAncestors(floating) : []] : [];
-  ancestors.forEach((ancestor) => {
-    ancestorScroll && ancestor.addEventListener("scroll", update);
-    ancestorResize && ancestor.addEventListener("resize", update);
+  return idWatcher;
+}
+function readIdLater(part) {
+  const { owner } = part;
+  if (!owner.unread) {
+    owner.unread = /* @__PURE__ */ new Set;
+    afterBind(() => readIds(owner, part.store));
+  }
+  owner.unread.add(part);
+}
+function readIds(owner, store) {
+  const parts = owner.unread;
+  owner.unread = undefined;
+  let renamed = owner.renamed === true;
+  owner.renamed = undefined;
+  for (const part of parts) {
+    renamed = rename(part, part.el && idOf(part.el)) || renamed;
+  }
+  if (renamed) {
+    touch(store);
+  }
+}
+function idOf(el) {
+  const id = el.id;
+  return id && typeof id === "object" ? el.getAttribute("id") : id;
+}
+function takeOwnId(part, id) {
+  if (part.el || typeof id !== "string" || !definitionOf(part).attrs) {
+    return;
+  }
+  if (rename(part, id)) {
+    ownerOf(part).renamed = true;
+  }
+}
+function rename(part, id) {
+  const made = madeId(part);
+  const own = id && id !== made ? id : undefined;
+  if (own === part.own) {
+    return false;
+  }
+  const { owner } = part;
+  part.own = own;
+  owner.named ??= /* @__PURE__ */ new Set;
+  if (own === undefined) {
+    owner.named.delete(part);
+  } else {
+    owner.named.add(part);
+  }
+  owner.aliases = undefined;
+  return made !== undefined;
+}
+function ignoredKey(event) {
+  return (event.type === "keydown" || event.type === "keyup") && (typeof event.key !== "string" || isComposing(event));
+}
+var emptyState, emptyAttrs, emptyHandlers, viewed, ownerOf = (part) => part.owner, definitionOf = (part) => ownerOf(part).slots[part.slot], AsleepPart = class {
+  slot;
+  key;
+  mapKey;
+  id;
+  store;
+  props;
+  el = undefined;
+  owner;
+  leases = 0;
+  constructor(slot, key, mapKey, id, store, props, owner) {
+    this.slot = slot;
+    this.key = key;
+    this.mapKey = mapKey;
+    this.id = id;
+    this.store = store;
+    this.props = props;
+    this.owner = owner;
+  }
+  get api() {
+    return this.owner.api;
+  }
+}, AsleepView, AsleepContext = class {
+  el;
+  id;
+  key;
+  props;
+  store;
+  #part;
+  constructor(part, props) {
+    this.el = part.el;
+    this.id = part.id;
+    this.key = part.key;
+    this.props = props;
+    this.store = part.store;
+    this.#part = part;
+  }
+  get api() {
+    return awake(this.#part);
+  }
+}, context = (part, props = part.props) => ownerOf(part).sleeping ? new AsleepContext(part, props) : {
+  el: part.el,
+  id: part.id,
+  key: part.key,
+  props,
+  store: part.store,
+  api: part.api
+}, authorOwned, directNames = (part) => definitionOf(part).direct?.names, selectedKeys = (part, props = part.props) => definitionOf(part).selects?.selection(part, props) ?? "", skipNone, canHide = 1, canMakeId = 2, slotFlags, attachedSets, references, madeId = (part) => definitionOf(part).attrs?.(part.store.get(), view(part, { ...part.props, id: undefined })).id, idWatchOptions, idParts, idWatcher, idBound = 0;
+var init_part = __esm(() => {
+  init_after_bind();
+  init_dev();
+  init_style();
+  init_events();
+  init_store();
+  emptyState = Object.freeze({});
+  emptyAttrs = Object.freeze({});
+  emptyHandlers = Object.freeze({});
+  viewed = /* @__PURE__ */ Symbol();
+  AsleepView = class {
+    id;
+    key;
+    props;
+    [viewed];
+    constructor(part, props) {
+      this.id = part.id;
+      this.key = part.key;
+      this.props = props;
+      this[viewed] = part;
+    }
+    get api() {
+      return awake(this[viewed]);
+    }
+  };
+  authorOwned = /* @__PURE__ */ new Set([
+    "aria-label",
+    "aria-labelledby",
+    "aria-description",
+    "title",
+    "autocomplete",
+    "autocapitalize",
+    "autocorrect",
+    "spellcheck",
+    "inputmode",
+    "enterkeyhint"
+  ]);
+  skipNone = {};
+  slotFlags = /* @__PURE__ */ new WeakMap;
+  attachedSets = /* @__PURE__ */ new WeakMap;
+  references = [
+    "aria-activedescendant",
+    "aria-controls",
+    "aria-describedby",
+    "aria-details",
+    "aria-errormessage",
+    "aria-flowto",
+    "aria-labelledby",
+    "aria-owns",
+    "for",
+    "headers"
+  ];
+  idWatchOptions = { attributeFilter: ["id"] };
+  idParts = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/watchers.js
+function watchWhileKept(instance, parts, definition, options) {
+  whenKept(() => {
+    let unwatch;
+    let waiting;
+    let entry;
+    if (watchers.add) {
+      unwatch = watchers.add(instance, parts, definition, options);
+    } else if (typeof document !== "undefined") {
+      earlier.add(waiting = new WeakRef(instance));
+      entry = { parts, definition, options };
+      watchLater.set(instance, entry);
+      if (earlier.size % 1000 === 0) {
+        for (const old of earlier) {
+          if (!old.deref()) {
+            earlier.delete(old);
+          }
+        }
+      }
+    }
+    return () => {
+      (unwatch ?? entry?.unwatch)?.();
+      unwatch = undefined;
+      if (entry) {
+        entry.unwatch = undefined;
+      }
+      if (waiting) {
+        earlier.delete(waiting);
+        waiting = undefined;
+      }
+    };
   });
-  const cleanupIo = referenceEl && layoutShift ? observeMove(referenceEl, update, ancestorResize) : null;
-  let reobserveFrame = -1;
-  let resizeObserver = null;
-  if (elementResize) {
-    resizeObserver = new ResizeObserver((_ref) => {
-      let [firstEntry] = _ref;
-      if (firstEntry && firstEntry.target === referenceEl && resizeObserver && floating) {
-        resizeObserver.unobserve(floating);
-        cancelAnimationFrame(reobserveFrame);
-        reobserveFrame = requestAnimationFrame(() => {
-          var _resizeObserver;
-          (_resizeObserver = resizeObserver) == null || _resizeObserver.observe(floating);
+}
+var watchers, earlier, watchLater;
+var init_watchers = __esm(() => {
+  init_keep();
+  watchers = {};
+  earlier = /* @__PURE__ */ new Set;
+  watchLater = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/primitive.js
+function definePrimitive(definition) {
+  const slots = definition.slots((slot) => slot);
+  const name = definition.name;
+  const label = definition.label ?? name;
+  const slotNames = {};
+  for (const slot in slots) {
+    slotNames[slot] = slot === "root" ? name : `${name}-${slot}`;
+  }
+  if (dev) {
+    checkRoles(slots, { component: label });
+  }
+  const make = (initialOptions) => {
+    let options = initialOptions;
+    const id = initialOptions.id;
+    const base = definition.state(options);
+    const initialSynced = definition.sync?.(options);
+    const initial = initialSynced ? { ...base, ...initialSynced } : base;
+    const store = createStore(initial, definition.live ?? noLive);
+    let destroys;
+    let optionsListeners;
+    const from = dev ? { component: label, id } : undefined;
+    const controlled = dev ? (definition.controlled ?? ["open", "value", "checked"]).filter((key) => (key in store.get())) : noControlled;
+    if (dev) {
+      checkControlled(from, controlled, options);
+    }
+    const baseSlots = dev ? warnMissing(slots, from) : slots;
+    let used;
+    function use(feature) {
+      if (used?.has(feature)) {
+        return;
+      }
+      if (!used) {
+        used = /* @__PURE__ */ new Set;
+        owner.slots = Object.create(baseSlots);
+      }
+      used.add(feature);
+      Object.assign(owner.slots, feature.slots);
+      wake();
+      feature.extend?.(api);
+    }
+    const owner = {
+      name,
+      label,
+      slots: baseSlots,
+      slotNames,
+      parts: /* @__PURE__ */ new Map,
+      keyed: /* @__PURE__ */ new Map,
+      rank: 0
+    };
+    const { parts } = owner;
+    function keyOf(props = {}) {
+      return props.id ?? (props.value == null ? "" : String(props.value));
+    }
+    let viewedParts;
+    function part(slot, props = {}, rendering = false) {
+      const key = keyOf(props);
+      const entry = owner.keyed.get(slot);
+      let found = entry instanceof Map ? entry.get(key) : entry?.key === key ? entry : undefined;
+      if (!found) {
+        const mapKey = `${slot}:${key}`;
+        found = owner.sleeping ? new AsleepPart(slot, key, mapKey, id, store, props, owner) : {
+          slot,
+          key,
+          mapKey,
+          id,
+          api,
+          store,
+          props,
+          el: undefined,
+          owner,
+          leases: 0
+        };
+        enlist(found);
+        if (rendering) {
+          provisional(found);
+        }
+      } else if (rendering) {
+        return found;
+      }
+      found.props = props;
+      propsRendered(found);
+      return found;
+    }
+    function element(slot, key) {
+      if (key === undefined) {
+        for (const part2 of ordered(owner).values()) {
+          if (part2.slot === slot && part2.el?.isConnected) {
+            return part2.el;
+          }
+        }
+        return;
+      }
+      const el = parts.get(`${slot}:${key}`)?.el;
+      return el?.isConnected ? el : undefined;
+    }
+    const context = {
+      id,
+      label,
+      store,
+      options: () => options,
+      onOptions: (listener) => {
+        (optionsListeners ??= []).push(listener);
+      },
+      onDestroy: (cleanup) => {
+        (destroys ??= []).push(cleanup);
+      },
+      parts: () => ordered(owner).values(),
+      element,
+      props: (slot, key = "") => {
+        const shown = viewedParts?.[slot];
+        return shown && keyOf(shown) === key ? shown : parts.get(`${slot}:${key}`)?.props;
+      }
+    };
+    let api = undefined;
+    function build() {
+      api = definition.api(context);
+      owner.api = api;
+      connectController(context, api);
+      if (dev) {
+        for (const action of definition.agent?.actions ?? []) {
+          if (typeof api[action] !== "function") {
+            warn(`lists \`${action}\` in \`agent.actions\`, but its api has no such method.`, from);
+          }
+        }
+      }
+    }
+    let waking = false;
+    function wake() {
+      const { sleeping } = owner;
+      if (!sleeping || waking) {
+        return;
+      }
+      waking = true;
+      extendLifecycle(instance, build);
+      owner.sleeping = undefined;
+      for (const bind of [...sleeping.binds]) {
+        bind();
+      }
+    }
+    if (definition.asleep?.(options)) {
+      owner.sleeping = { wake, binds: /* @__PURE__ */ new Set };
+    } else {
+      build();
+    }
+    let handing = false;
+    let following = false;
+    let destroyed = false;
+    const syncFrom = (options2, state) => withDerived(store, options2, definition.sync?.(options2), state);
+    const instance = {
+      types: undefined,
+      name,
+      id,
+      get: store.get,
+      subscribe: store.subscribe,
+      get api() {
+        wake();
+        return api;
+      },
+      part,
+      use,
+      preview(next) {
+        const synced = syncFrom({ ...next, id }, store.get());
+        const current = store.get();
+        for (const key in synced) {
+          if (!sameValue(current[key], synced[key])) {
+            return { ...current, ...synced };
+          }
+        }
+      },
+      get derives() {
+        return derives(store);
+      },
+      view(state, read, around) {
+        const outer = viewedParts;
+        viewedParts = around;
+        try {
+          return store.view(state, read);
+        } finally {
+          viewedParts = outer;
+        }
+      },
+      setOptions(next) {
+        const held = heldState(store);
+        const arriving = next.id === id ? next : { ...next, id };
+        const shown = dev && following ? syncFrom(arriving, held) : undefined;
+        options = arriving;
+        if (dev) {
+          checkControlled(from, controlled, options);
+        }
+        if (owner.sleeping && !definition.asleep(options)) {
+          wake();
+        }
+        const synced = syncFrom(options, held);
+        if (dev && shown) {
+          const torn = tornKeys(shown, synced, held);
+          if (torn.length) {
+            emit({ type: "relay", ...from, keys: torn });
+          }
+        }
+        let source;
+        handing = true;
+        try {
+          if (optionsListeners) {
+            for (const listener of optionsListeners) {
+              source = listener(options, synced) ?? source;
+            }
+          }
+          const landing = heldState(store) === held ? synced : syncFrom(options, heldState(store));
+          if (landing) {
+            withSource(source, () => store.set(landing, true));
+          }
+        } finally {
+          handing = false;
+        }
+      },
+      startState: (next) => definition.state({ ...next, id }),
+      follow(current) {
+        following = true;
+        let last;
+        let synced;
+        const read = (state = heldState(store), before) => {
+          if (before) {
+            return syncFrom({ ...before, id }, state);
+          }
+          if (destroyed) {
+            return synced;
+          }
+          const options2 = current();
+          if (last?.options !== options2 || last.state !== state) {
+            last = { options: options2, state };
+            synced = syncFrom({ ...options2, id }, state);
+          }
+          return synced;
+        };
+        store.follow(read);
+        if (dev) {
+          store.subscribe((_, delivered, keys) => {
+            if (handing && !delivered && !isMeasuring()) {
+              emit({ type: "relay", ...from, keys: [...keys] });
+            }
+          });
+        }
+        return read;
+      },
+      destroy() {
+        if (destroyed) {
+          return;
+        }
+        destroyed = true;
+        discard(instance);
+        if (destroys) {
+          whileDestroying(() => {
+            for (let index = 0;index < destroys.length; index++) {
+              destroys[index]();
+            }
+          });
+        }
+        if (dev) {
+          emit({ type: "instance", action: "destroy", ...from, controlled });
+        }
+      }
+    };
+    standFor(instance, store);
+    watchWhileKept(instance, parts, definition, context.options);
+    if (dev) {
+      emit({ type: "instance", action: "create", ...from, controlled });
+    }
+    return instance;
+  };
+  const create = (initialOptions) => withLifecycle(() => make(initialOptions));
+  Object.defineProperty(create, "name", { value: name });
+  return Object.assign(create, {
+    options: definition.options,
+    slots
+  });
+}
+function tornKeys(shown, landed, held) {
+  const before = shown;
+  const after = landed ?? {};
+  const base = held;
+  const keys = /* @__PURE__ */ new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].filter((key) => !sameValue(key in before ? before[key] : base[key], key in after ? after[key] : base[key]));
+}
+function schemaOf(primitive) {
+  let schema = schemas.get(primitive);
+  if (!schema) {
+    const { options, slots = {} } = primitive;
+    schema = {
+      options: { debug: "boolean", ...options },
+      slots: Object.fromEntries(Object.entries(slots).map(([slot, def]) => [
+        slot,
+        def.props ?? {}
+      ]))
+    };
+    schemas.set(primitive, schema);
+  }
+  return schema;
+}
+var noLive, noControlled, schemas, renderVersion = (instance) => renders(instance);
+var init_primitive = __esm(() => {
+  init_dev();
+  init_controller();
+  init_derive();
+  init_details();
+  init_keep();
+  init_part();
+  init_store();
+  init_watchers();
+  noLive = [];
+  noControlled = [];
+  schemas = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/change.js
+function debug(context, key, value, reason, source) {
+  if (dev && context.options().debug) {
+    console.debug(`[ui-sdk] ${context.label}#${context.id} ${key}: ${String(value)} (${reason}, ${source})`);
+  }
+}
+function changeFrom(context, source) {
+  const { store, options } = context;
+  const requested = /* @__PURE__ */ new Map;
+  const asked = /* @__PURE__ */ new Map;
+  const changing = /* @__PURE__ */ new Map;
+  context.onOptions((next, synced) => {
+    if (dev) {
+      heardControlled(requested, next);
+    }
+    if (!synced) {
+      return;
+    }
+    let source2;
+    for (const [key, entry] of requested) {
+      if (!(key in synced)) {
+        continue;
+      }
+      if (sameValue(synced[key], entry.value)) {
+        source2 = entry.source;
+      }
+      requested.delete(key);
+    }
+    return source2;
+  });
+  if (dev) {
+    context.onDestroy(() => forgetControlled(requested));
+  }
+  return (key, value, details) => {
+    if (changing.has(key) && sameValue(changing.get(key), value)) {
+      return false;
+    }
+    const ask = (asked.get(key) ?? 0) + 1;
+    asked.set(key, ask);
+    const previous = store.get()[key];
+    if (sameValue(previous, value)) {
+      return false;
+    }
+    const { reason, event } = details;
+    const callbackDetails = createDetails(details, details.source ?? source(reason, event));
+    if (dev) {
+      checkEvent(reason, event, { component: context.label, id: context.id });
+    }
+    debug(context, key, value, reason, callbackDetails.source);
+    const current = options();
+    const isControlled = current[key] !== undefined;
+    const outer = changing.has(key);
+    const outerValue = changing.get(key);
+    changing.set(key, value);
+    try {
+      withSource(callbackDetails.source, () => {
+        const name = callbackName(key, "Change");
+        const callback = current[name];
+        if (typeof callback === "function") {
+          const prevented = dev && !!event?.defaultPrevented;
+          callback(value, callbackDetails);
+          if (dev) {
+            checkPrevented(name, prevented, callbackDetails, {
+              component: context.label,
+              id: context.id
+            });
+          }
+        }
+        const askedInside = asked.get(key) !== ask;
+        if (!callbackDetails.canceled && !isControlled && !askedInside) {
+          store.set({ [key]: value });
+        }
+      });
+    } finally {
+      if (outer) {
+        changing.set(key, outerValue);
+      } else {
+        changing.delete(key);
+      }
+    }
+    if (dev) {
+      emit({
+        type: "change",
+        component: context.label,
+        id: context.id,
+        key,
+        value,
+        reason,
+        source: callbackDetails.source,
+        canceled: callbackDetails.canceled,
+        controlled: isControlled
+      });
+    }
+    if (callbackDetails.canceled) {
+      watchers.cancel?.(context.id, key, callbackDetails.source);
+      return false;
+    }
+    watchers.change?.(context.id, key, value, callbackDetails, previous);
+    if (isControlled) {
+      requested.set(key, { value, source: callbackDetails.source });
+      if (dev) {
+        expectControlled(requested, {
+          component: context.label,
+          id: context.id,
+          key,
+          value,
+          reason,
+          source: callbackDetails.source
+        }, () => options()[key]);
+      }
+    }
+    return true;
+  };
+}
+function log(context, key, value, details) {
+  const source = details.source ?? resolveSource(details.reason);
+  if (dev) {
+    emit({
+      type: "change",
+      component: context.label,
+      id: context.id,
+      key,
+      value,
+      reason: details.reason,
+      source,
+      canceled: false,
+      controlled: false
+    });
+  }
+  debug(context, key, value, details.reason, source);
+}
+var init_change = __esm(() => {
+  init_dev();
+  init_details();
+  init_option_names();
+  init_store();
+  init_watchers();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/modality.js
+function noteKey(event) {
+  if (event.key !== "Enter" && event.key !== " ") {
+    return;
+  }
+  keyTarget = event.target;
+  setTimeout(forgetKeyTarget);
+}
+function noteKeydown(event) {
+  noteKey(event);
+  windowLeft = false;
+  const modifierOnly = event.metaKey || event.ctrlKey || event.altKey || /^(Meta|Control|Alt|Shift)$/.test(event.key);
+  if (event.key === "Tab" || !modifierOnly) {
+    modality = "keyboard";
+  }
+}
+function notePress(event) {
+  modality = "pointer";
+  windowLeft = false;
+  if (!("pointerType" in event)) {
+    if (!pointerPressed) {
+      lastPointer = "touch";
+    }
+    return;
+  }
+  pointerPressed = true;
+  setTimeout(forgetPointerPress);
+  const type = event.pointerType;
+  lastPointer = isSyntheticPointer(event) ? "virtual" : type === "touch" || type === "pen" ? type : "mouse";
+}
+function install2() {
+  if (installed2 || typeof document === "undefined") {
+    return;
+  }
+  installed2 = true;
+  document.addEventListener("keydown", noteKeydown, true);
+  document.addEventListener("keyup", noteKey, true);
+  document.addEventListener("pointerdown", notePress, true);
+  document.addEventListener("touchstart", notePress, {
+    capture: true,
+    passive: true
+  });
+  window.addEventListener("blur", (event) => {
+    if (event.target === window) {
+      windowLeft = true;
+    }
+  });
+}
+function trackInput() {
+  if (installed2 || scheduled2) {
+    return;
+  }
+  scheduled2 = true;
+  queueMicrotask(install2);
+}
+function isSyntheticPointer(event) {
+  if (event.type === "pointermove") {
+    return false;
+  }
+  if (event.width === 0 && event.height === 0 && event.pressure === 0) {
+    return true;
+  }
+  return event.pointerType === "mouse" && event.width === 1 && event.height === 1 && event.pressure === 0 && event.detail === 0;
+}
+function clickSource(event) {
+  if (event.detail > 0) {
+    return lastPointer;
+  }
+  const fromKey = !!keyTarget && keyTarget.contains(event.target);
+  return fromKey ? "keyboard" : "virtual";
+}
+function sourceOf(event) {
+  install2();
+  if (!event) {
+    return currentSource();
+  }
+  if (!trusted(event)) {
+    return "programmatic";
+  }
+  if (event.type.startsWith("key")) {
+    return "keyboard";
+  }
+  if (event.type.startsWith("touch")) {
+    return "touch";
+  }
+  if (event.type === "click") {
+    return clickSource(event);
+  }
+  const pointerType = event.pointerType;
+  if (pointerType === "mouse" || pointerType === "touch" || pointerType === "pen") {
+    return isSyntheticPointer(event) ? "virtual" : pointerType;
+  }
+  if ("button" in event) {
+    return lastPointer;
+  }
+  return currentSource();
+}
+var modality = "pointer", installed2 = false, scheduled2 = false, windowLeft = false, lastPointer = "mouse", pointerPressed = false, forgetPointerPress = () => pointerPressed = false, keyTarget = null, forgetKeyTarget = () => keyTarget = null, currentSource = () => modality === "keyboard" ? "keyboard" : lastPointer;
+var init_modality = __esm(() => {
+  init_trusted();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/input-source.js
+function inputSource() {
+  trackInput();
+  return changeSource;
+}
+function createChange(context, source = inputSource()) {
+  return changeFrom(context, source);
+}
+var changeSource = (reason, event) => resolveSource(reason, event && (() => sourceOf(event)));
+var init_input_source = __esm(() => {
+  init_modality();
+  init_change();
+  init_details();
+});
+
+// node_modules/@ui-sdk/core/dist/components/button/button.js
+function buttonApiBody(context) {
+  const { store, options } = context;
+  const changeSource = inputSource();
+  const write = (key, value, source) => {
+    if (sameValue(store.get()[key], value)) {
+      return;
+    }
+    store.set({ [key]: value });
+    log(context, key, value, { reason: "action", source });
+  };
+  announcePending(context, () => store.get().pending);
+  return {
+    internal: {
+      press(event, action = (details) => options().action?.(event, details)) {
+        const state = store.get();
+        if (isDisabled(state) || state.pending) {
+          return event?.preventDefault();
+        }
+        const source = changeSource("action", event);
+        write("error", undefined, source);
+        runAction(action, source, {
+          pending: (pending) => write("pending", pending, source),
+          done: () => {},
+          failed: (error) => write("error", error, source)
         });
       }
-      update();
-    });
-    if (referenceEl && !animationFrame) {
-      resizeObserver.observe(referenceEl);
-    }
-    if (floating) {
-      resizeObserver.observe(floating);
-    }
-  }
-  let frameId;
-  let prevRefRect = animationFrame ? getBoundingClientRect(reference) : null;
-  if (animationFrame) {
-    frameLoop();
-  }
-  function frameLoop() {
-    const nextRefRect = getBoundingClientRect(reference);
-    if (prevRefRect && !rectsAreEqual(prevRefRect, nextRefRect)) {
-      update();
-    }
-    prevRefRect = nextRefRect;
-    frameId = requestAnimationFrame(frameLoop);
-  }
-  update();
-  return () => {
-    var _resizeObserver2;
-    ancestors.forEach((ancestor) => {
-      ancestorScroll && ancestor.removeEventListener("scroll", update);
-      ancestorResize && ancestor.removeEventListener("resize", update);
-    });
-    cleanupIo == null || cleanupIo();
-    (_resizeObserver2 = resizeObserver) == null || _resizeObserver2.disconnect();
-    resizeObserver = null;
-    if (animationFrame) {
-      cancelAnimationFrame(frameId);
     }
   };
 }
-var noOffsets, SCROLLBAR_MAX = 25, getElementRects = async function(data) {
-  const getOffsetParentFn = this.getOffsetParent || getOffsetParent;
-  const getDimensionsFn = this.getDimensions;
-  const floatingDimensions = await getDimensionsFn(data.floating);
-  return {
-    reference: getRectRelativeToOffsetParent(data.reference, await getOffsetParentFn(data.floating), data.strategy),
-    floating: {
-      x: 0,
-      y: 0,
-      width: floatingDimensions.width,
-      height: floatingDimensions.height
-    }
-  };
-}, platform, offset2, shift2, flip2, size2, hide2, arrow2, limitShift2, computePosition2 = (reference, floating, options) => {
-  const cache = new Map;
-  const mergedOptions = options != null ? options : {};
-  const platformWithCache = {
-    ...platform,
-    ...mergedOptions.platform,
-    _c: cache
-  };
-  return computePosition(reference, floating, {
-    ...mergedOptions,
-    platform: platformWithCache
+var buttonApi, buttonPrimitive, button;
+var init_button2 = __esm(() => {
+  init_form();
+  init_action();
+  init_button();
+  init_primitive();
+  init_change();
+  init_input_source();
+  init_store();
+  buttonApi = buttonApiBody;
+  buttonPrimitive = /* @__PURE__ */ definePrimitive({
+    name: "button",
+    options: {
+      disabled: "boolean",
+      focusableWhenDisabled: "boolean",
+      type: "string",
+      pendingAnnouncement: "string",
+      action: "action"
+    },
+    state: (options) => ({
+      disabled: !!options.disabled,
+      formDisabled: false,
+      focusableWhenDisabled: !!options.focusableWhenDisabled,
+      type: options.type ?? "button",
+      element: "unknown",
+      pending: false,
+      error: undefined
+    }),
+    sync: (options) => ({
+      disabled: !!options.disabled,
+      focusableWhenDisabled: !!options.focusableWhenDisabled,
+      type: options.type ?? "button"
+    }),
+    api: (context) => buttonApi(context),
+    slots: (slot) => ({
+      root: slot({
+        ...buttonRole((state) => state.element),
+        focus: "tab-stop",
+        state: (state) => ({
+          disabled: isDisabled(state),
+          pending: state.pending,
+          error: state.error
+        }),
+        attrs: (state) => ({
+          ...buttonElementAttrs(state.element, {
+            type: state.type,
+            disabled: isDisabled(state),
+            focusable: state.focusableWhenDisabled
+          }),
+          ...state.pending && !isDisabled(state) && { "aria-disabled": "true" },
+          "aria-busy": state.pending ? "true" : undefined,
+          "data-disabled": isDisabled(state) ? "" : undefined,
+          "data-pending": state.pending ? "" : undefined
+        }),
+        press: ({ api }, event) => api.internal.press(event),
+        on: {
+          keydown: (event, { el }) => buttonKeydown(event, el),
+          keyup: (event, { el }) => buttonKeyup(event, el)
+        },
+        bind(el, { store }) {
+          store.set({ element: buttonElement(el) });
+          return watchFormDisabled(el, store);
+        }
+      })
+    })
   });
-};
-var init_floating_ui_dom = __esm(() => {
-  init_floating_ui_core();
-  init_floating_ui_utils();
-  init_floating_ui_utils_dom();
-  noOffsets = /* @__PURE__ */ createCoords(0);
-  platform = {
-    convertOffsetParentRelativeRectToViewportRelativeRect,
-    getDocumentElement,
-    getClippingRect,
-    getOffsetParent,
-    getElementRects,
-    getClientRects,
-    getDimensions,
-    getScale,
-    isElement,
-    isRTL
-  };
-  offset2 = offset;
-  shift2 = shift;
-  flip2 = flip;
-  size2 = size;
-  hide2 = hide;
-  arrow2 = arrow;
-  limitShift2 = limitShift;
+  button = buttonPrimitive;
 });
 
-// node_modules/@floating-ui/vue/dist/floating-ui.vue.mjs
-function isComponentPublicInstance(target) {
-  return target != null && typeof target === "object" && "$el" in target;
-}
-function unwrapElement2(target) {
-  if (isComponentPublicInstance(target)) {
-    const element = target.$el;
-    return isNode(element) && getNodeName(element) === "#comment" ? null : element;
-  }
-  return target;
-}
-function arrow3(options) {
+// node_modules/@ui-sdk/core/dist/foundation/kernel/attrs.js
+function openAttrs(open) {
   return {
-    name: "arrow",
-    options,
-    fn(args) {
-      const element = unwrapElement2(exports_vue.toValue(options.element));
-      if (element == null) {
-        return {};
+    "data-open": open ? "" : undefined,
+    "data-closed": open ? undefined : ""
+  };
+}
+var init_attrs = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/motion/presence.js
+function animateIn(el, done) {
+  pendingResets.get(el)?.();
+  const running = entering.delete(el) ? [] : el.getAnimations?.({ subtree: true }).filter(isTransition);
+  const settled = running?.every((animation) => targetOf(animation) !== el);
+  el.setAttribute("data-starting-style", "");
+  if (running && settled) {
+    for (const animation of el.getAnimations?.({ subtree: true }) ?? []) {
+      if (isTransition(animation) && !running.some((moving) => continues(animation, moving))) {
+        animation.finish();
       }
-      return arrow2({
-        element,
-        padding: options.padding
-      }).fn(args);
+    }
+  }
+  let stopWaiting;
+  let timer;
+  const frame = requestAnimationFrame(() => timer = setTimeout(() => {
+    el.removeAttribute("data-starting-style");
+    if (done) {
+      stopWaiting = whenFinished(el, done);
+    }
+  }));
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    stopWaiting?.();
+    el.removeAttribute("data-starting-style");
+  };
+}
+function seconds(value) {
+  return value.split(",").map((part) => {
+    const number = parseFloat(part) || 0;
+    return part.trim().endsWith("ms") ? number / 1000 : number;
+  });
+}
+function longest(el) {
+  return Math.max(durationOf(getComputedStyle(el)), durationOf(getComputedStyle(el, "::backdrop")));
+}
+function durationOf(style) {
+  const pairs = (durations, delays, iterations = "1") => {
+    const d = seconds(durations);
+    const l = seconds(delays);
+    const n = iterations.split(",").map((part) => part.trim() === "infinite" ? 1 : parseFloat(part) || 1);
+    return d.map((duration, index) => (duration * (n[index % n.length] ?? 1) + (l[index % l.length] ?? 0)) * 1000);
+  };
+  return Math.max(0, ...pairs(style.transitionDuration, style.transitionDelay), ...pairs(style.animationDuration, style.animationDelay, style.animationIterationCount));
+}
+function remaining(animations) {
+  let longestLeft = 0;
+  for (const animation of animations) {
+    const timing = animation.effect?.getComputedTiming();
+    const end = Number(timing?.endTime);
+    if (!timing || !Number.isFinite(end)) {
+      continue;
+    }
+    longestLeft = Math.max(longestLeft, end - (Number(timing.localTime) || 0));
+  }
+  return longestLeft;
+}
+function whenFinished(el, done) {
+  let finished = false;
+  const animations = el.getAnimations({ subtree: true }).filter(onClock);
+  const finish = () => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    clearTimeout(timer);
+    done();
+  };
+  const timer = animations.length ? setTimeout(finish, Math.max(longest(el), remaining(animations)) + 50) : undefined;
+  if (!animations.length) {
+    measured(finish);
+  } else {
+    Promise.allSettled(animations.map((animation) => animation.finished)).then(finish);
+  }
+  return () => {
+    finished = true;
+    clearTimeout(timer);
+  };
+}
+function animateOut(el, done) {
+  return exit(el, (settle, animated) => {
+    settle(animated);
+    done();
+  });
+}
+function exit(el, finished) {
+  pendingResets.get(el)?.();
+  el.removeAttribute("data-starting-style");
+  el.setAttribute("data-ending-style", "");
+  const wasInert = el.hasAttribute("inert");
+  if (!wasInert) {
+    el.setAttribute("inert", "");
+  }
+  const Observer = el.ownerDocument?.defaultView?.MutationObserver;
+  let written = false;
+  const owner = Observer && new Observer(() => written = true);
+  owner?.observe(el, { attributeFilter: ["inert"] });
+  let frame = 0;
+  const reset = () => {
+    cancelAnimationFrame(frame);
+    pendingResets.delete(el);
+    el.removeAttribute("data-ending-style");
+    written ||= !!owner?.takeRecords().length;
+    owner?.disconnect();
+    if (!written) {
+      el.toggleAttribute("inert", wasInert);
+    }
+  };
+  const settle = (animated) => {
+    if (!animated) {
+      return reset();
+    }
+    pendingResets.set(el, reset);
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(reset);
+    });
+  };
+  let isAnimating = false;
+  const stop = whenFinished(el, () => finished(settle, isAnimating));
+  isAnimating = true;
+  return () => {
+    stop();
+    reset();
+  };
+}
+var pendingResets, isTransition = (animation) => ("transitionProperty" in animation), targetOf = (animation) => animation.effect?.target, continues = (animation, moving) => targetOf(animation) === targetOf(moving) && animation.transitionProperty === moving.transitionProperty, onClock = (animation) => !animation.timeline || !("source" in animation.timeline);
+var init_presence2 = __esm(() => {
+  init_dev();
+  init_style();
+  pendingResets = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/bound-keys.js
+function later(store, edit) {
+  const waiting = queued.get(store);
+  if (waiting) {
+    return void waiting.push(edit);
+  }
+  const edits = [edit];
+  queued.set(store, edits);
+  afterBind(() => {
+    queued.delete(store);
+    const draft = {};
+    for (const run of edits) {
+      run(draft);
+    }
+    store.set(draft);
+  });
+}
+function settleFlag(store, key) {
+  later(store, (draft) => {
+    if (draft[key] === undefined && store.get()[key] === null) {
+      draft[key] = false;
+    }
+  });
+}
+var queued;
+var init_bound_keys = __esm(() => {
+  init_after_bind();
+  queued = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/live.js
+function direct(names) {
+  const written = /* @__PURE__ */ new WeakMap;
+  return {
+    names,
+    attach: (part, el) => {
+      let last = attrs(part);
+      let own = written.get(el);
+      if (own) {
+        for (const [name, value] of own) {
+          if (last[name] === undefined && el.getAttribute(name) === value) {
+            el.removeAttribute(name);
+          }
+        }
+        own.clear();
+      }
+      const sync = (values) => {
+        for (let index = 0;index < names.length; index++) {
+          const name = names[index];
+          const value = values[name];
+          if (value === undefined) {
+            if (last[name] !== undefined && el.getAttribute(name) === last[name]) {
+              el.removeAttribute(name);
+            }
+            continue;
+          }
+          const current = el.getAttribute(name);
+          if (current === value) {
+            continue;
+          }
+          if (authorOwned.has(name) && current !== null && current !== last[name]) {
+            continue;
+          }
+          el.setAttribute(name, value);
+          if (!own) {
+            written.set(el, own = /* @__PURE__ */ new Map);
+          }
+          own.set(name, value);
+        }
+        last = values;
+      };
+      sync(last);
+      return subscribe(part, () => sync(attrs(part)));
     }
   };
 }
-function getDPR(element) {
-  if (typeof window === "undefined") {
-    return 1;
+var init_live = __esm(() => {
+  init_part();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/controlled-lists.js
+function keysOf(primitive) {
+  let keys = keysByPrimitive.get(primitive);
+  if (keys) {
+    return keys;
   }
-  const win = element.ownerDocument.defaultView || window;
-  return win.devicePixelRatio || 1;
+  const options = schemaOf(primitive).options;
+  const controlled = Object.keys(options).filter((key) => (defaultName(key) in options) || (callbackName(key, "Change") in options));
+  const defaults = new Set(controlled.map(defaultName));
+  const data = Object.keys(options).filter((key) => {
+    const spec = options[key];
+    const kind = typeof spec === "object" ? spec.kind : spec;
+    return (kind === "value" || kind === "list") && !controlled.includes(key) && !defaults.has(key);
+  });
+  keys = { controlled, data };
+  keysByPrimitive.set(primitive, keys);
+  return keys;
 }
-function roundByDPR(element, value) {
-  const dpr = getDPR(element);
-  return Math.round(value * dpr) / dpr;
-}
-function useFloating(reference, floating, options) {
-  if (options === undefined) {
-    options = {};
+function readAll(value, path) {
+  if (typeof value !== "object" || value === null || path.includes(value)) {
+    return;
   }
-  const whileElementsMountedOption = options.whileElementsMounted;
-  const openOption = exports_vue.computed(() => {
-    var _toValue;
-    return (_toValue = exports_vue.toValue(options.open)) != null ? _toValue : true;
-  });
-  const middlewareOption = exports_vue.computed(() => exports_vue.toValue(options.middleware));
-  const placementOption = exports_vue.computed(() => {
-    var _toValue2;
-    return (_toValue2 = exports_vue.toValue(options.placement)) != null ? _toValue2 : "bottom";
-  });
-  const strategyOption = exports_vue.computed(() => {
-    var _toValue3;
-    return (_toValue3 = exports_vue.toValue(options.strategy)) != null ? _toValue3 : "absolute";
-  });
-  const transformOption = exports_vue.computed(() => {
-    var _toValue4;
-    return (_toValue4 = exports_vue.toValue(options.transform)) != null ? _toValue4 : true;
-  });
-  const referenceElement = exports_vue.computed(() => unwrapElement2(reference.value));
-  const floatingElement = exports_vue.computed(() => unwrapElement2(floating.value));
-  const x = exports_vue.ref(0);
-  const y = exports_vue.ref(0);
-  const strategy = exports_vue.ref(strategyOption.value);
-  const placement = exports_vue.ref(placementOption.value);
-  const middlewareData = exports_vue.shallowRef({});
-  const isPositioned = exports_vue.ref(false);
-  const floatingStyles = exports_vue.computed(() => {
-    const initialStyles = {
-      position: strategy.value,
-      left: "0",
-      top: "0"
-    };
-    if (!floatingElement.value) {
-      return initialStyles;
+  path.push(value);
+  if (Array.isArray(value)) {
+    for (let index = 0;index < value.length; index++) {
+      readAll(value[index], path);
     }
-    const xVal = roundByDPR(floatingElement.value, x.value);
-    const yVal = roundByDPR(floatingElement.value, y.value);
-    if (transformOption.value) {
-      return {
-        ...initialStyles,
-        transform: "translate(" + xVal + "px, " + yVal + "px)",
-        ...getDPR(floatingElement.value) >= 1.5 && {
-          willChange: "transform"
+  } else if (isPlainObject(value)) {
+    for (const key in value) {
+      readAll(value[key], path);
+    }
+  }
+  path.pop();
+}
+function trackList(list, memo) {
+  let read = false;
+  return memo(() => {
+    readAll(list, []);
+    if (!read) {
+      read = true;
+      return list;
+    }
+    return markChangedInPlace([...list]);
+  });
+}
+function createListSnapshots(primitive, memo) {
+  const keys = keysOf(primitive);
+  if (!keys.controlled.length && !keys.data.length) {
+    return (options) => options;
+  }
+  let snapshots;
+  let trackers;
+  return (options) => {
+    const given = options;
+    let swapped;
+    for (const key of keys.controlled) {
+      const list = given[key];
+      if (!Array.isArray(list)) {
+        continue;
+      }
+      const items = [...list];
+      snapshots ??= {};
+      let snapshot = snapshots[key];
+      if (!snapshot || !sameValue(snapshot, items)) {
+        snapshots[key] = snapshot = items;
+      }
+      swapped ??= { ...given };
+      swapped[key] = snapshot;
+    }
+    for (const key of keys.data) {
+      const list = given[key];
+      if (!Array.isArray(list)) {
+        if (trackers && key in trackers) {
+          delete trackers[key];
+        }
+        continue;
+      }
+      trackers ??= {};
+      let tracker = trackers[key];
+      if (tracker?.list !== list) {
+        trackers[key] = tracker = { list, handed: trackList(list, memo) };
+      }
+      const handed = tracker.handed();
+      if (handed === list) {
+        continue;
+      }
+      swapped ??= { ...given };
+      swapped[key] = handed;
+    }
+    return swapped ?? options;
+  };
+}
+var keysByPrimitive;
+var init_controlled_lists = __esm(() => {
+  init_option_names();
+  init_primitive();
+  init_store();
+  keysByPrimitive = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/renderer.js
+var init_renderer = __esm(() => {
+  init_dev();
+  init_action();
+  init_controlled_lists();
+  init_part();
+  init_early_text();
+  init_keep();
+  init_primitive();
+  init_store();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/motion/panel.js
+function hiddenAttrs(shown, findable) {
+  return { hidden: shown ? undefined : findable ? "until-found" : "" };
+}
+function bindFindable(el, panel) {
+  const keep = () => {
+    if (panel.shown()) {
+      return;
+    }
+    const hidden = el.getAttribute("hidden");
+    if (panel.findable()) {
+      if (hidden !== "until-found") {
+        el.setAttribute("hidden", "until-found");
+      }
+    } else if (hidden === "until-found") {
+      el.setAttribute("hidden", "");
+    }
+  };
+  keep();
+  const observer = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(keep);
+  observer?.observe(el, { attributes: true, attributeFilter: ["hidden"] });
+  el.addEventListener("beforematch", panel.reveal);
+  return Object.assign(() => {
+    observer?.disconnect();
+    el.removeEventListener("beforematch", panel.reveal);
+  }, { check: keep });
+}
+function bindPanel(el, panel) {
+  const cleanups = [];
+  const size = (height, width = height) => panel.size(el, height, width);
+  const shown = () => panel.isOpen() || panel.isExiting();
+  const findable = bindFindable(el, {
+    shown,
+    findable: panel.isFindable,
+    reveal: panel.reveal
+  });
+  cleanups.push(findable);
+  let stop;
+  const halt = () => {
+    stop?.();
+    stop = undefined;
+  };
+  const opening = () => {
+    halt();
+    const how = panel.opening();
+    if (how !== "animate") {
+      const finish = () => {
+        for (const animation of el.getAnimations()) {
+          animation.finish();
         }
       };
-    }
-    return {
-      position: strategy.value,
-      left: xVal + "px",
-      top: yVal + "px"
-    };
-  });
-  let whileElementsMountedCleanup;
-  function update() {
-    if (referenceElement.value == null || floatingElement.value == null) {
+      if (how === "mount") {
+        const frame = requestAnimationFrame(finish);
+        stop = () => cancelAnimationFrame(frame);
+      } else {
+        finish();
+      }
+      size("auto");
+      if (how === "instant") {
+        panel.settled(true);
+      }
       return;
     }
-    const open = openOption.value;
-    computePosition2(referenceElement.value, floatingElement.value, {
-      middleware: middlewareOption.value,
-      placement: placementOption.value,
-      strategy: strategyOption.value
-    }).then((position) => {
-      x.value = position.x;
-      y.value = position.y;
-      strategy.value = position.strategy;
-      placement.value = position.placement;
-      middlewareData.value = position.middlewareData;
-      isPositioned.value = open !== false;
+    el.removeAttribute("hidden");
+    el.removeAttribute("data-closed");
+    el.setAttribute("data-open", "");
+    stop = animateIn(el, () => {
+      stop = undefined;
+      size("auto");
+      panel.settled(true);
     });
-  }
-  function cleanup() {
-    if (typeof whileElementsMountedCleanup === "function") {
-      whileElementsMountedCleanup();
-      whileElementsMountedCleanup = undefined;
+    size(`${el.scrollHeight}px`, `${el.scrollWidth}px`);
+  };
+  const closing = () => {
+    halt();
+    if (el.contains(document.activeElement)) {
+      panel.trigger()?.focus({ preventScroll: true });
     }
-  }
-  function attach() {
-    cleanup();
-    if (whileElementsMountedOption === undefined) {
-      update();
+    if (!panel.isExiting()) {
+      size("0px");
+      panel.settled(false);
       return;
     }
-    if (referenceElement.value != null && floatingElement.value != null) {
-      whileElementsMountedCleanup = whileElementsMountedOption(referenceElement.value, floatingElement.value, update);
+    el.removeAttribute("data-open");
+    el.setAttribute("data-closed", "");
+    const style = getComputedStyle(el);
+    size(style.height, style.width);
+    el.offsetHeight;
+    stop = animateOut(el, () => {
+      size("0px");
+      panel.exited();
+      panel.settled(false);
+    });
+  };
+  let open = panel.isOpen();
+  if (open) {
+    opening();
+  } else {
+    size("0px");
+  }
+  cleanups.push(panel.subscribe(() => {
+    findable.check();
+    if (panel.isOpen() === open) {
       return;
     }
-  }
-  function reset() {
-    if (!openOption.value) {
-      isPositioned.value = false;
+    open = !open;
+    if (open) {
+      opening();
+    } else {
+      closing();
     }
-  }
-  exports_vue.watch([middlewareOption, placementOption, strategyOption, openOption], update, {
-    flush: "sync"
-  });
-  exports_vue.watch([referenceElement, floatingElement], attach, {
-    flush: "sync"
-  });
-  exports_vue.watch(openOption, reset, {
-    flush: "sync"
-  });
-  if (exports_vue.getCurrentScope()) {
-    exports_vue.onScopeDispose(cleanup);
-  }
-  return {
-    x: exports_vue.shallowReadonly(x),
-    y: exports_vue.shallowReadonly(y),
-    strategy: exports_vue.shallowReadonly(strategy),
-    placement: exports_vue.shallowReadonly(placement),
-    middlewareData: exports_vue.shallowReadonly(middlewareData),
-    isPositioned: exports_vue.shallowReadonly(isPositioned),
-    floatingStyles,
-    update
+  }));
+  cleanups.push(halt);
+  return () => cleanups.forEach((cleanup) => cleanup());
+}
+function stateAndRenders(store, part) {
+  return (listener) => {
+    const offState = store.subscribe(listener);
+    const offProps = onProps(part, listener);
+    return () => {
+      offState();
+      offProps();
+    };
   };
 }
-var init_floating_ui_vue = __esm(() => {
-  init_floating_ui_dom();
-  init_floating_ui_dom();
-  init_floating_ui_utils_dom();
-  init_vue();
+var init_panel = __esm(() => {
+  init_part();
+  init_presence2();
 });
 
-// node_modules/clsx/dist/clsx.mjs
-function r2(e) {
-  var t, f, n = "";
-  if (typeof e == "string" || typeof e == "number")
-    n += e;
-  else if (typeof e == "object")
-    if (Array.isArray(e)) {
-      var o = e.length;
-      for (t = 0;t < o; t++)
-        e[t] && (f = r2(e[t])) && (n && (n += " "), n += f);
-    } else
-      for (f in e)
-        e[f] && (n && (n += " "), n += f);
-  return n;
-}
-function clsx() {
-  for (var e, t, f = 0, n = "", o = arguments.length;f < o; f++)
-    (e = arguments[f]) && (t = r2(e)) && (n && (n += " "), n += t);
-  return n;
-}
-var init_clsx = () => {};
-
-// node_modules/class-variance-authority/dist/index.mjs
-var falsyToString = (value) => typeof value === "boolean" ? `${value}` : value === 0 ? "0" : value, cx, cva = (base, config) => (props) => {
-  var _config_compoundVariants;
-  if ((config === null || config === undefined ? undefined : config.variants) == null)
-    return cx(base, props === null || props === undefined ? undefined : props.class, props === null || props === undefined ? undefined : props.className);
-  const { variants, defaultVariants } = config;
-  const getVariantClassNames = Object.keys(variants).map((variant) => {
-    const variantProp = props === null || props === undefined ? undefined : props[variant];
-    const defaultVariantProp = defaultVariants === null || defaultVariants === undefined ? undefined : defaultVariants[variant];
-    if (variantProp === null)
-      return null;
-    const variantKey = falsyToString(variantProp) || falsyToString(defaultVariantProp);
-    return variants[variant][variantKey];
-  });
-  const propsWithoutUndefined = props && Object.entries(props).reduce((acc, param) => {
-    let [key, value] = param;
-    if (value === undefined) {
-      return acc;
+// node_modules/@ui-sdk/core/dist/foundation/disclosure/disclosure.js
+function createPendingReason(none) {
+  let reason = none;
+  let askedAt = 0;
+  return {
+    set(next) {
+      reason = next;
+      askedAt = Date.now();
+    },
+    take() {
+      const taken = Date.now() - askedAt < 100 ? reason : none;
+      reason = none;
+      return taken;
     }
-    acc[key] = value;
-    return acc;
-  }, {});
-  const getCompoundVariantClassNames = config === null || config === undefined ? undefined : (_config_compoundVariants = config.compoundVariants) === null || _config_compoundVariants === undefined ? undefined : _config_compoundVariants.reduce((acc, param) => {
-    let { class: cvClass, className: cvClassName, ...compoundVariantOptions } = param;
-    return Object.entries(compoundVariantOptions).every((param) => {
-      let [key, value] = param;
-      return Array.isArray(value) ? value.includes({
-        ...defaultVariants,
-        ...propsWithoutUndefined
-      }[key]) : {
-        ...defaultVariants,
-        ...propsWithoutUndefined
-      }[key] === value;
-    }) ? [
-      ...acc,
-      cvClass,
-      cvClassName
-    ] : acc;
-  }, []);
-  return cx(base, getVariantClassNames, getCompoundVariantClassNames, props === null || props === undefined ? undefined : props.class, props === null || props === undefined ? undefined : props.className);
-};
-var init_dist4 = __esm(() => {
-  init_clsx();
-  cx = clsx;
+  };
+}
+function bindTriggerElement(el) {
+  if (el.tagName === "BUTTON") {
+    return;
+  }
+  if (!el.hasAttribute("role")) {
+    el.setAttribute("role", "button");
+  }
+  if (!el.matches("a[href]") && !el.hasAttribute("tabindex")) {
+    el.setAttribute("tabindex", "0");
+  }
+}
+function triggerKeydown(event, el) {
+  if (!el || el.tagName === "BUTTON" || event.target !== el) {
+    return;
+  }
+  if (el.matches("a[href]") && (event.key !== " " || el.getAttribute("role") !== "button")) {
+    return;
+  }
+  if (event.key !== "Enter" && event.key !== " ") {
+    return;
+  }
+  event.preventDefault();
+  el.click();
+}
+function focusPressedTrigger(el) {
+  if (el && typeof document !== "undefined" && document.activeElement !== el) {
+    el.focus({ preventScroll: true });
+  }
+}
+var init_disclosure = __esm(() => {
+  init_panel();
+  init_attrs();
+});
+
+// node_modules/@ui-sdk/core/dist/components/collapsible/collapsible.js
+var collapsiblePrimitive, collapsible;
+var init_collapsible = __esm(() => {
+  init_disclosure();
+  init_form();
+  init_panel();
+  init_bound_keys();
+  init_derive();
+  init_primitive();
+  init_live();
+  init_modality();
+  init_part();
+  init_input_source();
+  collapsiblePrimitive = /* @__PURE__ */ definePrimitive({
+    name: "collapsible",
+    options: {
+      open: "boolean",
+      defaultOpen: "boolean",
+      onOpenChange: "callback",
+      onOpenChangeComplete: "callback",
+      disabled: "boolean",
+      controller: "value"
+    },
+    state: (options) => ({
+      open: options.defaultOpen ?? false,
+      disabled: false,
+      formDisabled: false,
+      exiting: false,
+      panel: null
+    }),
+    asleep: (options) => options.open === undefined && !options.defaultOpen && !options.controller,
+    sync: (options) => ({
+      disabled: options.disabled ?? false,
+      ...options.open === undefined ? {} : { open: options.open }
+    }),
+    api(context) {
+      const { id, store, options, element } = context;
+      const change = createChange(context);
+      let openedBy;
+      const reason = createPendingReason("imperative");
+      deriveFromOptions(context, ["exiting"], (synced, state) => ("open" in synced) && synced.open !== state.open ? { exiting: !synced.open && state.panel === true } : undefined);
+      let previous = store.get().open;
+      store.subscribe(() => {
+        const { open } = store.get();
+        if (open === previous) {
+          return;
+        }
+        previous = open;
+        const why = reason.take();
+        openedBy = open ? why : undefined;
+        store.set({ exiting: !open && store.get().panel === true });
+      });
+      function setOpen(open, { reason: why = "imperative", event } = {}) {
+        if (store.get().open === open) {
+          return false;
+        }
+        reason.set(why);
+        const changed = change("open", open, { reason: why, event });
+        if (!changed) {
+          reason.take();
+        }
+        return changed;
+      }
+      return {
+        id,
+        options,
+        isOpen: () => store.get().open,
+        setOpen,
+        open: (cause) => setOpen(true, cause),
+        close: (cause) => setOpen(false, cause),
+        toggle: (cause) => setOpen(!store.get().open, cause),
+        focus: () => element("trigger")?.focus(),
+        internal: {
+          triggerElement: () => element("trigger"),
+          opening: () => openedBy === undefined ? "mount" : openedBy === "find-in-page" ? "instant" : "animate",
+          registerPanel() {
+            store.set({ panel: true });
+            return () => store.set({ panel: false, exiting: false });
+          },
+          exited: () => store.set({ exiting: false }),
+          settled(open) {
+            openedBy = undefined;
+            options().onOpenChangeComplete?.(open);
+          }
+        }
+      };
+    },
+    slots: (slot) => ({
+      root: slot({
+        state: (state) => ({ open: state.open, disabled: isDisabled(state) }),
+        attrs: (state) => ({
+          ...openAttrs(state.open),
+          "data-disabled": isDisabled(state) ? "" : undefined
+        }),
+        asleep(el, { store }) {
+          trackInput();
+          return watchFormDisabled(el, store);
+        }
+      }),
+      trigger: slot({
+        state: (state) => ({ open: state.open, disabled: isDisabled(state) }),
+        attrs: (state, { id }) => ({
+          id: `${id}-trigger`,
+          type: "button",
+          "aria-expanded": String(state.open),
+          "aria-controls": state.panel ?? state.open ? `${id}-panel` : undefined,
+          "aria-disabled": isDisabled(state) ? "true" : undefined,
+          ...openAttrs(state.open),
+          "data-disabled": isDisabled(state) ? "" : undefined
+        }),
+        direct: direct(["aria-controls"]),
+        press({ api, el, store }, event) {
+          if (isDisabled(store.get())) {
+            event?.preventDefault();
+            return;
+          }
+          focusPressedTrigger(el);
+          api.toggle({ reason: "trigger-press", event });
+        },
+        on: { keydown: (event, { el }) => triggerKeydown(event, el) },
+        asleep(el) {
+          trackInput();
+          return bindTriggerElement(el);
+        },
+        bind(_el, { store }) {
+          settleFlag(store, "panel");
+        }
+      }),
+      panel: slot({
+        props: { keepMounted: "boolean", hiddenUntilFound: "boolean" },
+        present: (state, { props }) => state.open || state.exiting || !!props.keepMounted || !!props.hiddenUntilFound,
+        state: (state) => ({ open: state.open, disabled: isDisabled(state) }),
+        attrs: (state, { id, props }) => ({
+          id: `${id}-panel`,
+          ...hiddenAttrs(state.open || state.exiting, !!props.hiddenUntilFound),
+          ...openAttrs(state.open),
+          "data-disabled": isDisabled(state) ? "" : undefined
+        }),
+        asleep(_el, part) {
+          awake(part);
+        },
+        bind(el, part) {
+          const { api, store } = part;
+          const unregister = api.internal.registerPanel();
+          const unbind = bindPanel(el, {
+            size(el2, height, width) {
+              el2.style.setProperty("--collapsible-panel-height", height);
+              el2.style.setProperty("--collapsible-panel-width", width);
+            },
+            isOpen: () => store.get().open,
+            isExiting: () => store.get().exiting,
+            isFindable: () => !!part.props.hiddenUntilFound,
+            opening: api.internal.opening,
+            reveal: (event) => api.open({ reason: "find-in-page", event }),
+            trigger: api.internal.triggerElement,
+            subscribe: stateAndRenders(store, part),
+            settled: api.internal.settled,
+            exited: api.internal.exited
+          });
+          return () => {
+            unbind();
+            unregister();
+          };
+        }
+      })
+    }),
+    agent: { actions: ["setOpen"], reveals: true }
+  });
+  collapsible = collapsiblePrimitive;
 });
 
 // node_modules/pele/dist/pele.js
@@ -49640,7 +51242,7 @@ function cb(e) {
   }
   return { types: n, starts: r, ends: i };
 }
-function r22(e) {
+function r2(e) {
   return e === 6 || e === 7 || e === 8 || e === 10 || e === 12;
 }
 function lb(e) {
@@ -49700,7 +51302,7 @@ function db(e, t) {
     } else if (lb(b)) {
       h(b) ? (m++, p = 1) : p = 4;
       continue;
-    } else if (r22(b) && p !== 1) {
+    } else if (r2(b) && p !== 1) {
       d(b), p = 3;
       continue;
     } else
@@ -57028,7 +58630,7 @@ function dx(e) {
       for (;Y < t && it(e.charCodeAt(Y)); )
         Y++;
       if (Y - o <= TI) {
-        let V = cx2.get(e.slice(o, Y).toLowerCase());
+        let V = cx.get(e.slice(o, Y).toLowerCase());
         if (V !== undefined)
           return (V === 46 || V === 47 || V === 48) && p(2), m(V, o, Y), true;
       }
@@ -65124,7 +66726,7 @@ var qe, wi, D1 = "amp:38,lt:60,gt:62,quot:34,apos:39,nbsp:160,shy:173,iexcl:161,
     this.accDescr = t.replace(/\n\s+/g, `
 `);
   }
-}, Gh, cx2, wI, _I, RI, Ql, Yh, TI = 22, lx, MI, CI = 40, NI = 16, II = 56, Zl = 14, Ra = 10, Hh = 2, px = 12, kI = 120, $I = 280, LI = 240, Kh = 26, yx = 6, mx = 9, Jl = 4.5, OI = 28, DI = 14, xx, td = class {
+}, Gh, cx, wI, _I, RI, Ql, Yh, TI = 22, lx, MI, CI = 40, NI = 16, II = 56, Zl = 14, Ra = 10, Hh = 2, px = 12, kI = 120, $I = 280, LI = 240, Kh = 26, yx = 6, mx = 9, Jl = 4.5, OI = 28, DI = 14, xx, td = class {
   type = "sankey";
   nodes = [];
   links = [];
@@ -66550,7 +68152,7 @@ var init_pele = __esm(() => {
   _a = { VERIFY_ANALYSIS: "Analysis", VERIFY_DEMONSTRATION: "Demonstration", VERIFY_INSPECTION: "Inspection", VERIFY_TEST: "Test" };
   Ur = { CONTAINS: "contains", COPIES: "copies", DERIVES: "derives", SATISFIES: "satisfies", VERIFIES: "verifies", REFINES: "refines", TRACES: "traces" };
   Gh = ["$end", "INVALID", "title", "acc_title", "acc_title_value", "acc_descr", "acc_descr_value", "acc_descr_multiline_value", "direction_tb", "direction_bt", "direction_rl", "direction_lr", "NEWLINE", "EOF", "RD", "STRUCT_START", "STRUCT_STOP", "STYLE_SEPARATOR", "COLONSEP", "ID", "TEXT", "RISK", "VERIFYMTHD", "REQUIREMENT", "FUNCTIONAL_REQUIREMENT", "INTERFACE_REQUIREMENT", "PERFORMANCE_REQUIREMENT", "PHYSICAL_REQUIREMENT", "DESIGN_CONSTRAINT", "LOW_RISK", "MED_RISK", "HIGH_RISK", "VERIFY_ANALYSIS", "VERIFY_DEMONSTRATION", "VERIFY_INSPECTION", "VERIFY_TEST", "ELEMENT", "CONTAINS", "COPIES", "DERIVES", "SATISFIES", "VERIFIES", "REFINES", "TRACES", "TYPE", "DOCREF", "STYLE", "CLASSDEF", "CLASS", "ALPHA", "COLON", "SEMICOLON", "PERCENT", "MINUS", "BRKT", "END_ARROW_L", "END_ARROW_R", "LINE", "qString", "unqString", "COMMA"];
-  cx2 = new Map([["requirementdiagram", 14], ["id", 19], ["text", 20], ["risk", 21], ["verifymethod", 22], ["requirement", 23], ["functionalrequirement", 24], ["interfacerequirement", 25], ["performancerequirement", 26], ["physicalrequirement", 27], ["designconstraint", 28], ["low", 29], ["medium", 30], ["high", 31], ["analysis", 32], ["demonstration", 33], ["inspection", 34], ["test", 35], ["element", 36], ["contains", 37], ["copies", 38], ["derives", 39], ["satisfies", 40], ["verifies", 41], ["refines", 42], ["traces", 43], ["type", 44], ["docref", 45], ["style", 46], ["classdef", 47], ["class", 48]]);
+  cx = new Map([["requirementdiagram", 14], ["id", 19], ["text", 20], ["risk", 21], ["verifymethod", 22], ["requirement", 23], ["functionalrequirement", 24], ["interfacerequirement", 25], ["performancerequirement", 26], ["physicalrequirement", 27], ["designconstraint", 28], ["low", 29], ["medium", 30], ["high", 31], ["analysis", 32], ["demonstration", 33], ["inspection", 34], ["test", 35], ["element", 36], ["contains", 37], ["copies", 38], ["derives", 39], ["satisfies", 40], ["verifies", 41], ["refines", 42], ["traces", 43], ["type", 44], ["docref", 45], ["style", 46], ["classdef", 47], ["class", 48]]);
   wI = /accTitle\s*:\s*/iy;
   _I = /accDescr\s*:\s*/iy;
   RI = /accDescr\s*\{\s*/iy;
@@ -68546,6 +70148,1971 @@ var init_sankey = __esm(() => {
   init_W77N5H3K();
 });
 
+// node_modules/aria-hidden/dist/es5/index.js
+var require_es5 = __commonJS(function(exports) {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.suppressOthers = exports.supportsInert = exports.inertOthers = exports.hideOthers = undefined;
+  var getDefaultParent = function(originalTarget) {
+    if (typeof document === "undefined") {
+      return null;
+    }
+    var sampleTarget = Array.isArray(originalTarget) ? originalTarget[0] : originalTarget;
+    return sampleTarget.ownerDocument.body;
+  };
+  var counterMap = new WeakMap;
+  var uncontrolledNodes = new WeakMap;
+  var markerMap = {};
+  var lockCount = 0;
+  var unwrapHost = function(node) {
+    return node && (node.host || unwrapHost(node.parentNode));
+  };
+  var correctTargets = function(parent, targets) {
+    return targets.map(function(target) {
+      if (parent.contains(target)) {
+        return target;
+      }
+      var correctedTarget = unwrapHost(target);
+      if (correctedTarget && parent.contains(correctedTarget)) {
+        return correctedTarget;
+      }
+      console.error("aria-hidden", target, "in not contained inside", parent, ". Doing nothing");
+      return null;
+    }).filter(function(x) {
+      return Boolean(x);
+    });
+  };
+  var applyAttributeToOthers = function(originalTarget, parentNode, markerName, controlAttribute) {
+    var targets = correctTargets(parentNode, Array.isArray(originalTarget) ? originalTarget : [originalTarget]);
+    if (!markerMap[markerName]) {
+      markerMap[markerName] = new WeakMap;
+    }
+    var markerCounter = markerMap[markerName];
+    var hiddenNodes = [];
+    var elementsToKeep = new Set;
+    var elementsToStop = new Set(targets);
+    var keep = function(el) {
+      if (!el || elementsToKeep.has(el)) {
+        return;
+      }
+      elementsToKeep.add(el);
+      keep(el.parentNode);
+    };
+    targets.forEach(keep);
+    var deep = function(parent) {
+      if (!parent || elementsToStop.has(parent)) {
+        return;
+      }
+      Array.prototype.forEach.call(parent.children, function(node) {
+        if (elementsToKeep.has(node)) {
+          deep(node);
+        } else {
+          try {
+            var attr = node.getAttribute(controlAttribute);
+            var alreadyHidden = attr !== null && attr !== "false";
+            var counterValue = (counterMap.get(node) || 0) + 1;
+            var markerValue = (markerCounter.get(node) || 0) + 1;
+            counterMap.set(node, counterValue);
+            markerCounter.set(node, markerValue);
+            hiddenNodes.push(node);
+            if (counterValue === 1 && alreadyHidden) {
+              uncontrolledNodes.set(node, true);
+            }
+            if (markerValue === 1) {
+              node.setAttribute(markerName, "true");
+            }
+            if (!alreadyHidden) {
+              node.setAttribute(controlAttribute, "true");
+            }
+          } catch (e) {
+            console.error("aria-hidden: cannot operate on ", node, e);
+          }
+        }
+      });
+    };
+    deep(parentNode);
+    elementsToKeep.clear();
+    lockCount++;
+    return function() {
+      hiddenNodes.forEach(function(node) {
+        var counterValue = counterMap.get(node) - 1;
+        var markerValue = markerCounter.get(node) - 1;
+        counterMap.set(node, counterValue);
+        markerCounter.set(node, markerValue);
+        if (!counterValue) {
+          if (!uncontrolledNodes.has(node)) {
+            node.removeAttribute(controlAttribute);
+          }
+          uncontrolledNodes.delete(node);
+        }
+        if (!markerValue) {
+          node.removeAttribute(markerName);
+        }
+      });
+      lockCount--;
+      if (!lockCount) {
+        counterMap = new WeakMap;
+        counterMap = new WeakMap;
+        uncontrolledNodes = new WeakMap;
+        markerMap = {};
+      }
+    };
+  };
+  var hideOthers = function(originalTarget, parentNode, markerName) {
+    if (markerName === undefined) {
+      markerName = "data-aria-hidden";
+    }
+    var targets = Array.from(Array.isArray(originalTarget) ? originalTarget : [originalTarget]);
+    var activeParentNode = parentNode || getDefaultParent(originalTarget);
+    if (!activeParentNode) {
+      return function() {
+        return null;
+      };
+    }
+    targets.push.apply(targets, Array.from(activeParentNode.querySelectorAll("[aria-live], script")));
+    return applyAttributeToOthers(targets, activeParentNode, markerName, "aria-hidden");
+  };
+  exports.hideOthers = hideOthers;
+  var inertOthers = function(originalTarget, parentNode, markerName) {
+    if (markerName === undefined) {
+      markerName = "data-inert-ed";
+    }
+    var activeParentNode = parentNode || getDefaultParent(originalTarget);
+    if (!activeParentNode) {
+      return function() {
+        return null;
+      };
+    }
+    return applyAttributeToOthers(originalTarget, activeParentNode, markerName, "inert");
+  };
+  exports.inertOthers = inertOthers;
+  var supportsInert = function() {
+    return typeof HTMLElement !== "undefined" && HTMLElement.prototype.hasOwnProperty("inert");
+  };
+  exports.supportsInert = supportsInert;
+  var suppressOthers = function(originalTarget, parentNode, markerName) {
+    if (markerName === undefined) {
+      markerName = "data-suppressed";
+    }
+    return ((0, exports.supportsInert)() ? exports.inertOthers : exports.hideOthers)(originalTarget, parentNode, markerName);
+  };
+  exports.suppressOthers = suppressOthers;
+});
+
+// node_modules/@floating-ui/utils/dist/floating-ui.utils.mjs
+function clamp(start, value, end) {
+  return max(start, min(value, end));
+}
+function evaluate(value, param) {
+  return typeof value === "function" ? value(param) : value;
+}
+function getSide(placement) {
+  return placement.split("-")[0];
+}
+function getAlignment(placement) {
+  return placement.split("-")[1];
+}
+function getOppositeAxis(axis) {
+  return axis === "x" ? "y" : "x";
+}
+function getAxisLength(axis) {
+  return axis === "y" ? "height" : "width";
+}
+function getSideAxis(placement) {
+  const firstChar = placement[0];
+  return firstChar === "t" || firstChar === "b" ? "y" : "x";
+}
+function getAlignmentAxis(placement) {
+  return getOppositeAxis(getSideAxis(placement));
+}
+function getAlignmentSides(placement, rects, rtl) {
+  if (rtl === undefined) {
+    rtl = false;
+  }
+  const alignment = getAlignment(placement);
+  const alignmentAxis = getAlignmentAxis(placement);
+  const length = getAxisLength(alignmentAxis);
+  let mainAlignmentSide = alignmentAxis === "x" ? alignment === (rtl ? "end" : "start") ? "right" : "left" : alignment === "start" ? "bottom" : "top";
+  if (rects.reference[length] > rects.floating[length]) {
+    mainAlignmentSide = getOppositePlacement(mainAlignmentSide);
+  }
+  return [mainAlignmentSide, getOppositePlacement(mainAlignmentSide)];
+}
+function getExpandedPlacements(placement) {
+  const oppositePlacement = getOppositePlacement(placement);
+  return [getOppositeAlignmentPlacement(placement), oppositePlacement, getOppositeAlignmentPlacement(oppositePlacement)];
+}
+function getOppositeAlignmentPlacement(placement) {
+  return placement.includes("start") ? placement.replace("start", "end") : placement.replace("end", "start");
+}
+function getSideList(side, isStart, rtl) {
+  switch (side) {
+    case "top":
+    case "bottom":
+      if (rtl)
+        return isStart ? rlPlacement : lrPlacement;
+      return isStart ? lrPlacement : rlPlacement;
+    case "left":
+    case "right":
+      return isStart ? tbPlacement : btPlacement;
+    default:
+      return [];
+  }
+}
+function getOppositeAxisPlacements(placement, flipAlignment, direction, rtl) {
+  const alignment = getAlignment(placement);
+  let list = getSideList(getSide(placement), direction === "start", rtl);
+  if (alignment) {
+    list = list.map((side) => side + "-" + alignment);
+    if (flipAlignment) {
+      list = list.concat(list.map(getOppositeAlignmentPlacement));
+    }
+  }
+  return list;
+}
+function getOppositePlacement(placement) {
+  const side = getSide(placement);
+  return oppositeSideMap[side] + placement.slice(side.length);
+}
+function expandPaddingObject(padding) {
+  var _padding$top, _padding$right, _padding$bottom, _padding$left;
+  return {
+    top: (_padding$top = padding.top) != null ? _padding$top : 0,
+    right: (_padding$right = padding.right) != null ? _padding$right : 0,
+    bottom: (_padding$bottom = padding.bottom) != null ? _padding$bottom : 0,
+    left: (_padding$left = padding.left) != null ? _padding$left : 0
+  };
+}
+function getPaddingObject(padding) {
+  return typeof padding !== "number" ? expandPaddingObject(padding) : {
+    top: padding,
+    right: padding,
+    bottom: padding,
+    left: padding
+  };
+}
+function rectToClientRect(rect) {
+  const {
+    x,
+    y,
+    width,
+    height
+  } = rect;
+  return {
+    width,
+    height,
+    top: y,
+    left: x,
+    right: x + width,
+    bottom: y + height,
+    x,
+    y
+  };
+}
+var sides, min, max, round, floor, createCoords = (v) => ({
+  x: v,
+  y: v
+}), oppositeSideMap, lrPlacement, rlPlacement, tbPlacement, btPlacement;
+var init_floating_ui_utils = __esm(() => {
+  sides = ["top", "right", "bottom", "left"];
+  min = Math.min;
+  max = Math.max;
+  round = Math.round;
+  floor = Math.floor;
+  oppositeSideMap = {
+    left: "right",
+    right: "left",
+    bottom: "top",
+    top: "bottom"
+  };
+  lrPlacement = ["left", "right"];
+  rlPlacement = ["right", "left"];
+  tbPlacement = ["top", "bottom"];
+  btPlacement = ["bottom", "top"];
+});
+
+// node_modules/@floating-ui/core/dist/floating-ui.core.mjs
+function computeCoordsFromPlacement(_ref, placement, rtl) {
+  let {
+    reference,
+    floating
+  } = _ref;
+  const sideAxis = getSideAxis(placement);
+  const alignmentAxis = getAlignmentAxis(placement);
+  const alignLength = getAxisLength(alignmentAxis);
+  const side = getSide(placement);
+  const isVertical = sideAxis === "y";
+  const commonX = reference.x + reference.width / 2 - floating.width / 2;
+  const commonY = reference.y + reference.height / 2 - floating.height / 2;
+  const commonAlign = reference[alignLength] / 2 - floating[alignLength] / 2;
+  let coords;
+  switch (side) {
+    case "top":
+      coords = {
+        x: commonX,
+        y: reference.y - floating.height
+      };
+      break;
+    case "bottom":
+      coords = {
+        x: commonX,
+        y: reference.y + reference.height
+      };
+      break;
+    case "right":
+      coords = {
+        x: reference.x + reference.width,
+        y: commonY
+      };
+      break;
+    case "left":
+      coords = {
+        x: reference.x - floating.width,
+        y: commonY
+      };
+      break;
+    default:
+      coords = {
+        x: reference.x,
+        y: reference.y
+      };
+  }
+  const alignment = getAlignment(placement);
+  if (alignment) {
+    coords[alignmentAxis] += commonAlign * (alignment === "end" ? 1 : -1) * (rtl && isVertical ? -1 : 1);
+  }
+  return coords;
+}
+async function detectOverflow(state, options) {
+  var _await$platform$isEle;
+  if (options === undefined) {
+    options = {};
+  }
+  const {
+    x,
+    y,
+    platform,
+    rects,
+    elements,
+    strategy
+  } = state;
+  const {
+    boundary = "clippingAncestors",
+    rootBoundary = "viewport",
+    elementContext = "floating",
+    altBoundary = false,
+    padding = 0
+  } = evaluate(options, state);
+  const paddingObject = getPaddingObject(padding);
+  const altContext = elementContext === "floating" ? "reference" : "floating";
+  const element = elements[altBoundary ? altContext : elementContext];
+  const clippingClientRect = rectToClientRect(await platform.getClippingRect({
+    element: ((_await$platform$isEle = await (platform.isElement == null ? undefined : platform.isElement(element))) != null ? _await$platform$isEle : true) ? element : element.contextElement || await (platform.getDocumentElement == null ? undefined : platform.getDocumentElement(elements.floating)),
+    boundary,
+    rootBoundary,
+    strategy
+  }));
+  const rect = elementContext === "floating" ? {
+    x,
+    y,
+    width: rects.floating.width,
+    height: rects.floating.height
+  } : rects.reference;
+  const offsetParent = await (platform.getOffsetParent == null ? undefined : platform.getOffsetParent(elements.floating));
+  const offsetScale = await (platform.isElement == null ? undefined : platform.isElement(offsetParent)) && await (platform.getScale == null ? undefined : platform.getScale(offsetParent)) || {
+    x: 1,
+    y: 1
+  };
+  const elementClientRect = rectToClientRect(platform.convertOffsetParentRelativeRectToViewportRelativeRect ? await platform.convertOffsetParentRelativeRectToViewportRelativeRect({
+    elements,
+    rect,
+    offsetParent,
+    strategy
+  }) : rect);
+  return {
+    top: (clippingClientRect.top - elementClientRect.top + paddingObject.top) / offsetScale.y,
+    bottom: (elementClientRect.bottom - clippingClientRect.bottom + paddingObject.bottom) / offsetScale.y,
+    left: (clippingClientRect.left - elementClientRect.left + paddingObject.left) / offsetScale.x,
+    right: (elementClientRect.right - clippingClientRect.right + paddingObject.right) / offsetScale.x
+  };
+}
+function getSideOffsets(overflow, rect) {
+  return {
+    top: overflow.top - rect.height,
+    right: overflow.right - rect.width,
+    bottom: overflow.bottom - rect.height,
+    left: overflow.left - rect.width
+  };
+}
+function isAnySideFullyClipped(overflow) {
+  return sides.some((side) => overflow[side] >= 0);
+}
+async function convertValueToCoords(state, options) {
+  const {
+    placement,
+    platform,
+    elements
+  } = state;
+  const rtl = await (platform.isRTL == null ? undefined : platform.isRTL(elements.floating));
+  const side = getSide(placement);
+  const alignment = getAlignment(placement);
+  const isVertical = getSideAxis(placement) === "y";
+  const mainAxisMulti = originSides.has(side) ? -1 : 1;
+  const crossAxisMulti = rtl && isVertical ? -1 : 1;
+  const rawValue = evaluate(options, state);
+  let {
+    mainAxis,
+    crossAxis,
+    alignmentAxis
+  } = typeof rawValue === "number" ? {
+    mainAxis: rawValue,
+    crossAxis: 0,
+    alignmentAxis: null
+  } : {
+    mainAxis: rawValue.mainAxis || 0,
+    crossAxis: rawValue.crossAxis || 0,
+    alignmentAxis: rawValue.alignmentAxis
+  };
+  if (alignment && typeof alignmentAxis === "number") {
+    crossAxis = alignment === "end" ? alignmentAxis * -1 : alignmentAxis;
+  }
+  return isVertical ? {
+    x: crossAxis * crossAxisMulti,
+    y: mainAxis * mainAxisMulti
+  } : {
+    x: mainAxis * mainAxisMulti,
+    y: crossAxis * crossAxisMulti
+  };
+}
+var MAX_RESET_COUNT = 50, computePosition = async (reference, floating, config) => {
+  const {
+    placement = "bottom",
+    strategy = "absolute",
+    middleware = [],
+    platform
+  } = config;
+  const platformWithDetectOverflow = platform.detectOverflow ? platform : {
+    ...platform,
+    detectOverflow
+  };
+  const rtl = await (platform.isRTL == null ? undefined : platform.isRTL(floating));
+  let rects = await platform.getElementRects({
+    reference,
+    floating,
+    strategy
+  });
+  let {
+    x,
+    y
+  } = computeCoordsFromPlacement(rects, placement, rtl);
+  let statefulPlacement = placement;
+  let resetCount = 0;
+  const middlewareData = {};
+  for (let i = 0;i < middleware.length; i++) {
+    const currentMiddleware = middleware[i];
+    if (!currentMiddleware) {
+      continue;
+    }
+    const {
+      name,
+      fn
+    } = currentMiddleware;
+    const {
+      x: nextX,
+      y: nextY,
+      data,
+      reset
+    } = await fn({
+      x,
+      y,
+      initialPlacement: placement,
+      placement: statefulPlacement,
+      strategy,
+      middlewareData,
+      rects,
+      platform: platformWithDetectOverflow,
+      elements: {
+        reference,
+        floating
+      }
+    });
+    x = nextX != null ? nextX : x;
+    y = nextY != null ? nextY : y;
+    middlewareData[name] = {
+      ...middlewareData[name],
+      ...data
+    };
+    if (reset && resetCount < MAX_RESET_COUNT) {
+      resetCount++;
+      if (typeof reset === "object") {
+        if (reset.placement) {
+          statefulPlacement = reset.placement;
+        }
+        if (reset.rects) {
+          rects = reset.rects === true ? await platform.getElementRects({
+            reference,
+            floating,
+            strategy
+          }) : reset.rects;
+        }
+        ({
+          x,
+          y
+        } = computeCoordsFromPlacement(rects, statefulPlacement, rtl));
+      }
+      i = -1;
+    }
+  }
+  return {
+    x,
+    y,
+    placement: statefulPlacement,
+    strategy,
+    middlewareData
+  };
+}, arrow = (options) => ({
+  name: "arrow",
+  options,
+  async fn(state) {
+    const {
+      x,
+      y,
+      placement,
+      rects,
+      platform,
+      elements,
+      middlewareData
+    } = state;
+    const {
+      element,
+      padding = 0
+    } = evaluate(options, state) || {};
+    if (element == null) {
+      return {};
+    }
+    const paddingObject = getPaddingObject(padding);
+    const coords = {
+      x,
+      y
+    };
+    const axis = getAlignmentAxis(placement);
+    const length = getAxisLength(axis);
+    const arrowDimensions = await platform.getDimensions(element);
+    const isYAxis = axis === "y";
+    const minProp = isYAxis ? "top" : "left";
+    const maxProp = isYAxis ? "bottom" : "right";
+    const clientProp = isYAxis ? "clientHeight" : "clientWidth";
+    const endDiff = rects.reference[length] + rects.reference[axis] - coords[axis] - rects.floating[length];
+    const startDiff = coords[axis] - rects.reference[axis];
+    const arrowOffsetParent = await (platform.getOffsetParent == null ? undefined : platform.getOffsetParent(element));
+    let clientSize = arrowOffsetParent ? arrowOffsetParent[clientProp] : 0;
+    if (!clientSize || !await (platform.isElement == null ? undefined : platform.isElement(arrowOffsetParent))) {
+      clientSize = elements.floating[clientProp] || rects.floating[length];
+    }
+    const centerToReference = endDiff / 2 - startDiff / 2;
+    const largestPossiblePadding = clientSize / 2 - arrowDimensions[length] / 2 - 1;
+    const minPadding = min(paddingObject[minProp], largestPossiblePadding);
+    const maxPadding = min(paddingObject[maxProp], largestPossiblePadding);
+    const max = clientSize - arrowDimensions[length] - maxPadding;
+    const center = clientSize / 2 - arrowDimensions[length] / 2 + centerToReference;
+    const offset = clamp(minPadding, center, max);
+    const shouldAddOffset = !middlewareData.arrow && getAlignment(placement) != null && center !== offset && rects.reference[length] / 2 - (center < minPadding ? minPadding : maxPadding) - arrowDimensions[length] / 2 < 0;
+    const alignmentOffset = shouldAddOffset ? center < minPadding ? center - minPadding : center - max : 0;
+    return {
+      [axis]: coords[axis] + alignmentOffset,
+      data: {
+        [axis]: offset,
+        centerOffset: center - offset - alignmentOffset,
+        ...shouldAddOffset && {
+          alignmentOffset
+        }
+      },
+      reset: shouldAddOffset
+    };
+  }
+}), flip = function(options) {
+  if (options === undefined) {
+    options = {};
+  }
+  return {
+    name: "flip",
+    options,
+    async fn(state) {
+      var _middlewareData$arrow, _middlewareData$flip;
+      const {
+        placement,
+        middlewareData,
+        rects,
+        initialPlacement,
+        platform,
+        elements
+      } = state;
+      const {
+        mainAxis: checkMainAxis = true,
+        crossAxis: checkCrossAxis = true,
+        fallbackPlacements: specifiedFallbackPlacements,
+        fallbackStrategy = "bestFit",
+        fallbackAxisSideDirection = "none",
+        flipAlignment = true,
+        ...detectOverflowOptions
+      } = evaluate(options, state);
+      if ((_middlewareData$arrow = middlewareData.arrow) != null && _middlewareData$arrow.alignmentOffset) {
+        return {};
+      }
+      const side = getSide(placement);
+      const initialSideAxis = getSideAxis(initialPlacement);
+      const isBasePlacement = getSide(initialPlacement) === initialPlacement;
+      const rtl = await (platform.isRTL == null ? undefined : platform.isRTL(elements.floating));
+      const fallbackPlacements = specifiedFallbackPlacements || (isBasePlacement || !flipAlignment ? [getOppositePlacement(initialPlacement)] : getExpandedPlacements(initialPlacement));
+      const hasFallbackAxisSideDirection = fallbackAxisSideDirection !== "none";
+      if (!specifiedFallbackPlacements && hasFallbackAxisSideDirection) {
+        fallbackPlacements.push(...getOppositeAxisPlacements(initialPlacement, flipAlignment, fallbackAxisSideDirection, rtl));
+      }
+      const placements = [initialPlacement, ...fallbackPlacements];
+      const overflow = await platform.detectOverflow(state, detectOverflowOptions);
+      const overflows = [];
+      let overflowsData = ((_middlewareData$flip = middlewareData.flip) == null ? undefined : _middlewareData$flip.overflows) || [];
+      if (checkMainAxis) {
+        overflows.push(overflow[side]);
+      }
+      if (checkCrossAxis) {
+        const sides2 = getAlignmentSides(placement, rects, rtl);
+        overflows.push(overflow[sides2[0]], overflow[sides2[1]]);
+      }
+      overflowsData = [...overflowsData, {
+        placement,
+        overflows
+      }];
+      if (!overflows.every((side) => side <= 0)) {
+        var _middlewareData$flip2, _overflowsData$filter;
+        const nextIndex = (((_middlewareData$flip2 = middlewareData.flip) == null ? undefined : _middlewareData$flip2.index) || 0) + 1;
+        const nextPlacement = placements[nextIndex];
+        if (nextPlacement) {
+          const ignoreCrossAxisOverflow = checkCrossAxis === "alignment" ? initialSideAxis !== getSideAxis(nextPlacement) : false;
+          if (!ignoreCrossAxisOverflow || overflowsData.every((d) => getSideAxis(d.placement) === initialSideAxis ? d.overflows[0] > 0 : true)) {
+            return {
+              data: {
+                index: nextIndex,
+                overflows: overflowsData
+              },
+              reset: {
+                placement: nextPlacement
+              }
+            };
+          }
+        }
+        let resetPlacement = (_overflowsData$filter = overflowsData.filter((d) => d.overflows[0] <= 0).sort((a, b) => a.overflows[1] - b.overflows[1])[0]) == null ? undefined : _overflowsData$filter.placement;
+        if (!resetPlacement) {
+          switch (fallbackStrategy) {
+            case "bestFit": {
+              var _overflowsData$filter2;
+              const placement = (_overflowsData$filter2 = overflowsData.filter((d) => {
+                if (hasFallbackAxisSideDirection) {
+                  const currentSideAxis = getSideAxis(d.placement);
+                  return currentSideAxis === initialSideAxis || currentSideAxis === "y";
+                }
+                return true;
+              }).map((d) => [d.placement, d.overflows.filter((overflow) => overflow > 0).reduce((acc, overflow) => acc + overflow, 0)]).sort((a, b) => a[1] - b[1])[0]) == null ? undefined : _overflowsData$filter2[0];
+              if (placement) {
+                resetPlacement = placement;
+              }
+              break;
+            }
+            case "initialPlacement":
+              resetPlacement = initialPlacement;
+              break;
+          }
+        }
+        if (placement !== resetPlacement) {
+          return {
+            reset: {
+              placement: resetPlacement
+            }
+          };
+        }
+      }
+      return {};
+    }
+  };
+}, hide = function(options) {
+  if (options === undefined) {
+    options = {};
+  }
+  return {
+    name: "hide",
+    options,
+    async fn(state) {
+      const {
+        rects,
+        platform
+      } = state;
+      const {
+        strategy = "referenceHidden",
+        ...detectOverflowOptions
+      } = evaluate(options, state);
+      switch (strategy) {
+        case "referenceHidden": {
+          const overflow = await platform.detectOverflow(state, {
+            ...detectOverflowOptions,
+            elementContext: "reference"
+          });
+          const offsets = getSideOffsets(overflow, rects.reference);
+          return {
+            data: {
+              referenceHiddenOffsets: offsets,
+              referenceHidden: isAnySideFullyClipped(offsets)
+            }
+          };
+        }
+        case "escaped": {
+          const overflow = await platform.detectOverflow(state, {
+            ...detectOverflowOptions,
+            altBoundary: true
+          });
+          const offsets = getSideOffsets(overflow, rects.floating);
+          return {
+            data: {
+              escapedOffsets: offsets,
+              escaped: isAnySideFullyClipped(offsets)
+            }
+          };
+        }
+        default: {
+          return {};
+        }
+      }
+    }
+  };
+}, originSides, offset = function(options) {
+  if (options === undefined) {
+    options = 0;
+  }
+  return {
+    name: "offset",
+    options,
+    async fn(state) {
+      var _middlewareData$offse, _middlewareData$arrow;
+      const {
+        x,
+        y,
+        placement,
+        middlewareData
+      } = state;
+      const diffCoords = await convertValueToCoords(state, options);
+      if (placement === ((_middlewareData$offse = middlewareData.offset) == null ? undefined : _middlewareData$offse.placement) && (_middlewareData$arrow = middlewareData.arrow) != null && _middlewareData$arrow.alignmentOffset) {
+        return {};
+      }
+      return {
+        x: x + diffCoords.x,
+        y: y + diffCoords.y,
+        data: {
+          ...diffCoords,
+          placement
+        }
+      };
+    }
+  };
+}, shift = function(options) {
+  if (options === undefined) {
+    options = {};
+  }
+  return {
+    name: "shift",
+    options,
+    async fn(state) {
+      const {
+        x,
+        y,
+        placement,
+        platform
+      } = state;
+      const {
+        mainAxis: checkMainAxis = true,
+        crossAxis: checkCrossAxis = false,
+        limiter = {
+          fn: (_ref) => {
+            let {
+              x,
+              y
+            } = _ref;
+            return {
+              x,
+              y
+            };
+          }
+        },
+        ...detectOverflowOptions
+      } = evaluate(options, state);
+      const coords = {
+        x,
+        y
+      };
+      const overflow = await platform.detectOverflow(state, detectOverflowOptions);
+      const crossAxis = getSideAxis(placement);
+      const mainAxis = getOppositeAxis(crossAxis);
+      let mainAxisCoord = coords[mainAxis];
+      let crossAxisCoord = coords[crossAxis];
+      const clampCoord = (axis, coord) => clamp(coord + overflow[axis === "y" ? "top" : "left"], coord, coord - overflow[axis === "y" ? "bottom" : "right"]);
+      if (checkMainAxis) {
+        mainAxisCoord = clampCoord(mainAxis, mainAxisCoord);
+      }
+      if (checkCrossAxis) {
+        crossAxisCoord = clampCoord(crossAxis, crossAxisCoord);
+      }
+      const limitedCoords = limiter.fn({
+        ...state,
+        [mainAxis]: mainAxisCoord,
+        [crossAxis]: crossAxisCoord
+      });
+      return {
+        ...limitedCoords,
+        data: {
+          x: limitedCoords.x - x,
+          y: limitedCoords.y - y,
+          enabled: {
+            [mainAxis]: checkMainAxis,
+            [crossAxis]: checkCrossAxis
+          }
+        }
+      };
+    }
+  };
+}, limitShift = function(options) {
+  if (options === undefined) {
+    options = {};
+  }
+  return {
+    options,
+    fn(state) {
+      var _rawOffset$mainAxis, _rawOffset$crossAxis;
+      const {
+        x,
+        y,
+        placement,
+        rects,
+        middlewareData
+      } = state;
+      const {
+        offset = 0,
+        mainAxis: checkMainAxis = true,
+        crossAxis: checkCrossAxis = true
+      } = evaluate(options, state);
+      const coords = {
+        x,
+        y
+      };
+      const crossAxis = getSideAxis(placement);
+      const mainAxis = getOppositeAxis(crossAxis);
+      let mainAxisCoord = coords[mainAxis];
+      let crossAxisCoord = coords[crossAxis];
+      const rawOffset = evaluate(offset, state);
+      const computedOffset = typeof rawOffset === "number" ? {
+        mainAxis: rawOffset,
+        crossAxis: 0
+      } : {
+        mainAxis: (_rawOffset$mainAxis = rawOffset.mainAxis) != null ? _rawOffset$mainAxis : 0,
+        crossAxis: (_rawOffset$crossAxis = rawOffset.crossAxis) != null ? _rawOffset$crossAxis : 0
+      };
+      if (checkMainAxis) {
+        const len = mainAxis === "y" ? "height" : "width";
+        const limitMin = rects.reference[mainAxis] - rects.floating[len] + computedOffset.mainAxis;
+        const limitMax = rects.reference[mainAxis] + rects.reference[len] - computedOffset.mainAxis;
+        if (mainAxisCoord < limitMin) {
+          mainAxisCoord = limitMin;
+        } else if (mainAxisCoord > limitMax) {
+          mainAxisCoord = limitMax;
+        }
+      }
+      if (checkCrossAxis) {
+        var _middlewareData$offse, _middlewareData$offse2;
+        const len = mainAxis === "y" ? "width" : "height";
+        const isOriginSide = originSides.has(getSide(placement));
+        const limitMin = rects.reference[crossAxis] - rects.floating[len] + (isOriginSide ? ((_middlewareData$offse = middlewareData.offset) == null ? undefined : _middlewareData$offse[crossAxis]) || 0 : 0) + (isOriginSide ? 0 : computedOffset.crossAxis);
+        const limitMax = rects.reference[crossAxis] + rects.reference[len] + (isOriginSide ? 0 : ((_middlewareData$offse2 = middlewareData.offset) == null ? undefined : _middlewareData$offse2[crossAxis]) || 0) - (isOriginSide ? computedOffset.crossAxis : 0);
+        if (crossAxisCoord < limitMin) {
+          crossAxisCoord = limitMin;
+        } else if (crossAxisCoord > limitMax) {
+          crossAxisCoord = limitMax;
+        }
+      }
+      return {
+        [mainAxis]: mainAxisCoord,
+        [crossAxis]: crossAxisCoord
+      };
+    }
+  };
+}, size = function(options) {
+  if (options === undefined) {
+    options = {};
+  }
+  return {
+    name: "size",
+    options,
+    async fn(state) {
+      const {
+        placement,
+        rects,
+        platform,
+        elements
+      } = state;
+      const {
+        apply = () => {},
+        ...detectOverflowOptions
+      } = evaluate(options, state);
+      const overflow = await platform.detectOverflow(state, detectOverflowOptions);
+      const side = getSide(placement);
+      const alignment = getAlignment(placement);
+      const isYAxis = getSideAxis(placement) === "y";
+      const {
+        width,
+        height
+      } = rects.floating;
+      let heightSide;
+      let widthSide;
+      if (side === "top" || side === "bottom") {
+        heightSide = side;
+        widthSide = alignment === (await (platform.isRTL == null ? undefined : platform.isRTL(elements.floating)) ? "start" : "end") ? "left" : "right";
+      } else {
+        widthSide = side;
+        heightSide = alignment === "end" ? "top" : "bottom";
+      }
+      const maximumClippingHeight = height - overflow.top - overflow.bottom;
+      const maximumClippingWidth = width - overflow.left - overflow.right;
+      const overflowAvailableHeight = min(height - overflow[heightSide], maximumClippingHeight);
+      const overflowAvailableWidth = min(width - overflow[widthSide], maximumClippingWidth);
+      const shiftData = state.middlewareData.shift;
+      const noShift = !shiftData;
+      let availableHeight = overflowAvailableHeight;
+      let availableWidth = overflowAvailableWidth;
+      if (shiftData != null && shiftData.enabled.x) {
+        availableWidth = maximumClippingWidth;
+      }
+      if (shiftData != null && shiftData.enabled.y) {
+        availableHeight = maximumClippingHeight;
+      }
+      if (noShift && !alignment) {
+        if (isYAxis) {
+          availableWidth = width - 2 * max(overflow.left, overflow.right);
+        } else {
+          availableHeight = height - 2 * max(overflow.top, overflow.bottom);
+        }
+      }
+      await apply({
+        ...state,
+        availableWidth,
+        availableHeight
+      });
+      const nextDimensions = await platform.getDimensions(elements.floating);
+      if (width !== nextDimensions.width || height !== nextDimensions.height) {
+        return {
+          reset: {
+            rects: true
+          }
+        };
+      }
+      return {};
+    }
+  };
+};
+var init_floating_ui_core = __esm(() => {
+  init_floating_ui_utils();
+  init_floating_ui_utils();
+  originSides = /* @__PURE__ */ new Set(["left", "top"]);
+});
+
+// node_modules/@floating-ui/utils/dist/floating-ui.utils.dom.mjs
+function hasWindow() {
+  return typeof window !== "undefined";
+}
+function getNodeName(node) {
+  if (isNode(node)) {
+    return (node.nodeName || "").toLowerCase();
+  }
+  return "#document";
+}
+function getWindow(node) {
+  var _node$ownerDocument;
+  return (node == null || (_node$ownerDocument = node.ownerDocument) == null ? undefined : _node$ownerDocument.defaultView) || window;
+}
+function getDocumentElement(node) {
+  var _ref;
+  return (_ref = (isNode(node) ? node.ownerDocument : node.document) || window.document) == null ? undefined : _ref.documentElement;
+}
+function isNode(value) {
+  if (!hasWindow()) {
+    return false;
+  }
+  return value instanceof Node || value instanceof getWindow(value).Node;
+}
+function isElement(value) {
+  if (!hasWindow()) {
+    return false;
+  }
+  return value instanceof Element || value instanceof getWindow(value).Element;
+}
+function isHTMLElement(value) {
+  if (!hasWindow()) {
+    return false;
+  }
+  return value instanceof HTMLElement || value instanceof getWindow(value).HTMLElement;
+}
+function isShadowRoot(value) {
+  if (!hasWindow() || typeof ShadowRoot === "undefined") {
+    return false;
+  }
+  return value instanceof ShadowRoot || value instanceof getWindow(value).ShadowRoot;
+}
+function isOverflowElement(element) {
+  const {
+    overflow,
+    overflowX,
+    overflowY,
+    display
+  } = getComputedStyle2(element);
+  return /auto|scroll|overlay|hidden|clip/.test(overflow + overflowY + overflowX) && display !== "inline" && display !== "contents";
+}
+function isTableElement(element) {
+  return /^(table|td|th)$/.test(getNodeName(element));
+}
+function isTopLayer(element) {
+  try {
+    if (element.matches(":popover-open")) {
+      return true;
+    }
+  } catch (_e) {}
+  try {
+    return element.matches(":modal");
+  } catch (_e) {
+    return false;
+  }
+}
+function isContainingBlock(elementOrCss) {
+  const css = isElement(elementOrCss) ? getComputedStyle2(elementOrCss) : elementOrCss;
+  return isNotNone(css.transform) || isNotNone(css.translate) || isNotNone(css.scale) || isNotNone(css.rotate) || isNotNone(css.perspective) || !isWebKit() && (isNotNone(css.backdropFilter) || isNotNone(css.filter)) || willChangeRe.test(css.willChange || "") || containRe.test(css.contain || "");
+}
+function getContainingBlock(element) {
+  let currentNode = getParentNode(element);
+  while (isHTMLElement(currentNode) && !isLastTraversableNode(currentNode)) {
+    if (isContainingBlock(currentNode)) {
+      return currentNode;
+    } else if (isTopLayer(currentNode)) {
+      return null;
+    }
+    currentNode = getParentNode(currentNode);
+  }
+  return null;
+}
+function isWebKit() {
+  if (isWebKitValue == null) {
+    isWebKitValue = typeof CSS !== "undefined" && CSS.supports && CSS.supports("-webkit-backdrop-filter", "none");
+  }
+  return isWebKitValue;
+}
+function isLastTraversableNode(node) {
+  return /^(html|body|#document)$/.test(getNodeName(node));
+}
+function getComputedStyle2(element) {
+  return getWindow(element).getComputedStyle(element);
+}
+function getNodeScroll(element) {
+  if (isElement(element)) {
+    return {
+      scrollLeft: element.scrollLeft,
+      scrollTop: element.scrollTop
+    };
+  }
+  return {
+    scrollLeft: element.scrollX,
+    scrollTop: element.scrollY
+  };
+}
+function getParentNode(node) {
+  if (getNodeName(node) === "html") {
+    return node;
+  }
+  const result = node.assignedSlot || node.parentNode || isShadowRoot(node) && node.host || getDocumentElement(node);
+  return isShadowRoot(result) ? result.host : result;
+}
+function getNearestOverflowAncestor(node) {
+  const parentNode = getParentNode(node);
+  if (isLastTraversableNode(parentNode)) {
+    return (node.ownerDocument || node).body;
+  }
+  if (isHTMLElement(parentNode) && isOverflowElement(parentNode)) {
+    return parentNode;
+  }
+  return getNearestOverflowAncestor(parentNode);
+}
+function getOverflowAncestors(node, list, traverseIframes) {
+  var _node$ownerDocument2;
+  if (list === undefined) {
+    list = [];
+  }
+  if (traverseIframes === undefined) {
+    traverseIframes = true;
+  }
+  const scrollableAncestor = getNearestOverflowAncestor(node);
+  const isBody = scrollableAncestor === ((_node$ownerDocument2 = node.ownerDocument) == null ? undefined : _node$ownerDocument2.body);
+  const win = getWindow(scrollableAncestor);
+  if (isBody) {
+    const frameElement = getFrameElement(win);
+    return list.concat(win, win.visualViewport || [], isOverflowElement(scrollableAncestor) ? scrollableAncestor : [], frameElement && traverseIframes ? getOverflowAncestors(frameElement) : []);
+  } else {
+    return list.concat(scrollableAncestor, getOverflowAncestors(scrollableAncestor, [], traverseIframes));
+  }
+}
+function getFrameElement(win) {
+  return win.parent && Object.getPrototypeOf(win.parent) ? win.frameElement : null;
+}
+var willChangeRe, containRe, isNotNone = (value) => !!value && value !== "none", isWebKitValue;
+var init_floating_ui_utils_dom = __esm(() => {
+  willChangeRe = /transform|translate|scale|rotate|perspective|filter/;
+  containRe = /paint|layout|strict|content/;
+});
+
+// node_modules/@floating-ui/dom/dist/floating-ui.dom.mjs
+function getCssDimensions(element) {
+  const css = getComputedStyle2(element);
+  let width = parseFloat(css.width) || 0;
+  let height = parseFloat(css.height) || 0;
+  const hasOffset = isHTMLElement(element);
+  const offsetWidth = hasOffset ? element.offsetWidth : width;
+  const offsetHeight = hasOffset ? element.offsetHeight : height;
+  const shouldFallback = round(width) !== offsetWidth || round(height) !== offsetHeight;
+  if (shouldFallback) {
+    width = offsetWidth;
+    height = offsetHeight;
+  }
+  return {
+    width,
+    height,
+    $: shouldFallback
+  };
+}
+function unwrapElement(element) {
+  return !isElement(element) ? element.contextElement : element;
+}
+function getScale(element) {
+  const domElement = unwrapElement(element);
+  if (!isHTMLElement(domElement)) {
+    return createCoords(1);
+  }
+  const rect = domElement.getBoundingClientRect();
+  const {
+    width,
+    height,
+    $
+  } = getCssDimensions(domElement);
+  let x = ($ ? round(rect.width) : rect.width) / width;
+  let y = ($ ? round(rect.height) : rect.height) / height;
+  if (!x || !Number.isFinite(x)) {
+    x = 1;
+  }
+  if (!y || !Number.isFinite(y)) {
+    y = 1;
+  }
+  return {
+    x,
+    y
+  };
+}
+function getVisualOffsets(element) {
+  const win = getWindow(element);
+  if (!isWebKit() || !win.visualViewport) {
+    return noOffsets;
+  }
+  return {
+    x: win.visualViewport.offsetLeft,
+    y: win.visualViewport.offsetTop
+  };
+}
+function shouldAddVisualOffsets(element, isFixed, floatingOffsetParent) {
+  if (isFixed === undefined) {
+    isFixed = false;
+  }
+  return !!floatingOffsetParent && isFixed && floatingOffsetParent === getWindow(element);
+}
+function getBoundingClientRect(element, includeScale, isFixedStrategy, offsetParent) {
+  if (includeScale === undefined) {
+    includeScale = false;
+  }
+  if (isFixedStrategy === undefined) {
+    isFixedStrategy = false;
+  }
+  const clientRect = element.getBoundingClientRect();
+  const domElement = unwrapElement(element);
+  let scale = createCoords(1);
+  if (includeScale) {
+    if (offsetParent) {
+      if (isElement(offsetParent)) {
+        scale = getScale(offsetParent);
+      }
+    } else {
+      scale = getScale(element);
+    }
+  }
+  const visualOffsets = shouldAddVisualOffsets(domElement, isFixedStrategy, offsetParent) ? getVisualOffsets(domElement) : createCoords(0);
+  let x = (clientRect.left + visualOffsets.x) / scale.x;
+  let y = (clientRect.top + visualOffsets.y) / scale.y;
+  let width = clientRect.width / scale.x;
+  let height = clientRect.height / scale.y;
+  if (domElement && offsetParent) {
+    const win = getWindow(domElement);
+    const offsetWin = isElement(offsetParent) ? getWindow(offsetParent) : offsetParent;
+    let currentWin = win;
+    let currentIFrame = getFrameElement(currentWin);
+    while (currentIFrame && offsetWin !== currentWin) {
+      const iframeScale = getScale(currentIFrame);
+      const iframeRect = currentIFrame.getBoundingClientRect();
+      const css = getComputedStyle2(currentIFrame);
+      const left = iframeRect.left + (currentIFrame.clientLeft + parseFloat(css.paddingLeft)) * iframeScale.x;
+      const top = iframeRect.top + (currentIFrame.clientTop + parseFloat(css.paddingTop)) * iframeScale.y;
+      x *= iframeScale.x;
+      y *= iframeScale.y;
+      width *= iframeScale.x;
+      height *= iframeScale.y;
+      x += left;
+      y += top;
+      currentWin = getWindow(currentIFrame);
+      currentIFrame = getFrameElement(currentWin);
+    }
+  }
+  return rectToClientRect({
+    width,
+    height,
+    x,
+    y
+  });
+}
+function getWindowScrollBarX(element, rect) {
+  const leftScroll = getNodeScroll(element).scrollLeft;
+  if (!rect) {
+    return getBoundingClientRect(getDocumentElement(element)).left + leftScroll;
+  }
+  return rect.left + leftScroll;
+}
+function getHTMLOffset(documentElement, scroll) {
+  const htmlRect = documentElement.getBoundingClientRect();
+  const x = htmlRect.left + scroll.scrollLeft - getWindowScrollBarX(documentElement, htmlRect);
+  const y = htmlRect.top + scroll.scrollTop;
+  return {
+    x,
+    y
+  };
+}
+function convertOffsetParentRelativeRectToViewportRelativeRect(_ref) {
+  let {
+    elements,
+    rect,
+    offsetParent,
+    strategy
+  } = _ref;
+  const isFixed = strategy === "fixed";
+  const documentElement = getDocumentElement(offsetParent);
+  const topLayer = elements ? isTopLayer(elements.floating) : false;
+  if (offsetParent === documentElement || topLayer && isFixed) {
+    return rect;
+  }
+  let scroll = {
+    scrollLeft: 0,
+    scrollTop: 0
+  };
+  let scale = createCoords(1);
+  const offsets = createCoords(0);
+  const isOffsetParentAnElement = isHTMLElement(offsetParent);
+  if (isOffsetParentAnElement || !isFixed) {
+    if (getNodeName(offsetParent) !== "body" || isOverflowElement(documentElement)) {
+      scroll = getNodeScroll(offsetParent);
+    }
+    if (isOffsetParentAnElement) {
+      const offsetRect = getBoundingClientRect(offsetParent);
+      scale = getScale(offsetParent);
+      offsets.x = offsetRect.x + offsetParent.clientLeft;
+      offsets.y = offsetRect.y + offsetParent.clientTop;
+    }
+  }
+  const htmlOffset = documentElement && !isOffsetParentAnElement && !isFixed ? getHTMLOffset(documentElement, scroll) : createCoords(0);
+  return {
+    width: rect.width * scale.x,
+    height: rect.height * scale.y,
+    x: rect.x * scale.x - scroll.scrollLeft * scale.x + offsets.x + htmlOffset.x,
+    y: rect.y * scale.y - scroll.scrollTop * scale.y + offsets.y + htmlOffset.y
+  };
+}
+function getClientRects(element) {
+  return element.getClientRects ? Array.from(element.getClientRects()) : [];
+}
+function getDocumentRect(html) {
+  const scroll = getNodeScroll(html);
+  const body = html.ownerDocument.body;
+  const width = max(html.scrollWidth, html.clientWidth, body.scrollWidth, body.clientWidth);
+  const height = max(html.scrollHeight, html.clientHeight, body.scrollHeight, body.clientHeight);
+  let x = -scroll.scrollLeft + getWindowScrollBarX(html);
+  const y = -scroll.scrollTop;
+  if (getComputedStyle2(body).direction === "rtl") {
+    x += max(html.clientWidth, body.clientWidth) - width;
+  }
+  return {
+    width,
+    height,
+    x,
+    y
+  };
+}
+function getViewportRect(element, strategy, rootBoundary) {
+  if (rootBoundary === undefined) {
+    rootBoundary = "viewport";
+  }
+  const isLayoutViewport = rootBoundary === "layoutViewport";
+  const win = getWindow(element);
+  const html = getDocumentElement(element);
+  const visualViewport = win.visualViewport;
+  let width = html.clientWidth;
+  let height = html.clientHeight;
+  let x = 0;
+  let y = 0;
+  if (visualViewport) {
+    const layoutRelativeClientCoords = !isWebKit() || strategy === "fixed";
+    if (isLayoutViewport) {
+      if (!layoutRelativeClientCoords) {
+        x = -visualViewport.offsetLeft;
+        y = -visualViewport.offsetTop;
+      }
+    } else {
+      width = visualViewport.width;
+      height = visualViewport.height;
+      if (layoutRelativeClientCoords) {
+        x = visualViewport.offsetLeft;
+        y = visualViewport.offsetTop;
+      }
+    }
+  }
+  const windowScrollbarX = getWindowScrollBarX(html);
+  if (windowScrollbarX <= 0) {
+    const doc = html.ownerDocument;
+    const body = doc.body;
+    const bodyStyles = getComputedStyle(body);
+    const bodyMarginInline = doc.compatMode === "CSS1Compat" ? parseFloat(bodyStyles.marginLeft) + parseFloat(bodyStyles.marginRight) || 0 : 0;
+    const reservedWidth = Math.abs(html.clientWidth - body.clientWidth - bodyMarginInline);
+    const gutter = getComputedStyle(html).scrollbarGutter === "stable both-edges" ? reservedWidth / 2 : reservedWidth;
+    if (gutter <= SCROLLBAR_MAX) {
+      width -= gutter;
+    }
+  }
+  return {
+    width,
+    height,
+    x,
+    y
+  };
+}
+function getInnerBoundingClientRect(element, strategy) {
+  const clientRect = getBoundingClientRect(element, true, strategy === "fixed");
+  const top = clientRect.top + element.clientTop;
+  const left = clientRect.left + element.clientLeft;
+  const scale = getScale(element);
+  const width = element.clientWidth * scale.x;
+  const height = element.clientHeight * scale.y;
+  const x = left * scale.x;
+  const y = top * scale.y;
+  return {
+    width,
+    height,
+    x,
+    y
+  };
+}
+function getClientRectFromClippingAncestor(element, clippingAncestor, strategy) {
+  let rect;
+  if (clippingAncestor === "viewport" || clippingAncestor === "layoutViewport") {
+    rect = getViewportRect(element, strategy, clippingAncestor);
+  } else if (clippingAncestor === "document") {
+    rect = getDocumentRect(getDocumentElement(element));
+  } else if (isElement(clippingAncestor)) {
+    rect = getInnerBoundingClientRect(clippingAncestor, strategy);
+  } else {
+    const visualOffsets = getVisualOffsets(element);
+    rect = {
+      x: clippingAncestor.x - visualOffsets.x,
+      y: clippingAncestor.y - visualOffsets.y,
+      width: clippingAncestor.width,
+      height: clippingAncestor.height
+    };
+  }
+  return rectToClientRect(rect);
+}
+function getClippingElementAncestors(element, cache) {
+  const cachedResult = cache.get(element);
+  if (cachedResult) {
+    return cachedResult;
+  }
+  let result = getOverflowAncestors(element, [], false).filter((el) => isElement(el) && getNodeName(el) !== "body");
+  let lastKeptComputedStyle = null;
+  const elementIsFixed = getComputedStyle2(element).position === "fixed";
+  let currentNode = elementIsFixed ? getParentNode(element) : element;
+  while (isElement(currentNode) && !isLastTraversableNode(currentNode)) {
+    const computedStyle = getComputedStyle2(currentNode);
+    const currentNodeIsContaining = isContainingBlock(currentNode);
+    const lastPosition = lastKeptComputedStyle ? lastKeptComputedStyle.position : elementIsFixed ? "fixed" : "";
+    const shouldDropCurrentNode = !currentNodeIsContaining && (lastPosition === "fixed" || lastPosition === "absolute" && computedStyle.position === "static");
+    if (shouldDropCurrentNode) {
+      result = result.filter((ancestor) => ancestor !== currentNode);
+    } else {
+      lastKeptComputedStyle = computedStyle;
+    }
+    currentNode = getParentNode(currentNode);
+  }
+  cache.set(element, result);
+  return result;
+}
+function getClippingRect(_ref) {
+  let {
+    element,
+    boundary,
+    rootBoundary,
+    strategy
+  } = _ref;
+  const elementClippingAncestors = boundary === "clippingAncestors" ? isTopLayer(element) ? [] : getClippingElementAncestors(element, this._c) : [].concat(boundary);
+  const clippingAncestors = [...elementClippingAncestors, rootBoundary];
+  const firstRect = getClientRectFromClippingAncestor(element, clippingAncestors[0], strategy);
+  let top = firstRect.top;
+  let right = firstRect.right;
+  let bottom = firstRect.bottom;
+  let left = firstRect.left;
+  for (let i = 1;i < clippingAncestors.length; i++) {
+    const rect = getClientRectFromClippingAncestor(element, clippingAncestors[i], strategy);
+    top = max(rect.top, top);
+    right = min(rect.right, right);
+    bottom = min(rect.bottom, bottom);
+    left = max(rect.left, left);
+  }
+  return {
+    width: right - left,
+    height: bottom - top,
+    x: left,
+    y: top
+  };
+}
+function getDimensions(element) {
+  const {
+    width,
+    height
+  } = getCssDimensions(element);
+  return {
+    width,
+    height
+  };
+}
+function getRectRelativeToOffsetParent(element, offsetParent, strategy) {
+  const isOffsetParentAnElement = isHTMLElement(offsetParent);
+  const documentElement = getDocumentElement(offsetParent);
+  const isFixed = strategy === "fixed";
+  const rect = getBoundingClientRect(element, true, isFixed, offsetParent);
+  let scroll = {
+    scrollLeft: 0,
+    scrollTop: 0
+  };
+  const offsets = createCoords(0);
+  if (isOffsetParentAnElement || !isFixed) {
+    if (getNodeName(offsetParent) !== "body" || isOverflowElement(documentElement)) {
+      scroll = getNodeScroll(offsetParent);
+    }
+    if (isOffsetParentAnElement) {
+      const offsetRect = getBoundingClientRect(offsetParent, true, isFixed, offsetParent);
+      offsets.x = offsetRect.x + offsetParent.clientLeft;
+      offsets.y = offsetRect.y + offsetParent.clientTop;
+    }
+  }
+  if (!isOffsetParentAnElement && documentElement) {
+    offsets.x = getWindowScrollBarX(documentElement);
+  }
+  const htmlOffset = documentElement && !isOffsetParentAnElement && !isFixed ? getHTMLOffset(documentElement, scroll) : createCoords(0);
+  const x = rect.left + scroll.scrollLeft - offsets.x - htmlOffset.x;
+  const y = rect.top + scroll.scrollTop - offsets.y - htmlOffset.y;
+  return {
+    x,
+    y,
+    width: rect.width,
+    height: rect.height
+  };
+}
+function isStaticPositioned(element) {
+  return getComputedStyle2(element).position === "static";
+}
+function getTrueOffsetParent(element, polyfill) {
+  if (!isHTMLElement(element) || getComputedStyle2(element).position === "fixed") {
+    return null;
+  }
+  if (polyfill) {
+    return polyfill(element);
+  }
+  let rawOffsetParent = element.offsetParent;
+  if (getDocumentElement(element) === rawOffsetParent) {
+    rawOffsetParent = rawOffsetParent.ownerDocument.body;
+  }
+  return rawOffsetParent;
+}
+function getOffsetParent(element, polyfill) {
+  const win = getWindow(element);
+  if (isTopLayer(element)) {
+    return win;
+  }
+  if (!isHTMLElement(element)) {
+    let svgOffsetParent = getParentNode(element);
+    while (svgOffsetParent && !isLastTraversableNode(svgOffsetParent)) {
+      if (isElement(svgOffsetParent) && !isStaticPositioned(svgOffsetParent)) {
+        return svgOffsetParent;
+      }
+      svgOffsetParent = getParentNode(svgOffsetParent);
+    }
+    return win;
+  }
+  let offsetParent = getTrueOffsetParent(element, polyfill);
+  while (offsetParent && isTableElement(offsetParent) && isStaticPositioned(offsetParent)) {
+    offsetParent = getTrueOffsetParent(offsetParent, polyfill);
+  }
+  if (offsetParent && isLastTraversableNode(offsetParent) && isStaticPositioned(offsetParent) && !isContainingBlock(offsetParent)) {
+    return win;
+  }
+  return offsetParent || getContainingBlock(element) || win;
+}
+function isRTL(element) {
+  return getComputedStyle2(element).direction === "rtl";
+}
+function rectsAreEqual(a, b) {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+function observeMove(element, onMove, ancestorResize) {
+  let io = null;
+  let timeoutId;
+  const root = getDocumentElement(element);
+  function cleanup() {
+    var _io;
+    clearTimeout(timeoutId);
+    (_io = io) == null || _io.disconnect();
+    io = null;
+  }
+  function refresh(skip, threshold) {
+    if (skip === undefined) {
+      skip = false;
+    }
+    if (threshold === undefined) {
+      threshold = 1;
+    }
+    cleanup();
+    const elementRectForRootMargin = element.getBoundingClientRect();
+    const {
+      left,
+      top,
+      width,
+      height
+    } = elementRectForRootMargin;
+    if (!skip) {
+      onMove();
+    }
+    if (!width || !height) {
+      return;
+    }
+    const insetTop = floor(top);
+    const insetRight = floor(root.clientWidth - (left + width));
+    const insetBottom = floor(root.clientHeight - (top + height));
+    const insetLeft = floor(left);
+    const rootMargin = -insetTop + "px " + -insetRight + "px " + -insetBottom + "px " + -insetLeft + "px";
+    const options = {
+      rootMargin,
+      threshold: max(0, min(1, threshold)) || 1
+    };
+    let isFirstUpdate = true;
+    function handleObserve(entries) {
+      const ratio = entries[0].intersectionRatio;
+      if (!rectsAreEqual(elementRectForRootMargin, element.getBoundingClientRect())) {
+        return refresh();
+      }
+      if (ratio !== threshold) {
+        if (!isFirstUpdate) {
+          return refresh();
+        }
+        if (!ratio) {
+          timeoutId = setTimeout(() => {
+            refresh(false, 0.0000001);
+          }, 1000);
+        } else {
+          refresh(false, ratio);
+        }
+      }
+      isFirstUpdate = false;
+    }
+    try {
+      io = new IntersectionObserver(handleObserve, {
+        ...options,
+        root: root.ownerDocument
+      });
+    } catch (_e) {
+      io = new IntersectionObserver(handleObserve, options);
+    }
+    io.observe(element);
+  }
+  const win = getWindow(element);
+  const handleResize = () => refresh(ancestorResize);
+  win.addEventListener("resize", handleResize);
+  refresh(true);
+  return () => {
+    win.removeEventListener("resize", handleResize);
+    cleanup();
+  };
+}
+function autoUpdate(reference, floating, update, options) {
+  if (options === undefined) {
+    options = {};
+  }
+  const {
+    ancestorScroll = true,
+    ancestorResize = true,
+    elementResize = typeof ResizeObserver === "function",
+    layoutShift = typeof IntersectionObserver === "function",
+    animationFrame = false
+  } = options;
+  const referenceEl = unwrapElement(reference);
+  const ancestors = ancestorScroll || ancestorResize ? [...referenceEl ? getOverflowAncestors(referenceEl) : [], ...floating ? getOverflowAncestors(floating) : []] : [];
+  ancestors.forEach((ancestor) => {
+    ancestorScroll && ancestor.addEventListener("scroll", update);
+    ancestorResize && ancestor.addEventListener("resize", update);
+  });
+  const cleanupIo = referenceEl && layoutShift ? observeMove(referenceEl, update, ancestorResize) : null;
+  let reobserveFrame = -1;
+  let resizeObserver = null;
+  if (elementResize) {
+    resizeObserver = new ResizeObserver((_ref) => {
+      let [firstEntry] = _ref;
+      if (firstEntry && firstEntry.target === referenceEl && resizeObserver && floating) {
+        resizeObserver.unobserve(floating);
+        cancelAnimationFrame(reobserveFrame);
+        reobserveFrame = requestAnimationFrame(() => {
+          var _resizeObserver;
+          (_resizeObserver = resizeObserver) == null || _resizeObserver.observe(floating);
+        });
+      }
+      update();
+    });
+    if (referenceEl && !animationFrame) {
+      resizeObserver.observe(referenceEl);
+    }
+    if (floating) {
+      resizeObserver.observe(floating);
+    }
+  }
+  let frameId;
+  let prevRefRect = animationFrame ? getBoundingClientRect(reference) : null;
+  if (animationFrame) {
+    frameLoop();
+  }
+  function frameLoop() {
+    const nextRefRect = getBoundingClientRect(reference);
+    if (prevRefRect && !rectsAreEqual(prevRefRect, nextRefRect)) {
+      update();
+    }
+    prevRefRect = nextRefRect;
+    frameId = requestAnimationFrame(frameLoop);
+  }
+  update();
+  return () => {
+    var _resizeObserver2;
+    ancestors.forEach((ancestor) => {
+      ancestorScroll && ancestor.removeEventListener("scroll", update);
+      ancestorResize && ancestor.removeEventListener("resize", update);
+    });
+    cleanupIo == null || cleanupIo();
+    (_resizeObserver2 = resizeObserver) == null || _resizeObserver2.disconnect();
+    resizeObserver = null;
+    if (animationFrame) {
+      cancelAnimationFrame(frameId);
+    }
+  };
+}
+var noOffsets, SCROLLBAR_MAX = 25, getElementRects = async function(data) {
+  const getOffsetParentFn = this.getOffsetParent || getOffsetParent;
+  const getDimensionsFn = this.getDimensions;
+  const floatingDimensions = await getDimensionsFn(data.floating);
+  return {
+    reference: getRectRelativeToOffsetParent(data.reference, await getOffsetParentFn(data.floating), data.strategy),
+    floating: {
+      x: 0,
+      y: 0,
+      width: floatingDimensions.width,
+      height: floatingDimensions.height
+    }
+  };
+}, platform, offset2, shift2, flip2, size2, hide2, arrow2, limitShift2, computePosition2 = (reference, floating, options) => {
+  const cache = new Map;
+  const mergedOptions = options != null ? options : {};
+  const platformWithCache = {
+    ...platform,
+    ...mergedOptions.platform,
+    _c: cache
+  };
+  return computePosition(reference, floating, {
+    ...mergedOptions,
+    platform: platformWithCache
+  });
+};
+var init_floating_ui_dom = __esm(() => {
+  init_floating_ui_core();
+  init_floating_ui_utils();
+  init_floating_ui_utils_dom();
+  noOffsets = /* @__PURE__ */ createCoords(0);
+  platform = {
+    convertOffsetParentRelativeRectToViewportRelativeRect,
+    getDocumentElement,
+    getClippingRect,
+    getOffsetParent,
+    getElementRects,
+    getClientRects,
+    getDimensions,
+    getScale,
+    isElement,
+    isRTL
+  };
+  offset2 = offset;
+  shift2 = shift;
+  flip2 = flip;
+  size2 = size;
+  hide2 = hide;
+  arrow2 = arrow;
+  limitShift2 = limitShift;
+});
+
+// node_modules/@floating-ui/vue/dist/floating-ui.vue.mjs
+function isComponentPublicInstance(target) {
+  return target != null && typeof target === "object" && "$el" in target;
+}
+function unwrapElement2(target) {
+  if (isComponentPublicInstance(target)) {
+    const element = target.$el;
+    return isNode(element) && getNodeName(element) === "#comment" ? null : element;
+  }
+  return target;
+}
+function arrow3(options) {
+  return {
+    name: "arrow",
+    options,
+    fn(args) {
+      const element = unwrapElement2(exports_vue.toValue(options.element));
+      if (element == null) {
+        return {};
+      }
+      return arrow2({
+        element,
+        padding: options.padding
+      }).fn(args);
+    }
+  };
+}
+function getDPR(element) {
+  if (typeof window === "undefined") {
+    return 1;
+  }
+  const win = element.ownerDocument.defaultView || window;
+  return win.devicePixelRatio || 1;
+}
+function roundByDPR(element, value) {
+  const dpr = getDPR(element);
+  return Math.round(value * dpr) / dpr;
+}
+function useFloating(reference, floating, options) {
+  if (options === undefined) {
+    options = {};
+  }
+  const whileElementsMountedOption = options.whileElementsMounted;
+  const openOption = exports_vue.computed(() => {
+    var _toValue;
+    return (_toValue = exports_vue.toValue(options.open)) != null ? _toValue : true;
+  });
+  const middlewareOption = exports_vue.computed(() => exports_vue.toValue(options.middleware));
+  const placementOption = exports_vue.computed(() => {
+    var _toValue2;
+    return (_toValue2 = exports_vue.toValue(options.placement)) != null ? _toValue2 : "bottom";
+  });
+  const strategyOption = exports_vue.computed(() => {
+    var _toValue3;
+    return (_toValue3 = exports_vue.toValue(options.strategy)) != null ? _toValue3 : "absolute";
+  });
+  const transformOption = exports_vue.computed(() => {
+    var _toValue4;
+    return (_toValue4 = exports_vue.toValue(options.transform)) != null ? _toValue4 : true;
+  });
+  const referenceElement = exports_vue.computed(() => unwrapElement2(reference.value));
+  const floatingElement = exports_vue.computed(() => unwrapElement2(floating.value));
+  const x = exports_vue.ref(0);
+  const y = exports_vue.ref(0);
+  const strategy = exports_vue.ref(strategyOption.value);
+  const placement = exports_vue.ref(placementOption.value);
+  const middlewareData = exports_vue.shallowRef({});
+  const isPositioned = exports_vue.ref(false);
+  const floatingStyles = exports_vue.computed(() => {
+    const initialStyles = {
+      position: strategy.value,
+      left: "0",
+      top: "0"
+    };
+    if (!floatingElement.value) {
+      return initialStyles;
+    }
+    const xVal = roundByDPR(floatingElement.value, x.value);
+    const yVal = roundByDPR(floatingElement.value, y.value);
+    if (transformOption.value) {
+      return {
+        ...initialStyles,
+        transform: "translate(" + xVal + "px, " + yVal + "px)",
+        ...getDPR(floatingElement.value) >= 1.5 && {
+          willChange: "transform"
+        }
+      };
+    }
+    return {
+      position: strategy.value,
+      left: xVal + "px",
+      top: yVal + "px"
+    };
+  });
+  let whileElementsMountedCleanup;
+  function update() {
+    if (referenceElement.value == null || floatingElement.value == null) {
+      return;
+    }
+    const open = openOption.value;
+    computePosition2(referenceElement.value, floatingElement.value, {
+      middleware: middlewareOption.value,
+      placement: placementOption.value,
+      strategy: strategyOption.value
+    }).then((position) => {
+      x.value = position.x;
+      y.value = position.y;
+      strategy.value = position.strategy;
+      placement.value = position.placement;
+      middlewareData.value = position.middlewareData;
+      isPositioned.value = open !== false;
+    });
+  }
+  function cleanup() {
+    if (typeof whileElementsMountedCleanup === "function") {
+      whileElementsMountedCleanup();
+      whileElementsMountedCleanup = undefined;
+    }
+  }
+  function attach() {
+    cleanup();
+    if (whileElementsMountedOption === undefined) {
+      update();
+      return;
+    }
+    if (referenceElement.value != null && floatingElement.value != null) {
+      whileElementsMountedCleanup = whileElementsMountedOption(referenceElement.value, floatingElement.value, update);
+      return;
+    }
+  }
+  function reset() {
+    if (!openOption.value) {
+      isPositioned.value = false;
+    }
+  }
+  exports_vue.watch([middlewareOption, placementOption, strategyOption, openOption], update, {
+    flush: "sync"
+  });
+  exports_vue.watch([referenceElement, floatingElement], attach, {
+    flush: "sync"
+  });
+  exports_vue.watch(openOption, reset, {
+    flush: "sync"
+  });
+  if (exports_vue.getCurrentScope()) {
+    exports_vue.onScopeDispose(cleanup);
+  }
+  return {
+    x: exports_vue.shallowReadonly(x),
+    y: exports_vue.shallowReadonly(y),
+    strategy: exports_vue.shallowReadonly(strategy),
+    placement: exports_vue.shallowReadonly(placement),
+    middlewareData: exports_vue.shallowReadonly(middlewareData),
+    isPositioned: exports_vue.shallowReadonly(isPositioned),
+    floatingStyles,
+    update
+  };
+}
+var init_floating_ui_vue = __esm(() => {
+  init_floating_ui_dom();
+  init_floating_ui_dom();
+  init_floating_ui_utils_dom();
+  init_vue();
+});
+
+// node_modules/clsx/dist/clsx.mjs
+function r4(e) {
+  var t, f, n = "";
+  if (typeof e == "string" || typeof e == "number")
+    n += e;
+  else if (typeof e == "object")
+    if (Array.isArray(e)) {
+      var o = e.length;
+      for (t = 0;t < o; t++)
+        e[t] && (f = r4(e[t])) && (n && (n += " "), n += f);
+    } else
+      for (f in e)
+        e[f] && (n && (n += " "), n += f);
+  return n;
+}
+function clsx() {
+  for (var e, t, f = 0, n = "", o = arguments.length;f < o; f++)
+    (e = arguments[f]) && (t = r4(e)) && (n && (n += " "), n += t);
+  return n;
+}
+var init_clsx = () => {};
+
+// node_modules/class-variance-authority/dist/index.mjs
+var falsyToString = (value) => typeof value === "boolean" ? `${value}` : value === 0 ? "0" : value, cx2, cva = (base, config) => (props) => {
+  var _config_compoundVariants;
+  if ((config === null || config === undefined ? undefined : config.variants) == null)
+    return cx2(base, props === null || props === undefined ? undefined : props.class, props === null || props === undefined ? undefined : props.className);
+  const { variants, defaultVariants } = config;
+  const getVariantClassNames = Object.keys(variants).map((variant) => {
+    const variantProp = props === null || props === undefined ? undefined : props[variant];
+    const defaultVariantProp = defaultVariants === null || defaultVariants === undefined ? undefined : defaultVariants[variant];
+    if (variantProp === null)
+      return null;
+    const variantKey = falsyToString(variantProp) || falsyToString(defaultVariantProp);
+    return variants[variant][variantKey];
+  });
+  const propsWithoutUndefined = props && Object.entries(props).reduce((acc, param) => {
+    let [key, value] = param;
+    if (value === undefined) {
+      return acc;
+    }
+    acc[key] = value;
+    return acc;
+  }, {});
+  const getCompoundVariantClassNames = config === null || config === undefined ? undefined : (_config_compoundVariants = config.compoundVariants) === null || _config_compoundVariants === undefined ? undefined : _config_compoundVariants.reduce((acc, param) => {
+    let { class: cvClass, className: cvClassName, ...compoundVariantOptions } = param;
+    return Object.entries(compoundVariantOptions).every((param) => {
+      let [key, value] = param;
+      return Array.isArray(value) ? value.includes({
+        ...defaultVariants,
+        ...propsWithoutUndefined
+      }[key]) : {
+        ...defaultVariants,
+        ...propsWithoutUndefined
+      }[key] === value;
+    }) ? [
+      ...acc,
+      cvClass,
+      cvClassName
+    ] : acc;
+  }, []);
+  return cx2(base, getVariantClassNames, getCompoundVariantClassNames, props === null || props === undefined ? undefined : props.class, props === null || props === undefined ? undefined : props.className);
+};
+var init_dist4 = __esm(() => {
+  init_clsx();
+  cx2 = clsx;
+});
+
 // node_modules/@tanstack/table-core/build/lib/index.mjs
 function functionalUpdate(updater, input) {
   return typeof updater === "function" ? updater(input) : updater;
@@ -69440,7 +73007,7 @@ function getSortedRowModel() {
     };
   }, getMemoOptions(table.options, "debugTable", "getSortedRowModel", () => table._autoResetPageIndex()));
 }
-var debug = "debugHeaders", Headers2, createRow = (table, id, original, rowIndex, depth, subRows, parentId) => {
+var debug2 = "debugHeaders", Headers2, createRow = (table, id, original, rowIndex, depth, subRows, parentId) => {
   let row = {
     id,
     index: rowIndex,
@@ -69672,77 +73239,77 @@ var init_lib = __esm(() => {
         const centerColumns = leafColumns.filter((column) => !(left != null && left.includes(column.id)) && !(right != null && right.includes(column.id)));
         const headerGroups = buildHeaderGroups(allColumns, [...leftColumns, ...centerColumns, ...rightColumns], table);
         return headerGroups;
-      }, getMemoOptions(table.options, debug, "getHeaderGroups"));
+      }, getMemoOptions(table.options, debug2, "getHeaderGroups"));
       table.getCenterHeaderGroups = memo(() => [table.getAllColumns(), table.getVisibleLeafColumns(), table.getState().columnPinning.left, table.getState().columnPinning.right], (allColumns, leafColumns, left, right) => {
         leafColumns = leafColumns.filter((column) => !(left != null && left.includes(column.id)) && !(right != null && right.includes(column.id)));
         return buildHeaderGroups(allColumns, leafColumns, table, "center");
-      }, getMemoOptions(table.options, debug, "getCenterHeaderGroups"));
+      }, getMemoOptions(table.options, debug2, "getCenterHeaderGroups"));
       table.getLeftHeaderGroups = memo(() => [table.getAllColumns(), table.getVisibleLeafColumns(), table.getState().columnPinning.left], (allColumns, leafColumns, left) => {
         var _left$map$filter2;
         const orderedLeafColumns = (_left$map$filter2 = left == null ? undefined : left.map((columnId) => leafColumns.find((d) => d.id === columnId)).filter(Boolean)) != null ? _left$map$filter2 : [];
         return buildHeaderGroups(allColumns, orderedLeafColumns, table, "left");
-      }, getMemoOptions(table.options, debug, "getLeftHeaderGroups"));
+      }, getMemoOptions(table.options, debug2, "getLeftHeaderGroups"));
       table.getRightHeaderGroups = memo(() => [table.getAllColumns(), table.getVisibleLeafColumns(), table.getState().columnPinning.right], (allColumns, leafColumns, right) => {
         var _right$map$filter2;
         const orderedLeafColumns = (_right$map$filter2 = right == null ? undefined : right.map((columnId) => leafColumns.find((d) => d.id === columnId)).filter(Boolean)) != null ? _right$map$filter2 : [];
         return buildHeaderGroups(allColumns, orderedLeafColumns, table, "right");
-      }, getMemoOptions(table.options, debug, "getRightHeaderGroups"));
+      }, getMemoOptions(table.options, debug2, "getRightHeaderGroups"));
       table.getFooterGroups = memo(() => [table.getHeaderGroups()], (headerGroups) => {
         return [...headerGroups].reverse();
-      }, getMemoOptions(table.options, debug, "getFooterGroups"));
+      }, getMemoOptions(table.options, debug2, "getFooterGroups"));
       table.getLeftFooterGroups = memo(() => [table.getLeftHeaderGroups()], (headerGroups) => {
         return [...headerGroups].reverse();
-      }, getMemoOptions(table.options, debug, "getLeftFooterGroups"));
+      }, getMemoOptions(table.options, debug2, "getLeftFooterGroups"));
       table.getCenterFooterGroups = memo(() => [table.getCenterHeaderGroups()], (headerGroups) => {
         return [...headerGroups].reverse();
-      }, getMemoOptions(table.options, debug, "getCenterFooterGroups"));
+      }, getMemoOptions(table.options, debug2, "getCenterFooterGroups"));
       table.getRightFooterGroups = memo(() => [table.getRightHeaderGroups()], (headerGroups) => {
         return [...headerGroups].reverse();
-      }, getMemoOptions(table.options, debug, "getRightFooterGroups"));
+      }, getMemoOptions(table.options, debug2, "getRightFooterGroups"));
       table.getFlatHeaders = memo(() => [table.getHeaderGroups()], (headerGroups) => {
         return headerGroups.map((headerGroup) => {
           return headerGroup.headers;
         }).flat();
-      }, getMemoOptions(table.options, debug, "getFlatHeaders"));
+      }, getMemoOptions(table.options, debug2, "getFlatHeaders"));
       table.getLeftFlatHeaders = memo(() => [table.getLeftHeaderGroups()], (left) => {
         return left.map((headerGroup) => {
           return headerGroup.headers;
         }).flat();
-      }, getMemoOptions(table.options, debug, "getLeftFlatHeaders"));
+      }, getMemoOptions(table.options, debug2, "getLeftFlatHeaders"));
       table.getCenterFlatHeaders = memo(() => [table.getCenterHeaderGroups()], (left) => {
         return left.map((headerGroup) => {
           return headerGroup.headers;
         }).flat();
-      }, getMemoOptions(table.options, debug, "getCenterFlatHeaders"));
+      }, getMemoOptions(table.options, debug2, "getCenterFlatHeaders"));
       table.getRightFlatHeaders = memo(() => [table.getRightHeaderGroups()], (left) => {
         return left.map((headerGroup) => {
           return headerGroup.headers;
         }).flat();
-      }, getMemoOptions(table.options, debug, "getRightFlatHeaders"));
+      }, getMemoOptions(table.options, debug2, "getRightFlatHeaders"));
       table.getCenterLeafHeaders = memo(() => [table.getCenterFlatHeaders()], (flatHeaders) => {
         return flatHeaders.filter((header) => {
           var _header$subHeaders;
           return !((_header$subHeaders = header.subHeaders) != null && _header$subHeaders.length);
         });
-      }, getMemoOptions(table.options, debug, "getCenterLeafHeaders"));
+      }, getMemoOptions(table.options, debug2, "getCenterLeafHeaders"));
       table.getLeftLeafHeaders = memo(() => [table.getLeftFlatHeaders()], (flatHeaders) => {
         return flatHeaders.filter((header) => {
           var _header$subHeaders2;
           return !((_header$subHeaders2 = header.subHeaders) != null && _header$subHeaders2.length);
         });
-      }, getMemoOptions(table.options, debug, "getLeftLeafHeaders"));
+      }, getMemoOptions(table.options, debug2, "getLeftLeafHeaders"));
       table.getRightLeafHeaders = memo(() => [table.getRightFlatHeaders()], (flatHeaders) => {
         return flatHeaders.filter((header) => {
           var _header$subHeaders3;
           return !((_header$subHeaders3 = header.subHeaders) != null && _header$subHeaders3.length);
         });
-      }, getMemoOptions(table.options, debug, "getRightLeafHeaders"));
+      }, getMemoOptions(table.options, debug2, "getRightLeafHeaders"));
       table.getLeafHeaders = memo(() => [table.getLeftHeaderGroups(), table.getCenterHeaderGroups(), table.getRightHeaderGroups()], (left, center, right) => {
         var _left$0$headers, _left$, _center$0$headers, _center$, _right$0$headers, _right$;
         return [...(_left$0$headers = (_left$ = left[0]) == null ? undefined : _left$.headers) != null ? _left$0$headers : [], ...(_center$0$headers = (_center$ = center[0]) == null ? undefined : _center$.headers) != null ? _center$0$headers : [], ...(_right$0$headers = (_right$ = right[0]) == null ? undefined : _right$.headers) != null ? _right$0$headers : []].map((header) => {
           return header.getLeafHeaders();
         }).flat();
-      }, getMemoOptions(table.options, debug, "getLeafHeaders"));
+      }, getMemoOptions(table.options, debug2, "getLeafHeaders"));
     }
   };
   ColumnFaceting = {
@@ -71383,7 +74950,7 @@ var init_lib = __esm(() => {
 function trueFn() {
   return true;
 }
-function resolveSource(s) {
+function resolveSource2(s) {
   return "value" in s ? s.value : s;
 }
 function mergeProxy() {
@@ -71393,14 +74960,14 @@ function mergeProxy() {
   return new Proxy({
     get(property) {
       for (let i = sources.length - 1;i >= 0; i--) {
-        const v = resolveSource(sources[i])[property];
+        const v = resolveSource2(sources[i])[property];
         if (v !== undefined)
           return v;
       }
     },
     has(property) {
       for (let i = sources.length - 1;i >= 0; i--) {
-        if (property in resolveSource(sources[i]))
+        if (property in resolveSource2(sources[i]))
           return true;
       }
       return false;
@@ -71408,7 +74975,7 @@ function mergeProxy() {
     keys() {
       const keys = [];
       for (let i = 0;i < sources.length; i++)
-        keys.push(...Object.keys(resolveSource(sources[i])));
+        keys.push(...Object.keys(resolveSource2(sources[i])));
       return [...Array.from(new Set(keys))];
     }
   }, propTraps);
@@ -71894,7 +75461,7 @@ var init_atom = __esm(() => {
 });
 
 // node_modules/@tanstack/store/dist/store.js
-function createStore(valueOrFn, actions) {
+function createStore2(valueOrFn, actions) {
   if (typeof valueOrFn === "function")
     return new ReadonlyStore(valueOrFn);
   if (actions)
@@ -71936,14 +75503,14 @@ var Store = class {
     return this.atom.subscribe(toObserver(observerOrFn));
   }
 };
-var init_store = __esm(() => {
+var init_store2 = __esm(() => {
   init_atom();
 });
 
 // node_modules/@tanstack/store/dist/index.js
 var init_dist5 = __esm(() => {
   init_atom();
-  init_store();
+  init_store2();
 });
 
 // node_modules/@tanstack/pacer-lite/dist/lite-throttler.js
@@ -73690,9 +77257,9 @@ class FormApi {
         }
       }
     }
-    this.baseStore = createStore(baseStoreVal);
+    this.baseStore = createStore2(baseStoreVal);
     let prevBaseStore = undefined;
-    this.fieldMetaDerived = createStore((prevVal) => {
+    this.fieldMetaDerived = createStore2((prevVal) => {
       const currBaseStore = this.baseStore.get();
       let originalMetaCount = 0;
       const fieldMeta = {};
@@ -73733,7 +77300,7 @@ class FormApi {
       prevBaseStore = this.baseStore.get();
       return fieldMeta;
     });
-    this.formGroupMetaDerived = createStore((prevVal) => {
+    this.formGroupMetaDerived = createStore2((prevVal) => {
       const currBaseStore = this.baseStore.get();
       const currFieldMeta = this.fieldMetaDerived.get();
       const result = {};
@@ -73831,7 +77398,7 @@ class FormApi {
       return result;
     });
     let prevBaseStoreForStore = undefined;
-    this.store = createStore((prevVal) => {
+    this.store = createStore2((prevVal) => {
       const currBaseStore = this.baseStore.get();
       const currFieldMeta = this.fieldMetaDerived.get();
       const fieldMetaValues = Object.values(currFieldMeta).filter(Boolean);
@@ -74504,7 +78071,7 @@ class FieldApi {
       listeners: {},
       formListeners: {}
     };
-    this.store = createStore((prevVal) => {
+    this.store = createStore2((prevVal) => {
       this.form.store.get();
       const meta = this.form.getFieldMeta(this.name) ?? {
         ...defaultFieldMeta,
@@ -75278,7 +78845,7 @@ class FormGroupApi {
         onDynamic: undefined
       }
     };
-    this.store = createStore((prevVal) => {
+    this.store = createStore2((prevVal) => {
       this.form.formGroupMetaDerived.get();
       this.form.baseStore.get();
       const meta = this.form.getFormGroupMeta(this.name) ?? getDefaultFormGroupMeta(opts.defaultMeta);
@@ -75583,22 +79150,22 @@ var init_esm3 = __esm(() => {
 
 // node_modules/pele/dist/esm/chunks/FTXIJQGB.js
 function a(e) {
-  return r4.has(e);
+  return r5.has(e);
 }
 function i3(e) {
-  return e === undefined ? "rect" : n.get(e) ?? r4.get(e) ?? "rect";
+  return e === undefined ? "rect" : n.get(e) ?? r5.get(e) ?? "rect";
 }
-var c3, o3, n, r4;
+var c3, o3, n, r5;
 var init_FTXIJQGB = __esm(() => {
   c3 = [["rect", "proc", "process", "rectangle", "squareRect"], ["rounded", "event", "roundedRect"], ["stadium", "terminal", "pill"], ["fr-rect", "subprocess", "subproc", "framed-rectangle", "subroutine"], ["cyl", "db", "database", "cylinder"], ["datastore", "data-store"], ["folder", "directory"], ["bucket"], ["console"], ["browser"], ["person"], ["circle", "circ"], ["bang"], ["cloud"], ["diam", "decision", "diamond", "question"], ["hex", "hexagon", "prepare"], ["lean-r", "lean-right", "in-out", "lean_right"], ["lean-l", "lean-left", "out-in", "lean_left"], ["trap-b", "priority", "trapezoid-bottom", "trapezoid"], ["trap-t", "manual", "trapezoid-top", "inv-trapezoid", "inv_trapezoid"], ["dbl-circ", "double-circle", "doublecircle"], ["text"], ["notch-rect", "card", "notched-rectangle"], ["lin-rect", "lined-rectangle", "lined-process", "lin-proc", "shaded-process"], ["sm-circ", "start", "small-circle", "stateStart"], ["fr-circ", "stop", "framed-circle", "stateEnd"], ["fork", "join", "forkJoin"], ["hourglass", "collate"], ["brace", "comment", "brace-l"], ["brace-r"], ["braces"], ["bolt", "com-link", "lightning-bolt"], ["doc", "document"], ["delay", "half-rounded-rectangle"], ["h-cyl", "das", "horizontal-cylinder"], ["lin-cyl", "disk", "lined-cylinder"], ["curv-trap", "curved-trapezoid", "display"], ["div-rect", "div-proc", "divided-rectangle", "divided-process"], ["tri", "extract", "triangle"], ["win-pane", "internal-storage", "window-pane"], ["f-circ", "junction", "filled-circle"], ["notch-pent", "loop-limit", "notched-pentagon"], ["flip-tri", "manual-file", "flipped-triangle"], ["sl-rect", "manual-input", "sloped-rectangle"], ["docs", "documents", "st-doc", "stacked-document"], ["st-rect", "procs", "processes", "stacked-rectangle"], ["bow-rect", "stored-data", "bow-tie-rectangle"], ["cross-circ", "summary", "crossed-circle"], ["tag-doc", "tagged-document"], ["tag-rect", "tagged-rectangle", "tag-proc", "tagged-process"], ["flag", "paper-tape"], ["odd", "rect_left_inv_arrow"], ["lin-doc", "lined-document"]];
   o3 = ["state", "choice", "note", "composite", "rectWithTitle", "labelRect", "block_arrow", "collapsedGroup", "iconSquare", "iconCircle", "icon", "iconRounded", "imageSquare", "anchor", "kanbanItem", "mindmapCircle", "defaultMindmapNode", "classBox", "erBox", "requirementBox", "usecaseActor", "usecaseActorHollow", "usecaseActorAwesome", "usecaseActorIcon", "usecaseBusiness", "usecaseEllipse", "usecaseJsonTable"];
   n = new Map([["square", "rect"], ["round", "rounded"], ["ellipse", "ellipse"], ["hexagon", "hex"], ["diamond", "diam"]]);
-  r4 = new Map;
+  r5 = new Map;
   for (let e of c3)
     for (let t of e)
-      r4.set(t, e[0]);
+      r5.set(t, e[0]);
   for (let e of o3)
-    r4.set(e, e);
+    r5.set(e, e);
 });
 
 // node_modules/pele/dist/esm/chunks/7WLXJQOR.js
@@ -76212,7 +79779,7 @@ function kn2(n, c, e) {
   for (let k = 0;k < i; k++)
     n[k].rank = h[k] - $;
 }
-function on(n, c, e, i, s, d, p) {
+function on2(n, c, e, i, s, d, p) {
   let g = e === 0 ? n.predStart : n.succStart, l = e === 0 ? n.predE : n.succE, r = e === 0 ? n.EF : n.ET, f = n.pos;
   for (let u = g[c];u < g[c + 1]; u++)
     s[l[u]] !== 0 && d.push(l[u]);
@@ -76241,7 +79808,7 @@ function xn2(n, c, e, i) {
     let r = Math.min(c[l].span, d[l]);
     if (!(r <= 0 || c[l].kind !== 0))
       for (let f = 0;f < 2; f++) {
-        let I = [], h = [], A = on(n, l, f, r, f === 0 ? i : e, I, h);
+        let I = [], h = [], A = on2(n, l, f, r, f === 0 ? i : e, I, h);
         if (A === 0)
           continue;
         let u = f === 0 ? g : p, y = -A / 2;
@@ -76333,7 +79900,7 @@ function vn2(n, c, e, i, s, d, p) {
     if (!(_ <= 0 || c[S].kind !== 0))
       for (let M = 0;M < 2; M++) {
         let Y = M === 0 ? r : f, j = M === 0 ? y : A, X = M === 0 ? $ : u, o = [], m = [];
-        if (on(n, S, M, _, M === 0 ? s : i, o, m), o.length === 0)
+        if (on2(n, S, M, _, M === 0 ? s : i, o, m), o.length === 0)
           continue;
         o.length === 1 && (m[0] = 0);
         let N = [];
@@ -78320,7 +81887,7 @@ function Pt3(o) {
       case 118:
         return i(o.charCodeAt(e2 + 1)) ? q() : (f(63, e2, e2 + 1), true);
     }
-    return e(t) ? J(t) ? true : (a = g(rn4, e2)) >= 0 ? (f(74, e2, a), true) : (a = g(on2, e2)) >= 0 ? (f(75, e2, a), true) : false : t < 128 ? q() : h5(t) ? (f(66, e2, e2 + 1), true) : false;
+    return e(t) ? J(t) ? true : (a = g(rn4, e2)) >= 0 ? (f(74, e2, a), true) : (a = g(on3, e2)) >= 0 ? (f(75, e2, a), true) : false : t < 128 ? q() : h5(t) ? (f(66, e2, e2 + 1), true) : false;
   }, l = (t, a, r, E) => {
     if (t === 34)
       return P(), true;
@@ -79391,7 +82958,7 @@ var Ae = class {
   subgraph(s) {
     return this.subgraphLookup.get(s);
   }
-}, Pe2, Ot4, Ht4, Yt3, Xt3, jt4, Qt3, qt3, zt5, Jt4, Zt3, en4, Me3, Dt4, tn4, wt3, nn4, ve2, sn3, xt4, rn4, on2, an2, ln3, me3, Fe3, Ge3, Ue3, Mt3 = "'UNICODE_TEXT', 'TEXT', 'TAGSTART'", ue4, vt4, cn3, Ft3 = "'SEMI', 'NEWLINE', 'SPACE', 'EOF', 'subgraph', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'STYLE', 'LINKSTYLE', 'CLASSDEF', 'CLASS', 'CLICK', 'NODE_STRING'", un3 = 40, pn3 = 16, hn3 = 48, $t3 = 20, $e = 26, Ke2 = ' fill="var(--_s)" stroke="var(--_b)"', gn3 = ' stroke="var(--_b)"', es2;
+}, Pe2, Ot4, Ht4, Yt3, Xt3, jt4, Qt3, qt3, zt5, Jt4, Zt3, en4, Me3, Dt4, tn4, wt3, nn4, ve2, sn3, xt4, rn4, on3, an2, ln3, me3, Fe3, Ge3, Ue3, Mt3 = "'UNICODE_TEXT', 'TEXT', 'TAGSTART'", ue4, vt4, cn3, Ft3 = "'SEMI', 'NEWLINE', 'SPACE', 'EOF', 'subgraph', 'acc_title', 'acc_descr', 'acc_descr_multiline_value', 'STYLE', 'LINKSTYLE', 'CLASSDEF', 'CLASS', 'CLICK', 'NODE_STRING'", un3 = 40, pn3 = 16, hn3 = 48, $t3 = 20, $e = 26, Ke2 = ' fill="var(--_s)" stroke="var(--_b)"', gn3 = ' stroke="var(--_b)"', es2;
 var init_O3ACPFEJ = __esm(() => {
   init_FTXIJQGB();
   init__7OAKGN26();
@@ -79430,7 +82997,7 @@ var init_O3ACPFEJ = __esm(() => {
   sn3 = /\s*[xo<]?-\.\s*/y;
   xt4 = /\s*~~~+\s*/y;
   rn4 = /(?:\r?\n)+/y;
-  on2 = /[^\S\n\r]+/y;
+  on3 = /[^\S\n\r]+/y;
   an2 = /\(\s*\)/y;
   ln3 = /\n\s*/g;
   me3 = new Uint8Array(77);
@@ -90299,7 +93866,7 @@ function nn5(t) {
   let n = t.kind;
   return n.endsWith("person") ? "person" : n.endsWith("_db") ? "cyl" : n.endsWith("_queue") ? "h-cyl" : "rect";
 }
-function on3(t, e, n, r, u = Ve9) {
+function on4(t, e, n, r, u = Ve9) {
   let s = nn5(t), l = s === "h-cyl" ? 36 : 0, o = s === "person" ? xe7 : s === "cyl" ? 24 : 0, a = u - 2 * Lt7 - l, f = [ne("\xAB" + t.kind.replace(/_/g, " ") + "\xBB", false, e, r - 1, a), ne(t.label, false, e, n, a, 1), ne(t.techn ? `[${t.techn}]` : undefined, false, e, r, a), ne(t.descr, false, e, r, a)], h = 0, m = f[3].height > 0 ? 4 : 0;
   for (let p of f)
     h = Math.max(h, p.width), m += p.height;
@@ -90339,7 +93906,7 @@ function Tt7(t, e, n, r, u, s) {
   for (let i of t.shapes)
     if (i.parent) {
       let c = h.get(i.parent) ?? 0, E = u === undefined ? Ve9 : Math.max(100, Math.min(Ve9, u - 2 * c * l - 32));
-      o.get(i.parent)?.nodes.push(on3(i, e, n, r, E));
+      o.get(i.parent)?.nodes.push(on4(i, e, n, r, E));
     }
   let m = Math.max(1, t.shapeInRow), p = Math.max(1, t.boundaryInRow), S = new Map;
   for (let i = f.length - 1;i >= 0; i--) {
@@ -92271,7 +95838,7 @@ function Nt9(e, t) {
   let n = Math.max(e.up + t.sep, 2 * t.arc);
   return { kind: 5, width: e.width + 4 * t.arc, up: n, down: e.down, kids: [e], text: "", id: "", reach: n };
 }
-function on4(e, t, n = 1 / 0) {
+function on5(e, t, n = 1 / 0) {
   let r = new Map, o = [[e, n]];
   for (let l = 0;n !== 1 / 0 && l < o.length; l++) {
     let [a, c] = o[l];
@@ -92392,7 +95959,7 @@ function an3(e, t, n, r) {
     }
   }, be2 = "", xe = le2.width, Re = E + Ot, Ee = E + le2.height;
   for (let I of e.rules) {
-    let T = on4(I.definition, u, r ? Math.max(80, (n.maxWidth ?? 320) - 2 * E - 4 * h2 - 2 * Ie7 - 1) : 1 / 0), D = ge6(I.name), $ = Re + De + en7 + T.up, C = E + 2 * h2, b = C + Ie7, f = b + T.width + Ie7;
+    let T = on5(I.definition, u, r ? Math.max(80, (n.maxWidth ?? 320) - 2 * E - 4 * h2 - 2 * Ie7 - 1) : 1 / 0), D = ge6(I.name), $ = Re + De + en7 + T.up, C = E + 2 * h2, b = C + Ie7, f = b + T.width + Ie7;
     H = "", de2 = "", ce = "", O(C, $, b), O(b + T.width, $, f), vt(T, b, $);
     let R = h2 > 0 ? `<circle class="pele-marker pele-start" cx="${x5(E + h2)}" cy="${x5($)}" r="${x5(h2)}" fill="var(--_l)"/><circle class="pele-marker pele-end" cx="${x5(f + h2)}" cy="${x5($)}" r="${x5(h2)}" fill="var(--_l)"/>` : "";
     be2 += `<g class="pele-rule" data-id="${L4(I.name)}"><text class="pele-rule-name" x="${x5(E)}" y="${x5(Re + De / 2 + c * 0.35)}" font-size="${x5(c)}" font-weight="var(--_hw)" text-anchor="start">${S4(D)}</text><path class="pele-edge pele-track" d="${H}" fill="none" stroke="var(--_l)"${w}/>` + (de2 ? `<path class="pele-marker" d="${de2}" fill="var(--_l)"/>` : "") + R + ce + "</g>", xe = Math.max(xe, f + 2 * h2 - E, u.measurer.width(D, c, 1)), Ee = $ + T.down, Re = Ee + u.sep + tn8;
@@ -92576,7 +96143,7 @@ function Vt11(n) {
     return;
   let t = {}, i = false;
   for (let o of Object.keys(n))
-    on5.has(o) || (t[o] = n[o], i = true);
+    on6.has(o) || (t[o] = n[o], i = true);
   return i ? t : undefined;
 }
 function Yt13(n) {
@@ -93778,7 +97345,7 @@ function en8(n, t, i, o) {
 function it10(n, t) {
   return `M${x5(n - 1.75)},${x5(t)}a1.75,1.75 0 1 0 3.5,0a1.75,1.75 0 1 0 -3.5,0Z`;
 }
-var nn8, sn6, rn8, Se6 = "roundedRect", on5, an4, cn5, fn6, we10 = class {
+var nn8, sn6, rn8, Se6 = "roundedRect", on6, an4, cn5, fn6, we10 = class {
   type = "agentflow";
   direction;
   nodes = new Map;
@@ -94151,7 +97718,7 @@ var init_XQ5S3AI3 = __esm(() => {
   nn8 = new Map([["task", "roundedRect"], ["tool", "subroutine"], ["input", "lean-right"], ["decision", "diamond"], ["refdoc", "lin-doc"], ["action", "hexagon"], ["round", "rect"]]);
   sn6 = new Set(["doc", "stadium", "terminal", "circle", "trapezoid", "inv_trapezoid", "inv-trapezoid", "doublecircle", "double-circle", "typeDeclaration", "procs", "lean_left", "lean-left", "in-out", "cylinder", "ellipse", "odd", "tag-rect", "tagged-rectangle", "delay", "half-rounded-rectangle", "lin-rect", "lined-rectangle", "win-pane", "window-pane", "curv-trap", "curved-trapezoid"]);
   rn8 = new Set(["roundedRect", "subroutine", "subprocess", "subproc", "framed-rectangle", "lean-right", "diamond", "lin-doc", "lined-document", "hexagon", "hex", "connector", "collapsedGroup"]);
-  on5 = new Set(["shape", "view", "icon", "img", "form", "pos", "w", "h", "class", "style", "labelType"]);
+  on6 = new Set(["shape", "view", "icon", "img", "form", "pos", "w", "h", "class", "style", "labelType"]);
   an4 = new Set(["subroutine", "subprocess", "subproc", "framed-rectangle", "tool"]);
   cn5 = /:\s*[>|][\d+-]*\s*$/;
   fn6 = /,([\t ]*)$/;
@@ -94263,7 +97830,7 @@ function ve9(n, e, t) {
   let { line: r } = R3(n, ee8(n, e + 1));
   throw new q3(`Line ${r}: ${t}`, "syntax", { type: "treeView", line: r });
 }
-function on6(n, e) {
+function on7(n, e) {
   let t = 0;
   for (let r = 0;t < n.length && r < e; t++)
     r += n[t] === "\t" ? 4 : 1;
@@ -94312,7 +97879,7 @@ function Se7(n) {
       let C = h.slice(y).trimEnd();
       C || ve9(n, s, "Empty node \u2014 expected a filename or directory name after the box-drawing prefix");
       let _ = nn9.repeat(O);
-      T(_ + C, s, (M) => on6(p, y + Math.max(M - _.length, 0)));
+      T(_ + C, s, (M) => on7(p, y + Math.max(M - _.length, 0)));
     } else {
       if (Ze15.test(h))
         continue;
@@ -98479,14 +102046,17 @@ var init_error_404 = __esm(() => {
   init_nitro();
   init_server_renderer();
   init_ansi();
-  init_renderer();
+  init_renderer2();
   init_runtime();
   init_utils2();
-  init_floating_ui_vue();
-  init_dist4();
+  init_button2();
+  init_renderer();
+  init_collapsible();
   init_pele();
   init_core();
   init_sankey();
+  init_floating_ui_vue();
+  init_dist4();
   import_es5 = __toESM(require_es5(), 1);
   NuxtLink = /* @__PURE__ */ defineNuxtLink(nuxtLinkDefaults);
   _sfc_main = {
@@ -98570,14 +102140,17 @@ var init_error_500 = __esm(() => {
   init_server_placeholder();
   init_ansi();
   init_nitro();
-  init_renderer();
+  init_renderer2();
   init_runtime();
   init_utils2();
-  init_floating_ui_vue();
-  init_dist4();
+  init_button2();
+  init_renderer();
+  init_collapsible();
   init_pele();
   init_core();
   init_sankey();
+  init_floating_ui_vue();
+  init_dist4();
   import_es52 = __toESM(require_es5(), 1);
   _sfc_main2 = {
     __name: "error-500",
@@ -99211,6 +102784,1409 @@ function useRequestEvent(nuxtApp) {
   nuxtApp ||= useNuxtApp();
   return nuxtApp.ssrContext?.event;
 }
+function rendersSomething(nodes) {
+  return nodes.some((node) => !exports_vue.isVNode(node) || node.type !== exports_vue.Comment && (node.type !== exports_vue.Fragment || (Array.isArray(node.children) ? rendersSomething(node.children) : !!node.children)));
+}
+function slotContent(slot, props) {
+  const nodes = slot?.(props);
+  return nodes && rendersSomething(nodes) ? nodes : undefined;
+}
+function inDeactivatedPage(instance) {
+  for (let current = instance;current; current = current.parent)
+    if (current.isDeactivated)
+      return true;
+  return false;
+}
+function useBindings() {
+  const bound = /* @__PURE__ */ new Map;
+  exports_vue.getCurrentScope();
+  let isReleased = inDeactivatedPage(exports_vue.getCurrentInstance());
+  const refs = /* @__PURE__ */ new WeakMap;
+  const held = /* @__PURE__ */ new WeakMap;
+  const outside = {};
+  return (ref, slot) => {
+    const owner = exports_vue.getCurrentInstance() ?? outside;
+    let own = refs.get(owner);
+    if (!own)
+      refs.set(owner, own = /* @__PURE__ */ new WeakMap);
+    let wrapped = own.get(ref);
+    if (wrapped)
+      return wrapped;
+    const suspense = owner.suspense;
+    let mine = null;
+    wrapped = (value) => {
+      const el = value && typeof value === "object" && "$el" in value ? value.$el : value;
+      if (!el) {
+        const last = mine;
+        mine = null;
+        if (bound.get(ref) !== last)
+          return;
+        bound.delete(ref);
+        return ref(null);
+      }
+      let slots = held.get(el);
+      if (!slots)
+        held.set(el, slots = /* @__PURE__ */ new Map);
+      const previous = slots.get(slot);
+      slots.set(slot, ref);
+      if (previous && previous !== ref && bound.get(previous) === el) {
+        bound.delete(previous);
+        if (!isReleased)
+          previous(null);
+      }
+      mine = el;
+      bound.set(ref, el);
+      if (isReleased)
+        return;
+      if (suspense?.pendingBranch)
+        suspense.effects.push(() => bound.get(ref) === el && ref(el));
+      else
+        ref(el);
+    };
+    own.set(ref, wrapped);
+    return wrapped;
+  };
+}
+function refuseVapor(subject) {
+  if (!exports_vue.getCurrentInstance() && exports_vue.hasInjectionContext())
+    throw new Error(`${subject} isn't set up in a VDOM component's setup. In a Vapor app, install vaporInteropPlugin, and define your own parts with defineComponent.`);
+}
+function bothRefs(a, b) {
+  if (!a || !b)
+    return a ?? b;
+  let inner = combined.get(a);
+  if (!inner)
+    combined.set(a, inner = /* @__PURE__ */ new WeakMap);
+  let ref2 = inner.get(b);
+  if (!ref2) {
+    ref2 = (el) => {
+      a(el);
+      b(el);
+    };
+    inner.set(b, ref2);
+  }
+  return ref2;
+}
+function styleObject(css) {
+  let style = styles.get(css);
+  if (style)
+    return style;
+  style = {};
+  for (const declaration of css.split(";")) {
+    const index = declaration.indexOf(":");
+    if (index !== -1)
+      style[declaration.slice(0, index).trim()] = declaration.slice(index + 1).trim();
+  }
+  if (styles.size >= 500)
+    styles.clear();
+  styles.set(css, style);
+  return style;
+}
+function listenerProp(type) {
+  let prop = listenerProps.get(type);
+  if (!prop)
+    listenerProps.set(type, prop = `on${type[0].toUpperCase()}${type.slice(1)}`);
+  return prop;
+}
+function vueHandlersOf(part) {
+  const handlers$1 = handlers(part);
+  const cached = cachedVueHandlers.get(part);
+  if (cached && cached.source === handlers$1)
+    return cached.entries;
+  let entries = null;
+  for (const type in handlers$1) {
+    const handler = handlers$1[type];
+    partListeners.add(handler);
+    (entries ??= []).push({
+      prop: listenerProp(type),
+      handler
+    });
+  }
+  cachedVueHandlers.set(part, {
+    source: handlers$1,
+    entries
+  });
+  return entries;
+}
+function mergeAttrs(result, attrs, hasUser) {
+  const own = yieldToAuthor(attrs, hasUser ? (name) => result[name] != null : neverHas);
+  for (const key in own) {
+    const value = own[key];
+    if (value === undefined || hasUser && key === "id" && result.id != null)
+      continue;
+    if (key === "style")
+      result.style = hasUser && result.style ? exports_vue.normalizeStyle([result.style, styleObject(value)]) : styleObject(value);
+    else
+      result[key] = hasUser && key === "class" && result.class ? exports_vue.normalizeClass([result.class, value]) : value;
+  }
+  return result;
+}
+function scopeKey(primitive) {
+  let key = scopes.get(primitive);
+  if (!key)
+    scopes.set(primitive, key = Symbol(primitive.name));
+  return key;
+}
+function useScope(primitive) {
+  return exports_vue.inject(scopeKey(primitive), null);
+}
+function provideHandle(handle) {
+  exports_vue.provide(scopeKey(handle.primitive), {
+    handle,
+    around: {}
+  });
+}
+function provideProps(primitive, slot, props) {
+  const scope = useScope(primitive);
+  if (scope)
+    exports_vue.provide(scopeKey(primitive), {
+      ...scope,
+      around: {
+        ...scope.around,
+        [slot]: props
+      }
+    });
+}
+function usePrimitive(primitive, options) {
+  refuseVapor("A ui-sdk root");
+  const id = `ui-sdk-${exports_vue.useId()}`;
+  const snapshot = createListSnapshots(primitive, memo2);
+  noteEarlyText();
+  let instance;
+  exports_vue.watchEffect(() => {
+    const latest = snapshot({
+      ...options(),
+      id
+    });
+    if (instance) {
+      instance.setOptions(latest);
+      return;
+    }
+    instance = unwatched(() => primitive(latest));
+    if (instance.preview(latest))
+      instance.setOptions(latest);
+  });
+  let version;
+  let unsubscribeVersion;
+  const trackVersion = () => {
+    if (!version) {
+      const refVersion = exports_vue.shallowRef(renderVersion(instance));
+      version = refVersion;
+      unsubscribeVersion = instance.subscribe(() => refVersion.value = renderVersion(instance));
+    }
+    version.value;
+  };
+  exports_vue.onScopeDispose(() => {
+    unsubscribeVersion?.();
+    instance.destroy();
+  });
+  const partRef = useBindings();
+  const watchPart = createPartWatcher(instance);
+  watchers2.set(instance, watchPart);
+  const track = (part) => {
+    const owner = exports_vue.getCurrentInstance();
+    if (owner)
+      return watchPart(owner, part);
+    trackVersion();
+  };
+  const buildSlot = (part, name, user, attrs) => {
+    const result = {};
+    let hasUser = false;
+    for (const key in user)
+      if (key !== "ref") {
+        result[key] = user[key];
+        hasUser = true;
+      }
+    mergeAttrs(result, attrs, hasUser);
+    const entries = vueHandlersOf(part);
+    if (entries)
+      for (let index = 0;index < entries.length; index++) {
+        const { prop, handler } = entries[index];
+        const userHandler = hasUser ? result[prop] : undefined;
+        if (userHandler) {
+          const wrapped = (event) => {
+            if (Array.isArray(userHandler))
+              for (let i = 0;i < userHandler.length; i++)
+                userHandler[i]?.(event);
+            else
+              userHandler(event);
+            handler(event);
+          };
+          partListeners.add(wrapped);
+          result[prop] = wrapped;
+        } else
+          result[prop] = handler;
+      }
+    result.ref = bothRefs(user.ref, partRef(ref(part, refOptions), name));
+    return result;
+  };
+  const value = {
+    primitive,
+    instance,
+    get api() {
+      return instance.api;
+    },
+    get state() {
+      trackVersion();
+      return instance.get();
+    },
+    present(name, props) {
+      const part = instance.part(name, props);
+      const present$1 = present(part);
+      const watched = track(part);
+      if (watched)
+        watched.present = present$1;
+      return present$1;
+    },
+    slot(name, props, user = emptyObject) {
+      const part = instance.part(name, props);
+      takeOwnId(part, user.id);
+      const attrs$1 = attrs(part);
+      const watched = track(part);
+      if (watched)
+        watched.attrs = attrs$1;
+      return buildSlot(part, name, user, attrs$1);
+    }
+  };
+  partRenders.set(value, (name, props, user) => {
+    const part = instance.part(name, props);
+    const present$2 = present(part);
+    const watched = track(part);
+    if (watched)
+      watched.present = present$2;
+    if (!present$2)
+      return null;
+    takeOwnId(part, user.id);
+    const attrs$2 = attrs(part);
+    if (watched)
+      watched.attrs = attrs$2;
+    return buildSlot(part, name, user, attrs$2);
+  });
+  provideHandle(value);
+  return value;
+}
+function createPartWatcher(instance) {
+  const owners = /* @__PURE__ */ new WeakMap;
+  function check(part, watch, liveOnly) {
+    watch.onChange?.();
+    const moved = () => watch.present !== undefined && present(part, watch.props) !== watch.present;
+    if (liveOnly) {
+      if (moved())
+        watch.tick.value++;
+      return;
+    }
+    const version = renderVersion(instance);
+    if (version === watch.version)
+      return;
+    watch.version = version;
+    if (moved() || watch.attrs && !sameAttrs(attrs(part, watch.props), watch.attrs, directNames(part)))
+      watch.tick.value++;
+  }
+  return (owner, part) => {
+    let watched = owners.get(owner);
+    if (!watched) {
+      const own = watched = /* @__PURE__ */ new Map;
+      owners.set(owner, own);
+    }
+    let watch = watched.get(part);
+    if (!watch)
+      watched.set(part, watch = {
+        tick: exports_vue.shallowRef(0),
+        props: part.props,
+        version: 0
+      });
+    watch.props = part.props;
+    watch.version = renderVersion(instance);
+    const subscription = selectedKeys(part);
+    if (watch.subscription !== subscription) {
+      const current = watch;
+      current.unsubscribe?.();
+      current.subscription = subscription;
+      current.unsubscribe = subscribe(part, (liveOnly) => check(part, current, liveOnly));
+    }
+    watch.tick.value;
+    return watch;
+  };
+}
+function sameAttrs(a, b, skip) {
+  let aCount = 0;
+  for (const key in a) {
+    aCount++;
+    if ((a[key] !== b[key] || !(key in b)) && !skip?.includes(key))
+      return false;
+  }
+  let bCount = 0;
+  for (const _ in b)
+    bCount++;
+  return aCount === bCount;
+}
+function trackedState(instance, name, props, component = exports_vue.getCurrentInstance()) {
+  const tick = exports_vue.shallowRef(0);
+  let last;
+  let unsubscribe;
+  const read = /* @__PURE__ */ new Set;
+  const current = () => partState(instance.part(name, props()));
+  const changed = (next) => {
+    for (const key of read)
+      if (!sameSlotState(next[key], last[key]))
+        return true;
+    return false;
+  };
+  const listener = () => {
+    const next = current();
+    if (!changed(next))
+      return;
+    last = next;
+    read.clear();
+    tick.value++;
+  };
+  const shared = component && watchers2.get(instance);
+  let watch;
+  let subscribed;
+  let selected;
+  const watchPart = (part) => {
+    const values = selectedKeys(part);
+    if (part === subscribed && values === selected)
+      return;
+    subscribed = part;
+    selected = values;
+    if (shared) {
+      if (watch)
+        watch.onChange = undefined;
+      watch = shared(component, part);
+      watch.onChange = listener;
+      return;
+    }
+    unsubscribe?.();
+    unsubscribe = subscribe(part, listener);
+  };
+  if (component)
+    ;
+  else
+    exports_vue.onScopeDispose(() => unsubscribe?.());
+  return new Proxy({}, { get(_, key) {
+    tick.value;
+    const part = instance.part(name, props());
+    last = partState(part);
+    if (typeof key === "string")
+      read.add(key);
+    watchPart(part);
+    return last[key];
+  } });
+}
+function contentOf(slots, own) {
+  let content = contents.get(slots);
+  if (!content) {
+    const latest = exports_vue.shallowRef(own);
+    contents.set(slots, content = {
+      own: latest,
+      component: () => latest.value()
+    });
+  }
+  content.own.value = own;
+  return content.component;
+}
+function renderPartElement(props, slots, getState, element) {
+  const { tag, children, hidden } = element;
+  if (slots.render) {
+    const own2 = children ? () => children(getState()) : () => slots.default?.({ get state() {
+      return getState();
+    } });
+    const { ref: ref2, ...slotProps } = props;
+    const rendered = slots.render({
+      props: ref2 ? {
+        ...slotProps,
+        ...vnodeHooks(ref2)
+      } : slotProps,
+      get state() {
+        return getState();
+      },
+      children: contentOf(slots, own2)
+    });
+    if (ref2)
+      attachRef(rendered, ref2, props["data-slot"]);
+    if (hidden)
+      return [...rendered, hidden()];
+    return rendered.length === 1 ? rendered[0] : rendered;
+  }
+  const own = children ? children(getState()) : slots.default?.({ get state() {
+    return getState();
+  } });
+  return exports_vue.h(tag, props, hidden ? [own, hidden()] : own);
+}
+function vnodeHooks(ref2) {
+  let own = hooks.get(ref2);
+  if (!own) {
+    const bind = (vnode) => {
+      if (!withPartRef.has(vnode) && vnode.el?.nodeType === Node.ELEMENT_NODE && hooked.get(ref2) !== vnode.el) {
+        hooked.set(ref2, vnode.el);
+        ref2(vnode.el);
+      }
+    };
+    own = {
+      onVnodeMounted: bind,
+      onVnodeUpdated: bind,
+      onVnodeUnmounted: (vnode) => {
+        if (hooked.get(ref2) === vnode.el) {
+          hooked.delete(ref2);
+          ref2(null);
+        }
+      }
+    };
+    hooks.set(ref2, own);
+  }
+  return own;
+}
+function attachRef(rendered, ref2, slot) {
+  const nodes = [...rendered];
+  while (nodes.length) {
+    const node = nodes.shift();
+    if (Array.isArray(node))
+      nodes.unshift(...node);
+    else if (exports_vue.isVNode(node) && node.props?.["data-slot"] === slot) {
+      if (!withPartRef.has(node)) {
+        withPartRef.add(node);
+        node.ref = exports_vue.cloneVNode(node, { ref: ref2 }, true).ref;
+      }
+      return;
+    } else if (exports_vue.isVNode(node) && (node.type === exports_vue.Fragment || node.type === exports_vue.Teleport) && Array.isArray(node.children))
+      nodes.unshift(...node.children);
+  }
+}
+function usePart(handle, slot, slotProps = () => ({}), props, element = "div") {
+  refuseVapor(`The ${slot} part`);
+  const component = exports_vue.getCurrentInstance();
+  if (!component)
+    throw new Error(`The ${slot} part must call usePart in its setup.`);
+  const owner = typeof handle === "function" ? useScope(handle)?.handle : handle;
+  if (!owner)
+    throw new Error(`The ${slot} part must be used inside its primitive's root.`);
+  const attrs = exports_vue.useAttrs();
+  const slots = exports_vue.useSlots();
+  const options = typeof element === "string" ? { tag: element } : element;
+  const fastRender = partRenders.get(owner);
+  let state;
+  const getState = () => state ??= trackedState(owner.instance, slot, slotProps, component);
+  const render = () => {
+    const current = slotProps();
+    const userAttrs = props ? props() : attrs;
+    let merged;
+    if (fastRender) {
+      merged = fastRender(slot, current, userAttrs);
+      if (!merged)
+        return null;
+    } else {
+      if (!owner.present(slot, current))
+        return null;
+      merged = owner.slot(slot, current, userAttrs);
+    }
+    return renderPartElement(options.extend ? options.extend(merged) : merged, slots, getState, options);
+  };
+  return Object.defineProperty(render, "state", {
+    get: getState,
+    enumerable: true
+  });
+}
+function warnAttributes(name, attrs, read = []) {
+  let hasExtra = false;
+  for (const key in attrs)
+    if (!read.includes(key)) {
+      hasExtra = true;
+      break;
+    }
+  if (!hasExtra)
+    return;
+  const keys = Object.keys(attrs).filter((key) => !read.includes(key)).join(", ");
+  if (!keys || warned.has(`${name} ${keys}`))
+    return;
+  warned.add(`${name} ${keys}`);
+  warn(`${name} renders no element, so it ignores ${keys}. Put them on one of its parts.`);
+}
+function compileSlotFields(slotSchema) {
+  const fields = [];
+  for (const prop in slotSchema) {
+    const spec = slotSchema[prop];
+    const kind = kindOf(spec);
+    if (kind === "callback")
+      continue;
+    fields.push({
+      prop,
+      isId: kind === "id",
+      from: fromOf(spec, prop),
+      required: typeof spec === "object" && !!spec.required,
+      key: kind === "key"
+    });
+  }
+  return fields;
+}
+function runtimeProps(...schemas) {
+  const props = {};
+  for (const schema of schemas)
+    for (const key in schema) {
+      const kind = kindOf(schema[key]);
+      if (kind !== "callback")
+        props[key] = propTypes[kind];
+    }
+  return props;
+}
+function eventsOf(schema) {
+  return Object.keys(schema).filter((key) => kindOf(schema[key]) === "callback").map((key) => {
+    const event = key[2].toLowerCase() + key.slice(3);
+    const model = event.endsWith("Change") ? event.slice(0, -6) : "";
+    return {
+      key,
+      event,
+      update: model in schema ? `update:${model}` : undefined
+    };
+  });
+}
+function emitters(events, emit) {
+  const callbacks = {};
+  for (const { key, event, update } of events)
+    callbacks[key] = (...args) => {
+      emit(event, ...args);
+      if (update && !args[1]?.canceled)
+        emit(update, args[0]);
+    };
+  return callbacks;
+}
+function withElement(_tag, part) {
+  return part;
+}
+function createParts(primitive, tags) {
+  const schema = schemaOf(primitive);
+  const name = pascal(primitive.name);
+  const tagOf = tags;
+  const provides = new Set(Object.values(schema.slots).flatMap((props) => Object.entries(props).flatMap(([key, spec]) => fromOf(spec, key)?.slot ?? [])));
+  const keyed = new Set(Object.entries(schema.slots).flatMap(([slot, props]) => Object.values(props).some((spec) => kindOf(spec) === "key") ? [slot] : []));
+  const options = Object.keys(schema.options).filter((option) => kindOf(schema.options[option]) !== "callback");
+  const rootSchema = tagOf.root ? schema.slots.root ?? {} : {};
+  const rootFields = tagOf.root ? compileSlotFields(rootSchema) : [];
+  const rootEvents = eventsOf({
+    ...schema.options,
+    ...rootSchema
+  });
+  const model = modelOf(rootEvents);
+  function useSlotProps(slot, compiled, props, callbacks, model2) {
+    if (!compiled.length && !callbacks)
+      return emptySlotProps;
+    const scope = useScope(primitive);
+    const around = scope?.around ?? emptyAround;
+    const ids = compiled.some((field) => field.isId) ? compiled.map((field) => field.isId ? exports_vue.useId() : undefined) : undefined;
+    for (let index = 0;index < compiled.length; index++) {
+      const field = compiled[index];
+      if (field.from && !around[field.from.slot] && field.required)
+        throw new Error(`<${name}${pascal(slot)}> must be used inside <${name}${pascal(field.from.slot)}>.`);
+    }
+    return () => {
+      const result = callbacks ? { ...callbacks } : {};
+      for (let index = 0;index < compiled.length; index++) {
+        const { prop, from, key } = compiled[index];
+        let value = props[prop];
+        if (value === undefined && prop === model2)
+          value = props.modelValue;
+        if (value === undefined)
+          value = ids?.[index] ?? (from && around[from.slot]?.()[from.prop]);
+        result[prop] = value;
+        if (key)
+          result.id = (scope?.handle.api).internal.keyOf(value);
+      }
+      return result;
+    };
+  }
+  const hasRootEvents = rootEvents.length > 0;
+  const parts = { Root: exports_vue.defineComponent({
+    name,
+    inheritAttrs: false,
+    props: {
+      ...runtimeProps(schema.options, rootSchema),
+      ...model ? { modelValue: null } : {}
+    },
+    emits: [...emitsOf(rootEvents), ...model ? ["update:modelValue"] : []],
+    setup(props, { slots, emit, attrs }) {
+      const callbacks = hasRootEvents ? emitters(rootEvents, (event, ...args) => {
+        emit(event, ...args);
+        if (event === `update:${model}`)
+          emit("update:modelValue", ...args);
+      }) : undefined;
+      const handle = usePrimitive(primitive, () => {
+        const current = callbacks ? { ...callbacks } : {};
+        for (let index = 0;index < options.length; index++) {
+          const option = options[index];
+          current[option] = props[option];
+        }
+        if (model && current[model] === undefined)
+          current[model] = props.modelValue;
+        return current;
+      });
+      if (!tagOf.root) {
+        warnAttributes(name, attrs);
+        return () => slots.default?.();
+      }
+      return usePart(handle, "root", useSlotProps("root", rootFields, props, callbacks, model), undefined, tagOf.root);
+    }
+  }) };
+  for (const slot in tagOf) {
+    if (slot === "root")
+      continue;
+    const partName = `${name}${pascal(slot)}`;
+    const slotSchema = schema.slots[slot] ?? {};
+    const compiled = compileSlotFields(slotSchema);
+    const events = eventsOf(slotSchema);
+    const hasEvents = events.length > 0;
+    const providesSlot = provides.has(slot);
+    const keyedSlot = keyed.has(slot);
+    const hasIdProp = "id" in slotSchema;
+    parts[pascal(slot)] = exports_vue.defineComponent({
+      name: partName,
+      inheritAttrs: false,
+      props: runtimeProps(slotSchema),
+      emits: emitsOf(events),
+      setup(props, { emit, attrs }) {
+        if (!useScope(primitive))
+          throw new Error(`<${partName}> must be used inside <${name}>.`);
+        const slotProps = useSlotProps(slot, compiled, props, hasEvents ? emitters(events, emit) : undefined);
+        if (providesSlot)
+          provideProps(primitive, slot, keyedSlot ? () => {
+            const current = slotProps();
+            return {
+              ...current,
+              value: current.id
+            };
+          } : slotProps);
+        return usePart(primitive, slot, slotProps, hasIdProp ? () => props.id == null ? attrs : {
+          ...attrs,
+          id: props.id
+        } : undefined, tagOf[slot]);
+      }
+    });
+  }
+  return parts;
+}
+function renderInline(s, links) {
+  return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(((?:https?:\/\/|#)[^)\s]+)\)/g, (_, t, u) => links === "label" ? t : `<a href="${u}"${u.startsWith("#") ? "" : ' rel="noreferrer"'}>${t}</a>`);
+}
+function inlineLinkLabel(s) {
+  return renderInline(s, "label");
+}
+function inline3(s, cites) {
+  const out = renderInline(s, "anchor");
+  if (!cites)
+    return out;
+  return out.replace(/\[@([a-z0-9][a-z0-9-]*)\]/g, (m, ref) => {
+    const c = cites.get(ref);
+    return c ? `<a class="cite" href="#${c.anchor}" aria-label="Citation ${c.n}">[${c.n}]</a>` : m;
+  });
+}
+function prose(s, cites) {
+  return s.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).map((block) => {
+    const lines = block.split(`
+`).map((l) => l.trim());
+    if (lines.every((l) => l.startsWith("- ")))
+      return `<ul class="bullets">${lines.map((l) => `<li>${inline3(l.slice(2), cites)}</li>`).join("")}</ul>`;
+    return `<p>${inline3(lines.join(" "), cites)}</p>`;
+  }).join("");
+}
+function sourceFacts(a) {
+  const state = a.availability === "unavailable" ? "Unavailable" : a.availability === "external" ? "Runs outside this page" : "Captured";
+  const revision = a.revision && (a.availability === "captured" ? a.revision.slice(0, 12) : a.revision);
+  return {
+    state,
+    ...revision ? { revision } : {},
+    ...a.from ? { from: a.from.path } : {}
+  };
+}
+function formatTime(iso) {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  return m ? `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]}` : iso;
+}
+function eventTime(iso) {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+  if (!m)
+    return iso;
+  const date = `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
+  const t = m[4].match(/^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/);
+  if (!t)
+    return date;
+  return `${date}, ${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""} ${t[4] === "Z" ? "UTC" : t[4]}`;
+}
+function flowOf({ next, reading, ...content }) {
+  const aliases = new Map(Object.entries(content.migrated?.anchors ?? {}).filter(([old, target]) => old !== target));
+  for (const st of content.stages)
+    aliases.set(`tab-${st.id}`, st.id);
+  const question = new Map(content.questions.map((q) => [q.id, q]));
+  const byStage = /* @__PURE__ */ new Map;
+  const latest = /* @__PURE__ */ new Map;
+  for (let i = content.questions.length - 1;i >= 0; i--) {
+    const { id, again, stage, q } = content.questions[i];
+    let numbers = byStage.get(stage);
+    if (!numbers)
+      byStage.set(stage, numbers = /* @__PURE__ */ new Map);
+    const sameStage = numbers.get(q) ?? i;
+    if (sameStage === i)
+      numbers.set(q, i);
+    const descendant = latest.get(content.questions[sameStage].id) ?? sameStage;
+    if (descendant > i)
+      latest.set(id, descendant);
+    if (again && question.get(again)?.stage !== stage && descendant > (latest.get(again) ?? -1))
+      latest.set(again, descendant);
+  }
+  const index = {
+    ...content,
+    question,
+    latestAttempt: new Map([...latest].map(([id, index]) => [id, content.questions[index]])),
+    stage: new Map(content.stages.map((st) => [st.id, st])),
+    aliases
+  };
+  const rounds = /* @__PURE__ */ new Map;
+  let latestRound;
+  for (const stage of index.stages)
+    for (const item of stage.items) {
+      if (item.type !== "round")
+        continue;
+      const { round } = item;
+      rounds.set(round.id, round);
+      if (!latestRound || round.seq >= latestRound.seq)
+        latestRound = round;
+    }
+  const activeStage = index.stages.findLast((stage) => stage.state === "in-progress");
+  const waiting = projectWaiting(index, next, rounds);
+  const entries = /* @__PURE__ */ new Map;
+  for (const st of index.stages)
+    entries.set(st.id, {
+      historical: [],
+      publications: []
+    });
+  const stageless = [];
+  const byId = /* @__PURE__ */ new Map;
+  for (const kind of ["historical", "publications"])
+    for (const block of reading[kind]) {
+      byId.set(block.id, block);
+      if (block.stage)
+        entries.get(block.stage)?.[kind].push(block);
+      else if (kind === "historical")
+        stageless.push(block);
+    }
+  const stageEntries = /* @__PURE__ */ new Map;
+  const summaries = /* @__PURE__ */ new Map;
+  for (const stage of index.stages) {
+    const blocks = entries.get(stage.id);
+    const nextQuestion = waiting.byStage.get(stage.id)?.items[0]?.q;
+    const openEntry = (nextQuestion && byId.get(nextQuestion.id)) ?? blocks.publications.findLast((b) => b.kind === "result") ?? blocks.historical.findLast((b) => b.kind === "result");
+    stageEntries.set(stage.id, projectStageEntries(index, blocks, openEntry));
+    for (const item of stage.items) {
+      if (item.type !== "close")
+        continue;
+      summaries.set(item.close.id, {
+        assumed: stage.assumed.filter((a) => item.close.assumed.includes(a.id)),
+        decidedCount: item.close.decisions.length
+      });
+    }
+  }
+  return {
+    ...index,
+    waiting,
+    stageEntries,
+    rounds,
+    catchUp: {
+      goal: index.flow.title,
+      now: latestRound?.now,
+      agent: activeStage
+    },
+    stageless,
+    summaries,
+    stageGroups: projectStageGroups(index.stages, waiting.byStage),
+    visit: projectVisit(index, reading),
+    progressLists: projectProgress(index.progress),
+    contextLists: {
+      backgrounds: index.stages.flatMap((stage) => stage.background ? [{
+        stage,
+        bg: stage.background
+      }] : []),
+      terms: index.questions.flatMap((q) => (q.terms ?? []).map((t) => ({
+        q,
+        t
+      }))),
+      backlinks: index.questions.flatMap((q) => q.result_links.map((link) => ({
+        q,
+        link
+      })))
+    }
+  };
+}
+function projectWaiting(flow, next, rounds) {
+  const items = [];
+  const byStage = /* @__PURE__ */ new Map;
+  const rank = /* @__PURE__ */ new Map;
+  for (const id of next) {
+    const q = flow.question.get(id);
+    if (!q)
+      continue;
+    let group = byStage.get(q.stage);
+    if (!group) {
+      const stage = flow.stage.get(q.stage);
+      byStage.set(q.stage, group = {
+        stage,
+        name: stageWorkName(flow, stage),
+        items: [],
+        count: 0
+      });
+    }
+    const round = rounds.get(q.round);
+    const concern = questionHasConcern(flow, q);
+    const lead = (q.brief ? round?.now : undefined) ?? sentences.segment(q.description.trim())[Symbol.iterator]().next().value?.segment.trim();
+    const status = q.answer.state !== "open" ? foldedQuestionOutcome(q) : concern ? "Concern" : "Open";
+    const timestamp = round?.time ? Date.parse(round.time) : NaN;
+    const item = {
+      q,
+      concern,
+      lead,
+      status,
+      timestamp,
+      time: Number.isFinite(timestamp) ? round?.time : undefined
+    };
+    rank.set(id, items.length);
+    items.push(item);
+    group.items.push(item);
+    group.count++;
+  }
+  return {
+    items,
+    byStage,
+    rank,
+    oldest: items.reduce((earlier, item) => {
+      if (!earlier)
+        return item;
+      const previousTime = Number.isFinite(earlier.timestamp) ? earlier.timestamp : Infinity;
+      const candidateTime = Number.isFinite(item.timestamp) ? item.timestamp : Infinity;
+      if (candidateTime !== previousTime)
+        return candidateTime < previousTime ? item : earlier;
+      const previousRound = rounds.get(earlier.q.round)?.seq ?? Infinity;
+      return (rounds.get(item.q.round)?.seq ?? Infinity) < previousRound ? item : earlier;
+    }, undefined),
+    count: items.length
+  };
+}
+function projectStageEntries(flow, blocks, openEntry) {
+  const jump = [];
+  let includedAssumed = false;
+  for (const group of [blocks.historical, blocks.publications])
+    for (const block of group)
+      if (block.kind === "assumed" && !includedAssumed) {
+        jump.push({
+          id: `${block.id}-batch`,
+          label: "Assumed picks"
+        });
+        includedAssumed = true;
+      } else if (block.kind === "background" || block.kind === "result")
+        jump.push({
+          id: block.id,
+          label: blockLabel(flow, block)
+        });
+      else if (block.kind === "question") {
+        const q = flow.question.get(block.id);
+        if (!q?.latest || flow.latestAttempt.has(q.id))
+          continue;
+        const state = q.open && questionHasConcern(flow, q) ? "Concern" : q.answer.state === "open" && q.open ? "Open" : foldedQuestionOutcome(q);
+        jump.push({
+          id: q.id,
+          label: `Q${q.q}. ${q.title}`,
+          state
+        });
+      }
+  return {
+    ...blocks,
+    openEntry,
+    jump
+  };
+}
+function readingSections(flow, entries) {
+  const ordered = [];
+  for (const block of entries) {
+    const previous = ordered.at(-1);
+    if (block.kind === "assumed") {
+      if (previous?.type === "assumed") {
+        previous.blocks.push(block);
+        previous.count++;
+      } else
+        ordered.push({
+          type: "assumed",
+          id: block.id,
+          blocks: [block],
+          count: 1
+        });
+      continue;
+    }
+    const q = block.kind === "question" ? flow.question.get(block.id) : undefined;
+    const round = q && flow.rounds.get(q.round);
+    if (q && round) {
+      if (previous?.type === "round" && previous.id === round.id) {
+        previous.blocks.push(block);
+        previous.numbers.push(q.q);
+      } else
+        ordered.push({
+          type: "round",
+          id: round.id,
+          round,
+          blocks: [block],
+          numbers: [q.q]
+        });
+    } else
+      ordered.push({
+        type: "entry",
+        id: block.id,
+        block
+      });
+  }
+  return ordered;
+}
+function stageView(flow, stage, selected) {
+  const blocks = flow.stageEntries.get(stage);
+  const id = selected ?? blocks.openEntry?.id;
+  const publishedAt = id ? blocks.publications.findIndex((block) => block.id === id) : -1;
+  const historicalAt = id && publishedAt < 0 ? blocks.historical.findIndex((block) => block.id === id) : -1;
+  const card = blocks.publications[publishedAt] ?? blocks.historical[historicalAt];
+  const earlierHistory = historicalAt < 0 ? blocks.historical : blocks.historical.slice(0, historicalAt);
+  const earlierPublications = publishedAt < 0 ? card ? [] : blocks.publications : blocks.publications.slice(0, publishedAt);
+  const later = publishedAt >= 0 ? blocks.publications.slice(publishedAt + 1) : historicalAt >= 0 ? [...blocks.historical.slice(historicalAt + 1), ...blocks.publications] : [];
+  const decided = (entries) => entries.reduce((count, block) => {
+    const q = block.kind === "question" && flow.question.get(block.id);
+    return q && (q.answer.state === "picked" || q.answer.state === "resolved") ? count + 1 : count;
+  }, 0);
+  return {
+    card,
+    earlierCount: earlierHistory.length + earlierPublications.length,
+    decidedCount: decided(earlierHistory) + decided(earlierPublications),
+    earlierHistorical: readingSections(flow, earlierHistory),
+    earlierPublished: readingSections(flow, earlierPublications),
+    later: later.map((block) => ({
+      block,
+      title: blockLabel(flow, block)
+    })),
+    laterWaiting: later.reduce((count, block) => count + (flow.question.get(block.id)?.open ? 1 : 0), 0)
+  };
+}
+function projectStageGroups(stages, byStage) {
+  const waiting = [];
+  const other = [];
+  const finished = /* @__PURE__ */ new Map;
+  for (const stage of stages) {
+    const queue = byStage.get(stage.id);
+    if (queue)
+      waiting.push(queue);
+    else if (stage.state !== "finished")
+      other.push(stage);
+    else {
+      const ticket = stage.ticket?.replace(/^#/, "") ?? "";
+      const group = finished.get(ticket);
+      if (group) {
+        group.stages.push(stage);
+        group.count++;
+      } else
+        finished.set(ticket, {
+          stages: [stage],
+          count: 1
+        });
+    }
+  }
+  return {
+    waiting,
+    other,
+    finished
+  };
+}
+function jumpEntries(flow, view) {
+  if (view === "overview")
+    return OVERVIEW_JUMP;
+  if (view === "topics")
+    return flow.topics.map((t) => ({
+      id: t.id,
+      label: t.title
+    }));
+  return flow.stageEntries.get(view)?.jump ?? [];
+}
+function projectProgress(progress) {
+  const tasks = new Map(progress.tasks.map((task) => [task.id, task]));
+  const blockers = new Map(progress.blockers.map((blocker) => [blocker.id, blocker]));
+  const openBlockers = [];
+  const resolvedByTask = /* @__PURE__ */ new Map;
+  for (const blocker of progress.blockers)
+    if (!blocker.resolved)
+      openBlockers.push(blocker);
+    else
+      for (const id of blocker.tasks) {
+        const group = resolvedByTask.get(id);
+        if (group)
+          group.push(blocker);
+        else
+          resolvedByTask.set(id, [blocker]);
+      }
+  let done = 0, active = 0, blocked = 0, skipped = 0, tasksLeft = 0;
+  for (const task of progress.tasks) {
+    if (task.state === "done")
+      done++;
+    if (task.state === "active")
+      active++;
+    if (task.state === "skipped" || task.state === "inapplicable")
+      skipped++;
+    if (task.blocked_by.length)
+      blocked++;
+  }
+  for (const id of progress.remaining)
+    if (tasks.has(id))
+      tasksLeft++;
+  return {
+    tasks,
+    blockers,
+    openBlockers,
+    resolvedByTask,
+    done,
+    active,
+    blocked,
+    skipped,
+    tasksLeft,
+    work: tasks.size - skipped,
+    blockersLeft: progress.remaining.length - tasksLeft
+  };
+}
+function projectVisit(flow, reading) {
+  const blocks = {};
+  const entries = [];
+  for (const group of [reading.historical, reading.publications])
+    for (const block of group) {
+      const stage = block.stage ? flow.stage.get(block.stage) : undefined;
+      const result = block.kind === "result" ? stage?.results.find((r) => r.id === block.id) : undefined;
+      if (block.kind === "result")
+        blocks[block.id] = String(result?.changed);
+      else if (block.kind === "question") {
+        const q = flow.question.get(block.id);
+        blocks[block.id] = JSON.stringify([
+          q?.answer,
+          q?.retired,
+          q?.asked_again_by,
+          q?.decided_in
+        ]);
+      } else if (block.kind === "assumed")
+        blocks[block.id] = stage?.assumed.find((a) => a.id === block.id)?.reopened_by ?? "";
+      else
+        blocks[block.id] = "";
+      entries.push({
+        block,
+        result
+      });
+    }
+  return {
+    blocks,
+    entries
+  };
+}
+function changesSinceVisit(flow, seen) {
+  return flow.visit.entries.flatMap(({ block, result }) => {
+    const { id, publication } = block;
+    const isNew = publication !== undefined && publication > seen.revision;
+    if (!isNew && !(Object.hasOwn(seen.blocks, id) && seen.blocks[id] !== flow.visit.blocks[id]))
+      return [];
+    const prior = Number(seen.blocks[id]);
+    const version = !isNew && (result?.history.find((h) => h.changed === prior) ?? result?.history.at(-1));
+    const destination = version ? `${id}-changes-${version.changed}` : id;
+    const title = blockLabel(flow, block);
+    return [{
+      id,
+      label: block.kind === "question" ? `${title}. ${flow.question.get(id)?.title ?? id}` : title,
+      stageLabel: block.stage ? flow.stage.get(block.stage)?.label : "Topic notes",
+      destination,
+      status: isNew ? "New" : "Revised",
+      historical: publication === undefined
+    }];
+  });
+}
+function questionHasConcern(flow, q) {
+  return q.answer.reading?.outcome === "concern" || !!q.again && flow.question.get(q.again)?.answer.reading?.outcome === "concern";
+}
+function stageWorkName(flow, stage) {
+  if (!stage.ticket || !flow.wayfinder)
+    return stage.label;
+  const id = stage.ticket.replace(/^#/, "");
+  const match = (t) => t.id.replace(/^#/, "") === id;
+  return flow.wayfinder.tickets.find(match)?.title ?? flow.wayfinder.history.findLast((map) => map.tickets.some(match))?.tickets.find(match)?.title ?? stage.label;
+}
+function sourceText(flow, id) {
+  return flow.sources.find((x) => x.id === id)?.text ?? id;
+}
+function questionOutcome(q) {
+  if (q.asked_again_by.length)
+    return {
+      cls: "text-flow-subtext",
+      html: "Re-asked",
+      previous: q.answer.state === "open" ? undefined : answerOutcome(q)
+    };
+  return answerOutcome(q);
+}
+function creditedAnswer(a) {
+  if (a.picks)
+    return {
+      kind: "pick",
+      text: a.picks.join(", ")
+    };
+  if (a.legacy?.other !== undefined)
+    return {
+      kind: "legacy",
+      text: a.legacy.other
+    };
+  if (a.reading?.outcome === "resolved")
+    return {
+      kind: "reading",
+      text: a.reading.decision
+    };
+}
+function foldedQuestionOutcome(q) {
+  const { answer: a } = q;
+  const status = a.response?.status;
+  const reading = a.reading;
+  const credited = creditedAnswer(a);
+  const outcome = credited?.kind === "pick" ? `Your pick: ${credited.text}` : credited?.kind === "legacy" ? `Recorded answer: ${credited.text}` : credited?.kind === "reading" ? `Agent read your words: ${credited.text}` : status && status !== "answered" ? NON_CONSENT[status] : reading?.outcome === "concern" ? "Concern" : reading?.outcome === "question" ? "Question, not settled" : a.correction ? "Unresolved after correction" : "Not settled";
+  if (!q.retired)
+    return outcome;
+  return outcome === "Not settled" ? "Retired" : `Retired \xB7 ${outcome}`;
+}
+function answerOutcome(q) {
+  const a = q.answer;
+  const credited = creditedAnswer(a);
+  if (credited?.kind === "pick")
+    return {
+      cls: "text-flow-yellow",
+      html: `Your pick: ${inline3(credited.text)}`
+    };
+  if (credited?.kind === "legacy")
+    return {
+      cls: "text-flow-yellow",
+      html: `Recorded answer: ${inline3(credited.text)}`
+    };
+  if (credited?.kind === "reading" && a.state === "resolved")
+    return {
+      cls: "text-flow-teal",
+      html: `${inline3(credited.text)} <span class="quiet">(read from your words)</span>`
+    };
+  if (a.correction && a.state === "unresolved")
+    return {
+      cls: "text-flow-subtext",
+      html: `Unresolved after correction${a.reading && a.reading.outcome !== "resolved" ? `: ${inline3(a.reading.unresolved)}` : ""}`
+    };
+  if (a.state === "unresolved") {
+    const status = a.response?.status;
+    const nonConsent = status && status !== "answered" ? NON_CONSENT[status] : a.reading && a.reading.outcome !== "resolved" ? `Unresolved: ${inline3(a.reading.unresolved)}` : q.asked_again_by.length ? "No decision recorded at this attempt" : "Not answered";
+    return {
+      cls: "text-flow-subtext",
+      html: `${q.retired ? "Retired: " : ""}${nonConsent}`
+    };
+  }
+  if (q.retired)
+    return {
+      cls: "text-flow-subtext",
+      html: "Retired"
+    };
+  return {
+    cls: "text-flow-subtext",
+    html: "Open"
+  };
+}
+function askLabel(flow, id) {
+  const q = flow.question.get(id);
+  if (!q)
+    return id;
+  let count = 0;
+  let attempt = 0;
+  for (const ask of flow.questions) {
+    if (ask.stage !== q.stage || ask.q !== q.q)
+      continue;
+    count++;
+    if (ask.id === q.id)
+      attempt = count;
+  }
+  return count > 1 ? `Q${q.q} (attempt ${attempt})` : `Q${q.q}`;
+}
+function blockLabel(flow, b) {
+  const st = b.stage ? flow.stage.get(b.stage) : undefined;
+  if (b.kind === "question")
+    return flow.question.get(b.id)?.title ?? b.id;
+  if (b.kind === "result") {
+    const r = st?.results.find((x) => x.id === b.id);
+    return r?.jump ?? r?.title ?? b.id;
+  }
+  if (b.kind === "background")
+    return st?.background?.jump ?? st?.background?.title ?? b.id;
+  if (b.kind === "topic")
+    return flow.topics.find((t) => t.id === b.id)?.title ?? b.id;
+  if (b.kind === "assumed")
+    return `Assumed: ${st?.assumed.find((a) => a.id === b.id)?.decision ?? b.id}`;
+  if (b.kind === "reading")
+    return `Answer reading: ${flow.question.get(st?.readings.find((r) => r.id === b.id)?.question ?? "")?.title ?? b.id}`;
+  return "Summary";
+}
+function useReaderState() {
+  return {
+    flow: useState("flow"),
+    observations: useState("flow-observations"),
+    failure: useState("flow-failure"),
+    connection: useState("flow-connection", () => "connecting"),
+    updateFailure: useState("flow-update-failure")
+  };
+}
+function setReaderFold(id, open) {
+  if (open)
+    readerFolds.add(id);
+  else
+    readerFolds.delete(id);
+}
+function openReaderAncestors(el) {
+  for (let parent = el?.parentElement;parent; parent = parent.parentElement)
+    if (parent.dataset.readerFoldPanel)
+      setReaderFold(parent.dataset.readerFoldPanel, true);
+}
+function findTarget(id) {
+  const { flow } = useReaderState();
+  if (!id)
+    return null;
+  let el = undefined.getElementById(id);
+  const seen = /* @__PURE__ */ new Set([id]);
+  for (let alias = flow.value?.aliases.get(id);!el && alias && !seen.has(alias); alias = flow.value?.aliases.get(alias)) {
+    seen.add(alias);
+    el = undefined.getElementById(alias);
+  }
+  return el;
+}
+function resolve(id) {
+  const el = findTarget(id);
+  const fold = el?.dataset.foldTarget ? undefined.getElementById(el.dataset.foldTarget) : el;
+  if (fold instanceof HTMLDetailsElement && fold.hasAttribute("data-reading-fold"))
+    fold.open = true;
+  for (let parent = el?.parentElement;parent; parent = parent.parentElement)
+    if (parent instanceof HTMLDetailsElement)
+      parent.open = true;
+  return el;
+}
+async function reveal(el) {
+  const owner = tabOf(el);
+  if (owner && owner !== tab.value) {
+    tab.value = owner;
+    await exports_vue.nextTick();
+  }
+}
+function focusOn(el) {
+  if (!el.matches("a[href], button, input, select, summary, textarea, [tabindex]"))
+    el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
+function place(el) {
+  el.scrollIntoView({
+    block: "start",
+    behavior: "instant"
+  });
+}
+function bringIntoView(el) {
+  const isWholeTab = el.dataset.tab !== undefined;
+  const headerBottom = undefined.querySelector(".bar")?.getBoundingClientRect().bottom ?? 0;
+  const startHiddenUnderHeader = el.getBoundingClientRect().top < headerBottom;
+  if (!isWholeTab || startHiddenUnderHeader)
+    place(el);
+}
+async function goTo(id, focus, replaceFragment = false) {
+  if (typingField(undefined.activeElement)) {
+    return true;
+  }
+  const f = useReaderState().flow.value;
+  if (f?.stage.has(id))
+    stageCards.delete(id);
+  const existing = findTarget(id);
+  const question = f?.question.get(id) ?? f?.question.get(existing?.closest("[data-reading]")?.dataset.reading ?? "");
+  if (question?.open)
+    stageCards.set(question.stage, question.id);
+  undefined.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
+  await exports_vue.nextTick();
+  const fold = findTarget(id)?.dataset.readerFoldToggle;
+  if (fold)
+    setReaderFold(fold, true);
+  openReaderAncestors(findTarget(id));
+  await exports_vue.nextTick();
+  const el = resolve(id);
+  if (!el)
+    return false;
+  const entering = tabOf(el) !== tab.value;
+  await reveal(el);
+  if (entering && (el.dataset.tab !== undefined || el.closest("[data-stage-card]")?.getAttribute("data-reading") === el.id)) {
+    scrollTo({
+      top: 0,
+      behavior: "instant"
+    });
+  } else
+    bringIntoView(el);
+  const stop = el.closest("[data-stop]");
+  if (stop)
+    current.value = stop.id;
+  else
+    markFromScroll();
+  focusOn(el);
+  if (replaceFragment)
+    history.replaceState(null, "", `#${id}`);
+  return true;
+}
+function markFromScroll() {
+  let id;
+  const edge = (parseFloat(getComputedStyle(undefined.documentElement).scrollPaddingBlockStart) || 0) + 2;
+  for (const el of stops())
+    if (el.getBoundingClientRect().top <= edge)
+      id = el.id;
+  if (id)
+    current.value = id;
+}
+function hidingDisclosure(el) {
+  for (let child = el;child.parentElement; child = child.parentElement) {
+    const parent = child.parentElement;
+    if (parent instanceof HTMLDetailsElement && !parent.open && child !== parent.querySelector(":scope > summary"))
+      return parent;
+  }
+}
+function readingAnchor() {
+  const visible = (el) => {
+    const box = el?.getBoundingClientRect();
+    return !!el && !!box && box.top < innerHeight && box.bottom > 0 && !hidingDisclosure(el);
+  };
+  const target = undefined.hash.length > 1 ? undefined.getElementById(decodeURIComponent(undefined.hash.slice(1))) : null;
+  const selected = current.value ? undefined.getElementById(current.value) : null;
+  const el = visible(target) ? target : visible(selected) ? selected : stops().reverse().find((s) => s.getBoundingClientRect().top <= 0);
+  return el ? {
+    el,
+    top: el.getBoundingClientRect().top
+  } : undefined;
+}
+function restoreReadingAnchor(anchor) {
+  if (!anchor?.el.isConnected)
+    return;
+  const moved = anchor.el.getBoundingClientRect().top - anchor.top;
+  if (Math.abs(moved) >= 0.5)
+    scrollBy({
+      top: moved,
+      behavior: "instant"
+    });
+}
+function keepPlaceNow(change) {
+  const anchor = readingAnchor();
+  change();
+  restoreReadingAnchor(anchor);
+}
+function vforBound(source) {
+  if (typeof source !== "number" || source <= 1e4)
+    return source;
+  return MAX_VFOR_LENGTH;
+}
+function bound(source) {
+  if (typeof source === "number" && source > 1e4 && tryUseNuxtApp()?.ssrContext?.islandContext)
+    return vforBound(source);
+  return source;
+}
+function ssrRenderList$2(source, renderItem) {
+  exports_server_renderer.ssrRenderList(bound(source), renderItem);
+}
 function tryOnScopeDispose$1(fn, failSilently) {
   if (exports_vue.getCurrentScope()) {
     exports_vue.onScopeDispose(fn, failSilently);
@@ -99299,55 +104275,6 @@ function useEventListener$1(...args) {
     });
   }, { flush: "post" });
 }
-function useMounted$1() {
-  const isMounted = exports_vue.shallowRef(false);
-  if (exports_vue.getCurrentInstance())
-    ;
-  return isMounted;
-}
-function useSupported$1(callback) {
-  const isMounted = useMounted$1();
-  return exports_vue.computed(() => {
-    isMounted.value;
-    return Boolean(callback());
-  });
-}
-function useResizeObserver$1(target, callback, options = {}) {
-  const { window: window2 = defaultWindow$1, ...observerOptions } = options;
-  let observer;
-  const isSupported = /* @__PURE__ */ useSupported$1(() => window2 && ("ResizeObserver" in window2));
-  const cleanup = () => {
-    if (observer) {
-      observer.disconnect();
-      observer = undefined;
-    }
-  };
-  const targets = exports_vue.computed(() => {
-    const _targets = exports_vue.toValue(target);
-    return Array.isArray(_targets) ? _targets.map((el) => unrefElement$1(el)) : [unrefElement$1(_targets)];
-  });
-  const stopWatch = exports_vue.watch(targets, (els) => {
-    cleanup();
-    if (isSupported.value && window2) {
-      observer = new ResizeObserver(callback);
-      for (const _el of els)
-        if (_el instanceof Element)
-          observer.observe(_el, observerOptions);
-    }
-  }, {
-    immediate: true,
-    flush: "post"
-  });
-  const stop = () => {
-    cleanup();
-    stopWatch();
-  };
-  tryOnScopeDispose$1(stop);
-  return {
-    isSupported,
-    stop
-  };
-}
 function formatTimeAgoIntl(from, options = {}, now = Date.now()) {
   const { parts, resolvedLocale } = getTimeAgoIntlResult(from, options, now);
   return formatTimeAgoIntlParts(parts, {
@@ -99382,18 +104309,1128 @@ function formatTimeAgoIntlParts(parts, options = {}) {
     return parts.map((part) => part.value).join("");
   return parts.map((part) => part.value.trim()).join(" ");
 }
-function vforBound(source) {
-  if (typeof source !== "number" || source <= 1e4)
-    return source;
-  return MAX_VFOR_LENGTH;
+function useReadingClock() {
+  return sharedClock(useState("flow-reading-clock", () => Date.now()).value);
 }
-function bound(source) {
-  if (typeof source === "number" && source > 1e4 && tryUseNuxtApp()?.ssrContext?.islandContext)
-    return vforBound(source);
-  return source;
+function readingAge(time, now) {
+  if (!Number.isFinite(time))
+    return;
+  if (Math.abs(time - now) < 60000)
+    return "just now";
+  return formatTimeAgoIntl(new Date(time), {
+    locale: "en",
+    relativeTimeFormatOptions: { numeric: "always" }
+  }, now);
 }
-function ssrRenderList$2(source, renderItem) {
-  exports_server_renderer.ssrRenderList(bound(source), renderItem);
+function sankeyMode(model) {
+  const settings = settingsByModel.get(model);
+  const colors = settings && typeof settings === "object" && !Array.isArray(settings) && "nodeColors" in settings ? settings.nodeColors : undefined;
+  if (colors && typeof colors === "object" && !Array.isArray(colors)) {
+    for (const value of Object.values(colors))
+      if (typeof value === "string" && value.trim())
+        throw new Error(`The Mermaid sets its own color (sankey.nodeColors:${value.trim()}). Remove nodeColors and use source-identity role or category bindings.`);
+  }
+  const mode = settings && typeof settings === "object" && !Array.isArray(settings) && "linkColor" in settings ? settings.linkColor : undefined;
+  return typeof mode === "string" ? mode : "gradient";
+}
+function role(name) {
+  if (!Object.hasOwn(ROLES, name))
+    throw new Error(`Unknown color role: ${name}. Use one of: ${Object.keys(ROLES).join(", ")}.`);
+  return name;
+}
+function assign(target, key, value) {
+  if (key === "role")
+    role(value);
+  if (target[key] !== undefined && target[key] !== value)
+    throw new Error(key === "role" ? `Element ${target.id} has more than one color role: ${target.role}, ${value}.` : `Element ${target.id} has conflicting category keys: ${target.category}, ${value}.`);
+  target[key] = value;
+}
+function classes(target, names) {
+  for (const name of names)
+    if (name && !PELE_CLASS.test(name) && !(name === "clickable" && target.clickable))
+      assign(target, "role", name);
+}
+function categoryColor(key) {
+  let hash = 2166136261;
+  for (const byte of new TextEncoder().encode(key))
+    hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+  return ACCENTS[hash % ACCENTS.length];
+}
+function clickTargets(source) {
+  const ids = /* @__PURE__ */ new Set;
+  const text = source.replace(/^\uFEFF?---[\s\S]*?\n---[^\n]*\n/, "").replace(/"(?:\\.|[^"\\])*"|%%[^\n]*/g, '""');
+  let depth = 0, start = 0;
+  for (let i = 0;i <= text.length; i++) {
+    const char = text[i];
+    if (char === "[" || char === "(" || char === "{")
+      depth++;
+    else if (char === "]" || char === ")" || char === "}")
+      depth = Math.max(0, depth - 1);
+    if (i === text.length || !depth && (char === `
+` || char === ";")) {
+      const match = /^\s*click[ \t]+([^\s;]+)[ \t]+/.exec(text.slice(start, i));
+      if (match)
+        for (const id of match[1].split(","))
+          ids.add(id);
+      start = i + 1;
+    }
+  }
+  return ids;
+}
+function flowTargets(model, clicked) {
+  const declarations = [
+    ...[...model.classes.values()].flatMap((c) => [...c.styles, ...c.textStyles]),
+    ...[...model.nodes.values()].flatMap((n) => n.styles),
+    ...model.edges.flatMap((e) => e.style ?? []),
+    ...model.defaultEdgeStyle ?? []
+  ];
+  for (const declaration of declarations) {
+    const colon = declaration.indexOf(":");
+    if (colon > 0)
+      refusePaint(declaration.slice(0, colon).trim(), declaration.slice(colon + 1), true);
+  }
+  const targets = /* @__PURE__ */ new Map;
+  const add = (id, names, intrinsic, line = false, clickable = false) => {
+    const t = {
+      id,
+      intrinsic,
+      line,
+      clickable
+    };
+    for (const name of names)
+      if (name !== "clickable" || !clickable)
+        assign(t, "role", name);
+    targets.set(id, [...targets.get(id) ?? [], t]);
+    return t;
+  };
+  const groups = new Set(model.subgraphs.map((g) => g.id));
+  for (const n of model.nodes.values()) {
+    if (groups.has(n.id))
+      continue;
+    const intrinsic = n.type === "person" ? "actor" : [
+      "cylinder",
+      "cyl",
+      "database",
+      "db",
+      "disk",
+      "lin-cyl"
+    ].includes(n.type ?? "") ? "store" : undefined;
+    add(n.id, n.classes, intrinsic, n.type === "text", clicked.has(n.id));
+  }
+  for (const g of model.subgraphs)
+    add(g.id, g.classes);
+  for (const e of model.edges)
+    if (e.id && (e.isUserDefinedId || model.type === "agentflow")) {
+      const target = add(e.id, e.classes, model.type === "agentflow" && "edgeSemantic" in e && e.edgeSemantic === "failure" ? "bad" : undefined, true);
+      target.edge = true;
+      target.unsupported = !e.isUserDefinedId;
+    }
+  if (model.type === "agentflow") {
+    for (const vertex of model.semanticModel().vertices) {
+      const target = targets.get(vertex.id)?.[0];
+      if (!target)
+        continue;
+      if (vertex.vertexKind === "refdoc")
+        target.intrinsic = "store";
+      else
+        target.key = vertex.vertexKind;
+    }
+    for (const group of model.subgraphs)
+      targets.get(group.id)[0].neutral = true;
+    for (const [id, connector] of model.connectors)
+      if (!targets.has(id))
+        add(id, connector.classes).key = "connector";
+  }
+  return targets;
+}
+function entityTargets(model, clicked) {
+  if (model.type === "class" || model.type === "er" || model.type === "block") {
+    const declarations = [...(model.type === "class" ? model.styleClasses : model.classes).values()].flatMap((definition) => [...definition.styles, ...definition.textStyles]);
+    if (model.type === "class")
+      for (const node of model.classes.values())
+        declarations.push(...node.styles);
+    else if (model.type === "er") {
+      for (const entity of model.entities.values())
+        declarations.push(...entity.cssStyles);
+      for (const group of model.subgraphs)
+        declarations.push(...group.cssStyles);
+    } else
+      for (const node of [...model.byId.values(), ...model.edges])
+        declarations.push(...node.styles ?? []);
+    for (const declaration of declarations) {
+      const colon = declaration.indexOf(":");
+      if (colon > 0)
+        refusePaint(declaration.slice(0, colon).trim(), declaration.slice(colon + 1), true);
+    }
+  }
+  const targets = /* @__PURE__ */ new Map;
+  const add = (id, names = [], intrinsic, line = false, clickable = false) => {
+    const target = {
+      id,
+      intrinsic,
+      line,
+      clickable
+    };
+    for (const name of names)
+      if (name && name !== "default" && (name !== "clickable" || !clickable))
+        assign(target, "role", name);
+    targets.set(id, [...targets.get(id) ?? [], target]);
+    return target;
+  };
+  switch (model.type) {
+    case "c4":
+      for (const shape of model.shapes) {
+        const kinds = shape.kind.split("_");
+        add(shape.alias, [], kinds.includes("person") ? "actor" : kinds.includes("external") ? "external" : kinds.includes("db") ? "store" : undefined);
+      }
+      for (const group of model.boundaries)
+        if (group.type !== "global")
+          add(group.alias);
+      break;
+    case "er":
+      for (const [id, entity] of model.entities)
+        add(id, entity.cssClasses.split(/\s+/));
+      for (const group of model.subgraphs)
+        add(group.id, group.classes);
+      break;
+    case "class":
+      for (const node of model.classes.values())
+        add(node.id, node.cssClasses.split(/\s+/), undefined, false, clicked.has(node.id) || !!node.link || node.haveCallback);
+      for (const group of model.namespaces.values())
+        if (group.explicit)
+          add(group.id);
+      break;
+    case "architecture":
+      for (const node of model.nodes.values()) {
+        const target = add(node.id, [], node.type === "service" && ["database", "disk"].includes(node.icon ?? "") ? "store" : undefined);
+        target.looseLabel = true;
+      }
+      for (const group of model.groups.values())
+        add(group.id);
+      break;
+    case "block":
+      for (const node of model.byId.values())
+        if (node.type !== "space")
+          add(node.id, node.classes, node.type === "cylinder" ? "store" : undefined);
+      break;
+    case "requirement":
+      for (const node of model.requirements.values())
+        add(node.name, node.classes);
+      for (const node of model.elements.values())
+        add(node.name, node.classes, node.type.toLowerCase() === "file" ? "store" : undefined);
+      break;
+    case "usecase":
+      for (const node of model.actors.values())
+        add(node.id, node.classes, undefined, true);
+      for (const node of model.useCases.values())
+        add(node.id, node.classes);
+      for (const node of model.systemBoundaries.values())
+        add(node.id, node.classes);
+      for (const node of model.jsonNodes.values())
+        add(node.id, node.classes);
+      for (const edge of model.relationships)
+        if (edge.explicitId)
+          add(edge.id, edge.classes, undefined, true).edge = true;
+      break;
+    case "treeView": {
+      const pending = [...model.root.children];
+      while (pending.length) {
+        const node = pending.pop();
+        const target = add(node.name, (node.cssClass ?? "").split(/\s+/).filter((name) => name !== "highlight"), node.nodeType === "file" ? "store" : undefined, true);
+        target.iconOnly = true;
+        pending.push(...node.children);
+      }
+      break;
+    }
+    default:
+      return;
+  }
+  return targets;
+}
+function workTargets(model, clicked) {
+  const targets = /* @__PURE__ */ new Map;
+  const add = (id, options = {}) => {
+    const target = {
+      id,
+      neutral: true,
+      ...options
+    };
+    targets.set(id, [...targets.get(id) ?? [], target]);
+    return target;
+  };
+  switch (model.type) {
+    case "gantt":
+      for (const task of model.tasks) {
+        const target = add(task.id, {
+          intrinsic: task.done ? "ok" : task.crit ? "warn" : undefined,
+          loose: task.milestone || task.vert,
+          clickable: clicked.has(task.id)
+        });
+        classes(target, task.classes);
+        target.unsupported = !task.raw.data.slice(1).split(",").some((part) => part.trim() === task.id);
+      }
+      for (const section of new Set(model.sections))
+        add(section, { loose: true });
+      break;
+    case "timeline":
+      for (const section of new Set(model.sections))
+        add(section, { key: section });
+      for (const period of model.periods)
+        add(period.text.trim(), { key: period.section || period.text.trim() });
+      break;
+    case "journey":
+      for (const section of new Set(model.sections))
+        add(section);
+      for (const task of model.tasks)
+        add(task.task);
+      for (const person of new Set(model.tasks.flatMap((task) => task.people).filter(Boolean)))
+        add(person, {
+          key: person,
+          loose: true
+        });
+      break;
+    case "kanban":
+      for (const section of model.sections) {
+        classes(add(section.id), (section.cssClasses ?? "").split(/\s+/));
+        for (const item of section.items)
+          classes(add(item.id), (item.cssClasses ?? "").split(/\s+/));
+      }
+      break;
+    case "gitGraph":
+      for (const branch of model.lanes)
+        add(branch, { key: branch });
+      for (const commit of model.commits.values())
+        add(commit.id, {
+          key: commit.branch,
+          loose: true,
+          unsupported: !commit.customId
+        });
+  }
+  return targets;
+}
+function spatialTargets(model) {
+  const targets = /* @__PURE__ */ new Map;
+  const add = (target) => targets.set(target.id, [...targets.get(target.id) ?? [], target]);
+  if (model.type === "mindmap") {
+    const branches = new Map(model.nodes.filter((n) => n.level === 1).map((n) => [n.section, n.descr]));
+    for (const node of model.nodes) {
+      const target = {
+        id: node.nodeId,
+        sourceCategory: branches.get(node.section),
+        loose: node.type === 0
+      };
+      classes(target, (node.class ?? "").split(/\s+/));
+      add(target);
+    }
+  } else if (model.type === "ishikawa") {
+    if (model.root) {
+      add({ id: model.root.text });
+      for (const category of model.root.children)
+        add({
+          id: category.text,
+          sourceCategory: category.text
+        });
+    }
+  } else if (model.type === "wardley")
+    for (const node of model.nodes)
+      add({
+        id: node.id,
+        loose: true,
+        labelOnly: node.sourceStrategy === "market"
+      });
+  else if (model.type === "cynefin") {
+    for (const id of [
+      "complex",
+      "complicated",
+      "clear",
+      "chaotic",
+      "confusion"
+    ])
+      add({
+        id,
+        sourceCategory: id
+      });
+    for (const domain of model.domains.values())
+      for (const item of domain.items)
+        add({ id: item.label });
+  }
+  return targets;
+}
+function chartTargets(model) {
+  const targets = /* @__PURE__ */ new Map;
+  const add = (id, categorical = id, names = []) => {
+    const target = {
+      id,
+      categorical
+    };
+    classes(target, names);
+    targets.set(id, [...targets.get(id) ?? [], target]);
+  };
+  if (model.type === "pie")
+    for (const name of model.sections.keys())
+      add(name);
+  if (model.type === "sankey")
+    for (const node of model.nodes)
+      add(node.id);
+  if (model.type === "quadrantChart") {
+    for (const style of [...model.classes.values(), ...model.points]) {
+      if (style.color)
+        refusePaint("fill", style.color, true);
+      if (style.strokeColor)
+        refusePaint("stroke", style.strokeColor, true);
+    }
+    for (const point of model.points)
+      add(point.text.text, point.text.text, [point.className]);
+    for (const [i, quadrant] of model.quadrants.entries())
+      if (quadrant)
+        add(`quadrant-${i + 1}`, quadrant.text);
+  }
+  if (model.type === "xychart") {
+    for (const plot of model.plots)
+      if (plot.title)
+        add(plot.title);
+  }
+  if (model.type === "radar")
+    for (const curve of model.curves)
+      add(curve.name);
+  if (model.type === "venn") {
+    for (const style of model.styles)
+      for (const [property, value] of style.styles)
+        refusePaint(property, value, true);
+    for (const subset of model.subsets)
+      add(subset.sets.join("|"));
+    for (const text of model.textNodes)
+      add(text.id);
+  }
+  if (model.type === "treemap") {
+    for (const declarations of model.classes.values())
+      for (const declaration of declarations) {
+        const colon = declaration.indexOf(":");
+        if (colon > 0)
+          refusePaint(declaration.slice(0, colon).trim(), declaration.slice(colon + 1), true);
+      }
+    const visit = (nodes) => {
+      for (const node of nodes) {
+        add(node.name, node.name, node.classSelector?.split(/\s+/) ?? []);
+        if (node.children)
+          visit(node.children);
+      }
+    };
+    visit(model.roots);
+  }
+  return targets;
+}
+function targetColor(target, intrinsicEligible = true) {
+  const category = target?.categorical ?? target?.key ?? target?.sourceCategory;
+  return target?.role ? ROLES[target.role] : target?.category !== undefined ? categoryColor(target.category) : intrinsicEligible && target?.intrinsic ? ROLES[target.intrinsic] : category !== undefined ? categoryColor(category) : undefined;
+}
+function sankeyPaint(svg, model, targets, scope) {
+  const mode = sankeyMode(model);
+  const templates = new Map([...svg.matchAll(/<linearGradient\b[^>]*\bid="([^"]+)"[^>]*>[\s\S]*?<\/linearGradient>/g)].map((m) => [m[1], m[0]]));
+  const gradients = [];
+  let index = 0;
+  svg = svg.replace(/<path\b[^>]*>/g, (tag) => {
+    if (!/\bclass="pele-sankey-link"/.test(tag))
+      return tag;
+    const link = model.links[index++];
+    const source = targetColor(targets.get(link.source.id)?.[0]), destination = targetColor(targets.get(link.target.id)?.[0]);
+    const oldId = /\bfill="url\(#([^)]*)\)/.exec(tag)?.[1];
+    if (oldId) {
+      const template = templates.get(oldId);
+      if (!template)
+        throw new Error("Unsupported Sankey gradient: no endpoint definition.");
+      const id = `${scope}-sankey-${index}`;
+      let stop = 0;
+      gradients.push(template.replace(/\bid="[^"]*"/, `id="${id}"`).replace(/stop-color="[^"]*"/g, () => `stop-color="${stop++ === 0 ? source : destination}"`));
+      return tag.replace(/\bfill="[^"]*"/, `fill="url(#${id}) ${source}"`);
+    }
+    return tag.replace(/\bfill="[^"]*"/, `fill="${mode === "target" ? destination : source}"`);
+  });
+  if (gradients.length)
+    svg = svg.replace(/<linearGradient\b[^>]*>[\s\S]*?<\/linearGradient>/g, "").replace("</defs>", `${gradients.join("")}</defs>`);
+  return svg;
+}
+function interactionTargets(model, clicked) {
+  if (model.type === "eventmodeling") {
+    const targets = /* @__PURE__ */ new Map;
+    for (const box of model.boxes) {
+      const target = {
+        id: box.id,
+        neutral: true
+      };
+      if (box.kind === "readmodel")
+        target.intrinsic = "store";
+      else if (box.kind !== "ui")
+        target.key = box.kind;
+      targets.set(box.id, [...targets.get(box.id) ?? [], target]);
+    }
+    return targets;
+  }
+  if (model.type === "agentflow")
+    return flowTargets(model, clicked);
+  if (model.type === "state") {
+    const targets = /* @__PURE__ */ new Map;
+    const add = (state) => {
+      if (state.start !== undefined)
+        return;
+      const target = targets.get(state.id)?.[0] ?? { id: state.id };
+      for (const name of state.classes ?? [])
+        assign(target, "role", name);
+      targets.set(state.id, [target]);
+    };
+    const visit = (doc) => {
+      for (const stmt of doc) {
+        if (typeof stmt === "string")
+          continue;
+        if (stmt.stmt === "relation") {
+          add(stmt.state1);
+          add(stmt.state2);
+        } else if (stmt.stmt === "state") {
+          add(stmt);
+          if (stmt.doc)
+            visit(stmt.doc);
+        }
+      }
+    };
+    visit(model.rootDoc);
+    for (const [id, state] of model.states)
+      if (targets.has(id))
+        add(state);
+    for (const c of model.classes.values())
+      for (const declaration of [...c.styles, ...c.textStyles]) {
+        const colon = declaration.indexOf(":");
+        if (colon > 0)
+          refusePaint(declaration.slice(0, colon).trim(), declaration.slice(colon + 1), true);
+      }
+    return targets;
+  }
+  if (model.type !== "sequence")
+    return;
+  return new Map([...model.actors].map(([id, actor]) => [id, [{
+    id,
+    intrinsic: actor.type === "actor" ? "actor" : actor.type === "database" ? "store" : undefined,
+    looseLabel: [
+      "actor",
+      "boundary",
+      "control",
+      "entity",
+      "database"
+    ].includes(actor.type)
+  }]]));
+}
+function themed(value) {
+  let rest = value;
+  for (let before = "";before !== rest; ) {
+    before = rest;
+    rest = rest.replace(/var\([^()]*(?:\([^()]*\))?[^()]*\)/g, " ");
+  }
+  return /^(?:\s|[(),]|\d+(?:\.\d+)?%|color-mix|in|srgb|none|transparent|currentColor|inherit)*$/.test(rest);
+}
+function refusePaint(prop, value, authored = false) {
+  if (PAINT.has(prop) && (authored || !themed(value)))
+    throw new Error(`The Mermaid sets its own color (${prop}:${value.trim()}). Remove the classDef, style, or linkStyle line, or the color in a sequence rect or box, and mark the element with a color role.`);
+}
+function palette(svg, model, bindings, focus, scope, source) {
+  const work = [
+    "timeline",
+    "gantt",
+    "journey",
+    "kanban",
+    "gitGraph"
+  ].includes(model.type);
+  const spatial = [
+    "mindmap",
+    "ishikawa",
+    "wardley",
+    "cynefin"
+  ].includes(model.type);
+  const chart = CHARTS.has(model.type);
+  const clicked = clickTargets(source);
+  const interaction = interactionTargets(model, clicked);
+  const resolved = model.type === "flowchart" ? flowTargets(model, clicked) : interaction ?? (work ? workTargets(model, clicked) : spatial ? spatialTargets(model) : chart ? chartTargets(model) : entityTargets(model, clicked));
+  const targets = resolved ?? /* @__PURE__ */ new Map;
+  const visible = spatial ? new Set([...svg.matchAll(/\bdata-id="([^"]*)"/g)].map((m) => decode(m[1]))) : undefined;
+  const ownsIdentity = (names) => model.type === "sequence" ? names.some((n) => n === "pele-actor" || n === "pele-lifeline") : model.type === "state" ? names.some((n) => n === "pele-state" || n === "pele-state-composite") : model.type === "eventmodeling" ? names.includes("pele-node") : true;
+  const interactionVisible = /* @__PURE__ */ new Set, emitted = /* @__PURE__ */ new Set;
+  if (interaction)
+    for (const match of svg.matchAll(/<[\w:-]+\b(?:"[^"]*"|'[^']*'|[^'">])*>/g)) {
+      const id = /\bdata-id="([^"]*)"/.exec(match[0])?.[1];
+      if (id === undefined)
+        continue;
+      emitted.add(decode(id));
+      if (ownsIdentity((/\bclass="([^"]*)"/.exec(match[0])?.[1] ?? "").split(/\s+/)))
+        interactionVisible.add(decode(id));
+    }
+  const resolve = (id, kind) => {
+    const matches = targets.get(id);
+    if (!matches?.length)
+      throw new Error(`${emitted.has(id) ? "Unsupported" : "Missing"} ${kind} target: ${id}. Use a declared source id supported by ${model.type}.`);
+    if (matches.length !== 1)
+      throw new Error(`Ambiguous ${kind} target: ${id}. It names ${matches.length} source targets.`);
+    const target = matches[0];
+    if (target.unsupported || !interactionVisible.has(id))
+      throw new Error(`Unsupported ${kind} target ${id}: ${target.unsupported ? "Generated ids are not declared source identities." : "No visible geometry, including children of collapsed flows."}`);
+    return target;
+  };
+  for (const binding of bindings) {
+    if (binding.role !== undefined)
+      role(binding.role);
+    if (interaction) {
+      assign(resolve(binding.id, "binding"), binding.role !== undefined ? "role" : "category", binding.role ?? binding.category);
+      continue;
+    }
+    if (!resolved)
+      throw new Error(`Unsupported binding target ${binding.id}: ${model.type} does not yet expose binding identities.`);
+    const matches = targets.get(binding.id);
+    if (!matches?.length)
+      throw new Error(`Missing binding target: ${binding.id}. Use a supported source identity for ${model.type}.`);
+    if (matches.length !== 1)
+      throw new Error(`Ambiguous binding target: ${binding.id}. It names ${matches.length} source targets.`);
+    if (matches[0].unsupported)
+      throw new Error(`Unsupported binding target ${binding.id}: generated ${model.type} ids are not declared source identities.`);
+    if (visible && !visible.has(binding.id))
+      throw new Error(`Unavailable binding target: ${binding.id}. Pele emits no visible geometry for this source target.`);
+    assign(matches[0], binding.role !== undefined ? "role" : "category", binding.role ?? binding.category);
+  }
+  for (const id of focus) {
+    if (interaction) {
+      resolve(id, "focus");
+      continue;
+    }
+    if (!resolved)
+      throw new Error(`Unsupported focus target ${id}: ${model.type} does not expose stable focus identities.`);
+    const matches = targets.get(id);
+    if (!matches?.length)
+      throw new Error(`Missing focus target: ${id}. Use a supported source identity for ${model.type}.`);
+    if (matches.length !== 1)
+      throw new Error(`Ambiguous focus target: ${id}. It names ${matches.length} source targets.`);
+    if (matches[0].unsupported)
+      throw new Error(`Unsupported focus target ${id}: generated ${model.type} ids are not declared source identities.`);
+  }
+  if (model.type === "journey")
+    svg = svg.replace(/(<circle\b[^>]*class="pele-actor"[^>]*)(>)(<title>([^<]*)<\/title>)/g, (_, start, end, title, person) => `${start} data-id="${person}"${end}${title}`);
+  const priorities = /* @__PURE__ */ new Map;
+  if (model.type === "kanban") {
+    for (const section of model.sections)
+      for (const item of section.items)
+        if (item.priority)
+          priorities.set(item.id, item.priority);
+  }
+  const crossBranch = [], sameBranch = [];
+  if (model.type === "gitGraph")
+    for (const commit of [...model.commits.values()].sort((a, b) => a.seq - b.seq))
+      for (const [index, id] of commit.parents.entries()) {
+        const parent = model.commits.get(id);
+        if (!parent || parent === commit)
+          continue;
+        const branch = index > 0 && commit.type === 3 ? parent.branch : commit.branch;
+        const target = {
+          ...targets.get(branch)[0],
+          line: true
+        };
+        (parent.branch === commit.branch ? sameBranch : crossBranch).push(target);
+      }
+  const gitEdges = [...crossBranch, ...sameBranch];
+  let gitEdge = 0;
+  if (model.type === "sankey") {
+    for (const match of svg.matchAll(/\b(fill|stroke|stop-color)="([^"]*)"/g)) {
+      const value = match[2].replace(/^url\(#[^)]+\)\s*/, "");
+      refusePaint(match[1], value);
+    }
+    for (const match of svg.matchAll(/\bstyle="([^"]*)"/g))
+      for (const decl of decode(match[1]).split(";")) {
+        const colon = decl.indexOf(":");
+        if (colon > 0)
+          refusePaint(decl.slice(0, colon).trim(), decl.slice(colon + 1));
+      }
+    svg = sankeyPaint(svg, model, targets, scope);
+  }
+  const stack = [];
+  const chartVisible = /* @__PURE__ */ new Set;
+  const focusedVisible = /* @__PURE__ */ new Set;
+  const xyPlots = model.type === "xychart" ? [...model.plots.filter((p) => p.type === "bar"), ...model.plots.filter((p) => p.type === "line")] : [];
+  let quadrantLabel = 0, xyPlot = 0, xyBar = 0;
+  svg = svg.replace(/<\/?[\w:-]+\b(?:"[^"]*"|'[^']*'|[^'">])*>/g, (tag) => {
+    if (tag.startsWith("</")) {
+      stack.pop();
+      return tag;
+    }
+    const name = /^<([\w:-]+)/.exec(tag)[1];
+    const attrs = new Map([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], decode(m[2])]));
+    for (const [prop, value] of attrs) {
+      if (model.type !== "sankey" || !["fill", "stop-color"].includes(prop))
+        refusePaint(prop, value);
+      if (prop === "style")
+        for (const decl of value.split(";")) {
+          const colon = decl.indexOf(":");
+          if (colon > 0)
+            refusePaint(decl.slice(0, colon).trim(), decl.slice(colon + 1));
+        }
+    }
+    const id = attrs.get("data-id"), ownClasses = (attrs.get("class") ?? "").split(/\s+/);
+    const parent = stack.at(-1);
+    let target = parent?.target, focused = parent?.focused ?? false;
+    if (model.type === "ishikawa" && ownClasses.some((c) => [
+      "pele-ishikawa-causes",
+      "pele-ishikawa-bones",
+      "pele-marker"
+    ].includes(c))) {
+      target = undefined;
+      focused = false;
+    }
+    if (model.type === "mindmap" && ownClasses.includes("pele-edges"))
+      tag = tag.replace(/\bstroke="[^"]*"/, 'stroke="var(--_l)"');
+    let loose = parent?.loose ?? false;
+    let sourceId = id;
+    if (model.type === "quadrantChart" && ownClasses.includes("pele-quadrant"))
+      sourceId = `quadrant-${id}`;
+    if (model.type === "quadrantChart" && parent?.classes.includes("pele-point-labels"))
+      sourceId = model.points[quadrantLabel++]?.text.text;
+    if (sourceId !== undefined || ownClasses.some((c) => c === "pele-node" || c === "pele-cluster")) {
+      const edge = ownClasses.includes("pele-edge") || ownClasses.includes("pele-edge-label");
+      const matches = sourceId === undefined ? undefined : targets.get(sourceId);
+      const matched = chart ? matches?.length === 1 ? matches[0] : undefined : spatial ? matches?.length === 1 ? matches[0] : model.type === "cynefin" ? matches?.find((t) => !!t.sourceCategory !== ownClasses.includes("pele-node")) : undefined : ownsIdentity(ownClasses) ? matches?.find((candidate) => work || !!candidate.edge === edge) : undefined;
+      target = matched ?? (sourceId === undefined ? {
+        id: "unnamed",
+        neutral: work
+      } : { id: sourceId });
+      if (model.type === "eventmodeling" && ownClasses.includes("pele-em-lane"))
+        target = {
+          id: id ?? "lane",
+          neutral: true
+        };
+      if (ownClasses.some((c) => c === "pele-node" || c === "pele-cluster"))
+        classes(target, ownClasses);
+      focused = !!(sourceId !== undefined && ownsIdentity(ownClasses) && focus.includes(sourceId) && !target.unsupported && (chart ? matched : !matches || matched));
+    }
+    if (model.type === "kanban" && ownClasses.includes("pele-priority"))
+      target = {
+        id: target?.id ?? "",
+        key: priorities.get(target?.id ?? ""),
+        neutral: true,
+        line: true
+      };
+    if (model.type === "gitGraph" && ownClasses.includes("pele-edge"))
+      target = gitEdges[gitEdge++];
+    if (model.type === "wardley" && ownClasses.includes("pele-wardley-trend") && target)
+      target = {
+        ...target,
+        line: true
+      };
+    if (model.type === "wardley" && ownClasses.some((c) => /^pele-wardley-(?:build|buy|outsource|market)$/.test(c))) {
+      target = undefined;
+      focused = false;
+    }
+    if (model.type === "radar" && ownClasses.includes("pele-axis-label") || model.type === "sankey" && ownClasses.includes("pele-sankey-link")) {
+      target = undefined;
+      focused = false;
+    }
+    if (model.type === "xychart") {
+      if (ownClasses.includes("pele-series")) {
+        const plot = xyPlots[xyPlot++];
+        xyBar = 0;
+        if (!plot?.title)
+          target = { id: "" };
+      }
+      if (name === "rect" && parent?.classes.includes("pele-bars") && !target?.id) {
+        const datum = xyPlots[xyPlot - 1]?.data.filter(([, value]) => typeof value === "number" && Number.isFinite(value))[xyBar++];
+        target = model.xAxis.type === "band" && datum ? {
+          id: "",
+          categorical: datum[0]
+        } : undefined;
+        focused = false;
+      }
+    }
+    if (model.type === "wardley" && target?.labelOnly && !target.line && SHAPE.has(name))
+      target = undefined;
+    const icon = ownClasses.includes("pele-icon") || parent?.target === target && (parent?.icon ?? false);
+    if (chart)
+      loose = ownClasses.includes("pele-legend-item") || ownClasses.includes("pele-section") || model.type === "sankey" || model.type === "venn" || model.type === "quadrantChart" && (ownClasses.includes("pele-point") || parent?.classes.includes("pele-point-labels")) || parent?.loose === true;
+    const accent = targetColor(target, !target?.iconOnly || icon);
+    const rolePaint = !!(target?.role || target?.category === undefined && target?.intrinsic && (!target.iconOnly || icon));
+    const invisible = attrs.get("fill") === "none" && attrs.get("stroke") === "none";
+    const neutral = target && ["wardley", "cynefin"].includes(model.type) && ["rect", "circle"].includes(name) && attrs.get("fill") === "var(--_bg)";
+    if (chart && target && !invisible && (SHAPE.has(name) || name === "text"))
+      chartVisible.add(target);
+    if (focused && target && !invisible && SHAPE.has(name))
+      focusedVisible.add(target.id);
+    if (!invisible && (accent || focused || target?.neutral || neutral || chart && target) && (SHAPE.has(name) || name === "text")) {
+      const line = target?.line || ownClasses.includes("pele-edge") || ownClasses.includes("pele-lane") || ownClasses.includes("pele-lifeline") || parent?.name === "line" || chart && attrs.get("fill") === "none";
+      const fill = (model.type === "flowchart" || interaction) && attrs.get("fill") === "none" || icon || line && (!spatial || [
+        "path",
+        "line",
+        "polyline"
+      ].includes(name)) && !ownClasses.includes("pele-marker") ? "none" : model.type === "gitGraph" && attrs.get("fill") === "var(--_bg)" ? BASE$1 : accent ?? SURFACE;
+      const stroke = model.type === "gitGraph" && attrs.get("stroke") === "var(--_bg)" ? BASE$1 : focused ? MAUVE : icon && !line ? rolePaint ? TEXT : BASE$1 : accent ?? BORDER;
+      const paint = name === "text" ? `fill:${rolePaint || !accent ? TEXT : line || loose || target?.loose || target?.looseLabel || model.type === "gantt" && attrs.get("fill") === "var(--_m)" ? accent : BASE$1}` : `${!["line", "polyline"].includes(name) ? `fill:${fill};${accent && !rolePaint && ["mindmap", "cynefin"].includes(model.type) && attrs.has("fill-opacity") ? "fill-opacity:1;" : ""}` : ""}stroke:${stroke}${focused ? ";stroke-width:2.5px" : ""}${rolePaint && fill !== "none" ? ";fill-opacity:0.22" : model.type === "agentflow" && accent && fill !== "none" ? ";fill-opacity:1" : ""}`;
+      if (attrs.has("style"))
+        tag = tag.replace(/\bstyle="([^"]*)"/, (_, style) => `style="${style};${paint}"`);
+      else
+        tag = tag.replace(/\/?\s*>$/, (end) => ` style="${paint}"${end}`);
+    }
+    if (!tag.endsWith("/>"))
+      stack.push({
+        name,
+        target,
+        focused,
+        icon,
+        classes: ownClasses,
+        loose
+      });
+    return tag;
+  });
+  for (const binding of bindings)
+    if (chart && !chartVisible.has(targets.get(binding.id)[0]))
+      throw new Error(`Unsupported binding target ${binding.id}: no visible owned marks in ${model.type}.`);
+  for (const id of focus)
+    if (!focusedVisible.has(id))
+      throw new Error(`Unsupported focus target ${id}: no visible owned marks in ${model.type}.`);
+  svg = svg.replace(/color-mix\([^()]*(?:\([^()]*\)[^()]*)*\)/g, BORDER).replace(/var\((--[\w-]+),\s*#[\da-f]{3,8}\s*\)/gi, "var($1)");
+  const theme = `.${scope} {
+background: ${BASE$1};
+--pele-bg: ${BASE$1}; --pele-fg: ${TEXT}; --pele-fg-on-light: ${BASE$1}; --pele-fg-on-dark: ${BASE$1};
+--pele-muted: #a6adc8; --pele-line: #bac2de; --pele-surface: ${SURFACE}; --pele-surface-alt: ${SURFACE}; --pele-border: ${BORDER};
+--pele-accent: ${BORDER}; --pele-critical: #f38ba8; --pele-error: #f38ba8;
+--pele-font: ${FONT}; --pele-font-mono: ${FONT};
+${ACCENTS.slice(0, 8).map((c, i) => `--pele-series-${i + 1}: ${CHARTS.has(model.type) ? SURFACE : c};`).join(" ")}
+}
+.${scope} text { font-variant-ligatures: none; }`;
+  return {
+    svg,
+    css: theme
+  };
+}
+function readabilityRules(selector, background = "#1e1e2e") {
+  return `${selector} tspan[baseline-shift] { font-size: 75%; }
+${selector}:is(.pele-wardley, .pele-venn) text, ${selector} .pele-cluster-label {
+	paint-order: stroke fill; stroke: ${background}; stroke-width: 0.3em; stroke-linejoin: round;
+}`;
+}
+function themedPaint(value) {
+  return value.replace(/#[0-9a-f]{6}\b/gi, (hex) => {
+    const token = MOCHA_PAINTS[hex.toLowerCase()];
+    return token ? `var(--pele-${token})` : hex;
+  });
+}
+function clean(root) {
+  for (const el of [...root.querySelectorAll("*")])
+    if (el.namespaceURI === SVG && el.localName === "a")
+      el.replaceWith(...el.childNodes);
+    else if (el.namespaceURI !== SVG || !ELEMENTS.has(el.localName))
+      el.remove();
+  for (const el of [root, ...root.querySelectorAll("*")]) {
+    for (const { name, value } of [...el.attributes]) {
+      const local = name.slice(name.indexOf(":") + 1).toLowerCase();
+      if (local.startsWith("on") || local === "href" && !value.startsWith("#") || UNSAFE.test(value))
+        el.removeAttribute(name);
+      else if (PAINT_ATTRIBUTES.has(local) && !value.includes("url("))
+        el.setAttribute(name, themedPaint(value));
+    }
+    const style = el.getAttribute("style");
+    if (style)
+      el.setAttribute("style", style.replace(/((?:^|;)\s*(?:fill|stroke|color|stop-color|flood-color|lighting-color|--[\w-]+)\s*:)([^;]*)/gi, (declaration, property, value) => value.includes("url(") ? declaration : property + themedPaint(value)));
+  }
+  return root;
+}
+function parse$1(markup) {
+  const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+  const root = doc.documentElement;
+  if (root.namespaceURI !== SVG || root.localName !== "svg" || doc.getElementsByTagNameNS("*", "parsererror").length)
+    return;
+  return root;
+}
+function focusRules(ids) {
+  return ids.map((id) => {
+    const sel = `[data-id="${CSS.escape(id)}"]`;
+    return `${sel}${SHAPES}, ${sel} ${SHAPES} { stroke: var(--pele-accent) !important; stroke-width: 2.5px !important; }`;
+  }).join(`
+`);
+}
+function storedFocus(css) {
+  const unescape = (s) => s.replace(/\\([0-9a-fA-F]{1,6}) ?|\\(.)/g, (_, hex, ch) => hex ? String.fromCodePoint(parseInt(hex, 16)) : ch);
+  return [...new Set([...css.matchAll(/\[data-id="((?:[^"\\]|\\.)*)"\]/g)].map((m) => unescape(m[1])))];
+}
+function pageMeasurer(probe) {
+  const widths = /* @__PURE__ */ new Map;
+  return { width(text, size, style) {
+    const font = `${style & 2 ? "italic " : ""}${style & 1 ? "bold " : ""}${style & 24 ? size / 1.2 : size}px ${DIAGRAM_FONT}`;
+    const key = `${font}
+${text}`;
+    let w = widths.get(key);
+    if (w === undefined) {
+      probe.style.font = font;
+      probe.textContent = text;
+      w = probe.getBoundingClientRect().width;
+      widths.set(key, w);
+    }
+    return w;
+  } };
+}
+async function drawMermaid(source, focus, todayLetter) {
+  await undefined.fonts.ready;
+  await Promise.resolve().then(() => init_lazy());
+  await p8(St(source));
+  const probe = undefined.createElement("span");
+  probe.className = "fixed [inset-block-start:0] [inset-inline-start:0] invisible pointer-events-none whitespace-pre tracking-normal [word-spacing:normal] [font-kerning:normal] [font-variant-ligatures:none]";
+  probe.setAttribute("aria-hidden", "true");
+  undefined.body.append(probe);
+  try {
+    const fontSize = parseFloat(getComputedStyle(undefined.body).fontSize);
+    const model = At2(source, { config: DIAGRAM_CONFIG });
+    if (todayLetter && model.type === "flowchart") {
+      for (const edge of model.edges)
+        if (edge.text?.trim() === todayLetter && (edge.type === "arrow_point" || edge.type === "double_arrow_point"))
+          edge.text = `${todayLetter}, as today`;
+    }
+    const { svg } = Wt2(model, {
+      config: DIAGRAM_CONFIG,
+      measurer: pageMeasurer(probe),
+      fontFamily: DIAGRAM_FONT,
+      fontFamilyMono: DIAGRAM_FONT,
+      fontSize,
+      links: false,
+      images: false
+    });
+    let painted = svg;
+    let css = "";
+    try {
+      painted = palette(svg, model, [], focus, "pele-reader", source).svg;
+      css = "svg { background: var(--pele-bg); }";
+    } catch {
+      css = focusRules(focus);
+    }
+    const root = parse$1(painted);
+    if (!root)
+      throw new Error("Pele returned no SVG");
+    return {
+      svg: clean(root),
+      css: `${readabilityRules(".pele", "var(--pele-bg)")}
+${css}`
+    };
+  } finally {
+    probe.remove();
+  }
+}
+function derivePele(markup) {
+  const root = parse$1(markup);
+  if (!root || !root.classList.contains("pele"))
+    return;
+  const css = [...root.getElementsByTagNameNS(SVG, "style")].map((s) => s.textContent ?? "").join(`
+`);
+  return {
+    svg: clean(root),
+    css: focusRules(storedFocus(css))
+  };
+}
+function parseDiff(diff) {
+  const lines = [];
+  const hunks = [];
+  let old = 0;
+  let neu = 0;
+  let leftOld = 0;
+  let leftNew = 0;
+  const ended = () => {
+    const h = hunks.length;
+    if (h && (leftOld > 0 || leftNew > 0)) {
+      const last = hunks[h - 1];
+      return `hunk ${h} ends early: its header counts ${last.old.count} old and ${last.new.count} new lines, but ${leftOld} old and ${leftNew} new lines are missing`;
+    }
+  };
+  for (const [i, text] of linesOf(diff).entries()) {
+    const at = `line ${i + 1}`;
+    if (leftOld > 0 || leftNew > 0) {
+      const mark = text[0] ?? " ";
+      if (mark === "\\") {
+        lines.push({
+          kind: "note",
+          text
+        });
+        continue;
+      }
+      if (mark === " ") {
+        if (leftOld < 1 || leftNew < 1)
+          return `hunk ${hunks.length} has more lines than its header counts, at ${at}`;
+        lines.push({
+          kind: "ctx",
+          text,
+          old: old++,
+          new: neu++,
+          hunk: hunks.length
+        });
+        leftOld--;
+        leftNew--;
+      } else if (mark === "-") {
+        if (leftOld < 1)
+          return `hunk ${hunks.length} has more removed lines than its header counts, at ${at}`;
+        lines.push({
+          kind: "del",
+          text,
+          old: old++,
+          hunk: hunks.length
+        });
+        leftOld--;
+      } else if (mark === "+") {
+        if (leftNew < 1)
+          return `hunk ${hunks.length} has more added lines than its header counts, at ${at}`;
+        lines.push({
+          kind: "add",
+          text,
+          new: neu++,
+          hunk: hunks.length
+        });
+        leftNew--;
+      } else
+        return `${at} of hunk ${hunks.length} starts with ${JSON.stringify(mark)}; a hunk line starts with a space, -, +, or \\`;
+      continue;
+    }
+    const m = text.match(HUNK);
+    if (m) {
+      const h = {
+        old: {
+          start: Number(m[1]),
+          count: m[2] === undefined ? 1 : Number(m[2])
+        },
+        new: {
+          start: Number(m[3]),
+          count: m[4] === undefined ? 1 : Number(m[4])
+        }
+      };
+      hunks.push(h);
+      [old, neu, leftOld, leftNew] = [
+        h.old.start,
+        h.new.start,
+        h.old.count,
+        h.new.count
+      ];
+      lines.push({
+        kind: "hunk",
+        text,
+        hunk: hunks.length
+      });
+      continue;
+    }
+    if (text.startsWith("\\")) {
+      lines.push({
+        kind: "note",
+        text
+      });
+      continue;
+    }
+    if (HEADER.test(text)) {
+      if (hunks.length)
+        return `${at} starts another file's diff; an entry holds one file's diff, so give each file its own entry`;
+      lines.push({
+        kind: "meta",
+        text
+      });
+      continue;
+    }
+    if (hunks.length)
+      return `hunk ${hunks.length} has more lines than its header counts, at ${at}`;
+    return `${at} is not part of a unified diff; a diff is @@ hunks, optionally after its file header lines`;
+  }
+  const early = ended();
+  if (early)
+    return early;
+  if (!hunks.length)
+    return "a unified diff needs at least one @@ hunk";
+  return {
+    lines,
+    hunks
+  };
+}
+function highlighter(language) {
+  const lang = language ? LANGS[language.toLowerCase()] : undefined;
+  let inBlock = false;
+  const line = (s) => {
+    if (!lang)
+      return s ? [{ text: s }] : [];
+    const out = [];
+    const push = (text, kind) => {
+      if (!text)
+        return;
+      const last = out.at(-1);
+      if (last && last.kind === kind)
+        last.text += text;
+      else
+        out.push(kind ? {
+          text,
+          kind
+        } : { text });
+    };
+    let i = 0;
+    while (i < s.length) {
+      if (inBlock) {
+        const end = s.indexOf(lang.block[1], i);
+        if (end < 0) {
+          push(s.slice(i), "com");
+          break;
+        }
+        push(s.slice(i, end + lang.block[1].length), "com");
+        i = end + lang.block[1].length;
+        inBlock = false;
+        continue;
+      }
+      const rest = s.slice(i);
+      if (lang.line.find((t) => rest.startsWith(t) && (!lang.hashNeedsSpace || i === 0 || /\s/.test(s[i - 1])))) {
+        push(rest, "com");
+        break;
+      }
+      if (lang.block && rest.startsWith(lang.block[0])) {
+        inBlock = true;
+        push(lang.block[0], "com");
+        i += lang.block[0].length;
+        continue;
+      }
+      const q = lang.quotes.find((x) => rest.startsWith(x));
+      if (q) {
+        let j = i + 1;
+        while (j < s.length && s[j] !== q)
+          j += s[j] === "\\" ? 2 : 1;
+        push(s.slice(i, Math.min(j + 1, s.length)), "str");
+        i = Math.min(j + 1, s.length);
+        continue;
+      }
+      const prev = i > 0 ? s[i - 1] : "";
+      const num = /[\w$]/.test(prev) ? null : rest.match(NUMBER);
+      if (num) {
+        push(num[0], "num");
+        i += num[0].length;
+        continue;
+      }
+      const word = rest.match(WORD);
+      if (word) {
+        push(word[0], lang.keywords.has(word[0]) || language?.toLowerCase() === "sql" && lang.keywords.has(word[0].toUpperCase()) ? "kw" : undefined);
+        i += word[0].length;
+        continue;
+      }
+      push(s[i]);
+      i++;
+    }
+    return out;
+  };
+  return {
+    line,
+    reset: () => void (inBlock = false)
+  };
+}
+function markTrailing(tokens) {
+  const last = tokens.at(-1);
+  const ws = last?.text.match(/[ \t]+$/);
+  if (!last || !ws)
+    return tokens;
+  const head = last.text.slice(0, -ws[0].length);
+  return [
+    ...tokens.slice(0, -1),
+    ...head ? [{
+      ...last,
+      text: head
+    }] : [],
+    {
+      text: ws[0],
+      kind: "ws"
+    }
+  ];
 }
 function clamp2(value, min = Number.NEGATIVE_INFINITY, max = Number.POSITIVE_INFINITY) {
   return Math.min(max, Math.max(min, value));
@@ -100299,1726 +106336,6 @@ function compare(value, currentValue, comparator) {
 }
 function shouldShowPlaceholder(value) {
   return value === undefined || value === null || value === "" || Array.isArray(value) && value.length === 0;
-}
-function renderInline(s, links) {
-  return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(((?:https?:\/\/|#)[^)\s]+)\)/g, (_, t, u) => links === "label" ? t : `<a href="${u}"${u.startsWith("#") ? "" : ' rel="noreferrer"'}>${t}</a>`);
-}
-function inlineLinkLabel(s) {
-  return renderInline(s, "label");
-}
-function inline3(s, cites) {
-  const out = renderInline(s, "anchor");
-  if (!cites)
-    return out;
-  return out.replace(/\[@([a-z0-9][a-z0-9-]*)\]/g, (m, ref) => {
-    const c = cites.get(ref);
-    return c ? `<a class="cite" href="#${c.anchor}" aria-label="Citation ${c.n}">[${c.n}]</a>` : m;
-  });
-}
-function prose(s, cites) {
-  return s.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).map((block) => {
-    const lines = block.split(`
-`).map((l) => l.trim());
-    if (lines.every((l) => l.startsWith("- ")))
-      return `<ul class="bullets">${lines.map((l) => `<li>${inline3(l.slice(2), cites)}</li>`).join("")}</ul>`;
-    return `<p>${inline3(lines.join(" "), cites)}</p>`;
-  }).join("");
-}
-function sourceFacts(a) {
-  const state = a.availability === "unavailable" ? "Unavailable" : a.availability === "external" ? "Runs outside this page" : "Captured";
-  const revision = a.revision && (a.availability === "captured" ? a.revision.slice(0, 12) : a.revision);
-  return {
-    state,
-    ...revision ? { revision } : {},
-    ...a.from ? { from: a.from.path } : {}
-  };
-}
-function formatTime(iso) {
-  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  return m ? `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]}` : iso;
-}
-function eventTime(iso) {
-  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
-  if (!m)
-    return iso;
-  const date = `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
-  const t = m[4].match(/^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/);
-  if (!t)
-    return date;
-  return `${date}, ${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""} ${t[4] === "Z" ? "UTC" : t[4]}`;
-}
-function flowOf({ next, reading, ...content }) {
-  const aliases = new Map(Object.entries(content.migrated?.anchors ?? {}).filter(([old, target]) => old !== target));
-  for (const st of content.stages)
-    aliases.set(`tab-${st.id}`, st.id);
-  const question = new Map(content.questions.map((q) => [q.id, q]));
-  const byStage = /* @__PURE__ */ new Map;
-  const latest = /* @__PURE__ */ new Map;
-  for (let i = content.questions.length - 1;i >= 0; i--) {
-    const { id, again, stage, q } = content.questions[i];
-    let numbers = byStage.get(stage);
-    if (!numbers)
-      byStage.set(stage, numbers = /* @__PURE__ */ new Map);
-    const sameStage = numbers.get(q) ?? i;
-    if (sameStage === i)
-      numbers.set(q, i);
-    const descendant = latest.get(content.questions[sameStage].id) ?? sameStage;
-    if (descendant > i)
-      latest.set(id, descendant);
-    if (again && question.get(again)?.stage !== stage && descendant > (latest.get(again) ?? -1))
-      latest.set(again, descendant);
-  }
-  const index = {
-    ...content,
-    question,
-    latestAttempt: new Map([...latest].map(([id, index]) => [id, content.questions[index]])),
-    stage: new Map(content.stages.map((st) => [st.id, st])),
-    aliases
-  };
-  const rounds = /* @__PURE__ */ new Map;
-  for (const stage of index.stages)
-    for (const item of stage.items)
-      if (item.type === "round")
-        rounds.set(item.round.id, item.round);
-  const waiting = projectWaiting(index, next, rounds);
-  const entries = /* @__PURE__ */ new Map;
-  for (const st of index.stages)
-    entries.set(st.id, {
-      historical: [],
-      publications: []
-    });
-  const stageless = [];
-  const byId = /* @__PURE__ */ new Map;
-  for (const kind of ["historical", "publications"])
-    for (const block of reading[kind]) {
-      byId.set(block.id, block);
-      if (block.stage)
-        entries.get(block.stage)?.[kind].push(block);
-      else if (kind === "historical")
-        stageless.push(block);
-    }
-  const stageEntries = /* @__PURE__ */ new Map;
-  const summaries = /* @__PURE__ */ new Map;
-  for (const stage of index.stages) {
-    const blocks = entries.get(stage.id);
-    const nextQuestion = waiting.byStage.get(stage.id)?.items[0]?.q;
-    const openEntry = (nextQuestion && byId.get(nextQuestion.id)) ?? blocks.publications.findLast((b) => b.kind === "result") ?? blocks.historical.findLast((b) => b.kind === "result");
-    stageEntries.set(stage.id, projectStageEntries(index, blocks, rounds, openEntry));
-    for (const item of stage.items) {
-      if (item.type !== "close")
-        continue;
-      summaries.set(item.close.id, {
-        assumed: stage.assumed.filter((a) => item.close.assumed.includes(a.id)),
-        decidedCount: item.close.decisions.length
-      });
-    }
-  }
-  return {
-    ...index,
-    waiting,
-    stageEntries,
-    stageless,
-    summaries,
-    stageGroups: projectStageGroups(index.stages, waiting.byStage),
-    visit: projectVisit(index, reading),
-    progressLists: projectProgress(index.progress),
-    contextLists: {
-      backgrounds: index.stages.flatMap((stage) => stage.background ? [{
-        stage,
-        bg: stage.background
-      }] : []),
-      terms: index.questions.flatMap((q) => (q.terms ?? []).map((t) => ({
-        q,
-        t
-      }))),
-      backlinks: index.questions.flatMap((q) => q.result_links.map((link) => ({
-        q,
-        link
-      })))
-    }
-  };
-}
-function projectWaiting(flow, next, rounds) {
-  const items = [];
-  const byStage = /* @__PURE__ */ new Map;
-  const rank = /* @__PURE__ */ new Map;
-  for (const id of next) {
-    const q = flow.question.get(id);
-    if (!q)
-      continue;
-    let group = byStage.get(q.stage);
-    if (!group) {
-      const stage = flow.stage.get(q.stage);
-      byStage.set(q.stage, group = {
-        stage,
-        name: stageWorkName(flow, stage),
-        items: [],
-        count: 0
-      });
-    }
-    const round = rounds.get(q.round);
-    const concern = questionHasConcern(flow, q);
-    const lead = (q.brief ? round?.now : undefined) ?? sentences.segment(q.description.trim())[Symbol.iterator]().next().value?.segment.trim();
-    const status = q.answer.state !== "open" ? foldedQuestionOutcome(q) : concern ? "Concern" : "Open";
-    const timestamp = round?.time ? Date.parse(round.time) : NaN;
-    const item = {
-      q,
-      concern,
-      lead,
-      status,
-      timestamp,
-      time: Number.isFinite(timestamp) ? round?.time : undefined
-    };
-    rank.set(id, items.length);
-    items.push(item);
-    group.items.push(item);
-    group.count++;
-  }
-  return {
-    items,
-    byStage,
-    rank,
-    count: items.length
-  };
-}
-function projectStageEntries(flow, blocks, rounds, openEntry) {
-  const jump = [];
-  let includedAssumed = false;
-  const sections = (entries) => {
-    const ordered = [];
-    for (const block of entries) {
-      const previous = ordered.at(-1);
-      if (block.kind === "assumed") {
-        if (previous?.type === "assumed") {
-          previous.blocks.push(block);
-          previous.count++;
-        } else
-          ordered.push({
-            type: "assumed",
-            id: block.id,
-            blocks: [block],
-            count: 1
-          });
-        if (!includedAssumed) {
-          jump.push({
-            id: `${block.id}-batch`,
-            label: "Assumed picks"
-          });
-          includedAssumed = true;
-        }
-        continue;
-      }
-      const q = block.kind === "question" ? flow.question.get(block.id) : undefined;
-      const round = q && rounds.get(q.round);
-      if (q && round) {
-        if (previous?.type === "round" && previous.id === round.id) {
-          previous.blocks.push(block);
-          previous.numbers.push(q.q);
-        } else
-          ordered.push({
-            type: "round",
-            id: round.id,
-            round,
-            blocks: [block],
-            numbers: [q.q]
-          });
-      } else
-        ordered.push({
-          type: "entry",
-          id: block.id,
-          block
-        });
-      if (block.kind === "background" || block.kind === "result")
-        jump.push({
-          id: block.id,
-          label: blockLabel(flow, block)
-        });
-      else if (q?.latest && !flow.latestAttempt.has(q.id)) {
-        const state = q.open && questionHasConcern(flow, q) ? "Concern" : q.answer.state === "open" && q.open ? "Open" : foldedQuestionOutcome(q);
-        jump.push({
-          id: q.id,
-          label: `Q${q.q}. ${q.title}`,
-          state
-        });
-      }
-    }
-    return ordered;
-  };
-  return {
-    ...blocks,
-    openEntry,
-    historicalSections: sections(blocks.historical),
-    publicationSections: sections(blocks.publications),
-    jump
-  };
-}
-function projectStageGroups(stages, byStage) {
-  const waiting = [];
-  const other = [];
-  const finished = /* @__PURE__ */ new Map;
-  for (const stage of stages) {
-    const queue = byStage.get(stage.id);
-    if (queue)
-      waiting.push(queue);
-    else if (stage.state !== "finished")
-      other.push(stage);
-    else {
-      const ticket = stage.ticket?.replace(/^#/, "") ?? "";
-      const group = finished.get(ticket);
-      if (group) {
-        group.stages.push(stage);
-        group.count++;
-      } else
-        finished.set(ticket, {
-          stages: [stage],
-          count: 1
-        });
-    }
-  }
-  return {
-    waiting,
-    other,
-    finished
-  };
-}
-function jumpEntries(flow, view) {
-  if (view === "overview")
-    return OVERVIEW_JUMP;
-  if (view === "topics")
-    return flow.topics.map((t) => ({
-      id: t.id,
-      label: t.title
-    }));
-  return flow.stageEntries.get(view)?.jump ?? [];
-}
-function projectProgress(progress) {
-  const tasks = new Map(progress.tasks.map((task) => [task.id, task]));
-  const blockers = new Map(progress.blockers.map((blocker) => [blocker.id, blocker]));
-  const openBlockers = [];
-  const resolvedByTask = /* @__PURE__ */ new Map;
-  for (const blocker of progress.blockers)
-    if (!blocker.resolved)
-      openBlockers.push(blocker);
-    else
-      for (const id of blocker.tasks) {
-        const group = resolvedByTask.get(id);
-        if (group)
-          group.push(blocker);
-        else
-          resolvedByTask.set(id, [blocker]);
-      }
-  let done = 0, active = 0, blocked = 0, skipped = 0, tasksLeft = 0;
-  for (const task of progress.tasks) {
-    if (task.state === "done")
-      done++;
-    if (task.state === "active")
-      active++;
-    if (task.state === "skipped" || task.state === "inapplicable")
-      skipped++;
-    if (task.blocked_by.length)
-      blocked++;
-  }
-  for (const id of progress.remaining)
-    if (tasks.has(id))
-      tasksLeft++;
-  return {
-    tasks,
-    blockers,
-    openBlockers,
-    resolvedByTask,
-    done,
-    active,
-    blocked,
-    skipped,
-    tasksLeft,
-    work: tasks.size - skipped,
-    blockersLeft: progress.remaining.length - tasksLeft
-  };
-}
-function projectVisit(flow, reading) {
-  const blocks = {};
-  const entries = [];
-  for (const group of [reading.historical, reading.publications])
-    for (const block of group) {
-      const stage = block.stage ? flow.stage.get(block.stage) : undefined;
-      const result = block.kind === "result" ? stage?.results.find((r) => r.id === block.id) : undefined;
-      if (block.kind === "result")
-        blocks[block.id] = String(result?.changed);
-      else if (block.kind === "question") {
-        const q = flow.question.get(block.id);
-        blocks[block.id] = JSON.stringify([
-          q?.answer,
-          q?.retired,
-          q?.asked_again_by,
-          q?.decided_in
-        ]);
-      } else if (block.kind === "assumed")
-        blocks[block.id] = stage?.assumed.find((a) => a.id === block.id)?.reopened_by ?? "";
-      else
-        blocks[block.id] = "";
-      entries.push({
-        block,
-        result
-      });
-    }
-  return {
-    blocks,
-    entries
-  };
-}
-function changesSinceVisit(flow, seen) {
-  return flow.visit.entries.flatMap(({ block, result }) => {
-    const { id, publication } = block;
-    const isNew = publication !== undefined && publication > seen.revision;
-    if (!isNew && !(Object.hasOwn(seen.blocks, id) && seen.blocks[id] !== flow.visit.blocks[id]))
-      return [];
-    const prior = Number(seen.blocks[id]);
-    const version = !isNew && (result?.history.find((h) => h.changed === prior) ?? result?.history.at(-1));
-    const destination = version ? `${id}-changes-${version.changed}` : id;
-    const title = blockLabel(flow, block);
-    return [{
-      id,
-      label: block.kind === "question" ? `${title}. ${flow.question.get(id)?.title ?? id}` : title,
-      stageLabel: block.stage ? flow.stage.get(block.stage)?.label : "Topic notes",
-      destination,
-      status: isNew ? "New" : "Revised",
-      historical: publication === undefined
-    }];
-  });
-}
-function questionHasConcern(flow, q) {
-  return q.answer.reading?.outcome === "concern" || !!q.again && flow.question.get(q.again)?.answer.reading?.outcome === "concern";
-}
-function stageWorkName(flow, stage) {
-  if (!stage.ticket || !flow.wayfinder)
-    return stage.label;
-  const id = stage.ticket.replace(/^#/, "");
-  const match = (t) => t.id.replace(/^#/, "") === id;
-  return flow.wayfinder.tickets.find(match)?.title ?? flow.wayfinder.history.findLast((map) => map.tickets.some(match))?.tickets.find(match)?.title ?? stage.label;
-}
-function sourceText(flow, id) {
-  return flow.sources.find((x) => x.id === id)?.text ?? id;
-}
-function questionOutcome(q) {
-  if (q.asked_again_by.length)
-    return {
-      cls: "text-flow-subtext",
-      html: "Re-asked",
-      previous: q.answer.state === "open" ? undefined : answerOutcome(q)
-    };
-  return answerOutcome(q);
-}
-function creditedAnswer(a) {
-  if (a.picks)
-    return {
-      kind: "pick",
-      text: a.picks.join(", ")
-    };
-  if (a.legacy?.other !== undefined)
-    return {
-      kind: "legacy",
-      text: a.legacy.other
-    };
-  if (a.reading?.outcome === "resolved")
-    return {
-      kind: "reading",
-      text: a.reading.decision
-    };
-}
-function foldedQuestionOutcome(q) {
-  const { answer: a } = q;
-  const status = a.response?.status;
-  const reading = a.reading;
-  const credited = creditedAnswer(a);
-  const outcome = credited?.kind === "pick" ? `Your pick: ${credited.text}` : credited?.kind === "legacy" ? `Recorded answer: ${credited.text}` : credited?.kind === "reading" ? `Agent read your words: ${credited.text}` : status && status !== "answered" ? NON_CONSENT[status] : reading?.outcome === "concern" ? "Concern" : reading?.outcome === "question" ? "Question, not settled" : a.correction ? "Unresolved after correction" : "Not settled";
-  if (!q.retired)
-    return outcome;
-  return outcome === "Not settled" ? "Retired" : `Retired \xB7 ${outcome}`;
-}
-function answerOutcome(q) {
-  const a = q.answer;
-  const credited = creditedAnswer(a);
-  if (credited?.kind === "pick")
-    return {
-      cls: "text-flow-yellow",
-      html: `Your pick: ${inline3(credited.text)}`
-    };
-  if (credited?.kind === "legacy")
-    return {
-      cls: "text-flow-yellow",
-      html: `Recorded answer: ${inline3(credited.text)}`
-    };
-  if (credited?.kind === "reading" && a.state === "resolved")
-    return {
-      cls: "text-flow-teal",
-      html: `${inline3(credited.text)} <span class="quiet">(read from your words)</span>`
-    };
-  if (a.correction && a.state === "unresolved")
-    return {
-      cls: "text-flow-subtext",
-      html: `Unresolved after correction${a.reading && a.reading.outcome !== "resolved" ? `: ${inline3(a.reading.unresolved)}` : ""}`
-    };
-  if (a.state === "unresolved") {
-    const status = a.response?.status;
-    const nonConsent = status && status !== "answered" ? NON_CONSENT[status] : a.reading && a.reading.outcome !== "resolved" ? `Unresolved: ${inline3(a.reading.unresolved)}` : q.asked_again_by.length ? "No decision recorded at this attempt" : "Not answered";
-    return {
-      cls: "text-flow-subtext",
-      html: `${q.retired ? "Retired: " : ""}${nonConsent}`
-    };
-  }
-  if (q.retired)
-    return {
-      cls: "text-flow-subtext",
-      html: "Retired"
-    };
-  return {
-    cls: "text-flow-subtext",
-    html: "Open"
-  };
-}
-function askLabel(flow, id) {
-  const q = flow.question.get(id);
-  if (!q)
-    return id;
-  let count = 0;
-  let attempt = 0;
-  for (const ask of flow.questions) {
-    if (ask.stage !== q.stage || ask.q !== q.q)
-      continue;
-    count++;
-    if (ask.id === q.id)
-      attempt = count;
-  }
-  return count > 1 ? `Q${q.q} (attempt ${attempt})` : `Q${q.q}`;
-}
-function blockLabel(flow, b) {
-  const st = b.stage ? flow.stage.get(b.stage) : undefined;
-  if (b.kind === "question")
-    return askLabel(flow, b.id);
-  if (b.kind === "result") {
-    const r = st?.results.find((x) => x.id === b.id);
-    return r?.jump ?? r?.title ?? b.id;
-  }
-  if (b.kind === "background")
-    return st?.background?.jump ?? st?.background?.title ?? b.id;
-  if (b.kind === "topic")
-    return flow.topics.find((t) => t.id === b.id)?.title ?? b.id;
-  if (b.kind === "assumed")
-    return `Assumed: ${st?.assumed.find((a) => a.id === b.id)?.decision ?? b.id}`;
-  if (b.kind === "reading")
-    return `Answer reading: ${flow.question.get(st?.readings.find((r) => r.id === b.id)?.question ?? "")?.title ?? b.id}`;
-  return "Summary";
-}
-function useReaderState() {
-  return {
-    flow: useState("flow"),
-    observations: useState("flow-observations"),
-    failure: useState("flow-failure"),
-    connection: useState("flow-connection", () => "connecting"),
-    updateFailure: useState("flow-update-failure")
-  };
-}
-function hidingDisclosure(el) {
-  for (let child = el;child.parentElement; child = child.parentElement) {
-    const parent = child.parentElement;
-    if (parent instanceof HTMLDetailsElement && !parent.open && child !== parent.querySelector(":scope > summary"))
-      return parent;
-  }
-}
-function readingAnchor() {
-  const visible = (el) => {
-    const box = el?.getBoundingClientRect();
-    return !!el && !!box && box.top < innerHeight && box.bottom > 0 && !hidingDisclosure(el);
-  };
-  const target = undefined.hash.length > 1 ? undefined.getElementById(decodeURIComponent(undefined.hash.slice(1))) : null;
-  const selected = current.value ? undefined.getElementById(current.value) : null;
-  const el = visible(target) ? target : visible(selected) ? selected : stops().reverse().find((s) => s.getBoundingClientRect().top <= 0);
-  return el ? {
-    el,
-    top: el.getBoundingClientRect().top
-  } : undefined;
-}
-function restoreReadingAnchor(anchor) {
-  if (!anchor?.el.isConnected)
-    return;
-  const moved = anchor.el.getBoundingClientRect().top - anchor.top;
-  if (Math.abs(moved) >= 0.5)
-    scrollBy({
-      top: moved,
-      behavior: "instant"
-    });
-}
-function keepPlaceNow(change) {
-  const anchor = readingAnchor();
-  change();
-  restoreReadingAnchor(anchor);
-}
-function waitingChips(flow, stage, current) {
-  const group = flow.waiting.byStage.get(stage);
-  const queue = group?.items ?? [];
-  const stages = flow.stageGroups.waiting;
-  const other = group ? stages.filter((s) => s.stage.id !== stage) : stages;
-  return {
-    queue,
-    other,
-    selected: queue.find(({ q }) => q.id === current),
-    questionCount: group?.count ?? 0,
-    stageCount: other.length
-  };
-}
-function packWaitingChips(view, width, sizes) {
-  const { queue, other, selected, questionCount, stageCount } = view;
-  const reserve = Number(!!selected);
-  const n = questionCount - reserve;
-  const [chip = 0, open = 0, waiting = 0, more = 0, gap = 0] = sizes;
-  let questions = 0, stages = 0;
-  let openCount = false, waitingCount = false;
-  if (chip && width) {
-    const size = (qs, sts, hasOpen, hasMore) => {
-      const count = reserve + qs + sts + Number(hasOpen) + Number(hasMore);
-      return (reserve + qs) * chip + sts * waiting + Number(hasOpen) * open + Number(hasMore) * more + Math.max(0, count - 1) * gap;
-    };
-    openCount = n > 0 && size(0, 0, true, false) <= width;
-    waitingCount = stageCount > 0 && size(0, 0, openCount, true) <= width;
-    const fits = (qs, sts) => size(qs, sts, openCount && qs < n, waitingCount && sts < stageCount) <= width;
-    if (stageCount && fits(0, 1))
-      stages = 1;
-    questions = Math.min(n, Math.floor(width / chip));
-    while (questions && !fits(questions, stages))
-      questions--;
-    for (let i = Math.min(3, stageCount);i > stages; i--)
-      if (fits(questions, i)) {
-        stages = i;
-        break;
-      }
-  }
-  let rest = questions;
-  return {
-    questions: questions === n ? queue : queue.filter((item) => item === selected || rest-- > 0),
-    stages: other.slice(0, stages),
-    openCount: openCount && questions < n,
-    waitingCount: waitingCount && stages < stageCount,
-    hiddenQueue: n - questions,
-    hiddenStages: stageCount - stages
-  };
-}
-function useReadingClock() {
-  return sharedClock(useState("flow-reading-clock", () => Date.now()).value);
-}
-function readingAge(time, now) {
-  if (!Number.isFinite(time))
-    return;
-  if (Math.abs(time - now) < 60000)
-    return "just now";
-  return formatTimeAgoIntl(new Date(time), {
-    locale: "en",
-    relativeTimeFormatOptions: { numeric: "always" }
-  }, now);
-}
-function sankeyMode(model) {
-  const settings = settingsByModel.get(model);
-  const colors = settings && typeof settings === "object" && !Array.isArray(settings) && "nodeColors" in settings ? settings.nodeColors : undefined;
-  if (colors && typeof colors === "object" && !Array.isArray(colors)) {
-    for (const value of Object.values(colors))
-      if (typeof value === "string" && value.trim())
-        throw new Error(`The Mermaid sets its own color (sankey.nodeColors:${value.trim()}). Remove nodeColors and use source-identity role or category bindings.`);
-  }
-  const mode = settings && typeof settings === "object" && !Array.isArray(settings) && "linkColor" in settings ? settings.linkColor : undefined;
-  return typeof mode === "string" ? mode : "gradient";
-}
-function role(name) {
-  if (!Object.hasOwn(ROLES, name))
-    throw new Error(`Unknown color role: ${name}. Use one of: ${Object.keys(ROLES).join(", ")}.`);
-  return name;
-}
-function assign(target, key, value) {
-  if (key === "role")
-    role(value);
-  if (target[key] !== undefined && target[key] !== value)
-    throw new Error(key === "role" ? `Element ${target.id} has more than one color role: ${target.role}, ${value}.` : `Element ${target.id} has conflicting category keys: ${target.category}, ${value}.`);
-  target[key] = value;
-}
-function classes(target, names) {
-  for (const name of names)
-    if (name && !PELE_CLASS.test(name) && !(name === "clickable" && target.clickable))
-      assign(target, "role", name);
-}
-function categoryColor(key) {
-  let hash = 2166136261;
-  for (const byte of new TextEncoder().encode(key))
-    hash = Math.imul(hash ^ byte, 16777619) >>> 0;
-  return ACCENTS[hash % ACCENTS.length];
-}
-function clickTargets(source) {
-  const ids = /* @__PURE__ */ new Set;
-  const text = source.replace(/^\uFEFF?---[\s\S]*?\n---[^\n]*\n/, "").replace(/"(?:\\.|[^"\\])*"|%%[^\n]*/g, '""');
-  let depth = 0, start = 0;
-  for (let i = 0;i <= text.length; i++) {
-    const char = text[i];
-    if (char === "[" || char === "(" || char === "{")
-      depth++;
-    else if (char === "]" || char === ")" || char === "}")
-      depth = Math.max(0, depth - 1);
-    if (i === text.length || !depth && (char === `
-` || char === ";")) {
-      const match = /^\s*click[ \t]+([^\s;]+)[ \t]+/.exec(text.slice(start, i));
-      if (match)
-        for (const id of match[1].split(","))
-          ids.add(id);
-      start = i + 1;
-    }
-  }
-  return ids;
-}
-function flowTargets(model, clicked) {
-  const declarations = [
-    ...[...model.classes.values()].flatMap((c) => [...c.styles, ...c.textStyles]),
-    ...[...model.nodes.values()].flatMap((n) => n.styles),
-    ...model.edges.flatMap((e) => e.style ?? []),
-    ...model.defaultEdgeStyle ?? []
-  ];
-  for (const declaration of declarations) {
-    const colon = declaration.indexOf(":");
-    if (colon > 0)
-      refusePaint(declaration.slice(0, colon).trim(), declaration.slice(colon + 1), true);
-  }
-  const targets = /* @__PURE__ */ new Map;
-  const add = (id, names, intrinsic, line = false, clickable = false) => {
-    const t = {
-      id,
-      intrinsic,
-      line,
-      clickable
-    };
-    for (const name of names)
-      if (name !== "clickable" || !clickable)
-        assign(t, "role", name);
-    targets.set(id, [...targets.get(id) ?? [], t]);
-    return t;
-  };
-  const groups = new Set(model.subgraphs.map((g) => g.id));
-  for (const n of model.nodes.values()) {
-    if (groups.has(n.id))
-      continue;
-    const intrinsic = n.type === "person" ? "actor" : [
-      "cylinder",
-      "cyl",
-      "database",
-      "db",
-      "disk",
-      "lin-cyl"
-    ].includes(n.type ?? "") ? "store" : undefined;
-    add(n.id, n.classes, intrinsic, n.type === "text", clicked.has(n.id));
-  }
-  for (const g of model.subgraphs)
-    add(g.id, g.classes);
-  for (const e of model.edges)
-    if (e.id && (e.isUserDefinedId || model.type === "agentflow")) {
-      const target = add(e.id, e.classes, model.type === "agentflow" && "edgeSemantic" in e && e.edgeSemantic === "failure" ? "bad" : undefined, true);
-      target.edge = true;
-      target.unsupported = !e.isUserDefinedId;
-    }
-  if (model.type === "agentflow") {
-    for (const vertex of model.semanticModel().vertices) {
-      const target = targets.get(vertex.id)?.[0];
-      if (!target)
-        continue;
-      if (vertex.vertexKind === "refdoc")
-        target.intrinsic = "store";
-      else
-        target.key = vertex.vertexKind;
-    }
-    for (const group of model.subgraphs)
-      targets.get(group.id)[0].neutral = true;
-    for (const [id, connector] of model.connectors)
-      if (!targets.has(id))
-        add(id, connector.classes).key = "connector";
-  }
-  return targets;
-}
-function entityTargets(model, clicked) {
-  if (model.type === "class" || model.type === "er" || model.type === "block") {
-    const declarations = [...(model.type === "class" ? model.styleClasses : model.classes).values()].flatMap((definition) => [...definition.styles, ...definition.textStyles]);
-    if (model.type === "class")
-      for (const node of model.classes.values())
-        declarations.push(...node.styles);
-    else if (model.type === "er") {
-      for (const entity of model.entities.values())
-        declarations.push(...entity.cssStyles);
-      for (const group of model.subgraphs)
-        declarations.push(...group.cssStyles);
-    } else
-      for (const node of [...model.byId.values(), ...model.edges])
-        declarations.push(...node.styles ?? []);
-    for (const declaration of declarations) {
-      const colon = declaration.indexOf(":");
-      if (colon > 0)
-        refusePaint(declaration.slice(0, colon).trim(), declaration.slice(colon + 1), true);
-    }
-  }
-  const targets = /* @__PURE__ */ new Map;
-  const add = (id, names = [], intrinsic, line = false, clickable = false) => {
-    const target = {
-      id,
-      intrinsic,
-      line,
-      clickable
-    };
-    for (const name of names)
-      if (name && name !== "default" && (name !== "clickable" || !clickable))
-        assign(target, "role", name);
-    targets.set(id, [...targets.get(id) ?? [], target]);
-    return target;
-  };
-  switch (model.type) {
-    case "c4":
-      for (const shape of model.shapes) {
-        const kinds = shape.kind.split("_");
-        add(shape.alias, [], kinds.includes("person") ? "actor" : kinds.includes("external") ? "external" : kinds.includes("db") ? "store" : undefined);
-      }
-      for (const group of model.boundaries)
-        if (group.type !== "global")
-          add(group.alias);
-      break;
-    case "er":
-      for (const [id, entity] of model.entities)
-        add(id, entity.cssClasses.split(/\s+/));
-      for (const group of model.subgraphs)
-        add(group.id, group.classes);
-      break;
-    case "class":
-      for (const node of model.classes.values())
-        add(node.id, node.cssClasses.split(/\s+/), undefined, false, clicked.has(node.id) || !!node.link || node.haveCallback);
-      for (const group of model.namespaces.values())
-        if (group.explicit)
-          add(group.id);
-      break;
-    case "architecture":
-      for (const node of model.nodes.values()) {
-        const target = add(node.id, [], node.type === "service" && ["database", "disk"].includes(node.icon ?? "") ? "store" : undefined);
-        target.looseLabel = true;
-      }
-      for (const group of model.groups.values())
-        add(group.id);
-      break;
-    case "block":
-      for (const node of model.byId.values())
-        if (node.type !== "space")
-          add(node.id, node.classes, node.type === "cylinder" ? "store" : undefined);
-      break;
-    case "requirement":
-      for (const node of model.requirements.values())
-        add(node.name, node.classes);
-      for (const node of model.elements.values())
-        add(node.name, node.classes, node.type.toLowerCase() === "file" ? "store" : undefined);
-      break;
-    case "usecase":
-      for (const node of model.actors.values())
-        add(node.id, node.classes, undefined, true);
-      for (const node of model.useCases.values())
-        add(node.id, node.classes);
-      for (const node of model.systemBoundaries.values())
-        add(node.id, node.classes);
-      for (const node of model.jsonNodes.values())
-        add(node.id, node.classes);
-      for (const edge of model.relationships)
-        if (edge.explicitId)
-          add(edge.id, edge.classes, undefined, true).edge = true;
-      break;
-    case "treeView": {
-      const pending = [...model.root.children];
-      while (pending.length) {
-        const node = pending.pop();
-        const target = add(node.name, (node.cssClass ?? "").split(/\s+/).filter((name) => name !== "highlight"), node.nodeType === "file" ? "store" : undefined, true);
-        target.iconOnly = true;
-        pending.push(...node.children);
-      }
-      break;
-    }
-    default:
-      return;
-  }
-  return targets;
-}
-function workTargets(model, clicked) {
-  const targets = /* @__PURE__ */ new Map;
-  const add = (id, options = {}) => {
-    const target = {
-      id,
-      neutral: true,
-      ...options
-    };
-    targets.set(id, [...targets.get(id) ?? [], target]);
-    return target;
-  };
-  switch (model.type) {
-    case "gantt":
-      for (const task of model.tasks) {
-        const target = add(task.id, {
-          intrinsic: task.done ? "ok" : task.crit ? "warn" : undefined,
-          loose: task.milestone || task.vert,
-          clickable: clicked.has(task.id)
-        });
-        classes(target, task.classes);
-        target.unsupported = !task.raw.data.slice(1).split(",").some((part) => part.trim() === task.id);
-      }
-      for (const section of new Set(model.sections))
-        add(section, { loose: true });
-      break;
-    case "timeline":
-      for (const section of new Set(model.sections))
-        add(section, { key: section });
-      for (const period of model.periods)
-        add(period.text.trim(), { key: period.section || period.text.trim() });
-      break;
-    case "journey":
-      for (const section of new Set(model.sections))
-        add(section);
-      for (const task of model.tasks)
-        add(task.task);
-      for (const person of new Set(model.tasks.flatMap((task) => task.people).filter(Boolean)))
-        add(person, {
-          key: person,
-          loose: true
-        });
-      break;
-    case "kanban":
-      for (const section of model.sections) {
-        classes(add(section.id), (section.cssClasses ?? "").split(/\s+/));
-        for (const item of section.items)
-          classes(add(item.id), (item.cssClasses ?? "").split(/\s+/));
-      }
-      break;
-    case "gitGraph":
-      for (const branch of model.lanes)
-        add(branch, { key: branch });
-      for (const commit of model.commits.values())
-        add(commit.id, {
-          key: commit.branch,
-          loose: true,
-          unsupported: !commit.customId
-        });
-  }
-  return targets;
-}
-function spatialTargets(model) {
-  const targets = /* @__PURE__ */ new Map;
-  const add = (target) => targets.set(target.id, [...targets.get(target.id) ?? [], target]);
-  if (model.type === "mindmap") {
-    const branches = new Map(model.nodes.filter((n) => n.level === 1).map((n) => [n.section, n.descr]));
-    for (const node of model.nodes) {
-      const target = {
-        id: node.nodeId,
-        sourceCategory: branches.get(node.section),
-        loose: node.type === 0
-      };
-      classes(target, (node.class ?? "").split(/\s+/));
-      add(target);
-    }
-  } else if (model.type === "ishikawa") {
-    if (model.root) {
-      add({ id: model.root.text });
-      for (const category of model.root.children)
-        add({
-          id: category.text,
-          sourceCategory: category.text
-        });
-    }
-  } else if (model.type === "wardley")
-    for (const node of model.nodes)
-      add({
-        id: node.id,
-        loose: true,
-        labelOnly: node.sourceStrategy === "market"
-      });
-  else if (model.type === "cynefin") {
-    for (const id of [
-      "complex",
-      "complicated",
-      "clear",
-      "chaotic",
-      "confusion"
-    ])
-      add({
-        id,
-        sourceCategory: id
-      });
-    for (const domain of model.domains.values())
-      for (const item of domain.items)
-        add({ id: item.label });
-  }
-  return targets;
-}
-function chartTargets(model) {
-  const targets = /* @__PURE__ */ new Map;
-  const add = (id, categorical = id, names = []) => {
-    const target = {
-      id,
-      categorical
-    };
-    classes(target, names);
-    targets.set(id, [...targets.get(id) ?? [], target]);
-  };
-  if (model.type === "pie")
-    for (const name of model.sections.keys())
-      add(name);
-  if (model.type === "sankey")
-    for (const node of model.nodes)
-      add(node.id);
-  if (model.type === "quadrantChart") {
-    for (const style of [...model.classes.values(), ...model.points]) {
-      if (style.color)
-        refusePaint("fill", style.color, true);
-      if (style.strokeColor)
-        refusePaint("stroke", style.strokeColor, true);
-    }
-    for (const point of model.points)
-      add(point.text.text, point.text.text, [point.className]);
-    for (const [i, quadrant] of model.quadrants.entries())
-      if (quadrant)
-        add(`quadrant-${i + 1}`, quadrant.text);
-  }
-  if (model.type === "xychart") {
-    for (const plot of model.plots)
-      if (plot.title)
-        add(plot.title);
-  }
-  if (model.type === "radar")
-    for (const curve of model.curves)
-      add(curve.name);
-  if (model.type === "venn") {
-    for (const style of model.styles)
-      for (const [property, value] of style.styles)
-        refusePaint(property, value, true);
-    for (const subset of model.subsets)
-      add(subset.sets.join("|"));
-    for (const text of model.textNodes)
-      add(text.id);
-  }
-  if (model.type === "treemap") {
-    for (const declarations of model.classes.values())
-      for (const declaration of declarations) {
-        const colon = declaration.indexOf(":");
-        if (colon > 0)
-          refusePaint(declaration.slice(0, colon).trim(), declaration.slice(colon + 1), true);
-      }
-    const visit = (nodes) => {
-      for (const node of nodes) {
-        add(node.name, node.name, node.classSelector?.split(/\s+/) ?? []);
-        if (node.children)
-          visit(node.children);
-      }
-    };
-    visit(model.roots);
-  }
-  return targets;
-}
-function targetColor(target, intrinsicEligible = true) {
-  const category = target?.categorical ?? target?.key ?? target?.sourceCategory;
-  return target?.role ? ROLES[target.role] : target?.category !== undefined ? categoryColor(target.category) : intrinsicEligible && target?.intrinsic ? ROLES[target.intrinsic] : category !== undefined ? categoryColor(category) : undefined;
-}
-function sankeyPaint(svg, model, targets, scope) {
-  const mode = sankeyMode(model);
-  const templates = new Map([...svg.matchAll(/<linearGradient\b[^>]*\bid="([^"]+)"[^>]*>[\s\S]*?<\/linearGradient>/g)].map((m) => [m[1], m[0]]));
-  const gradients = [];
-  let index = 0;
-  svg = svg.replace(/<path\b[^>]*>/g, (tag) => {
-    if (!/\bclass="pele-sankey-link"/.test(tag))
-      return tag;
-    const link = model.links[index++];
-    const source = targetColor(targets.get(link.source.id)?.[0]), destination = targetColor(targets.get(link.target.id)?.[0]);
-    const oldId = /\bfill="url\(#([^)]*)\)/.exec(tag)?.[1];
-    if (oldId) {
-      const template = templates.get(oldId);
-      if (!template)
-        throw new Error("Unsupported Sankey gradient: no endpoint definition.");
-      const id = `${scope}-sankey-${index}`;
-      let stop = 0;
-      gradients.push(template.replace(/\bid="[^"]*"/, `id="${id}"`).replace(/stop-color="[^"]*"/g, () => `stop-color="${stop++ === 0 ? source : destination}"`));
-      return tag.replace(/\bfill="[^"]*"/, `fill="url(#${id}) ${source}"`);
-    }
-    return tag.replace(/\bfill="[^"]*"/, `fill="${mode === "target" ? destination : source}"`);
-  });
-  if (gradients.length)
-    svg = svg.replace(/<linearGradient\b[^>]*>[\s\S]*?<\/linearGradient>/g, "").replace("</defs>", `${gradients.join("")}</defs>`);
-  return svg;
-}
-function interactionTargets(model, clicked) {
-  if (model.type === "eventmodeling") {
-    const targets = /* @__PURE__ */ new Map;
-    for (const box of model.boxes) {
-      const target = {
-        id: box.id,
-        neutral: true
-      };
-      if (box.kind === "readmodel")
-        target.intrinsic = "store";
-      else if (box.kind !== "ui")
-        target.key = box.kind;
-      targets.set(box.id, [...targets.get(box.id) ?? [], target]);
-    }
-    return targets;
-  }
-  if (model.type === "agentflow")
-    return flowTargets(model, clicked);
-  if (model.type === "state") {
-    const targets = /* @__PURE__ */ new Map;
-    const add = (state) => {
-      if (state.start !== undefined)
-        return;
-      const target = targets.get(state.id)?.[0] ?? { id: state.id };
-      for (const name of state.classes ?? [])
-        assign(target, "role", name);
-      targets.set(state.id, [target]);
-    };
-    const visit = (doc) => {
-      for (const stmt of doc) {
-        if (typeof stmt === "string")
-          continue;
-        if (stmt.stmt === "relation") {
-          add(stmt.state1);
-          add(stmt.state2);
-        } else if (stmt.stmt === "state") {
-          add(stmt);
-          if (stmt.doc)
-            visit(stmt.doc);
-        }
-      }
-    };
-    visit(model.rootDoc);
-    for (const [id, state] of model.states)
-      if (targets.has(id))
-        add(state);
-    for (const c of model.classes.values())
-      for (const declaration of [...c.styles, ...c.textStyles]) {
-        const colon = declaration.indexOf(":");
-        if (colon > 0)
-          refusePaint(declaration.slice(0, colon).trim(), declaration.slice(colon + 1), true);
-      }
-    return targets;
-  }
-  if (model.type !== "sequence")
-    return;
-  return new Map([...model.actors].map(([id, actor]) => [id, [{
-    id,
-    intrinsic: actor.type === "actor" ? "actor" : actor.type === "database" ? "store" : undefined,
-    looseLabel: [
-      "actor",
-      "boundary",
-      "control",
-      "entity",
-      "database"
-    ].includes(actor.type)
-  }]]));
-}
-function themed(value) {
-  let rest = value;
-  for (let before = "";before !== rest; ) {
-    before = rest;
-    rest = rest.replace(/var\([^()]*(?:\([^()]*\))?[^()]*\)/g, " ");
-  }
-  return /^(?:\s|[(),]|\d+(?:\.\d+)?%|color-mix|in|srgb|none|transparent|currentColor|inherit)*$/.test(rest);
-}
-function refusePaint(prop, value, authored = false) {
-  if (PAINT.has(prop) && (authored || !themed(value)))
-    throw new Error(`The Mermaid sets its own color (${prop}:${value.trim()}). Remove the classDef, style, or linkStyle line, or the color in a sequence rect or box, and mark the element with a color role.`);
-}
-function palette(svg, model, bindings, focus, scope, source) {
-  const work = [
-    "timeline",
-    "gantt",
-    "journey",
-    "kanban",
-    "gitGraph"
-  ].includes(model.type);
-  const spatial = [
-    "mindmap",
-    "ishikawa",
-    "wardley",
-    "cynefin"
-  ].includes(model.type);
-  const chart = CHARTS.has(model.type);
-  const clicked = clickTargets(source);
-  const interaction = interactionTargets(model, clicked);
-  const resolved = model.type === "flowchart" ? flowTargets(model, clicked) : interaction ?? (work ? workTargets(model, clicked) : spatial ? spatialTargets(model) : chart ? chartTargets(model) : entityTargets(model, clicked));
-  const targets = resolved ?? /* @__PURE__ */ new Map;
-  const visible = spatial ? new Set([...svg.matchAll(/\bdata-id="([^"]*)"/g)].map((m) => decode(m[1]))) : undefined;
-  const ownsIdentity = (names) => model.type === "sequence" ? names.some((n) => n === "pele-actor" || n === "pele-lifeline") : model.type === "state" ? names.some((n) => n === "pele-state" || n === "pele-state-composite") : model.type === "eventmodeling" ? names.includes("pele-node") : true;
-  const interactionVisible = /* @__PURE__ */ new Set, emitted = /* @__PURE__ */ new Set;
-  if (interaction)
-    for (const match of svg.matchAll(/<[\w:-]+\b(?:"[^"]*"|'[^']*'|[^'">])*>/g)) {
-      const id = /\bdata-id="([^"]*)"/.exec(match[0])?.[1];
-      if (id === undefined)
-        continue;
-      emitted.add(decode(id));
-      if (ownsIdentity((/\bclass="([^"]*)"/.exec(match[0])?.[1] ?? "").split(/\s+/)))
-        interactionVisible.add(decode(id));
-    }
-  const resolve = (id, kind) => {
-    const matches = targets.get(id);
-    if (!matches?.length)
-      throw new Error(`${emitted.has(id) ? "Unsupported" : "Missing"} ${kind} target: ${id}. Use a declared source id supported by ${model.type}.`);
-    if (matches.length !== 1)
-      throw new Error(`Ambiguous ${kind} target: ${id}. It names ${matches.length} source targets.`);
-    const target = matches[0];
-    if (target.unsupported || !interactionVisible.has(id))
-      throw new Error(`Unsupported ${kind} target ${id}: ${target.unsupported ? "Generated ids are not declared source identities." : "No visible geometry, including children of collapsed flows."}`);
-    return target;
-  };
-  for (const binding of bindings) {
-    if (binding.role !== undefined)
-      role(binding.role);
-    if (interaction) {
-      assign(resolve(binding.id, "binding"), binding.role !== undefined ? "role" : "category", binding.role ?? binding.category);
-      continue;
-    }
-    if (!resolved)
-      throw new Error(`Unsupported binding target ${binding.id}: ${model.type} does not yet expose binding identities.`);
-    const matches = targets.get(binding.id);
-    if (!matches?.length)
-      throw new Error(`Missing binding target: ${binding.id}. Use a supported source identity for ${model.type}.`);
-    if (matches.length !== 1)
-      throw new Error(`Ambiguous binding target: ${binding.id}. It names ${matches.length} source targets.`);
-    if (matches[0].unsupported)
-      throw new Error(`Unsupported binding target ${binding.id}: generated ${model.type} ids are not declared source identities.`);
-    if (visible && !visible.has(binding.id))
-      throw new Error(`Unavailable binding target: ${binding.id}. Pele emits no visible geometry for this source target.`);
-    assign(matches[0], binding.role !== undefined ? "role" : "category", binding.role ?? binding.category);
-  }
-  for (const id of focus) {
-    if (interaction) {
-      resolve(id, "focus");
-      continue;
-    }
-    if (!resolved)
-      throw new Error(`Unsupported focus target ${id}: ${model.type} does not expose stable focus identities.`);
-    const matches = targets.get(id);
-    if (!matches?.length)
-      throw new Error(`Missing focus target: ${id}. Use a supported source identity for ${model.type}.`);
-    if (matches.length !== 1)
-      throw new Error(`Ambiguous focus target: ${id}. It names ${matches.length} source targets.`);
-    if (matches[0].unsupported)
-      throw new Error(`Unsupported focus target ${id}: generated ${model.type} ids are not declared source identities.`);
-  }
-  if (model.type === "journey")
-    svg = svg.replace(/(<circle\b[^>]*class="pele-actor"[^>]*)(>)(<title>([^<]*)<\/title>)/g, (_, start, end, title, person) => `${start} data-id="${person}"${end}${title}`);
-  const priorities = /* @__PURE__ */ new Map;
-  if (model.type === "kanban") {
-    for (const section of model.sections)
-      for (const item of section.items)
-        if (item.priority)
-          priorities.set(item.id, item.priority);
-  }
-  const crossBranch = [], sameBranch = [];
-  if (model.type === "gitGraph")
-    for (const commit of [...model.commits.values()].sort((a, b) => a.seq - b.seq))
-      for (const [index, id] of commit.parents.entries()) {
-        const parent = model.commits.get(id);
-        if (!parent || parent === commit)
-          continue;
-        const branch = index > 0 && commit.type === 3 ? parent.branch : commit.branch;
-        const target = {
-          ...targets.get(branch)[0],
-          line: true
-        };
-        (parent.branch === commit.branch ? sameBranch : crossBranch).push(target);
-      }
-  const gitEdges = [...crossBranch, ...sameBranch];
-  let gitEdge = 0;
-  if (model.type === "sankey") {
-    for (const match of svg.matchAll(/\b(fill|stroke|stop-color)="([^"]*)"/g)) {
-      const value = match[2].replace(/^url\(#[^)]+\)\s*/, "");
-      refusePaint(match[1], value);
-    }
-    for (const match of svg.matchAll(/\bstyle="([^"]*)"/g))
-      for (const decl of decode(match[1]).split(";")) {
-        const colon = decl.indexOf(":");
-        if (colon > 0)
-          refusePaint(decl.slice(0, colon).trim(), decl.slice(colon + 1));
-      }
-    svg = sankeyPaint(svg, model, targets, scope);
-  }
-  const stack = [];
-  const chartVisible = /* @__PURE__ */ new Set;
-  const focusedVisible = /* @__PURE__ */ new Set;
-  const xyPlots = model.type === "xychart" ? [...model.plots.filter((p) => p.type === "bar"), ...model.plots.filter((p) => p.type === "line")] : [];
-  let quadrantLabel = 0, xyPlot = 0, xyBar = 0;
-  svg = svg.replace(/<\/?[\w:-]+\b(?:"[^"]*"|'[^']*'|[^'">])*>/g, (tag) => {
-    if (tag.startsWith("</")) {
-      stack.pop();
-      return tag;
-    }
-    const name = /^<([\w:-]+)/.exec(tag)[1];
-    const attrs = new Map([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], decode(m[2])]));
-    for (const [prop, value] of attrs) {
-      if (model.type !== "sankey" || !["fill", "stop-color"].includes(prop))
-        refusePaint(prop, value);
-      if (prop === "style")
-        for (const decl of value.split(";")) {
-          const colon = decl.indexOf(":");
-          if (colon > 0)
-            refusePaint(decl.slice(0, colon).trim(), decl.slice(colon + 1));
-        }
-    }
-    const id = attrs.get("data-id"), ownClasses = (attrs.get("class") ?? "").split(/\s+/);
-    const parent = stack.at(-1);
-    let target = parent?.target, focused = parent?.focused ?? false;
-    if (model.type === "ishikawa" && ownClasses.some((c) => [
-      "pele-ishikawa-causes",
-      "pele-ishikawa-bones",
-      "pele-marker"
-    ].includes(c))) {
-      target = undefined;
-      focused = false;
-    }
-    if (model.type === "mindmap" && ownClasses.includes("pele-edges"))
-      tag = tag.replace(/\bstroke="[^"]*"/, 'stroke="var(--_l)"');
-    let loose = parent?.loose ?? false;
-    let sourceId = id;
-    if (model.type === "quadrantChart" && ownClasses.includes("pele-quadrant"))
-      sourceId = `quadrant-${id}`;
-    if (model.type === "quadrantChart" && parent?.classes.includes("pele-point-labels"))
-      sourceId = model.points[quadrantLabel++]?.text.text;
-    if (sourceId !== undefined || ownClasses.some((c) => c === "pele-node" || c === "pele-cluster")) {
-      const edge = ownClasses.includes("pele-edge") || ownClasses.includes("pele-edge-label");
-      const matches = sourceId === undefined ? undefined : targets.get(sourceId);
-      const matched = chart ? matches?.length === 1 ? matches[0] : undefined : spatial ? matches?.length === 1 ? matches[0] : model.type === "cynefin" ? matches?.find((t) => !!t.sourceCategory !== ownClasses.includes("pele-node")) : undefined : ownsIdentity(ownClasses) ? matches?.find((candidate) => work || !!candidate.edge === edge) : undefined;
-      target = matched ?? (sourceId === undefined ? {
-        id: "unnamed",
-        neutral: work
-      } : { id: sourceId });
-      if (model.type === "eventmodeling" && ownClasses.includes("pele-em-lane"))
-        target = {
-          id: id ?? "lane",
-          neutral: true
-        };
-      if (ownClasses.some((c) => c === "pele-node" || c === "pele-cluster"))
-        classes(target, ownClasses);
-      focused = !!(sourceId !== undefined && ownsIdentity(ownClasses) && focus.includes(sourceId) && !target.unsupported && (chart ? matched : !matches || matched));
-    }
-    if (model.type === "kanban" && ownClasses.includes("pele-priority"))
-      target = {
-        id: target?.id ?? "",
-        key: priorities.get(target?.id ?? ""),
-        neutral: true,
-        line: true
-      };
-    if (model.type === "gitGraph" && ownClasses.includes("pele-edge"))
-      target = gitEdges[gitEdge++];
-    if (model.type === "wardley" && ownClasses.includes("pele-wardley-trend") && target)
-      target = {
-        ...target,
-        line: true
-      };
-    if (model.type === "wardley" && ownClasses.some((c) => /^pele-wardley-(?:build|buy|outsource|market)$/.test(c))) {
-      target = undefined;
-      focused = false;
-    }
-    if (model.type === "radar" && ownClasses.includes("pele-axis-label") || model.type === "sankey" && ownClasses.includes("pele-sankey-link")) {
-      target = undefined;
-      focused = false;
-    }
-    if (model.type === "xychart") {
-      if (ownClasses.includes("pele-series")) {
-        const plot = xyPlots[xyPlot++];
-        xyBar = 0;
-        if (!plot?.title)
-          target = { id: "" };
-      }
-      if (name === "rect" && parent?.classes.includes("pele-bars") && !target?.id) {
-        const datum = xyPlots[xyPlot - 1]?.data.filter(([, value]) => typeof value === "number" && Number.isFinite(value))[xyBar++];
-        target = model.xAxis.type === "band" && datum ? {
-          id: "",
-          categorical: datum[0]
-        } : undefined;
-        focused = false;
-      }
-    }
-    if (model.type === "wardley" && target?.labelOnly && !target.line && SHAPE.has(name))
-      target = undefined;
-    const icon = ownClasses.includes("pele-icon") || parent?.target === target && (parent?.icon ?? false);
-    if (chart)
-      loose = ownClasses.includes("pele-legend-item") || ownClasses.includes("pele-section") || model.type === "sankey" || model.type === "venn" || model.type === "quadrantChart" && (ownClasses.includes("pele-point") || parent?.classes.includes("pele-point-labels")) || parent?.loose === true;
-    const accent = targetColor(target, !target?.iconOnly || icon);
-    const rolePaint = !!(target?.role || target?.category === undefined && target?.intrinsic && (!target.iconOnly || icon));
-    const invisible = attrs.get("fill") === "none" && attrs.get("stroke") === "none";
-    const neutral = target && ["wardley", "cynefin"].includes(model.type) && ["rect", "circle"].includes(name) && attrs.get("fill") === "var(--_bg)";
-    if (chart && target && !invisible && (SHAPE.has(name) || name === "text"))
-      chartVisible.add(target);
-    if (focused && target && !invisible && SHAPE.has(name))
-      focusedVisible.add(target.id);
-    if (!invisible && (accent || focused || target?.neutral || neutral || chart && target) && (SHAPE.has(name) || name === "text")) {
-      const line = target?.line || ownClasses.includes("pele-edge") || ownClasses.includes("pele-lane") || ownClasses.includes("pele-lifeline") || parent?.name === "line" || chart && attrs.get("fill") === "none";
-      const fill = (model.type === "flowchart" || interaction) && attrs.get("fill") === "none" || icon || line && (!spatial || [
-        "path",
-        "line",
-        "polyline"
-      ].includes(name)) && !ownClasses.includes("pele-marker") ? "none" : model.type === "gitGraph" && attrs.get("fill") === "var(--_bg)" ? BASE$1 : accent ?? SURFACE;
-      const stroke = model.type === "gitGraph" && attrs.get("stroke") === "var(--_bg)" ? BASE$1 : focused ? MAUVE : icon && !line ? rolePaint ? TEXT : BASE$1 : accent ?? BORDER;
-      const paint = name === "text" ? `fill:${rolePaint || !accent ? TEXT : line || loose || target?.loose || target?.looseLabel || model.type === "gantt" && attrs.get("fill") === "var(--_m)" ? accent : BASE$1}` : `${!["line", "polyline"].includes(name) ? `fill:${fill};${accent && !rolePaint && ["mindmap", "cynefin"].includes(model.type) && attrs.has("fill-opacity") ? "fill-opacity:1;" : ""}` : ""}stroke:${stroke}${focused ? ";stroke-width:2.5px" : ""}${rolePaint && fill !== "none" ? ";fill-opacity:0.22" : model.type === "agentflow" && accent && fill !== "none" ? ";fill-opacity:1" : ""}`;
-      if (attrs.has("style"))
-        tag = tag.replace(/\bstyle="([^"]*)"/, (_, style) => `style="${style};${paint}"`);
-      else
-        tag = tag.replace(/\/?\s*>$/, (end) => ` style="${paint}"${end}`);
-    }
-    if (!tag.endsWith("/>"))
-      stack.push({
-        name,
-        target,
-        focused,
-        icon,
-        classes: ownClasses,
-        loose
-      });
-    return tag;
-  });
-  for (const binding of bindings)
-    if (chart && !chartVisible.has(targets.get(binding.id)[0]))
-      throw new Error(`Unsupported binding target ${binding.id}: no visible owned marks in ${model.type}.`);
-  for (const id of focus)
-    if (!focusedVisible.has(id))
-      throw new Error(`Unsupported focus target ${id}: no visible owned marks in ${model.type}.`);
-  svg = svg.replace(/color-mix\([^()]*(?:\([^()]*\)[^()]*)*\)/g, BORDER).replace(/var\((--[\w-]+),\s*#[\da-f]{3,8}\s*\)/gi, "var($1)");
-  const theme = `.${scope} {
-background: ${BASE$1};
---pele-bg: ${BASE$1}; --pele-fg: ${TEXT}; --pele-fg-on-light: ${BASE$1}; --pele-fg-on-dark: ${BASE$1};
---pele-muted: #a6adc8; --pele-line: #bac2de; --pele-surface: ${SURFACE}; --pele-surface-alt: ${SURFACE}; --pele-border: ${BORDER};
---pele-accent: ${BORDER}; --pele-critical: #f38ba8; --pele-error: #f38ba8;
---pele-font: ${FONT}; --pele-font-mono: ${FONT};
-${ACCENTS.slice(0, 8).map((c, i) => `--pele-series-${i + 1}: ${CHARTS.has(model.type) ? SURFACE : c};`).join(" ")}
-}
-.${scope} text { font-variant-ligatures: none; }`;
-  return {
-    svg,
-    css: theme
-  };
-}
-function readabilityRules(selector, background = "#1e1e2e") {
-  return `${selector} tspan[baseline-shift] { font-size: 75%; }
-${selector}:is(.pele-wardley, .pele-venn) text, ${selector} .pele-cluster-label {
-	paint-order: stroke fill; stroke: ${background}; stroke-width: 0.3em; stroke-linejoin: round;
-}`;
-}
-function themedPaint(value) {
-  return value.replace(/#[0-9a-f]{6}\b/gi, (hex) => {
-    const token = MOCHA_PAINTS[hex.toLowerCase()];
-    return token ? `var(--pele-${token})` : hex;
-  });
-}
-function clean(root) {
-  for (const el of [...root.querySelectorAll("*")])
-    if (el.namespaceURI === SVG && el.localName === "a")
-      el.replaceWith(...el.childNodes);
-    else if (el.namespaceURI !== SVG || !ELEMENTS.has(el.localName))
-      el.remove();
-  for (const el of [root, ...root.querySelectorAll("*")]) {
-    for (const { name, value } of [...el.attributes]) {
-      const local = name.slice(name.indexOf(":") + 1).toLowerCase();
-      if (local.startsWith("on") || local === "href" && !value.startsWith("#") || UNSAFE.test(value))
-        el.removeAttribute(name);
-      else if (PAINT_ATTRIBUTES.has(local) && !value.includes("url("))
-        el.setAttribute(name, themedPaint(value));
-    }
-    const style = el.getAttribute("style");
-    if (style)
-      el.setAttribute("style", style.replace(/((?:^|;)\s*(?:fill|stroke|color|stop-color|flood-color|lighting-color|--[\w-]+)\s*:)([^;]*)/gi, (declaration, property, value) => value.includes("url(") ? declaration : property + themedPaint(value)));
-  }
-  return root;
-}
-function parse$1(markup) {
-  const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
-  const root = doc.documentElement;
-  if (root.namespaceURI !== SVG || root.localName !== "svg" || doc.getElementsByTagNameNS("*", "parsererror").length)
-    return;
-  return root;
-}
-function focusRules(ids) {
-  return ids.map((id) => {
-    const sel = `[data-id="${CSS.escape(id)}"]`;
-    return `${sel}${SHAPES}, ${sel} ${SHAPES} { stroke: var(--pele-accent) !important; stroke-width: 2.5px !important; }`;
-  }).join(`
-`);
-}
-function storedFocus(css) {
-  const unescape = (s) => s.replace(/\\([0-9a-fA-F]{1,6}) ?|\\(.)/g, (_, hex, ch) => hex ? String.fromCodePoint(parseInt(hex, 16)) : ch);
-  return [...new Set([...css.matchAll(/\[data-id="((?:[^"\\]|\\.)*)"\]/g)].map((m) => unescape(m[1])))];
-}
-function pageMeasurer(probe) {
-  const widths = /* @__PURE__ */ new Map;
-  return { width(text, size, style) {
-    const font = `${style & 2 ? "italic " : ""}${style & 1 ? "bold " : ""}${style & 24 ? size / 1.2 : size}px ${DIAGRAM_FONT}`;
-    const key = `${font}
-${text}`;
-    let w = widths.get(key);
-    if (w === undefined) {
-      probe.style.font = font;
-      probe.textContent = text;
-      w = probe.getBoundingClientRect().width;
-      widths.set(key, w);
-    }
-    return w;
-  } };
-}
-async function drawMermaid(source, focus) {
-  await undefined.fonts.ready;
-  await Promise.resolve().then(() => init_lazy());
-  await p8(St(source));
-  const probe = undefined.createElement("span");
-  probe.className = "fixed [inset-block-start:0] [inset-inline-start:0] invisible pointer-events-none whitespace-pre tracking-normal [word-spacing:normal] [font-kerning:normal] [font-variant-ligatures:none]";
-  probe.setAttribute("aria-hidden", "true");
-  undefined.body.append(probe);
-  try {
-    const fontSize = parseFloat(getComputedStyle(undefined.body).fontSize);
-    const model = At2(source, { config: DIAGRAM_CONFIG });
-    const { svg } = Wt2(model, {
-      config: DIAGRAM_CONFIG,
-      measurer: pageMeasurer(probe),
-      fontFamily: DIAGRAM_FONT,
-      fontFamilyMono: DIAGRAM_FONT,
-      fontSize,
-      links: false,
-      images: false
-    });
-    let painted = svg;
-    let css = "";
-    try {
-      painted = palette(svg, model, [], focus, "pele-reader", source).svg;
-      css = "svg { background: var(--pele-bg); }";
-    } catch {
-      css = focusRules(focus);
-    }
-    const root = parse$1(painted);
-    if (!root)
-      throw new Error("Pele returned no SVG");
-    return {
-      svg: clean(root),
-      css: `${readabilityRules(".pele", "var(--pele-bg)")}
-${css}`
-    };
-  } finally {
-    probe.remove();
-  }
-}
-function derivePele(markup) {
-  const root = parse$1(markup);
-  if (!root || !root.classList.contains("pele"))
-    return;
-  const css = [...root.getElementsByTagNameNS(SVG, "style")].map((s) => s.textContent ?? "").join(`
-`);
-  return {
-    svg: clean(root),
-    css: focusRules(storedFocus(css))
-  };
-}
-function parseDiff(diff) {
-  const lines = [];
-  const hunks = [];
-  let old = 0;
-  let neu = 0;
-  let leftOld = 0;
-  let leftNew = 0;
-  const ended = () => {
-    const h = hunks.length;
-    if (h && (leftOld > 0 || leftNew > 0)) {
-      const last = hunks[h - 1];
-      return `hunk ${h} ends early: its header counts ${last.old.count} old and ${last.new.count} new lines, but ${leftOld} old and ${leftNew} new lines are missing`;
-    }
-  };
-  for (const [i, text] of linesOf(diff).entries()) {
-    const at = `line ${i + 1}`;
-    if (leftOld > 0 || leftNew > 0) {
-      const mark = text[0] ?? " ";
-      if (mark === "\\") {
-        lines.push({
-          kind: "note",
-          text
-        });
-        continue;
-      }
-      if (mark === " ") {
-        if (leftOld < 1 || leftNew < 1)
-          return `hunk ${hunks.length} has more lines than its header counts, at ${at}`;
-        lines.push({
-          kind: "ctx",
-          text,
-          old: old++,
-          new: neu++,
-          hunk: hunks.length
-        });
-        leftOld--;
-        leftNew--;
-      } else if (mark === "-") {
-        if (leftOld < 1)
-          return `hunk ${hunks.length} has more removed lines than its header counts, at ${at}`;
-        lines.push({
-          kind: "del",
-          text,
-          old: old++,
-          hunk: hunks.length
-        });
-        leftOld--;
-      } else if (mark === "+") {
-        if (leftNew < 1)
-          return `hunk ${hunks.length} has more added lines than its header counts, at ${at}`;
-        lines.push({
-          kind: "add",
-          text,
-          new: neu++,
-          hunk: hunks.length
-        });
-        leftNew--;
-      } else
-        return `${at} of hunk ${hunks.length} starts with ${JSON.stringify(mark)}; a hunk line starts with a space, -, +, or \\`;
-      continue;
-    }
-    const m = text.match(HUNK);
-    if (m) {
-      const h = {
-        old: {
-          start: Number(m[1]),
-          count: m[2] === undefined ? 1 : Number(m[2])
-        },
-        new: {
-          start: Number(m[3]),
-          count: m[4] === undefined ? 1 : Number(m[4])
-        }
-      };
-      hunks.push(h);
-      [old, neu, leftOld, leftNew] = [
-        h.old.start,
-        h.new.start,
-        h.old.count,
-        h.new.count
-      ];
-      lines.push({
-        kind: "hunk",
-        text,
-        hunk: hunks.length
-      });
-      continue;
-    }
-    if (text.startsWith("\\")) {
-      lines.push({
-        kind: "note",
-        text
-      });
-      continue;
-    }
-    if (HEADER.test(text)) {
-      if (hunks.length)
-        return `${at} starts another file's diff; an entry holds one file's diff, so give each file its own entry`;
-      lines.push({
-        kind: "meta",
-        text
-      });
-      continue;
-    }
-    if (hunks.length)
-      return `hunk ${hunks.length} has more lines than its header counts, at ${at}`;
-    return `${at} is not part of a unified diff; a diff is @@ hunks, optionally after its file header lines`;
-  }
-  const early = ended();
-  if (early)
-    return early;
-  if (!hunks.length)
-    return "a unified diff needs at least one @@ hunk";
-  return {
-    lines,
-    hunks
-  };
-}
-function highlighter(language) {
-  const lang = language ? LANGS[language.toLowerCase()] : undefined;
-  let inBlock = false;
-  const line = (s) => {
-    if (!lang)
-      return s ? [{ text: s }] : [];
-    const out = [];
-    const push = (text, kind) => {
-      if (!text)
-        return;
-      const last = out.at(-1);
-      if (last && last.kind === kind)
-        last.text += text;
-      else
-        out.push(kind ? {
-          text,
-          kind
-        } : { text });
-    };
-    let i = 0;
-    while (i < s.length) {
-      if (inBlock) {
-        const end = s.indexOf(lang.block[1], i);
-        if (end < 0) {
-          push(s.slice(i), "com");
-          break;
-        }
-        push(s.slice(i, end + lang.block[1].length), "com");
-        i = end + lang.block[1].length;
-        inBlock = false;
-        continue;
-      }
-      const rest = s.slice(i);
-      if (lang.line.find((t) => rest.startsWith(t) && (!lang.hashNeedsSpace || i === 0 || /\s/.test(s[i - 1])))) {
-        push(rest, "com");
-        break;
-      }
-      if (lang.block && rest.startsWith(lang.block[0])) {
-        inBlock = true;
-        push(lang.block[0], "com");
-        i += lang.block[0].length;
-        continue;
-      }
-      const q = lang.quotes.find((x) => rest.startsWith(x));
-      if (q) {
-        let j = i + 1;
-        while (j < s.length && s[j] !== q)
-          j += s[j] === "\\" ? 2 : 1;
-        push(s.slice(i, Math.min(j + 1, s.length)), "str");
-        i = Math.min(j + 1, s.length);
-        continue;
-      }
-      const prev = i > 0 ? s[i - 1] : "";
-      const num = /[\w$]/.test(prev) ? null : rest.match(NUMBER);
-      if (num) {
-        push(num[0], "num");
-        i += num[0].length;
-        continue;
-      }
-      const word = rest.match(WORD);
-      if (word) {
-        push(word[0], lang.keywords.has(word[0]) || language?.toLowerCase() === "sql" && lang.keywords.has(word[0].toUpperCase()) ? "kw" : undefined);
-        i += word[0].length;
-        continue;
-      }
-      push(s[i]);
-      i++;
-    }
-    return out;
-  };
-  return {
-    line,
-    reset: () => void (inBlock = false)
-  };
-}
-function markTrailing(tokens) {
-  const last = tokens.at(-1);
-  const ws = last?.text.match(/[ \t]+$/);
-  if (!last || !ws)
-    return tokens;
-  const head = last.text.slice(0, -ws[0].length);
-  return [
-    ...tokens.slice(0, -1),
-    ...head ? [{
-      ...last,
-      text: head
-    }] : [],
-    {
-      text: ws[0],
-      kind: "ws"
-    }
-  ];
 }
 function grade(q, answer) {
   const rule = q.answer;
@@ -104726,7 +109043,7 @@ function irToJsonSchema(ir, options) {
     defs: /* @__PURE__ */ new Map,
     refs: /* @__PURE__ */ new Map
   };
-  let schema = emit(ir, ctx);
+  let schema = emit2(ir, ctx);
   if (ctx.defs.size > 0)
     schema.$defs = Object.fromEntries(ctx.defs);
   if (options?.target === "draft-07")
@@ -104774,7 +109091,7 @@ function toDraft7(schema) {
   }
   return converted;
 }
-function emit(ir, ctx) {
+function emit2(ir, ctx) {
   let schema;
   switch (ir.k) {
     case "unknown":
@@ -104814,12 +109131,12 @@ function emit(ir, ctx) {
       schema = emitUnion(ir.members, ctx);
       break;
     case "intersection":
-      schema = { allOf: ir.members.map((member) => emit(member, ctx)) };
+      schema = { allOf: ir.members.map((member) => emit2(member, ctx)) };
       break;
     case "array":
       schema = {
         type: "array",
-        items: emit(ir.el, ctx)
+        items: emit2(ir.el, ctx)
       };
       if (ir.min !== undefined)
         schema.minItems = ir.min;
@@ -104830,7 +109147,7 @@ function emit(ir, ctx) {
       schema = {
         type: "array",
         prefixItems: ir.prefix.map((item) => {
-          const itemSchema = emit(item.val, ctx);
+          const itemSchema = emit2(item.val, ctx);
           if (item.hasDefault)
             itemSchema.default = item.defFactory && typeof item.def === "function" ? item.def() : item.def;
           return itemSchema;
@@ -104840,7 +109157,7 @@ function emit(ir, ctx) {
       if (ir.variadic === undefined)
         schema.items = false;
       else
-        schema.items = emit(ir.variadic, ctx);
+        schema.items = emit2(ir.variadic, ctx);
       break;
     case "object":
       schema = emitObject(ir.props, ir.index, ir.extras, ctx);
@@ -104852,12 +109169,12 @@ function emit(ir, ctx) {
       } : fallback({ type: "object" }, ctx);
       break;
     case "refine":
-      schema = emit(ir.base, ctx);
+      schema = emit2(ir.base, ctx);
       if (ir.json !== undefined)
         Object.assign(schema, ir.json);
       break;
     case "morph":
-      schema = ctx.options?.io === "input" ? emit(ir.input, ctx) : fallback(emit(ir.out ?? ir.input, ctx), ctx);
+      schema = ctx.options?.io === "input" ? emit2(ir.input, ctx) : fallback(emit2(ir.out ?? ir.input, ctx), ctx);
       break;
     case "alias": {
       const known = ctx.refs.get(ir.resolve);
@@ -104869,7 +109186,7 @@ function emit(ir, ctx) {
       while ([...ctx.refs.values()].includes(name))
         name = `${name}_`;
       ctx.refs.set(ir.resolve, name);
-      ctx.defs.set(name, emit(ir.resolve(), ctx));
+      ctx.defs.set(name, emit2(ir.resolve(), ctx));
       schema = { $ref: `#/$defs/${name}` };
       break;
     }
@@ -104877,11 +109194,11 @@ function emit(ir, ctx) {
       if (ctx.options?.io === "output" && ir.schema.opaqueOutput)
         schema = {};
       else if (ctx.options?.io === "output" && ir.schema.stepOut !== undefined)
-        schema = emit(ir.schema.stepOut, ctx);
+        schema = emit2(ir.schema.stepOut, ctx);
       else if (ctx.options?.io === "input")
-        schema = emit(ir.schema.ir, ctx);
+        schema = emit2(ir.schema.ir, ctx);
       else
-        schema = ir.schema.hasSteps ? fallback(emit(ir.schema.ir, ctx), ctx) : emit(ir.schema.ir, ctx);
+        schema = ir.schema.hasSteps ? fallback(emit2(ir.schema.ir, ctx), ctx) : emit2(ir.schema.ir, ctx);
       if (ir.schema.ir.desc !== undefined)
         schema.description = ir.schema.ir.desc;
       else if (ir.schema.description !== undefined && ir.descAuto !== true)
@@ -104940,7 +109257,7 @@ function emitUnion(members, ctx) {
   if (defined.length === 0)
     return {};
   if (defined.length === 1)
-    return emit(defined[0], ctx);
+    return emit2(defined[0], ctx);
   if (defined.every((member) => member.k === "lit" && isJsonValue(member.v))) {
     const values = defined.map((member) => member.v);
     const schema = { enum: values };
@@ -104949,7 +109266,7 @@ function emitUnion(members, ctx) {
       schema.type = scalarType;
     return schema;
   }
-  return { anyOf: defined.map((member) => emit(member, ctx)) };
+  return { anyOf: defined.map((member) => emit2(member, ctx)) };
 }
 function homogeneousScalarType(values) {
   const first = jsonScalarType(values[0]);
@@ -104981,7 +109298,7 @@ function emitObject(props, index, extras, ctx) {
     if (typeof prop.key === "symbol")
       throw new TypeError("Cannot convert a symbol to a string");
     const key = String(prop.key);
-    const propertySchema = emit(prop.val, ctx);
+    const propertySchema = emit2(prop.val, ctx);
     if (prop.hasDefault)
       propertySchema.default = prop.defFactory ? prop.def() : prop.def;
     properties[key] = propertySchema;
@@ -104995,7 +109312,7 @@ function emitObject(props, index, extras, ctx) {
   if (required.length > 0)
     schema.required = required;
   if (index !== undefined)
-    schema.additionalProperties = emit(index, ctx);
+    schema.additionalProperties = emit2(index, ctx);
   else if (extras === "reject")
     schema.additionalProperties = false;
   return schema;
@@ -107753,16 +112070,27 @@ var import_es53, _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespac
     throw nuxtError;
   }
   return nuxtError;
-}, plugin$2, manifestDiagnostics, virtual_nuxt__nuxt_2Froute_rules_default = () => ({}), globalMiddleware, LITERAL_PATH_RE, plugin$1, unheadDiagnostics, headSymbol = "usehead", VueResolver, stateDiagnostics, reducers, plugin, virtual_nuxt__nuxt_2Fcomponents_plugin_default, useStateKeyPrefix = "$s", preference = "system", dataValue = "theme", virtual_nuxt__nuxt_2Fplugins_server_default, toString$1, isObject$1 = (val) => toString$1.call(val) === "[object Object]", defaultWindow$1 = undefined, defaultDocument$1 = undefined, UNITS, MAX_VFOR_LENGTH = 1e4, renderList$2 = (source, ...rest) => exports_vue.renderList(bound(source), ...rest), isDef = (val) => typeof val !== "undefined", toString2, isObject = (val) => toString2.call(val) === "[object Object]", defaultWindow = undefined, injectConfigProviderContext, locks, useBodyLockStackCount, count2 = 0, Presence_default, Slot, SELF_CLOSING_TAGS, Primitive, context, DismissableLayer_default, useFocusStackState, AUTOFOCUS_ON_MOUNT = "focusScope.autoFocusOnMount", AUTOFOCUS_ON_UNMOUNT = "focusScope.autoFocusOnUnmount", EVENT_OPTIONS, FocusScope_default, Teleport_default, ITEM_DATA_ATTR = "data-reka-collection-item", VisuallyHidden_default, injectPopperRootContext, providePopperRootContext, PopperRoot_default, PopperAnchor_default, _hoisted_1$2, PopperContentPropsDefaultValue, injectPopperContentContext, providePopperContentContext, PopperContent_default, injectFieldRootContext, OPEN_KEYS, SELECTION_KEYS, _hoisted_1$1, injectSelectRootContext, provideSelectRootContext, SelectRoot_default, BubbleSelect_default, SelectPopperPosition_default, SelectContentDefaultContextValue, injectSelectContentContext, provideSelectContentContext, SelectContentImpl_default, injectSelectItemAlignedPositionContext, provideSelectItemAlignedPositionContext, SelectItemAlignedPosition_default, SelectProvider_default, _hoisted_1, SelectContent_default, SelectIcon_default, injectSelectItemContext, provideSelectItemContext, SelectItem_default, SelectItemIndicator_default, SelectItemText_default, SelectPortal_default, SelectScrollButtonImpl_default, SelectScrollDownButton_default, SelectScrollUpButton_default, SelectTrigger_default, SelectValue_default, SelectViewport_default, buttonVariants, Button_vue_vue_type_script_setup_true_lang_default, _plugin_vue_export_helper_default = (sfc, props) => {
+}, plugin$2, manifestDiagnostics, virtual_nuxt__nuxt_2Froute_rules_default = () => ({}), globalMiddleware, LITERAL_PATH_RE, plugin$1, unheadDiagnostics, headSymbol = "usehead", VueResolver, stateDiagnostics, reducers, plugin, virtual_nuxt__nuxt_2Fcomponents_plugin_default, useStateKeyPrefix = "$s", preference = "system", dataValue = "theme", virtual_nuxt__nuxt_2Fplugins_server_default, placedKey, optionalBoolean, combined, styles, listenerProps, neverHas = () => false, refOptions, emptyObject, cachedVueHandlers, partRenders, scopes, pascal = (name) => name.replace(/(^|-)(\w)/g, (_, _dash, char) => char.toUpperCase()), memo2 = (compute) => {
+  const value = exports_vue.computed(compute);
+  return () => value.value;
+}, watchers2, contents, hooks, hooked, withPartRef, partListeners, warned, kindOf = (spec) => typeof spec === "string" ? spec : typeof spec === "object" ? spec.kind : "value", fromOf = (spec, key) => {
+  if (typeof spec !== "object")
+    return;
+  const [slot, prop = key] = spec.from.split(".");
+  return {
+    slot,
+    prop
+  };
+}, emptyRecord, emptyAround, emptySlotProps = () => emptyRecord, propTypes, models, modelOf = (events) => models.find((key) => events.some(({ update }) => update === `update:${key}`)), emitsOf = (events) => events.flatMap(({ event, update }) => update ? [event, update] : [event]), Button, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, size$1 = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), STATE_LABELS, CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, PROVENANCE, SHAPE_LABELS, sentences, OVERVIEW_JUMP, optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, current, mapOpen, mapTab, jumpOpen, tab, stageCards, readerFolds, shown = (el) => el.getClientRects().length > 0, stops = () => [...undefined.querySelectorAll("[data-stop]:not(details[open])")].filter((el) => {
+  if (!shown(el))
+    return false;
+  return !(el.matches("details[data-reading-fold] > summary") ? el.parentElement?.parentElement : el.parentElement)?.closest("details[data-reading-fold]:not([open])");
+}), tabOf = (el) => el.closest("[data-tab]")?.dataset.tab, typingField = (el) => el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select") !== null), FlowBar_vue_vue_type_script_setup_true_lang_default, _plugin_vue_export_helper_default = (sfc, props) => {
   const target = sfc.__vccOpts || sfc;
   for (const [key, val] of props)
     target[key] = val;
   return target;
-}, _sfc_setup$60, Button_default, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, size$1 = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), STATE_LABELS, CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, PROVENANCE, SHAPE_LABELS, sentences, OVERVIEW_JUMP, optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, current, mapOpen, mapTab, jumpOpen, tab, shown = (el) => el.getClientRects().length > 0, stops = () => [...undefined.querySelectorAll("[data-stop]:not(details[open])")].filter((el) => {
-  if (!shown(el))
-    return false;
-  return !(el.matches("details[data-reading-fold] > summary") ? el.parentElement?.parentElement : el.parentElement)?.closest("details[data-reading-fold]:not([open])");
-}), chipClass = "inline-flex min-h-control shrink-0 touch-manipulation cursor-pointer items-center justify-center gap-1 rounded-sm border border-flow-line text-flow-toned no-underline outline-offset-[-2px] @hover:text-flow-lavender active:text-flow-lavender", FlowBar_vue_vue_type_script_setup_true_lang_default, _sfc_setup$59, FlowBar_default, FlowMasthead_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, FlowMasthead_default, ContextNotes_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, ContextNotes_default, sharedClock, OpenDecisions_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, OpenDecisions_default, ProgressPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, ProgressPanel_default, ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, ChangedSinceVisit_default, StageOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, StageOverview_default, TopicLinks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, TopicLinks_default, FlowOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$51, FlowOverview_default, RoundHeader_vue_vue_type_script_setup_true_lang_default, _sfc_setup$50, RoundHeader_default, CorrectionNotice_vue_vue_type_script_setup_true_lang_default, _sfc_setup$49, CorrectionNotice_default, FigureSource_vue_vue_type_script_setup_true_lang_default, _sfc_setup$48, FigureSource_default, FigureCaption_vue_vue_type_script_setup_true_lang_default, _sfc_setup$47, FigureCaption_default, settingsByModel, trackedSankey, FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", BASE$1 = "#1e1e2e", TEXT = "#cdd6f4", SURFACE = "#313244", BORDER = "#6c7086", MAUVE = "#cba6f7", ROLES, ACCENTS, CHARTS, PELE_CLASS, SHAPE, PAINT, decode = (s) => s.replace(/&(?:quot|apos|amp|lt|gt|#\d+|#x[\da-f]+);/gi, (s) => ({
+}, _sfc_setup$63, FlowBar_default, FlowMasthead_vue_vue_type_script_setup_true_lang_default, _sfc_setup$62, FlowMasthead_default, MAX_VFOR_LENGTH = 1e4, renderList$2 = (source, ...rest) => exports_vue.renderList(bound(source), ...rest), ContextNotes_vue_vue_type_script_setup_true_lang_default, _sfc_setup$61, ContextNotes_default, toString$1, isObject$1 = (val) => toString$1.call(val) === "[object Object]", defaultWindow$1 = undefined, defaultDocument$1 = undefined, UNITS, sharedClock, OpenDecisions_vue_vue_type_script_setup_true_lang_default, _sfc_setup$60, OpenDecisions_default, ProgressPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$59, ProgressPanel_default, ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, ChangedSinceVisit_default, StageOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, StageOverview_default, TopicLinks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, TopicLinks_default, FlowOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, FlowOverview_default, FlowCatchUp_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, FlowCatchUp_default, parts, Collapsible, CollapsibleTrigger, CollapsiblePanel, ReaderFold_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, ReaderFold_default, RoundHeader_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, RoundHeader_default, CorrectionNotice_vue_vue_type_script_setup_true_lang_default, _sfc_setup$51, CorrectionNotice_default, FigureSource_vue_vue_type_script_setup_true_lang_default, _sfc_setup$50, FigureSource_default, settingsByModel, trackedSankey, FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", BASE$1 = "#1e1e2e", TEXT = "#cdd6f4", SURFACE = "#313244", BORDER = "#6c7086", MAUVE = "#cba6f7", ROLES, ACCENTS, CHARTS, PELE_CLASS, SHAPE, PAINT, decode = (s) => s.replace(/&(?:quot|apos|amp|lt|gt|#\d+|#x[\da-f]+);/gi, (s) => ({
   "&quot;": '"',
   "&apos;": "'",
   "&amp;": "&",
@@ -107770,7 +112098,7 @@ var import_es53, _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespac
   "&gt;": ">"
 })[s] ?? String.fromCodePoint(parseInt(s.slice(s[2] === "x" ? 3 : 2, -1), s[2] === "x" ? 16 : 10))), DIAGRAM_CONFIG, DIAGRAM_FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", SVG = "http://www.w3.org/2000/svg", ELEMENTS, UNSAFE, SHAPES = ":is(rect, path, polygon, circle, ellipse)", MOCHA_PAINTS, PAINT_ATTRIBUTES, BASE = `:host { display: block; inline-size: fit-content; max-inline-size: 100%; overflow-x: auto; }
 svg { display: block; max-inline-size: none; block-size: auto; }
-text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$46, DiagramFigure_default, FigureList_vue_vue_type_script_setup_true_lang_default, _sfc_setup$45, FigureList_default, VISUAL_KINDS, ASK_REASONS, QuestionFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$44, QuestionFigure_default, EarlierAttempt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$43, EarlierAttempt_default, QuestionBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$42, QuestionBlock_default, QuestionRecord_vue_vue_type_script_setup_true_lang_default, _sfc_setup$41, QuestionRecord_default, ReviewSummary_vue_vue_type_script_setup_true_lang_default, _sfc_setup$40, ReviewSummary_default, CodeFrame_vue_vue_type_script_setup_true_lang_default, _sfc_setup$39, CodeFrame_default, ArtifactView_vue_vue_type_script_setup_true_lang_default, _sfc_setup$38, ArtifactView_default, AttachmentFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$37, AttachmentFigure_default, HEADER, HUNK, linesOf = (s) => {
+text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$49, DiagramFigure_default, FigureCaption_vue_vue_type_script_setup_true_lang_default, _sfc_setup$48, FigureCaption_default, FigureList_vue_vue_type_script_setup_true_lang_default, _sfc_setup$47, FigureList_default, VISUAL_KINDS, ASK_REASONS, QuestionFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$46, QuestionFigure_default, EarlierAttempt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$45, EarlierAttempt_default, QuestionBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$44, QuestionBlock_default, QuestionRecord_vue_vue_type_script_setup_true_lang_default, _sfc_setup$43, QuestionRecord_default, ReviewSummary_vue_vue_type_script_setup_true_lang_default, _sfc_setup$42, ReviewSummary_default, CodeFrame_vue_vue_type_script_setup_true_lang_default, _sfc_setup$41, CodeFrame_default, ArtifactView_vue_vue_type_script_setup_true_lang_default, _sfc_setup$40, ArtifactView_default, AttachmentFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$39, AttachmentFigure_default, HEADER, HUNK, linesOf = (s) => {
   const ls = s.split(`
 `);
   if (ls.at(-1) === "")
@@ -107790,7 +112118,7 @@ text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup
   quotes: ['"', "'"],
   keywords,
   hashNeedsSpace: true
-}), LANGS, NUMBER, WORD, Badge_vue_vue_type_script_setup_true_lang_default, _sfc_setup$36, Badge_default, DocumentBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$35, DocumentBody_default, demoControl = "demo-control border border-flow-line bg-flow-muted text-small font-medium text-flow-text", DemoBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$34, DemoBody_default, ComparisonBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$33, ComparisonBody_default, Table_vue_vue_type_script_setup_true_lang_default, _sfc_setup$32, Table_default, MetricsChart_vue_vue_type_script_setup_true_lang_default, _sfc_setup$31, MetricsChart_default, MetricsBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$30, MetricsBody_default, learning2, durableLocal, syncError, flowId = "", syncing = false, key = () => `flow-page:learning:${flowId}`, Field_vue_vue_type_script_setup_true_lang_default, _sfc_setup$29, Field_default, Input_vue_vue_type_script_setup_true_lang_default, _sfc_setup$28, Input_default, OmpError = class {
+}), LANGS, NUMBER, WORD, isDef = (val) => typeof val !== "undefined", toString2, isObject = (val) => toString2.call(val) === "[object Object]", defaultWindow = undefined, injectConfigProviderContext, locks, useBodyLockStackCount, count2 = 0, Presence_default, Slot, SELF_CLOSING_TAGS, Primitive, context2, DismissableLayer_default, useFocusStackState, AUTOFOCUS_ON_MOUNT = "focusScope.autoFocusOnMount", AUTOFOCUS_ON_UNMOUNT = "focusScope.autoFocusOnUnmount", EVENT_OPTIONS, FocusScope_default, Teleport_default, ITEM_DATA_ATTR = "data-reka-collection-item", VisuallyHidden_default, injectPopperRootContext, providePopperRootContext, PopperRoot_default, PopperAnchor_default, _hoisted_1$2, PopperContentPropsDefaultValue, injectPopperContentContext, providePopperContentContext, PopperContent_default, injectFieldRootContext, OPEN_KEYS, SELECTION_KEYS, _hoisted_1$1, injectSelectRootContext, provideSelectRootContext, SelectRoot_default, BubbleSelect_default, SelectPopperPosition_default, SelectContentDefaultContextValue, injectSelectContentContext, provideSelectContentContext, SelectContentImpl_default, injectSelectItemAlignedPositionContext, provideSelectItemAlignedPositionContext, SelectItemAlignedPosition_default, SelectProvider_default, _hoisted_1, SelectContent_default, SelectIcon_default, injectSelectItemContext, provideSelectItemContext, SelectItem_default, SelectItemIndicator_default, SelectItemText_default, SelectPortal_default, SelectScrollButtonImpl_default, SelectScrollDownButton_default, SelectScrollUpButton_default, SelectTrigger_default, SelectValue_default, SelectViewport_default, Badge_vue_vue_type_script_setup_true_lang_default, _sfc_setup$38, Badge_default, DocumentBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$37, DocumentBody_default, buttonVariants, Button_vue_vue_type_script_setup_true_lang_default, _sfc_setup$36, Button_default, demoControl = "demo-control border border-flow-line bg-flow-muted text-small font-medium text-flow-text", DemoBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$35, DemoBody_default, ComparisonBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$34, ComparisonBody_default, Table_vue_vue_type_script_setup_true_lang_default, _sfc_setup$33, Table_default, MetricsChart_vue_vue_type_script_setup_true_lang_default, _sfc_setup$32, MetricsChart_default, MetricsBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$31, MetricsBody_default, learning2, durableLocal, syncError, flowId = "", syncing = false, key = () => `flow-page:learning:${flowId}`, Field_vue_vue_type_script_setup_true_lang_default, _sfc_setup$30, Field_default, Input_vue_vue_type_script_setup_true_lang_default, _sfc_setup$29, Input_default, OmpError = class {
   path;
   data;
   #rawExpected;
@@ -108877,7 +113205,7 @@ text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup
     this.error(input);
     return false;
   }
-}, kBase, kSteps, EMPTY_STEPS, EMPTY_META, ARK_COMPAT_SCOPE, JIT_THRESHOLD = 3, OPAQUE_OUTPUT_IR, typeMethods, allowsMethod, assertMethod, fromMethod, kIntersections, GENERIC_META, matchBuilder, MODULE_SCOPE, answered, choiceSchema, textSchema, decimal, numberSchema, QuizQuestion_vue_vue_type_script_setup_true_lang_default, _sfc_setup$27, QuizQuestion_default, QuizBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$26, QuizBody_default, Select_vue_vue_type_script_setup_true_lang_default, _sfc_setup$25, Select_default, allStatuses = "all", ResultTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$24, ResultTable_default, EntryAsks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$23, EntryAsks_default, CodeEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$22, CodeEntry_default, ResultEntries_vue_vue_type_script_setup_true_lang_default, _sfc_setup$21, ResultEntries_default, object = (v) => v !== null && typeof v === "object" && !Array.isArray(v), title = (s) => s.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()), tokens = (text) => text.match(/\p{L}[\p{L}\p{M}'\u2019]*|\p{N}+(?:[.,]\p{N}+)*|\s+|[^]/gu) ?? [], ResultChanges_vue_vue_type_script_setup_true_lang_default, _sfc_setup$20, ResultChanges_default, ResultBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$19, ResultBlock_default, BackgroundBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$18, BackgroundBlock_default, TopicBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$17, TopicBlock_default, AssumedBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$16, AssumedBlock_default, AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$15, AnswerReadingBlock_default, SummaryBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$14, SummaryBlock_default, ReadingEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$13, ReadingEntry_default, StageReading_vue_vue_type_script_setup_true_lang_default, _sfc_setup$12, StageReading_default, StagePanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$11, StagePanel_default, useColorMode = () => {
+}, kBase, kSteps, EMPTY_STEPS, EMPTY_META, ARK_COMPAT_SCOPE, JIT_THRESHOLD = 3, OPAQUE_OUTPUT_IR, typeMethods, allowsMethod, assertMethod, fromMethod, kIntersections, GENERIC_META, matchBuilder, MODULE_SCOPE, answered, choiceSchema, textSchema, decimal, numberSchema, QuizQuestion_vue_vue_type_script_setup_true_lang_default, _sfc_setup$28, QuizQuestion_default, QuizBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$27, QuizBody_default, Select_vue_vue_type_script_setup_true_lang_default, _sfc_setup$26, Select_default, allStatuses = "all", ResultTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$25, ResultTable_default, EntryAsks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$24, EntryAsks_default, CodeEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$23, CodeEntry_default, ResultEntries_vue_vue_type_script_setup_true_lang_default, _sfc_setup$22, ResultEntries_default, object = (v) => v !== null && typeof v === "object" && !Array.isArray(v), title = (s) => s.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()), tokens = (text) => text.match(/\p{L}[\p{L}\p{M}'\u2019]*|\p{N}+(?:[.,]\p{N}+)*|\s+|[^]/gu) ?? [], ResultChanges_vue_vue_type_script_setup_true_lang_default, _sfc_setup$21, ResultChanges_default, ResultBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$20, ResultBlock_default, BackgroundBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$19, BackgroundBlock_default, TopicBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$18, TopicBlock_default, AssumedBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$17, AssumedBlock_default, AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$16, AnswerReadingBlock_default, SummaryBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$15, SummaryBlock_default, ReadingEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$14, ReadingEntry_default, StageReading_vue_vue_type_script_setup_true_lang_default, _sfc_setup$13, StageReading_default, StageEntryRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$12, StageEntryRow_default, StagePanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$11, StagePanel_default, useColorMode = () => {
   return useState("color-mode").value;
 }, FlowFooter_vue_vue_type_script_setup_true_lang_default, _sfc_setup$10, FlowFooter_default, MattPathStep_vue_vue_type_script_setup_true_lang_default, _sfc_setup$9, MattPathStep_default, MattPath_vue_vue_type_script_setup_true_lang_default, _sfc_setup$8, MattPath_default, StageMapItem_vue_vue_type_script_setup_true_lang_default, _sfc_setup$7, StageMapItem_default, MapStages_vue_vue_type_script_setup_true_lang_default, _sfc_setup$6, MapStages_default, WayfinderMap_vue_vue_type_script_setup_true_lang_default, _sfc_setup$5, WayfinderMap_default, MapPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$4, MapPanel_default, JumpPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$3, JumpPanel_default, app_vue_vue_type_script_setup_true_lang_default, _sfc_setup$2, app_default, _sfc_main$1, _sfc_setup$1, IslandRenderer = () => null, _sfc_main3, _sfc_setup3, entry$1 = async function createNuxtAppServer(ssrContext) {
   const vueApp = exports_vue.createApp(_sfc_main3);
@@ -108903,14 +113231,17 @@ var init_entry = __esm(() => {
   init_vue();
   init_vue();
   init_nitro();
-  init_renderer();
+  init_renderer2();
   init_utils2();
   init_server_renderer();
-  init_floating_ui_vue();
-  init_dist4();
+  init_button2();
+  init_renderer();
+  init_collapsible();
   init_pele();
   init_core();
   init_sankey();
+  init_floating_ui_vue();
+  init_dist4();
   init_lib2();
   init_esm3();
   import_es53 = __toESM(require_es5(), 1);
@@ -109233,6 +113564,451 @@ var init_entry = __esm(() => {
     }),
     /* @__PURE__ */ defineNuxtPlugin(() => {})
   ];
+  placedKey = /* @__PURE__ */ Symbol("ui-sdk.placed");
+  exports_vue.defineComponent({
+    name: "NotPlaced",
+    setup(_, { slots }) {
+      exports_vue.provide(placedKey, null);
+      return () => slots.default?.();
+    }
+  });
+  optionalBoolean = {
+    type: Boolean,
+    default: undefined
+  };
+  combined = /* @__PURE__ */ new WeakMap;
+  styles = /* @__PURE__ */ new Map;
+  listenerProps = /* @__PURE__ */ new Map;
+  refOptions = {
+    by: "framework",
+    attaches: "all"
+  };
+  emptyObject = Object.freeze({});
+  cachedVueHandlers = /* @__PURE__ */ new WeakMap;
+  partRenders = /* @__PURE__ */ new WeakMap;
+  scopes = /* @__PURE__ */ new WeakMap;
+  watchers2 = /* @__PURE__ */ new WeakMap;
+  exports_vue.defineComponent({
+    name: "SlotHost",
+    props: {
+      slot: {
+        type: Function,
+        required: true
+      },
+      state: {
+        type: Object,
+        required: true
+      },
+      fallback: Function
+    },
+    setup: (props) => () => slotContent(props.slot, { state: props.state }) ?? props.fallback?.()
+  });
+  contents = /* @__PURE__ */ new WeakMap;
+  hooks = /* @__PURE__ */ new WeakMap;
+  hooked = /* @__PURE__ */ new WeakMap;
+  withPartRef = /* @__PURE__ */ new WeakSet;
+  partListeners = /* @__PURE__ */ new WeakSet;
+  warned = /* @__PURE__ */ new Set;
+  emptyRecord = Object.freeze({});
+  emptyAround = Object.freeze({});
+  propTypes = {
+    string: String,
+    number: Number,
+    boolean: optionalBoolean,
+    list: [Array, String],
+    value: null,
+    id: null,
+    key: null,
+    action: Function
+  };
+  models = [
+    "value",
+    "checked",
+    "pressed",
+    "open",
+    "page",
+    "layout"
+  ];
+  Button = /* @__PURE__ */ withElement("button", exports_vue.defineComponent({
+    name: "Button",
+    inheritAttrs: false,
+    props: {
+      disabled: optionalBoolean,
+      focusableWhenDisabled: optionalBoolean,
+      type: String,
+      pendingAnnouncement: String,
+      debug: optionalBoolean,
+      onClick: [Function, Array]
+    },
+    slots: Object,
+    setup(props) {
+      return usePart(usePrimitive(button, () => ({
+        disabled: props.disabled,
+        focusableWhenDisabled: props.focusableWhenDisabled,
+        type: props.type,
+        pendingAnnouncement: props.pendingAnnouncement,
+        debug: props.debug,
+        action(event, details) {
+          const handlers = [props.onClick ?? []].flat();
+          const results = handlers.filter((fn) => !partListeners.has(fn)).map((fn) => fn(event, details));
+          for (const fn of handlers)
+            if (partListeners.has(fn))
+              fn(event, details);
+          const waits = results.filter(isPromise);
+          if (waits.length < 2)
+            return waits[0] ?? results[0];
+          return Promise.allSettled(waits).then((settled) => {
+            for (const result of settled)
+              if (result.status === "rejected")
+                throw result.reason;
+          });
+        }
+      })), "root", undefined, undefined, "button");
+    }
+  }));
+  MONTHS = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec"
+  ];
+  STATE_LABELS = {
+    "not-started": "Not started",
+    "in-progress": "In progress",
+    finished: "Finished"
+  };
+  CLAIM_LABELS = {
+    confirmed: "Confirmed",
+    cleared: "Cleared",
+    unproven: "Unproven"
+  };
+  TYPE_LABELS = {
+    image: "Image",
+    video: "Video",
+    svg: "SVG figure",
+    mermaid: "Mermaid diagram",
+    file: "File",
+    trace: "Trace",
+    evidence: "Captured evidence",
+    artifact: "Runnable artifact"
+  };
+  TASK_LABELS = {
+    pending: "To do",
+    active: "Active",
+    done: "Done",
+    skipped: "Skipped",
+    inapplicable: "Does not apply"
+  };
+  END_LABELS = {
+    commit: "Commit",
+    "merge-ready": "Merge-ready",
+    shipped: "Shipped"
+  };
+  PR_LABELS = {
+    open: "Open",
+    merged: "Merged",
+    closed: "Closed"
+  };
+  CHECK_LABELS = {
+    passed: "Passed",
+    failed: "Failed",
+    pending: "Pending"
+  };
+  OUTCOME_LABELS = {
+    succeeded: "Succeeded",
+    failed: "Failed",
+    blocked: "Blocked",
+    skipped: "Skipped",
+    unknown: "Outcome unknown",
+    noted: "Noted"
+  };
+  AXIS_LABELS = {
+    standards: "Standards",
+    spec: "Spec",
+    "blast-radius": "Blast radius"
+  };
+  REVIEW_LABELS = {
+    findings: "Findings",
+    clean: "Clean",
+    skipped: "Skipped",
+    unavailable: "Unavailable",
+    blocked: "Blocked"
+  };
+  VERDICT_LABELS = {
+    chosen: "Chosen",
+    tie: "Tie",
+    inconclusive: "Inconclusive"
+  };
+  MEASURE_LABELS = {
+    better: "Reported better",
+    worse: "Reported worse",
+    "no-difference": "Reported no measurable difference",
+    inconclusive: "Reported inconclusive"
+  };
+  PROVENANCE = {
+    picked: "your pick",
+    written: "your recorded words",
+    resolved: "read from your words",
+    unresolved: "not your answer",
+    open: "not answered"
+  };
+  SHAPE_LABELS = {
+    cards: "Cards",
+    review: "Review",
+    ledger: "Ledger",
+    table: "Table",
+    document: "Document",
+    code: "Code",
+    timeline: "Timeline",
+    prototype: "Prototype",
+    comparison: "Comparison",
+    metrics: "Metrics",
+    quiz: "Quiz",
+    demo: "Demo"
+  };
+  sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+  OVERVIEW_JUMP = [
+    {
+      id: "overview:decisions",
+      label: "Open decisions"
+    },
+    {
+      id: "overview:progress-row",
+      label: "Progress"
+    },
+    {
+      id: "observations",
+      label: "Observations"
+    },
+    {
+      id: "overview:visit-row",
+      label: "Changed since your last visit"
+    },
+    {
+      id: "overview:stages-row",
+      label: "All Stages"
+    },
+    {
+      id: "overview:topics-row",
+      label: "Topics"
+    }
+  ];
+  NON_CONSENT = {
+    headless: "Headless, not your answer",
+    cancelled: "Cancelled, not your answer",
+    "timed-out": "Timed out, not your answer",
+    empty: "Empty response, not your answer"
+  };
+  current = exports_vue.ref();
+  mapOpen = exports_vue.ref(false);
+  mapTab = exports_vue.ref("stages");
+  jumpOpen = exports_vue.ref(false);
+  tab = exports_vue.ref("overview");
+  stageCards = exports_vue.shallowReactive(/* @__PURE__ */ new Map);
+  readerFolds = exports_vue.shallowReactive(/* @__PURE__ */ new Set);
+  FlowBar_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "FlowBar",
+    __ssrInlineRender: true,
+    setup(__props) {
+      const { flow } = useReaderState();
+      const f = exports_vue.computed(() => flow.value);
+      const view = exports_vue.computed(() => {
+        const stage = f.value.stage.get(tab.value);
+        return stage ? stageWorkName(f.value, stage) : tab.value === "topics" ? "Topics" : "Overview";
+      });
+      const pill = exports_vue.computed(() => {
+        const id = stageCards.get(tab.value) ?? f.value.stageEntries.get(tab.value)?.openEntry?.id;
+        const rank = id ? f.value.waiting.rank.get(id) : undefined;
+        return `Needs you \xB7 ${rank === undefined ? f.value.waiting.count : `${rank + 1} of ${f.value.waiting.count}`}`;
+      });
+      function oldest() {
+        const id = f.value.waiting.oldest?.q.id;
+        if (!id)
+          return;
+        history.pushState(null, "", `#${id}`);
+        goTo(id);
+      }
+      function openMap() {
+        mapTab.value = "stages";
+        mapOpen.value = true;
+      }
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<nav${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          class: "bar sticky inset-bs-0 z-1 [grid-column:1/-1]!",
+          "aria-label": "Flow navigation"
+        }, _attrs))} data-v-8a0b3139><div class="breadcrumbs" data-v-8a0b3139><a href="#overview"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(f).flow.title)} dir="auto" data-v-8a0b3139>${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).flow.title)}</a><span class="breadcrumb-divider" aria-hidden="true" data-v-8a0b3139>/</span><span class="view-name"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(view))} dir="auto" data-v-8a0b3139>${exports_server_renderer.ssrInterpolate(exports_vue.unref(view))}</span></div><div class="bar-actions" data-v-8a0b3139>`);
+        if (exports_vue.unref(f).waiting.count)
+          _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
+            "data-state": "waiting",
+            "data-reader-button": "normal",
+            class: "needs-you",
+            onClick: oldest
+          }, {
+            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+              if (_push)
+                _push(`<span class="state-dot" aria-hidden="true" data-v-8a0b3139${_scopeId}></span><span data-v-8a0b3139${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(pill))}</span>`);
+              else
+                return [exports_vue.createVNode("span", {
+                  class: "state-dot",
+                  "aria-hidden": "true"
+                }), exports_vue.createVNode("span", null, exports_vue.toDisplayString(exports_vue.unref(pill)), 1)];
+            }),
+            _: 1
+          }, _parent));
+        else
+          _push(`<!---->`);
+        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
+          id: "flow-stages",
+          "data-reader-button": "quiet",
+          "aria-label": "Stages",
+          title: "Stages (m)",
+          "aria-haspopup": "dialog",
+          "aria-keyshortcuts": "m",
+          onClick: openMap
+        }, {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(`<span class="i-lucide-layers size-[1em]" aria-hidden="true" data-v-8a0b3139${_scopeId}></span>`);
+            else
+              return [exports_vue.createVNode("span", {
+                class: "i-lucide-layers size-[1em]",
+                "aria-hidden": "true"
+              })];
+          }),
+          _: 1
+        }, _parent));
+        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
+          id: "flow-jump",
+          "data-reader-button": "quiet",
+          "aria-label": "Jump",
+          title: "Jump (g)",
+          "aria-haspopup": "dialog",
+          "aria-keyshortcuts": "g",
+          onClick: ($event) => jumpOpen.value = true
+        }, {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(`<span class="i-lucide-list size-[1em]" aria-hidden="true" data-v-8a0b3139${_scopeId}></span>`);
+            else
+              return [exports_vue.createVNode("span", {
+                class: "i-lucide-list size-[1em]",
+                "aria-hidden": "true"
+              })];
+          }),
+          _: 1
+        }, _parent));
+        _push(`</div></nav>`);
+      };
+    }
+  });
+  _sfc_setup$63 = FlowBar_vue_vue_type_script_setup_true_lang_default.setup;
+  FlowBar_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowBar.vue");
+    return _sfc_setup$63 ? _sfc_setup$63(props, ctx) : undefined;
+  };
+  FlowBar_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowBar_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-8a0b3139"]]), { __name: "FlowBar" });
+  FlowMasthead_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "FlowMasthead",
+    __ssrInlineRender: true,
+    setup(__props) {
+      const { flow } = useReaderState();
+      const f = exports_vue.computed(() => flow.value);
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<header${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "masthead grid gap-1 pbe-2" }, _attrs))}>`);
+        if (exports_vue.unref(f).flow.crumb)
+          _push(`<p class="quiet">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(f).flow.crumb) ?? ""}</p>`);
+        else
+          _push(`<!---->`);
+        _push(`<h1>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(f).flow.title) ?? ""}</h1></header>`);
+      };
+    }
+  });
+  _sfc_setup$62 = FlowMasthead_vue_vue_type_script_setup_true_lang_default.setup;
+  FlowMasthead_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowMasthead.vue");
+    return _sfc_setup$62 ? _sfc_setup$62(props, ctx) : undefined;
+  };
+  FlowMasthead_default = Object.assign(FlowMasthead_vue_vue_type_script_setup_true_lang_default, { __name: "FlowMasthead" });
+  ContextNotes_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "ContextNotes",
+    __ssrInlineRender: true,
+    setup(__props) {
+      const { flow } = useReaderState();
+      const f = exports_vue.computed(() => flow.value);
+      const lists = exports_vue.computed(() => f.value.contextLists);
+      const ask = (id) => f.value.question.get(id);
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<details${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          id: "context-notes",
+          class: "context-outline py-1 border-be border-flow-line open:grid open:gap-2 open:pbe-2"
+        }, _attrs))}><summary>Context and related notes</summary><div class="grid gap-2">`);
+        if (exports_vue.unref(lists).backgrounds.length) {
+          _push(`<section aria-labelledby="context-backgrounds"><h2 id="context-backgrounds" class="eyebrow">Backgrounds</h2><ul class="bullets gap-1 ps-3"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(lists).backgrounds, ({ stage, bg }) => {
+            _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${bg.id}`)}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(bg.title) ?? ""}</a> <span class="quiet">${exports_server_renderer.ssrInterpolate(stage.label)}</span></li>`);
+          });
+          _push(`<!--]--></ul></section>`);
+        } else
+          _push(`<!---->`);
+        if (exports_vue.unref(f).topics.length) {
+          _push(`<section aria-labelledby="context-topics"><h2 id="context-topics" class="eyebrow">Topic notes</h2><ul class="bullets gap-1 ps-3"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(f).topics, (t) => {
+            _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${t.id}`)}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.title) ?? ""}</a>`);
+            if (t.questions.length) {
+              _push(`<span class="quiet"> \xB7 asked in <!--[-->`);
+              ssrRenderList$2(t.questions, (id, i) => {
+                _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? ", " : "")}<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)}>Q${exports_server_renderer.ssrInterpolate(ask(id)?.q)}</a><!--]-->`);
+              });
+              _push(`<!--]--></span>`);
+            } else
+              _push(`<!---->`);
+            _push(`</li>`);
+          });
+          _push(`<!--]--></ul></section>`);
+        } else
+          _push(`<!---->`);
+        if (exports_vue.unref(lists).terms.length) {
+          _push(`<section aria-labelledby="context-terms"><h2 id="context-terms" class="eyebrow">Term notes</h2><dl class="grid gap-1 [&amp;_dt]:font-semibold [&amp;_dt]:text-flow-teal [&amp;_dd+dt]:mbs-1"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(lists).terms, ({ q, t }) => {
+            _push(`<!--[--><dt><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.term) ?? ""}</span> <a class="quiet"${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)}>on Q${exports_server_renderer.ssrInterpolate(q.q)}</a></dt><dd class="ms-0">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.text) ?? ""}</dd><!--]-->`);
+          });
+          _push(`<!--]--></dl></section>`);
+        } else
+          _push(`<!---->`);
+        if (exports_vue.unref(lists).backlinks.length) {
+          _push(`<section aria-labelledby="context-backlinks"><h2 id="context-backlinks" class="eyebrow">Backlinks</h2><ul class="bullets gap-1 ps-3"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(lists).backlinks, (b) => {
+            _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${b.link.anchor}`)}><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.link.title) ?? ""}</span> `);
+            if (b.link.entry)
+              _push(`<span class="entry-id">${exports_server_renderer.ssrInterpolate(b.link.entry)}</span>`);
+            else
+              _push(`<!---->`);
+            _push(`</a> informs <a${exports_server_renderer.ssrRenderAttr("href", `#${b.q.id}`)}>Q${exports_server_renderer.ssrInterpolate(b.q.q)}</a></li>`);
+          });
+          _push(`<!--]--></ul></section>`);
+        } else
+          _push(`<!---->`);
+        _push(`<p class="meta"><a href="#progress">Authored progress</a><a href="#observations">Read-only observations</a></p></div></details>`);
+      };
+    }
+  });
+  _sfc_setup$61 = ContextNotes_vue_vue_type_script_setup_true_lang_default.setup;
+  ContextNotes_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ContextNotes.vue");
+    return _sfc_setup$61 ? _sfc_setup$61(props, ctx) : undefined;
+  };
+  ContextNotes_default = Object.assign(ContextNotes_vue_vue_type_script_setup_true_lang_default, { __name: "ContextNotes" });
   typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlobalScope;
   toString$1 = Object.prototype.toString;
   UNITS = [
@@ -109265,6 +114041,2187 @@ var init_entry = __esm(() => {
       ms: 1000
     }
   ];
+  sharedClock = createSharedComposable$1((initial) => {
+    const now = exports_vue.shallowRef(initial);
+    useIntervalFn(() => {
+      now.value = Date.now();
+    }, 60000);
+    return now;
+  });
+  OpenDecisions_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "OpenDecisions",
+    __ssrInlineRender: true,
+    setup(__props) {
+      const { flow } = useReaderState();
+      const now = useReadingClock();
+      const groups = exports_vue.computed(() => flow.value.waiting.byStage);
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<section${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          id: "overview:decisions",
+          class: "grid gap-3 min-w-0 wrap-anywhere",
+          "data-stop": "",
+          "aria-labelledby": "overview:decisions-title"
+        }, _attrs))}><h3 id="overview:decisions-title">Open decisions</h3>`);
+        if (!exports_vue.unref(groups).size)
+          _push(`<p class="quiet">No open decisions.</p>`);
+        else
+          _push(`<!---->`);
+        _push(`<!--[-->`);
+        ssrRenderList$2(exports_vue.unref(groups), ([id, group]) => {
+          _push(`<section class="grid gap-1"><h4 class="font-semibold" dir="auto">${exports_server_renderer.ssrInterpolate(group.name)} `);
+          if (group.name !== group.stage.label)
+            _push(`<span class="quiet">${exports_server_renderer.ssrInterpolate(group.stage.label)}</span>`);
+          else
+            _push(`<!---->`);
+          _push(`</h4><ol class="grid list-none divide-y divide-flow-line rounded-md border border-flow-line bg-flow-muted"><!--[-->`);
+          ssrRenderList$2(group.items, ({ q, lead, status, time, timestamp }) => {
+            _push(`<li class="grid gap-1 px-3 py-2"><div class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><a${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)} class="font-semibold" dir="auto">${exports_vue.unref(inlineLinkLabel)(q.title) ?? ""}</a><span class="${exports_server_renderer.ssrRenderClass([status === "Open" ? "" : "font-semibold text-flow-peach", "quiet"])}">${exports_server_renderer.ssrInterpolate(status)}</span>`);
+            if (time)
+              _push(`<time${exports_server_renderer.ssrRenderAttr("datetime", time)}${exports_server_renderer.ssrRenderAttr("title", ("eventTime" in _ctx ? _ctx.eventTime : exports_vue.unref(eventTime))(time))}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(readingAge)(timestamp, exports_vue.unref(now)))}</time>`);
+            else
+              _push(`<!---->`);
+            _push(`</div>`);
+            if (lead)
+              _push(`<p class="text-flow-toned" dir="auto">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(lead) ?? ""}</p>`);
+            else
+              _push(`<!---->`);
+            _push(`</li>`);
+          });
+          _push(`<!--]--></ol></section>`);
+        });
+        _push(`<!--]--></section>`);
+      };
+    }
+  });
+  _sfc_setup$60 = OpenDecisions_vue_vue_type_script_setup_true_lang_default.setup;
+  OpenDecisions_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/OpenDecisions.vue");
+    return _sfc_setup$60 ? _sfc_setup$60(props, ctx) : undefined;
+  };
+  OpenDecisions_default = Object.assign(OpenDecisions_vue_vue_type_script_setup_true_lang_default, { __name: "OpenDecisions" });
+  ProgressPanel_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "ProgressPanel",
+    __ssrInlineRender: true,
+    setup(__props) {
+      const { flow, observations } = useReaderState();
+      const f = exports_vue.computed(() => flow.value);
+      const p = exports_vue.computed(() => f.value.progress);
+      const stageLabel = (id) => f.value.stage.get(id)?.label ?? id;
+      const lists = exports_vue.computed(() => f.value.progressLists);
+      const verdict = exports_vue.computed(() => {
+        const v = p.value;
+        if (v.complete)
+          return v.delivery ? "Complete: every task is settled and the requested End state is reached." : "Complete: every task is settled; this Flow delivers no commit or PR.";
+        const why = [];
+        if (!v.tasks.length)
+          why.push("no tasks recorded");
+        const { tasksLeft, blockersLeft } = lists.value;
+        if (tasksLeft)
+          why.push(`${tasksLeft} ${tasksLeft === 1 ? "task" : "tasks"} left`);
+        if (blockersLeft)
+          why.push(`${blockersLeft} open ${blockersLeft === 1 ? "blocker" : "blockers"}`);
+        if (v.delivery === undefined)
+          why.push("End state not chosen");
+        else if (!v.end_state_met)
+          why.push("requested End state not reached");
+        return `Not complete: ${why.join(", ")}.`;
+      });
+      const taskLine = exports_vue.computed(() => {
+        const { done, work, active, blocked, skipped } = lists.value;
+        return [
+          `${done} of ${work} done`,
+          ...active ? [`${active} active`] : [],
+          ...blocked ? [`${blocked} blocked`] : [],
+          ...skipped ? [`${skipped} skipped or not applicable`] : []
+        ].join(", ");
+      });
+      const taskTitle = (id) => lists.value.tasks.get(id)?.title ?? id;
+      const blockerText = (id) => lists.value.blockers.get(id)?.text ?? id;
+      const KINDS = {
+        git: "Git",
+        ci: "CI",
+        "code-host": "Code host"
+      };
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<!--[--><section id="progress" class="progress grid gap-2 p-2 border border-flow-line rounded-md bg-flow-muted [&amp;_.tag]:text-flow-state" data-stop aria-labelledby="progress-title"${exports_server_renderer.ssrRenderAttr("data-complete", exports_vue.unref(p).complete ? "" : undefined)}><h3 id="progress-title">Authored progress</h3><p class="${exports_server_renderer.ssrRenderClass([exports_vue.unref(p).complete ? "text-flow-green" : "text-flow-peach", "font-semibold"])}">${exports_server_renderer.ssrInterpolate(exports_vue.unref(verdict))}</p><dl class="facts grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-2 [&amp;_dt]:text-flow-subtext [&amp;_dt]:text-small [&amp;_dt]:font-semibold [&amp;_dd]:ms-0"><div><dt>Tasks</dt><dd>${exports_server_renderer.ssrInterpolate(exports_vue.unref(p).tasks.length ? exports_vue.unref(taskLine) : "None recorded")}</dd></div><div><dt>Stages</dt><dd>${exports_server_renderer.ssrInterpolate(exports_vue.unref(p).stages.finished)} of ${exports_server_renderer.ssrInterpolate(exports_vue.unref(p).stages.total)} finished</dd></div><div><dt>Requested End state</dt><dd>`);
+        if (!exports_vue.unref(p).requested)
+          _push(`<!--[-->Not chosen<!--]-->`);
+        else
+          _push(`<!--[-->${exports_server_renderer.ssrInterpolate(exports_vue.unref(p).requested.value === "none" ? "None: not a delivery Flow" : ("END_LABELS" in _ctx ? _ctx.END_LABELS : exports_vue.unref(END_LABELS))[exports_vue.unref(p).requested.value])} <span class="quiet">${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(exports_vue.unref(p).requested.time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(p).requested.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(exports_vue.unref(p).requested.stage))}</a></span><!--]-->`);
+        _push(`</dd></div><div><dt>Reached End state</dt><dd>`);
+        if (exports_vue.unref(p).requested?.value === "none")
+          _push(`<!--[-->Does not apply<!--]-->`);
+        else if (!exports_vue.unref(p).reached)
+          _push(`<!--[-->Not reached<!--]-->`);
+        else {
+          _push(`<!--[-->${exports_server_renderer.ssrInterpolate(("END_LABELS" in _ctx ? _ctx.END_LABELS : exports_vue.unref(END_LABELS))[exports_vue.unref(p).reached.value])} <span class="quiet">${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(exports_vue.unref(p).reached.time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(p).reached.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(exports_vue.unref(p).reached.stage))}</a></span>`);
+          if (exports_vue.unref(p).reached.evidence.length) {
+            _push(`<details id="progress-reached-evidence" class="disclosure"><summary>Evidence</summary><ul class="bullets"><!--[-->`);
+            ssrRenderList$2(exports_vue.unref(p).reached.evidence, (e, i) => {
+              _push(`<li>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(e) ?? ""}</li>`);
+            });
+            _push(`<!--]--></ul></details>`);
+          } else
+            _push(`<!---->`);
+          _push(`<!--]-->`);
+        }
+        _push(`</dd></div>`);
+        if (exports_vue.unref(p).prs.length) {
+          _push(`<div><dt>PRs</dt><dd><ul class="bullets"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(p).prs, (x) => {
+            _push(`<li${exports_server_renderer.ssrRenderAttr("id", x.id)}><a${exports_server_renderer.ssrRenderAttr("href", x.url)}>${exports_server_renderer.ssrInterpolate(x.title ?? x.url)}</a> <span class="tag"${exports_server_renderer.ssrRenderAttr("data-pr", x.state)}>${exports_server_renderer.ssrInterpolate(("PR_LABELS" in _ctx ? _ctx.PR_LABELS : exports_vue.unref(PR_LABELS))[x.state])}</span><span class="quiet">reported ${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(x.reported.time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${x.reported.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(x.reported.stage))}</a></span></li>`);
+          });
+          _push(`<!--]--></ul></dd></div>`);
+        } else
+          _push(`<!---->`);
+        if (exports_vue.unref(p).checks.length) {
+          _push(`<div><dt>Checks</dt><dd><ul class="bullets"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(p).checks, (x) => {
+            _push(`<li${exports_server_renderer.ssrRenderAttr("id", x.id)}><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(x.name) ?? ""}</span> <span class="tag"${exports_server_renderer.ssrRenderAttr("data-check", x.outcome)}>${exports_server_renderer.ssrInterpolate(("CHECK_LABELS" in _ctx ? _ctx.CHECK_LABELS : exports_vue.unref(CHECK_LABELS))[x.outcome])}</span><span class="quiet">reported ${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(x.reported.time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${x.reported.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(x.reported.stage))}</a></span>`);
+            if (x.evidence.length) {
+              _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${x.id}-evidence`)} class="disclosure"><summary>Evidence</summary><ul class="bullets"><!--[-->`);
+              ssrRenderList$2(x.evidence, (e, i) => {
+                _push(`<li>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(e) ?? ""}</li>`);
+              });
+              _push(`<!--]--></ul></details>`);
+            } else
+              _push(`<!---->`);
+            _push(`</li>`);
+          });
+          _push(`<!--]--></ul></dd></div>`);
+        } else
+          _push(`<!---->`);
+        _push(`</dl>`);
+        if (exports_vue.unref(lists).openBlockers.length) {
+          _push(`<div class="labelled blockers"><p class="font-semibold text-flow-red">Blockers</p><ul class="bullets"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(lists).openBlockers, (b) => {
+            _push(`<li${exports_server_renderer.ssrRenderAttr("id", b.id)}><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.text) ?? ""}</span>`);
+            if (b.tasks.length) {
+              _push(`<span class="quiet"> blocks <!--[-->`);
+              ssrRenderList$2(b.tasks, (id, i) => {
+                _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? ", " : "")}<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)}>${exports_server_renderer.ssrInterpolate(taskTitle(id))}</a><!--]-->`);
+              });
+              _push(`<!--]--></span>`);
+            } else
+              _push(`<!---->`);
+            _push(`<span class="quiet">${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(b.opened))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${b.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(b.stage))}</a></span></li>`);
+          });
+          _push(`<!--]--></ul></div>`);
+        } else
+          _push(`<!---->`);
+        if (exports_vue.unref(p).tasks.length) {
+          _push(`<ol class="tasks grid gap-1 ps-0 list-none"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(p).tasks, (t) => {
+            _push(`<li${exports_server_renderer.ssrRenderAttr("id", t.id)} class="task flex flex-wrap items-baseline gap-x-3 gap-y-1 data-[task=skipped]:text-flow-subtext data-[task=inapplicable]:text-flow-subtext"${exports_server_renderer.ssrRenderAttr("data-task", t.state)}${exports_server_renderer.ssrRenderAttr("data-blocked", t.blocked_by.length ? "" : undefined)}><span class="tag [min-inline-size:7em]">${exports_server_renderer.ssrInterpolate(("TASK_LABELS" in _ctx ? _ctx.TASK_LABELS : exports_vue.unref(TASK_LABELS))[t.state])}</span><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.title) ?? ""}</span>`);
+            if (t.blocked_by.length) {
+              _push(`<span class="blocked text-flow-red text-small font-semibold">Blocked: <!--[-->`);
+              ssrRenderList$2(t.blocked_by, (id, i) => {
+                _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? "; " : "")}<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)}>${exports_server_renderer.ssrInterpolate(blockerText(id))}</a><!--]-->`);
+              });
+              _push(`<!--]--></span>`);
+            } else
+              _push(`<!---->`);
+            _push(`<span class="quiet">${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(t.updates.at(-1).time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${t.updates.at(-1).stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(t.updates.at(-1).stage))}</a></span>`);
+            if (t.reason)
+              _push(`<p class="reason basis-full">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.reason) ?? ""}</p>`);
+            else
+              _push(`<!---->`);
+            if (t.evidence.length) {
+              _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${t.id}-evidence`)} class="disclosure basis-full"><summary>Evidence</summary><ul class="bullets"><!--[-->`);
+              ssrRenderList$2(t.evidence, (e, i) => {
+                _push(`<li>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(e) ?? ""}</li>`);
+              });
+              _push(`<!--]--></ul></details>`);
+            } else
+              _push(`<!---->`);
+            if (exports_vue.unref(lists).resolvedByTask.has(t.id)) {
+              _push(`<ul class="bullets resolved basis-full"><!--[-->`);
+              ssrRenderList$2(exports_vue.unref(lists).resolvedByTask.get(t.id), (b) => {
+                _push(`<li><span class="label">Blocker resolved</span> <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.resolved.text) ?? ""}</span> <span class="quiet">Was: <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.text) ?? ""}</span></span></li>`);
+              });
+              _push(`<!--]--></ul>`);
+            } else
+              _push(`<!---->`);
+            _push(`</li>`);
+          });
+          _push(`<!--]--></ol>`);
+        } else
+          _push(`<!---->`);
+        _push(`</section><section id="observations" class="observations grid gap-2 p-2 border border-dashed border-flow-line rounded-md bg-flow-muted [&amp;_.tag]:text-flow-state" data-stop aria-labelledby="observations-title"><h3 id="observations-title">Read-only observations</h3><p class="quiet">Observed outside the Flow. They change no authored content, completion, or authorization.</p>`);
+        if (!exports_vue.unref(observations))
+          _push(`<p class="quiet">Not observed yet.</p>`);
+        else {
+          _push(`<ul class="bullets"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(observations), (o, kind) => {
+            _push(`<li${exports_server_renderer.ssrRenderAttr("id", `observation-${kind}`)}${exports_server_renderer.ssrRenderAttr("data-observation", o.status)}><strong>${exports_server_renderer.ssrInterpolate(KINDS[kind] ?? kind)}</strong> <span class="tag">${exports_server_renderer.ssrInterpolate(o.status)}</span><p class="quiet">${exports_server_renderer.ssrInterpolate(o.provenance.adapter)} \xB7 ${exports_server_renderer.ssrInterpolate(o.provenance.source)}`);
+            if (o.observed_at)
+              _push(`<!--[--> \xB7 observed <time${exports_server_renderer.ssrRenderAttr("datetime", o.observed_at)}>${exports_server_renderer.ssrInterpolate(o.observed_at)}</time><!--]-->`);
+            else
+              _push(`<!---->`);
+            if (o.attempted_at)
+              _push(`<!--[--> \xB7 attempted ${exports_server_renderer.ssrInterpolate(o.attempted_at)}<!--]-->`);
+            else
+              _push(`<!---->`);
+            _push(`</p>`);
+            if (o.reason)
+              _push(`<p>${exports_server_renderer.ssrInterpolate(o.reason)}</p>`);
+            else
+              _push(`<!---->`);
+            if (o.records.length) {
+              _push(`<ul class="bullets"><!--[-->`);
+              ssrRenderList$2(o.records, (rec, i) => {
+                _push(`<li>`);
+                if (rec.url)
+                  _push(`<a${exports_server_renderer.ssrRenderAttr("href", rec.url)}>${exports_server_renderer.ssrInterpolate(rec.name)}</a>`);
+                else
+                  _push(`<!--[-->${exports_server_renderer.ssrInterpolate(rec.name)}<!--]-->`);
+                _push(` <span>${exports_server_renderer.ssrInterpolate(rec.state)}</span></li>`);
+              });
+              _push(`<!--]--></ul>`);
+            } else
+              _push(`<!---->`);
+            _push(`</li>`);
+          });
+          _push(`<!--]--></ul>`);
+        }
+        _push(`</section><!--]-->`);
+      };
+    }
+  });
+  _sfc_setup$59 = ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup;
+  ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ProgressPanel.vue");
+    return _sfc_setup$59 ? _sfc_setup$59(props, ctx) : undefined;
+  };
+  ProgressPanel_default = Object.assign(ProgressPanel_vue_vue_type_script_setup_true_lang_default, { __name: "ProgressPanel" });
+  ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "ChangedSinceVisit",
+    __ssrInlineRender: true,
+    setup(__props) {
+      const { flow } = useReaderState();
+      const previous = exports_vue.shallowRef();
+      const storageUnavailable = exports_vue.shallowRef(false);
+      const changes = exports_vue.computed(() => flow.value && previous.value ? changesSinceVisit(flow.value, previous.value) : []);
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<nav${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          class: "grid gap-1.5 text-small",
+          "aria-labelledby": "visit-changes-title"
+        }, _attrs))}><h3 id="visit-changes-title" class="sr-only">Changed since your last visit</h3>`);
+        if (exports_vue.unref(storageUnavailable))
+          _push(`<p class="quiet">Browser-local viewing state is unavailable. This visit cannot be remembered.</p>`);
+        else if (!exports_vue.unref(previous))
+          _push(`<p class="quiet">First visit in this browser. This revision is remembered locally for your next visit.</p>`);
+        else {
+          _push(`<!--[--><p class="quiet">Since revision ${exports_server_renderer.ssrInterpolate(exports_vue.unref(previous).revision)}. Viewing state stays in this browser and never answers a question.</p>`);
+          if (exports_vue.unref(changes).length) {
+            _push(`<ul class="grid gap-1.5 list-disc ps-5 marker:text-flow-dimmed"><!--[-->`);
+            ssrRenderList$2(exports_vue.unref(changes), (b) => {
+              _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${b.destination}`)} class="[overflow-wrap:anywhere]">${exports_server_renderer.ssrInterpolate(b.label)} <span class="text-flow-subtext">${exports_server_renderer.ssrInterpolate(b.status)} \xB7 ${exports_server_renderer.ssrInterpolate(b.stageLabel)}`);
+              if (b.historical)
+                _push(`<!--[--> \xB7 Historical, retained order<!--]-->`);
+              else
+                _push(`<!---->`);
+              _push(`</span></a></li>`);
+            });
+            _push(`<!--]--></ul>`);
+          } else
+            _push(`<p class="quiet">No new or revised blocks since your last visit.</p>`);
+          _push(`<!--]-->`);
+        }
+        _push(`</nav>`);
+      };
+    }
+  });
+  _sfc_setup$58 = ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup;
+  ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ChangedSinceVisit.vue");
+    return _sfc_setup$58 ? _sfc_setup$58(props, ctx) : undefined;
+  };
+  ChangedSinceVisit_default = Object.assign(ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, { __name: "ChangedSinceVisit" });
+  StageOverview_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "StageOverview",
+    __ssrInlineRender: true,
+    setup(__props) {
+      const { flow } = useReaderState();
+      const f = exports_vue.computed(() => flow.value);
+      const label = (id) => f.value.stage.get(id)?.label ?? id;
+      return (_ctx, _push, _parent, _attrs) => {
+        if (exports_vue.unref(f).stages.length) {
+          _push(`<ol${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+            id: "overview-stages",
+            class: "stages grid gap-2 ps-0 list-none",
+            "data-stop": "",
+            "aria-label": "Stages"
+          }, _attrs))}><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(f).stages, (st) => {
+            _push(`<li${exports_server_renderer.ssrRenderAttr("id", `overview-${st.id}`)} class="stage grid gap-1 pbe-2 border-be border-flow-line"${exports_server_renderer.ssrRenderAttr("data-state", st.state)}><h3><a${exports_server_renderer.ssrRenderAttr("href", `#${st.id}`)}>${exports_server_renderer.ssrInterpolate(st.label)}</a> <span class="quiet"><span class="font-semibold text-flow-state">${exports_server_renderer.ssrInterpolate(("STATE_LABELS" in _ctx ? _ctx.STATE_LABELS : exports_vue.unref(STATE_LABELS))[st.state])}</span> \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).waiting.byStage.get(st.id)?.count ?? 0)} open \xB7 ${exports_server_renderer.ssrInterpolate(st.skill)}</span></h3>`);
+            if (st.parent)
+              _push(`<p class="quiet">Parent <a${exports_server_renderer.ssrRenderAttr("href", `#${st.parent}`)}>${exports_server_renderer.ssrInterpolate(label(st.parent))}</a></p>`);
+            else
+              _push(`<!---->`);
+            if (st.children.length) {
+              _push(`<p class="quiet">Continued in <!--[-->`);
+              ssrRenderList$2(st.children, (id, i) => {
+                _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? ", " : "")}<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)}>${exports_server_renderer.ssrInterpolate(label(id))}</a><!--]-->`);
+              });
+              _push(`<!--]--></p>`);
+            } else
+              _push(`<!---->`);
+            if (st.asked.length) {
+              _push(`<ul class="bullets"><!--[-->`);
+              ssrRenderList$2(st.asked, (q) => {
+                _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)}>Q${exports_server_renderer.ssrInterpolate(q.q)}</a> <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(q.title) ?? ""}</span> <span class="${exports_server_renderer.ssrRenderClass(exports_vue.unref(questionOutcome)(q).cls)}">${exports_vue.unref(questionOutcome)(q).html ?? ""}</span></li>`);
+              });
+              _push(`<!--]--></ul>`);
+            } else
+              _push(`<!---->`);
+            _push(`</li>`);
+          });
+          _push(`<!--]--></ol>`);
+        } else
+          _push(`<p${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "quiet" }, _attrs))}>No Stage yet.</p>`);
+      };
+    }
+  });
+  _sfc_setup$57 = StageOverview_vue_vue_type_script_setup_true_lang_default.setup;
+  StageOverview_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StageOverview.vue");
+    return _sfc_setup$57 ? _sfc_setup$57(props, ctx) : undefined;
+  };
+  StageOverview_default = Object.assign(StageOverview_vue_vue_type_script_setup_true_lang_default, { __name: "StageOverview" });
+  TopicLinks_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "TopicLinks",
+    __ssrInlineRender: true,
+    setup(__props) {
+      const { flow } = useReaderState();
+      return (_ctx, _push, _parent, _attrs) => {
+        if (exports_vue.unref(flow)?.topics.length) {
+          _push(`<ul${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "bullets gap-1 ps-3 wrap-anywhere" }, _attrs))}><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(flow).topics, (t) => {
+            _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${t.id}`)}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.title) ?? ""}</a> <span class="quiet">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.summary) ?? ""}</span></li>`);
+          });
+          _push(`<!--]--></ul>`);
+        } else
+          _push(`<p${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "quiet" }, _attrs))}>No Topic notes yet.</p>`);
+      };
+    }
+  });
+  _sfc_setup$56 = TopicLinks_vue_vue_type_script_setup_true_lang_default.setup;
+  TopicLinks_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/TopicLinks.vue");
+    return _sfc_setup$56 ? _sfc_setup$56(props, ctx) : undefined;
+  };
+  TopicLinks_default = Object.assign(TopicLinks_vue_vue_type_script_setup_true_lang_default, { __name: "TopicLinks" });
+  FlowOverview_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "FlowOverview",
+    __ssrInlineRender: true,
+    setup(__props) {
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_OpenDecisions = OpenDecisions_default;
+        const _component_ProgressPanel = ProgressPanel_default;
+        const _component_ChangedSinceVisit = ChangedSinceVisit_default;
+        const _component_StageOverview = StageOverview_default;
+        const _component_TopicLinks = TopicLinks_default;
+        _push(`<section${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          id: "overview",
+          class: "panel grid gap-3 py-entry border-bs border-flow-line [&>details]:border-bs [&>details]:border-flow-line [&>details>summary]:min-h-9 [&>details>summary]:py-2",
+          "data-tab": "overview",
+          hidden: exports_vue.unref(tab) !== "overview",
+          "aria-labelledby": "overview-title"
+        }, _attrs))}><h2 id="overview-title">Overview</h2>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_OpenDecisions, null, null, _parent));
+        _push(`<details id="overview:progress" class="open:grid open:gap-2" data-reading-fold><summary id="overview:progress-row" data-stop>Progress</summary>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_ProgressPanel, null, null, _parent));
+        _push(`</details><details id="overview:visit" class="open:grid open:gap-2" data-reading-fold><summary id="overview:visit-row" data-stop>Changed since your last visit</summary>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_ChangedSinceVisit, null, null, _parent));
+        _push(`</details><details id="overview:stages" class="open:grid open:gap-2" data-reading-fold><summary id="overview:stages-row" data-stop>All Stages</summary>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_StageOverview, null, null, _parent));
+        _push(`</details><details id="overview:topics" class="open:grid open:gap-2" data-reading-fold><summary id="overview:topics-row" data-stop>Topics</summary>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_TopicLinks, null, null, _parent));
+        _push(`</details><p class="quiet">Keys: <kbd>j</kbd> <kbd>k</kbd> next and previous section, <kbd>h</kbd> <kbd>l</kbd> previous and next view, <kbd>n</kbd> next open question, <kbd>m</kbd> Stages, <kbd>g</kbd> Jump.</p></section>`);
+      };
+    }
+  });
+  _sfc_setup$55 = FlowOverview_vue_vue_type_script_setup_true_lang_default.setup;
+  FlowOverview_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowOverview.vue");
+    return _sfc_setup$55 ? _sfc_setup$55(props, ctx) : undefined;
+  };
+  FlowOverview_default = Object.assign(FlowOverview_vue_vue_type_script_setup_true_lang_default, { __name: "FlowOverview" });
+  FlowCatchUp_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "FlowCatchUp",
+    __ssrInlineRender: true,
+    props: {
+      flow: {},
+      stage: {},
+      card: {},
+      earlierOpen: { type: Boolean }
+    },
+    setup(__props) {
+      const waiting = exports_vue.computed(() => {
+        const local = __props.flow.waiting.byStage.get(__props.stage)?.items;
+        return local?.find(({ q }) => q.id === __props.card) ?? local?.[0] ?? __props.flow.waiting.oldest;
+      });
+      const target = exports_vue.computed(() => waiting.value ? waiting.value.q.id !== __props.card || __props.earlierOpen ? waiting.value.q.id : undefined : __props.flow.catchUp.agent?.id === __props.stage ? undefined : __props.flow.catchUp.agent?.id);
+      const actor = exports_vue.computed(() => waiting.value ? "You" : __props.flow.catchUp.agent ? "Agent" : undefined);
+      const action = exports_vue.computed(() => waiting.value?.q.title ?? (__props.flow.catchUp.agent ? `working on ${stageWorkName(__props.flow, __props.flow.catchUp.agent)}` : "Nothing is waiting on you"));
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<dl${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          class: "catch-up",
+          "aria-label": "Catch-up"
+        }, _attrs))} data-v-3f0b5f74><dt data-v-3f0b5f74>Goal</dt><dd data-v-3f0b5f74><strong data-v-3f0b5f74>${exports_server_renderer.ssrInterpolate(__props.flow.catchUp.goal)}</strong></dd>`);
+        if (__props.flow.catchUp.now)
+          _push(`<!--[--><dt data-v-3f0b5f74>Now</dt><dd class="catch-up-now" data-v-3f0b5f74>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.flow.catchUp.now) ?? ""}</dd><!--]-->`);
+        else
+          _push(`<!---->`);
+        _push(`<dt data-v-3f0b5f74>Next</dt><dd class="catch-up-next"${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(waiting) ? "waiting" : exports_vue.unref(actor) ? "in-progress" : undefined)} data-v-3f0b5f74>`);
+        if (exports_vue.unref(actor))
+          _push(`<span class="state-dot" aria-hidden="true" data-v-3f0b5f74></span>`);
+        else
+          _push(`<!---->`);
+        if (exports_vue.unref(actor))
+          _push(`<strong data-v-3f0b5f74>${exports_server_renderer.ssrInterpolate(exports_vue.unref(actor))}</strong>`);
+        else
+          _push(`<!---->`);
+        if (exports_vue.unref(target))
+          _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(target)}`)} data-v-3f0b5f74>${exports_server_renderer.ssrInterpolate(exports_vue.unref(action))} <span aria-hidden="true" data-v-3f0b5f74>\u2192</span></a>`);
+        else
+          _push(`<span data-v-3f0b5f74>${exports_server_renderer.ssrInterpolate(exports_vue.unref(action))}</span>`);
+        _push(`</dd></dl>`);
+      };
+    }
+  });
+  _sfc_setup$54 = FlowCatchUp_vue_vue_type_script_setup_true_lang_default.setup;
+  FlowCatchUp_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowCatchUp.vue");
+    return _sfc_setup$54 ? _sfc_setup$54(props, ctx) : undefined;
+  };
+  FlowCatchUp_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowCatchUp_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-3f0b5f74"]]), { __name: "FlowCatchUp" });
+  parts = createParts(collapsible, {
+    root: "div",
+    trigger: "button",
+    panel: "div"
+  });
+  Collapsible = parts.Root;
+  CollapsibleTrigger = parts.Trigger;
+  CollapsiblePanel = parts.Panel;
+  ReaderFold_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "ReaderFold",
+    __ssrInlineRender: true,
+    props: {
+      id: {},
+      label: {},
+      count: {},
+      quiet: { type: Boolean },
+      keepCard: {},
+      toggleId: {},
+      state: {}
+    },
+    setup(__props) {
+      async function change(open) {
+        const el = __props.keepCard ? undefined.getElementById(__props.keepCard) : null;
+        const stage = el?.closest("[data-tab]");
+        const top = el?.getBoundingClientRect().top;
+        setReaderFold(__props.id, open);
+        if (el && top !== undefined) {
+          await exports_vue.nextTick();
+          if (stage) {
+            stage.style.removeProperty("--stage-scroll-space");
+            const wanted = scrollY + el.getBoundingClientRect().top - top;
+            const available = undefined.documentElement.scrollHeight - innerHeight;
+            if (open && wanted > available)
+              stage.style.setProperty("--stage-scroll-space", `${Math.ceil(wanted - available)}px`);
+          }
+          restoreReadingAnchor({
+            el,
+            top
+          });
+        }
+      }
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Collapsible), exports_vue.mergeProps({
+          id: __props.id,
+          open: exports_vue.unref(readerFolds).has(__props.id),
+          onOpenChange: change,
+          class: ["reader-fold", { "quiet-fold": __props.quiet }]
+        }, _attrs), {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push) {
+              _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(CollapsibleTrigger), {
+                id: __props.toggleId ?? `${__props.id}-toggle`,
+                "data-stop": __props.quiet ? undefined : "",
+                "data-reload-focus": __props.id,
+                "data-reader-fold-toggle": __props.quiet ? __props.id : undefined,
+                "aria-current": !__props.quiet && exports_vue.unref(current) === `${__props.id}-toggle` ? "location" : undefined
+              }, {
+                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                  if (_push) {
+                    _push(`<span class="fold-chevron i-lucide-chevron-right" aria-hidden="true" data-v-d36665e7${_scopeId}></span><span class="fold-label"${exports_server_renderer.ssrRenderAttr("title", __props.label)} data-v-d36665e7${_scopeId}>`);
+                    exports_server_renderer.ssrRenderSlot(_ctx.$slots, "label", {}, () => {
+                      _push(`${exports_server_renderer.ssrInterpolate(__props.label)}`);
+                    }, _push, _parent, _scopeId);
+                    _push(`</span>`);
+                    if (__props.count) {
+                      _push(`<span class="fold-count"${exports_server_renderer.ssrRenderAttr("data-state", __props.state)} data-v-d36665e7${_scopeId}>`);
+                      if (__props.state)
+                        _push(`<span class="state-dot" aria-hidden="true" data-v-d36665e7${_scopeId}></span>`);
+                      else
+                        _push(`<!---->`);
+                      _push(`${exports_server_renderer.ssrInterpolate(__props.count)}</span>`);
+                    } else
+                      _push(`<!---->`);
+                    exports_server_renderer.ssrRenderSlot(_ctx.$slots, "state", {}, null, _push, _parent, _scopeId);
+                  } else
+                    return [
+                      exports_vue.createVNode("span", {
+                        class: "fold-chevron i-lucide-chevron-right",
+                        "aria-hidden": "true"
+                      }),
+                      exports_vue.createVNode("span", {
+                        class: "fold-label",
+                        title: __props.label
+                      }, [exports_vue.renderSlot(_ctx.$slots, "label", {}, () => [exports_vue.createTextVNode(exports_vue.toDisplayString(__props.label), 1)], true)], 8, ["title"]),
+                      __props.count ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
+                        key: 0,
+                        class: "fold-count",
+                        "data-state": __props.state
+                      }, [__props.state ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
+                        key: 0,
+                        class: "state-dot",
+                        "aria-hidden": "true"
+                      })) : exports_vue.createCommentVNode("", true), exports_vue.createTextVNode(exports_vue.toDisplayString(__props.count), 1)], 8, ["data-state"])) : exports_vue.createCommentVNode("", true),
+                      exports_vue.renderSlot(_ctx.$slots, "state", {}, undefined, true)
+                    ];
+                }),
+                _: 3
+              }, _parent, _scopeId));
+              _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(CollapsiblePanel), {
+                "keep-mounted": "",
+                "data-reader-fold-panel": __props.id,
+                class: "fold-panel"
+              }, {
+                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                  if (_push)
+                    exports_server_renderer.ssrRenderSlot(_ctx.$slots, "default", {}, null, _push, _parent, _scopeId);
+                  else
+                    return [exports_vue.renderSlot(_ctx.$slots, "default", {}, undefined, true)];
+                }),
+                _: 3
+              }, _parent, _scopeId));
+            } else
+              return [exports_vue.createVNode(exports_vue.unref(CollapsibleTrigger), {
+                id: __props.toggleId ?? `${__props.id}-toggle`,
+                "data-stop": __props.quiet ? undefined : "",
+                "data-reload-focus": __props.id,
+                "data-reader-fold-toggle": __props.quiet ? __props.id : undefined,
+                "aria-current": !__props.quiet && exports_vue.unref(current) === `${__props.id}-toggle` ? "location" : undefined
+              }, {
+                default: exports_vue.withCtx(() => [
+                  exports_vue.createVNode("span", {
+                    class: "fold-chevron i-lucide-chevron-right",
+                    "aria-hidden": "true"
+                  }),
+                  exports_vue.createVNode("span", {
+                    class: "fold-label",
+                    title: __props.label
+                  }, [exports_vue.renderSlot(_ctx.$slots, "label", {}, () => [exports_vue.createTextVNode(exports_vue.toDisplayString(__props.label), 1)], true)], 8, ["title"]),
+                  __props.count ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
+                    key: 0,
+                    class: "fold-count",
+                    "data-state": __props.state
+                  }, [__props.state ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
+                    key: 0,
+                    class: "state-dot",
+                    "aria-hidden": "true"
+                  })) : exports_vue.createCommentVNode("", true), exports_vue.createTextVNode(exports_vue.toDisplayString(__props.count), 1)], 8, ["data-state"])) : exports_vue.createCommentVNode("", true),
+                  exports_vue.renderSlot(_ctx.$slots, "state", {}, undefined, true)
+                ]),
+                _: 3
+              }, 8, [
+                "id",
+                "data-stop",
+                "data-reload-focus",
+                "data-reader-fold-toggle",
+                "aria-current"
+              ]), exports_vue.createVNode(exports_vue.unref(CollapsiblePanel), {
+                "keep-mounted": "",
+                "data-reader-fold-panel": __props.id,
+                class: "fold-panel"
+              }, {
+                default: exports_vue.withCtx(() => [exports_vue.renderSlot(_ctx.$slots, "default", {}, undefined, true)]),
+                _: 3
+              }, 8, ["data-reader-fold-panel"])];
+          }),
+          _: 3
+        }, _parent));
+      };
+    }
+  });
+  _sfc_setup$53 = ReaderFold_vue_vue_type_script_setup_true_lang_default.setup;
+  ReaderFold_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderFold.vue");
+    return _sfc_setup$53 ? _sfc_setup$53(props, ctx) : undefined;
+  };
+  ReaderFold_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ReaderFold_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-d36665e7"]]), { __name: "ReaderFold" });
+  RoundHeader_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "RoundHeader",
+    __ssrInlineRender: true,
+    props: {
+      round: {},
+      numbers: {}
+    },
+    setup(__props) {
+      const now = useReadingClock();
+      const time = exports_vue.computed(() => Date.parse(__props.round.time));
+      const age = exports_vue.computed(() => readingAge(time.value, now.value));
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<header${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          id: __props.round.id,
+          class: "meta"
+        }, _attrs))}>`);
+        if (__props.round.session !== undefined)
+          _push(`<span>Session ${exports_server_renderer.ssrInterpolate(__props.round.session)}</span>`);
+        else
+          _push(`<!---->`);
+        _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.round.id}-title`)}>Round ${exports_server_renderer.ssrInterpolate(__props.round.n)}</h3>`);
+        if (__props.round.time)
+          _push(`<time${exports_server_renderer.ssrRenderAttr("datetime", __props.round.time)}>${exports_server_renderer.ssrInterpolate(("eventTime" in _ctx ? _ctx.eventTime : exports_vue.unref(eventTime))(__props.round.time))}</time>`);
+        else
+          _push(`<!---->`);
+        if (exports_vue.unref(age))
+          _push(`<span>${exports_server_renderer.ssrInterpolate(exports_vue.unref(age))}</span>`);
+        else
+          _push(`<!---->`);
+        _push(`<span>${exports_server_renderer.ssrInterpolate(__props.numbers.map((n) => `Q${n}`).join(", "))}</span></header>`);
+      };
+    }
+  });
+  _sfc_setup$52 = RoundHeader_vue_vue_type_script_setup_true_lang_default.setup;
+  RoundHeader_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/RoundHeader.vue");
+    return _sfc_setup$52 ? _sfc_setup$52(props, ctx) : undefined;
+  };
+  RoundHeader_default = Object.assign(RoundHeader_vue_vue_type_script_setup_true_lang_default, { __name: "RoundHeader" });
+  CorrectionNotice_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "CorrectionNotice",
+    __ssrInlineRender: true,
+    props: { notice: {} },
+    setup(__props) {
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<!--[-->`);
+        if (__props.notice.correction) {
+          _push(`<aside aria-label="Correction notice" class="grid min-w-0 gap-1 rounded-md border border-flow-line bg-flow-muted p-2 text-flow-text [overflow-wrap:anywhere]"><p class="font-semibold text-flow-peach">Corrected</p><p>${exports_server_renderer.ssrInterpolate(__props.notice.correction.reason)}</p><p><a${exports_server_renderer.ssrRenderAttr("href", `#${__props.notice.correction.replacement.anchor}`)} class="active:bg-flow-accented">Corrected by <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.notice.correction.replacement.title) ?? ""}</span>, revision ${exports_server_renderer.ssrInterpolate(__props.notice.correction.replacement.revision)}</a>`);
+          if (__props.notice.correction.head.id !== __props.notice.correction.replacement.id)
+            _push(`<!--[--> \xB7 <a${exports_server_renderer.ssrRenderAttr("href", `#${__props.notice.correction.head.anchor}`)} class="active:bg-flow-accented">Current correction</a><!--]-->`);
+          else
+            _push(`<!---->`);
+          _push(`</p></aside>`);
+        } else
+          _push(`<!---->`);
+        _push(`<!--[-->`);
+        ssrRenderList$2(__props.notice.corrects, (relation) => {
+          _push(`<aside aria-label="Corrects earlier content" class="grid min-w-0 gap-1 border-s border-flow-line ps-2 text-small [overflow-wrap:anywhere]"><p>Corrects <a${exports_server_renderer.ssrRenderAttr("href", `#${relation.target.anchor}`)} class="active:bg-flow-accented">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(relation.target.title) ?? ""}</a>, revision ${exports_server_renderer.ssrInterpolate(relation.target.revision)}`);
+          if (relation.target.edit !== undefined)
+            _push(`<!--[-->, edit ${exports_server_renderer.ssrInterpolate(relation.target.edit)}<!--]-->`);
+          else
+            _push(`<!---->`);
+          _push(`.</p><p>${exports_server_renderer.ssrInterpolate(relation.reason)}</p></aside>`);
+        });
+        _push(`<!--]--><!--]-->`);
+      };
+    }
+  });
+  _sfc_setup$51 = CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup;
+  CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CorrectionNotice.vue");
+    return _sfc_setup$51 ? _sfc_setup$51(props, ctx) : undefined;
+  };
+  CorrectionNotice_default = Object.assign(CorrectionNotice_vue_vue_type_script_setup_true_lang_default, { __name: "CorrectionNotice" });
+  FigureSource_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "FigureSource",
+    __ssrInlineRender: true,
+    props: { a: {} },
+    setup(__props) {
+      const facts = exports_vue.computed(() => __props.a && sourceFacts(__props.a));
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<details${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "source disclosure" }, _attrs))}><summary class="min-h-control content-center">Source</summary>`);
+        if (__props.a && exports_vue.unref(facts)) {
+          _push(`<p class="meta"><span class="${exports_server_renderer.ssrRenderClass([__props.a.availability === "unavailable" ? "text-flow-red" : __props.a.availability === "external" ? "text-flow-peach" : "text-flow-teal", "kind font-semibold"])}">${exports_server_renderer.ssrInterpolate(("TYPE_LABELS" in _ctx ? _ctx.TYPE_LABELS : exports_vue.unref(TYPE_LABELS))[__props.a.type])}</span><span>${exports_server_renderer.ssrInterpolate(exports_vue.unref(facts).state)}</span>`);
+          if (exports_vue.unref(facts).revision)
+            _push(`<span>Revision <code>${exports_server_renderer.ssrInterpolate(exports_vue.unref(facts).revision)}</code></span>`);
+          else
+            _push(`<!---->`);
+          if (exports_vue.unref(facts).from)
+            _push(`<span>From <code>${exports_server_renderer.ssrInterpolate(exports_vue.unref(facts).from)}</code></span>`);
+          else
+            _push(`<!---->`);
+          _push(`<time${exports_server_renderer.ssrRenderAttr("datetime", __props.a.time)}>${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(__props.a.time))}</time></p>`);
+        } else
+          _push(`<!---->`);
+        _push(`<p>Origin: <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.a?.origin ?? "unknown") ?? ""}</span></p>`);
+        if (!__props.a || __props.a.type === "image" || __props.a.type === "svg")
+          _push(`<p class="quiet">${exports_server_renderer.ssrInterpolate("UNKNOWN_EXAMPLE" in _ctx ? _ctx.UNKNOWN_EXAMPLE : exports_vue.unref(UNKNOWN_EXAMPLE))}</p>`);
+        else
+          _push(`<!---->`);
+        _push(`</details>`);
+      };
+    }
+  });
+  _sfc_setup$50 = FigureSource_vue_vue_type_script_setup_true_lang_default.setup;
+  FigureSource_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureSource.vue");
+    return _sfc_setup$50 ? _sfc_setup$50(props, ctx) : undefined;
+  };
+  FigureSource_default = Object.assign(FigureSource_vue_vue_type_script_setup_true_lang_default, { __name: "FigureSource" });
+  settingsByModel = /* @__PURE__ */ new WeakMap;
+  trackedSankey = {
+    ...vt3,
+    render(model, config, options) {
+      settingsByModel.set(model, config.sankey);
+      return vt3.render(model, config, options);
+    }
+  };
+  hm(trackedSankey);
+  en2(trackedSankey);
+  ROLES = {
+    ok: "#a6e3a1",
+    warn: "#f9e2af",
+    bad: "#f38ba8",
+    changed: "#89b4fa",
+    actor: "#f5c2e7",
+    store: "#94e2d5",
+    external: "#fab387"
+  };
+  ACCENTS = [
+    "#f5e0dc",
+    "#f2cdcd",
+    "#f5c2e7",
+    "#f38ba8",
+    "#eba0ac",
+    "#fab387",
+    "#f9e2af",
+    "#a6e3a1",
+    "#94e2d5",
+    "#89dceb",
+    "#74c7ec",
+    "#89b4fa",
+    "#b4befe"
+  ];
+  CHARTS = /* @__PURE__ */ new Set([
+    "quadrantChart",
+    "xychart",
+    "pie",
+    "sankey",
+    "radar",
+    "treemap",
+    "venn"
+  ]);
+  PELE_CLASS = /^(?:pele|usecase-|system-boundary)|^highlight$/;
+  SHAPE = /* @__PURE__ */ new Set([
+    "rect",
+    "path",
+    "polygon",
+    "circle",
+    "ellipse",
+    "line",
+    "polyline"
+  ]);
+  PAINT = /* @__PURE__ */ new Set([
+    "fill",
+    "stroke",
+    "color",
+    "stop-color",
+    "background",
+    "background-color"
+  ]);
+  DIAGRAM_CONFIG = { flowchart: { curve: "step" } };
+  ELEMENTS = /* @__PURE__ */ new Set([
+    "svg",
+    "g",
+    "path",
+    "rect",
+    "circle",
+    "ellipse",
+    "line",
+    "polyline",
+    "polygon",
+    "text",
+    "tspan",
+    "textPath",
+    "title",
+    "desc",
+    "defs",
+    "marker",
+    "clipPath",
+    "mask",
+    "linearGradient",
+    "radialGradient",
+    "stop",
+    "pattern",
+    "symbol",
+    "use"
+  ]);
+  UNSAFE = /url\(\s*(?!['"]?#)|@import|javascript:|vbscript:|data:|expression\(/i;
+  MOCHA_PAINTS = {
+    "#1e1e2e": "bg",
+    "#cdd6f4": "fg",
+    "#11111b": "fg-on-light",
+    "#a6adc8": "muted",
+    "#bac2de": "line",
+    "#313244": "surface",
+    "#181825": "surface-alt",
+    "#45475a": "surface-1",
+    "#6c7086": "border",
+    "#cba6f7": "accent",
+    "#f38ba8": "critical",
+    "#a6e3a1": "series-2",
+    "#94e2d5": "series-3",
+    "#fab387": "series-4",
+    "#89b4fa": "series-5",
+    "#f9e2af": "series-6",
+    "#f5c2e7": "series-7",
+    "#89dceb": "series-8",
+    "#b4befe": "lavender"
+  };
+  PAINT_ATTRIBUTES = /* @__PURE__ */ new Set([
+    "fill",
+    "stroke",
+    "color",
+    "stop-color",
+    "flood-color",
+    "lighting-color"
+  ]);
+  DiagramFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "DiagramFigure",
+    __ssrInlineRender: true,
+    props: {
+      a: {},
+      source: {},
+      name: {},
+      todayLetter: {}
+    },
+    setup(__props) {
+      const props = __props;
+      const src = exports_vue.computed(() => props.a ? `assets/${props.a.file}` : undefined);
+      const name = exports_vue.computed(() => props.a?.caption ?? props.name);
+      const mode = exports_vue.ref("pending");
+      const error = exports_vue.ref("");
+      const host = exports_vue.ref();
+      let drawing = 0;
+      async function draw() {
+        const run = ++drawing;
+        mode.value = "pending";
+        try {
+          let text = props.source;
+          if (props.a) {
+            const r = await fetch(new URL(src.value, undefined.href), {
+              cache: "no-store",
+              credentials: "same-origin"
+            });
+            if (!r.ok)
+              throw new Error(`the Local Flow host answered ${r.status} for the diagram`);
+            text = await r.text();
+          }
+          const drawn = !props.a || props.a.type === "mermaid" ? await drawMermaid(text, props.a?.focus ?? [], props.todayLetter) : derivePele(text);
+          if (run !== drawing)
+            return;
+          if (!drawn) {
+            mode.value = "image";
+            return;
+          }
+          await exports_vue.nextTick();
+          const el = host.value;
+          if (!el)
+            return;
+          const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
+          const style = undefined.createElement("style");
+          style.textContent = `${BASE}
+${drawn.css}`;
+          drawn.svg.setAttribute("aria-hidden", "true");
+          drawn.svg.style.removeProperty("max-width");
+          keepPlaceNow(() => root.replaceChildren(style, undefined.adoptNode(drawn.svg)));
+          mode.value = "drawn";
+        } catch (e) {
+          if (run !== drawing)
+            return;
+          error.value = e.message;
+          mode.value = "failed";
+        }
+      }
+      exports_vue.watch(() => [
+        props.source,
+        props.a?.file,
+        props.a?.focus?.join(`
+`),
+        props.todayLetter
+      ], draw);
+      return (_ctx, _push, _parent, _attrs) => {
+        if (exports_vue.unref(mode) === "image")
+          _push(`<img${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+            class: "rounded bg-flow-accented",
+            src: exports_vue.unref(src),
+            alt: exports_vue.unref(name)
+          }, _attrs))}>`);
+        else if (exports_vue.unref(mode) === "failed")
+          _push(`<p${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "flex flex-wrap items-baseline gap-x-3 gap-y-1" }, _attrs))}><span class="font-semibold text-flow-red">Diagram unavailable</span> ${exports_server_renderer.ssrInterpolate(exports_vue.unref(error))}</p>`);
+        else
+          _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+            ref_key: "host",
+            ref: host,
+            class: "diagram rounded-md bg-flow-muted px-3 py-2.5",
+            role: "img",
+            "aria-label": exports_vue.unref(name),
+            "aria-busy": exports_vue.unref(mode) === "pending",
+            "data-render": exports_vue.unref(mode),
+            tabindex: "0"
+          }, _attrs))}></div>`);
+      };
+    }
+  });
+  _sfc_setup$49 = DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DiagramFigure.vue");
+    return _sfc_setup$49 ? _sfc_setup$49(props, ctx) : undefined;
+  };
+  DiagramFigure_default = Object.assign(DiagramFigure_vue_vue_type_script_setup_true_lang_default, { __name: "DiagramFigure" });
+  FigureCaption_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "FigureCaption",
+    __ssrInlineRender: true,
+    props: {
+      a: {},
+      anchor: {},
+      as: {},
+      hideSource: { type: Boolean }
+    },
+    setup(__props) {
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_FigureSource = FigureSource_default;
+        exports_server_renderer.ssrRenderVNode(_push, exports_vue.createVNode(exports_vue.resolveDynamicComponent(__props.as ?? "figcaption"), exports_vue.mergeProps({ class: "figure-caption grid justify-self-stretch gap-1" }, _attrs), {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push) {
+              _push(`<p class="figure-title font-heading text-body leading-heading [font-weight:var(--font-weight-heading)] text-flow-text text-balance"${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(("withoutQuestionNumber" in _ctx ? _ctx.withoutQuestionNumber : exports_vue.unref(withoutQuestionNumber))(__props.a.caption)) ?? ""}</p>`);
+              if (__props.a.description)
+                _push(`<div class="figure-description grid gap-1.5 text-flow-toned"${_scopeId}>${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.a.description) ?? ""}</div>`);
+              else
+                _push(`<!---->`);
+              if (!__props.hideSource)
+                _push(exports_server_renderer.ssrRenderComponent(_component_FigureSource, {
+                  id: `${__props.anchor}-source`,
+                  a: __props.a
+                }, null, _parent, _scopeId));
+              else
+                _push(`<!---->`);
+            } else
+              return [
+                exports_vue.createVNode("p", {
+                  class: "figure-title font-heading text-body leading-heading [font-weight:var(--font-weight-heading)] text-flow-text text-balance",
+                  innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(("withoutQuestionNumber" in _ctx ? _ctx.withoutQuestionNumber : exports_vue.unref(withoutQuestionNumber))(__props.a.caption))
+                }, null, 8, ["innerHTML"]),
+                __props.a.description ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
+                  key: 0,
+                  class: "figure-description grid gap-1.5 text-flow-toned",
+                  innerHTML: ("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.a.description)
+                }, null, 8, ["innerHTML"])) : exports_vue.createCommentVNode("", true),
+                !__props.hideSource ? (exports_vue.openBlock(), exports_vue.createBlock(_component_FigureSource, {
+                  key: 1,
+                  id: `${__props.anchor}-source`,
+                  a: __props.a
+                }, null, 8, ["id", "a"])) : exports_vue.createCommentVNode("", true)
+              ];
+          }),
+          _: 1
+        }), _parent);
+      };
+    }
+  });
+  _sfc_setup$48 = FigureCaption_vue_vue_type_script_setup_true_lang_default.setup;
+  FigureCaption_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureCaption.vue");
+    return _sfc_setup$48 ? _sfc_setup$48(props, ctx) : undefined;
+  };
+  FigureCaption_default = Object.assign(FigureCaption_vue_vue_type_script_setup_true_lang_default, { __name: "FigureCaption" });
+  FigureList_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "FigureList",
+    __ssrInlineRender: true,
+    props: {
+      figures: {},
+      part: { default: "complete" },
+      todayLetter: {}
+    },
+    setup(__props) {
+      const { flow } = useReaderState();
+      const f = exports_vue.computed(() => flow.value);
+      const attachment = (id) => f.value.attachments.find((a) => a.id === id);
+      const displayId = (id) => __props.part === "enlarged" ? `${id}-enlarged` : id;
+      const scoped = (css, id) => css.replace(/([^{}]+)\{([^{}]*)\}/g, (_, selectors, body) => `${selectors.split(",").map((s) => s.trim()).filter(Boolean).map((s) => s === ":scope" ? `#${id}` : `#${id} ${s.replace(/^:scope\s*/, "")}`).join(", ")} { ${body} }`);
+      const withImages = (html) => /<img\b/i.test(html);
+      const hydrated = exports_vue.shallowRef(false);
+      const sourcePrefix = exports_vue.useId();
+      const historical = (fig, index) => {
+        const sources = [];
+        const stylesheet = fig.css && __props.part !== "source" ? `<style>${scoped(fig.css, displayId(fig.id))}</style>` : "";
+        if (!hydrated.value || !withImages(fig.html))
+          return {
+            html: __props.part === "source" ? "" : `${stylesheet}${fig.html}`,
+            sources
+          };
+        const doc = new DOMParser().parseFromString(fig.html, "text/html");
+        for (const img of doc.querySelectorAll("img")) {
+          const src = img.getAttribute("src");
+          const alt = img.getAttribute("alt");
+          const file = src?.split("#", 1)[0];
+          const a = f.value.attachments.find((a) => a.file && file === `assets/${a.file}`);
+          const slot = `${sourcePrefix}-${index}-${sources.length}`;
+          if (__props.part !== "inline")
+            sources.push({
+              a,
+              slot,
+              key: JSON.stringify([
+                fig.id,
+                src,
+                alt
+              ])
+            });
+          if (__props.part === "source")
+            continue;
+          const title = withoutQuestionNumber(a?.caption || alt || "Example identity unknown");
+          const media = img.closest("picture") ?? img;
+          const label = doc.createElement("div");
+          label.className = "figure-caption grid justify-self-stretch gap-1";
+          const previous = media.previousElementSibling;
+          const heading = previous && withoutQuestionNumber(previous.textContent ?? "") === title ? previous : doc.createElement("p");
+          heading.className = "figure-title font-heading text-body leading-heading [font-weight:var(--font-weight-heading)] text-flow-text text-balance";
+          heading.textContent = title;
+          label.append(heading);
+          if (__props.part !== "inline") {
+            const host = doc.createElement("div");
+            host.dataset.figureSource = slot;
+            label.append(host);
+          }
+          media.after(label);
+        }
+        return {
+          html: __props.part === "source" ? "" : `${stylesheet}${doc.body.innerHTML}`,
+          sources
+        };
+      };
+      const displays = exports_vue.computed(() => (__props.figures ?? []).map((fig, index) => ({
+        fig,
+        legacy: "html" in fig ? historical(fig, index) : undefined
+      })));
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_FigureSource = FigureSource_default;
+        const _component_DiagramFigure = DiagramFigure_default;
+        const _component_FigureCaption = FigureCaption_default;
+        _push(`<!--[-->`);
+        ssrRenderList$2(exports_vue.unref(displays), ({ fig, legacy }) => {
+          _push(`<!--[-->`);
+          if (__props.part === "source") {
+            _push(`<!--[-->`);
+            if ("attachment" in fig && attachment(fig.attachment))
+              _push(exports_server_renderer.ssrRenderComponent(_component_FigureSource, {
+                id: `${fig.id}-source`,
+                a: attachment(fig.attachment)
+              }, null, _parent));
+            else if (legacy?.sources.length) {
+              _push(`<div class="grid gap-1"><!--[-->`);
+              ssrRenderList$2(legacy.sources, (source) => {
+                _push(exports_server_renderer.ssrRenderComponent(_component_FigureSource, {
+                  key: source.slot,
+                  "data-reload-key": source.key,
+                  a: source.a
+                }, null, _parent));
+              });
+              _push(`<!--]--></div>`);
+            } else
+              _push(`<!---->`);
+            _push(`<!--]-->`);
+          } else if ("text" in fig)
+            _push(`<div${exports_server_renderer.ssrRenderAttr("id", displayId(fig.id))} class="visual relative grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1 overflow-x-auto rounded-md bg-flow-muted p-2"${exports_server_renderer.ssrRenderAttr("tabindex", __props.part === "complete" ? undefined : 0)}><pre>${exports_server_renderer.ssrInterpolate(fig.text)}</pre></div>`);
+          else if ("html" in fig) {
+            _push(`<!--[--><div${exports_server_renderer.ssrRenderAttr("id", displayId(fig.id))} class="${exports_server_renderer.ssrRenderClass([withImages(fig.html) ? "figure" : "visual relative overflow-x-auto rounded-md bg-flow-muted p-2", "grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1 [&_img]:rounded [&_img]:bg-flow-accented [&_video]:rounded [&_video]:bg-flow-accented"])}">${legacy.html ?? ""}</div><!--[-->`);
+            ssrRenderList$2(legacy.sources, (source) => {
+              exports_server_renderer.ssrRenderTeleport(_push, (_push) => {
+                _push(exports_server_renderer.ssrRenderComponent(_component_FigureSource, {
+                  "data-reload-key": source.key,
+                  a: source.a
+                }, null, _parent));
+              }, `[data-figure-source='${source.slot}']`, false, _parent);
+            });
+            _push(`<!--]--><!--]-->`);
+          } else {
+            _push(`<figure${exports_server_renderer.ssrRenderAttr("id", displayId(fig.id))} class="figure grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5">`);
+            if (attachment(fig.attachment)?.availability === "captured" && (attachment(fig.attachment)?.type === "mermaid" || attachment(fig.attachment)?.type === "svg"))
+              _push(exports_server_renderer.ssrRenderComponent(_component_DiagramFigure, {
+                a: attachment(fig.attachment),
+                "today-letter": __props.todayLetter
+              }, null, _parent));
+            else if (attachment(fig.attachment)?.availability === "captured" && attachment(fig.attachment)?.type === "image")
+              _push(`<img class="rounded bg-flow-accented"${exports_server_renderer.ssrRenderAttr("src", `assets/${attachment(fig.attachment).file}`)}${exports_server_renderer.ssrRenderAttr("alt", attachment(fig.attachment).caption)}>`);
+            else if (attachment(fig.attachment)?.availability === "captured" && attachment(fig.attachment)?.type === "video")
+              _push(`<video${exports_server_renderer.ssrRenderAttr("src", `assets/${attachment(fig.attachment).file}`)} controls preload="metadata"${exports_server_renderer.ssrRenderAttr("aria-label", attachment(fig.attachment).caption)}></video>`);
+            else if (attachment(fig.attachment)?.availability === "captured")
+              _push(`<a${exports_server_renderer.ssrRenderAttr("href", `assets/${attachment(fig.attachment).file}`)}${exports_server_renderer.ssrRenderAttr("download", attachment(fig.attachment).name)}>${exports_server_renderer.ssrInterpolate(attachment(fig.attachment).name)} <span aria-hidden="true">\u2192</span></a>`);
+            else if (attachment(fig.attachment)?.url)
+              _push(`<a${exports_server_renderer.ssrRenderAttr("href", attachment(fig.attachment).url)} rel="noreferrer">${exports_server_renderer.ssrInterpolate(attachment(fig.attachment).name)} <span aria-hidden="true">\u2192</span></a>`);
+            else
+              _push(`<p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span class="font-semibold text-flow-subtext">figure unavailable</span> <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(attachment(fig.attachment)?.reason ?? "The attachment is missing.") ?? ""}</span></p>`);
+            if (__props.part !== "inline" && attachment(fig.attachment))
+              _push(exports_server_renderer.ssrRenderComponent(_component_FigureCaption, {
+                a: attachment(fig.attachment),
+                anchor: displayId(fig.id)
+              }, null, _parent));
+            else
+              _push(`<!---->`);
+            _push(`</figure>`);
+          }
+          _push(`<!--]-->`);
+        });
+        _push(`<!--]-->`);
+      };
+    }
+  });
+  _sfc_setup$47 = FigureList_vue_vue_type_script_setup_true_lang_default.setup;
+  FigureList_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureList.vue");
+    return _sfc_setup$47 ? _sfc_setup$47(props, ctx) : undefined;
+  };
+  FigureList_default = Object.assign(FigureList_vue_vue_type_script_setup_true_lang_default, { __name: "FigureList" });
+  VISUAL_KINDS = {
+    "source-view": "Source view",
+    "source-excerpt": "Source excerpt",
+    "context-diagram": "Context diagram",
+    "option-diagram": "Option diagram",
+    "option-preview": "Option preview",
+    "before-after": "Before and after",
+    "comparison-table": "Comparison table",
+    "data-chart": "Data chart",
+    scenario: "Scenario walkthrough",
+    prose: "Prose"
+  };
+  ASK_REASONS = {
+    taste: "User taste",
+    irreversible: "Cannot be undone",
+    "undecided-by-evidence": "Evidence does not decide",
+    spending: "Spending or a Costly seam",
+    "not-user-owned": "The user does not own the target",
+    "waiver-or-reversal": "Waiver or reversal of a prior decision",
+    "user-only-fact": "Only the user has the fact",
+    "explicit-decision-required": "Explicit decision required"
+  };
+  QuestionFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "QuestionFigure",
+    __ssrInlineRender: true,
+    props: {
+      figure: {},
+      todayLetter: {}
+    },
+    setup(__props) {
+      const { flow } = useReaderState();
+      const attachment = exports_vue.computed(() => ("attachment" in __props.figure) ? flow.value.attachments.find((a) => a.id === __props.figure.attachment) : undefined);
+      const title = exports_vue.computed(() => attachment.value ? withoutQuestionNumber(attachment.value.caption) : __props.figure.kind ? VISUAL_KINDS[__props.figure.kind] : "Historical figure");
+      const trigger = exports_vue.useTemplateRef("trigger");
+      const dialog = exports_vue.useTemplateRef("dialog");
+      const enlarged = exports_vue.shallowRef(false);
+      async function open() {
+        if (dialog.value?.open)
+          return;
+        enlarged.value = true;
+        await exports_vue.nextTick();
+        if (!dialog.value?.isConnected || dialog.value.open || !enlarged.value)
+          return;
+        trigger.value?.$el.focus({ preventScroll: true });
+        dialog.value.showModal();
+      }
+      function close() {
+        if (dialog.value?.open)
+          dialog.value.close();
+        else
+          enlarged.value = false;
+      }
+      exports_vue.watch(tab, close);
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_FigureList = FigureList_default;
+        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "grid gap-1" }, _attrs))} data-v-b072a664><div class="decision-visual grid" data-v-b072a664>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_FigureList, {
+          figures: [__props.figure],
+          part: "inline",
+          "today-letter": __props.todayLetter
+        }, null, _parent));
+        _push(`</div><div class="caption-row" data-v-b072a664><span data-v-b072a664>${exports_server_renderer.ssrInterpolate(exports_vue.unref(title))}</span>`);
+        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
+          ref_key: "trigger",
+          ref: trigger,
+          "data-reader-button": "quiet",
+          "aria-haspopup": "dialog",
+          "aria-label": `Enlarge figure: ${exports_vue.unref(title)}`,
+          onClick: open
+        }, {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(` Enlarge <span aria-hidden="true" data-v-b072a664${_scopeId}>\u2192</span>`);
+            else
+              return [exports_vue.createTextVNode(" Enlarge "), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")];
+          }),
+          _: 1
+        }, _parent));
+        _push(`</div><dialog${exports_server_renderer.ssrRenderAttr("aria-label", exports_vue.unref(title))} class="figure-dialog m-auto w-[calc(100%_-_2rem)] max-h-[calc(100%_-_2rem)] max-w-none overflow-clip rounded-lg border border-flow-line bg-flow-base p-0 text-flow-text open:flex open:flex-col backdrop:bg-[color-mix(in_oklch,var(--color-base)_70%,transparent)]" data-v-b072a664><header class="flex shrink-0 justify-end border-be border-flow-line px-4 py-2" data-v-b072a664>`);
+        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
+          "data-reader-button": "normal",
+          autofocus: "",
+          onClick: close
+        }, {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(`Close figure`);
+            else
+              return [exports_vue.createTextVNode("Close figure")];
+          }),
+          _: 1
+        }, _parent));
+        _push(`</header>`);
+        if (exports_vue.unref(enlarged)) {
+          _push(`<div class="enlarged-visual grid min-h-0 gap-2 overflow-auto overscroll-contain p-4" data-v-b072a664>`);
+          _push(exports_server_renderer.ssrRenderComponent(_component_FigureList, {
+            figures: [__props.figure],
+            part: "enlarged",
+            "today-letter": __props.todayLetter
+          }, null, _parent));
+          _push(`</div>`);
+        } else
+          _push(`<!---->`);
+        _push(`</dialog></div>`);
+      };
+    }
+  });
+  _sfc_setup$46 = QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionFigure.vue");
+    return _sfc_setup$46 ? _sfc_setup$46(props, ctx) : undefined;
+  };
+  QuestionFigure_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionFigure_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-b072a664"]]), { __name: "QuestionFigure" });
+  EarlierAttempt_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "EarlierAttempt",
+    __ssrInlineRender: true,
+    props: {
+      question: {},
+      label: {}
+    },
+    setup(__props) {
+      const answer = exports_vue.computed(() => __props.question.answer);
+      const response = exports_vue.computed(() => answer.value.response);
+      const reading = exports_vue.computed(() => answer.value.reading);
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_CorrectionNotice = CorrectionNotice_default;
+        _push(`<details${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "disclosure wrap-anywhere" }, _attrs))}><summary class="min-h-control content-center">Earlier attempt</summary><a${exports_server_renderer.ssrRenderAttr("href", `#${__props.question.id}`)}>${exports_server_renderer.ssrInterpolate(__props.label)}, asked earlier</a>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_CorrectionNotice, { notice: exports_vue.unref(answer) }, null, _parent));
+        _push(`<p>${exports_server_renderer.ssrInterpolate(exports_vue.unref(foldedQuestionOutcome)(__props.question))}</p><dl class="grid gap-1 [&amp;_dt]:font-semibold [&amp;_dt]:text-flow-teal">`);
+        if (exports_vue.unref(response)?.status === "answered" && exports_vue.unref(response).text !== undefined) {
+          _push(`<!--[--><dt>Your words`);
+          if (exports_vue.unref(response).note_on)
+            _push(`<span> on ${exports_server_renderer.ssrInterpolate(exports_vue.unref(response).note_on)}</span>`);
+          else
+            _push(`<!---->`);
+          _push(`</dt><dd class="whitespace-pre-wrap">${exports_server_renderer.ssrInterpolate(exports_vue.unref(response).text)}</dd><!--]-->`);
+        } else if (exports_vue.unref(answer).legacy?.other !== undefined)
+          _push(`<!--[--><dt>Recorded answer</dt><dd class="whitespace-pre-wrap">${exports_server_renderer.ssrInterpolate(exports_vue.unref(answer).legacy.other)}</dd><!--]-->`);
+        else
+          _push(`<!---->`);
+        if (exports_vue.unref(answer).legacy?.note)
+          _push(`<!--[--><dt>Recorded note</dt><dd class="whitespace-pre-wrap">${exports_server_renderer.ssrInterpolate(exports_vue.unref(answer).legacy.note)}</dd><!--]-->`);
+        else
+          _push(`<!---->`);
+        if (exports_vue.unref(reading)) {
+          _push(`<!--[--><dt>Agent reading</dt>`);
+          if (exports_vue.unref(reading).outcome === "resolved")
+            _push(`<dd class="grid gap-1"><p>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reading).decision) ?? ""}</p><p>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reading).basis) ?? ""}</p></dd>`);
+          else
+            _push(`<dd>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reading).unresolved) ?? ""}</dd>`);
+          _push(`<!--]-->`);
+        } else
+          _push(`<!---->`);
+        _push(`</dl></details>`);
+      };
+    }
+  });
+  _sfc_setup$45 = EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup;
+  EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/EarlierAttempt.vue");
+    return _sfc_setup$45 ? _sfc_setup$45(props, ctx) : undefined;
+  };
+  EarlierAttempt_default = Object.assign(EarlierAttempt_vue_vue_type_script_setup_true_lang_default, { __name: "EarlierAttempt" });
+  QuestionBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "QuestionBlock",
+    __ssrInlineRender: true,
+    props: { q: {} },
+    setup(__props) {
+      const { flow } = useReaderState();
+      const props = __props;
+      const f = exports_vue.computed(() => flow.value);
+      const st = exports_vue.computed(() => f.value.stage.get(props.q.stage));
+      const clock = useReadingClock();
+      const wait = exports_vue.computed(() => {
+        if (!props.q.open)
+          return;
+        const round = f.value.rounds.get(props.q.round);
+        if (!round)
+          return "waiting";
+        const age = readingAge(Date.parse(round.time), clock.value);
+        if (!age)
+          return "waiting";
+        if (age === "just now")
+          return "waiting just now";
+        return `waiting ${age.replace(/ ago$/, "").replace(/ minutes?$/, " min").replace(/ hours?$/, " h").replace(/ days?$/, " d")}`;
+      });
+      const recommended = exports_vue.computed(() => props.q.options.find((option) => option.recommended !== undefined));
+      const askReason = exports_vue.computed(() => {
+        const reason = props.q.brief?.ask_reason;
+        return reason && ASK_REASONS[reason];
+      });
+      const picks = exports_vue.computed(() => new Set(props.q.answer.picks ?? []));
+      const ask = (id) => f.value.question.get(id);
+      const askedIn = (id) => {
+        const other = ask(id);
+        return other && other.stage !== props.q.stage ? ` in ${f.value.stage.get(other.stage)?.label}` : "";
+      };
+      const topics = exports_vue.computed(() => (props.q.topics ?? []).map((id) => f.value.topics.find((t) => t.id === id)).filter((t) => t !== undefined));
+      const reopened = exports_vue.computed(() => props.q.reopens ? f.value.stages.flatMap((s) => s.assumed).find((a) => a.id === props.q.reopens) : undefined);
+      const label = (letter) => optionLabel(props.q, letter);
+      const outcome = exports_vue.computed(() => questionOutcome(props.q));
+      const latestAttempt = exports_vue.computed(() => f.value.latestAttempt.get(props.q.id));
+      const latestOutcome = exports_vue.computed(() => latestAttempt.value && questionOutcome(latestAttempt.value));
+      const attempt = exports_vue.computed(() => {
+        let count = 1;
+        for (let earlier = props.q.again;earlier; earlier = ask(earlier)?.again)
+          count++;
+        return count < 2 ? undefined : `${[
+          "",
+          "",
+          "second",
+          "third",
+          "fourth",
+          "fifth"
+        ][count] ?? `${count}th`} time asked`;
+      });
+      const earlierAttempts = exports_vue.computed(() => props.q.asked_again_by.filter((id) => id !== latestAttempt.value?.id));
+      const earlier = exports_vue.computed(() => props.q.again ? ask(props.q.again) : undefined);
+      const optionLetter = (index) => String.fromCharCode(65 + index);
+      const titleOf = (label) => label.replace(/^[A-Z]\.\s+/, "");
+      const todayLetter = exports_vue.computed(() => {
+        if (props.q.brief?.no_as_today)
+          return;
+        const index = props.q.options.findIndex((option) => option.as_today);
+        if (index >= 0)
+          return optionLetter(index);
+      });
+      const decidingKinds = /* @__PURE__ */ new Set([
+        "option-diagram",
+        "before-after",
+        "comparison-table",
+        "data-chart",
+        "scenario"
+      ]);
+      const visuals = exports_vue.computed(() => {
+        const figures = props.q.figures ?? [];
+        const modern = !!(todayLetter.value || props.q.brief?.no_as_today);
+        const deciding = figures.find((fig) => modern ? fig.kind && decidingKinds.has(fig.kind) : fig.kind !== "option-preview");
+        return {
+          deciding,
+          additional: figures.filter((fig) => fig !== deciding)
+        };
+      });
+      const sources = exports_vue.computed(() => [...new Set(props.q.today?.map((fact) => fact.source))]);
+      const sourceCount = exports_vue.computed(() => Number(!!st.value.background) + topics.value.length + props.q.result_links.length + sources.value.length);
+      const hasWhy = exports_vue.computed(() => askReason.value || props.q.brief?.evidence_checked || props.q.brief?.asked_again_because);
+      const NOT_ASKED = {
+        "timed-out": "The ask timed out. This is not your answer.",
+        cancelled: "The ask was cancelled. This is not your answer.",
+        empty: "The ask came back empty. This is not your answer."
+      };
+      const NOT_DECIDED = {
+        question: "Question",
+        concern: "Concern",
+        ambiguous: "Not settled"
+      };
+      const lines = exports_vue.computed(() => {
+        const a = props.q.answer;
+        const out = [];
+        if (a.legacy) {
+          if (a.legacy.other !== undefined)
+            out.push({
+              label: "Recorded",
+              html: inline3(a.legacy.other)
+            });
+          else
+            out.push({
+              label: "Unanswered",
+              html: inline3(a.legacy.unanswered || "No answer was recorded.")
+            });
+          if (a.legacy.note)
+            out.push({
+              label: "Note",
+              html: inline3(a.legacy.note)
+            });
+        }
+        const r = a.response;
+        if (r) {
+          const on = r.note_on ? ` on ${r.note_on}` : "";
+          if (r.status === "answered" && r.text !== undefined)
+            out.push({
+              label: a.picks ? `Note${on}` : r.note_on ? `Words${on}` : "Your words",
+              html: inline3(r.text)
+            });
+          if (r.status === "headless")
+            out.push({
+              label: "Headless",
+              html: `No one was asked; ${inline3(r.picks.map(label).join(", "))} stands in as the recommended answer. This is not your answer.`
+            });
+          else if (r.status !== "answered")
+            out.push({
+              label: "Unanswered",
+              html: `${NOT_ASKED[r.status]}${r.picks ? ` The automatic selection, ${inline3(r.picks.map(label).join(", "))}, is ignored.` : ""}`
+            });
+        }
+        const rd = a.reading;
+        if (rd?.outcome === "resolved") {
+          out.push({
+            label: "Read as",
+            html: inline3(rd.decision)
+          });
+          out.push({
+            label: "Because",
+            html: inline3(rd.basis)
+          });
+          if (rd.maps_to)
+            out.push({
+              label: "Matches",
+              html: `${inline3(label(rd.maps_to))}, which you did not pick`
+            });
+        } else if (rd) {
+          out.push({
+            label: NOT_DECIDED[rd.outcome],
+            html: "Not a decision."
+          });
+          out.push({
+            label: props.q.asked_again_by.length ? "Unresolved at this attempt" : "Still to ask",
+            html: inline3(rd.unresolved)
+          });
+        }
+        if (props.q.retired)
+          out.push({
+            label: "Retired",
+            html: inline3(props.q.retired.reason)
+          });
+        if (!out.length && !a.picks && !props.q.open) {
+          if (props.q.asked_again_by.length)
+            out.push({
+              label: "Re-asked",
+              html: "This attempt was asked again before an answer was recorded."
+            });
+          else
+            out.push({
+              label: "Not answered",
+              html: "No answer was recorded."
+            });
+        }
+        return out;
+      });
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_CorrectionNotice = CorrectionNotice_default;
+        const _component_QuestionFigure = QuestionFigure_default;
+        const _component_ReaderFold = ReaderFold_default;
+        const _component_EarlierAttempt = EarlierAttempt_default;
+        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "question-body" }, _attrs))} data-v-6c8b50fe><header class="question-head" data-v-6c8b50fe><section aria-label="Current outcome" class="question-meta"${exports_server_renderer.ssrRenderAttr("data-state", __props.q.open ? "waiting" : __props.q.answer.state)} data-v-6c8b50fe><span class="state-dot" aria-hidden="true" data-v-6c8b50fe></span><span data-v-6c8b50fe>Q${exports_server_renderer.ssrInterpolate(__props.q.q)}</span>`);
+        if (__props.q.open)
+          _push(`<!--[--><span aria-hidden="true" data-v-6c8b50fe>\xB7</span><span data-v-6c8b50fe>${exports_server_renderer.ssrInterpolate(exports_vue.unref(wait))}</span><!--]-->`);
+        else {
+          _push(`<!--[--><span aria-hidden="true" data-v-6c8b50fe>\xB7</span><span data-v-6c8b50fe>${exports_vue.unref(outcome).html ?? ""}</span>`);
+          if (exports_vue.unref(outcome).previous)
+            _push(`<span data-v-6c8b50fe>${exports_vue.unref(outcome).previous.html ?? ""}</span>`);
+          else
+            _push(`<!---->`);
+          _push(`<!--]-->`);
+        }
+        if (exports_vue.unref(attempt))
+          _push(`<!--[--><span aria-hidden="true" data-v-6c8b50fe>\xB7</span><span data-v-6c8b50fe>${exports_server_renderer.ssrInterpolate(exports_vue.unref(attempt))}</span><!--]-->`);
+        else
+          _push(`<!---->`);
+        if (__props.q.bigger)
+          _push(`<!--[--><span aria-hidden="true" data-v-6c8b50fe>\xB7</span><span data-v-6c8b50fe>bigger decision, take your time</span><!--]-->`);
+        else
+          _push(`<!---->`);
+        if (exports_vue.unref(latestAttempt)) {
+          _push(`<!--[--><a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(latestAttempt).id}`)} data-v-6c8b50fe>Latest attempt: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(askLabel)(exports_vue.unref(f), exports_vue.unref(latestAttempt).id))}${exports_server_renderer.ssrInterpolate(askedIn(exports_vue.unref(latestAttempt).id))} <span aria-hidden="true" data-v-6c8b50fe>\u2192</span></a>`);
+          if (exports_vue.unref(latestOutcome))
+            _push(`<span data-v-6c8b50fe>${exports_vue.unref(latestOutcome).html ?? ""}</span>`);
+          else
+            _push(`<!---->`);
+          _push(`<!--]-->`);
+        } else
+          _push(`<!---->`);
+        _push(`</section><h2 class="question-title" data-v-6c8b50fe>${exports_server_renderer.ssrInterpolate(__props.q.title)}</h2><div class="grid gap-1" data-v-6c8b50fe>${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.q.description) ?? ""}</div>`);
+        if (__props.q.example)
+          _push(`<p data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.example) ?? ""}</p>`);
+        else
+          _push(`<!---->`);
+        _push(`</header>`);
+        if (__props.q.context.correction || __props.q.context.corrects.length) {
+          _push(`<div${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-context`)} data-v-6c8b50fe>`);
+          _push(exports_server_renderer.ssrRenderComponent(_component_CorrectionNotice, { notice: __props.q.context }, null, _parent));
+          _push(`</div>`);
+        } else
+          _push(`<!---->`);
+        if (exports_vue.unref(visuals).deciding)
+          _push(exports_server_renderer.ssrRenderComponent(_component_QuestionFigure, {
+            figure: exports_vue.unref(visuals).deciding,
+            "today-letter": exports_vue.unref(visuals).deciding.kind === "option-diagram" ? exports_vue.unref(todayLetter) : undefined
+          }, null, _parent));
+        else
+          _push(`<!---->`);
+        _push(`<ol${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-choices`)} aria-label="Choices" class="choices" data-v-6c8b50fe><!--[-->`);
+        ssrRenderList$2(__props.q.options, (o, index) => {
+          _push(`<li class="choice"${exports_server_renderer.ssrRenderAttr("data-recommended", o.recommended ? "" : undefined)}${exports_server_renderer.ssrRenderAttr("data-picked", exports_vue.unref(picks).has(o.label) ? "" : undefined)} data-v-6c8b50fe><span class="choice-key" aria-hidden="true" data-v-6c8b50fe>${exports_server_renderer.ssrInterpolate(optionLetter(index))}</span><div data-v-6c8b50fe><h3 class="choice-label" data-v-6c8b50fe><span data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(titleOf(o.label)) ?? ""}</span>`);
+          if (exports_vue.unref(picks).has(o.label))
+            _push(`<span class="tag text-flow-yellow" data-v-6c8b50fe>your pick</span>`);
+          else
+            _push(`<!---->`);
+          if (o.recommended)
+            _push(`<span class="tag text-flow-mauve" data-v-6c8b50fe>recommended</span>`);
+          else
+            _push(`<!---->`);
+          if (exports_vue.unref(todayLetter) === optionLetter(index))
+            _push(`<span class="tag text-flow-toned" data-v-6c8b50fe>as today</span>`);
+          else
+            _push(`<!---->`);
+          _push(`</h3><!--[-->`);
+          ssrRenderList$2(o.gains, (gain, i) => {
+            _push(`<p data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(gain) ?? ""}</p>`);
+          });
+          _push(`<!--]--><!--[-->`);
+          ssrRenderList$2(o.costs, (cost, i) => {
+            _push(`<p class="choice-cost" data-v-6c8b50fe><span aria-hidden="true" data-v-6c8b50fe>\u2212</span><span data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(cost) ?? ""}</span></p>`);
+          });
+          _push(`<!--]--></div></li>`);
+        });
+        _push(`<!--]--></ol>`);
+        if (exports_vue.unref(recommended)?.recommended)
+          _push(`<p class="why-line" data-v-6c8b50fe><span class="why-label text-flow-mauve" data-v-6c8b50fe>Why ${exports_server_renderer.ssrInterpolate(exports_vue.unref(recommended).label.split(".")[0])}</span><span data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(recommended).recommended) ?? ""}</span></p>`);
+        else if (__props.q.brief?.no_recommendation)
+          _push(`<p class="why-line" data-v-6c8b50fe><span class="why-label text-flow-subtext" data-v-6c8b50fe>No recommendation</span><span data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.no_recommendation) ?? ""}</span></p>`);
+        else
+          _push(`<!---->`);
+        if (__props.q.brief || __props.q.open) {
+          _push(`<p class="question-footer" data-v-6c8b50fe>`);
+          if (__props.q.brief)
+            _push(`<span class="footer-undo" data-v-6c8b50fe><span class="i-lucide-undo-2 size-[1em]" aria-hidden="true" data-v-6c8b50fe></span><span data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.undo) ?? ""}</span></span>`);
+          else
+            _push(`<!---->`);
+          if (__props.q.brief)
+            _push(`<span class="footer-next" data-v-6c8b50fe><span aria-hidden="true" data-v-6c8b50fe>\xB7</span> Then <span data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.unblocks) ?? ""}</span></span>`);
+          else
+            _push(`<!---->`);
+          if (__props.q.open)
+            _push(`<span class="picker-hint" data-v-6c8b50fe>Answer in the omp picker</span>`);
+          else
+            _push(`<!---->`);
+          _push(`</p>`);
+        } else
+          _push(`<!---->`);
+        if (exports_vue.unref(earlierAttempts).length || exports_vue.unref(reopened) || __props.q.decided_in) {
+          _push(`<p class="meta" data-v-6c8b50fe><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(earlierAttempts), (id) => {
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)} data-v-6c8b50fe>Q${exports_server_renderer.ssrInterpolate(ask(id)?.q)}${exports_server_renderer.ssrInterpolate(askedIn(id))}, asked again <span aria-hidden="true" data-v-6c8b50fe>\u2192</span></a>`);
+          });
+          _push(`<!--]-->`);
+          if (exports_vue.unref(reopened))
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(reopened).id}`)} data-v-6c8b50fe>Reopens an Assumed pick: <span data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reopened).decision) ?? ""}</span> <span aria-hidden="true" data-v-6c8b50fe>\u2192</span></a>`);
+          else
+            _push(`<!---->`);
+          if (__props.q.decided_in)
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${__props.q.decided_in}`)} data-v-6c8b50fe>Decision in the summary <span aria-hidden="true" data-v-6c8b50fe>\u2192</span></a>`);
+          else
+            _push(`<!---->`);
+          _push(`</p>`);
+        } else
+          _push(`<!---->`);
+        if (exports_vue.unref(lines).length || __props.q.answer.correction || __props.q.answer.corrects.length || __props.q.answer.recorded_reading) {
+          _push(`<div class="grid gap-4 pbs-1.5" data-v-6c8b50fe>`);
+          if (__props.q.answer.correction || __props.q.answer.corrects.length || __props.q.answer.recorded_reading) {
+            _push(`<section${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-reading`)} class="grid gap-1.5" data-v-6c8b50fe>`);
+            _push(exports_server_renderer.ssrRenderComponent(_component_CorrectionNotice, { notice: __props.q.answer }, null, _parent));
+            if (__props.q.answer.recorded_reading) {
+              _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-recorded-reading`)} data-v-6c8b50fe><summary data-v-6c8b50fe>Original agent reading, no longer current</summary>`);
+              if (__props.q.answer.recorded_reading.outcome === "resolved")
+                _push(`<!--[--><p data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.answer.recorded_reading.decision) ?? ""}</p><p data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.answer.recorded_reading.basis) ?? ""}</p><!--]-->`);
+              else
+                _push(`<p data-v-6c8b50fe>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.answer.recorded_reading.unresolved) ?? ""}</p>`);
+              _push(`</details>`);
+            } else
+              _push(`<!---->`);
+            _push(`</section>`);
+          } else
+            _push(`<!---->`);
+          if (exports_vue.unref(lines).length) {
+            _push(`<div class="answer grid grid-cols-[12ch_minmax(0,1fr)] gap-x-3 gap-y-1 rounded border border-flow-border px-3 py-2" data-v-6c8b50fe><!--[-->`);
+            ssrRenderList$2(exports_vue.unref(lines), (l, i) => {
+              _push(`<p class="col-span-full grid grid-cols-subgrid" data-v-6c8b50fe><span class="font-semibold" data-v-6c8b50fe>${exports_server_renderer.ssrInterpolate(l.label)}</span><span data-v-6c8b50fe>${l.html ?? ""}</span></p>`);
+            });
+            _push(`<!--]--></div>`);
+          } else
+            _push(`<!---->`);
+          _push(`</div>`);
+        } else
+          _push(`<!---->`);
+        _push(`<div class="question-folds" data-v-6c8b50fe>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
+          id: `${__props.q.id}-details`,
+          label: "Details",
+          quiet: ""
+        }, {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push) {
+              _push(`<div class="fold-copy" data-v-6c8b50fe${_scopeId}>`);
+              if (__props.q.options.length) {
+                _push(`<dl class="grid gap-1" data-v-6c8b50fe${_scopeId}><!--[-->`);
+                ssrRenderList$2(__props.q.options, (o) => {
+                  _push(`<div data-v-6c8b50fe${_scopeId}><dt data-v-6c8b50fe${_scopeId}>${exports_server_renderer.ssrInterpolate(o.label)}</dt><dd data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(o.does) ?? ""}</dd></div>`);
+                });
+                _push(`<!--]--></dl>`);
+              } else
+                _push(`<!---->`);
+              _push(`<!--[-->`);
+              ssrRenderList$2(exports_vue.unref(visuals).additional, (fig) => {
+                _push(exports_server_renderer.ssrRenderComponent(_component_QuestionFigure, {
+                  key: fig.id,
+                  figure: fig
+                }, null, _parent, _scopeId));
+              });
+              _push(`<!--]--><!--[-->`);
+              ssrRenderList$2(__props.q.options, (o) => {
+                _push(`<!--[-->`);
+                if (o.preview)
+                  _push(exports_server_renderer.ssrRenderComponent(_component_QuestionFigure, { figure: o.preview }, null, _parent, _scopeId));
+                else
+                  _push(`<!---->`);
+                _push(`<!--]-->`);
+              });
+              _push(`<!--]-->`);
+              if (__props.q.today?.length || __props.q.terms?.length) {
+                _push(`<dl class="grid gap-1" data-v-6c8b50fe${_scopeId}><!--[-->`);
+                ssrRenderList$2(__props.q.today, (fact, i) => {
+                  _push(`<div data-v-6c8b50fe${_scopeId}><dt data-v-6c8b50fe${_scopeId}>Today</dt><dd data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(fact.text) ?? ""}</dd></div>`);
+                });
+                _push(`<!--]--><!--[-->`);
+                ssrRenderList$2(__props.q.terms, (t) => {
+                  _push(`<div data-v-6c8b50fe${_scopeId}><dt data-v-6c8b50fe${_scopeId}>Term</dt><dd data-v-6c8b50fe${_scopeId}><span data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.term) ?? ""}</span>: <span data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.text) ?? ""}</span></dd></div>`);
+                });
+                _push(`<!--]--></dl>`);
+              } else
+                _push(`<!---->`);
+              if (exports_vue.unref(earlier))
+                _push(exports_server_renderer.ssrRenderComponent(_component_EarlierAttempt, {
+                  id: `${__props.q.id}-earlier-attempt`,
+                  question: exports_vue.unref(earlier),
+                  label: `Q${exports_vue.unref(earlier).q}${askedIn(exports_vue.unref(earlier).id)}`
+                }, null, _parent, _scopeId));
+              else
+                _push(`<!---->`);
+              _push(`</div>`);
+            } else
+              return [exports_vue.createVNode("div", { class: "fold-copy" }, [
+                __props.q.options.length ? (exports_vue.openBlock(), exports_vue.createBlock("dl", {
+                  key: 0,
+                  class: "grid gap-1"
+                }, [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(__props.q.options, (o) => {
+                  return exports_vue.openBlock(), exports_vue.createBlock("div", { key: o.label }, [exports_vue.createVNode("dt", null, exports_vue.toDisplayString(o.label), 1), exports_vue.createVNode("dd", { innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(o.does) }, null, 8, ["innerHTML"])]);
+                }), 128))])) : exports_vue.createCommentVNode("", true),
+                (exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(exports_vue.unref(visuals).additional, (fig) => {
+                  return exports_vue.openBlock(), exports_vue.createBlock(_component_QuestionFigure, {
+                    key: fig.id,
+                    figure: fig
+                  }, null, 8, ["figure"]);
+                }), 128)),
+                (exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(__props.q.options, (o) => {
+                  return exports_vue.openBlock(), exports_vue.createBlock(exports_vue.Fragment, { key: o.label }, [o.preview ? (exports_vue.openBlock(), exports_vue.createBlock(_component_QuestionFigure, {
+                    key: 0,
+                    figure: o.preview
+                  }, null, 8, ["figure"])) : exports_vue.createCommentVNode("", true)], 64);
+                }), 128)),
+                __props.q.today?.length || __props.q.terms?.length ? (exports_vue.openBlock(), exports_vue.createBlock("dl", {
+                  key: 1,
+                  class: "grid gap-1"
+                }, [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(__props.q.today, (fact, i) => {
+                  return exports_vue.openBlock(), exports_vue.createBlock("div", { key: i }, [exports_vue.createVNode("dt", null, "Today"), exports_vue.createVNode("dd", { innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(fact.text) }, null, 8, ["innerHTML"])]);
+                }), 128)), (exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(__props.q.terms, (t) => {
+                  return exports_vue.openBlock(), exports_vue.createBlock("div", { key: t.term }, [exports_vue.createVNode("dt", null, "Term"), exports_vue.createVNode("dd", null, [
+                    exports_vue.createVNode("span", { innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.term) }, null, 8, ["innerHTML"]),
+                    exports_vue.createTextVNode(": "),
+                    exports_vue.createVNode("span", { innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.text) }, null, 8, ["innerHTML"])
+                  ])]);
+                }), 128))])) : exports_vue.createCommentVNode("", true),
+                exports_vue.unref(earlier) ? (exports_vue.openBlock(), exports_vue.createBlock(_component_EarlierAttempt, {
+                  key: 2,
+                  id: `${__props.q.id}-earlier-attempt`,
+                  question: exports_vue.unref(earlier),
+                  label: `Q${exports_vue.unref(earlier).q}${askedIn(exports_vue.unref(earlier).id)}`
+                }, null, 8, [
+                  "id",
+                  "question",
+                  "label"
+                ])) : exports_vue.createCommentVNode("", true)
+              ])];
+          }),
+          _: 1
+        }, _parent));
+        if (exports_vue.unref(hasWhy))
+          _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
+            id: `${__props.q.id}-why`,
+            label: "Why I am asking you",
+            quiet: ""
+          }, {
+            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+              if (_push) {
+                _push(`<dl class="fold-copy" data-v-6c8b50fe${_scopeId}>`);
+                if (exports_vue.unref(askReason))
+                  _push(`<div data-v-6c8b50fe${_scopeId}><dt data-v-6c8b50fe${_scopeId}>Reason</dt><dd data-v-6c8b50fe${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(askReason))}</dd></div>`);
+                else
+                  _push(`<!---->`);
+                if (__props.q.brief?.evidence_checked)
+                  _push(`<div data-v-6c8b50fe${_scopeId}><dt data-v-6c8b50fe${_scopeId}>What I checked</dt><dd data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.evidence_checked) ?? ""}</dd></div>`);
+                else
+                  _push(`<!---->`);
+                if (__props.q.brief?.asked_again_because)
+                  _push(`<div data-v-6c8b50fe${_scopeId}><dt data-v-6c8b50fe${_scopeId}>Asked again</dt><dd data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.asked_again_because) ?? ""}</dd></div>`);
+                else
+                  _push(`<!---->`);
+                _push(`</dl>`);
+              } else
+                return [exports_vue.createVNode("dl", { class: "fold-copy" }, [
+                  exports_vue.unref(askReason) ? (exports_vue.openBlock(), exports_vue.createBlock("div", { key: 0 }, [exports_vue.createVNode("dt", null, "Reason"), exports_vue.createVNode("dd", null, exports_vue.toDisplayString(exports_vue.unref(askReason)), 1)])) : exports_vue.createCommentVNode("", true),
+                  __props.q.brief?.evidence_checked ? (exports_vue.openBlock(), exports_vue.createBlock("div", { key: 1 }, [exports_vue.createVNode("dt", null, "What I checked"), exports_vue.createVNode("dd", { innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.evidence_checked) }, null, 8, ["innerHTML"])])) : exports_vue.createCommentVNode("", true),
+                  __props.q.brief?.asked_again_because ? (exports_vue.openBlock(), exports_vue.createBlock("div", { key: 2 }, [exports_vue.createVNode("dt", null, "Asked again"), exports_vue.createVNode("dd", { innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.asked_again_because) }, null, 8, ["innerHTML"])])) : exports_vue.createCommentVNode("", true)
+                ])];
+            }),
+            _: 1
+          }, _parent));
+        else
+          _push(`<!---->`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
+          id: `${__props.q.id}-sources-context`,
+          "toggle-id": `${__props.q.id}-evidence`,
+          label: "Sources",
+          count: exports_vue.unref(sourceCount) ? `\xB7 ${exports_vue.unref(sourceCount)}` : undefined,
+          quiet: ""
+        }, {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push) {
+              _push(`<div class="fold-copy source-rows" data-v-6c8b50fe${_scopeId}>`);
+              if (exports_vue.unref(st).background)
+                _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(st).background.id}`)} data-v-6c8b50fe${_scopeId}><span data-v-6c8b50fe${_scopeId}>Background: <span data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(st).background.title) ?? ""}</span></span><span aria-hidden="true" data-v-6c8b50fe${_scopeId}>\u2192</span></a>`);
+              else
+                _push(`<!---->`);
+              _push(`<!--[-->`);
+              ssrRenderList$2(exports_vue.unref(topics), (t) => {
+                _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${t.id}`)} data-v-6c8b50fe${_scopeId}><span data-v-6c8b50fe${_scopeId}>Topic: <span data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.title) ?? ""}</span></span><span aria-hidden="true" data-v-6c8b50fe${_scopeId}>\u2192</span></a>`);
+              });
+              _push(`<!--]--><!--[-->`);
+              ssrRenderList$2(__props.q.result_links, (link) => {
+                _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${link.anchor}`)} data-v-6c8b50fe${_scopeId}><span data-v-6c8b50fe${_scopeId}><span data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(link.title) ?? ""}</span> `);
+                if (link.entry)
+                  _push(`<span class="entry-id" data-v-6c8b50fe${_scopeId}>${exports_server_renderer.ssrInterpolate(link.entry)}</span>`);
+                else
+                  _push(`<!---->`);
+                _push(`</span><span aria-hidden="true" data-v-6c8b50fe${_scopeId}>\u2192</span></a>`);
+              });
+              _push(`<!--]--><!--[-->`);
+              ssrRenderList$2(exports_vue.unref(sources), (ref) => {
+                _push(`<p data-v-6c8b50fe${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(sourceText)(exports_vue.unref(f), ref)) ?? ""}</p>`);
+              });
+              _push(`<!--]-->`);
+              if (!exports_vue.unref(sourceCount))
+                _push(`<p class="quiet" data-v-6c8b50fe${_scopeId}>No sources were recorded.</p>`);
+              else
+                _push(`<!---->`);
+              _push(`</div>`);
+            } else
+              return [exports_vue.createVNode("div", { class: "fold-copy source-rows" }, [
+                exports_vue.unref(st).background ? (exports_vue.openBlock(), exports_vue.createBlock("a", {
+                  key: 0,
+                  href: `#${exports_vue.unref(st).background.id}`
+                }, [exports_vue.createVNode("span", null, [exports_vue.createTextVNode("Background: "), exports_vue.createVNode("span", { innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(st).background.title) }, null, 8, ["innerHTML"])]), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")], 8, ["href"])) : exports_vue.createCommentVNode("", true),
+                (exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(exports_vue.unref(topics), (t) => {
+                  return exports_vue.openBlock(), exports_vue.createBlock("a", {
+                    key: t.id,
+                    href: `#${t.id}`
+                  }, [exports_vue.createVNode("span", null, [exports_vue.createTextVNode("Topic: "), exports_vue.createVNode("span", { innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.title) }, null, 8, ["innerHTML"])]), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")], 8, ["href"]);
+                }), 128)),
+                (exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(__props.q.result_links, (link) => {
+                  return exports_vue.openBlock(), exports_vue.createBlock("a", {
+                    key: link.id,
+                    href: `#${link.anchor}`
+                  }, [exports_vue.createVNode("span", null, [
+                    exports_vue.createVNode("span", { innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(link.title) }, null, 8, ["innerHTML"]),
+                    exports_vue.createTextVNode(),
+                    link.entry ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
+                      key: 0,
+                      class: "entry-id"
+                    }, exports_vue.toDisplayString(link.entry), 1)) : exports_vue.createCommentVNode("", true)
+                  ]), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")], 8, ["href"]);
+                }), 128)),
+                (exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(exports_vue.unref(sources), (ref) => {
+                  return exports_vue.openBlock(), exports_vue.createBlock("p", {
+                    key: ref,
+                    innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(sourceText)(exports_vue.unref(f), ref))
+                  }, null, 8, ["innerHTML"]);
+                }), 128)),
+                !exports_vue.unref(sourceCount) ? (exports_vue.openBlock(), exports_vue.createBlock("p", {
+                  key: 1,
+                  class: "quiet"
+                }, "No sources were recorded.")) : exports_vue.createCommentVNode("", true)
+              ])];
+          }),
+          _: 1
+        }, _parent));
+        _push(`</div></div>`);
+      };
+    }
+  });
+  _sfc_setup$44 = QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionBlock.vue");
+    return _sfc_setup$44 ? _sfc_setup$44(props, ctx) : undefined;
+  };
+  QuestionBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-6c8b50fe"]]), { __name: "QuestionBlock" });
+  QuestionRecord_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "QuestionRecord",
+    __ssrInlineRender: true,
+    props: {
+      q: {},
+      card: { type: Boolean }
+    },
+    setup(__props) {
+      const { flow } = useReaderState();
+      const disclosure = exports_vue.useTemplateRef("disclosure");
+      const expanded = exports_vue.shallowRef(false);
+      const rank = exports_vue.computed(() => flow.value.waiting.rank.get(__props.q.id));
+      const outcome = exports_vue.computed(() => {
+        const status = foldedQuestionOutcome(__props.q);
+        return /^(You|Agent)/.test(status) ? status : status.charAt(0).toLowerCase() + status.slice(1);
+      });
+      exports_vue.watch(() => __props.q.open, (open) => {
+        expanded.value = !open && (current.value === __props.q.id || disclosure.value?.contains(undefined.activeElement) === true);
+      });
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_QuestionBlock = QuestionBlock_default;
+        if (__props.card) {
+          _push(`<article${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+            id: __props.q.id,
+            class: "question",
+            "data-state": __props.q.answer.state,
+            "data-next": exports_vue.unref(rank),
+            "data-retired": __props.q.retired ? "" : undefined,
+            "data-stop": ""
+          }, _attrs))} data-v-1f132da4>`);
+          _push(exports_server_renderer.ssrRenderComponent(_component_QuestionBlock, { q: __props.q }, null, _parent));
+          _push(`</article>`);
+        } else {
+          _push(`<article${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+            id: __props.q.id,
+            class: "question grid gap-2.5",
+            "data-fold-target": `${__props.q.id}-fold`,
+            "data-state": __props.q.answer.state,
+            "data-next": exports_vue.unref(rank),
+            "data-retired": __props.q.retired ? "" : undefined,
+            "data-stop": ""
+          }, _attrs))} data-v-1f132da4><details${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-fold`)} data-reading-fold${exports_server_renderer.ssrIncludeBooleanAttr(__props.q.open || exports_vue.unref(expanded)) ? " open" : ""} data-v-1f132da4><summary class="history-question"${exports_server_renderer.ssrRenderAttr("title", __props.q.title)}${exports_server_renderer.ssrRenderAttr("aria-current", exports_vue.unref(current) === __props.q.id ? "location" : undefined)} style="${exports_server_renderer.ssrRenderStyle(!__props.q.open ? null : { display: "none" })}" data-v-1f132da4><span class="i-lucide-chevron-right history-chevron" aria-hidden="true" data-v-1f132da4></span><span class="history-title" data-v-1f132da4><span class="history-number" data-v-1f132da4>Q${exports_server_renderer.ssrInterpolate(__props.q.q)}</span>${exports_server_renderer.ssrInterpolate(__props.q.title)}</span><span class="history-state" data-v-1f132da4><span class="state-dot" aria-hidden="true" data-v-1f132da4></span>${exports_server_renderer.ssrInterpolate(exports_vue.unref(outcome))} `);
+          if (__props.q.context.correction || __props.q.answer.correction)
+            _push(`<span data-v-1f132da4> \xB7 Corrected</span>`);
+          else
+            _push(`<!---->`);
+          _push(`</span></summary>`);
+          _push(exports_server_renderer.ssrRenderComponent(_component_QuestionBlock, { q: __props.q }, null, _parent));
+          _push(`</details></article>`);
+        }
+      };
+    }
+  });
+  _sfc_setup$43 = QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup;
+  QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionRecord.vue");
+    return _sfc_setup$43 ? _sfc_setup$43(props, ctx) : undefined;
+  };
+  QuestionRecord_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionRecord_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-1f132da4"]]), { __name: "QuestionRecord" });
+  ReviewSummary_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "ReviewSummary",
+    __ssrInlineRender: true,
+    props: { rows: {} },
+    setup(__props) {
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "relative overflow-x-auto" }, _attrs))}><table aria-label="Review summary" class="border-collapse tabular-nums [&amp;_th]:text-small [&amp;_th]:font-semibold [&amp;_th]:text-flow-subtext [&amp;_th]:px-2 [&amp;_th]:py-1 [&amp;_th]:border-be [&amp;_th]:border-flow-line [&amp;_th]:text-start [&amp;_th]:align-top [&amp;_td]:px-2 [&amp;_td]:py-1 [&amp;_td]:border-be [&amp;_td]:border-flow-line [&amp;_td]:text-start [&amp;_td]:align-top"><thead><tr><th scope="col">Axis</th><th scope="col">Status</th><th scope="col">Finding</th><th scope="col">User-visible impact</th><th scope="col">Location</th><th scope="col">Outcome</th></tr></thead><tbody><!--[-->`);
+        ssrRenderList$2(__props.rows, (row, i) => {
+          _push(`<tr><th scope="row">${exports_server_renderer.ssrInterpolate(("AXIS_LABELS" in _ctx ? _ctx.AXIS_LABELS : exports_vue.unref(AXIS_LABELS))[row.axis])}</th><td>${exports_server_renderer.ssrInterpolate(("REVIEW_LABELS" in _ctx ? _ctx.REVIEW_LABELS : exports_vue.unref(REVIEW_LABELS))[row.status])}`);
+          if (row.reason)
+            _push(`<p>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(row.reason) ?? ""}</p>`);
+          else
+            _push(`<!---->`);
+          _push(`</td><td>`);
+          if (row.target)
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${row.target}`)}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(row.finding ?? "") ?? ""}</a>`);
+          else
+            _push(`<!--[-->No finding recorded<!--]-->`);
+          _push(`</td><td>`);
+          if (row.impact)
+            _push(`<span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(row.impact) ?? ""}</span>`);
+          else
+            _push(`<!--[-->Not applicable<!--]-->`);
+          _push(`</td><td>`);
+          if (row.location)
+            _push(`<span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(row.location) ?? ""}</span>`);
+          else
+            _push(`<!--[-->Not applicable<!--]-->`);
+          _push(`</td><td>${exports_server_renderer.ssrInterpolate(row.blocking === undefined ? "Not applicable" : row.blocking ? "Blocking" : "Suggested")}</td></tr>`);
+        });
+        _push(`<!--]--></tbody></table></div>`);
+      };
+    }
+  });
+  _sfc_setup$42 = ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup;
+  ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReviewSummary.vue");
+    return _sfc_setup$42 ? _sfc_setup$42(props, ctx) : undefined;
+  };
+  ReviewSummary_default = Object.assign(ReviewSummary_vue_vue_type_script_setup_true_lang_default, { __name: "ReviewSummary" });
+  CodeFrame_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "CodeFrame",
+    __ssrInlineRender: true,
+    props: {
+      html: {},
+      kind: {},
+      language: {}
+    },
+    setup(__props) {
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<figure${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          class: "code grid gap-1",
+          "data-kind": __props.kind,
+          "data-language": __props.language
+        }, _attrs))}><pre class="${exports_server_renderer.ssrRenderClass([__props.kind ? "px-0!" : undefined, "relative overflow-x-auto rounded-md bg-flow-muted p-2 whitespace-pre [tab-size:4]"])}"><code class="${exports_server_renderer.ssrRenderClass([__props.kind ? ["block w-max min-w-full", __props.kind === "diff" ? "[&_.line]:ps-32 [&_.line]:after:absolute [&_.line]:after:inset-bs-0 [&_.line]:after:start-14 [&_.line]:after:w-14 [&_.line]:after:pe-3 [&_.line]:after:text-end [&_.line]:after:text-flow-subtext [&_.line]:after:tabular-nums [&_.line]:after:content-[attr(data-new)] [&_.line]:after:select-none" : undefined] : undefined, "bg-transparent px-0 [&_.tok-kw]:text-flow-mauve [&_.tok-str]:text-flow-green [&_.tok-com]:text-flow-subtext [&_.tok-com]:italic [&_.tok-num]:text-flow-peach [&_.tok-ws]:bg-[color-mix(in_oklch,var(--color-peach)_25%,transparent)] [&_.line]:relative [&_.line]:block [&_.line]:min-h-[1lh] [&_.line]:pe-3 [&_.line]:ps-18 [&_.line]:before:absolute [&_.line]:before:inset-bs-0 [&_.line]:before:start-0 [&_.line]:before:w-14 [&_.line]:before:pe-3 [&_.line]:before:text-end [&_.line]:before:text-flow-subtext [&_.line]:before:tabular-nums [&_.line]:before:content-[attr(data-old)] [&_.line]:before:select-none [&_.add]:bg-[color-mix(in_oklch,var(--color-green)_12%,var(--color-mantle))] [&_.del]:bg-[color-mix(in_oklch,var(--color-red)_12%,var(--color-mantle))] [&_.add_.mark]:text-flow-green [&_.del_.mark]:text-flow-red [&_.meta]:text-flow-subtext [&_.note]:text-flow-subtext [&_.hunk]:bg-flow-accented [&_.hunk]:text-flow-lavender [&_.line:target]:outline [&_.line:target]:outline-flow-yellow [&_.line:target]:-outline-offset-1 [&_.line:has(:target)]:outline [&_.line:has(:target)]:outline-flow-yellow [&_.line:has(:target)]:-outline-offset-1"])}">${__props.html ?? ""}</code></pre>`);
+        if (_ctx.$slots.caption) {
+          _push(`<figcaption class="text-small text-flow-subtext">`);
+          exports_server_renderer.ssrRenderSlot(_ctx.$slots, "caption", {}, null, _push, _parent);
+          _push(`</figcaption>`);
+        } else
+          _push(`<!---->`);
+        _push(`</figure>`);
+      };
+    }
+  });
+  _sfc_setup$41 = CodeFrame_vue_vue_type_script_setup_true_lang_default.setup;
+  CodeFrame_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CodeFrame.vue");
+    return _sfc_setup$41 ? _sfc_setup$41(props, ctx) : undefined;
+  };
+  CodeFrame_default = Object.assign(CodeFrame_vue_vue_type_script_setup_true_lang_default, { __name: "CodeFrame" });
+  ArtifactView_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "ArtifactView",
+    __ssrInlineRender: true,
+    props: {
+      a: {},
+      runtime: {},
+      anchor: {}
+    },
+    setup(__props) {
+      const props = __props;
+      const available = exports_vue.computed(() => !!props.runtime?.url && props.a.availability !== "unavailable");
+      const reason = exports_vue.computed(() => props.a.reason ?? props.runtime?.reason ?? "Start the runtime with the launch steps below.");
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_FigureCaption = FigureCaption_default;
+        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          class: "grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1",
+          "data-artifact": __props.a.id
+        }, _attrs))}>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_FigureCaption, {
+          a: __props.a,
+          anchor: __props.anchor,
+          as: "div"
+        }, null, _parent));
+        _push(`<div class="grid justify-self-stretch justify-items-stretch gap-1 rounded-md bg-flow-muted p-2">`);
+        if (exports_vue.unref(available))
+          _push(`<!--[--><p role="status" class="font-semibold text-flow-green" data-availability="available">Available in an isolated viewer</p><iframe${exports_server_renderer.ssrRenderAttr("id", `${__props.anchor}-viewer`)} class="block aspect-video w-full border border-flow-line bg-flow-base"${exports_server_renderer.ssrRenderAttr("title", __props.a.caption)}${exports_server_renderer.ssrRenderAttr("src", __props.runtime.url)} sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe><!--]-->`);
+        else
+          _push(`<p role="status" class="font-semibold text-flow-peach" data-availability="unavailable">Unavailable: <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reason)) ?? ""}</span></p>`);
+        _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${__props.anchor}-instructions`)} class="text-small open:grid open:gap-1.5 [&amp;&gt;:not(summary)]:text-body"${exports_server_renderer.ssrIncludeBooleanAttr(!exports_vue.unref(available) || undefined) ? " open" : ""}><summary>How to run it</summary><div class="grid gap-1.5">${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.a.launch ?? "") ?? ""}</div>`);
+        if (!__props.a.runtime && __props.a.url)
+          _push(`<p><a${exports_server_renderer.ssrRenderAttr("href", __props.a.url)} target="_blank" rel="noopener noreferrer">${exports_server_renderer.ssrInterpolate(__props.a.url)}</a></p>`);
+        else
+          _push(`<!---->`);
+        _push(`</details></div></div>`);
+      };
+    }
+  });
+  _sfc_setup$40 = ArtifactView_vue_vue_type_script_setup_true_lang_default.setup;
+  ArtifactView_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ArtifactView.vue");
+    return _sfc_setup$40 ? _sfc_setup$40(props, ctx) : undefined;
+  };
+  ArtifactView_default = Object.assign(ArtifactView_vue_vue_type_script_setup_true_lang_default, { __name: "ArtifactView" });
+  AttachmentFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "AttachmentFigure",
+    __ssrInlineRender: true,
+    props: {
+      a: {},
+      anchor: {}
+    },
+    setup(__props) {
+      const { flow } = useReaderState();
+      const props = __props;
+      const f = exports_vue.computed(() => flow.value);
+      const src = exports_vue.computed(() => `assets/${props.a.file}`);
+      exports_vue.ref();
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_ArtifactView = ArtifactView_default;
+        const _component_FigureCaption = FigureCaption_default;
+        const _component_DiagramFigure = DiagramFigure_default;
+        if (__props.a.type === "artifact")
+          _push(exports_server_renderer.ssrRenderComponent(_component_ArtifactView, exports_vue.mergeProps({
+            a: __props.a,
+            runtime: exports_vue.unref(f).runtimes[__props.a.id],
+            anchor: __props.anchor
+          }, _attrs), null, _parent));
+        else {
+          _push(`<figure${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+            id: __props.anchor,
+            class: "figure attachment grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5",
+            "data-type": __props.a.type,
+            "data-availability": __props.a.availability
+          }, _attrs))}>`);
+          _push(exports_server_renderer.ssrRenderComponent(_component_FigureCaption, {
+            a: __props.a,
+            anchor: __props.anchor
+          }, null, _parent));
+          if (__props.a.availability === "unavailable")
+            _push(`<p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span class="font-semibold text-flow-red">Not captured</span> <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.a.reason ?? "") ?? ""}</span></p>`);
+          else if (__props.a.availability === "external") {
+            _push(`<div class="grid gap-1.5"><p class="font-semibold text-flow-subtext">How to run it</p><div class="grid gap-1.5">${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.a.launch ?? "") ?? ""}</div>`);
+            if (__props.a.url)
+              _push(`<p><a${exports_server_renderer.ssrRenderAttr("href", __props.a.url)} rel="noreferrer">${exports_server_renderer.ssrInterpolate(__props.a.url)}</a></p>`);
+            else
+              _push(`<!---->`);
+            _push(`</div>`);
+          } else if (__props.a.type === "image")
+            _push(`<img class="rounded bg-flow-accented"${exports_server_renderer.ssrRenderAttr("src", exports_vue.unref(src))}${exports_server_renderer.ssrRenderAttr("alt", __props.a.caption)} loading="lazy">`);
+          else if (__props.a.type === "svg" || __props.a.type === "mermaid")
+            _push(exports_server_renderer.ssrRenderComponent(_component_DiagramFigure, { a: __props.a }, null, _parent));
+          else if (__props.a.type === "video")
+            _push(`<video class="rounded bg-flow-accented"${exports_server_renderer.ssrRenderAttr("src", exports_vue.unref(src))} controls preload="metadata"${exports_server_renderer.ssrRenderAttr("aria-label", __props.a.caption)}></video>`);
+          else
+            _push(`<p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><a${exports_server_renderer.ssrRenderAttr("href", exports_vue.unref(src))}${exports_server_renderer.ssrRenderAttr("download", __props.a.name)} target="_blank" rel="noopener">${exports_server_renderer.ssrInterpolate(__props.a.name)}</a> <span class="text-small text-flow-subtext">${exports_server_renderer.ssrInterpolate(("size" in _ctx ? _ctx.size : exports_vue.unref(size$1))(__props.a.size ?? 0))}</span></p>`);
+          _push(`</figure>`);
+        }
+      };
+    }
+  });
+  _sfc_setup$39 = AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AttachmentFigure.vue");
+    return _sfc_setup$39 ? _sfc_setup$39(props, ctx) : undefined;
+  };
+  AttachmentFigure_default = Object.assign(AttachmentFigure_vue_vue_type_script_setup_true_lang_default, { __name: "AttachmentFigure" });
+  HEADER = /^(diff |index |--- |\+\+\+ |new file mode|deleted file mode|old mode|new mode|similarity index|dissimilarity index|rename from|rename to|copy from|copy to)/;
+  HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+  JS2 = kw("async await break case catch class const continue debugger default delete do else enum export extends false finally for from function if implements import in instanceof interface let new null of private protected public readonly return satisfies static super switch this throw true try type typeof undefined var void while with yield as declare keyof");
+  C_FAMILY = kw("auto bool break case catch char class const continue default delete do double else enum extern false final float for fun func goto if import int interface let long namespace new null nil override package private protected public return self short signed sizeof static struct super switch this throw true try typedef union unsigned using val var virtual void volatile when while");
+  GO = kw("break case chan const continue default defer else fallthrough false for func go goto if import interface map nil package range return select struct switch true type var");
+  RUST = kw("as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while");
+  PY = kw("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield");
+  SH = kw("case do done elif else esac exit export fi for function if in local readonly return set shift then unset until while");
+  SQL = kw("ADD ALL ALTER AND AS ASC BEGIN BETWEEN BY CASE COMMIT CREATE DELETE DESC DISTINCT DROP ELSE END EXISTS FROM GROUP HAVING IN INDEX INNER INSERT INTO IS JOIN KEY LEFT LIMIT NOT NULL ON OR ORDER OUTER PRIMARY RETURNING RIGHT ROLLBACK SELECT SET TABLE THEN UNION UPDATE VALUES WHEN WHERE WITH");
+  LITERALS = kw("true false null");
+  LANGS = {};
+  for (const n of [
+    "js",
+    "jsx",
+    "mjs",
+    "cjs",
+    "javascript",
+    "ts",
+    "tsx",
+    "mts",
+    "cts",
+    "typescript"
+  ])
+    LANGS[n] = C_LIKE(JS2);
+  for (const n of [
+    "c",
+    "h",
+    "cpp",
+    "c++",
+    "cc",
+    "hpp",
+    "cs",
+    "csharp",
+    "java",
+    "kotlin",
+    "kt",
+    "swift",
+    "scala",
+    "dart"
+  ])
+    LANGS[n] = C_LIKE(C_FAMILY);
+  LANGS.go = C_LIKE(GO);
+  LANGS.rust = LANGS.rs = C_LIKE(RUST);
+  for (const n of ["py", "python"])
+    LANGS[n] = HASH(PY);
+  for (const n of [
+    "sh",
+    "bash",
+    "zsh",
+    "shell",
+    "fish"
+  ])
+    LANGS[n] = HASH(SH);
+  for (const n of [
+    "yaml",
+    "yml",
+    "toml",
+    "ini"
+  ])
+    LANGS[n] = HASH(LITERALS);
+  LANGS.json = {
+    line: [],
+    quotes: ['"'],
+    keywords: LITERALS
+  };
+  LANGS.sql = {
+    line: ["--"],
+    block: ["/*", "*/"],
+    quotes: ["'", '"'],
+    keywords: SQL
+  };
+  NUMBER = /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)/;
+  WORD = /^[A-Za-z_$][\w$]*/;
   typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlobalScope;
   toString2 = Object.prototype.toString;
   [injectConfigProviderContext] = /* @__PURE__ */ createContext("ConfigProvider");
@@ -109384,7 +116341,7 @@ var init_entry = __esm(() => {
       return () => exports_vue.h(Slot, attrs, { default: slots.default });
     }
   });
-  context = /* @__PURE__ */ exports_vue.reactive({
+  context2 = /* @__PURE__ */ exports_vue.reactive({
     layersRoot: /* @__PURE__ */ new Set,
     layersWithOutsidePointerEventsDisabled: /* @__PURE__ */ new Set,
     branches: /* @__PURE__ */ new Set
@@ -109423,21 +116380,21 @@ var init_entry = __esm(() => {
       const emits = __emit;
       const { forwardRef, currentElement: layerElement } = useForwardExpose();
       const ownerDocument = exports_vue.computed(() => layerElement.value?.ownerDocument ?? globalThis.document);
-      const layers = exports_vue.computed(() => context.layersRoot);
+      const layers = exports_vue.computed(() => context2.layersRoot);
       const index = exports_vue.computed(() => {
         return layerElement.value ? Array.from(layers.value).indexOf(layerElement.value) : -1;
       });
       const isBodyPointerEventsDisabled = exports_vue.computed(() => {
-        return context.layersWithOutsidePointerEventsDisabled.size > 0;
+        return context2.layersWithOutsidePointerEventsDisabled.size > 0;
       });
       const isPointerEventsEnabled = exports_vue.computed(() => {
         const localLayers = Array.from(layers.value);
-        const [highestLayerWithOutsidePointerEventsDisabled] = [...context.layersWithOutsidePointerEventsDisabled].slice(-1);
+        const [highestLayerWithOutsidePointerEventsDisabled] = [...context2.layersWithOutsidePointerEventsDisabled].slice(-1);
         const highestLayerWithOutsidePointerEventsDisabledIndex = localLayers.indexOf(highestLayerWithOutsidePointerEventsDisabled);
         return index.value >= highestLayerWithOutsidePointerEventsDisabledIndex;
       });
       const pointerDownOutside = usePointerDownOutside(async (event) => {
-        const isPointerDownOnBranch = [...context.branches].some((branch) => branch?.contains(event.target));
+        const isPointerDownOnBranch = [...context2.branches].some((branch) => branch?.contains(event.target));
         if (!props.present || !isPointerEventsEnabled.value || isPointerDownOnBranch)
           return;
         emits("pointerDownOutside", event);
@@ -109466,9 +116423,9 @@ var init_entry = __esm(() => {
         if (disableOutsidePointerEvents) {
           const doc = element.ownerDocument;
           acquireBodyPointerEvents(doc, element);
-          context.layersWithOutsidePointerEventsDisabled.add(element);
+          context2.layersWithOutsidePointerEventsDisabled.add(element);
           onCleanup(() => {
-            context.layersWithOutsidePointerEventsDisabled.delete(element);
+            context2.layersWithOutsidePointerEventsDisabled.delete(element);
             releaseBodyPointerEvents(doc, element);
           });
         }
@@ -109486,7 +116443,7 @@ var init_entry = __esm(() => {
           if (!layerElement.value)
             return;
           layers.value.delete(layerElement.value);
-          context.layersWithOutsidePointerEventsDisabled.delete(layerElement.value);
+          context2.layersWithOutsidePointerEventsDisabled.delete(layerElement.value);
         });
       });
       return (_ctx, _cache) => {
@@ -111801,2279 +118758,6 @@ var init_entry = __esm(() => {
       };
     }
   });
-  buttonVariants = cva("reader-control inline-flex items-center py-0.5", {
-    variants: { variant: {
-      soft: "bg-flow-muted",
-      outline: "bg-flow-muted border border-flow-line",
-      ghost: "bg-transparent",
-      bare: ""
-    } },
-    compoundVariants: [{
-      variant: [
-        "soft",
-        "outline",
-        "ghost"
-      ],
-      class: "justify-center gap-1 text-small font-medium text-flow-text disabled:cursor-not-allowed disabled:opacity-75"
-    }]
-  });
-  Button_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "Button",
-    __ssrInlineRender: true,
-    props: {
-      asChild: { type: Boolean },
-      as: { default: "button" },
-      variant: { default: "outline" }
-    },
-    setup(__props) {
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Primitive), exports_vue.mergeProps({
-          "data-slot": "button",
-          "data-variant": __props.variant,
-          as: __props.as,
-          "as-child": __props.asChild,
-          type: __props.as === "button" && !__props.asChild ? "button" : undefined,
-          class: ["reader-button", exports_vue.unref(buttonVariants)({ variant: __props.variant })]
-        }, _attrs), {
-          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-            if (_push)
-              exports_server_renderer.ssrRenderSlot(_ctx.$slots, "default", {}, null, _push, _parent, _scopeId);
-            else
-              return [exports_vue.renderSlot(_ctx.$slots, "default", {}, undefined, true)];
-          }),
-          _: 3
-        }, _parent));
-      };
-    }
-  });
-  _sfc_setup$60 = Button_vue_vue_type_script_setup_true_lang_default.setup;
-  Button_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Button.vue");
-    return _sfc_setup$60 ? _sfc_setup$60(props, ctx) : undefined;
-  };
-  Button_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(Button_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-3df077bb"]]), { __name: "UiButton" });
-  MONTHS = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec"
-  ];
-  STATE_LABELS = {
-    "not-started": "Not started",
-    "in-progress": "In progress",
-    finished: "Finished"
-  };
-  CLAIM_LABELS = {
-    confirmed: "Confirmed",
-    cleared: "Cleared",
-    unproven: "Unproven"
-  };
-  TYPE_LABELS = {
-    image: "Image",
-    video: "Video",
-    svg: "SVG figure",
-    mermaid: "Mermaid diagram",
-    file: "File",
-    trace: "Trace",
-    evidence: "Captured evidence",
-    artifact: "Runnable artifact"
-  };
-  TASK_LABELS = {
-    pending: "To do",
-    active: "Active",
-    done: "Done",
-    skipped: "Skipped",
-    inapplicable: "Does not apply"
-  };
-  END_LABELS = {
-    commit: "Commit",
-    "merge-ready": "Merge-ready",
-    shipped: "Shipped"
-  };
-  PR_LABELS = {
-    open: "Open",
-    merged: "Merged",
-    closed: "Closed"
-  };
-  CHECK_LABELS = {
-    passed: "Passed",
-    failed: "Failed",
-    pending: "Pending"
-  };
-  OUTCOME_LABELS = {
-    succeeded: "Succeeded",
-    failed: "Failed",
-    blocked: "Blocked",
-    skipped: "Skipped",
-    unknown: "Outcome unknown",
-    noted: "Noted"
-  };
-  AXIS_LABELS = {
-    standards: "Standards",
-    spec: "Spec",
-    "blast-radius": "Blast radius"
-  };
-  REVIEW_LABELS = {
-    findings: "Findings",
-    clean: "Clean",
-    skipped: "Skipped",
-    unavailable: "Unavailable",
-    blocked: "Blocked"
-  };
-  VERDICT_LABELS = {
-    chosen: "Chosen",
-    tie: "Tie",
-    inconclusive: "Inconclusive"
-  };
-  MEASURE_LABELS = {
-    better: "Reported better",
-    worse: "Reported worse",
-    "no-difference": "Reported no measurable difference",
-    inconclusive: "Reported inconclusive"
-  };
-  PROVENANCE = {
-    picked: "your pick",
-    written: "your recorded words",
-    resolved: "read from your words",
-    unresolved: "not your answer",
-    open: "not answered"
-  };
-  SHAPE_LABELS = {
-    cards: "Cards",
-    review: "Review",
-    ledger: "Ledger",
-    table: "Table",
-    document: "Document",
-    code: "Code",
-    timeline: "Timeline",
-    prototype: "Prototype",
-    comparison: "Comparison",
-    metrics: "Metrics",
-    quiz: "Quiz",
-    demo: "Demo"
-  };
-  sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-  OVERVIEW_JUMP = [
-    {
-      id: "overview:decisions",
-      label: "Open decisions"
-    },
-    {
-      id: "overview:progress-row",
-      label: "Progress"
-    },
-    {
-      id: "observations",
-      label: "Observations"
-    },
-    {
-      id: "overview:visit-row",
-      label: "Changed since your last visit"
-    },
-    {
-      id: "overview:stages-row",
-      label: "All Stages"
-    },
-    {
-      id: "overview:topics-row",
-      label: "Topics"
-    }
-  ];
-  NON_CONSENT = {
-    headless: "Headless, not your answer",
-    cancelled: "Cancelled, not your answer",
-    "timed-out": "Timed out, not your answer",
-    empty: "Empty response, not your answer"
-  };
-  current = exports_vue.ref();
-  mapOpen = exports_vue.ref(false);
-  mapTab = exports_vue.ref("stages");
-  jumpOpen = exports_vue.ref(false);
-  tab = exports_vue.ref("overview");
-  FlowBar_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "FlowBar",
-    __ssrInlineRender: true,
-    setup(__props) {
-      const { flow } = useReaderState();
-      const f = exports_vue.computed(() => flow.value);
-      const stage = exports_vue.computed(() => f.value.stage.get(tab.value));
-      const stageName = exports_vue.computed(() => stage.value ? stageWorkName(f.value, stage.value) : tab.value === "topics" ? "Topics" : "Overview");
-      const chips = exports_vue.computed(() => waitingChips(f.value, tab.value, current.value));
-      const slotSizes = exports_vue.computed(() => ({
-        "--queue-slot": `${String(chips.value.queue.at(-1)?.q.q ?? 1).length + 2}ch`,
-        "--open-slot": `${String(chips.value.questionCount).length + 6}ch`,
-        "--queue-count-slot": `${String(chips.value.questionCount).length + 1}ch`,
-        "--other-slot": `${String(chips.value.stageCount).length + 1}ch`,
-        "--current-slot": chips.value.selected ? "var(--queue-chip-width)" : "0px"
-      }));
-      const slots = exports_vue.useTemplateRef("slots");
-      const ruler = exports_vue.useTemplateRef("ruler");
-      const width = exports_vue.shallowRef(0);
-      const sizes = exports_vue.shallowRef([]);
-      function measure() {
-        if (!slots.value || !ruler.value)
-          return;
-        width.value = slots.value.getBoundingClientRect().width;
-        sizes.value = [...ruler.value.children].map((el) => el.getBoundingClientRect().width);
-      }
-      useResizeObserver$1([slots, ruler], measure);
-      exports_vue.watch(slotSizes, measure, { flush: "post" });
-      const packed = exports_vue.computed(() => packWaitingChips(chips.value, width.value, sizes.value));
-      const hiddenQueue = exports_vue.computed(() => packed.value.hiddenQueue);
-      const hiddenStages = exports_vue.computed(() => packed.value.hiddenStages);
-      const waitingLabel = exports_vue.computed(() => `+${hiddenStages.value} waiting ${hiddenStages.value === 1 ? "Stage" : "Stages"}`);
-      const queueLabel = exports_vue.computed(() => `+${hiddenQueue.value} open`);
-      const inlineWaiting = exports_vue.computed(() => hiddenStages.value > 0 && !packed.value.waitingCount);
-      const inlineQueue = exports_vue.computed(() => hiddenQueue.value > 0 && !packed.value.openCount);
-      function openMap() {
-        mapTab.value = "stages";
-        mapOpen.value = true;
-      }
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<nav${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          class: "bar sticky inset-bs-0 z-1 [grid-column:1/-1]! border-be border-flow-line bg-flow-base",
-          "aria-label": "Flow navigation"
-        }, _attrs))} data-v-705bfe3e><div class="bar-row" style="${exports_server_renderer.ssrRenderStyle(exports_vue.unref(slotSizes))}" data-v-705bfe3e><span class="identity project text-flow-subtext"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(f).project)} dir="auto" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).project)}</span><a href="#overview" class="identity flow-title min-h-control content-center text-flow-text font-bold"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(f).flow.title)}${exports_server_renderer.ssrRenderAttr("aria-current", exports_vue.unref(tab) === "overview" ? "page" : undefined)} dir="auto" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).flow.title)}</a><span class="identity stage-title text-flow-blue font-semibold"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(stageName))}${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(stage)?.state)} dir="auto" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(exports_vue.unref(stageName))}</span><div class="slots" data-v-705bfe3e><!--[-->`);
-        ssrRenderList$2(exports_vue.unref(packed).questions, ({ q, concern }) => {
-          _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)} class="${exports_server_renderer.ssrRenderClass([[chipClass, concern ? "text-flow-peach!" : exports_vue.unref(current) === q.id ? "text-flow-blue!" : ""], "queue-chip aria-[current=location]:border-flow-blue aria-[current=location]:bg-flow-accented"])}"${exports_server_renderer.ssrRenderAttr("aria-current", exports_vue.unref(current) === q.id ? "location" : undefined)}${exports_server_renderer.ssrRenderAttr("aria-label", `Q${q.q}. ${q.title}${concern ? " \xB7 Concern recorded" : ""}`)}${exports_server_renderer.ssrRenderAttr("title", `${q.title}${concern ? " \xB7 Concern recorded" : ""}`)} data-v-705bfe3e><span class="truncate" data-v-705bfe3e>Q${exports_server_renderer.ssrInterpolate(q.q)}</span>`);
-          if (concern)
-            _push(`<span class="shrink-0 font-extrabold" aria-hidden="true" data-v-705bfe3e>!</span>`);
-          else
-            _push(`<!---->`);
-          _push(`</a>`);
-        });
-        _push(`<!--]-->`);
-        if (exports_vue.unref(packed).openCount)
-          _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-            variant: "bare",
-            class: ["open-count", chipClass],
-            "aria-haspopup": "dialog",
-            onClick: ($event) => jumpOpen.value = true
-          }, {
-            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-              if (_push)
-                _push(`<span class="truncate" data-v-705bfe3e${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(queueLabel))}</span>`);
-              else
-                return [exports_vue.createVNode("span", { class: "truncate" }, exports_vue.toDisplayString(exports_vue.unref(queueLabel)), 1)];
-            }),
-            _: 1
-          }, _parent));
-        else
-          _push(`<!---->`);
-        _push(`<!--[-->`);
-        ssrRenderList$2(exports_vue.unref(packed).stages, ({ stage: st, count, name }) => {
-          _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${st.id}`)} class="${exports_server_renderer.ssrRenderClass([chipClass, "waiting-chip"])}"${exports_server_renderer.ssrRenderAttr("title", `${name} \xB7 ${count} open`)}${exports_server_renderer.ssrRenderAttr("aria-label", `${name} \xB7 ${count} open`)} data-v-705bfe3e><span class="truncate" dir="auto" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(name)}</span><span class="shrink-0 text-flow-peach" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(count)}</span></a>`);
-        });
-        _push(`<!--]-->`);
-        if (exports_vue.unref(packed).waitingCount)
-          _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-            variant: "bare",
-            class: ["waiting-count", chipClass],
-            "aria-haspopup": "dialog",
-            "aria-label": exports_vue.unref(waitingLabel),
-            title: exports_vue.unref(waitingLabel),
-            onClick: openMap
-          }, {
-            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-              if (_push)
-                _push(`<span class="truncate" data-v-705bfe3e${_scopeId}>+${exports_server_renderer.ssrInterpolate(exports_vue.unref(hiddenStages))}</span>`);
-              else
-                return [exports_vue.createVNode("span", { class: "truncate" }, "+" + exports_vue.toDisplayString(exports_vue.unref(hiddenStages)), 1)];
-            }),
-            _: 1
-          }, _parent));
-        else
-          _push(`<!---->`);
-        _push(`</div>`);
-        _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-          id: "flow-stages",
-          class: "action shrink-0 text-small leading-none [--count-slot:var(--other-slot)]",
-          "aria-label": exports_vue.unref(inlineWaiting) ? `Stages \xB7 ${exports_vue.unref(waitingLabel)}` : "Stages",
-          "aria-description": exports_vue.unref(hiddenStages) && !exports_vue.unref(inlineWaiting) ? exports_vue.unref(waitingLabel) : undefined,
-          title: exports_vue.unref(hiddenStages) ? `Stages (m) \xB7 ${exports_vue.unref(waitingLabel)}` : "Stages (m)",
-          "aria-haspopup": "dialog",
-          "aria-keyshortcuts": "m",
-          onClick: openMap
-        }, {
-          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-            if (_push) {
-              _push(`<span class="action-label truncate" aria-hidden="true" data-v-705bfe3e${_scopeId}>Stages</span><span class="i-lucide-list-tree action-icon size-[1.25em]" aria-hidden="true" data-v-705bfe3e${_scopeId}></span><span class="action-hint" aria-hidden="true" data-v-705bfe3e${_scopeId}>`);
-              if (exports_vue.unref(inlineWaiting))
-                _push(`<span class="max-w-full truncate" data-v-705bfe3e${_scopeId}>+${exports_server_renderer.ssrInterpolate(exports_vue.unref(hiddenStages))}</span>`);
-              else
-                _push(`<kbd data-v-705bfe3e${_scopeId}>m</kbd>`);
-              _push(`</span>`);
-            } else
-              return [
-                exports_vue.createVNode("span", {
-                  class: "action-label truncate",
-                  "aria-hidden": "true"
-                }, "Stages"),
-                exports_vue.createVNode("span", {
-                  class: "i-lucide-list-tree action-icon size-[1.25em]",
-                  "aria-hidden": "true"
-                }),
-                exports_vue.createVNode("span", {
-                  class: "action-hint",
-                  "aria-hidden": "true"
-                }, [exports_vue.unref(inlineWaiting) ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
-                  key: 0,
-                  class: "max-w-full truncate"
-                }, "+" + exports_vue.toDisplayString(exports_vue.unref(hiddenStages)), 1)) : (exports_vue.openBlock(), exports_vue.createBlock("kbd", { key: 1 }, "m"))])
-              ];
-          }),
-          _: 1
-        }, _parent));
-        _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-          id: "flow-jump",
-          class: "action shrink-0 text-small leading-none [--count-slot:var(--queue-count-slot)]",
-          "aria-label": exports_vue.unref(inlineQueue) ? `Jump \xB7 ${exports_vue.unref(queueLabel)}` : "Jump",
-          "aria-description": exports_vue.unref(hiddenQueue) && !exports_vue.unref(inlineQueue) ? exports_vue.unref(queueLabel) : undefined,
-          title: exports_vue.unref(hiddenQueue) ? `Jump (g) \xB7 ${exports_vue.unref(queueLabel)}` : "Jump (g)",
-          "aria-haspopup": "dialog",
-          "aria-keyshortcuts": "g",
-          onClick: ($event) => jumpOpen.value = true
-        }, {
-          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-            if (_push) {
-              _push(`<span class="action-label truncate" aria-hidden="true" data-v-705bfe3e${_scopeId}>Jump</span><span class="i-lucide-list-end action-icon size-[1.25em]" aria-hidden="true" data-v-705bfe3e${_scopeId}></span><span class="action-hint" aria-hidden="true" data-v-705bfe3e${_scopeId}>`);
-              if (exports_vue.unref(inlineQueue))
-                _push(`<span class="max-w-full truncate" data-v-705bfe3e${_scopeId}>+${exports_server_renderer.ssrInterpolate(exports_vue.unref(hiddenQueue))}</span>`);
-              else
-                _push(`<kbd data-v-705bfe3e${_scopeId}>g</kbd>`);
-              _push(`</span>`);
-            } else
-              return [
-                exports_vue.createVNode("span", {
-                  class: "action-label truncate",
-                  "aria-hidden": "true"
-                }, "Jump"),
-                exports_vue.createVNode("span", {
-                  class: "i-lucide-list-end action-icon size-[1.25em]",
-                  "aria-hidden": "true"
-                }),
-                exports_vue.createVNode("span", {
-                  class: "action-hint",
-                  "aria-hidden": "true"
-                }, [exports_vue.unref(inlineQueue) ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
-                  key: 0,
-                  class: "max-w-full truncate"
-                }, "+" + exports_vue.toDisplayString(exports_vue.unref(hiddenQueue)), 1)) : (exports_vue.openBlock(), exports_vue.createBlock("kbd", { key: 1 }, "g"))])
-              ];
-          }),
-          _: 1
-        }, _parent));
-        _push(`<div class="ruler" aria-hidden="true" data-v-705bfe3e><span class="queue-chip" data-v-705bfe3e></span><span class="open-count" data-v-705bfe3e></span><span class="waiting-chip" data-v-705bfe3e></span><span class="waiting-count" data-v-705bfe3e></span><span class="gap-size" data-v-705bfe3e></span></div></div></nav>`);
-      };
-    }
-  });
-  _sfc_setup$59 = FlowBar_vue_vue_type_script_setup_true_lang_default.setup;
-  FlowBar_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowBar.vue");
-    return _sfc_setup$59 ? _sfc_setup$59(props, ctx) : undefined;
-  };
-  FlowBar_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowBar_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-705bfe3e"]]), { __name: "FlowBar" });
-  FlowMasthead_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "FlowMasthead",
-    __ssrInlineRender: true,
-    setup(__props) {
-      const { flow } = useReaderState();
-      const f = exports_vue.computed(() => flow.value);
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<header${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "masthead grid gap-1 pbe-2" }, _attrs))}>`);
-        if (exports_vue.unref(f).flow.crumb)
-          _push(`<p class="quiet">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(f).flow.crumb) ?? ""}</p>`);
-        else
-          _push(`<!---->`);
-        _push(`<h1>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(f).flow.title) ?? ""}</h1></header>`);
-      };
-    }
-  });
-  _sfc_setup$58 = FlowMasthead_vue_vue_type_script_setup_true_lang_default.setup;
-  FlowMasthead_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowMasthead.vue");
-    return _sfc_setup$58 ? _sfc_setup$58(props, ctx) : undefined;
-  };
-  FlowMasthead_default = Object.assign(FlowMasthead_vue_vue_type_script_setup_true_lang_default, { __name: "FlowMasthead" });
-  ContextNotes_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "ContextNotes",
-    __ssrInlineRender: true,
-    setup(__props) {
-      const { flow } = useReaderState();
-      const f = exports_vue.computed(() => flow.value);
-      const lists = exports_vue.computed(() => f.value.contextLists);
-      const ask = (id) => f.value.question.get(id);
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<details${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          id: "context-notes",
-          class: "context-outline py-1 border-be border-flow-line open:grid open:gap-2 open:pbe-2"
-        }, _attrs))}><summary>Context and related notes</summary><div class="grid gap-2">`);
-        if (exports_vue.unref(lists).backgrounds.length) {
-          _push(`<section aria-labelledby="context-backgrounds"><h2 id="context-backgrounds" class="eyebrow">Backgrounds</h2><ul class="bullets gap-1 ps-3"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(lists).backgrounds, ({ stage, bg }) => {
-            _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${bg.id}`)}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(bg.title) ?? ""}</a> <span class="quiet">${exports_server_renderer.ssrInterpolate(stage.label)}</span></li>`);
-          });
-          _push(`<!--]--></ul></section>`);
-        } else
-          _push(`<!---->`);
-        if (exports_vue.unref(f).topics.length) {
-          _push(`<section aria-labelledby="context-topics"><h2 id="context-topics" class="eyebrow">Topic notes</h2><ul class="bullets gap-1 ps-3"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(f).topics, (t) => {
-            _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${t.id}`)}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.title) ?? ""}</a>`);
-            if (t.questions.length) {
-              _push(`<span class="quiet"> \xB7 asked in <!--[-->`);
-              ssrRenderList$2(t.questions, (id, i) => {
-                _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? ", " : "")}<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)}>Q${exports_server_renderer.ssrInterpolate(ask(id)?.q)}</a><!--]-->`);
-              });
-              _push(`<!--]--></span>`);
-            } else
-              _push(`<!---->`);
-            _push(`</li>`);
-          });
-          _push(`<!--]--></ul></section>`);
-        } else
-          _push(`<!---->`);
-        if (exports_vue.unref(lists).terms.length) {
-          _push(`<section aria-labelledby="context-terms"><h2 id="context-terms" class="eyebrow">Term notes</h2><dl class="grid gap-1 [&amp;_dt]:font-semibold [&amp;_dt]:text-flow-teal [&amp;_dd+dt]:mbs-1"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(lists).terms, ({ q, t }) => {
-            _push(`<!--[--><dt><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.term) ?? ""}</span> <a class="quiet"${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)}>on Q${exports_server_renderer.ssrInterpolate(q.q)}</a></dt><dd class="ms-0">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.text) ?? ""}</dd><!--]-->`);
-          });
-          _push(`<!--]--></dl></section>`);
-        } else
-          _push(`<!---->`);
-        if (exports_vue.unref(lists).backlinks.length) {
-          _push(`<section aria-labelledby="context-backlinks"><h2 id="context-backlinks" class="eyebrow">Backlinks</h2><ul class="bullets gap-1 ps-3"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(lists).backlinks, (b) => {
-            _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${b.link.anchor}`)}><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.link.title) ?? ""}</span> `);
-            if (b.link.entry)
-              _push(`<span class="entry-id">${exports_server_renderer.ssrInterpolate(b.link.entry)}</span>`);
-            else
-              _push(`<!---->`);
-            _push(`</a> informs <a${exports_server_renderer.ssrRenderAttr("href", `#${b.q.id}`)}>Q${exports_server_renderer.ssrInterpolate(b.q.q)}</a></li>`);
-          });
-          _push(`<!--]--></ul></section>`);
-        } else
-          _push(`<!---->`);
-        _push(`<p class="meta"><a href="#progress">Authored progress</a><a href="#observations">Read-only observations</a></p></div></details>`);
-      };
-    }
-  });
-  _sfc_setup$57 = ContextNotes_vue_vue_type_script_setup_true_lang_default.setup;
-  ContextNotes_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ContextNotes.vue");
-    return _sfc_setup$57 ? _sfc_setup$57(props, ctx) : undefined;
-  };
-  ContextNotes_default = Object.assign(ContextNotes_vue_vue_type_script_setup_true_lang_default, { __name: "ContextNotes" });
-  sharedClock = createSharedComposable$1((initial) => {
-    const now = exports_vue.shallowRef(initial);
-    useIntervalFn(() => {
-      now.value = Date.now();
-    }, 60000);
-    return now;
-  });
-  OpenDecisions_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "OpenDecisions",
-    __ssrInlineRender: true,
-    setup(__props) {
-      const { flow } = useReaderState();
-      const now = useReadingClock();
-      const groups = exports_vue.computed(() => flow.value.waiting.byStage);
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<section${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          id: "overview:decisions",
-          class: "grid gap-3 min-w-0 wrap-anywhere",
-          "data-stop": "",
-          "aria-labelledby": "overview:decisions-title"
-        }, _attrs))}><h3 id="overview:decisions-title">Open decisions</h3>`);
-        if (!exports_vue.unref(groups).size)
-          _push(`<p class="quiet">No open decisions.</p>`);
-        else
-          _push(`<!---->`);
-        _push(`<!--[-->`);
-        ssrRenderList$2(exports_vue.unref(groups), ([id, group]) => {
-          _push(`<section class="grid gap-1"><h4 class="font-semibold" dir="auto">${exports_server_renderer.ssrInterpolate(group.name)} `);
-          if (group.name !== group.stage.label)
-            _push(`<span class="quiet">${exports_server_renderer.ssrInterpolate(group.stage.label)}</span>`);
-          else
-            _push(`<!---->`);
-          _push(`</h4><ol class="grid list-none divide-y divide-flow-line rounded-md border border-flow-line bg-flow-muted"><!--[-->`);
-          ssrRenderList$2(group.items, ({ q, lead, status, time, timestamp }) => {
-            _push(`<li class="grid gap-1 px-3 py-2"><div class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><a${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)} class="font-semibold" dir="auto">${exports_vue.unref(inlineLinkLabel)(q.title) ?? ""}</a><span class="${exports_server_renderer.ssrRenderClass([status === "Open" ? "" : "font-semibold text-flow-peach", "quiet"])}">${exports_server_renderer.ssrInterpolate(status)}</span>`);
-            if (time)
-              _push(`<time${exports_server_renderer.ssrRenderAttr("datetime", time)}${exports_server_renderer.ssrRenderAttr("title", ("eventTime" in _ctx ? _ctx.eventTime : exports_vue.unref(eventTime))(time))}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(readingAge)(timestamp, exports_vue.unref(now)))}</time>`);
-            else
-              _push(`<!---->`);
-            _push(`</div>`);
-            if (lead)
-              _push(`<p class="text-flow-toned" dir="auto">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(lead) ?? ""}</p>`);
-            else
-              _push(`<!---->`);
-            _push(`</li>`);
-          });
-          _push(`<!--]--></ol></section>`);
-        });
-        _push(`<!--]--></section>`);
-      };
-    }
-  });
-  _sfc_setup$56 = OpenDecisions_vue_vue_type_script_setup_true_lang_default.setup;
-  OpenDecisions_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/OpenDecisions.vue");
-    return _sfc_setup$56 ? _sfc_setup$56(props, ctx) : undefined;
-  };
-  OpenDecisions_default = Object.assign(OpenDecisions_vue_vue_type_script_setup_true_lang_default, { __name: "OpenDecisions" });
-  ProgressPanel_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "ProgressPanel",
-    __ssrInlineRender: true,
-    setup(__props) {
-      const { flow, observations } = useReaderState();
-      const f = exports_vue.computed(() => flow.value);
-      const p = exports_vue.computed(() => f.value.progress);
-      const stageLabel = (id) => f.value.stage.get(id)?.label ?? id;
-      const lists = exports_vue.computed(() => f.value.progressLists);
-      const verdict = exports_vue.computed(() => {
-        const v = p.value;
-        if (v.complete)
-          return v.delivery ? "Complete: every task is settled and the requested End state is reached." : "Complete: every task is settled; this Flow delivers no commit or PR.";
-        const why = [];
-        if (!v.tasks.length)
-          why.push("no tasks recorded");
-        const { tasksLeft, blockersLeft } = lists.value;
-        if (tasksLeft)
-          why.push(`${tasksLeft} ${tasksLeft === 1 ? "task" : "tasks"} left`);
-        if (blockersLeft)
-          why.push(`${blockersLeft} open ${blockersLeft === 1 ? "blocker" : "blockers"}`);
-        if (v.delivery === undefined)
-          why.push("End state not chosen");
-        else if (!v.end_state_met)
-          why.push("requested End state not reached");
-        return `Not complete: ${why.join(", ")}.`;
-      });
-      const taskLine = exports_vue.computed(() => {
-        const { done, work, active, blocked, skipped } = lists.value;
-        return [
-          `${done} of ${work} done`,
-          ...active ? [`${active} active`] : [],
-          ...blocked ? [`${blocked} blocked`] : [],
-          ...skipped ? [`${skipped} skipped or not applicable`] : []
-        ].join(", ");
-      });
-      const taskTitle = (id) => lists.value.tasks.get(id)?.title ?? id;
-      const blockerText = (id) => lists.value.blockers.get(id)?.text ?? id;
-      const KINDS = {
-        git: "Git",
-        ci: "CI",
-        "code-host": "Code host"
-      };
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<!--[--><section id="progress" class="progress grid gap-2 p-2 border border-flow-line rounded-md bg-flow-muted [&amp;_.tag]:text-flow-state" data-stop aria-labelledby="progress-title"${exports_server_renderer.ssrRenderAttr("data-complete", exports_vue.unref(p).complete ? "" : undefined)}><h3 id="progress-title">Authored progress</h3><p class="${exports_server_renderer.ssrRenderClass([exports_vue.unref(p).complete ? "text-flow-green" : "text-flow-peach", "font-semibold"])}">${exports_server_renderer.ssrInterpolate(exports_vue.unref(verdict))}</p><dl class="facts grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-2 [&amp;_dt]:text-flow-subtext [&amp;_dt]:text-small [&amp;_dt]:font-semibold [&amp;_dd]:ms-0"><div><dt>Tasks</dt><dd>${exports_server_renderer.ssrInterpolate(exports_vue.unref(p).tasks.length ? exports_vue.unref(taskLine) : "None recorded")}</dd></div><div><dt>Stages</dt><dd>${exports_server_renderer.ssrInterpolate(exports_vue.unref(p).stages.finished)} of ${exports_server_renderer.ssrInterpolate(exports_vue.unref(p).stages.total)} finished</dd></div><div><dt>Requested End state</dt><dd>`);
-        if (!exports_vue.unref(p).requested)
-          _push(`<!--[-->Not chosen<!--]-->`);
-        else
-          _push(`<!--[-->${exports_server_renderer.ssrInterpolate(exports_vue.unref(p).requested.value === "none" ? "None: not a delivery Flow" : ("END_LABELS" in _ctx ? _ctx.END_LABELS : exports_vue.unref(END_LABELS))[exports_vue.unref(p).requested.value])} <span class="quiet">${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(exports_vue.unref(p).requested.time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(p).requested.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(exports_vue.unref(p).requested.stage))}</a></span><!--]-->`);
-        _push(`</dd></div><div><dt>Reached End state</dt><dd>`);
-        if (exports_vue.unref(p).requested?.value === "none")
-          _push(`<!--[-->Does not apply<!--]-->`);
-        else if (!exports_vue.unref(p).reached)
-          _push(`<!--[-->Not reached<!--]-->`);
-        else {
-          _push(`<!--[-->${exports_server_renderer.ssrInterpolate(("END_LABELS" in _ctx ? _ctx.END_LABELS : exports_vue.unref(END_LABELS))[exports_vue.unref(p).reached.value])} <span class="quiet">${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(exports_vue.unref(p).reached.time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(p).reached.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(exports_vue.unref(p).reached.stage))}</a></span>`);
-          if (exports_vue.unref(p).reached.evidence.length) {
-            _push(`<details id="progress-reached-evidence" class="disclosure"><summary>Evidence</summary><ul class="bullets"><!--[-->`);
-            ssrRenderList$2(exports_vue.unref(p).reached.evidence, (e, i) => {
-              _push(`<li>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(e) ?? ""}</li>`);
-            });
-            _push(`<!--]--></ul></details>`);
-          } else
-            _push(`<!---->`);
-          _push(`<!--]-->`);
-        }
-        _push(`</dd></div>`);
-        if (exports_vue.unref(p).prs.length) {
-          _push(`<div><dt>PRs</dt><dd><ul class="bullets"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(p).prs, (x) => {
-            _push(`<li${exports_server_renderer.ssrRenderAttr("id", x.id)}><a${exports_server_renderer.ssrRenderAttr("href", x.url)}>${exports_server_renderer.ssrInterpolate(x.title ?? x.url)}</a> <span class="tag"${exports_server_renderer.ssrRenderAttr("data-pr", x.state)}>${exports_server_renderer.ssrInterpolate(("PR_LABELS" in _ctx ? _ctx.PR_LABELS : exports_vue.unref(PR_LABELS))[x.state])}</span><span class="quiet">reported ${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(x.reported.time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${x.reported.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(x.reported.stage))}</a></span></li>`);
-          });
-          _push(`<!--]--></ul></dd></div>`);
-        } else
-          _push(`<!---->`);
-        if (exports_vue.unref(p).checks.length) {
-          _push(`<div><dt>Checks</dt><dd><ul class="bullets"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(p).checks, (x) => {
-            _push(`<li${exports_server_renderer.ssrRenderAttr("id", x.id)}><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(x.name) ?? ""}</span> <span class="tag"${exports_server_renderer.ssrRenderAttr("data-check", x.outcome)}>${exports_server_renderer.ssrInterpolate(("CHECK_LABELS" in _ctx ? _ctx.CHECK_LABELS : exports_vue.unref(CHECK_LABELS))[x.outcome])}</span><span class="quiet">reported ${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(x.reported.time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${x.reported.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(x.reported.stage))}</a></span>`);
-            if (x.evidence.length) {
-              _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${x.id}-evidence`)} class="disclosure"><summary>Evidence</summary><ul class="bullets"><!--[-->`);
-              ssrRenderList$2(x.evidence, (e, i) => {
-                _push(`<li>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(e) ?? ""}</li>`);
-              });
-              _push(`<!--]--></ul></details>`);
-            } else
-              _push(`<!---->`);
-            _push(`</li>`);
-          });
-          _push(`<!--]--></ul></dd></div>`);
-        } else
-          _push(`<!---->`);
-        _push(`</dl>`);
-        if (exports_vue.unref(lists).openBlockers.length) {
-          _push(`<div class="labelled blockers"><p class="font-semibold text-flow-red">Blockers</p><ul class="bullets"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(lists).openBlockers, (b) => {
-            _push(`<li${exports_server_renderer.ssrRenderAttr("id", b.id)}><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.text) ?? ""}</span>`);
-            if (b.tasks.length) {
-              _push(`<span class="quiet"> blocks <!--[-->`);
-              ssrRenderList$2(b.tasks, (id, i) => {
-                _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? ", " : "")}<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)}>${exports_server_renderer.ssrInterpolate(taskTitle(id))}</a><!--]-->`);
-              });
-              _push(`<!--]--></span>`);
-            } else
-              _push(`<!---->`);
-            _push(`<span class="quiet">${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(b.opened))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${b.stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(b.stage))}</a></span></li>`);
-          });
-          _push(`<!--]--></ul></div>`);
-        } else
-          _push(`<!---->`);
-        if (exports_vue.unref(p).tasks.length) {
-          _push(`<ol class="tasks grid gap-1 ps-0 list-none"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(p).tasks, (t) => {
-            _push(`<li${exports_server_renderer.ssrRenderAttr("id", t.id)} class="task flex flex-wrap items-baseline gap-x-3 gap-y-1 data-[task=skipped]:text-flow-subtext data-[task=inapplicable]:text-flow-subtext"${exports_server_renderer.ssrRenderAttr("data-task", t.state)}${exports_server_renderer.ssrRenderAttr("data-blocked", t.blocked_by.length ? "" : undefined)}><span class="tag [min-inline-size:7em]">${exports_server_renderer.ssrInterpolate(("TASK_LABELS" in _ctx ? _ctx.TASK_LABELS : exports_vue.unref(TASK_LABELS))[t.state])}</span><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.title) ?? ""}</span>`);
-            if (t.blocked_by.length) {
-              _push(`<span class="blocked text-flow-red text-small font-semibold">Blocked: <!--[-->`);
-              ssrRenderList$2(t.blocked_by, (id, i) => {
-                _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? "; " : "")}<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)}>${exports_server_renderer.ssrInterpolate(blockerText(id))}</a><!--]-->`);
-              });
-              _push(`<!--]--></span>`);
-            } else
-              _push(`<!---->`);
-            _push(`<span class="quiet">${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(t.updates.at(-1).time))}, <a${exports_server_renderer.ssrRenderAttr("href", `#${t.updates.at(-1).stage}`)}>${exports_server_renderer.ssrInterpolate(stageLabel(t.updates.at(-1).stage))}</a></span>`);
-            if (t.reason)
-              _push(`<p class="reason basis-full">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.reason) ?? ""}</p>`);
-            else
-              _push(`<!---->`);
-            if (t.evidence.length) {
-              _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${t.id}-evidence`)} class="disclosure basis-full"><summary>Evidence</summary><ul class="bullets"><!--[-->`);
-              ssrRenderList$2(t.evidence, (e, i) => {
-                _push(`<li>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(e) ?? ""}</li>`);
-              });
-              _push(`<!--]--></ul></details>`);
-            } else
-              _push(`<!---->`);
-            if (exports_vue.unref(lists).resolvedByTask.has(t.id)) {
-              _push(`<ul class="bullets resolved basis-full"><!--[-->`);
-              ssrRenderList$2(exports_vue.unref(lists).resolvedByTask.get(t.id), (b) => {
-                _push(`<li><span class="label">Blocker resolved</span> <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.resolved.text) ?? ""}</span> <span class="quiet">Was: <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.text) ?? ""}</span></span></li>`);
-              });
-              _push(`<!--]--></ul>`);
-            } else
-              _push(`<!---->`);
-            _push(`</li>`);
-          });
-          _push(`<!--]--></ol>`);
-        } else
-          _push(`<!---->`);
-        _push(`</section><section id="observations" class="observations grid gap-2 p-2 border border-dashed border-flow-line rounded-md bg-flow-muted [&amp;_.tag]:text-flow-state" data-stop aria-labelledby="observations-title"><h3 id="observations-title">Read-only observations</h3><p class="quiet">Observed outside the Flow. They change no authored content, completion, or authorization.</p>`);
-        if (!exports_vue.unref(observations))
-          _push(`<p class="quiet">Not observed yet.</p>`);
-        else {
-          _push(`<ul class="bullets"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(observations), (o, kind) => {
-            _push(`<li${exports_server_renderer.ssrRenderAttr("id", `observation-${kind}`)}${exports_server_renderer.ssrRenderAttr("data-observation", o.status)}><strong>${exports_server_renderer.ssrInterpolate(KINDS[kind] ?? kind)}</strong> <span class="tag">${exports_server_renderer.ssrInterpolate(o.status)}</span><p class="quiet">${exports_server_renderer.ssrInterpolate(o.provenance.adapter)} \xB7 ${exports_server_renderer.ssrInterpolate(o.provenance.source)}`);
-            if (o.observed_at)
-              _push(`<!--[--> \xB7 observed <time${exports_server_renderer.ssrRenderAttr("datetime", o.observed_at)}>${exports_server_renderer.ssrInterpolate(o.observed_at)}</time><!--]-->`);
-            else
-              _push(`<!---->`);
-            if (o.attempted_at)
-              _push(`<!--[--> \xB7 attempted ${exports_server_renderer.ssrInterpolate(o.attempted_at)}<!--]-->`);
-            else
-              _push(`<!---->`);
-            _push(`</p>`);
-            if (o.reason)
-              _push(`<p>${exports_server_renderer.ssrInterpolate(o.reason)}</p>`);
-            else
-              _push(`<!---->`);
-            if (o.records.length) {
-              _push(`<ul class="bullets"><!--[-->`);
-              ssrRenderList$2(o.records, (rec, i) => {
-                _push(`<li>`);
-                if (rec.url)
-                  _push(`<a${exports_server_renderer.ssrRenderAttr("href", rec.url)}>${exports_server_renderer.ssrInterpolate(rec.name)}</a>`);
-                else
-                  _push(`<!--[-->${exports_server_renderer.ssrInterpolate(rec.name)}<!--]-->`);
-                _push(` <span>${exports_server_renderer.ssrInterpolate(rec.state)}</span></li>`);
-              });
-              _push(`<!--]--></ul>`);
-            } else
-              _push(`<!---->`);
-            _push(`</li>`);
-          });
-          _push(`<!--]--></ul>`);
-        }
-        _push(`</section><!--]-->`);
-      };
-    }
-  });
-  _sfc_setup$55 = ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup;
-  ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ProgressPanel.vue");
-    return _sfc_setup$55 ? _sfc_setup$55(props, ctx) : undefined;
-  };
-  ProgressPanel_default = Object.assign(ProgressPanel_vue_vue_type_script_setup_true_lang_default, { __name: "ProgressPanel" });
-  ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "ChangedSinceVisit",
-    __ssrInlineRender: true,
-    setup(__props) {
-      const { flow } = useReaderState();
-      const previous = exports_vue.shallowRef();
-      const storageUnavailable = exports_vue.shallowRef(false);
-      const changes = exports_vue.computed(() => flow.value && previous.value ? changesSinceVisit(flow.value, previous.value) : []);
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<nav${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          class: "grid gap-1.5 text-small",
-          "aria-labelledby": "visit-changes-title"
-        }, _attrs))}><h3 id="visit-changes-title" class="sr-only">Changed since your last visit</h3>`);
-        if (exports_vue.unref(storageUnavailable))
-          _push(`<p class="quiet">Browser-local viewing state is unavailable. This visit cannot be remembered.</p>`);
-        else if (!exports_vue.unref(previous))
-          _push(`<p class="quiet">First visit in this browser. This revision is remembered locally for your next visit.</p>`);
-        else {
-          _push(`<!--[--><p class="quiet">Since revision ${exports_server_renderer.ssrInterpolate(exports_vue.unref(previous).revision)}. Viewing state stays in this browser and never answers a question.</p>`);
-          if (exports_vue.unref(changes).length) {
-            _push(`<ul class="grid gap-1.5 list-disc ps-5 marker:text-flow-dimmed"><!--[-->`);
-            ssrRenderList$2(exports_vue.unref(changes), (b) => {
-              _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${b.destination}`)} class="[overflow-wrap:anywhere]">${exports_server_renderer.ssrInterpolate(b.label)} <span class="text-flow-subtext">${exports_server_renderer.ssrInterpolate(b.status)} \xB7 ${exports_server_renderer.ssrInterpolate(b.stageLabel)}`);
-              if (b.historical)
-                _push(`<!--[--> \xB7 Historical, retained order<!--]-->`);
-              else
-                _push(`<!---->`);
-              _push(`</span></a></li>`);
-            });
-            _push(`<!--]--></ul>`);
-          } else
-            _push(`<p class="quiet">No new or revised blocks since your last visit.</p>`);
-          _push(`<!--]-->`);
-        }
-        _push(`</nav>`);
-      };
-    }
-  });
-  _sfc_setup$54 = ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup;
-  ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ChangedSinceVisit.vue");
-    return _sfc_setup$54 ? _sfc_setup$54(props, ctx) : undefined;
-  };
-  ChangedSinceVisit_default = Object.assign(ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, { __name: "ChangedSinceVisit" });
-  StageOverview_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "StageOverview",
-    __ssrInlineRender: true,
-    setup(__props) {
-      const { flow } = useReaderState();
-      const f = exports_vue.computed(() => flow.value);
-      const label = (id) => f.value.stage.get(id)?.label ?? id;
-      return (_ctx, _push, _parent, _attrs) => {
-        if (exports_vue.unref(f).stages.length) {
-          _push(`<ol${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-            id: "overview-stages",
-            class: "stages grid gap-2 ps-0 list-none",
-            "data-stop": "",
-            "aria-label": "Stages"
-          }, _attrs))}><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(f).stages, (st) => {
-            _push(`<li${exports_server_renderer.ssrRenderAttr("id", `overview-${st.id}`)} class="stage grid gap-1 pbe-2 border-be border-flow-line"${exports_server_renderer.ssrRenderAttr("data-state", st.state)}><h3><a${exports_server_renderer.ssrRenderAttr("href", `#${st.id}`)}>${exports_server_renderer.ssrInterpolate(st.label)}</a> <span class="quiet"><span class="font-semibold text-flow-state">${exports_server_renderer.ssrInterpolate(("STATE_LABELS" in _ctx ? _ctx.STATE_LABELS : exports_vue.unref(STATE_LABELS))[st.state])}</span> \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).waiting.byStage.get(st.id)?.count ?? 0)} open \xB7 ${exports_server_renderer.ssrInterpolate(st.skill)}</span></h3>`);
-            if (st.parent)
-              _push(`<p class="quiet">Parent <a${exports_server_renderer.ssrRenderAttr("href", `#${st.parent}`)}>${exports_server_renderer.ssrInterpolate(label(st.parent))}</a></p>`);
-            else
-              _push(`<!---->`);
-            if (st.children.length) {
-              _push(`<p class="quiet">Continued in <!--[-->`);
-              ssrRenderList$2(st.children, (id, i) => {
-                _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? ", " : "")}<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)}>${exports_server_renderer.ssrInterpolate(label(id))}</a><!--]-->`);
-              });
-              _push(`<!--]--></p>`);
-            } else
-              _push(`<!---->`);
-            if (st.asked.length) {
-              _push(`<ul class="bullets"><!--[-->`);
-              ssrRenderList$2(st.asked, (q) => {
-                _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)}>Q${exports_server_renderer.ssrInterpolate(q.q)}</a> <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(q.title) ?? ""}</span> <span class="${exports_server_renderer.ssrRenderClass(exports_vue.unref(questionOutcome)(q).cls)}">${exports_vue.unref(questionOutcome)(q).html ?? ""}</span></li>`);
-              });
-              _push(`<!--]--></ul>`);
-            } else
-              _push(`<!---->`);
-            _push(`</li>`);
-          });
-          _push(`<!--]--></ol>`);
-        } else
-          _push(`<p${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "quiet" }, _attrs))}>No Stage yet.</p>`);
-      };
-    }
-  });
-  _sfc_setup$53 = StageOverview_vue_vue_type_script_setup_true_lang_default.setup;
-  StageOverview_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StageOverview.vue");
-    return _sfc_setup$53 ? _sfc_setup$53(props, ctx) : undefined;
-  };
-  StageOverview_default = Object.assign(StageOverview_vue_vue_type_script_setup_true_lang_default, { __name: "StageOverview" });
-  TopicLinks_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "TopicLinks",
-    __ssrInlineRender: true,
-    setup(__props) {
-      const { flow } = useReaderState();
-      return (_ctx, _push, _parent, _attrs) => {
-        if (exports_vue.unref(flow)?.topics.length) {
-          _push(`<ul${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "bullets gap-1 ps-3 wrap-anywhere" }, _attrs))}><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(flow).topics, (t) => {
-            _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${t.id}`)}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.title) ?? ""}</a> <span class="quiet">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.summary) ?? ""}</span></li>`);
-          });
-          _push(`<!--]--></ul>`);
-        } else
-          _push(`<p${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "quiet" }, _attrs))}>No Topic notes yet.</p>`);
-      };
-    }
-  });
-  _sfc_setup$52 = TopicLinks_vue_vue_type_script_setup_true_lang_default.setup;
-  TopicLinks_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/TopicLinks.vue");
-    return _sfc_setup$52 ? _sfc_setup$52(props, ctx) : undefined;
-  };
-  TopicLinks_default = Object.assign(TopicLinks_vue_vue_type_script_setup_true_lang_default, { __name: "TopicLinks" });
-  FlowOverview_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "FlowOverview",
-    __ssrInlineRender: true,
-    setup(__props) {
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_OpenDecisions = OpenDecisions_default;
-        const _component_ProgressPanel = ProgressPanel_default;
-        const _component_ChangedSinceVisit = ChangedSinceVisit_default;
-        const _component_StageOverview = StageOverview_default;
-        const _component_TopicLinks = TopicLinks_default;
-        _push(`<section${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          id: "overview",
-          class: "panel grid gap-3 py-entry border-bs border-flow-line [&>details]:border-bs [&>details]:border-flow-line [&>details>summary]:min-h-9 [&>details>summary]:py-2",
-          "data-tab": "overview",
-          hidden: exports_vue.unref(tab) !== "overview",
-          "aria-labelledby": "overview-title"
-        }, _attrs))}><h2 id="overview-title">Overview</h2>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_OpenDecisions, null, null, _parent));
-        _push(`<details id="overview:progress" class="open:grid open:gap-2" data-reading-fold><summary id="overview:progress-row" data-stop>Progress</summary>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_ProgressPanel, null, null, _parent));
-        _push(`</details><details id="overview:visit" class="open:grid open:gap-2" data-reading-fold><summary id="overview:visit-row" data-stop>Changed since your last visit</summary>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_ChangedSinceVisit, null, null, _parent));
-        _push(`</details><details id="overview:stages" class="open:grid open:gap-2" data-reading-fold><summary id="overview:stages-row" data-stop>All Stages</summary>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_StageOverview, null, null, _parent));
-        _push(`</details><details id="overview:topics" class="open:grid open:gap-2" data-reading-fold><summary id="overview:topics-row" data-stop>Topics</summary>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_TopicLinks, null, null, _parent));
-        _push(`</details><p class="quiet">Keys: <kbd>j</kbd> <kbd>k</kbd> next and previous section, <kbd>h</kbd> <kbd>l</kbd> previous and next view, <kbd>n</kbd> next open question, <kbd>m</kbd> Stages, <kbd>g</kbd> Jump.</p></section>`);
-      };
-    }
-  });
-  _sfc_setup$51 = FlowOverview_vue_vue_type_script_setup_true_lang_default.setup;
-  FlowOverview_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowOverview.vue");
-    return _sfc_setup$51 ? _sfc_setup$51(props, ctx) : undefined;
-  };
-  FlowOverview_default = Object.assign(FlowOverview_vue_vue_type_script_setup_true_lang_default, { __name: "FlowOverview" });
-  RoundHeader_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "RoundHeader",
-    __ssrInlineRender: true,
-    props: {
-      round: {},
-      numbers: {}
-    },
-    setup(__props) {
-      const now = useReadingClock();
-      const time = exports_vue.computed(() => Date.parse(__props.round.time));
-      const age = exports_vue.computed(() => readingAge(time.value, now.value));
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<header${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          id: __props.round.id,
-          class: "meta"
-        }, _attrs))}>`);
-        if (__props.round.session !== undefined)
-          _push(`<span>Session ${exports_server_renderer.ssrInterpolate(__props.round.session)}</span>`);
-        else
-          _push(`<!---->`);
-        _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.round.id}-title`)}>Round ${exports_server_renderer.ssrInterpolate(__props.round.n)}</h3>`);
-        if (__props.round.time)
-          _push(`<time${exports_server_renderer.ssrRenderAttr("datetime", __props.round.time)}>${exports_server_renderer.ssrInterpolate(("eventTime" in _ctx ? _ctx.eventTime : exports_vue.unref(eventTime))(__props.round.time))}</time>`);
-        else
-          _push(`<!---->`);
-        if (exports_vue.unref(age))
-          _push(`<span>${exports_server_renderer.ssrInterpolate(exports_vue.unref(age))}</span>`);
-        else
-          _push(`<!---->`);
-        _push(`<span>${exports_server_renderer.ssrInterpolate(__props.numbers.map((n) => `Q${n}`).join(", "))}</span></header>`);
-      };
-    }
-  });
-  _sfc_setup$50 = RoundHeader_vue_vue_type_script_setup_true_lang_default.setup;
-  RoundHeader_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/RoundHeader.vue");
-    return _sfc_setup$50 ? _sfc_setup$50(props, ctx) : undefined;
-  };
-  RoundHeader_default = Object.assign(RoundHeader_vue_vue_type_script_setup_true_lang_default, { __name: "RoundHeader" });
-  CorrectionNotice_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "CorrectionNotice",
-    __ssrInlineRender: true,
-    props: { notice: {} },
-    setup(__props) {
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<!--[-->`);
-        if (__props.notice.correction) {
-          _push(`<aside aria-label="Correction notice" class="grid min-w-0 gap-1 rounded-md border border-flow-line bg-flow-muted p-2 text-flow-text [overflow-wrap:anywhere]"><p class="font-semibold text-flow-peach">Corrected</p><p>${exports_server_renderer.ssrInterpolate(__props.notice.correction.reason)}</p><p><a${exports_server_renderer.ssrRenderAttr("href", `#${__props.notice.correction.replacement.anchor}`)} class="active:bg-flow-accented">Corrected by <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.notice.correction.replacement.title) ?? ""}</span>, revision ${exports_server_renderer.ssrInterpolate(__props.notice.correction.replacement.revision)}</a>`);
-          if (__props.notice.correction.head.id !== __props.notice.correction.replacement.id)
-            _push(`<!--[--> \xB7 <a${exports_server_renderer.ssrRenderAttr("href", `#${__props.notice.correction.head.anchor}`)} class="active:bg-flow-accented">Current correction</a><!--]-->`);
-          else
-            _push(`<!---->`);
-          _push(`</p></aside>`);
-        } else
-          _push(`<!---->`);
-        _push(`<!--[-->`);
-        ssrRenderList$2(__props.notice.corrects, (relation) => {
-          _push(`<aside aria-label="Corrects earlier content" class="grid min-w-0 gap-1 border-s border-flow-line ps-2 text-small [overflow-wrap:anywhere]"><p>Corrects <a${exports_server_renderer.ssrRenderAttr("href", `#${relation.target.anchor}`)} class="active:bg-flow-accented">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(relation.target.title) ?? ""}</a>, revision ${exports_server_renderer.ssrInterpolate(relation.target.revision)}`);
-          if (relation.target.edit !== undefined)
-            _push(`<!--[-->, edit ${exports_server_renderer.ssrInterpolate(relation.target.edit)}<!--]-->`);
-          else
-            _push(`<!---->`);
-          _push(`.</p><p>${exports_server_renderer.ssrInterpolate(relation.reason)}</p></aside>`);
-        });
-        _push(`<!--]--><!--]-->`);
-      };
-    }
-  });
-  _sfc_setup$49 = CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup;
-  CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CorrectionNotice.vue");
-    return _sfc_setup$49 ? _sfc_setup$49(props, ctx) : undefined;
-  };
-  CorrectionNotice_default = Object.assign(CorrectionNotice_vue_vue_type_script_setup_true_lang_default, { __name: "CorrectionNotice" });
-  FigureSource_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "FigureSource",
-    __ssrInlineRender: true,
-    props: { a: {} },
-    setup(__props) {
-      const facts = exports_vue.computed(() => __props.a && sourceFacts(__props.a));
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<details${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "source disclosure" }, _attrs))}><summary class="min-h-control content-center">Source</summary>`);
-        if (__props.a && exports_vue.unref(facts)) {
-          _push(`<p class="meta"><span class="${exports_server_renderer.ssrRenderClass([__props.a.availability === "unavailable" ? "text-flow-red" : __props.a.availability === "external" ? "text-flow-peach" : "text-flow-teal", "kind font-semibold"])}">${exports_server_renderer.ssrInterpolate(("TYPE_LABELS" in _ctx ? _ctx.TYPE_LABELS : exports_vue.unref(TYPE_LABELS))[__props.a.type])}</span><span>${exports_server_renderer.ssrInterpolate(exports_vue.unref(facts).state)}</span>`);
-          if (exports_vue.unref(facts).revision)
-            _push(`<span>Revision <code>${exports_server_renderer.ssrInterpolate(exports_vue.unref(facts).revision)}</code></span>`);
-          else
-            _push(`<!---->`);
-          if (exports_vue.unref(facts).from)
-            _push(`<span>From <code>${exports_server_renderer.ssrInterpolate(exports_vue.unref(facts).from)}</code></span>`);
-          else
-            _push(`<!---->`);
-          _push(`<time${exports_server_renderer.ssrRenderAttr("datetime", __props.a.time)}>${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(__props.a.time))}</time></p>`);
-        } else
-          _push(`<!---->`);
-        _push(`<p>Origin: <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.a?.origin ?? "unknown") ?? ""}</span></p>`);
-        if (!__props.a || __props.a.type === "image" || __props.a.type === "svg")
-          _push(`<p class="quiet">${exports_server_renderer.ssrInterpolate("UNKNOWN_EXAMPLE" in _ctx ? _ctx.UNKNOWN_EXAMPLE : exports_vue.unref(UNKNOWN_EXAMPLE))}</p>`);
-        else
-          _push(`<!---->`);
-        _push(`</details>`);
-      };
-    }
-  });
-  _sfc_setup$48 = FigureSource_vue_vue_type_script_setup_true_lang_default.setup;
-  FigureSource_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureSource.vue");
-    return _sfc_setup$48 ? _sfc_setup$48(props, ctx) : undefined;
-  };
-  FigureSource_default = Object.assign(FigureSource_vue_vue_type_script_setup_true_lang_default, { __name: "FigureSource" });
-  FigureCaption_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "FigureCaption",
-    __ssrInlineRender: true,
-    props: {
-      a: {},
-      anchor: {},
-      as: {},
-      hideSource: { type: Boolean }
-    },
-    setup(__props) {
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_FigureSource = FigureSource_default;
-        exports_server_renderer.ssrRenderVNode(_push, exports_vue.createVNode(exports_vue.resolveDynamicComponent(__props.as ?? "figcaption"), exports_vue.mergeProps({ class: "figure-caption grid justify-self-stretch gap-1" }, _attrs), {
-          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-            if (_push) {
-              _push(`<p class="figure-title font-heading text-body leading-heading [font-weight:var(--font-weight-heading)] text-flow-text text-balance"${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(("withoutQuestionNumber" in _ctx ? _ctx.withoutQuestionNumber : exports_vue.unref(withoutQuestionNumber))(__props.a.caption)) ?? ""}</p>`);
-              if (__props.a.description)
-                _push(`<div class="figure-description grid gap-1.5 text-flow-toned"${_scopeId}>${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.a.description) ?? ""}</div>`);
-              else
-                _push(`<!---->`);
-              if (!__props.hideSource)
-                _push(exports_server_renderer.ssrRenderComponent(_component_FigureSource, {
-                  id: `${__props.anchor}-source`,
-                  a: __props.a
-                }, null, _parent, _scopeId));
-              else
-                _push(`<!---->`);
-            } else
-              return [
-                exports_vue.createVNode("p", {
-                  class: "figure-title font-heading text-body leading-heading [font-weight:var(--font-weight-heading)] text-flow-text text-balance",
-                  innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(("withoutQuestionNumber" in _ctx ? _ctx.withoutQuestionNumber : exports_vue.unref(withoutQuestionNumber))(__props.a.caption))
-                }, null, 8, ["innerHTML"]),
-                __props.a.description ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
-                  key: 0,
-                  class: "figure-description grid gap-1.5 text-flow-toned",
-                  innerHTML: ("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.a.description)
-                }, null, 8, ["innerHTML"])) : exports_vue.createCommentVNode("", true),
-                !__props.hideSource ? (exports_vue.openBlock(), exports_vue.createBlock(_component_FigureSource, {
-                  key: 1,
-                  id: `${__props.anchor}-source`,
-                  a: __props.a
-                }, null, 8, ["id", "a"])) : exports_vue.createCommentVNode("", true)
-              ];
-          }),
-          _: 1
-        }), _parent);
-      };
-    }
-  });
-  _sfc_setup$47 = FigureCaption_vue_vue_type_script_setup_true_lang_default.setup;
-  FigureCaption_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureCaption.vue");
-    return _sfc_setup$47 ? _sfc_setup$47(props, ctx) : undefined;
-  };
-  FigureCaption_default = Object.assign(FigureCaption_vue_vue_type_script_setup_true_lang_default, { __name: "FigureCaption" });
-  settingsByModel = /* @__PURE__ */ new WeakMap;
-  trackedSankey = {
-    ...vt3,
-    render(model, config, options) {
-      settingsByModel.set(model, config.sankey);
-      return vt3.render(model, config, options);
-    }
-  };
-  hm(trackedSankey);
-  en2(trackedSankey);
-  ROLES = {
-    ok: "#a6e3a1",
-    warn: "#f9e2af",
-    bad: "#f38ba8",
-    changed: "#89b4fa",
-    actor: "#f5c2e7",
-    store: "#94e2d5",
-    external: "#fab387"
-  };
-  ACCENTS = [
-    "#f5e0dc",
-    "#f2cdcd",
-    "#f5c2e7",
-    "#f38ba8",
-    "#eba0ac",
-    "#fab387",
-    "#f9e2af",
-    "#a6e3a1",
-    "#94e2d5",
-    "#89dceb",
-    "#74c7ec",
-    "#89b4fa",
-    "#b4befe"
-  ];
-  CHARTS = /* @__PURE__ */ new Set([
-    "quadrantChart",
-    "xychart",
-    "pie",
-    "sankey",
-    "radar",
-    "treemap",
-    "venn"
-  ]);
-  PELE_CLASS = /^(?:pele|usecase-|system-boundary)|^highlight$/;
-  SHAPE = /* @__PURE__ */ new Set([
-    "rect",
-    "path",
-    "polygon",
-    "circle",
-    "ellipse",
-    "line",
-    "polyline"
-  ]);
-  PAINT = /* @__PURE__ */ new Set([
-    "fill",
-    "stroke",
-    "color",
-    "stop-color",
-    "background",
-    "background-color"
-  ]);
-  DIAGRAM_CONFIG = { flowchart: { curve: "step" } };
-  ELEMENTS = /* @__PURE__ */ new Set([
-    "svg",
-    "g",
-    "path",
-    "rect",
-    "circle",
-    "ellipse",
-    "line",
-    "polyline",
-    "polygon",
-    "text",
-    "tspan",
-    "textPath",
-    "title",
-    "desc",
-    "defs",
-    "marker",
-    "clipPath",
-    "mask",
-    "linearGradient",
-    "radialGradient",
-    "stop",
-    "pattern",
-    "symbol",
-    "use"
-  ]);
-  UNSAFE = /url\(\s*(?!['"]?#)|@import|javascript:|vbscript:|data:|expression\(/i;
-  MOCHA_PAINTS = {
-    "#1e1e2e": "bg",
-    "#cdd6f4": "fg",
-    "#11111b": "fg-on-light",
-    "#a6adc8": "muted",
-    "#bac2de": "line",
-    "#313244": "surface",
-    "#181825": "surface-alt",
-    "#45475a": "surface-1",
-    "#6c7086": "border",
-    "#cba6f7": "accent",
-    "#f38ba8": "critical",
-    "#a6e3a1": "series-2",
-    "#94e2d5": "series-3",
-    "#fab387": "series-4",
-    "#89b4fa": "series-5",
-    "#f9e2af": "series-6",
-    "#f5c2e7": "series-7",
-    "#89dceb": "series-8",
-    "#b4befe": "lavender"
-  };
-  PAINT_ATTRIBUTES = /* @__PURE__ */ new Set([
-    "fill",
-    "stroke",
-    "color",
-    "stop-color",
-    "flood-color",
-    "lighting-color"
-  ]);
-  DiagramFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "DiagramFigure",
-    __ssrInlineRender: true,
-    props: {
-      a: {},
-      source: {},
-      name: {}
-    },
-    setup(__props) {
-      const props = __props;
-      const src = exports_vue.computed(() => props.a ? `assets/${props.a.file}` : undefined);
-      const name = exports_vue.computed(() => props.a?.caption ?? props.name);
-      const mode = exports_vue.ref("pending");
-      const error = exports_vue.ref("");
-      const host = exports_vue.ref();
-      let drawing = 0;
-      async function draw() {
-        const run = ++drawing;
-        mode.value = "pending";
-        try {
-          let text = props.source;
-          if (props.a) {
-            const r = await fetch(new URL(src.value, undefined.href), {
-              cache: "no-store",
-              credentials: "same-origin"
-            });
-            if (!r.ok)
-              throw new Error(`the Local Flow host answered ${r.status} for the diagram`);
-            text = await r.text();
-          }
-          const drawn = !props.a || props.a.type === "mermaid" ? await drawMermaid(text, props.a?.focus ?? []) : derivePele(text);
-          if (run !== drawing)
-            return;
-          if (!drawn) {
-            mode.value = "image";
-            return;
-          }
-          await exports_vue.nextTick();
-          const el = host.value;
-          if (!el)
-            return;
-          const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
-          const style = undefined.createElement("style");
-          style.textContent = `${BASE}
-${drawn.css}`;
-          drawn.svg.setAttribute("aria-hidden", "true");
-          drawn.svg.style.removeProperty("max-width");
-          keepPlaceNow(() => root.replaceChildren(style, undefined.adoptNode(drawn.svg)));
-          mode.value = "drawn";
-        } catch (e) {
-          if (run !== drawing)
-            return;
-          error.value = e.message;
-          mode.value = "failed";
-        }
-      }
-      exports_vue.watch(() => [
-        props.source,
-        props.a?.file,
-        props.a?.focus?.join(`
-`)
-      ], draw);
-      return (_ctx, _push, _parent, _attrs) => {
-        if (exports_vue.unref(mode) === "image")
-          _push(`<img${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-            class: "rounded bg-flow-accented",
-            src: exports_vue.unref(src),
-            alt: exports_vue.unref(name)
-          }, _attrs))}>`);
-        else if (exports_vue.unref(mode) === "failed")
-          _push(`<p${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "flex flex-wrap items-baseline gap-x-3 gap-y-1" }, _attrs))}><span class="font-semibold text-flow-red">Diagram unavailable</span> ${exports_server_renderer.ssrInterpolate(exports_vue.unref(error))}</p>`);
-        else
-          _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-            ref_key: "host",
-            ref: host,
-            class: "diagram rounded-md bg-flow-muted px-3 py-2.5",
-            role: "img",
-            "aria-label": exports_vue.unref(name),
-            "aria-busy": exports_vue.unref(mode) === "pending",
-            "data-render": exports_vue.unref(mode),
-            tabindex: "0"
-          }, _attrs))}></div>`);
-      };
-    }
-  });
-  _sfc_setup$46 = DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup;
-  DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DiagramFigure.vue");
-    return _sfc_setup$46 ? _sfc_setup$46(props, ctx) : undefined;
-  };
-  DiagramFigure_default = Object.assign(DiagramFigure_vue_vue_type_script_setup_true_lang_default, { __name: "DiagramFigure" });
-  FigureList_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "FigureList",
-    __ssrInlineRender: true,
-    props: {
-      figures: {},
-      part: { default: "complete" }
-    },
-    setup(__props) {
-      const { flow } = useReaderState();
-      const f = exports_vue.computed(() => flow.value);
-      const attachment = (id) => f.value.attachments.find((a) => a.id === id);
-      const displayId = (id) => __props.part === "enlarged" ? `${id}-enlarged` : id;
-      const scoped = (css, id) => css.replace(/([^{}]+)\{([^{}]*)\}/g, (_, selectors, body) => `${selectors.split(",").map((s) => s.trim()).filter(Boolean).map((s) => s === ":scope" ? `#${id}` : `#${id} ${s.replace(/^:scope\s*/, "")}`).join(", ")} { ${body} }`);
-      const withImages = (html) => /<img\b/i.test(html);
-      const hydrated = exports_vue.shallowRef(false);
-      const sourcePrefix = exports_vue.useId();
-      const historical = (fig, index) => {
-        const sources = [];
-        const stylesheet = fig.css && __props.part !== "source" ? `<style>${scoped(fig.css, displayId(fig.id))}</style>` : "";
-        if (!hydrated.value || !withImages(fig.html))
-          return {
-            html: __props.part === "source" ? "" : `${stylesheet}${fig.html}`,
-            sources
-          };
-        const doc = new DOMParser().parseFromString(fig.html, "text/html");
-        for (const img of doc.querySelectorAll("img")) {
-          const src = img.getAttribute("src");
-          const alt = img.getAttribute("alt");
-          const file = src?.split("#", 1)[0];
-          const a = f.value.attachments.find((a) => a.file && file === `assets/${a.file}`);
-          const slot = `${sourcePrefix}-${index}-${sources.length}`;
-          if (__props.part === "source" || __props.part === "complete")
-            sources.push({
-              a,
-              slot,
-              key: JSON.stringify([
-                fig.id,
-                src,
-                alt
-              ])
-            });
-          if (__props.part === "source")
-            continue;
-          const title = withoutQuestionNumber(a?.caption || alt || "Example identity unknown");
-          const media = img.closest("picture") ?? img;
-          const label = doc.createElement("div");
-          label.className = "figure-caption grid justify-self-stretch gap-1";
-          const previous = media.previousElementSibling;
-          const heading = previous && withoutQuestionNumber(previous.textContent ?? "") === title ? previous : doc.createElement("p");
-          heading.className = "figure-title font-heading text-body leading-heading [font-weight:var(--font-weight-heading)] text-flow-text text-balance";
-          heading.textContent = title;
-          label.append(heading);
-          if (__props.part === "complete") {
-            const host = doc.createElement("div");
-            host.dataset.figureSource = slot;
-            label.append(host);
-          }
-          media.before(label);
-        }
-        return {
-          html: __props.part === "source" ? "" : `${stylesheet}${doc.body.innerHTML}`,
-          sources
-        };
-      };
-      const displays = exports_vue.computed(() => (__props.figures ?? []).map((fig, index) => ({
-        fig,
-        legacy: "html" in fig ? historical(fig, index) : undefined
-      })));
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_FigureSource = FigureSource_default;
-        const _component_FigureCaption = FigureCaption_default;
-        const _component_DiagramFigure = DiagramFigure_default;
-        _push(`<!--[-->`);
-        ssrRenderList$2(exports_vue.unref(displays), ({ fig, legacy }) => {
-          _push(`<!--[-->`);
-          if (__props.part === "source") {
-            _push(`<!--[-->`);
-            if ("attachment" in fig && attachment(fig.attachment))
-              _push(exports_server_renderer.ssrRenderComponent(_component_FigureSource, {
-                id: `${fig.id}-source`,
-                a: attachment(fig.attachment)
-              }, null, _parent));
-            else if (legacy?.sources.length) {
-              _push(`<div class="grid gap-1"><!--[-->`);
-              ssrRenderList$2(legacy.sources, (source) => {
-                _push(exports_server_renderer.ssrRenderComponent(_component_FigureSource, {
-                  key: source.slot,
-                  "data-reload-key": source.key,
-                  a: source.a
-                }, null, _parent));
-              });
-              _push(`<!--]--></div>`);
-            } else
-              _push(`<!---->`);
-            _push(`<!--]-->`);
-          } else if ("text" in fig)
-            _push(`<div${exports_server_renderer.ssrRenderAttr("id", displayId(fig.id))} class="visual relative grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1 overflow-x-auto rounded-md bg-flow-muted p-2"${exports_server_renderer.ssrRenderAttr("tabindex", __props.part === "complete" ? undefined : 0)}><pre>${exports_server_renderer.ssrInterpolate(fig.text)}</pre></div>`);
-          else if ("html" in fig) {
-            _push(`<!--[--><div${exports_server_renderer.ssrRenderAttr("id", displayId(fig.id))} class="${exports_server_renderer.ssrRenderClass([withImages(fig.html) ? "figure" : "visual relative overflow-x-auto rounded-md bg-flow-muted p-2", "grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1 [&_img]:rounded [&_img]:bg-flow-accented [&_video]:rounded [&_video]:bg-flow-accented"])}">${legacy.html ?? ""}</div><!--[-->`);
-            ssrRenderList$2(legacy.sources, (source) => {
-              exports_server_renderer.ssrRenderTeleport(_push, (_push) => {
-                _push(exports_server_renderer.ssrRenderComponent(_component_FigureSource, {
-                  "data-reload-key": source.key,
-                  a: source.a
-                }, null, _parent));
-              }, `[data-figure-source='${source.slot}']`, false, _parent);
-            });
-            _push(`<!--]--><!--]-->`);
-          } else {
-            _push(`<figure${exports_server_renderer.ssrRenderAttr("id", displayId(fig.id))} class="figure grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5">`);
-            if (attachment(fig.attachment))
-              _push(exports_server_renderer.ssrRenderComponent(_component_FigureCaption, {
-                a: attachment(fig.attachment),
-                anchor: displayId(fig.id),
-                "hide-source": __props.part !== "complete"
-              }, null, _parent));
-            else
-              _push(`<!---->`);
-            if (attachment(fig.attachment)?.availability === "captured" && attachment(fig.attachment).type !== "image")
-              _push(exports_server_renderer.ssrRenderComponent(_component_DiagramFigure, { a: attachment(fig.attachment) }, null, _parent));
-            else if (attachment(fig.attachment)?.availability === "captured")
-              _push(`<img class="rounded bg-flow-accented"${exports_server_renderer.ssrRenderAttr("src", `assets/${attachment(fig.attachment).file}`)}${exports_server_renderer.ssrRenderAttr("alt", attachment(fig.attachment).caption)}>`);
-            else
-              _push(`<p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span class="font-semibold text-flow-red">Figure unavailable</span> <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(attachment(fig.attachment)?.reason ?? "The attachment is missing.") ?? ""}</span></p>`);
-            _push(`</figure>`);
-          }
-          _push(`<!--]-->`);
-        });
-        _push(`<!--]-->`);
-      };
-    }
-  });
-  _sfc_setup$45 = FigureList_vue_vue_type_script_setup_true_lang_default.setup;
-  FigureList_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureList.vue");
-    return _sfc_setup$45 ? _sfc_setup$45(props, ctx) : undefined;
-  };
-  FigureList_default = Object.assign(FigureList_vue_vue_type_script_setup_true_lang_default, { __name: "FigureList" });
-  VISUAL_KINDS = {
-    "source-view": "Source view",
-    "source-excerpt": "Source excerpt",
-    "context-diagram": "Context diagram",
-    "option-diagram": "Option diagram",
-    "option-preview": "Option preview",
-    "before-after": "Before and after",
-    "comparison-table": "Comparison table",
-    "data-chart": "Data chart",
-    scenario: "Scenario walkthrough",
-    prose: "Prose"
-  };
-  ASK_REASONS = {
-    taste: "User taste",
-    irreversible: "Cannot be undone",
-    "undecided-by-evidence": "Evidence does not decide",
-    spending: "Spending or a Costly seam",
-    "not-user-owned": "The user does not own the target",
-    "waiver-or-reversal": "Waiver or reversal of a prior decision",
-    "user-only-fact": "Only the user has the fact",
-    "explicit-decision-required": "Explicit decision required"
-  };
-  QuestionFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "QuestionFigure",
-    __ssrInlineRender: true,
-    props: {
-      figure: {},
-      attachment: {}
-    },
-    setup(__props) {
-      const title = exports_vue.computed(() => __props.attachment ? withoutQuestionNumber(__props.attachment.caption) : __props.figure.kind ? VISUAL_KINDS[__props.figure.kind] : "Historical figure");
-      const trigger = exports_vue.useTemplateRef("trigger");
-      const dialog = exports_vue.useTemplateRef("dialog");
-      const enlarged = exports_vue.shallowRef(false);
-      async function open() {
-        if (dialog.value?.open)
-          return;
-        enlarged.value = true;
-        await exports_vue.nextTick();
-        if (!dialog.value?.isConnected || dialog.value.open || !enlarged.value)
-          return;
-        trigger.value?.$el.focus({ preventScroll: true });
-        dialog.value.showModal();
-      }
-      function close() {
-        if (dialog.value?.open)
-          dialog.value.close();
-        else
-          enlarged.value = false;
-      }
-      exports_vue.watch(tab, close);
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_FigureList = FigureList_default;
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "grid gap-2" }, _attrs))} data-v-1f52258a><div class="decision-visual grid" data-v-1f52258a>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_FigureList, {
-          figures: [__props.figure],
-          part: "inline"
-        }, null, _parent));
-        _push(`</div>`);
-        _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-          ref_key: "trigger",
-          ref: trigger,
-          "aria-haspopup": "dialog",
-          "aria-label": `Enlarge figure: ${exports_vue.unref(title)}`,
-          class: "w-fit text-flow-blue",
-          onClick: open
-        }, {
-          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-            if (_push)
-              _push(` Enlarge figure `);
-            else
-              return [exports_vue.createTextVNode(" Enlarge figure ")];
-          }),
-          _: 1
-        }, _parent));
-        _push(`<dialog${exports_server_renderer.ssrRenderAttr("aria-label", exports_vue.unref(title))} class="figure-dialog m-auto w-[calc(100%_-_2rem)] max-h-[calc(100%_-_2rem)] max-w-none overflow-clip rounded-lg border border-flow-line bg-flow-base p-0 text-flow-text open:flex open:flex-col backdrop:bg-[color-mix(in_oklch,var(--color-base)_70%,transparent)]" data-v-1f52258a><header class="flex shrink-0 justify-end border-be border-flow-line px-4 py-2" data-v-1f52258a>`);
-        _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-          autofocus: "",
-          onClick: close
-        }, {
-          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-            if (_push)
-              _push(`Close figure`);
-            else
-              return [exports_vue.createTextVNode("Close figure")];
-          }),
-          _: 1
-        }, _parent));
-        _push(`</header>`);
-        if (exports_vue.unref(enlarged)) {
-          _push(`<div class="enlarged-visual grid min-h-0 gap-2 overflow-auto overscroll-contain p-4" data-v-1f52258a>`);
-          _push(exports_server_renderer.ssrRenderComponent(_component_FigureList, {
-            figures: [__props.figure],
-            part: "enlarged"
-          }, null, _parent));
-          _push(`</div>`);
-        } else
-          _push(`<!---->`);
-        _push(`</dialog></div>`);
-      };
-    }
-  });
-  _sfc_setup$44 = QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup;
-  QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionFigure.vue");
-    return _sfc_setup$44 ? _sfc_setup$44(props, ctx) : undefined;
-  };
-  QuestionFigure_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionFigure_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-1f52258a"]]), { __name: "QuestionFigure" });
-  EarlierAttempt_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "EarlierAttempt",
-    __ssrInlineRender: true,
-    props: {
-      question: {},
-      label: {}
-    },
-    setup(__props) {
-      const answer = exports_vue.computed(() => __props.question.answer);
-      const response = exports_vue.computed(() => answer.value.response);
-      const reading = exports_vue.computed(() => answer.value.reading);
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_CorrectionNotice = CorrectionNotice_default;
-        _push(`<details${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "disclosure wrap-anywhere" }, _attrs))}><summary class="min-h-control content-center">Earlier attempt</summary><a${exports_server_renderer.ssrRenderAttr("href", `#${__props.question.id}`)}>${exports_server_renderer.ssrInterpolate(__props.label)}, asked earlier</a>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_CorrectionNotice, { notice: exports_vue.unref(answer) }, null, _parent));
-        _push(`<p>${exports_server_renderer.ssrInterpolate(exports_vue.unref(foldedQuestionOutcome)(__props.question))}</p><dl class="grid gap-1 [&amp;_dt]:font-semibold [&amp;_dt]:text-flow-teal">`);
-        if (exports_vue.unref(response)?.status === "answered" && exports_vue.unref(response).text !== undefined) {
-          _push(`<!--[--><dt>Your words`);
-          if (exports_vue.unref(response).note_on)
-            _push(`<span> on ${exports_server_renderer.ssrInterpolate(exports_vue.unref(response).note_on)}</span>`);
-          else
-            _push(`<!---->`);
-          _push(`</dt><dd class="whitespace-pre-wrap">${exports_server_renderer.ssrInterpolate(exports_vue.unref(response).text)}</dd><!--]-->`);
-        } else if (exports_vue.unref(answer).legacy?.other !== undefined)
-          _push(`<!--[--><dt>Recorded answer</dt><dd class="whitespace-pre-wrap">${exports_server_renderer.ssrInterpolate(exports_vue.unref(answer).legacy.other)}</dd><!--]-->`);
-        else
-          _push(`<!---->`);
-        if (exports_vue.unref(answer).legacy?.note)
-          _push(`<!--[--><dt>Recorded note</dt><dd class="whitespace-pre-wrap">${exports_server_renderer.ssrInterpolate(exports_vue.unref(answer).legacy.note)}</dd><!--]-->`);
-        else
-          _push(`<!---->`);
-        if (exports_vue.unref(reading)) {
-          _push(`<!--[--><dt>Agent reading</dt>`);
-          if (exports_vue.unref(reading).outcome === "resolved")
-            _push(`<dd class="grid gap-1"><p>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reading).decision) ?? ""}</p><p>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reading).basis) ?? ""}</p></dd>`);
-          else
-            _push(`<dd>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reading).unresolved) ?? ""}</dd>`);
-          _push(`<!--]-->`);
-        } else
-          _push(`<!---->`);
-        _push(`</dl></details>`);
-      };
-    }
-  });
-  _sfc_setup$43 = EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup;
-  EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/EarlierAttempt.vue");
-    return _sfc_setup$43 ? _sfc_setup$43(props, ctx) : undefined;
-  };
-  EarlierAttempt_default = Object.assign(EarlierAttempt_vue_vue_type_script_setup_true_lang_default, { __name: "EarlierAttempt" });
-  QuestionBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "QuestionBlock",
-    __ssrInlineRender: true,
-    props: { q: {} },
-    setup(__props) {
-      const { flow } = useReaderState();
-      const props = __props;
-      const f = exports_vue.computed(() => flow.value);
-      const st = exports_vue.computed(() => f.value.stage.get(props.q.stage));
-      const now = exports_vue.computed(() => {
-        const item = st.value.items.find((item) => item.type === "round" && item.round.id === props.q.round);
-        return item?.type === "round" ? item.round.now : undefined;
-      });
-      const recommended = exports_vue.computed(() => props.q.options.find((option) => option.recommended !== undefined));
-      const askReason = exports_vue.computed(() => {
-        const reason = props.q.brief?.ask_reason;
-        return reason && ASK_REASONS[reason];
-      });
-      const picks = exports_vue.computed(() => new Set(props.q.answer.picks ?? []));
-      const ask = (id) => f.value.question.get(id);
-      const askedIn = (id) => {
-        const other = ask(id);
-        return other && other.stage !== props.q.stage ? ` in ${f.value.stage.get(other.stage)?.label}` : "";
-      };
-      const topics = exports_vue.computed(() => (props.q.topics ?? []).map((id) => f.value.topics.find((t) => t.id === id)).filter((t) => t !== undefined));
-      const reopened = exports_vue.computed(() => props.q.reopens ? f.value.stages.flatMap((s) => s.assumed).find((a) => a.id === props.q.reopens) : undefined);
-      const label = (letter) => optionLabel(props.q, letter);
-      const outcome = exports_vue.computed(() => questionOutcome(props.q));
-      const latestAttempt = exports_vue.computed(() => f.value.latestAttempt.get(props.q.id));
-      const latestOutcome = exports_vue.computed(() => latestAttempt.value && questionOutcome(latestAttempt.value));
-      const earlierAttempts = exports_vue.computed(() => props.q.asked_again_by.filter((id) => id !== latestAttempt.value?.id));
-      const earlier = exports_vue.computed(() => props.q.again ? ask(props.q.again) : undefined);
-      function visualPriority(kind) {
-        switch (kind) {
-          case "option-diagram":
-          case "before-after":
-          case "comparison-table":
-          case "data-chart":
-          case "scenario":
-            return 3;
-          case "context-diagram":
-          case "source-view":
-            return 2;
-          case "source-excerpt":
-            return 1;
-          case "option-preview":
-            return -1;
-          default:
-            return 0;
-        }
-      }
-      const visuals = exports_vue.computed(() => {
-        let deciding;
-        let attachment;
-        let priority = -1;
-        for (const fig of props.q.figures ?? []) {
-          const rank = visualPriority(fig.kind);
-          if (rank <= priority)
-            continue;
-          const captured = "attachment" in fig ? f.value.attachments.find((a) => a.id === fig.attachment) : undefined;
-          if ("attachment" in fig && captured?.availability !== "captured")
-            continue;
-          deciding = fig;
-          attachment = captured;
-          priority = rank;
-        }
-        return {
-          deciding,
-          attachment,
-          source: !!(attachment || deciding && ("html" in deciding) && /<img\b/i.test(deciding.html)),
-          additional: deciding ? props.q.figures?.filter((fig) => fig !== deciding) : props.q.figures
-        };
-      });
-      const hasSources = exports_vue.computed(() => !!(st.value.background || topics.value.length || props.q.result_links.length || props.q.terms?.length || props.q.today?.length || visuals.value.source || visuals.value.additional?.length));
-      const NOT_ASKED = {
-        "timed-out": "The ask timed out. This is not your answer.",
-        cancelled: "The ask was cancelled. This is not your answer.",
-        empty: "The ask came back empty. This is not your answer."
-      };
-      const NOT_DECIDED = {
-        question: "Question",
-        concern: "Concern",
-        ambiguous: "Not settled"
-      };
-      const lines = exports_vue.computed(() => {
-        const a = props.q.answer;
-        const out = [];
-        if (a.legacy) {
-          if (a.legacy.other !== undefined)
-            out.push({
-              label: "Recorded",
-              html: inline3(a.legacy.other)
-            });
-          else
-            out.push({
-              label: "Unanswered",
-              html: inline3(a.legacy.unanswered || "No answer was recorded.")
-            });
-          if (a.legacy.note)
-            out.push({
-              label: "Note",
-              html: inline3(a.legacy.note)
-            });
-        }
-        const r = a.response;
-        if (r) {
-          const on = r.note_on ? ` on ${r.note_on}` : "";
-          if (r.status === "answered" && r.text !== undefined)
-            out.push({
-              label: a.picks ? `Note${on}` : r.note_on ? `Words${on}` : "Your words",
-              html: inline3(r.text)
-            });
-          if (r.status === "headless")
-            out.push({
-              label: "Headless",
-              html: `No one was asked; ${inline3(r.picks.map(label).join(", "))} stands in as the recommended answer. This is not your answer.`
-            });
-          else if (r.status !== "answered")
-            out.push({
-              label: "Unanswered",
-              html: `${NOT_ASKED[r.status]}${r.picks ? ` The automatic selection, ${inline3(r.picks.map(label).join(", "))}, is ignored.` : ""}`
-            });
-        }
-        const rd = a.reading;
-        if (rd?.outcome === "resolved") {
-          out.push({
-            label: "Read as",
-            html: inline3(rd.decision)
-          });
-          out.push({
-            label: "Because",
-            html: inline3(rd.basis)
-          });
-          if (rd.maps_to)
-            out.push({
-              label: "Matches",
-              html: `${inline3(label(rd.maps_to))}, which you did not pick`
-            });
-        } else if (rd) {
-          out.push({
-            label: NOT_DECIDED[rd.outcome],
-            html: "Not a decision."
-          });
-          out.push({
-            label: props.q.asked_again_by.length ? "Unresolved at this attempt" : "Still to ask",
-            html: inline3(rd.unresolved)
-          });
-        }
-        if (props.q.retired)
-          out.push({
-            label: "Retired",
-            html: inline3(props.q.retired.reason)
-          });
-        if (!out.length && !a.picks && !props.q.open) {
-          if (props.q.asked_again_by.length)
-            out.push({
-              label: "Re-asked",
-              html: "This attempt was asked again before an answer was recorded."
-            });
-          else
-            out.push({
-              label: "Not answered",
-              html: "No answer was recorded."
-            });
-        }
-        return out;
-      });
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_CorrectionNotice = CorrectionNotice_default;
-        const _component_FigureList = FigureList_default;
-        const _component_QuestionFigure = QuestionFigure_default;
-        const _component_EarlierAttempt = EarlierAttempt_default;
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "question-body grid gap-2.5 wrap-anywhere" }, _attrs))} data-v-dd8cabfc><div${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-context`)} data-v-dd8cabfc>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_CorrectionNotice, { notice: __props.q.context }, null, _parent));
-        _push(`</div><header class="flex flex-wrap items-baseline gap-x-3 gap-y-1" data-v-dd8cabfc><h2 class="wrap-anywhere text-[length:var(--text-question-title)] text-flow-mauve" data-v-dd8cabfc><span class="me-2.5 tabular-nums" data-v-dd8cabfc>Q${exports_server_renderer.ssrInterpolate(__props.q.q)}</span><span class="sr-only" data-v-dd8cabfc>: </span><span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.title) ?? ""}</span></h2><section aria-label="Current outcome" class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-small wrap-anywhere" data-v-dd8cabfc><p class="${exports_server_renderer.ssrRenderClass([exports_vue.unref(outcome).cls, "w-fit rounded border border-flow-line bg-flow-muted px-2"])}" data-v-dd8cabfc>${exports_vue.unref(outcome).html ?? ""}</p>`);
-        if (exports_vue.unref(outcome).previous)
-          _push(`<p class="${exports_server_renderer.ssrRenderClass(exports_vue.unref(outcome).previous.cls)}" data-v-dd8cabfc>${exports_vue.unref(outcome).previous.html ?? ""}</p>`);
-        else
-          _push(`<!---->`);
-        if (exports_vue.unref(latestAttempt)) {
-          _push(`<!--[--><a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(latestAttempt).id}`)} data-v-dd8cabfc>Latest attempt: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(askLabel)(exports_vue.unref(f), exports_vue.unref(latestAttempt).id))}${exports_server_renderer.ssrInterpolate(askedIn(exports_vue.unref(latestAttempt).id))}</a>`);
-          if (exports_vue.unref(latestOutcome))
-            _push(`<span class="${exports_server_renderer.ssrRenderClass(exports_vue.unref(latestOutcome).cls)}" data-v-dd8cabfc>${exports_vue.unref(latestOutcome).html ?? ""}</span>`);
-          else
-            _push(`<!---->`);
-          _push(`<!--]-->`);
-        } else
-          _push(`<!---->`);
-        _push(`</section></header>`);
-        if (__props.q.brief && exports_vue.unref(now) !== undefined) {
-          _push(`<section aria-label="Decision brief" class="min-w-0 wrap-anywhere" data-v-dd8cabfc><dl class="grid gap-1 [&amp;_dd]:inline [&amp;_dd]:ms-2 [&amp;_dt]:inline [&amp;_dt]:font-semibold [&amp;_dt]:text-flow-teal" data-v-dd8cabfc><div data-v-dd8cabfc><dt data-v-dd8cabfc>Now</dt><dd data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(now)) ?? ""}</dd></div>`);
-          if (exports_vue.unref(askReason))
-            _push(`<div data-v-dd8cabfc><dt data-v-dd8cabfc>Reason to ask</dt><dd data-v-dd8cabfc>${exports_server_renderer.ssrInterpolate(exports_vue.unref(askReason))}</dd></div>`);
-          else
-            _push(`<!---->`);
-          if (__props.q.brief.evidence_checked)
-            _push(`<div data-v-dd8cabfc><dt data-v-dd8cabfc>Evidence checked</dt><dd data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.evidence_checked) ?? ""}</dd></div>`);
-          else
-            _push(`<!---->`);
-          if (__props.q.brief.asked_again_because)
-            _push(`<div data-v-dd8cabfc><dt data-v-dd8cabfc>Asked again because</dt><dd data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.asked_again_because) ?? ""}</dd></div>`);
-          else
-            _push(`<!---->`);
-          if (exports_vue.unref(recommended)?.recommended)
-            _push(`<div data-v-dd8cabfc><dt data-v-dd8cabfc>Recommendation</dt><dd data-v-dd8cabfc><span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(recommended).label) ?? ""}</span>: <span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(recommended).recommended) ?? ""}</span></dd></div>`);
-          else if (__props.q.brief.no_recommendation)
-            _push(`<div data-v-dd8cabfc><dt data-v-dd8cabfc>No recommendation</dt><dd data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.no_recommendation) ?? ""}</dd></div>`);
-          else
-            _push(`<!---->`);
-          _push(`<div data-v-dd8cabfc><dt data-v-dd8cabfc>After you answer</dt><dd data-v-dd8cabfc><span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.unblocks) ?? ""}</span> <span class="font-semibold" data-v-dd8cabfc>Undo:</span> <span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.brief.undo) ?? ""}</span></dd></div></dl></section>`);
-        } else
-          _push(`<!---->`);
-        _push(`<div class="grid gap-1.5" data-v-dd8cabfc>${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.q.description) ?? ""}</div>`);
-        if (exports_vue.unref(earlierAttempts).length || exports_vue.unref(reopened) || __props.q.decided_in) {
-          _push(`<p class="meta" data-v-dd8cabfc><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(earlierAttempts), (id) => {
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)} data-v-dd8cabfc>Q${exports_server_renderer.ssrInterpolate(ask(id)?.q)}${exports_server_renderer.ssrInterpolate(askedIn(id))}, asked again</a>`);
-          });
-          _push(`<!--]-->`);
-          if (exports_vue.unref(reopened))
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(reopened).id}`)} data-v-dd8cabfc>Reopens an Assumed pick: <span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reopened).decision) ?? ""}</span></a>`);
-          else
-            _push(`<!---->`);
-          if (__props.q.decided_in)
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${__props.q.decided_in}`)} data-v-dd8cabfc>Decision in the summary</a>`);
-          else
-            _push(`<!---->`);
-          _push(`</p>`);
-        } else
-          _push(`<!---->`);
-        if (!__props.q.brief && __props.q.today?.length) {
-          _push(`<div class="labelled" data-v-dd8cabfc><p class="font-semibold text-flow-pink" data-v-dd8cabfc>Today</p><ul class="bullets" data-v-dd8cabfc><!--[-->`);
-          ssrRenderList$2(__props.q.today, (fact, i) => {
-            _push(`<li data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(fact.text) ?? ""}</li>`);
-          });
-          _push(`<!--]--></ul></div>`);
-        } else
-          _push(`<!---->`);
-        if (__props.q.example)
-          _push(`<div class="labelled" data-v-dd8cabfc><p class="font-semibold text-flow-pink" data-v-dd8cabfc>Example</p><p class="whitespace-pre-wrap" data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.example) ?? ""}</p></div>`);
-        else
-          _push(`<!---->`);
-        _push(`<div class="${exports_server_renderer.ssrRenderClass([{ "with-deciding-figure": exports_vue.unref(visuals).deciding }, "grid items-start gap-4 pbs-1.5"])}" data-v-dd8cabfc><ol${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-choices`)} aria-label="Choices" class="options grid list-none gap-4 ps-0" data-v-dd8cabfc><!--[-->`);
-        ssrRenderList$2(__props.q.options, (o) => {
-          _push(`<li class="option group/option grid gap-1"${exports_server_renderer.ssrRenderAttr("data-recommended", o.recommended ? "" : undefined)}${exports_server_renderer.ssrRenderAttr("data-picked", exports_vue.unref(picks).has(o.label) ? "" : undefined)} data-v-dd8cabfc><h3 class="font-semibold group-data-[picked]/option:font-bold group-data-[picked]/option:text-flow-yellow" data-v-dd8cabfc><span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(o.label) ?? ""}</span>`);
-          if (o.recommended)
-            _push(`<span class="ms-2 font-bold text-flow-yellow" aria-hidden="true" data-v-dd8cabfc>*</span>`);
-          else
-            _push(`<!---->`);
-          if (o.recommended)
-            _push(`<span class="sr-only" data-v-dd8cabfc> (recommended)</span>`);
-          else
-            _push(`<!---->`);
-          if (exports_vue.unref(picks).has(o.label))
-            _push(`<span class="sr-only" data-v-dd8cabfc> (your answer)</span>`);
-          else
-            _push(`<!---->`);
-          _push(`</h3>`);
-          if (o.preview)
-            _push(exports_server_renderer.ssrRenderComponent(_component_FigureList, { figures: [o.preview] }, null, _parent));
-          else
-            _push(`<!---->`);
-          _push(`<p data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(o.does) ?? ""}</p><ul class="grid list-none ps-0" data-v-dd8cabfc><!--[-->`);
-          ssrRenderList$2(o.gains, (g, i) => {
-            _push(`<li class="relative ps-3 before:absolute before:[inset-inline-start:0] before:font-bold before:text-flow-green before:content-[&#39;+&#39;]" data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(g) ?? ""}</li>`);
-          });
-          _push(`<!--]--><!--[-->`);
-          ssrRenderList$2(o.costs, (c, i) => {
-            _push(`<li class="relative ps-3 before:absolute before:[inset-inline-start:0] before:font-bold before:text-flow-red before:content-[&#39;\u2212&#39;]" data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(c) ?? ""}</li>`);
-          });
-          _push(`<!--]--></ul>`);
-          if (o.recommended && !__props.q.brief)
-            _push(`<p class="text-small text-flow-subtext" data-v-dd8cabfc>Recommended: <span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(o.recommended) ?? ""}</span></p>`);
-          else
-            _push(`<!---->`);
-          _push(`</li>`);
-        });
-        _push(`<!--]--></ol>`);
-        if (exports_vue.unref(visuals).deciding)
-          _push(exports_server_renderer.ssrRenderComponent(_component_QuestionFigure, {
-            figure: exports_vue.unref(visuals).deciding,
-            attachment: exports_vue.unref(visuals).attachment
-          }, null, _parent));
-        else
-          _push(`<!---->`);
-        _push(`</div>`);
-        if (exports_vue.unref(lines).length || __props.q.answer.correction || __props.q.answer.corrects.length || __props.q.answer.recorded_reading) {
-          _push(`<div class="grid gap-4 pbs-1.5" data-v-dd8cabfc>`);
-          if (__props.q.answer.correction || __props.q.answer.corrects.length || __props.q.answer.recorded_reading) {
-            _push(`<section${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-reading`)} class="grid gap-1.5" data-v-dd8cabfc>`);
-            _push(exports_server_renderer.ssrRenderComponent(_component_CorrectionNotice, { notice: __props.q.answer }, null, _parent));
-            if (__props.q.answer.recorded_reading) {
-              _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-recorded-reading`)} data-v-dd8cabfc><summary data-v-dd8cabfc>Original agent reading, no longer current</summary>`);
-              if (__props.q.answer.recorded_reading.outcome === "resolved")
-                _push(`<!--[--><p data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.answer.recorded_reading.decision) ?? ""}</p><p data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.answer.recorded_reading.basis) ?? ""}</p><!--]-->`);
-              else
-                _push(`<p data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.answer.recorded_reading.unresolved) ?? ""}</p>`);
-              _push(`</details>`);
-            } else
-              _push(`<!---->`);
-            _push(`</section>`);
-          } else
-            _push(`<!---->`);
-          if (exports_vue.unref(lines).length) {
-            _push(`<div class="answer grid grid-cols-[12ch_minmax(0,1fr)] gap-x-3 gap-y-1 rounded border border-flow-border px-3 py-2" data-v-dd8cabfc><!--[-->`);
-            ssrRenderList$2(exports_vue.unref(lines), (l, i) => {
-              _push(`<p class="col-span-full grid grid-cols-subgrid" data-v-dd8cabfc><span class="font-semibold" data-v-dd8cabfc>${exports_server_renderer.ssrInterpolate(l.label)}</span><span data-v-dd8cabfc>${l.html ?? ""}</span></p>`);
-            });
-            _push(`<!--]--></div>`);
-          } else
-            _push(`<!---->`);
-          _push(`</div>`);
-        } else
-          _push(`<!---->`);
-        _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-sources-context`)} class="disclosure" data-v-dd8cabfc><summary${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-evidence`)} class="min-h-control content-center" data-v-dd8cabfc>Sources and context</summary>`);
-        if (exports_vue.unref(st).background || exports_vue.unref(topics).length || __props.q.result_links.length) {
-          _push(`<p class="meta" data-v-dd8cabfc>`);
-          if (exports_vue.unref(st).background)
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(st).background.id}`)} data-v-dd8cabfc>Background: <span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(st).background.title) ?? ""}</span></a>`);
-          else
-            _push(`<!---->`);
-          _push(`<!--[-->`);
-          ssrRenderList$2(exports_vue.unref(topics), (t) => {
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${t.id}`)} data-v-dd8cabfc>Topic: <span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.title) ?? ""}</span></a>`);
-          });
-          _push(`<!--]--><!--[-->`);
-          ssrRenderList$2(__props.q.result_links, (link) => {
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${link.anchor}`)} data-v-dd8cabfc><span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(link.title) ?? ""}</span> `);
-            if (link.entry)
-              _push(`<span class="entry-id" data-v-dd8cabfc>${exports_server_renderer.ssrInterpolate(link.entry)}</span>`);
-            else
-              _push(`<!---->`);
-            _push(`</a>`);
-          });
-          _push(`<!--]--></p>`);
-        } else
-          _push(`<!---->`);
-        if (__props.q.terms?.length) {
-          _push(`<div class="labelled" data-v-dd8cabfc><p class="font-semibold text-flow-teal" data-v-dd8cabfc>Term notes</p><dl class="grid gap-0.5 [&amp;_dt]:font-semibold [&amp;_dd+dt]:mbs-1.5" data-v-dd8cabfc><!--[-->`);
-          ssrRenderList$2(__props.q.terms, (t) => {
-            _push(`<!--[--><dt data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.term) ?? ""}</dt><dd data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.text) ?? ""}</dd><!--]-->`);
-          });
-          _push(`<!--]--></dl></div>`);
-        } else
-          _push(`<!---->`);
-        if (__props.q.today?.length) {
-          _push(`<div class="labelled" data-v-dd8cabfc><p class="font-semibold text-flow-teal" data-v-dd8cabfc>${exports_server_renderer.ssrInterpolate(__props.q.brief ? "Today" : "Today sources")}</p><ul class="bullets" data-v-dd8cabfc><!--[-->`);
-          ssrRenderList$2(__props.q.today, (fact, i) => {
-            _push(`<li data-v-dd8cabfc>`);
-            if (__props.q.brief)
-              _push(`<p data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(fact.text) ?? ""}</p>`);
-            else
-              _push(`<!---->`);
-            _push(`<span class="quiet" data-v-dd8cabfc>`);
-            if (__props.q.brief)
-              _push(`<!--[-->Source: <!--]-->`);
-            else
-              _push(`<!---->`);
-            _push(`<span data-v-dd8cabfc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(sourceText)(exports_vue.unref(f), fact.source)) ?? ""}</span></span></li>`);
-          });
-          _push(`<!--]--></ul></div>`);
-        } else
-          _push(`<!---->`);
-        if (exports_vue.unref(visuals).deciding && exports_vue.unref(visuals).source)
-          _push(exports_server_renderer.ssrRenderComponent(_component_FigureList, {
-            figures: [exports_vue.unref(visuals).deciding],
-            part: "source"
-          }, null, _parent));
-        else
-          _push(`<!---->`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_FigureList, { figures: exports_vue.unref(visuals).additional }, null, _parent));
-        if (!exports_vue.unref(hasSources))
-          _push(`<p class="quiet" data-v-dd8cabfc>No sources or additional context were recorded.</p>`);
-        else
-          _push(`<!---->`);
-        _push(`</details>`);
-        if (exports_vue.unref(earlier))
-          _push(exports_server_renderer.ssrRenderComponent(_component_EarlierAttempt, {
-            id: `${__props.q.id}-earlier-attempt`,
-            question: exports_vue.unref(earlier),
-            label: `Q${exports_vue.unref(earlier).q}${askedIn(exports_vue.unref(earlier).id)}`
-          }, null, _parent));
-        else
-          _push(`<!---->`);
-        _push(`</div>`);
-      };
-    }
-  });
-  _sfc_setup$42 = QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup;
-  QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionBlock.vue");
-    return _sfc_setup$42 ? _sfc_setup$42(props, ctx) : undefined;
-  };
-  QuestionBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-dd8cabfc"]]), { __name: "QuestionBlock" });
-  QuestionRecord_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "QuestionRecord",
-    __ssrInlineRender: true,
-    props: { q: {} },
-    setup(__props) {
-      const { flow } = useReaderState();
-      const disclosure = exports_vue.useTemplateRef("disclosure");
-      const expanded = exports_vue.shallowRef(false);
-      const rank = exports_vue.computed(() => flow.value.waiting.rank.get(__props.q.id));
-      const outcome = exports_vue.computed(() => foldedQuestionOutcome(__props.q));
-      const latest = exports_vue.computed(() => flow.value.latestAttempt.get(__props.q.id));
-      const latestLabel = exports_vue.computed(() => {
-        if (!latest.value)
-          return;
-        const f = flow.value;
-        const title = askLabel(f, latest.value.id);
-        return latest.value.stage === __props.q.stage ? title : `${title} in ${f.stage.get(latest.value.stage)?.label}`;
-      });
-      exports_vue.watch(() => __props.q.open, (open) => {
-        expanded.value = !open && (current.value === __props.q.id || disclosure.value?.contains(undefined.activeElement) === true);
-      });
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_QuestionBlock = QuestionBlock_default;
-        _push(`<article${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          id: __props.q.id,
-          class: "question grid gap-2.5",
-          "data-fold-target": `${__props.q.id}-fold`,
-          "data-state": __props.q.answer.state,
-          "data-next": exports_vue.unref(rank),
-          "data-retired": __props.q.retired ? "" : undefined,
-          "data-stop": ""
-        }, _attrs))}><details${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-fold`)} data-reading-fold${exports_server_renderer.ssrIncludeBooleanAttr(__props.q.open || exports_vue.unref(expanded)) ? " open" : ""}><summary class="min-h-8 py-1 [overflow-wrap:anywhere]" style="${exports_server_renderer.ssrRenderStyle(!__props.q.open ? null : { display: "none" })}">`);
-        if (!exports_vue.unref(expanded)) {
-          _push(`<!--[--><span class="text-flow-text"><span class="tabular-nums">Q${exports_server_renderer.ssrInterpolate(__props.q.q)}: </span><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.q.title) ?? ""}</span></span><span class="text-small font-normal text-flow-subtext"> \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(outcome))}</span>`);
-          if (__props.q.context.correction || __props.q.answer.correction)
-            _push(`<span class="text-small text-flow-peach"> \xB7 Corrected</span>`);
-          else
-            _push(`<!---->`);
-          if (exports_vue.unref(latest))
-            _push(`<!--[--> \xB7 <a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(latest).id}`)} class="text-small font-normal">Latest attempt: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(latestLabel))}</a><!--]-->`);
-          else
-            _push(`<!---->`);
-          _push(`<!--]-->`);
-        } else
-          _push(`<!--[-->Collapse question<!--]-->`);
-        _push(`</summary>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_QuestionBlock, { q: __props.q }, null, _parent));
-        _push(`</details></article>`);
-      };
-    }
-  });
-  _sfc_setup$41 = QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup;
-  QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionRecord.vue");
-    return _sfc_setup$41 ? _sfc_setup$41(props, ctx) : undefined;
-  };
-  QuestionRecord_default = Object.assign(QuestionRecord_vue_vue_type_script_setup_true_lang_default, { __name: "QuestionRecord" });
-  ReviewSummary_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "ReviewSummary",
-    __ssrInlineRender: true,
-    props: { rows: {} },
-    setup(__props) {
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "relative overflow-x-auto" }, _attrs))}><table aria-label="Review summary" class="border-collapse tabular-nums [&amp;_th]:text-small [&amp;_th]:font-semibold [&amp;_th]:text-flow-subtext [&amp;_th]:px-2 [&amp;_th]:py-1 [&amp;_th]:border-be [&amp;_th]:border-flow-line [&amp;_th]:text-start [&amp;_th]:align-top [&amp;_td]:px-2 [&amp;_td]:py-1 [&amp;_td]:border-be [&amp;_td]:border-flow-line [&amp;_td]:text-start [&amp;_td]:align-top"><thead><tr><th scope="col">Axis</th><th scope="col">Status</th><th scope="col">Finding</th><th scope="col">User-visible impact</th><th scope="col">Location</th><th scope="col">Outcome</th></tr></thead><tbody><!--[-->`);
-        ssrRenderList$2(__props.rows, (row, i) => {
-          _push(`<tr><th scope="row">${exports_server_renderer.ssrInterpolate(("AXIS_LABELS" in _ctx ? _ctx.AXIS_LABELS : exports_vue.unref(AXIS_LABELS))[row.axis])}</th><td>${exports_server_renderer.ssrInterpolate(("REVIEW_LABELS" in _ctx ? _ctx.REVIEW_LABELS : exports_vue.unref(REVIEW_LABELS))[row.status])}`);
-          if (row.reason)
-            _push(`<p>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(row.reason) ?? ""}</p>`);
-          else
-            _push(`<!---->`);
-          _push(`</td><td>`);
-          if (row.target)
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${row.target}`)}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(row.finding ?? "") ?? ""}</a>`);
-          else
-            _push(`<!--[-->No finding recorded<!--]-->`);
-          _push(`</td><td>`);
-          if (row.impact)
-            _push(`<span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(row.impact) ?? ""}</span>`);
-          else
-            _push(`<!--[-->Not applicable<!--]-->`);
-          _push(`</td><td>`);
-          if (row.location)
-            _push(`<span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(row.location) ?? ""}</span>`);
-          else
-            _push(`<!--[-->Not applicable<!--]-->`);
-          _push(`</td><td>${exports_server_renderer.ssrInterpolate(row.blocking === undefined ? "Not applicable" : row.blocking ? "Blocking" : "Suggested")}</td></tr>`);
-        });
-        _push(`<!--]--></tbody></table></div>`);
-      };
-    }
-  });
-  _sfc_setup$40 = ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup;
-  ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReviewSummary.vue");
-    return _sfc_setup$40 ? _sfc_setup$40(props, ctx) : undefined;
-  };
-  ReviewSummary_default = Object.assign(ReviewSummary_vue_vue_type_script_setup_true_lang_default, { __name: "ReviewSummary" });
-  CodeFrame_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "CodeFrame",
-    __ssrInlineRender: true,
-    props: {
-      html: {},
-      kind: {},
-      language: {}
-    },
-    setup(__props) {
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<figure${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          class: "code grid gap-1",
-          "data-kind": __props.kind,
-          "data-language": __props.language
-        }, _attrs))}><pre class="${exports_server_renderer.ssrRenderClass([__props.kind ? "px-0!" : undefined, "relative overflow-x-auto rounded-md bg-flow-muted p-2 whitespace-pre [tab-size:4]"])}"><code class="${exports_server_renderer.ssrRenderClass([__props.kind ? ["block w-max min-w-full", __props.kind === "diff" ? "[&_.line]:ps-32 [&_.line]:after:absolute [&_.line]:after:inset-bs-0 [&_.line]:after:start-14 [&_.line]:after:w-14 [&_.line]:after:pe-3 [&_.line]:after:text-end [&_.line]:after:text-flow-subtext [&_.line]:after:tabular-nums [&_.line]:after:content-[attr(data-new)] [&_.line]:after:select-none" : undefined] : undefined, "bg-transparent px-0 [&_.tok-kw]:text-flow-mauve [&_.tok-str]:text-flow-green [&_.tok-com]:text-flow-subtext [&_.tok-com]:italic [&_.tok-num]:text-flow-peach [&_.tok-ws]:bg-[color-mix(in_oklch,var(--color-peach)_25%,transparent)] [&_.line]:relative [&_.line]:block [&_.line]:min-h-[1lh] [&_.line]:pe-3 [&_.line]:ps-18 [&_.line]:before:absolute [&_.line]:before:inset-bs-0 [&_.line]:before:start-0 [&_.line]:before:w-14 [&_.line]:before:pe-3 [&_.line]:before:text-end [&_.line]:before:text-flow-subtext [&_.line]:before:tabular-nums [&_.line]:before:content-[attr(data-old)] [&_.line]:before:select-none [&_.add]:bg-[color-mix(in_oklch,var(--color-green)_12%,var(--color-mantle))] [&_.del]:bg-[color-mix(in_oklch,var(--color-red)_12%,var(--color-mantle))] [&_.add_.mark]:text-flow-green [&_.del_.mark]:text-flow-red [&_.meta]:text-flow-subtext [&_.note]:text-flow-subtext [&_.hunk]:bg-flow-accented [&_.hunk]:text-flow-lavender [&_.line:target]:outline [&_.line:target]:outline-flow-yellow [&_.line:target]:-outline-offset-1 [&_.line:has(:target)]:outline [&_.line:has(:target)]:outline-flow-yellow [&_.line:has(:target)]:-outline-offset-1"])}">${__props.html ?? ""}</code></pre>`);
-        if (_ctx.$slots.caption) {
-          _push(`<figcaption class="text-small text-flow-subtext">`);
-          exports_server_renderer.ssrRenderSlot(_ctx.$slots, "caption", {}, null, _push, _parent);
-          _push(`</figcaption>`);
-        } else
-          _push(`<!---->`);
-        _push(`</figure>`);
-      };
-    }
-  });
-  _sfc_setup$39 = CodeFrame_vue_vue_type_script_setup_true_lang_default.setup;
-  CodeFrame_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CodeFrame.vue");
-    return _sfc_setup$39 ? _sfc_setup$39(props, ctx) : undefined;
-  };
-  CodeFrame_default = Object.assign(CodeFrame_vue_vue_type_script_setup_true_lang_default, { __name: "CodeFrame" });
-  ArtifactView_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "ArtifactView",
-    __ssrInlineRender: true,
-    props: {
-      a: {},
-      runtime: {},
-      anchor: {}
-    },
-    setup(__props) {
-      const props = __props;
-      const available = exports_vue.computed(() => !!props.runtime?.url && props.a.availability !== "unavailable");
-      const reason = exports_vue.computed(() => props.a.reason ?? props.runtime?.reason ?? "Start the runtime with the launch steps below.");
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_FigureCaption = FigureCaption_default;
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          class: "grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1",
-          "data-artifact": __props.a.id
-        }, _attrs))}>`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_FigureCaption, {
-          a: __props.a,
-          anchor: __props.anchor,
-          as: "div"
-        }, null, _parent));
-        _push(`<div class="grid justify-self-stretch justify-items-stretch gap-1 rounded-md bg-flow-muted p-2">`);
-        if (exports_vue.unref(available))
-          _push(`<!--[--><p role="status" class="font-semibold text-flow-green" data-availability="available">Available in an isolated viewer</p><iframe${exports_server_renderer.ssrRenderAttr("id", `${__props.anchor}-viewer`)} class="block aspect-video w-full border border-flow-line bg-flow-base"${exports_server_renderer.ssrRenderAttr("title", __props.a.caption)}${exports_server_renderer.ssrRenderAttr("src", __props.runtime.url)} sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe><!--]-->`);
-        else
-          _push(`<p role="status" class="font-semibold text-flow-peach" data-availability="unavailable">Unavailable: <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(exports_vue.unref(reason)) ?? ""}</span></p>`);
-        _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${__props.anchor}-instructions`)} class="text-small open:grid open:gap-1.5 [&amp;&gt;:not(summary)]:text-body"${exports_server_renderer.ssrIncludeBooleanAttr(!exports_vue.unref(available) || undefined) ? " open" : ""}><summary>How to run it</summary><div class="grid gap-1.5">${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.a.launch ?? "") ?? ""}</div>`);
-        if (!__props.a.runtime && __props.a.url)
-          _push(`<p><a${exports_server_renderer.ssrRenderAttr("href", __props.a.url)} target="_blank" rel="noopener noreferrer">${exports_server_renderer.ssrInterpolate(__props.a.url)}</a></p>`);
-        else
-          _push(`<!---->`);
-        _push(`</details></div></div>`);
-      };
-    }
-  });
-  _sfc_setup$38 = ArtifactView_vue_vue_type_script_setup_true_lang_default.setup;
-  ArtifactView_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ArtifactView.vue");
-    return _sfc_setup$38 ? _sfc_setup$38(props, ctx) : undefined;
-  };
-  ArtifactView_default = Object.assign(ArtifactView_vue_vue_type_script_setup_true_lang_default, { __name: "ArtifactView" });
-  AttachmentFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "AttachmentFigure",
-    __ssrInlineRender: true,
-    props: {
-      a: {},
-      anchor: {}
-    },
-    setup(__props) {
-      const { flow } = useReaderState();
-      const props = __props;
-      const f = exports_vue.computed(() => flow.value);
-      const src = exports_vue.computed(() => `assets/${props.a.file}`);
-      exports_vue.ref();
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_ArtifactView = ArtifactView_default;
-        const _component_FigureCaption = FigureCaption_default;
-        const _component_DiagramFigure = DiagramFigure_default;
-        if (__props.a.type === "artifact")
-          _push(exports_server_renderer.ssrRenderComponent(_component_ArtifactView, exports_vue.mergeProps({
-            a: __props.a,
-            runtime: exports_vue.unref(f).runtimes[__props.a.id],
-            anchor: __props.anchor
-          }, _attrs), null, _parent));
-        else {
-          _push(`<figure${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-            id: __props.anchor,
-            class: "figure attachment grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5",
-            "data-type": __props.a.type,
-            "data-availability": __props.a.availability
-          }, _attrs))}>`);
-          _push(exports_server_renderer.ssrRenderComponent(_component_FigureCaption, {
-            a: __props.a,
-            anchor: __props.anchor
-          }, null, _parent));
-          if (__props.a.availability === "unavailable")
-            _push(`<p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span class="font-semibold text-flow-red">Not captured</span> <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(__props.a.reason ?? "") ?? ""}</span></p>`);
-          else if (__props.a.availability === "external") {
-            _push(`<div class="grid gap-1.5"><p class="font-semibold text-flow-subtext">How to run it</p><div class="grid gap-1.5">${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.a.launch ?? "") ?? ""}</div>`);
-            if (__props.a.url)
-              _push(`<p><a${exports_server_renderer.ssrRenderAttr("href", __props.a.url)} rel="noreferrer">${exports_server_renderer.ssrInterpolate(__props.a.url)}</a></p>`);
-            else
-              _push(`<!---->`);
-            _push(`</div>`);
-          } else if (__props.a.type === "image")
-            _push(`<img class="rounded bg-flow-accented"${exports_server_renderer.ssrRenderAttr("src", exports_vue.unref(src))}${exports_server_renderer.ssrRenderAttr("alt", __props.a.caption)} loading="lazy">`);
-          else if (__props.a.type === "svg" || __props.a.type === "mermaid")
-            _push(exports_server_renderer.ssrRenderComponent(_component_DiagramFigure, { a: __props.a }, null, _parent));
-          else if (__props.a.type === "video")
-            _push(`<video class="rounded bg-flow-accented"${exports_server_renderer.ssrRenderAttr("src", exports_vue.unref(src))} controls preload="metadata"${exports_server_renderer.ssrRenderAttr("aria-label", __props.a.caption)}></video>`);
-          else
-            _push(`<p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><a${exports_server_renderer.ssrRenderAttr("href", exports_vue.unref(src))}${exports_server_renderer.ssrRenderAttr("download", __props.a.name)} target="_blank" rel="noopener">${exports_server_renderer.ssrInterpolate(__props.a.name)}</a> <span class="text-small text-flow-subtext">${exports_server_renderer.ssrInterpolate(("size" in _ctx ? _ctx.size : exports_vue.unref(size$1))(__props.a.size ?? 0))}</span></p>`);
-          _push(`</figure>`);
-        }
-      };
-    }
-  });
-  _sfc_setup$37 = AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup;
-  AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AttachmentFigure.vue");
-    return _sfc_setup$37 ? _sfc_setup$37(props, ctx) : undefined;
-  };
-  AttachmentFigure_default = Object.assign(AttachmentFigure_vue_vue_type_script_setup_true_lang_default, { __name: "AttachmentFigure" });
-  HEADER = /^(diff |index |--- |\+\+\+ |new file mode|deleted file mode|old mode|new mode|similarity index|dissimilarity index|rename from|rename to|copy from|copy to)/;
-  HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
-  JS2 = kw("async await break case catch class const continue debugger default delete do else enum export extends false finally for from function if implements import in instanceof interface let new null of private protected public readonly return satisfies static super switch this throw true try type typeof undefined var void while with yield as declare keyof");
-  C_FAMILY = kw("auto bool break case catch char class const continue default delete do double else enum extern false final float for fun func goto if import int interface let long namespace new null nil override package private protected public return self short signed sizeof static struct super switch this throw true try typedef union unsigned using val var virtual void volatile when while");
-  GO = kw("break case chan const continue default defer else fallthrough false for func go goto if import interface map nil package range return select struct switch true type var");
-  RUST = kw("as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while");
-  PY = kw("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield");
-  SH = kw("case do done elif else esac exit export fi for function if in local readonly return set shift then unset until while");
-  SQL = kw("ADD ALL ALTER AND AS ASC BEGIN BETWEEN BY CASE COMMIT CREATE DELETE DESC DISTINCT DROP ELSE END EXISTS FROM GROUP HAVING IN INDEX INNER INSERT INTO IS JOIN KEY LEFT LIMIT NOT NULL ON OR ORDER OUTER PRIMARY RETURNING RIGHT ROLLBACK SELECT SET TABLE THEN UNION UPDATE VALUES WHEN WHERE WITH");
-  LITERALS = kw("true false null");
-  LANGS = {};
-  for (const n of [
-    "js",
-    "jsx",
-    "mjs",
-    "cjs",
-    "javascript",
-    "ts",
-    "tsx",
-    "mts",
-    "cts",
-    "typescript"
-  ])
-    LANGS[n] = C_LIKE(JS2);
-  for (const n of [
-    "c",
-    "h",
-    "cpp",
-    "c++",
-    "cc",
-    "hpp",
-    "cs",
-    "csharp",
-    "java",
-    "kotlin",
-    "kt",
-    "swift",
-    "scala",
-    "dart"
-  ])
-    LANGS[n] = C_LIKE(C_FAMILY);
-  LANGS.go = C_LIKE(GO);
-  LANGS.rust = LANGS.rs = C_LIKE(RUST);
-  for (const n of ["py", "python"])
-    LANGS[n] = HASH(PY);
-  for (const n of [
-    "sh",
-    "bash",
-    "zsh",
-    "shell",
-    "fish"
-  ])
-    LANGS[n] = HASH(SH);
-  for (const n of [
-    "yaml",
-    "yml",
-    "toml",
-    "ini"
-  ])
-    LANGS[n] = HASH(LITERALS);
-  LANGS.json = {
-    line: [],
-    quotes: ['"'],
-    keywords: LITERALS
-  };
-  LANGS.sql = {
-    line: ["--"],
-    block: ["/*", "*/"],
-    quotes: ["'", '"'],
-    keywords: SQL
-  };
-  NUMBER = /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)/;
-  WORD = /^[A-Za-z_$][\w$]*/;
   Badge_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "Badge",
     __ssrInlineRender: true,
@@ -114095,11 +118779,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$36 = Badge_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$38 = Badge_vue_vue_type_script_setup_true_lang_default.setup;
   Badge_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Badge.vue");
-    return _sfc_setup$36 ? _sfc_setup$36(props, ctx) : undefined;
+    return _sfc_setup$38 ? _sfc_setup$38(props, ctx) : undefined;
   };
   Badge_default = Object.assign(Badge_vue_vue_type_script_setup_true_lang_default, { __name: "UiBadge" });
   DocumentBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114249,13 +118933,65 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$35 = DocumentBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$37 = DocumentBody_vue_vue_type_script_setup_true_lang_default.setup;
   DocumentBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DocumentBody.vue");
-    return _sfc_setup$35 ? _sfc_setup$35(props, ctx) : undefined;
+    return _sfc_setup$37 ? _sfc_setup$37(props, ctx) : undefined;
   };
   DocumentBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(DocumentBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-6af404ef"]]), { __name: "DocumentBody" });
+  buttonVariants = cva("reader-control inline-flex items-center py-0.5", {
+    variants: { variant: {
+      soft: "bg-flow-muted",
+      outline: "bg-flow-muted border border-flow-line",
+      ghost: "bg-transparent",
+      bare: ""
+    } },
+    compoundVariants: [{
+      variant: [
+        "soft",
+        "outline",
+        "ghost"
+      ],
+      class: "justify-center gap-1 text-small font-medium text-flow-text disabled:cursor-not-allowed disabled:opacity-75"
+    }]
+  });
+  Button_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "Button",
+    __ssrInlineRender: true,
+    props: {
+      asChild: { type: Boolean },
+      as: { default: "button" },
+      variant: { default: "outline" }
+    },
+    setup(__props) {
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Primitive), exports_vue.mergeProps({
+          "data-slot": "button",
+          "data-variant": __props.variant,
+          as: __props.as,
+          "as-child": __props.asChild,
+          type: __props.as === "button" && !__props.asChild ? "button" : undefined,
+          class: ["reader-button", exports_vue.unref(buttonVariants)({ variant: __props.variant })]
+        }, _attrs), {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              exports_server_renderer.ssrRenderSlot(_ctx.$slots, "default", {}, null, _push, _parent, _scopeId);
+            else
+              return [exports_vue.renderSlot(_ctx.$slots, "default", {}, undefined, true)];
+          }),
+          _: 3
+        }, _parent));
+      };
+    }
+  });
+  _sfc_setup$36 = Button_vue_vue_type_script_setup_true_lang_default.setup;
+  Button_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Button.vue");
+    return _sfc_setup$36 ? _sfc_setup$36(props, ctx) : undefined;
+  };
+  Button_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(Button_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-3df077bb"]]), { __name: "UiButton" });
   DemoBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "DemoBody",
     __ssrInlineRender: true,
@@ -114415,11 +119151,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$34 = DemoBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$35 = DemoBody_vue_vue_type_script_setup_true_lang_default.setup;
   DemoBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DemoBody.vue");
-    return _sfc_setup$34 ? _sfc_setup$34(props, ctx) : undefined;
+    return _sfc_setup$35 ? _sfc_setup$35(props, ctx) : undefined;
   };
   DemoBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(DemoBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-7d2f691e"]]), { __name: "DemoBody" });
   ComparisonBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114498,11 +119234,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$33 = ComparisonBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$34 = ComparisonBody_vue_vue_type_script_setup_true_lang_default.setup;
   ComparisonBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ComparisonBody.vue");
-    return _sfc_setup$33 ? _sfc_setup$33(props, ctx) : undefined;
+    return _sfc_setup$34 ? _sfc_setup$34(props, ctx) : undefined;
   };
   ComparisonBody_default = Object.assign(ComparisonBody_vue_vue_type_script_setup_true_lang_default, { __name: "ComparisonBody" });
   Table_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114523,11 +119259,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$32 = Table_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$33 = Table_vue_vue_type_script_setup_true_lang_default.setup;
   Table_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Table.vue");
-    return _sfc_setup$32 ? _sfc_setup$32(props, ctx) : undefined;
+    return _sfc_setup$33 ? _sfc_setup$33(props, ctx) : undefined;
   };
   Table_default = Object.assign(Table_vue_vue_type_script_setup_true_lang_default, { __name: "UiTable" });
   MetricsChart_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114658,11 +119394,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$31 = MetricsChart_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$32 = MetricsChart_vue_vue_type_script_setup_true_lang_default.setup;
   MetricsChart_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MetricsChart.vue");
-    return _sfc_setup$31 ? _sfc_setup$31(props, ctx) : undefined;
+    return _sfc_setup$32 ? _sfc_setup$32(props, ctx) : undefined;
   };
   MetricsChart_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MetricsChart_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-bdc394f9"]]), { __name: "MetricsChart" });
   MetricsBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114766,11 +119502,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$30 = MetricsBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$31 = MetricsBody_vue_vue_type_script_setup_true_lang_default.setup;
   MetricsBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MetricsBody.vue");
-    return _sfc_setup$30 ? _sfc_setup$30(props, ctx) : undefined;
+    return _sfc_setup$31 ? _sfc_setup$31(props, ctx) : undefined;
   };
   MetricsBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MetricsBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-29d20ee9"]]), { __name: "MetricsBody" });
   learning2 = exports_vue.ref({
@@ -114836,11 +119572,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$29 = Field_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$30 = Field_vue_vue_type_script_setup_true_lang_default.setup;
   Field_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Field.vue");
-    return _sfc_setup$29 ? _sfc_setup$29(props, ctx) : undefined;
+    return _sfc_setup$30 ? _sfc_setup$30(props, ctx) : undefined;
   };
   Field_default = Object.assign(Field_vue_vue_type_script_setup_true_lang_default, { __name: "UiField" });
   Input_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114862,11 +119598,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$28 = Input_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$29 = Input_vue_vue_type_script_setup_true_lang_default.setup;
   Input_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Input.vue");
-    return _sfc_setup$28 ? _sfc_setup$28(props, ctx) : undefined;
+    return _sfc_setup$29 ? _sfc_setup$29(props, ctx) : undefined;
   };
   Input_default = Object.assign(Input_vue_vue_type_script_setup_true_lang_default, { __name: "UiInput" });
   MISSING = Symbol("omptype.missing");
@@ -116166,11 +120902,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$27 = QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$28 = QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup;
   QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuizQuestion.vue");
-    return _sfc_setup$27 ? _sfc_setup$27(props, ctx) : undefined;
+    return _sfc_setup$28 ? _sfc_setup$28(props, ctx) : undefined;
   };
   QuizQuestion_default = Object.assign(QuizQuestion_vue_vue_type_script_setup_true_lang_default, { __name: "QuizQuestion" });
   QuizBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116216,11 +120952,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$26 = QuizBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$27 = QuizBody_vue_vue_type_script_setup_true_lang_default.setup;
   QuizBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuizBody.vue");
-    return _sfc_setup$26 ? _sfc_setup$26(props, ctx) : undefined;
+    return _sfc_setup$27 ? _sfc_setup$27(props, ctx) : undefined;
   };
   QuizBody_default = Object.assign(QuizBody_vue_vue_type_script_setup_true_lang_default, { __name: "QuizBody" });
   Select_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116584,11 +121320,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$25 = Select_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$26 = Select_vue_vue_type_script_setup_true_lang_default.setup;
   Select_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Select.vue");
-    return _sfc_setup$25 ? _sfc_setup$25(props, ctx) : undefined;
+    return _sfc_setup$26 ? _sfc_setup$26(props, ctx) : undefined;
   };
   Select_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(Select_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-a6a1fafb"]]), { __name: "UiSelect" });
   ResultTable_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116894,11 +121630,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$24 = ResultTable_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$25 = ResultTable_vue_vue_type_script_setup_true_lang_default.setup;
   ResultTable_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultTable.vue");
-    return _sfc_setup$24 ? _sfc_setup$24(props, ctx) : undefined;
+    return _sfc_setup$25 ? _sfc_setup$25(props, ctx) : undefined;
   };
   ResultTable_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultTable_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-957586cd"]]), { __name: "ResultTable" });
   EntryAsks_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116921,11 +121657,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$23 = EntryAsks_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$24 = EntryAsks_vue_vue_type_script_setup_true_lang_default.setup;
   EntryAsks_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/EntryAsks.vue");
-    return _sfc_setup$23 ? _sfc_setup$23(props, ctx) : undefined;
+    return _sfc_setup$24 ? _sfc_setup$24(props, ctx) : undefined;
   };
   EntryAsks_default = Object.assign(EntryAsks_vue_vue_type_script_setup_true_lang_default, { __name: "EntryAsks" });
   CodeEntry_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117023,11 +121759,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$22 = CodeEntry_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$23 = CodeEntry_vue_vue_type_script_setup_true_lang_default.setup;
   CodeEntry_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CodeEntry.vue");
-    return _sfc_setup$22 ? _sfc_setup$22(props, ctx) : undefined;
+    return _sfc_setup$23 ? _sfc_setup$23(props, ctx) : undefined;
   };
   CodeEntry_default = Object.assign(CodeEntry_vue_vue_type_script_setup_true_lang_default, { __name: "CodeEntry" });
   ResultEntries_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117123,11 +121859,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$21 = ResultEntries_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$22 = ResultEntries_vue_vue_type_script_setup_true_lang_default.setup;
   ResultEntries_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultEntries.vue");
-    return _sfc_setup$21 ? _sfc_setup$21(props, ctx) : undefined;
+    return _sfc_setup$22 ? _sfc_setup$22(props, ctx) : undefined;
   };
   ResultEntries_default = Object.assign(ResultEntries_vue_vue_type_script_setup_true_lang_default, { __name: "ResultEntries" });
   ResultChanges_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117257,11 +121993,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$20 = ResultChanges_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$21 = ResultChanges_vue_vue_type_script_setup_true_lang_default.setup;
   ResultChanges_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultChanges.vue");
-    return _sfc_setup$20 ? _sfc_setup$20(props, ctx) : undefined;
+    return _sfc_setup$21 ? _sfc_setup$21(props, ctx) : undefined;
   };
   ResultChanges_default = Object.assign(ResultChanges_vue_vue_type_script_setup_true_lang_default, { __name: "ResultChanges" });
   ResultBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117514,11 +122250,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$19 = ResultBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$20 = ResultBlock_vue_vue_type_script_setup_true_lang_default.setup;
   ResultBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultBlock.vue");
-    return _sfc_setup$19 ? _sfc_setup$19(props, ctx) : undefined;
+    return _sfc_setup$20 ? _sfc_setup$20(props, ctx) : undefined;
   };
   ResultBlock_default = Object.assign(ResultBlock_vue_vue_type_script_setup_true_lang_default, { __name: "ResultBlock" });
   BackgroundBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117555,11 +122291,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$18 = BackgroundBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$19 = BackgroundBlock_vue_vue_type_script_setup_true_lang_default.setup;
   BackgroundBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/BackgroundBlock.vue");
-    return _sfc_setup$18 ? _sfc_setup$18(props, ctx) : undefined;
+    return _sfc_setup$19 ? _sfc_setup$19(props, ctx) : undefined;
   };
   BackgroundBlock_default = Object.assign(BackgroundBlock_vue_vue_type_script_setup_true_lang_default, { __name: "BackgroundBlock" });
   TopicBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117590,11 +122326,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$17 = TopicBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$18 = TopicBlock_vue_vue_type_script_setup_true_lang_default.setup;
   TopicBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/TopicBlock.vue");
-    return _sfc_setup$17 ? _sfc_setup$17(props, ctx) : undefined;
+    return _sfc_setup$18 ? _sfc_setup$18(props, ctx) : undefined;
   };
   TopicBlock_default = Object.assign(TopicBlock_vue_vue_type_script_setup_true_lang_default, { __name: "TopicBlock" });
   AssumedBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117625,11 +122361,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$16 = AssumedBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$17 = AssumedBlock_vue_vue_type_script_setup_true_lang_default.setup;
   AssumedBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AssumedBlock.vue");
-    return _sfc_setup$16 ? _sfc_setup$16(props, ctx) : undefined;
+    return _sfc_setup$17 ? _sfc_setup$17(props, ctx) : undefined;
   };
   AssumedBlock_default = Object.assign(AssumedBlock_vue_vue_type_script_setup_true_lang_default, { __name: "AssumedBlock" });
   AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117657,11 +122393,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$15 = AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$16 = AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default.setup;
   AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AnswerReadingBlock.vue");
-    return _sfc_setup$15 ? _sfc_setup$15(props, ctx) : undefined;
+    return _sfc_setup$16 ? _sfc_setup$16(props, ctx) : undefined;
   };
   AnswerReadingBlock_default = Object.assign(AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, { __name: "AnswerReadingBlock" });
   SummaryBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117727,11 +122463,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$14 = SummaryBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$15 = SummaryBlock_vue_vue_type_script_setup_true_lang_default.setup;
   SummaryBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/SummaryBlock.vue");
-    return _sfc_setup$14 ? _sfc_setup$14(props, ctx) : undefined;
+    return _sfc_setup$15 ? _sfc_setup$15(props, ctx) : undefined;
   };
   SummaryBlock_default = Object.assign(SummaryBlock_vue_vue_type_script_setup_true_lang_default, { __name: "SummaryBlock" });
   ReadingEntry_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117739,7 +122475,9 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     __ssrInlineRender: true,
     props: {
       block: {},
-      position: {}
+      position: {},
+      card: { type: Boolean },
+      rowContent: { type: Boolean }
     },
     setup(__props) {
       const { flow } = useReaderState();
@@ -117765,8 +122503,9 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         const _component_AnswerReadingBlock = AnswerReadingBlock_default;
         const _component_SummaryBlock = SummaryBlock_default;
         _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          class: ["entry grid gap-2 [&+.entry]:border-bs [&+.entry]:border-flow-line", exports_vue.unref(question) && !exports_vue.unref(question).open ? "py-1" : "py-entry"],
+          class: ["entry grid gap-2", __props.card ? "reader-card" : exports_vue.unref(question) && !exports_vue.unref(question).open ? "py-1" : "py-entry"],
           "data-block": "",
+          "data-stage-card": __props.card ? "" : undefined,
           "data-reading": __props.block.id,
           "data-position": __props.position,
           "data-historical": __props.position === undefined ? "" : undefined
@@ -117795,7 +122534,10 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         } else
           _push(`<!---->`);
         if (exports_vue.unref(question))
-          _push(exports_server_renderer.ssrRenderComponent(_component_QuestionRecord, { q: exports_vue.unref(question) }, null, _parent));
+          _push(exports_server_renderer.ssrRenderComponent(_component_QuestionRecord, {
+            q: exports_vue.unref(question),
+            card: __props.card || __props.rowContent
+          }, null, _parent));
         else if (exports_vue.unref(result))
           _push(exports_server_renderer.ssrRenderComponent(_component_ResultBlock, { r: exports_vue.unref(result) }, null, _parent));
         else if (__props.block.kind === "background" && exports_vue.unref(st)?.background)
@@ -117818,11 +122560,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$13 = ReadingEntry_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$14 = ReadingEntry_vue_vue_type_script_setup_true_lang_default.setup;
   ReadingEntry_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReadingEntry.vue");
-    return _sfc_setup$13 ? _sfc_setup$13(props, ctx) : undefined;
+    return _sfc_setup$14 ? _sfc_setup$14(props, ctx) : undefined;
   };
   ReadingEntry_default = Object.assign(ReadingEntry_vue_vue_type_script_setup_true_lang_default, { __name: "ReadingEntry" });
   StageReading_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117872,69 +122614,200 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$12 = StageReading_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$13 = StageReading_vue_vue_type_script_setup_true_lang_default.setup;
   StageReading_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StageReading.vue");
-    return _sfc_setup$12 ? _sfc_setup$12(props, ctx) : undefined;
+    return _sfc_setup$13 ? _sfc_setup$13(props, ctx) : undefined;
   };
   StageReading_default = Object.assign(StageReading_vue_vue_type_script_setup_true_lang_default, { __name: "StageReading" });
+  StageEntryRow_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "StageEntryRow",
+    __ssrInlineRender: true,
+    props: {
+      block: {},
+      title: {}
+    },
+    setup(__props) {
+      const { flow } = useReaderState();
+      const question = exports_vue.computed(() => flow.value.question.get(__props.block.id));
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_ReaderFold = ReaderFold_default;
+        const _component_ReadingEntry = ReadingEntry_default;
+        _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, exports_vue.mergeProps({
+          id: `${__props.block.id}-row`,
+          label: exports_vue.unref(question) ? `Q${exports_vue.unref(question).q} ${__props.title}` : __props.title
+        }, _attrs), exports_vue.createSlots({
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(exports_server_renderer.ssrRenderComponent(_component_ReadingEntry, {
+                block: __props.block,
+                position: __props.block.position,
+                "row-content": ""
+              }, null, _parent, _scopeId));
+            else
+              return [exports_vue.createVNode(_component_ReadingEntry, {
+                block: __props.block,
+                position: __props.block.position,
+                "row-content": ""
+              }, null, 8, ["block", "position"])];
+          }),
+          _: 2
+        }, [exports_vue.unref(question) ? {
+          name: "label",
+          fn: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(`<span class="row-number" data-v-9e731ff8${_scopeId}>Q${exports_server_renderer.ssrInterpolate(exports_vue.unref(question).q)}</span> ${exports_server_renderer.ssrInterpolate(__props.title)}`);
+            else
+              return [exports_vue.createVNode("span", { class: "row-number" }, "Q" + exports_vue.toDisplayString(exports_vue.unref(question).q), 1), exports_vue.createTextVNode(" " + exports_vue.toDisplayString(__props.title), 1)];
+          }),
+          key: "0"
+        } : undefined, exports_vue.unref(question) ? {
+          name: "state",
+          fn: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(`<span class="row-state"${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(question).open ? "waiting" : exports_vue.unref(question).answer.state)} data-v-9e731ff8${_scopeId}><span class="state-dot" aria-hidden="true" data-v-9e731ff8${_scopeId}></span>${exports_server_renderer.ssrInterpolate(exports_vue.unref(question).open ? "waiting for you" : exports_vue.unref(foldedQuestionOutcome)(exports_vue.unref(question)))}</span>`);
+            else
+              return [exports_vue.createVNode("span", {
+                class: "row-state",
+                "data-state": exports_vue.unref(question).open ? "waiting" : exports_vue.unref(question).answer.state
+              }, [exports_vue.createVNode("span", {
+                class: "state-dot",
+                "aria-hidden": "true"
+              }), exports_vue.createTextVNode(exports_vue.toDisplayString(exports_vue.unref(question).open ? "waiting for you" : exports_vue.unref(foldedQuestionOutcome)(exports_vue.unref(question))), 1)], 8, ["data-state"])];
+          }),
+          key: "1"
+        } : undefined]), _parent));
+      };
+    }
+  });
+  _sfc_setup$12 = StageEntryRow_vue_vue_type_script_setup_true_lang_default.setup;
+  StageEntryRow_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StageEntryRow.vue");
+    return _sfc_setup$12 ? _sfc_setup$12(props, ctx) : undefined;
+  };
+  StageEntryRow_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(StageEntryRow_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-9e731ff8"]]), { __name: "StageEntryRow" });
   StagePanel_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "StagePanel",
     __ssrInlineRender: true,
     props: { stage: {} },
     setup(__props) {
       const { flow } = useReaderState();
-      const props = __props;
       const f = exports_vue.computed(() => flow.value);
-      const label = (id) => f.value.stage.get(id)?.label ?? id;
-      const entries = exports_vue.computed(() => f.value.stageEntries.get(props.stage.id));
-      const openCount = exports_vue.computed(() => f.value.waiting.byStage.get(props.stage.id)?.count ?? 0);
+      const entries = exports_vue.computed(() => stageView(f.value, __props.stage.id, stageCards.get(__props.stage.id)));
+      const earlier = exports_vue.computed(() => `${__props.stage.id}-earlier`);
+      const later = exports_vue.computed(() => `${__props.stage.id}-later`);
+      const openCount = exports_vue.computed(() => f.value.waiting.byStage.get(__props.stage.id)?.count ?? 0);
+      const earlierCount = exports_vue.computed(() => {
+        const { earlierCount: count, decidedCount } = entries.value;
+        return `${count} ${count === 1 ? "entry" : "entries"} \xB7 ${decidedCount} decided`;
+      });
       return (_ctx, _push, _parent, _attrs) => {
+        const _component_FlowCatchUp = FlowCatchUp_default;
+        const _component_ReaderFold = ReaderFold_default;
         const _component_StageReading = StageReading_default;
+        const _component_ReadingEntry = ReadingEntry_default;
+        const _component_StageEntryRow = StageEntryRow_default;
         _push(`<section${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
           id: __props.stage.id,
-          class: "panel grid border-bs border-flow-line",
+          class: "stage-view",
           "data-tab": __props.stage.id,
           "data-state": __props.stage.state,
           hidden: exports_vue.unref(tab) !== __props.stage.id,
-          "aria-labelledby": `${__props.stage.id}-title`
-        }, _attrs))}><header class="grid gap-1 pbs-2"><h2${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-title`)}>${exports_server_renderer.ssrInterpolate(__props.stage.label)}</h2><p class="meta"><span class="text-flow-state font-semibold">${exports_server_renderer.ssrInterpolate(("STATE_LABELS" in _ctx ? _ctx.STATE_LABELS : exports_vue.unref(STATE_LABELS))[__props.stage.state])}</span><span>${exports_server_renderer.ssrInterpolate(__props.stage.skill)}</span>`);
-        if (__props.stage.parent)
-          _push(`<span>Continues <a${exports_server_renderer.ssrRenderAttr("href", `#${__props.stage.parent}`)}>${exports_server_renderer.ssrInterpolate(label(__props.stage.parent))}</a></span>`);
+          "aria-label": __props.stage.label
+        }, _attrs))} data-v-f1ca6402>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_FlowCatchUp, {
+          flow: exports_vue.unref(f),
+          stage: __props.stage.id,
+          card: exports_vue.unref(entries).card?.id,
+          "earlier-open": exports_vue.unref(readerFolds).has(exports_vue.unref(earlier))
+        }, null, _parent));
+        if (exports_vue.unref(entries).earlierCount)
+          _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
+            id: exports_vue.unref(earlier),
+            label: "Earlier in this Stage",
+            count: exports_vue.unref(earlierCount),
+            "keep-card": exports_vue.unref(entries).card?.id
+          }, {
+            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+              if (_push) {
+                if (exports_vue.unref(entries).earlierHistorical.length)
+                  _push(`<p${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-historical`)} class="quiet pbs-3" data-v-f1ca6402${_scopeId}>Historical content in retained order. Exact publication order is unknown.</p>`);
+                else
+                  _push(`<!---->`);
+                _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, { sections: exports_vue.unref(entries).earlierHistorical }, null, _parent, _scopeId));
+                if (exports_vue.unref(entries).earlierHistorical.length && exports_vue.unref(entries).earlierPublished.length)
+                  _push(`<div${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-publication`)} class="border-bs border-flow-line" data-v-f1ca6402${_scopeId}></div>`);
+                else
+                  _push(`<!---->`);
+                _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, { sections: exports_vue.unref(entries).earlierPublished }, null, _parent, _scopeId));
+              } else
+                return [
+                  exports_vue.unref(entries).earlierHistorical.length ? (exports_vue.openBlock(), exports_vue.createBlock("p", {
+                    key: 0,
+                    id: `${__props.stage.id}-historical`,
+                    class: "quiet pbs-3"
+                  }, "Historical content in retained order. Exact publication order is unknown.", 8, ["id"])) : exports_vue.createCommentVNode("", true),
+                  exports_vue.createVNode(_component_StageReading, { sections: exports_vue.unref(entries).earlierHistorical }, null, 8, ["sections"]),
+                  exports_vue.unref(entries).earlierHistorical.length && exports_vue.unref(entries).earlierPublished.length ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
+                    key: 1,
+                    id: `${__props.stage.id}-publication`,
+                    class: "border-bs border-flow-line"
+                  }, null, 8, ["id"])) : exports_vue.createCommentVNode("", true),
+                  exports_vue.createVNode(_component_StageReading, { sections: exports_vue.unref(entries).earlierPublished }, null, 8, ["sections"])
+                ];
+            }),
+            _: 1
+          }, _parent));
         else
           _push(`<!---->`);
-        if (__props.stage.children.length) {
-          _push(`<span>Continued in <!--[-->`);
-          ssrRenderList$2(__props.stage.children, (id, i) => {
-            _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? ", " : "")}<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)}>${exports_server_renderer.ssrInterpolate(label(id))}</a><!--]-->`);
-          });
-          _push(`<!--]--></span>`);
-        } else
+        if (exports_vue.unref(entries).card)
+          _push(exports_server_renderer.ssrRenderComponent(_component_ReadingEntry, {
+            key: exports_vue.unref(entries).card.id,
+            block: exports_vue.unref(entries).card,
+            position: exports_vue.unref(entries).card.position,
+            card: ""
+          }, null, _parent));
+        else
           _push(`<!---->`);
-        _push(`</p></header>`);
+        if (exports_vue.unref(entries).later.length)
+          _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
+            id: exports_vue.unref(later),
+            label: "Later in this Stage",
+            count: `${exports_vue.unref(entries).laterWaiting} waiting for you`,
+            state: exports_vue.unref(entries).laterWaiting ? "waiting" : undefined
+          }, {
+            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+              if (_push) {
+                _push(`<!--[-->`);
+                ssrRenderList$2(exports_vue.unref(entries).later, ({ block, title }) => {
+                  _push(exports_server_renderer.ssrRenderComponent(_component_StageEntryRow, {
+                    key: block.id,
+                    block,
+                    title
+                  }, null, _parent, _scopeId));
+                });
+                _push(`<!--]-->`);
+              } else
+                return [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(exports_vue.unref(entries).later, ({ block, title }) => {
+                  return exports_vue.openBlock(), exports_vue.createBlock(_component_StageEntryRow, {
+                    key: block.id,
+                    block,
+                    title
+                  }, null, 8, ["block", "title"]);
+                }), 128))];
+            }),
+            _: 1
+          }, _parent));
+        else
+          _push(`<!---->`);
         if (exports_vue.unref(openCount) === 0)
-          _push(`<p class="quiet" role="status">This Stage has no open questions.</p>`);
+          _push(`<p class="quiet" role="status" data-v-f1ca6402>This Stage has no open questions.</p>`);
         else
           _push(`<!---->`);
-        if (exports_vue.unref(entries).historical.length)
-          _push(`<p${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-historical`)} class="quiet pbs-3">Historical content in retained order. Exact publication order is unknown.</p>`);
-        else
-          _push(`<!---->`);
-        if (exports_vue.unref(entries).historical.length)
-          _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, { sections: exports_vue.unref(entries).historicalSections }, null, _parent));
-        else
-          _push(`<!---->`);
-        if (exports_vue.unref(entries).historical.length && exports_vue.unref(entries).publications.length)
-          _push(`<div${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-publication`)} class="border-bs border-flow-line"></div>`);
-        else
-          _push(`<!---->`);
-        if (exports_vue.unref(entries).publications.length)
-          _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, { sections: exports_vue.unref(entries).publicationSections }, null, _parent));
-        else
-          _push(`<!---->`);
-        if (!exports_vue.unref(entries).historical.length && !exports_vue.unref(entries).publications.length)
-          _push(`<p class="quiet">Nothing recorded yet.</p>`);
+        if (!exports_vue.unref(entries).card && !exports_vue.unref(entries).earlierCount)
+          _push(`<p class="quiet" data-v-f1ca6402>Nothing recorded yet.</p>`);
         else
           _push(`<!---->`);
         _push(`</section>`);
@@ -117947,7 +122820,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StagePanel.vue");
     return _sfc_setup$11 ? _sfc_setup$11(props, ctx) : undefined;
   };
-  StagePanel_default = Object.assign(StagePanel_vue_vue_type_script_setup_true_lang_default, { __name: "StagePanel" });
+  StagePanel_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(StagePanel_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-f1ca6402"]]), { __name: "StagePanel" });
   FlowFooter_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "FlowFooter",
     __ssrInlineRender: true,
@@ -118505,6 +123378,10 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       if (initial)
         flow.value = flowOf(initial);
       useHead(() => ({ title: flow.value ? `Flow: ${flow.value.flow.title}` : "Flow" }));
+      useHead({ meta: [{
+        property: "csp-nonce",
+        content: "none"
+      }] });
       return (_ctx, _push, _parent, _attrs) => {
         const _component_FlowBar = FlowBar_default;
         const _component_FlowMasthead = FlowMasthead_default;
@@ -118524,7 +123401,10 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         else {
           _push(`<!--[-->`);
           _push(exports_server_renderer.ssrRenderComponent(_component_FlowBar, null, null, _parent));
-          _push(exports_server_renderer.ssrRenderComponent(_component_FlowMasthead, null, null, _parent));
+          if (!exports_vue.unref(flow).stage.has(exports_vue.unref(tab)))
+            _push(exports_server_renderer.ssrRenderComponent(_component_FlowMasthead, null, null, _parent));
+          else
+            _push(`<!---->`);
           if (exports_vue.unref(connection) === "reconnecting")
             _push(`<p class="notice" role="status"> The Local Flow host stopped answering. This page keeps what it showed and reconnects when the host is back. </p>`);
           else
@@ -118533,7 +123413,10 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
             _push(`<p class="notice" role="status">${exports_server_renderer.ssrInterpolate(exports_vue.unref(updateFailure))}</p>`);
           else
             _push(`<!---->`);
-          _push(exports_server_renderer.ssrRenderComponent(_component_ContextNotes, null, null, _parent));
+          if (!exports_vue.unref(flow).stage.has(exports_vue.unref(tab)))
+            _push(exports_server_renderer.ssrRenderComponent(_component_ContextNotes, null, null, _parent));
+          else
+            _push(`<!---->`);
           _push(`<main id="reading" class="grid" aria-label="Flow content">`);
           _push(exports_server_renderer.ssrRenderComponent(_component_FlowOverview, null, null, _parent));
           _push(`<!--[-->`);
@@ -118679,7 +123562,7 @@ __export(exports_precomputed, {
 });
 var client_precomputed;
 var init_precomputed = __esm(() => {
-  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "U7Z7KaBq.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.Bdt18vBV.css"] } }, styles: { "entry.Bdt18vBV.css": x = { file: "entry.Bdt18vBV.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BU-L6txe.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.Bdt18vBV.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.Bdt18vBV.css": { scripts: {}, styles: {}, preload: { "entry.Bdt18vBV.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_X8gN6AN4.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "_X8gN6AN4.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "X8gN6AN4.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BnegQf0o.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CFFRi-Hd.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bdt18vBV.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BKHLL3Zy.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DzaZmTi2.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "3DH5N-i1.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bdt18vBV.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DBHTgall.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DqF-Fj-1.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bdt18vBV.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BU-L6txe.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "U7Z7KaBq.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.Bdt18vBV.css": { file: "entry.Bdt18vBV.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "BnegQf0o.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "CFFRi-Hd.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "BKHLL3Zy.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "DzaZmTi2.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "3DH5N-i1.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "DBHTgall.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "DqF-Fj-1.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_X8gN6AN4.js": { file: "X8gN6AN4.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 64 }))();
+  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "../../node_modules/@ui-sdk/core/dist/foundation/platform/announce.js": { scripts: {}, styles: {}, preload: { "../../node_modules/@ui-sdk/core/dist/foundation/platform/announce.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bgi2X_K2.js", name: "announce", src: "../../node_modules/@ui-sdk/core/dist/foundation/platform/announce.js", isDynamicEntry: true } }, prefetch: {} }, "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D7s_XItz.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/@ui-sdk/core/dist/foundation/platform/announce.js", "../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.DwKWyF1p.css"] } }, styles: { "entry.DwKWyF1p.css": x = { file: "entry.DwKWyF1p.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DwKWyF1p.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.DwKWyF1p.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BU-L6txe.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.DwKWyF1p.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.DwKWyF1p.css": { scripts: {}, styles: {}, preload: { "entry.DwKWyF1p.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_X8gN6AN4.js": { scripts: {}, styles: { "entry.DwKWyF1p.css": x }, preload: { "_X8gN6AN4.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "X8gN6AN4.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DwKWyF1p.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.DwKWyF1p.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BnegQf0o.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DwKWyF1p.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.DwKWyF1p.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CFFRi-Hd.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DwKWyF1p.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.DwKWyF1p.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BKHLL3Zy.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.DwKWyF1p.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.DwKWyF1p.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DzaZmTi2.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DwKWyF1p.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.DwKWyF1p.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "3DH5N-i1.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DwKWyF1p.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.DwKWyF1p.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DBHTgall.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.DwKWyF1p.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.DwKWyF1p.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DqF-Fj-1.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DwKWyF1p.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DwKWyF1p.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/@ui-sdk/core/dist/foundation/platform/announce.js": { file: "Bgi2X_K2.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BU-L6txe.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "D7s_XItz.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.DwKWyF1p.css": { file: "entry.DwKWyF1p.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "BnegQf0o.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "CFFRi-Hd.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "BKHLL3Zy.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "DzaZmTi2.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "3DH5N-i1.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "DBHTgall.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "DqF-Fj-1.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_X8gN6AN4.js": { file: "X8gN6AN4.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 65 }))();
 });
 
 // reader/.output/server/chunks/build/error-404-styles.CIkI-cSY.mjs
@@ -118707,192 +123590,235 @@ var init_error_500_styles_D3rQecbQ = __esm(() => {
 });
 
 // reader/.output/server/chunks/build/entry-styles-1.mjs.mjs
-var Button_vue_vue_type_style_index_0_scoped_3df077bb_inline_used_lang_default = ".reader-button[data-v-3df077bb]:not([data-variant=bare]):active:enabled{background:var(--color-surface0)}@media (hover:hover) and (pointer:fine){.reader-button[data-variant=soft][data-v-3df077bb]:hover:enabled:not(:active){background:color-mix(in oklch,var(--color-surface0) 75%,transparent)}.reader-button[data-variant=ghost][data-v-3df077bb]:hover:enabled:not(:active),.reader-button[data-variant=outline][data-v-3df077bb]:hover:enabled:not(:active){background:color-mix(in oklch,var(--color-surface0) 55%,var(--color-mantle))}}";
+var FlowBar_vue_vue_type_style_index_0_scoped_8a0b3139_inline_used_lang_default = ".bar[data-v-8a0b3139]{justify-content:space-between;gap:var(--spacing-2);block-size:var(--bar);padding-inline:var(--spacing-gutter) 12px;background:var(--color-base);border-block-end:1px solid var(--color-surface0);white-space:nowrap}.bar[data-v-8a0b3139],.bar-actions[data-v-8a0b3139],.breadcrumbs[data-v-8a0b3139]{align-items:center;display:flex}.breadcrumbs[data-v-8a0b3139]{gap:var(--spacing-2);min-inline-size:36px}.breadcrumbs a[data-v-8a0b3139],.view-name[data-v-8a0b3139]{text-overflow:ellipsis;overflow:hidden}.breadcrumbs a[data-v-8a0b3139]{min-inline-size:24px;font-weight:var(--font-weight-semibold);color:var(--color-text)}.breadcrumb-divider[data-v-8a0b3139]{color:var(--color-overlay0);font-size:var(--text-small)}.view-name[data-v-8a0b3139]{color:var(--color-subtext1)}.bar-actions[data-v-8a0b3139]{gap:var(--spacing-1);flex:none}.bar-actions>[data-reader-button=quiet][data-v-8a0b3139]{min-block-size:24px;inline-size:24px;padding-inline:0}.bar-actions>.needs-you[data-v-8a0b3139]{min-block-size:22px;padding-inline:var(--spacing-2);font-size:var(--text-small);line-height:var(--leading-small);background:var(--color-surface0);border:0;border-radius:11px;gap:6px;margin-inline-end:var(--spacing-1)}.bar-actions>.needs-you[data-v-8a0b3139]:hover{background:var(--color-surface1)}@media (width<520px){.bar[data-v-8a0b3139]{padding-inline:var(--spacing-3)}}";
 var init_entry_styles_1_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-2.mjs.mjs
-var FlowBar_vue_vue_type_style_index_0_scoped_705bfe3e_inline_used_lang_default = ".bar[data-v-705bfe3e]{block-size:var(--bar);container-type:inline-size}.bar-row[data-v-705bfe3e]{--gap:var(--spacing-1);--identity-pad:calc(1.5 * var(--spacing-1));--chip-pad:calc(2 * (1px + var(--spacing-1)));--identity-min:calc(min(72px, 24cqi));--row-pad:clamp(var(--identity-pad), 1.5cqi, 5 * var(--spacing-1));--control-max:max(var(--spacing-control), (100cqi - 2 * (var(--identity-min) + var(--row-pad)) - 5 * var(--gap)) / 3);--queue-chip-width:min(var(--queue-slot) + var(--chip-pad), var(--control-max));align-items:center;gap:var(--gap);block-size:100%;padding-inline:var(--row-pad);white-space:nowrap;font-size:var(--text-small);display:flex;position:relative}.identity[data-v-705bfe3e]{text-overflow:ellipsis;overflow:hidden}.project[data-v-705bfe3e]{max-inline-size:calc(min(15cqi,16ch))}.flow-title[data-v-705bfe3e]{max-inline-size:calc(min(27cqi,32ch))}.stage-title[data-v-705bfe3e]{max-inline-size:calc(min(24cqi,28ch))}.flow-title[data-v-705bfe3e],.stage-title[data-v-705bfe3e]{min-inline-size:var(--identity-min);border-inline-start:1px solid var(--color-line);padding-inline-start:var(--identity-pad)}.slots[data-v-705bfe3e]{align-items:center;gap:var(--gap);min-inline-size:var(--current-slot);flex:1 0 0;display:flex;overflow:clip}:is(.queue-chip[data-v-705bfe3e],.waiting-chip[data-v-705bfe3e],.open-count[data-v-705bfe3e],.waiting-count[data-v-705bfe3e]){padding-inline:var(--spacing-1)}.queue-chip[data-v-705bfe3e]{inline-size:var(--queue-chip-width);gap:0}.waiting-chip[data-v-705bfe3e]{inline-size:calc(15ch + var(--chip-pad));justify-content:space-between}.open-count[data-v-705bfe3e]{inline-size:calc(var(--open-slot) + var(--chip-pad))}.waiting-count[data-v-705bfe3e]{inline-size:calc(var(--other-slot) + var(--chip-pad))}.ruler[data-v-705bfe3e]{visibility:hidden;pointer-events:none;display:flex;position:absolute;inset-inline-start:0}.ruler[data-v-705bfe3e]>*{flex:none}.gap-size[data-v-705bfe3e]{inline-size:var(--gap)}.action[data-v-705bfe3e]{max-inline-size:var(--control-max)}.action-hint[data-v-705bfe3e]{min-inline-size:min(max(2ch,var(--count-slot)),100%);font-variant-numeric:tabular-nums;place-items:center;display:grid}.action-icon[data-v-705bfe3e]{display:none}@container (width<520px){.action[data-v-705bfe3e]{padding-inline:var(--spacing-1);min-inline-size:min(max(var(--spacing-control),var(--count-slot) + var(--chip-pad)),var(--control-max));grid-template-columns:minmax(0,1fr);place-content:center;place-items:center;gap:0;display:grid}:is(.action-hint[data-v-705bfe3e]:has(kbd),.action-label[data-v-705bfe3e]){display:none}.action-icon[data-v-705bfe3e]{display:block}}";
+var FlowCatchUp_vue_vue_type_style_index_0_scoped_3f0b5f74_inline_used_lang_default = ".catch-up[data-v-3f0b5f74]{overflow-wrap:anywhere;grid-template-columns:42px minmax(0,1fr);row-gap:2px;display:grid}.catch-up dt[data-v-3f0b5f74]{font-size:var(--text-small);color:var(--color-subtext0)}.catch-up strong[data-v-3f0b5f74]{font-weight:var(--font-weight-semibold)}.catch-up-now[data-v-3f0b5f74]{color:var(--color-subtext1)}.catch-up-next[data-v-3f0b5f74]{align-items:baseline;gap:var(--spacing-2);display:flex}";
 var init_entry_styles_2_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-3.mjs.mjs
-var QuestionFigure_vue_vue_type_style_index_0_scoped_1f52258a_inline_used_lang_default = ".decision-visual[data-v-1f52258a] :is(.visual,.diagram){cursor:zoom-in;max-block-size:16rem;overflow:auto}.decision-visual[data-v-1f52258a] :is(img,svg,video){-o-object-fit:contain;object-fit:contain;cursor:zoom-in;max-block-size:16rem}.enlarged-visual[data-v-1f52258a] img{inline-size:100%}html:has(.figure-dialog:modal){overflow:hidden}";
+var QuestionFigure_vue_vue_type_style_index_0_scoped_b072a664_inline_used_lang_default = ".decision-visual[data-v-b072a664]{background:var(--color-base);padding:var(--spacing-2);border-radius:6px}.decision-visual[data-v-b072a664] :is(.visual,.diagram){cursor:zoom-in;overflow:auto}.decision-visual[data-v-b072a664] .diagram{background:0 0;padding:0}.caption-row[data-v-b072a664]{justify-content:space-between;align-items:baseline;gap:var(--spacing-2);color:var(--color-subtext1);font-size:var(--text-small);line-height:var(--leading-small);display:flex}.caption-row>[data-slot=button][data-v-b072a664]{min-block-size:var(--leading-small);font:inherit;white-space:nowrap;padding:0}.enlarged-visual[data-v-b072a664] img{inline-size:100%}html:has(.figure-dialog:modal){overflow:hidden}";
 var init_entry_styles_3_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-4.mjs.mjs
-var QuestionBlock_vue_vue_type_style_index_0_scoped_dd8cabfc_inline_used_lang_default = ".question-body[data-v-dd8cabfc]{container-type:inline-size}@container (width>=48rem){.with-deciding-figure[data-v-dd8cabfc]{grid-template-columns:minmax(0,5fr) minmax(0,4fr)}}";
+var ReaderFold_vue_vue_type_style_index_0_scoped_d36665e7_inline_used_lang_default = "[data-slot=collapsible-trigger][data-v-d36665e7]{inline-size:100%;min-block-size:var(--spacing-control);align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);cursor:pointer;text-align:start;border-radius:var(--radius-sm);display:flex}.fold-label[data-v-d36665e7]{text-overflow:ellipsis;white-space:nowrap;flex:1;overflow:hidden}.fold-chevron[data-v-d36665e7]{block-size:10px;inline-size:10px;color:var(--color-overlay0);flex:none}[data-slot=collapsible-trigger][data-open]>.fold-chevron[data-v-d36665e7]{rotate:90deg}[data-slot=collapsible-trigger][data-v-d36665e7]:hover{color:var(--color-text)}[data-slot=collapsible-trigger][aria-current=location][data-v-d36665e7]{background:var(--color-surface0);color:var(--color-text)}.fold-count[data-v-d36665e7]{color:var(--color-subtext0);font-size:var(--text-small);flex:none;align-items:center;gap:6px;margin-inline-start:var(--indent);display:inline-flex}.fold-count[data-state][data-v-d36665e7]{color:var(--color-subtext1)}.fold-panel[data-v-d36665e7]{padding-inline-start:var(--indent)}.quiet-fold [data-slot=collapsible-trigger][data-v-d36665e7]{font-size:var(--text-small);line-height:var(--leading-small);min-block-size:var(--leading-small);inline-size:fit-content}.quiet-fold [data-slot=collapsible-trigger][data-open][data-v-d36665e7]{min-block-size:var(--spacing-control);color:var(--color-text);font-size:var(--text-body);line-height:var(--leading-body);font-weight:var(--font-weight-semibold)}.quiet-fold .fold-count[data-v-d36665e7]{color:inherit;font:inherit;margin-inline-start:0}.quiet-fold .fold-label[data-v-d36665e7]{white-space:normal}";
 var init_entry_styles_4_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-5.mjs.mjs
-var DocumentBody_vue_vue_type_style_index_0_scoped_6af404ef_inline_used_lang_default = ".procedure-step[data-v-6af404ef]{grid-template-columns:subgrid}.procedure-step[data-v-6af404ef]:not(:last-child)>:last-child{padding-block-end:var(--spacing-2)}";
+var QuestionBlock_vue_vue_type_style_index_0_scoped_6c8b50fe_inline_used_lang_default = ".question-body[data-v-6c8b50fe],.question-head[data-v-6c8b50fe]{overflow-wrap:anywhere;display:grid}.question-body[data-v-6c8b50fe]>*+*{margin-block-start:var(--spacing-3)}.question-head[data-v-6c8b50fe]{gap:var(--spacing-1)}.question-head[data-v-6c8b50fe]>:not(.question-meta,.question-title){max-inline-size:680px}.question-footer[data-v-6c8b50fe],.question-meta[data-v-6c8b50fe]{gap:var(--spacing-1) var(--spacing-2);color:var(--color-subtext1);font-size:var(--text-small);line-height:var(--leading-small);flex-wrap:wrap;display:flex}.question-meta[data-v-6c8b50fe]{-moz-column-gap:1ch;column-gap:1ch}.question-title[data-v-6c8b50fe]{text-wrap:wrap;max-inline-size:760px}.choices[data-v-6c8b50fe]{padding:0;list-style:none}.choice[data-v-6c8b50fe],.question-footer[data-v-6c8b50fe],.why-line[data-v-6c8b50fe]{box-shadow:inset 0 1px var(--color-surface0)}.choice[data-v-6c8b50fe]{grid-template-columns:var(--indent) minmax(0,1fr);padding-block:var(--spacing-2);gap:7px;display:grid}.choice-key[data-v-6c8b50fe]{border-radius:var(--radius-sm);border:1px solid var(--color-surface1);block-size:14px;inline-size:14px;color:var(--color-subtext1);font-size:10px;line-height:12px;font-weight:var(--font-weight-semibold);place-content:center;margin-block-start:3px;display:grid}[data-recommended]>.choice-key[data-v-6c8b50fe]{color:var(--color-base);background:var(--color-mauve);border-color:#0000}[data-picked]>.choice-key[data-v-6c8b50fe]{color:var(--color-base);background:var(--color-yellow);border-color:#0000}.choice-label[data-v-6c8b50fe]{gap:0 var(--spacing-2);font:inherit;font-weight:var(--font-weight-semibold);flex-wrap:wrap;align-items:center;display:flex}.tag[data-v-6c8b50fe]{font-weight:400;font-size:var(--text-small);line-height:var(--leading-small)}.choice-cost[data-v-6c8b50fe]{gap:7px;display:flex}.choice-cost[data-v-6c8b50fe]>:first-child,.footer-next[data-v-6c8b50fe]{color:var(--color-subtext0)}.choice p[data-v-6c8b50fe]{max-inline-size:720px}.choices+.why-line[data-v-6c8b50fe]{margin-block-start:0}.why-line[data-v-6c8b50fe]{align-items:flex-start;gap:var(--indent);padding-block:var(--spacing-2);display:flex}.why-label[data-v-6c8b50fe]{font-size:var(--text-small);flex:none}.question-footer[data-v-6c8b50fe]{padding-block-start:var(--spacing-2)}.footer-undo[data-v-6c8b50fe]{align-items:center;gap:6px;display:inline-flex}.footer-next>[aria-hidden][data-v-6c8b50fe]{color:var(--color-overlay0)}.picker-hint[data-v-6c8b50fe]{margin-inline-start:auto}.question-folds[data-v-6c8b50fe]{gap:0 var(--indent);flex-wrap:wrap;display:flex}.question-footer+.question-folds[data-v-6c8b50fe]{margin-block-start:var(--spacing-2)}.question-folds[data-v-6c8b50fe]:has([data-slot=collapsible-trigger][data-open]){display:grid}.fold-copy[data-v-6c8b50fe]{gap:var(--spacing-1);padding-block-end:var(--spacing-2);display:grid}.fold-copy dl>div[data-v-6c8b50fe],dl.fold-copy>div[data-v-6c8b50fe]{-moz-column-gap:var(--indent);column-gap:var(--indent);grid-template-columns:min(98px,30%) minmax(0,560px);display:grid}.fold-copy dt[data-v-6c8b50fe]{color:var(--color-subtext0);font-size:var(--text-small)}.source-rows[data-v-6c8b50fe]>*{min-block-size:24px;color:var(--color-subtext1);align-content:center}.source-rows>a[data-v-6c8b50fe]{justify-content:space-between;align-items:center;gap:var(--spacing-2);display:flex}";
 var init_entry_styles_5_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-6.mjs.mjs
-var DemoBody_vue_vue_type_style_index_0_scoped_7d2f691e_inline_used_lang_default = ".demo-control[data-v-7d2f691e]:active{background-color:var(--color-surface1);color:var(--color-lavender)}@media (hover:hover) and (pointer:fine){.demo-control[data-v-7d2f691e]:hover{color:var(--color-lavender)}}.demo-control[aria-disabled=true][data-v-7d2f691e]{background-color:var(--color-base);color:var(--color-overlay0);cursor:not-allowed;border-style:dashed}";
+var QuestionRecord_vue_vue_type_style_index_0_scoped_1f132da4_inline_used_lang_default = ".history-question[data-v-1f132da4]{inline-size:100%;min-block-size:var(--spacing-control);align-items:center;gap:var(--spacing-1);border-radius:var(--radius-sm);display:flex}.history-chevron[data-v-1f132da4]{block-size:10px;inline-size:10px;color:var(--color-overlay0);flex:none}details[open]>.history-question>.history-chevron[data-v-1f132da4]{rotate:90deg}.history-number[data-v-1f132da4]{min-inline-size:calc(2 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);display:inline-block}.history-question[aria-current=location][data-v-1f132da4]{background:var(--color-surface0)}.history-question[aria-current=location] .history-title[data-v-1f132da4]{font-weight:var(--font-weight-semibold)}.history-title[data-v-1f132da4]{text-overflow:ellipsis;white-space:nowrap;color:var(--color-text);flex:1;font-weight:400;overflow:hidden}.history-state[data-v-1f132da4]{font-size:var(--text-small);flex:none;gap:6px;margin-inline-start:var(--indent);font-weight:400;display:flex}";
 var init_entry_styles_6_mjs = () => {};
 
+// reader/.output/server/chunks/build/entry-styles-7.mjs.mjs
+var DocumentBody_vue_vue_type_style_index_0_scoped_6af404ef_inline_used_lang_default = ".procedure-step[data-v-6af404ef]{grid-template-columns:subgrid}.procedure-step[data-v-6af404ef]:not(:last-child)>:last-child{padding-block-end:var(--spacing-2)}";
+var init_entry_styles_7_mjs = () => {};
+
 // reader/.output/server/chunks/build/entry-styles-8.mjs.mjs
-var MetricsChart_vue_vue_type_style_index_0_scoped_bdc394f9_inline_used_lang_default = ".metrics-plot[data-v-bdc394f9]{min-block-size:calc(260px + 2lh);min-inline-size:0}.chart-data-caption[data-v-bdc394f9],.chart-data-cell[data-v-bdc394f9]{font-size:var(--text-small);text-align:start}.chart-data-caption[data-v-bdc394f9]{caption-side:top;color:var(--color-subtext0)}.chart-data-cell[data-v-bdc394f9]{border-block-end:1px solid var(--color-line);padding-block:var(--spacing-1);padding-inline:var(--spacing-2)}.chart-data-cell[data-v-bdc394f9]:first-child{overflow-wrap:anywhere}.chart-data-cell[data-v-bdc394f9]:not(:first-child){text-align:end}th.chart-data-cell[data-v-bdc394f9]{color:var(--color-subtext0);font-weight:600}";
+var Button_vue_vue_type_style_index_0_scoped_3df077bb_inline_used_lang_default = ".reader-button[data-v-3df077bb]:not([data-variant=bare]):active:enabled{background:var(--color-surface0)}@media (hover:hover) and (pointer:fine){.reader-button[data-variant=soft][data-v-3df077bb]:hover:enabled:not(:active){background:color-mix(in oklch,var(--color-surface0) 75%,transparent)}.reader-button[data-variant=ghost][data-v-3df077bb]:hover:enabled:not(:active),.reader-button[data-variant=outline][data-v-3df077bb]:hover:enabled:not(:active){background:color-mix(in oklch,var(--color-surface0) 55%,var(--color-mantle))}}";
 var init_entry_styles_8_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-9.mjs.mjs
-var MetricsBody_vue_vue_type_style_index_0_scoped_29d20ee9_inline_used_lang_default = ".scalar-bar[data-v-29d20ee9]{appearance:none;background:var(--color-surface0);block-size:.5rem;inline-size:6rem;accent-color:var(--color-blue);border:0;border-radius:.25rem;overflow:hidden}.scalar-bar[data-v-29d20ee9]::-webkit-progress-bar{background:0 0}.scalar-bar[data-v-29d20ee9]::-webkit-progress-value{border-radius:inherit;background:var(--color-blue)}.scalar-bar[data-v-29d20ee9]::-moz-progress-bar{border-radius:inherit;background:var(--color-blue)}";
+var DemoBody_vue_vue_type_style_index_0_scoped_7d2f691e_inline_used_lang_default = ".demo-control[data-v-7d2f691e]:active{background-color:var(--color-surface1);color:var(--color-lavender)}@media (hover:hover) and (pointer:fine){.demo-control[data-v-7d2f691e]:hover{color:var(--color-lavender)}}.demo-control[aria-disabled=true][data-v-7d2f691e]{background-color:var(--color-base);color:var(--color-overlay0);cursor:not-allowed;border-style:dashed}";
 var init_entry_styles_9_mjs = () => {};
 
-// reader/.output/server/chunks/build/entry-styles-10.mjs.mjs
-var Select_vue_vue_type_style_index_0_scoped_a6a1fafb_inline_used_lang_default = "[data-state=open] .select-chevron[data-v-a6a1fafb]{rotate:180deg}.select-option[data-v-a6a1fafb]{border-radius:var(--radius-xs)}.select-option+.select-option[data-v-a6a1fafb]{margin-block-start:calc(var(--spacing-1) / 2)}.select-option[data-highlighted][data-v-a6a1fafb]{background:color-mix(in oklch,var(--color-surface0) 60%,var(--color-base))}";
-var init_entry_styles_10_mjs = () => {};
-
 // reader/.output/server/chunks/build/entry-styles-11.mjs.mjs
-var ResultTable_vue_vue_type_style_index_0_scoped_957586cd_inline_used_lang_default = ".filter-toggle[data-v-957586cd]{font-weight:var(--font-weight-semibold);background:0 0}.table-search[data-v-957586cd]{font-size:var(--text-small)}.result-head[data-v-957586cd]{border-block-end:1px solid var(--color-overlay0)}.result-row+.result-row[data-v-957586cd]{border-block-start:1px solid var(--color-line)}.result-row[data-v-957586cd]:has(:target){background:var(--color-surface0)}.result-cell[data-v-957586cd]{font-size:var(--text-body);line-height:var(--leading-body);padding-block:var(--spacing-1);padding-inline:var(--spacing-2);vertical-align:top;text-align:start;overflow-wrap:break-word}.result-head .result-cell[data-v-957586cd]{font-size:var(--text-small)}.result-number[data-v-957586cd]{text-align:end}.result-number .sort-button[data-v-957586cd]{margin-inline:0 calc(-1 * var(--spacing-2));text-align:end;flex-direction:row-reverse}.sort-button[data-v-957586cd]{justify-content:start;gap:var(--spacing-1);white-space:normal;margin-inline-start:calc(-1 * var(--spacing-2))}";
+var MetricsChart_vue_vue_type_style_index_0_scoped_bdc394f9_inline_used_lang_default = ".metrics-plot[data-v-bdc394f9]{min-block-size:calc(260px + 2lh);min-inline-size:0}.chart-data-caption[data-v-bdc394f9],.chart-data-cell[data-v-bdc394f9]{font-size:var(--text-small);text-align:start}.chart-data-caption[data-v-bdc394f9]{caption-side:top;color:var(--color-subtext0)}.chart-data-cell[data-v-bdc394f9]{border-block-end:1px solid var(--color-line);padding-block:var(--spacing-1);padding-inline:var(--spacing-2)}.chart-data-cell[data-v-bdc394f9]:first-child{overflow-wrap:anywhere}.chart-data-cell[data-v-bdc394f9]:not(:first-child){text-align:end}th.chart-data-cell[data-v-bdc394f9]{color:var(--color-subtext0);font-weight:600}";
 var init_entry_styles_11_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-12.mjs.mjs
-var FlowFooter_vue_vue_type_style_index_0_scoped_4f8b7f04_inline_used_lang_default = ".theme-button[data-v-4f8b7f04]:active{background-color:var(--color-surface1);color:var(--color-lavender)}@media (hover:hover) and (pointer:fine){.theme-button[data-v-4f8b7f04]:hover{color:var(--color-lavender)}}.theme-button[aria-pressed=true][data-v-4f8b7f04]{border-color:var(--color-blue);color:var(--color-blue)}";
+var MetricsBody_vue_vue_type_style_index_0_scoped_29d20ee9_inline_used_lang_default = ".scalar-bar[data-v-29d20ee9]{appearance:none;background:var(--color-surface0);block-size:.5rem;inline-size:6rem;accent-color:var(--color-blue);border:0;border-radius:.25rem;overflow:hidden}.scalar-bar[data-v-29d20ee9]::-webkit-progress-bar{background:0 0}.scalar-bar[data-v-29d20ee9]::-webkit-progress-value{border-radius:inherit;background:var(--color-blue)}.scalar-bar[data-v-29d20ee9]::-moz-progress-bar{border-radius:inherit;background:var(--color-blue)}";
 var init_entry_styles_12_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-13.mjs.mjs
-var MapPanel_vue_vue_type_style_index_0_scoped_1cc26fb5_inline_used_lang_default = ".map-control[data-v-1cc26fb5],.map-panel[data-v-1cc26fb5]{border-color:var(--color-surface1)}.map-control[data-v-1cc26fb5]{font-weight:400}.map-control[aria-selected=true][data-v-1cc26fb5]{border-color:var(--color-blue);color:var(--color-blue);background:color-mix(in oklch,var(--color-blue) 8%,var(--color-base))}";
+var Select_vue_vue_type_style_index_0_scoped_a6a1fafb_inline_used_lang_default = "[data-state=open] .select-chevron[data-v-a6a1fafb]{rotate:180deg}.select-option[data-v-a6a1fafb]{border-radius:var(--radius-xs)}.select-option+.select-option[data-v-a6a1fafb]{margin-block-start:calc(var(--spacing-1) / 2)}.select-option[data-highlighted][data-v-a6a1fafb]{background:color-mix(in oklch,var(--color-surface0) 60%,var(--color-base))}";
 var init_entry_styles_13_mjs = () => {};
 
-// reader/.output/server/chunks/build/entry-styles.8LlKlO1Q.mjs
-var exports_entry_styles_8LlKlO1Q = {};
-__export(exports_entry_styles_8LlKlO1Q, {
-  default: () => entryStyles_8LlKlO1Q
+// reader/.output/server/chunks/build/entry-styles-14.mjs.mjs
+var ResultTable_vue_vue_type_style_index_0_scoped_957586cd_inline_used_lang_default = ".filter-toggle[data-v-957586cd]{font-weight:var(--font-weight-semibold);background:0 0}.table-search[data-v-957586cd]{font-size:var(--text-small)}.result-head[data-v-957586cd]{border-block-end:1px solid var(--color-overlay0)}.result-row+.result-row[data-v-957586cd]{border-block-start:1px solid var(--color-line)}.result-row[data-v-957586cd]:has(:target){background:var(--color-surface0)}.result-cell[data-v-957586cd]{font-size:var(--text-body);line-height:var(--leading-body);padding-block:var(--spacing-1);padding-inline:var(--spacing-2);vertical-align:top;text-align:start;overflow-wrap:break-word}.result-head .result-cell[data-v-957586cd]{font-size:var(--text-small)}.result-number[data-v-957586cd]{text-align:end}.result-number .sort-button[data-v-957586cd]{margin-inline:0 calc(-1 * var(--spacing-2));text-align:end;flex-direction:row-reverse}.sort-button[data-v-957586cd]{justify-content:start;gap:var(--spacing-1);white-space:normal;margin-inline-start:calc(-1 * var(--spacing-2))}";
+var init_entry_styles_14_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles-15.mjs.mjs
+var StageEntryRow_vue_vue_type_style_index_0_scoped_9e731ff8_inline_used_lang_default = ".row-number[data-v-9e731ff8]{color:var(--color-subtext0);margin-inline-end:var(--indent)}.row-state[data-v-9e731ff8]{align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);font-size:var(--text-small);display:flex}";
+var init_entry_styles_15_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles-16.mjs.mjs
+var StagePanel_vue_vue_type_style_index_0_scoped_f1ca6402_inline_used_lang_default = ".stage-view[data-v-f1ca6402]:not([hidden]){align-content:start;gap:var(--spacing-4);overflow-anchor:none;padding-block-start:12px;padding-block-end:var(--stage-scroll-space,0);display:grid}";
+var init_entry_styles_16_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles-17.mjs.mjs
+var FlowFooter_vue_vue_type_style_index_0_scoped_4f8b7f04_inline_used_lang_default = ".theme-button[data-v-4f8b7f04]:active{background-color:var(--color-surface1);color:var(--color-lavender)}@media (hover:hover) and (pointer:fine){.theme-button[data-v-4f8b7f04]:hover{color:var(--color-lavender)}}.theme-button[aria-pressed=true][data-v-4f8b7f04]{border-color:var(--color-blue);color:var(--color-blue)}";
+var init_entry_styles_17_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles-18.mjs.mjs
+var MapPanel_vue_vue_type_style_index_0_scoped_1cc26fb5_inline_used_lang_default = ".map-control[data-v-1cc26fb5],.map-panel[data-v-1cc26fb5]{border-color:var(--color-surface1)}.map-control[data-v-1cc26fb5]{font-weight:400}.map-control[aria-selected=true][data-v-1cc26fb5]{border-color:var(--color-blue);color:var(--color-blue);background:color-mix(in oklch,var(--color-blue) 8%,var(--color-base))}";
+var init_entry_styles_18_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles.Y70GFKSr.mjs
+var exports_entry_styles_Y70GFKSr = {};
+__export(exports_entry_styles_Y70GFKSr, {
+  default: () => entryStyles_Y70GFKSr
 });
-var entryStyles_8LlKlO1Q;
-var init_entry_styles_8LlKlO1Q = __esm(() => {
+var entryStyles_Y70GFKSr;
+var init_entry_styles_Y70GFKSr = __esm(() => {
   init_entry_styles_1_mjs();
   init_entry_styles_2_mjs();
   init_entry_styles_3_mjs();
   init_entry_styles_4_mjs();
   init_entry_styles_5_mjs();
   init_entry_styles_6_mjs();
+  init_entry_styles_7_mjs();
   init_entry_styles_8_mjs();
   init_entry_styles_9_mjs();
-  init_entry_styles_10_mjs();
   init_entry_styles_11_mjs();
   init_entry_styles_12_mjs();
   init_entry_styles_13_mjs();
+  init_entry_styles_14_mjs();
+  init_entry_styles_15_mjs();
+  init_entry_styles_16_mjs();
+  init_entry_styles_17_mjs();
+  init_entry_styles_18_mjs();
   init_server_placeholder();
   init_vue();
-  entryStyles_8LlKlO1Q = [
-    Button_vue_vue_type_style_index_0_scoped_3df077bb_inline_used_lang_default,
-    FlowBar_vue_vue_type_style_index_0_scoped_705bfe3e_inline_used_lang_default,
-    QuestionFigure_vue_vue_type_style_index_0_scoped_1f52258a_inline_used_lang_default,
-    QuestionBlock_vue_vue_type_style_index_0_scoped_dd8cabfc_inline_used_lang_default,
+  entryStyles_Y70GFKSr = [
+    FlowBar_vue_vue_type_style_index_0_scoped_8a0b3139_inline_used_lang_default,
+    FlowCatchUp_vue_vue_type_style_index_0_scoped_3f0b5f74_inline_used_lang_default,
+    QuestionFigure_vue_vue_type_style_index_0_scoped_b072a664_inline_used_lang_default,
+    ReaderFold_vue_vue_type_style_index_0_scoped_d36665e7_inline_used_lang_default,
+    QuestionBlock_vue_vue_type_style_index_0_scoped_6c8b50fe_inline_used_lang_default,
+    QuestionRecord_vue_vue_type_style_index_0_scoped_1f132da4_inline_used_lang_default,
     DocumentBody_vue_vue_type_style_index_0_scoped_6af404ef_inline_used_lang_default,
+    Button_vue_vue_type_style_index_0_scoped_3df077bb_inline_used_lang_default,
     DemoBody_vue_vue_type_style_index_0_scoped_7d2f691e_inline_used_lang_default,
     ServerPlaceholder,
     MetricsChart_vue_vue_type_style_index_0_scoped_bdc394f9_inline_used_lang_default,
     MetricsBody_vue_vue_type_style_index_0_scoped_29d20ee9_inline_used_lang_default,
     Select_vue_vue_type_style_index_0_scoped_a6a1fafb_inline_used_lang_default,
     ResultTable_vue_vue_type_style_index_0_scoped_957586cd_inline_used_lang_default,
+    StageEntryRow_vue_vue_type_style_index_0_scoped_9e731ff8_inline_used_lang_default,
+    StagePanel_vue_vue_type_style_index_0_scoped_f1ca6402_inline_used_lang_default,
     FlowFooter_vue_vue_type_style_index_0_scoped_4f8b7f04_inline_used_lang_default,
     MapPanel_vue_vue_type_style_index_0_scoped_1cc26fb5_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/DemoBody-styles.CGvpKCw5.mjs
-var exports_DemoBody_styles_CGvpKCw5 = {};
-__export(exports_DemoBody_styles_CGvpKCw5, {
-  default: () => DemoBodyStyles_CGvpKCw5
+// reader/.output/server/chunks/build/DemoBody-styles.BLMqxhf8.mjs
+var exports_DemoBody_styles_BLMqxhf8 = {};
+__export(exports_DemoBody_styles_BLMqxhf8, {
+  default: () => DemoBodyStyles_BLMqxhf8
 });
-var DemoBodyStyles_CGvpKCw5;
-var init_DemoBody_styles_CGvpKCw5 = __esm(() => {
-  init_entry_styles_6_mjs();
-  DemoBodyStyles_CGvpKCw5 = [
+var DemoBodyStyles_BLMqxhf8;
+var init_DemoBody_styles_BLMqxhf8 = __esm(() => {
+  init_entry_styles_9_mjs();
+  DemoBodyStyles_BLMqxhf8 = [
     DemoBody_vue_vue_type_style_index_0_scoped_7d2f691e_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/DocumentBody-styles.BIlcJbfL.mjs
-var exports_DocumentBody_styles_BIlcJbfL = {};
-__export(exports_DocumentBody_styles_BIlcJbfL, {
-  default: () => DocumentBodyStyles_BIlcJbfL
+// reader/.output/server/chunks/build/DocumentBody-styles.DUKAF3Hk.mjs
+var exports_DocumentBody_styles_DUKAF3Hk = {};
+__export(exports_DocumentBody_styles_DUKAF3Hk, {
+  default: () => DocumentBodyStyles_DUKAF3Hk
 });
-var DocumentBodyStyles_BIlcJbfL;
-var init_DocumentBody_styles_BIlcJbfL = __esm(() => {
-  init_entry_styles_5_mjs();
-  DocumentBodyStyles_BIlcJbfL = [
+var DocumentBodyStyles_DUKAF3Hk;
+var init_DocumentBody_styles_DUKAF3Hk = __esm(() => {
+  init_entry_styles_7_mjs();
+  DocumentBodyStyles_DUKAF3Hk = [
     DocumentBody_vue_vue_type_style_index_0_scoped_6af404ef_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/FlowBar-styles.mv9LoS5r.mjs
-var exports_FlowBar_styles_mv9LoS5r = {};
-__export(exports_FlowBar_styles_mv9LoS5r, {
-  default: () => FlowBarStyles_mv9LoS5r
+// reader/.output/server/chunks/build/FlowBar-styles.Omq-Qowo.mjs
+var exports_FlowBar_styles_Omq_Qowo = {};
+__export(exports_FlowBar_styles_Omq_Qowo, {
+  default: () => FlowBarStyles_OmqQowo
 });
-var FlowBarStyles_mv9LoS5r;
-var init_FlowBar_styles_mv9LoS5r = __esm(() => {
-  init_entry_styles_2_mjs();
-  FlowBarStyles_mv9LoS5r = [
-    FlowBar_vue_vue_type_style_index_0_scoped_705bfe3e_inline_used_lang_default
+var FlowBarStyles_OmqQowo;
+var init_FlowBar_styles_Omq_Qowo = __esm(() => {
+  init_entry_styles_1_mjs();
+  FlowBarStyles_OmqQowo = [
+    FlowBar_vue_vue_type_style_index_0_scoped_8a0b3139_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/FlowFooter-styles.DFH6ddwq.mjs
-var exports_FlowFooter_styles_DFH6ddwq = {};
-__export(exports_FlowFooter_styles_DFH6ddwq, {
-  default: () => FlowFooterStyles_DFH6ddwq
+// reader/.output/server/chunks/build/FlowCatchUp-styles.mv9LoS5r.mjs
+var exports_FlowCatchUp_styles_mv9LoS5r = {};
+__export(exports_FlowCatchUp_styles_mv9LoS5r, {
+  default: () => FlowCatchUpStyles_mv9LoS5r
 });
-var FlowFooterStyles_DFH6ddwq;
-var init_FlowFooter_styles_DFH6ddwq = __esm(() => {
-  init_entry_styles_12_mjs();
-  FlowFooterStyles_DFH6ddwq = [
+var FlowCatchUpStyles_mv9LoS5r;
+var init_FlowCatchUp_styles_mv9LoS5r = __esm(() => {
+  init_entry_styles_2_mjs();
+  FlowCatchUpStyles_mv9LoS5r = [
+    FlowCatchUp_vue_vue_type_style_index_0_scoped_3f0b5f74_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/FlowFooter-styles.Cbezo4r5.mjs
+var exports_FlowFooter_styles_Cbezo4r5 = {};
+__export(exports_FlowFooter_styles_Cbezo4r5, {
+  default: () => FlowFooterStyles_Cbezo4r5
+});
+var FlowFooterStyles_Cbezo4r5;
+var init_FlowFooter_styles_Cbezo4r5 = __esm(() => {
+  init_entry_styles_17_mjs();
+  FlowFooterStyles_Cbezo4r5 = [
     FlowFooter_vue_vue_type_style_index_0_scoped_4f8b7f04_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/MapPanel-styles.ky8NQnw7.mjs
-var exports_MapPanel_styles_ky8NQnw7 = {};
-__export(exports_MapPanel_styles_ky8NQnw7, {
-  default: () => MapPanelStyles_ky8NQnw7
+// reader/.output/server/chunks/build/MapPanel-styles.CmaiFPXG.mjs
+var exports_MapPanel_styles_CmaiFPXG = {};
+__export(exports_MapPanel_styles_CmaiFPXG, {
+  default: () => MapPanelStyles_CmaiFPXG
 });
-var MapPanelStyles_ky8NQnw7;
-var init_MapPanel_styles_ky8NQnw7 = __esm(() => {
-  init_entry_styles_13_mjs();
-  MapPanelStyles_ky8NQnw7 = [
+var MapPanelStyles_CmaiFPXG;
+var init_MapPanel_styles_CmaiFPXG = __esm(() => {
+  init_entry_styles_18_mjs();
+  MapPanelStyles_CmaiFPXG = [
     MapPanel_vue_vue_type_style_index_0_scoped_1cc26fb5_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/MetricsBody-styles.BLMqxhf8.mjs
-var exports_MetricsBody_styles_BLMqxhf8 = {};
-__export(exports_MetricsBody_styles_BLMqxhf8, {
-  default: () => MetricsBodyStyles_BLMqxhf8
+// reader/.output/server/chunks/build/MetricsBody-styles.DFH6ddwq.mjs
+var exports_MetricsBody_styles_DFH6ddwq = {};
+__export(exports_MetricsBody_styles_DFH6ddwq, {
+  default: () => MetricsBodyStyles_DFH6ddwq
 });
-var MetricsBodyStyles_BLMqxhf8;
-var init_MetricsBody_styles_BLMqxhf8 = __esm(() => {
-  init_entry_styles_9_mjs();
-  MetricsBodyStyles_BLMqxhf8 = [
+var MetricsBodyStyles_DFH6ddwq;
+var init_MetricsBody_styles_DFH6ddwq = __esm(() => {
+  init_entry_styles_12_mjs();
+  MetricsBodyStyles_DFH6ddwq = [
     MetricsBody_vue_vue_type_style_index_0_scoped_29d20ee9_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/MetricsChart-styles.n4SzW3Mz.mjs
-var exports_MetricsChart_styles_n4SzW3Mz = {};
-__export(exports_MetricsChart_styles_n4SzW3Mz, {
-  default: () => MetricsChartStyles_n4SzW3Mz
+// reader/.output/server/chunks/build/MetricsChart-styles.DKa0I-PY.mjs
+var exports_MetricsChart_styles_DKa0I_PY = {};
+__export(exports_MetricsChart_styles_DKa0I_PY, {
+  default: () => MetricsChartStyles_DKa0IPY
 });
-var MetricsChartStyles_n4SzW3Mz;
-var init_MetricsChart_styles_n4SzW3Mz = __esm(() => {
-  init_entry_styles_8_mjs();
-  MetricsChartStyles_n4SzW3Mz = [
+var MetricsChartStyles_DKa0IPY;
+var init_MetricsChart_styles_DKa0I_PY = __esm(() => {
+  init_entry_styles_11_mjs();
+  MetricsChartStyles_DKa0IPY = [
     MetricsChart_vue_vue_type_style_index_0_scoped_bdc394f9_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/QuestionBlock-styles.DNPCBZ5L.mjs
-var exports_QuestionBlock_styles_DNPCBZ5L = {};
-__export(exports_QuestionBlock_styles_DNPCBZ5L, {
-  default: () => QuestionBlockStyles_DNPCBZ5L
+// reader/.output/server/chunks/build/QuestionBlock-styles.BIlcJbfL.mjs
+var exports_QuestionBlock_styles_BIlcJbfL = {};
+__export(exports_QuestionBlock_styles_BIlcJbfL, {
+  default: () => QuestionBlockStyles_BIlcJbfL
 });
-var QuestionBlockStyles_DNPCBZ5L;
-var init_QuestionBlock_styles_DNPCBZ5L = __esm(() => {
-  init_entry_styles_4_mjs();
-  QuestionBlockStyles_DNPCBZ5L = [
-    QuestionBlock_vue_vue_type_style_index_0_scoped_dd8cabfc_inline_used_lang_default
+var QuestionBlockStyles_BIlcJbfL;
+var init_QuestionBlock_styles_BIlcJbfL = __esm(() => {
+  init_entry_styles_5_mjs();
+  QuestionBlockStyles_BIlcJbfL = [
+    QuestionBlock_vue_vue_type_style_index_0_scoped_6c8b50fe_inline_used_lang_default
   ];
 });
 
@@ -118905,45 +123831,97 @@ var QuestionFigureStyles_Bg45ANky;
 var init_QuestionFigure_styles_Bg45ANky = __esm(() => {
   init_entry_styles_3_mjs();
   QuestionFigureStyles_Bg45ANky = [
-    QuestionFigure_vue_vue_type_style_index_0_scoped_1f52258a_inline_used_lang_default
+    QuestionFigure_vue_vue_type_style_index_0_scoped_b072a664_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ResultTable-styles.DKa0I-PY.mjs
-var exports_ResultTable_styles_DKa0I_PY = {};
-__export(exports_ResultTable_styles_DKa0I_PY, {
-  default: () => ResultTableStyles_DKa0IPY
+// reader/.output/server/chunks/build/QuestionRecord-styles.CGvpKCw5.mjs
+var exports_QuestionRecord_styles_CGvpKCw5 = {};
+__export(exports_QuestionRecord_styles_CGvpKCw5, {
+  default: () => QuestionRecordStyles_CGvpKCw5
 });
-var ResultTableStyles_DKa0IPY;
-var init_ResultTable_styles_DKa0I_PY = __esm(() => {
-  init_entry_styles_11_mjs();
-  ResultTableStyles_DKa0IPY = [
+var QuestionRecordStyles_CGvpKCw5;
+var init_QuestionRecord_styles_CGvpKCw5 = __esm(() => {
+  init_entry_styles_6_mjs();
+  QuestionRecordStyles_CGvpKCw5 = [
+    QuestionRecord_vue_vue_type_style_index_0_scoped_1f132da4_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/ReaderFold-styles.DNPCBZ5L.mjs
+var exports_ReaderFold_styles_DNPCBZ5L = {};
+__export(exports_ReaderFold_styles_DNPCBZ5L, {
+  default: () => ReaderFoldStyles_DNPCBZ5L
+});
+var ReaderFoldStyles_DNPCBZ5L;
+var init_ReaderFold_styles_DNPCBZ5L = __esm(() => {
+  init_entry_styles_4_mjs();
+  ReaderFoldStyles_DNPCBZ5L = [
+    ReaderFold_vue_vue_type_style_index_0_scoped_d36665e7_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/ResultTable-styles.CijkI2qO.mjs
+var exports_ResultTable_styles_CijkI2qO = {};
+__export(exports_ResultTable_styles_CijkI2qO, {
+  default: () => ResultTableStyles_CijkI2qO
+});
+var ResultTableStyles_CijkI2qO;
+var init_ResultTable_styles_CijkI2qO = __esm(() => {
+  init_entry_styles_14_mjs();
+  ResultTableStyles_CijkI2qO = [
     ResultTable_vue_vue_type_style_index_0_scoped_957586cd_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/Button-styles.Omq-Qowo.mjs
-var exports_Button_styles_Omq_Qowo = {};
-__export(exports_Button_styles_Omq_Qowo, {
-  default: () => ButtonStyles_OmqQowo
+// reader/.output/server/chunks/build/StageEntryRow-styles.K8PUkWPX.mjs
+var exports_StageEntryRow_styles_K8PUkWPX = {};
+__export(exports_StageEntryRow_styles_K8PUkWPX, {
+  default: () => StageEntryRowStyles_K8PUkWPX
 });
-var ButtonStyles_OmqQowo;
-var init_Button_styles_Omq_Qowo = __esm(() => {
-  init_entry_styles_1_mjs();
-  ButtonStyles_OmqQowo = [
+var StageEntryRowStyles_K8PUkWPX;
+var init_StageEntryRow_styles_K8PUkWPX = __esm(() => {
+  init_entry_styles_15_mjs();
+  StageEntryRowStyles_K8PUkWPX = [
+    StageEntryRow_vue_vue_type_style_index_0_scoped_9e731ff8_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/StagePanel-styles.BZy5gWMR.mjs
+var exports_StagePanel_styles_BZy5gWMR = {};
+__export(exports_StagePanel_styles_BZy5gWMR, {
+  default: () => StagePanelStyles_BZy5gWMR
+});
+var StagePanelStyles_BZy5gWMR;
+var init_StagePanel_styles_BZy5gWMR = __esm(() => {
+  init_entry_styles_16_mjs();
+  StagePanelStyles_BZy5gWMR = [
+    StagePanel_vue_vue_type_style_index_0_scoped_f1ca6402_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/Button-styles.n4SzW3Mz.mjs
+var exports_Button_styles_n4SzW3Mz = {};
+__export(exports_Button_styles_n4SzW3Mz, {
+  default: () => ButtonStyles_n4SzW3Mz
+});
+var ButtonStyles_n4SzW3Mz;
+var init_Button_styles_n4SzW3Mz = __esm(() => {
+  init_entry_styles_8_mjs();
+  ButtonStyles_n4SzW3Mz = [
     Button_vue_vue_type_style_index_0_scoped_3df077bb_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/Select-styles.DRGyqLCq.mjs
-var exports_Select_styles_DRGyqLCq = {};
-__export(exports_Select_styles_DRGyqLCq, {
-  default: () => SelectStyles_DRGyqLCq
+// reader/.output/server/chunks/build/Select-styles.ky8NQnw7.mjs
+var exports_Select_styles_ky8NQnw7 = {};
+__export(exports_Select_styles_ky8NQnw7, {
+  default: () => SelectStyles_ky8NQnw7
 });
-var SelectStyles_DRGyqLCq;
-var init_Select_styles_DRGyqLCq = __esm(() => {
-  init_entry_styles_10_mjs();
-  SelectStyles_DRGyqLCq = [
+var SelectStyles_ky8NQnw7;
+var init_Select_styles_ky8NQnw7 = __esm(() => {
+  init_entry_styles_13_mjs();
+  SelectStyles_ky8NQnw7 = [
     Select_vue_vue_type_style_index_0_scoped_a6a1fafb_inline_used_lang_default
   ];
 });
@@ -118951,27 +123929,32 @@ var init_Select_styles_DRGyqLCq = __esm(() => {
 // reader/.output/server/chunks/virtual/styles.mjs
 var exports_styles = {};
 __export(exports_styles, {
-  default: () => styles,
+  default: () => styles2,
   inlinedCSS: () => inlinedCSS
 });
-var interopDefault = (r) => r.default || r || [], styles, inlinedCSS;
+var interopDefault = (r) => r.default || r || [], styles2, inlinedCSS;
 var init_styles = __esm(() => {
-  styles = {
+  styles2 = {
     "../../node_modules/nuxt/dist/app/components/error-404.vue": () => Promise.resolve().then(() => (init_error_404_styles_CIkI_cSY(), exports_error_404_styles_CIkI_cSY)).then(interopDefault),
     "../../node_modules/nuxt/dist/app/components/error-500.vue": () => Promise.resolve().then(() => (init_error_500_styles_D3rQecbQ(), exports_error_500_styles_D3rQecbQ)).then(interopDefault),
-    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_8LlKlO1Q(), exports_entry_styles_8LlKlO1Q)).then(interopDefault),
-    "components/DemoBody.vue": () => Promise.resolve().then(() => (init_DemoBody_styles_CGvpKCw5(), exports_DemoBody_styles_CGvpKCw5)).then(interopDefault),
-    "components/DocumentBody.vue": () => Promise.resolve().then(() => (init_DocumentBody_styles_BIlcJbfL(), exports_DocumentBody_styles_BIlcJbfL)).then(interopDefault),
-    "components/FlowBar.vue": () => Promise.resolve().then(() => (init_FlowBar_styles_mv9LoS5r(), exports_FlowBar_styles_mv9LoS5r)).then(interopDefault),
-    "components/FlowFooter.vue": () => Promise.resolve().then(() => (init_FlowFooter_styles_DFH6ddwq(), exports_FlowFooter_styles_DFH6ddwq)).then(interopDefault),
-    "components/MapPanel.vue": () => Promise.resolve().then(() => (init_MapPanel_styles_ky8NQnw7(), exports_MapPanel_styles_ky8NQnw7)).then(interopDefault),
-    "components/MetricsBody.vue": () => Promise.resolve().then(() => (init_MetricsBody_styles_BLMqxhf8(), exports_MetricsBody_styles_BLMqxhf8)).then(interopDefault),
-    "components/MetricsChart.vue": () => Promise.resolve().then(() => (init_MetricsChart_styles_n4SzW3Mz(), exports_MetricsChart_styles_n4SzW3Mz)).then(interopDefault),
-    "components/QuestionBlock.vue": () => Promise.resolve().then(() => (init_QuestionBlock_styles_DNPCBZ5L(), exports_QuestionBlock_styles_DNPCBZ5L)).then(interopDefault),
+    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_Y70GFKSr(), exports_entry_styles_Y70GFKSr)).then(interopDefault),
+    "components/DemoBody.vue": () => Promise.resolve().then(() => (init_DemoBody_styles_BLMqxhf8(), exports_DemoBody_styles_BLMqxhf8)).then(interopDefault),
+    "components/DocumentBody.vue": () => Promise.resolve().then(() => (init_DocumentBody_styles_DUKAF3Hk(), exports_DocumentBody_styles_DUKAF3Hk)).then(interopDefault),
+    "components/FlowBar.vue": () => Promise.resolve().then(() => (init_FlowBar_styles_Omq_Qowo(), exports_FlowBar_styles_Omq_Qowo)).then(interopDefault),
+    "components/FlowCatchUp.vue": () => Promise.resolve().then(() => (init_FlowCatchUp_styles_mv9LoS5r(), exports_FlowCatchUp_styles_mv9LoS5r)).then(interopDefault),
+    "components/FlowFooter.vue": () => Promise.resolve().then(() => (init_FlowFooter_styles_Cbezo4r5(), exports_FlowFooter_styles_Cbezo4r5)).then(interopDefault),
+    "components/MapPanel.vue": () => Promise.resolve().then(() => (init_MapPanel_styles_CmaiFPXG(), exports_MapPanel_styles_CmaiFPXG)).then(interopDefault),
+    "components/MetricsBody.vue": () => Promise.resolve().then(() => (init_MetricsBody_styles_DFH6ddwq(), exports_MetricsBody_styles_DFH6ddwq)).then(interopDefault),
+    "components/MetricsChart.vue": () => Promise.resolve().then(() => (init_MetricsChart_styles_DKa0I_PY(), exports_MetricsChart_styles_DKa0I_PY)).then(interopDefault),
+    "components/QuestionBlock.vue": () => Promise.resolve().then(() => (init_QuestionBlock_styles_BIlcJbfL(), exports_QuestionBlock_styles_BIlcJbfL)).then(interopDefault),
     "components/QuestionFigure.vue": () => Promise.resolve().then(() => (init_QuestionFigure_styles_Bg45ANky(), exports_QuestionFigure_styles_Bg45ANky)).then(interopDefault),
-    "components/ResultTable.vue": () => Promise.resolve().then(() => (init_ResultTable_styles_DKa0I_PY(), exports_ResultTable_styles_DKa0I_PY)).then(interopDefault),
-    "components/ui/Button.vue": () => Promise.resolve().then(() => (init_Button_styles_Omq_Qowo(), exports_Button_styles_Omq_Qowo)).then(interopDefault),
-    "components/ui/Select.vue": () => Promise.resolve().then(() => (init_Select_styles_DRGyqLCq(), exports_Select_styles_DRGyqLCq)).then(interopDefault)
+    "components/QuestionRecord.vue": () => Promise.resolve().then(() => (init_QuestionRecord_styles_CGvpKCw5(), exports_QuestionRecord_styles_CGvpKCw5)).then(interopDefault),
+    "components/ReaderFold.vue": () => Promise.resolve().then(() => (init_ReaderFold_styles_DNPCBZ5L(), exports_ReaderFold_styles_DNPCBZ5L)).then(interopDefault),
+    "components/ResultTable.vue": () => Promise.resolve().then(() => (init_ResultTable_styles_CijkI2qO(), exports_ResultTable_styles_CijkI2qO)).then(interopDefault),
+    "components/StageEntryRow.vue": () => Promise.resolve().then(() => (init_StageEntryRow_styles_K8PUkWPX(), exports_StageEntryRow_styles_K8PUkWPX)).then(interopDefault),
+    "components/StagePanel.vue": () => Promise.resolve().then(() => (init_StagePanel_styles_BZy5gWMR(), exports_StagePanel_styles_BZy5gWMR)).then(interopDefault),
+    "components/ui/Button.vue": () => Promise.resolve().then(() => (init_Button_styles_n4SzW3Mz(), exports_Button_styles_n4SzW3Mz)).then(interopDefault),
+    "components/ui/Select.vue": () => Promise.resolve().then(() => (init_Select_styles_ky8NQnw7(), exports_Select_styles_ky8NQnw7)).then(interopDefault)
   };
   inlinedCSS = { "error-404.0VRc7TZD.css": [["../../node_modules/nuxt/dist/app/components/error-404.vue"]], "error-500.B6KHwBYu.css": [["../../node_modules/nuxt/dist/app/components/error-500.vue"]] };
 });
@@ -119510,7 +124493,7 @@ var NodeRenderResponse = class {
   }
 }, docsBase2 = (code) => `https://nuxt.com/docs/4.x/errors/${code.replace("NUXT_", "").toLowerCase()}`, rendererDiagnostics, APP_ROOT_OPEN_TAG, APP_ROOT_CLOSE_TAG, getServerEntry = () => Promise.resolve().then(() => (init_entry(), exports_entry)).then(function(n) {
   return n.f;
-}).then((r) => r.default || r), getPrecomputedDependencies = () => Promise.resolve().then(() => (init_precomputed(), exports_precomputed)).then((r) => ("default" in r) ? r.default : r).then((r) => typeof r === "function" ? r() : r), getSSRStyles, getInlinedCSS, rendererOptions, rendererInstance, _DRIVE_LETTER_START_RE, _IS_ABSOLUTE_RE, _ROOT_FOLDER_RE, resolve = function(...arguments_) {
+}).then((r) => r.default || r), getPrecomputedDependencies = () => Promise.resolve().then(() => (init_precomputed(), exports_precomputed)).then((r) => ("default" in r) ? r.default : r).then((r) => typeof r === "function" ? r() : r), getSSRStyles, getInlinedCSS, rendererOptions, rendererInstance, _DRIVE_LETTER_START_RE, _IS_ABSOLUTE_RE, _ROOT_FOLDER_RE, resolve2 = function(...arguments_) {
   arguments_ = arguments_.map((argument) => normalizeWindowsPath(argument));
   let resolvedPath = "";
   let resolvedAbsolute = false;
@@ -119530,8 +124513,8 @@ var NodeRenderResponse = class {
 }, isAbsolute = function(p) {
   return _IS_ABSOLUTE_RE.test(p);
 }, relative = function(from, to) {
-  const _from = resolve(from).replace(_ROOT_FOLDER_RE, "$1").split("/");
-  const _to = resolve(to).replace(_ROOT_FOLDER_RE, "$1").split("/");
+  const _from = resolve2(from).replace(_ROOT_FOLDER_RE, "$1").split("/");
+  const _to = resolve2(to).replace(_ROOT_FOLDER_RE, "$1").split("/");
   if (_to[0][1] === ":" && _from[0][1] === ":" && _from[0] !== _to[0]) {
     return _to.join("/");
   }
@@ -119544,8 +124527,8 @@ var NodeRenderResponse = class {
     _to.shift();
   }
   return [..._from.map(() => ".."), ..._to].join("/");
-}, entryIds, entryFileName = "U7Z7KaBq.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
-var init_renderer = __esm(() => {
+}, entryIds, entryFileName = "D7s_XItz.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
+var init_renderer2 = __esm(() => {
   init_nitro();
   init_dist2();
   init_server_renderer();
@@ -119648,7 +124631,7 @@ var init_renderer = __esm(() => {
 import { EventEmitter } from "events";
 import { Buffer as Buffer$1 } from "buffer";
 import { promises, existsSync } from "fs";
-import { resolve as resolve2, dirname, join } from "path";
+import { resolve as resolve3, dirname, join as join2 } from "path";
 import { createHash } from "crypto";
 function jsonParseTransform(key, value) {
   if (key === "__proto__" || key === "constructor" && value && typeof value === "object" && "prototype" in value) {
@@ -120223,7 +125206,7 @@ function _routerNodeToTable(initialPath, initialNode) {
   _addNode(initialPath, initialNode);
   return table;
 }
-function isPlainObject(value) {
+function isPlainObject2(value) {
   if (value === null || typeof value !== "object") {
     return false;
   }
@@ -120240,7 +125223,7 @@ function isPlainObject(value) {
   return true;
 }
 function _defu(baseObject, defaults, namespace = ".", merger) {
-  if (!isPlainObject(defaults)) {
+  if (!isPlainObject2(defaults)) {
     return _defu(baseObject, {}, namespace, merger);
   }
   const object = { ...defaults };
@@ -120257,7 +125240,7 @@ function _defu(baseObject, defaults, namespace = ".", merger) {
     }
     if (Array.isArray(value) && Array.isArray(object[key])) {
       object[key] = [...value, ...object[key]];
-    } else if (isPlainObject(value) && isPlainObject(object[key])) {
+    } else if (isPlainObject2(value) && isPlainObject2(object[key])) {
       object[key] = _defu(value, object[key], (namespace ? `${namespace}.` : "") + key.toString(), merger);
     } else {
       object[key] = value;
@@ -122499,7 +127482,7 @@ async function readdirRecursive(dir, ignore, maxDepth) {
   const entries = await readdir(dir);
   const files = [];
   await Promise.all(entries.map(async (entry) => {
-    const entryPath = resolve2(dir, entry.name);
+    const entryPath = resolve3(dir, entry.name);
     if (entry.isDirectory()) {
       if (maxDepth === undefined || maxDepth > 0) {
         const dirFiles = await readdirRecursive(entryPath, ignore, maxDepth === undefined ? undefined : maxDepth - 1);
@@ -122516,7 +127499,7 @@ async function readdirRecursive(dir, ignore, maxDepth) {
 async function rmRecursive(dir) {
   const entries = await readdir(dir);
   await Promise.all(entries.map((entry) => {
-    const entryPath = resolve2(dir, entry.name);
+    const entryPath = resolve3(dir, entry.name);
     if (entry.isDirectory()) {
       return rmRecursive(entryPath).then(() => promises.rmdir(entryPath));
     } else {
@@ -123586,7 +128569,7 @@ function createNitroApp() {
   });
   globalThis.$fetch = $fetch;
   h3App.use(createRouteRulesHandler({ localFetch }));
-  for (const h of handlers) {
+  for (const h of handlers2) {
     let handler = h.lazy ? lazyEventHandler(h.handler) : h.handler;
     if (h.middleware || !h.route) {
       const middlewareBase = (config.app.baseURL + (h.route || "/")).replace(/\/+/g, "/");
@@ -123777,9 +128760,9 @@ var suspectProtoRx, suspectConstructorRx, JsonSigRx, HASH_RE$1, AMPERSAND_RE, SL
   nitro.hooks.hook("render:html", (htmlContext) => {
     htmlContext.head.push(`<script>${script}</script>`);
   });
-}, _flow_generated_2$1, _flow_generated_3$1, plugins, _flow_generated_0, _flow_generated_1 = () => init___path_().then(() => exports___path_), _flow_generated_2 = () => init_hello().then(() => exports_hello), _flow_generated_3 = () => init_hold().then(() => exports_hold), _flow_generated_4 = () => init_picker().then(() => exports_picker), _flow_generated_5 = () => init_stop().then(() => exports_stop), _flow_generated_6 = () => init_storage().then(() => exports_storage), _flow_generated_7 = () => init___path_2().then(() => exports___path_2), _flow_generated_8 = () => init_content().then(() => exports_content), _flow_generated_9 = () => init_learning().then(() => exports_learning), _flow_generated_10 = () => init_observations().then(() => exports_observations), _flow_generated_11 = () => init_presence().then(() => exports_presence), _flow_generated_12 = () => init_versions().then(() => exports_versions), _flow_generated_13 = () => Promise.resolve().then(() => (init_renderer(), exports_renderer)).then(function(n) {
+}, _flow_generated_2$1, _flow_generated_3$1, plugins, _flow_generated_0, _flow_generated_1 = () => init___path_().then(() => exports___path_), _flow_generated_2 = () => init_hello().then(() => exports_hello), _flow_generated_3 = () => init_hold().then(() => exports_hold), _flow_generated_4 = () => init_picker().then(() => exports_picker), _flow_generated_5 = () => init_stop().then(() => exports_stop), _flow_generated_6 = () => init_storage().then(() => exports_storage), _flow_generated_7 = () => init___path_2().then(() => exports___path_2), _flow_generated_8 = () => init_content().then(() => exports_content), _flow_generated_9 = () => init_learning().then(() => exports_learning), _flow_generated_10 = () => init_observations().then(() => exports_observations), _flow_generated_11 = () => init_presence().then(() => exports_presence), _flow_generated_12 = () => init_versions().then(() => exports_versions), _flow_generated_13 = () => Promise.resolve().then(() => (init_renderer2(), exports_renderer)).then(function(n) {
   return n.r;
-}), handlers, nitroApp;
+}), handlers2, nitroApp;
 var init_nitro = __esm(() => {
   init_server();
   init_vue();
@@ -124365,12 +129348,12 @@ var init_nitro = __esm(() => {
     if (!opts.base) {
       throw createRequiredError(DRIVER_NAME, "base");
     }
-    opts.base = resolve2(opts.base);
+    opts.base = resolve3(opts.base);
     const r = (key) => {
       if (PATH_TRAVERSE_RE.test(key)) {
         throw createError(DRIVER_NAME, `Invalid key: ${JSON.stringify(key)}. It should not contain .. segments`);
       }
-      const resolved = join(opts.base, key.replace(/:/g, "/"));
+      const resolved = join2(opts.base, key.replace(/:/g, "/"));
       return resolved;
     };
     return {
@@ -124941,7 +129924,7 @@ var init_nitro = __esm(() => {
     _flow_generated_3$1
   ];
   _flow_generated_0 = defineEventHandler(() => {});
-  handlers = [
+  handlers2 = [
     { route: "/_flow-reader/**:path", handler: _flow_generated_1, lazy: true, middleware: false, method: undefined },
     { route: "/.host/hello", handler: _flow_generated_2, lazy: true, middleware: false, method: undefined },
     { route: "/.host/hold", handler: _flow_generated_3, lazy: true, middleware: false, method: undefined },

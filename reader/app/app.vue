@@ -11,6 +11,7 @@ if (import.meta.client) history.scrollRestoration = "manual";
 onReaderReload("place", captureReadingPlace);
 
 useHead(() => ({ title: flow.value ? `Flow: ${flow.value.flow.title}` : "Flow" }));
+useHead({ meta: [{ property: "csp-nonce", content: "none" }] });
 
 const fragment = () => decodeURIComponent(location.hash.slice(1));
 onMounted(() => {
@@ -43,12 +44,12 @@ let arrived = false;
     <p v-else-if="!flow" class="notice" role="status">Loading the Flow from the Local Flow host…</p>
     <template v-else>
       <FlowBar />
-      <FlowMasthead />
+      <FlowMasthead v-if="!flow.stage.has(tab)" />
       <p v-if="connection === 'reconnecting'" class="notice" role="status">
         The Local Flow host stopped answering. This page keeps what it showed and reconnects when the host is back.
       </p>
       <p v-if="updateFailure" class="notice" role="status">{{ updateFailure }}</p>
-      <ContextNotes />
+      <ContextNotes v-if="!flow.stage.has(tab)" />
       <main id="reading" class="grid" aria-label="Flow content">
         <FlowOverview />
         <StagePanel v-for="st in flow.stages" :key="st.id" :stage="st" />

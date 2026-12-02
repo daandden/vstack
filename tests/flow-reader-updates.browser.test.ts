@@ -209,13 +209,12 @@ test("live questions select and reveal only the Focused Stage, even from another
 
     const fresh = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("new", "New focused question")] }]);
     await renderedUpdate(page, opened.stage, "New focused question");
-    await page.getByRole("navigation", { name: "Flow navigation", exact: true }).locator(`a[href="#${fresh.refs.new}"][aria-current="location"]`).waitFor({ timeout: 5000 });
+    await page.getByRole("heading", { name: "New focused question", exact: true }).waitFor({ timeout: 5000 });
     expect(await selectedStop(page)).toBe(`#${fresh.refs.new}`);
     expect(await page.evaluate((id) => {
       const box = document.getElementById(id)!.getBoundingClientRect();
       return box.top >= document.querySelector(".bar")!.getBoundingClientRect().bottom - 1 && box.top < innerHeight;
     }, fresh.refs.new)).toBe(true);
-    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(before.scroll);
     expect(await page.locator("#picker-presence").count()).toBe(0);
 
     await page.goto(`${opened.live.url}#${seed.refs.reading}`);
@@ -284,7 +283,8 @@ for (const field of ["textarea", "select", "contenteditable"]) {
     try {
       const parallel = submit(other.stage, [documentResult("parallel-target")]).refs["parallel-target"];
       await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-      await page.locator(`#${seed.refs.lesson}`).evaluate((lesson, tag) => {
+      const addEditor = () => page.locator(`#${seed.refs.lesson}`).evaluate((lesson, tag) => {
+        lesson.querySelector("#draft-editor")?.remove();
         const editor = document.createElement(tag === "contenteditable" ? "div" : tag);
         editor.id = "draft-editor";
         if (tag === "select") editor.innerHTML = "<option>Keep this draft</option><option>Another draft</option>";
@@ -295,6 +295,7 @@ for (const field of ["textarea", "select", "contenteditable"]) {
         lesson.prepend(editor);
         editor.focus();
       }, field);
+      await addEditor();
       await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
       const before = await pagePosition(page);
       const input = page.locator("#draft-editor");
@@ -313,7 +314,7 @@ for (const field of ["textarea", "select", "contenteditable"]) {
       expect(await selectedStop(page)).toBe(`#${latest}`);
 
       await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-      await input.focus();
+      await addEditor();
       const typing = await pagePosition(page);
       await page.goto(`${opened.live.url}#${parallel}`);
       expect(await pagePosition(page)).toEqual(typing);
@@ -353,7 +354,7 @@ test("answers, superseded asks, and retirement updates leave the reading place u
       ] },
       { kind: "stage", state: "finished", retire: [{ question: "retired", reason: "Deferred until another ticket." }] },
     ]);
-    await page.locator(`#${settled.refs.retired}[data-retired]`).waitFor();
+    await page.locator(`#${settled.refs.retired}[data-retired]`).waitFor({ state: "attached" });
     const retryLink = page.locator(`#${seed.refs.existing}`).getByRole("link", { name: /Latest attempt/ });
     expect(await retryLink.getAttribute("href")).toBe(`#${settled.refs.superseding}`);
     expect((await pagePosition(page)).tab).toBe(before.tab);

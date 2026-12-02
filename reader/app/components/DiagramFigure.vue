@@ -3,7 +3,7 @@ import { keepPlaceNow } from "~/composables/navigation";
 import { derivePele, drawMermaid, type Drawn } from "~/utils/diagram";
 import type { Attachment } from "~/utils/flow";
 
-const props = defineProps<{ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }>();
+const props = defineProps<({ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }) & { todayLetter?: string }>();
 const src = computed(() => props.a ? `assets/${props.a.file}` : undefined);
 const name = computed(() => props.a?.caption ?? props.name);
 const mode = ref<"pending" | "drawn" | "image" | "failed">("pending");
@@ -22,7 +22,7 @@ async function draw() {
       if (!r.ok) throw new Error(`the Local Flow host answered ${r.status} for the diagram`);
       text = await r.text();
     }
-    const drawn: Drawn | undefined = !props.a || props.a.type === "mermaid" ? await drawMermaid(text!, props.a?.focus ?? []) : derivePele(text!);
+    const drawn: Drawn | undefined = !props.a || props.a.type === "mermaid" ? await drawMermaid(text!, props.a?.focus ?? [], props.todayLetter) : derivePele(text!);
     if (run !== drawing) return;
     if (!drawn) {
       mode.value = "image";
@@ -53,7 +53,7 @@ function pan(event: KeyboardEvent) {
   el.scrollLeft += direction * 40;
 }
 onMounted(draw);
-watch(() => [props.source, props.a?.file, props.a?.focus?.join("\n")], draw);
+watch(() => [props.source, props.a?.file, props.a?.focus?.join("\n"), props.todayLetter], draw);
 </script>
 
 <template>

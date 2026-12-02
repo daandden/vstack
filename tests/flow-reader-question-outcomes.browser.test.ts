@@ -74,39 +74,29 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     await page.goto(`${opened.live.url}#${q.corrected}-evidence`);
     const evidence = page.locator(`#${q.corrected}-evidence`);
     await evidence.waitFor();
-    const additionalFigures = evidence.locator("..").getByRole("img", { name: "Decision evidence" });
-    await additionalFigures.first().waitFor();
-    expect(await evidence.innerText()).toBe("Sources and context");
-    expect(await evidence.evaluate(el => (el.parentElement as HTMLDetailsElement).open)).toBe(true);
-    expect(await additionalFigures.count()).toBe(7);
-    const controlHeight = (el: Element) => el.getBoundingClientRect().height;
-    const evidenceHeight = await evidence.evaluate(controlHeight);
-    const sourceHeight = await evidence.locator("..").locator("summary").filter({ hasText: /^Source$/ }).first().evaluate(controlHeight);
+    expect(await evidence.getAttribute("aria-expanded")).toBe("true");
+    const detail = article.getByRole("button", { name: "Details", exact: true });
+    const additionalFigures = article.getByRole("img", { name: "Decision evidence" });
+    expect(await additionalFigures.first().isVisible()).toBe(false);
     const bar = page.getByRole("navigation", { name: "Flow navigation", exact: true });
-    const overviewHeight = await bar.getByRole("link", { name: "Question outcome navigation", exact: true }).evaluate(controlHeight);
     const top = await page.locator(`#${q.corrected}-evidence`).evaluate(el => el.getBoundingClientRect().top);
     expect(top).toBeGreaterThanOrEqual(await bar.evaluate(el => el.getBoundingClientRect().bottom) - 1);
     await page.reload();
     expect(new URL(page.url()).hash).toBe(`#${q.corrected}-evidence`);
+    expect(await evidence.getAttribute("aria-expanded")).toBe("true");
+    await detail.click();
     await additionalFigures.first().waitFor();
-    expect(await evidence.evaluate(el => (el.parentElement as HTMLDetailsElement).open)).toBe(true);
+    expect(await additionalFigures.count()).toBe(8);
     await summary(q.corrected).getByRole("link", { name: /Latest attempt/ }).click();
     expect(new URL(page.url()).hash).toBe(`#${corrected.refs.retry}`);
-    expect(await summary(corrected.refs.retry).innerText()).toContain("Open");
+    expect(await summary(corrected.refs.retry).innerText()).toContain("waiting");
     const retry = page.locator(`#${corrected.refs.retry}`);
+    await retry.getByRole("button", { name: "Details", exact: true }).click();
     const earlierRow = retry.locator("summary").filter({ hasText: /^Earlier attempt$/ });
-    const earlierHeight = await earlierRow.evaluate(controlHeight);
-    const headingSize = await retry.getByRole("heading", { level: 2 }).evaluate(el => {
-      const normal = getComputedStyle(el).fontSize;
-      el.style.setProperty("--text-question-title", "21px");
-      const withOverride = getComputedStyle(el).fontSize;
-      el.style.removeProperty("--text-question-title");
-      return [normal, withOverride];
-    });
-    expect({
-      compactTargets: [overviewHeight, evidenceHeight, earlierHeight, sourceHeight].map(height => height >= 28),
-      headingSize,
-    }).toEqual({ compactTargets: [true, true, true, true], headingSize: ["17px", "21px"] });
+    expect(await retry.getByRole("heading", { level: 2 }).evaluate(el => {
+      const css = getComputedStyle(el);
+      return [css.fontSize, css.lineHeight];
+    })).toEqual(["18px", "24px"]);
     await earlierRow.click();
     expect(await retry.getByRole("complementary", { name: "Correction notice" }).innerText()).toContain("The old reading invented permission.");
     expect(await retry.getByText("Agent reading", { exact: true }).isVisible()).toBe(true);
@@ -133,7 +123,8 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     expect(await page.locator(`#${q.reasked} .answer`).innerText()).not.toContain("Not answered");
     const shown = cli(["show", "--flow", opened.flow]) as unknown as { stages: { questions: { id: string; open: boolean }[] }[] };
     expect(shown.stages[0]!.questions.find(x => x.id === q.reasked)?.open).toBe(false);
-    const branchLink = page.locator(`#${reasked} > details > summary`)
+    await page.goto(`${opened.live.url}#${reasked}`);
+    const branchLink = summary(reasked)
       .getByRole("link", { name: "Latest attempt: Q9 (attempt 3)", exact: true });
     expect(await branchLink.count()).toBe(1);
     await branchLink.click();
@@ -157,7 +148,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
       mkdirSync(proof, { recursive: true });
       writeFileSync(join(proof, "reasked-cross-stage.aria.txt"), await article.ariaSnapshot());
     }
-    expect(await correctedOutcome.locator("p").first().innerText()).toBe("Re-asked");
+    expect(await correctedOutcome.getByText("Re-asked", { exact: true }).isVisible()).toBe(true);
     expect(await correctedOutcome.getByRole("link", { name: "Latest attempt: Q1 in Implement", exact: true }).getAttribute("href")).toBe(`#${corrected.refs.retry}`);
     expect(await correctedOutcome.innerText()).toContain("Unresolved after correction: Uncertainty is not permission. Ask again before deployment.");
     expect(await article.innerText()).not.toMatch(/\bOpen\b|Not answered|Still to ask/);
@@ -168,8 +159,8 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     await page.goto(`${opened.live.url}#${q["timed-out"]}`);
     const timedOutOutcome = summary(q["timed-out"]);
     await timedOutOutcome.getByRole("link", { name: "Latest attempt: Q2 in Implement", exact: true }).waitFor();
-    expect(await timedOutOutcome.locator("p").first().innerText()).toBe("Re-asked");
-    expect(await timedOutOutcome.locator("p").nth(1).innerText()).toContain("Timed out, not your answer");
+    expect(await timedOutOutcome.getByText("Re-asked", { exact: true }).isVisible()).toBe(true);
+    expect(await timedOutOutcome.innerText()).toContain("Timed out, not your answer");
     expect(await timedOutOutcome.innerText()).toContain("Your pick: A. Keep the recorded evidence");
     expect(await timedOutOutcome.getByRole("link", { name: "Latest attempt: Q2 in Implement", exact: true }).getAttribute("href")).toBe(`#${timedOutRetry}`);
     expect(await page.locator(`#${q["timed-out"]}`).innerText()).not.toMatch(/\bOpen\b|Not answered|Still to ask/);
@@ -213,8 +204,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     await article.waitFor();
     await useWideReaderFont(page);
     await waitForReaderLayout(page);
-    await bar.getByRole("link", { name: "Code review · 1 open", exact: true }).waitFor();
-    // A visible wide-layout chip must not widen the page before the resize observer can repack it.
+    await bar.getByRole("button", { name: "Needs you · 1", exact: true }).waitFor();
     const resizing = await page.evaluateHandle(() => ({
       overflow: new Promise<number>(resolve => addEventListener("resize", () => {
         resolve(document.documentElement.scrollWidth - document.documentElement.clientWidth);
