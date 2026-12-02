@@ -3,7 +3,7 @@ import { keepPlaceNow } from "~/composables/navigation";
 import { derivePele, drawMermaid, type Drawn } from "~/utils/diagram";
 import type { Attachment } from "~/utils/flow";
 
-const props = defineProps<({ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }) & { todayLetter?: string }>();
+const props = defineProps<({ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }) & { todayLetter?: string; nodeLabels?: ReadonlyMap<string, string> }>();
 const src = computed(() => props.a ? `assets/${props.a.file}` : undefined);
 const name = computed(() => props.a?.caption ?? props.name);
 const mode = ref<"pending" | "drawn" | "image" | "failed">("pending");
@@ -22,7 +22,9 @@ async function draw() {
       if (!r.ok) throw new Error(`the Local Flow host answered ${r.status} for the diagram`);
       text = await r.text();
     }
-    const drawn: Drawn | undefined = !props.a || props.a.type === "mermaid" ? await drawMermaid(text!, props.a?.focus ?? [], props.todayLetter) : derivePele(text!);
+    const drawn: Drawn | undefined = !props.a || props.a.type === "mermaid" ? await drawMermaid(text!, props.a?.focus ?? [], {
+      todayLetter: props.todayLetter, nodeLabels: props.nodeLabels, element: props.nodeLabels ? host.value : undefined,
+    }) : derivePele(text!);
     if (run !== drawing) return;
     if (!drawn) {
       mode.value = "image";
@@ -46,14 +48,16 @@ async function draw() {
 }
 function pan(event: KeyboardEvent) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
   const el = host.value;
-  if (!direction || !el || el.scrollWidth <= el.clientWidth) return;
+  if (!el) return;
+  const x = event.key === "ArrowLeft" ? -40 : event.key === "ArrowRight" ? 40 : 0;
+  const y = event.key === "ArrowUp" ? -40 : event.key === "ArrowDown" ? 40 : 0;
+  if (!(x && el.scrollWidth > el.clientWidth || y && el.scrollHeight > el.clientHeight)) return;
   event.preventDefault();
-  el.scrollLeft += direction * 40;
+  el.scrollBy({ left: x, top: y, behavior: "instant" });
 }
 onMounted(draw);
-watch(() => [props.source, props.a?.file, props.a?.focus?.join("\n"), props.todayLetter], draw);
+watch(() => [props.source, props.a?.file, props.a?.focus?.join("\n"), props.todayLetter, props.nodeLabels], draw);
 </script>
 
 <template>

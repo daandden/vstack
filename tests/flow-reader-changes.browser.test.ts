@@ -33,8 +33,7 @@ async function fixture() {
   return { root, home, cli, browser, async close() { await browser.close(); cli(["host", "stop"]); rmSync(root, { recursive: true, force: true }); } };
 }
 
-const index = (page: Page) => page.getByRole("navigation", { name: "Changed since your last visit", exact: true });
-const openIndex = (page: Page) => page.locator("#overview > details > summary").filter({ hasText: /^Changed since your last visit$/ }).click();
+const index = (page: Page) => page.getByRole("navigation", { name: "Changed since you last looked", exact: true });
 const links = (page: Page) => index(page).getByRole("link").evaluateAll(elements => elements.map(el => el.getAttribute("href")));
 const order = (page: Page) => page.locator("[data-reading]").evaluateAll(elements => elements.map(el => ({ id: el.getAttribute("data-reading"), position: el.getAttribute("data-position"), historical: el.hasAttribute("data-historical") })));
 async function capture(page: Page, name: string) {
@@ -44,6 +43,94 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: join(proof, `${name}.png`), fullPage: true });
   writeFileSync(join(proof, `${name}.aria.txt`), await page.locator("body").ariaSnapshot());
 }
+
+test("an uncovered blocker is the oldest Needs you item until an open question covers it", async () => {
+  const f = await fixture();
+  try {
+    const opened = f.cli(["open", "--skill", "implement", "--title", "Recover the service"]);
+    const { refs } = f.cli(["submit"], [
+      { kind: "task", ref: "recover", title: "Restart the service" },
+      { kind: "blocker", ref: "route", text: "Choose a recovery route first.", tasks: ["recover"] },
+    ]);
+    const page = await f.browser.newPage();
+    page.setDefaultTimeout(4000);
+    await page.goto(`${opened.live.url}#${opened.stage}`);
+    const pill = page.getByRole("button", { name: "Needs you · 1", exact: true });
+    await pill.waitFor();
+    const act = (name: string, action: "press" | "setOpen") => page.evaluate(async ({ name, action }) => {
+      const agent = (window as unknown as { flowReaderAgent: ReturnType<typeof import("@ui-sdk/vue/agent").createAgent> }).flowReaderAgent;
+      const entry = agent.snapshot().find(e => e.label?.startsWith(name));
+      if (!entry) throw new Error(`The reader bridge cannot find ${name}`);
+      return (await agent.act({ steps: [{ ref: entry.ref, action, ...(action === "setOpen" ? { args: [true] } : {}) }] })).ok;
+    }, { name, action });
+    expect(await act("Needs you · 1", "press")).toBe(true);
+    expect(new URL(page.url()).hash).toBe(`#${refs.route}`);
+    const overview = page.getByRole("region", { name: "Overview", exact: true });
+    await overview.getByRole("link", { name: "Restart the service" }).waitFor();
+    expect(await act("Progress", "setOpen")).toBe(true);
+    await overview.getByRole("region", { name: "Authored progress" }).getByText("Restart the service", { exact: true }).waitFor();
+    const asked = f.cli(["submit"], [{ kind: "round", now: "Recovery waits for the route.", questions: [
+      { ...question("choice"), clears: refs.route },
+    ] }]);
+    const queue = overview.getByRole("region", { name: "Needs you · 1", exact: true });
+    await queue.getByText("unblocks 1 task", { exact: false }).waitFor();
+    expect(await queue.getByText("Choose a recovery route first.").count()).toBe(0);
+    expect(await act("Q1 Choose the recovery route", "setOpen")).toBe(true);
+    await queue.getByRole("link", { name: /Open Q1/ }).waitFor();
+    expect(await queue.getByRole("link", { name: "Restart the service" }).getAttribute("href")).toBe(`#${refs.recover}`);
+    expect(await pill.isVisible()).toBe(true);
+    expect(await act("Open Q1 in Implement", "press")).toBe(true);
+    expect(new URL(page.url()).hash).toBe(`#${asked.refs.choice}`);
+    f.cli(["submit"], [{ kind: "answer", question: asked.refs.choice, response: { status: "answered", picks: ["A"] } }]);
+    await pill.waitFor();
+    await page.getByText("Your pick: A", { exact: false }).first().waitFor({ state: "attached" });
+    await pill.click();
+    await queue.getByText("Choose a recovery route first.").first().waitFor();
+    expect(new URL(page.url()).hash).toBe(`#${refs.route}`);
+    expect(await overview.getByRole("heading", { name: /Decided · 1 question/ }).isVisible()).toBe(true);
+    expect(await act("Q1 Choose the recovery route", "setOpen")).toBe(true);
+    await overview.getByRole("link", { name: "Open Q1 in its Stage →" }).waitFor();
+  } finally { await f.close(); }
+});
+
+test("covering questions count only the tasks recorded on each blocker", async () => {
+  const f = await fixture();
+  try {
+    const opened = f.cli(["open", "--skill", "implement", "--title", "Recover both services"]);
+    const { refs } = f.cli(["submit"], [
+      { kind: "task", ref: "database", title: "Restore the database" },
+      { kind: "task", ref: "search", title: "Rebuild the search index" },
+      { kind: "blocker", ref: "storage", text: "Choose where the restored data goes.", tasks: ["database", "search"] },
+      { kind: "blocker", ref: "owner", text: "Choose who reviews the run." },
+      { kind: "round", now: "The recovery plan is ready.", questions: [
+        { ...question("destination"), title: "Where should the restored data go?", clears: "storage" },
+      ] },
+    ]);
+    f.cli(["submit"], [
+      { kind: "round", now: "The review still needs an owner.", questions: [
+        { ...question("reviewer"), title: "Who should review the run?", clears: refs.owner },
+      ] },
+    ]);
+    const page = await f.browser.newPage();
+    await page.goto(opened.live.url);
+    const queue = page.getByRole("region", { name: "Needs you · 2", exact: true });
+    const destination = queue.getByRole("button", { name: /Where should the restored data go/ });
+    const reviewer = queue.getByRole("button", { name: /Who should review the run/ });
+    expect(await destination.innerText()).toContain("unblocks 2 tasks");
+    expect(await reviewer.innerText()).toContain("clears a blocker");
+    await reviewer.click();
+    const ownerRow = queue.getByRole("listitem").filter({ hasText: "Who should review the run?" });
+    expect(await ownerRow.getByRole("link").allTextContents()).toEqual(["Open Q2 in Implement →"]);
+    expect(await queue.getByRole("listitem").count()).toBe(2);
+    expect(await page.getByRole("button", { name: "Needs you · 2", exact: true }).isVisible()).toBe(true);
+    await destination.click();
+    expect(await queue.getByRole("link", { name: "Restore the database" }).getAttribute("href")).toBe(`#${refs.database}`);
+    const index = queue.getByRole("link", { name: "Rebuild the search index" });
+    await index.click();
+    expect(new URL(page.url()).hash).toBe(`#${refs.search}`);
+    await page.getByRole("region", { name: "Authored progress" }).getByRole("button", { name: /Rebuild the search index.*blocked/ }).waitFor();
+  } finally { await f.close(); }
+});
 
 test("returning readers find new and revised blocks in place without authoring or inventing historical publication order", async () => {
   const f = await fixture();
@@ -63,13 +150,13 @@ test("returning readers find new and revised blocks in place without authoring o
     const seed = submit([doc("report", "Recovery evidence"), { kind: "round", now: "The recovery report is ready to review.", questions: [question("route")] }, doc("unchanged", "Untouched evidence")]);
     let page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    const decisions = page.getByRole("region", { name: "Open decisions", exact: true });
-    const historicalRow = decisions.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Historical route?", exact: true }) });
+    const decisions = page.getByRole("region", { name: "Needs you · 2" });
+    const historicalRow = decisions.getByRole("listitem").filter({ hasText: "Historical route?" });
+    await historicalRow.getByRole("button").click();
     await historicalRow.getByText("Pick one.", { exact: true }).waitFor();
     expect(await historicalRow.getByText("The earlier notes cover the alternative.", { exact: false }).count()).toBe(0);
     expect(await historicalRow.locator("time").getAttribute("datetime")).toBe("2026-10-28T20:09:59+07:00");
     expect(await historicalRow.getByRole("link").getAttribute("href")).toBe("#old-question");
-    await openIndex(page);
     await index(page).getByText("First visit", { exact: false }).waitFor();
     expect(await links(page)).toEqual([]);
     const firstOrder = await order(page);
@@ -78,8 +165,7 @@ test("returning readers find new and revised blocks in place without authoring o
     await page.close();
     page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    await openIndex(page);
-    await index(page).getByText("No new or revised blocks", { exact: false }).waitFor();
+    await index(page).waitFor({ state: "hidden" });
     expect(await links(page)).toEqual([]);
     expect(f.cli(["show", "--flow", opened.flow])).toEqual(beforeViewing);
     await page.close();
@@ -94,12 +180,13 @@ test("returning readers find new and revised blocks in place without authoring o
     const authored = f.cli(["show", "--flow", opened.flow]);
     page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    await openIndex(page);
     await index(page).getByRole("link", { name: /Recovery evidence, revised/ }).waitFor();
+    expect(await links(page)).toHaveLength(3);
+    await index(page).getByRole("button", { name: "1 more" }).click();
     expect(await links(page)).toEqual(["#old-question", `#${seed.refs.report}-changes-${seed.revision}`, `#${seed.refs.route}`, `#${changed.refs.new}`]);
     expect(await index(page).getByRole("listitem").first().innerText()).toContain("Historical");
     expect(await index(page).getByRole("listitem").first().innerText()).not.toContain("New");
-    expect(await index(page).getByRole("listitem").last().innerText()).toContain("New");
+    expect(await index(page).getByRole("link").last().innerText()).toContain("new");
     const afterOrder = await order(page);
     expect(afterOrder.slice(0, firstOrder.length)).toEqual(firstOrder);
     expect(afterOrder[0]).toMatchObject({ id: "old-question", historical: true, position: null });
@@ -113,6 +200,7 @@ test("returning readers find new and revised blocks in place without authoring o
       expect(await target.count()).toBe(1);
       expect(await page.evaluate(() => location.hash)).toBe(href!);
     }
+    await page.goto(`${opened.live.url}#${seed.refs.report}`);
     await page.locator(`#${seed.refs.report}`).getByText("Earlier revisions (1)", { exact: true }).click();
     expect(await page.locator(`#${seed.refs.report}-r1`).getByRole("heading", { name: "Recovery evidence", exact: true }).isVisible()).toBe(true);
     await page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "Returning reader", exact: true }).click();
@@ -132,13 +220,11 @@ test("returning readers find new and revised blocks in place without authoring o
     const fresh = await f.browser.newContext();
     const independent = await fresh.newPage();
     await independent.goto(`${opened.live.url}#overview`);
-    await openIndex(independent);
     await index(independent).getByText("First visit", { exact: false }).waitFor();
     expect(await links(independent)).toEqual([]);
     await fresh.close();
     await page.reload();
-    await openIndex(page);
-    await index(page).getByText("No new or revised blocks", { exact: false }).waitFor();
+    await index(page).waitFor({ state: "hidden" });
     expect(await links(page)).toEqual([]);
     expect(f.cli(["show", "--flow", opened.flow])).toEqual(authored);
   } finally { await context.close(); await f.close(); }
@@ -151,15 +237,14 @@ test("the live visit index handles one and a thousand new blocks without duplica
     const opened = f.cli(["open", "--skill", "research", "--title", "Large returning visit"]);
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    await openIndex(page);
     await index(page).getByText("First visit", { exact: false }).waitFor();
     await page.reload();
-    await openIndex(page);
-    await index(page).getByText("No new or revised blocks", { exact: false }).waitFor();
+    await index(page).waitFor({ state: "hidden" });
     const first = f.cli(["submit"], [doc("single", "One new finding")]);
     await index(page).getByRole("link", { name: /One new finding/ }).waitFor();
     expect(await links(page)).toEqual([`#${first.refs.single}`]);
     const rest = f.cli(["submit"], Array.from({ length: 999 }, (_, i) => doc(`finding-${i}`, `Finding ${i + 2}`)));
+    await index(page).getByRole("button", { name: "997 more" }).click();
     await index(page).getByRole("link", { name: /Finding 1000 / }).waitFor();
     expect(await links(page)).toHaveLength(1000);
     expect(await links(page)).toEqual([`#${first.refs.single}`, ...Object.values(rest.refs).map(id => `#${id}`)]);

@@ -6,12 +6,7 @@ import { useReadingDialog, focusReadingItem as focusItem } from "~/composables/r
 
 const { flow } = useReaderState();
 
-const f = computed(() => flow.value!);
-const tabs = computed(() => [
-  ...(f.value.path ? [{ id: "path", label: "Matt flow path" }] : []),
-  { id: "stages", label: "Stages" },
-  ...(f.value.wayfinder ? [{ id: "wayfinder", label: "Wayfinder map" }] : []),
-]);
+const tabs = [{ id: "stages", label: "Stages" }];
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 const items = () => [...dialog.value!.querySelectorAll<HTMLElement>("[data-map-item]")].filter(el => {
   const parent = el.localName === "summary" ? el.parentElement?.parentElement : el.parentElement;
@@ -34,8 +29,7 @@ function onKey(e: KeyboardEvent) {
   const target = e.target instanceof Element ? e.target : null;
   if (e.key === "h" || e.key === "l") {
     e.preventDefault();
-    const at = tabs.value.findIndex((t) => t.id === mapTab.value);
-    void switchTab(tabs.value[Math.min(Math.max(at + (e.key === "l" ? 1 : -1), 0), tabs.value.length - 1)]!.id);
+    void switchTab("stages");
   } else if (e.key === "j" || e.key === "k") {
     e.preventDefault();
     const list = items();
@@ -62,14 +56,8 @@ function onKey(e: KeyboardEvent) {
     <div class="map-tabs flex flex-none flex-wrap gap-2 p-2" role="tablist" aria-label="Map views">
       <Button v-for="t in tabs" :id="`map-tab-${t.id}`" :key="t.id" class="map-control" role="tab" :aria-selected="mapTab === t.id" :aria-controls="`map-${t.id}`" :tabindex="mapTab === t.id ? 0 : -1" @click="switchTab(t.id)">{{ t.label }}</Button>
     </div>
-    <div v-if="f.path" id="map-path" class="map-content min-h-0 overflow-auto overscroll-contain [scrollbar-gutter:stable]" role="tabpanel" aria-labelledby="map-tab-path" :hidden="mapTab !== 'path'">
-      <MattPath />
-    </div>
     <div id="map-stages" class="map-content min-h-0 overflow-auto overscroll-contain [scrollbar-gutter:stable]" role="tabpanel" aria-labelledby="map-tab-stages" :hidden="mapTab !== 'stages'">
       <MapStages />
-    </div>
-    <div v-if="f.wayfinder" id="map-wayfinder" class="map-content min-h-0 overflow-auto overscroll-contain [scrollbar-gutter:stable]" role="tabpanel" aria-labelledby="map-tab-wayfinder" :hidden="mapTab !== 'wayfinder'">
-      <WayfinderMap :tickets="f.wayfinder.tickets" />
     </div>
   </dialog>
 </template>

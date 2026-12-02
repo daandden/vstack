@@ -131,10 +131,9 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     expect(new URL(page.url()).hash).toBe(`#${branch}`);
     await summary(branch).getByText("Your pick: A. Keep the recorded evidence", { exact: true }).waitFor();
     await page.goto(`${opened.live.url}#overview`);
-    await page.getByRole("region", { name: "Overview", exact: true })
-      .locator(":scope > details > summary").filter({ hasText: /^All Stages$/ }).click();
-    expect(await page.locator("#overview-stages").innerText()).toContain("Re-asked");
-    expect(await page.locator("#overview-stages").innerText()).not.toContain("Proceed with deployment");
+    const decided = page.locator('[id="overview:decided"]');
+    await decided.getByText("Agent read your words: Retain the audit trail", { exact: true }).first().waitFor();
+    expect(await decided.innerText()).not.toContain("Proceed with deployment");
     cli(["submit"], [{ kind: "answer", question: corrected.refs.retry, response: { status: "answered", picks: ["B"] } }]);
     const timedOutRetry = cli(["submit"], [{ kind: "round", now: "The decision evidence is available for review.", questions: [question("timeout-retry", q["timed-out"], "The earlier picker timed out.")] }]).refs["timeout-retry"]!;
     cli(["submit"], [{ kind: "answer", question: timedOutRetry, response: { status: "answered", picks: ["A"] } }]);

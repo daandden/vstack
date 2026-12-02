@@ -16,7 +16,7 @@ const pill = computed(() => {
   return `Needs you · ${rank === undefined ? f.value.waiting.count : `${rank + 1} of ${f.value.waiting.count}`}`;
 });
 function oldest() {
-  const id = f.value.waiting.oldest?.q.id;
+  const id = f.value.waiting.oldest?.id;
   if (!id) return;
   history.pushState(null, "", `#${id}`);
   void goTo(id, true);

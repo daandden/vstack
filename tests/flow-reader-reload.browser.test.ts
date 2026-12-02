@@ -90,9 +90,9 @@ test("generation swaps refresh unchanged content and restore the reading positio
     const bare = await browser.newPage({ viewport: { width: 360, height: 500 } });
     await bare.goto(url);
     const overview = bare.getByRole("region", { name: "Overview", exact: true });
-    await overview.getByRole("link", { name: "Keep the original draft?" }).waitFor();
+    await overview.getByRole("button", { name: /Keep the original draft/ }).waitFor();
     const progress = bare.getByRole("region", { name: "Authored progress", exact: true });
-    const progressRow = overview.locator(":scope > details > summary").filter({ hasText: /^Progress$/ });
+    const progressRow = overview.getByRole("button", { name: /^Progress/ });
     await progressRow.focus();
     await bare.keyboard.press("Enter");
     await progress.waitFor();
@@ -188,8 +188,8 @@ test("generation swaps refresh unchanged content and restore the reading positio
     expect(Math.abs(await attempts.evaluate(() => scrollY) - attemptPosition.y)).toBeLessThan(4);
     await progress.waitFor();
     expect(new URL(bare.url()).hash).toBe("");
-    expect(await bare.getByRole("region", { name: "Open decisions", exact: true }).isVisible()).toBe(true);
-    await bare.waitForFunction(() => document.activeElement?.matches("summary") && document.activeElement.textContent?.trim() === "Progress", undefined, { timeout: 4000 });
+    expect(await bare.getByRole("region", { name: /^Needs you ·/ }).isVisible()).toBe(true);
+    await bare.waitForFunction(() => document.activeElement?.id === "overview:progress-row", undefined, { timeout: 4000 });
     const proof = process.env.FLOW_READER_EVIDENCE;
     if (proof) {
       mkdirSync(proof, { recursive: true });

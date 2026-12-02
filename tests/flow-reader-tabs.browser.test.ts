@@ -267,19 +267,17 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     expect(await selected(page)).toBe("overview");
 
     const overviewIndex = await openJump(page);
-    await overviewIndex.getByRole("link", { name: "Open decisions", exact: true }).click();
+    await overviewIndex.getByRole("link", { name: "Needs you", exact: true }).click();
     await overviewIndex.waitFor({ state: "hidden" });
-    for (const name of ["Progress", "Changed since your last visit", "All Stages", "Topics"]) {
-      await page.keyboard.press("j");
-      expect(await page.locator("#overview summary:focus").innerText()).toBe(name);
-    }
+    await page.keyboard.press("j");
+    expect(await page.locator("#overview :focus").innerText()).toContain("Keep the second choice?");
     const overviewJump = await openJump(page);
     expect(await overviewJump.getByRole("link").allTextContents()).toEqual([
-      "Open decisions", "Progress", "Observations", "Changed since your last visit", "All Stages", "Topics",
+      "Needs you", "Progress", "Observations", "Decided",
     ]);
-    expect(await overviewJump.locator("a[aria-current]").innerText()).toBe("Topics");
+    expect(await overviewJump.locator("a[aria-current]").innerText()).toBe("Needs you");
     const jumpClose = overviewJump.getByRole("button", { name: "Close", exact: true });
-    for (const [start, bound, name] of [["j", "k", "Open decisions"], ["k", "j", "Topics"]] as const) {
+    for (const [start, bound, name] of [["j", "k", "Needs you"], ["k", "j", "Decided"]] as const) {
       await jumpClose.focus();
       await page.keyboard.press(start);
       const link = overviewJump.getByRole("link", { name, exact: true });
@@ -426,26 +424,21 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   try {
     await page.goto(opened.live.url);
-    const decisions = page.getByRole("region", { name: "Open decisions", exact: true });
+    const decisions = page.getByRole("region", { name: "Needs you · 4", exact: true });
     await decisions.waitFor({ timeout: 3000 });
     expect(await selected(page)).toBe("overview");
     expect(await hash(page)).toBe("");
-    const groups = decisions.getByRole("list");
-    expect(await groups.count()).toBe(2);
-    const targets = (group: ReturnType<typeof groups.nth>) =>
-      group.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")));
-    expect(await targets(groups.nth(0))).toEqual([`#${second.retention}`]);
-    expect(await targets(groups.nth(1))).toEqual([next.retry, next.reply, next.fresh].map(id => `#${id}`));
-    expect(await groups.nth(0).getByText("The retention review needs an owner.", { exact: true }).isVisible()).toBe(true);
-    const [retry, reply, fresh] = await groups.nth(1).getByRole("listitem").all();
+    const rows = decisions.getByRole("listitem");
+    const [retry, reply, fresh, retention] = await rows.all();
+    for (const row of [retry!, reply!, fresh!, retention!]) await row.getByRole("button").click();
+    expect(await rows.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual([next.retry, next.reply, next.fresh, second.retention].map(id => `#${id}`));
+    expect(await retention!.getByText("The retention review needs an owner.", { exact: true }).isVisible()).toBe(true);
     expect(await retry!.getByText("Replica lag crossed the failover threshold.", { exact: true }).isVisible()).toBe(true);
     expect(await retry!.getByText("Concern", { exact: true }).isVisible()).toBe(true);
     expect(await reply!.getByText("Question, not settled", { exact: true }).isVisible()).toBe(true);
-    expect(await fresh!.getByText("Open", { exact: true }).isVisible()).toBe(true);
-    const report = fresh!.getByRole("link", { name: "Add the follow-up report for AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion?", exact: true });
-    expect(await report.count()).toBe(1);
+    const report = fresh!.getByRole("link");
     expect(await report.getAttribute("href")).toBe(`#${next.fresh}`);
-    expect(await report.locator("code").textContent()).toBe("AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion");
+    expect(await fresh!.getByRole("button").locator("code").textContent()).toBe("AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion");
     const time = retry!.locator("time[datetime]");
     expect(await time.innerText()).toMatch(/just now|\bago$/);
     expect(Date.parse((await time.getAttribute("datetime"))!)).toBeGreaterThan(0);
@@ -465,7 +458,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     await map.waitFor({ state: "hidden" });
     await capture(page, "overview-decisions-320-dark", true);
     await wideFont.evaluate(el => { el.parentNode?.removeChild(el); });
-    await retry!.getByRole("link", { name: "Change the failover threshold?", exact: true }).click();
+    await retry!.getByRole("link").click();
     await page.locator(`#${next.retry}`).waitFor();
     expect(await selected(page)).toBe(opened.stage);
     expect(await hash(page)).toBe(next.retry);
@@ -494,18 +487,18 @@ test("with no open question the page opens on Overview", async () => {
     await barOf(page).waitFor();
     expect(await selected(page)).toBe("overview");
     expect(await page.locator("#overview").isVisible()).toBe(true);
-    expect(await page.getByText("No open decisions.", { exact: true }).isVisible()).toBe(true);
+    expect(await page.getByRole("heading", { name: /^Needs you ·/ }).count()).toBe(0);
     await page.keyboard.press("g");
     const jump = page.getByRole("dialog", { name: "Jump", exact: true });
     await jump.waitFor();
-    for (const name of ["Progress", "Observations", "All Stages"]) {
+    for (const name of ["Progress", "Observations", "Decided"]) {
       expect(await jump.getByRole("link", { name, exact: true }).isVisible()).toBe(true);
     }
-    await jump.getByRole("link", { name: "All Stages", exact: true }).click();
+    await jump.getByRole("link", { name: "Decided", exact: true }).click();
     await jump.waitFor({ state: "hidden" });
-    expect(await hash(page)).toBe("overview:stages-row");
+    expect(await hash(page)).toBe("overview:decided");
     await page.keyboard.press("g");
-    expect(await jump.getByRole("link", { name: "All Stages", exact: true }).getAttribute("aria-current")).toBe("location");
+    expect(await jump.getByRole("link", { name: "Decided", exact: true }).getAttribute("aria-current")).toBe("location");
   } finally {
     await context.close();
   }
@@ -836,7 +829,7 @@ test("Map keys select Stages without moving page tabs, arrows pan, and dismissal
     expect(await selected(page)).toBe(pageTab);
     expect(await hash(page)).toBe(initialHash);
     await page.keyboard.press("h");
-    expect(await map.getByRole("tab", { name: "Matt flow path", exact: true }).getAttribute("aria-selected")).toBe("true");
+    expect(await map.getByRole("tab", { name: "Matt flow path", exact: true }).count()).toBe(0);
     await page.keyboard.press("Escape");
     await map.waitFor({ state: "hidden" });
     const trigger = stagesButton(page);

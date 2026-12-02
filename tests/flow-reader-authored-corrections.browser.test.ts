@@ -44,10 +44,9 @@ test("authored corrections show current non-consent, retained raw words, histori
     page.on("pageerror", error => errors.push(error.message));
     const response = await page.goto(`${opened.live.url}#overview`);
     expect(response!.status(), await response!.text()).toBe(200);
-    await page.getByRole("region", { name: "Overview", exact: true }).getByText("All Stages", { exact: true }).click();
-    await page.locator("#overview-stages").waitFor();
-    expect(await page.locator("#overview-stages").innerText()).toContain("Unresolved after correction");
-    expect(await page.locator("#overview-stages").innerText()).not.toContain("Proceed with work");
+    const decided = page.locator('[id="overview:decided"]');
+    await decided.getByRole("heading", { name: /Decided · 0 questions/ }).waitFor();
+    expect(await decided.innerText()).not.toContain("Proceed with work");
     for (const [i, target] of targets.entries()) {
       const anchor = target.replace("/", "-");
       await page.goto(`${opened.live.url}#${anchor}`);

@@ -44,12 +44,12 @@ let arrived = false;
     <p v-else-if="!flow" class="notice" role="status">Loading the Flow from the Local Flow host…</p>
     <template v-else>
       <FlowBar />
-      <FlowMasthead v-if="!flow.stage.has(tab)" />
+      <FlowMasthead v-if="tab === 'topics'" />
       <p v-if="connection === 'reconnecting'" class="notice" role="status">
         The Local Flow host stopped answering. This page keeps what it showed and reconnects when the host is back.
       </p>
       <p v-if="updateFailure" class="notice" role="status">{{ updateFailure }}</p>
-      <ContextNotes v-if="!flow.stage.has(tab)" />
+      <ContextNotes v-if="tab === 'topics'" />
       <main id="reading" class="grid" aria-label="Flow content">
         <FlowOverview />
         <StagePanel v-for="st in flow.stages" :key="st.id" :stage="st" />

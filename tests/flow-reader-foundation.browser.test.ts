@@ -131,8 +131,10 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
       await page.locator('[id="overview:progress-row"]').click();
       await status.waitFor();
       await page.getByRole("region", { name: "Read-only observations" }).getByText("Git", { exact: true }).waitFor();
+      await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
       await capture(page, `closed/${theme}`);
+      await page.goto(`${opened.live.url}#topics`);
       const notes = page.getByText("Context and related notes", { exact: true });
       await notes.focus();
       await page.keyboard.press("Enter");
@@ -163,9 +165,10 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
       await page.goto(`${reopened.live.url}#overview`);
       await page.getByRole("contentinfo").getByText(/^Reopened /).waitFor();
       await page.locator('[id="overview:progress-row"]').click();
+      await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
-      await page.locator('[id="overview:stages-row"]').click();
-      expect(await page.locator(`#overview-${reopened.stage}`).getByRole("link", { name: "Implement", exact: true }).isVisible()).toBe(true);
+      await stagesButton(page).click();
+      expect(await page.getByRole("tabpanel", { name: "Stages" }).getByRole("link", { name: "Implement", exact: true }).getAttribute("href")).toBe(`#${reopened.stage}`);
       await capture(page, `reopened/${theme}`);
     } finally { await context.close(); }
   }
@@ -201,26 +204,24 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     expect(policy).not.toContain("'unsafe-eval'");
     expect(policy.split("script-src")[1]!.split(";")[0]).not.toContain("'unsafe-inline'");
     const overview = page.getByRole("region", { name: "Overview", exact: true });
-    const disclosures = overview.locator(":scope > details > summary");
-    expect(await disclosures.allTextContents()).toEqual(["Progress", "Changed since your last visit", "All Stages", "Topics"]);
-    expect(await overview.locator(":scope > details[open]").count()).toBe(0);
-    expect(await overview.getByRole("region", { name: "Open decisions", exact: true }).isVisible()).toBe(true);
+    const progressRow = overview.getByRole("button", { name: /^Progress/ });
+    expect(await progressRow.getAttribute("aria-expanded")).toBe("false");
+    expect(await overview.getByRole("region", { name: "Needs you · 1" }).isVisible()).toBe(true);
     const footer = page.getByRole("contentinfo");
     expect(await footer.getByText(`Revision ${submitted.revision}`, { exact: true }).isVisible()).toBe(true);
     await footer.getByRole("group", { name: "Color theme" }).waitFor();
     expect(await page.getByRole("heading", { level: 1, name: "Reader foundation", exact: true }).innerText()).toBe("Reader foundation");
     await capture(page, "overview-closed-and-footer");
-    await disclosures.filter({ hasText: /^Progress$/ }).click();
+    await progressRow.click();
+    await overview.getByRole("button", { name: /^Wanted end:/ }).click();
     await overview.getByRole("region", { name: "Authored progress", exact: true }).getByText("1 active", { exact: false }).waitFor();
     expect(await overview.getByRole("region", { name: "Read-only observations", exact: true }).isVisible()).toBe(true);
-    await disclosures.filter({ hasText: /^Changed since your last visit$/ }).focus();
-    await page.keyboard.press("Enter");
     await overview.getByText("First visit in this browser", { exact: false }).waitFor();
-    await disclosures.filter({ hasText: /^All Stages$/ }).click();
-    const stageList = overview.getByRole("list", { name: "Stages", exact: true });
+    await stagesButton(page).click();
+    const stageList = page.getByRole("tabpanel", { name: "Stages" });
     expect(await stageList.getByRole("link", { name: "Implement", exact: true }).getAttribute("href")).toBe(`#${opened.stage}`);
-    await disclosures.filter({ hasText: /^Topics$/ }).click();
-    const topic = overview.getByRole("link", { name: "Compact spacing", exact: true });
+    await stageList.getByRole("link", { name: "Topics" }).click();
+    const topic = page.locator("#topics").getByRole("link", { name: "Compact spacing", exact: true });
     expect(await topic.getAttribute("href")).toBe(`#${submitted.refs.spacing}`);
     await capture(page, "overview-opened-disclosures");
     await topic.click();
@@ -257,11 +258,7 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
       if (!(await progress.isVisible())) await page.locator('[id="overview:progress-row"]').click();
       await page.locator("#observations").waitFor();
       expect(await page.locator("#progress").innerText()).toContain("1 active");
-      expect(await overview.getByText(/^Keys:/).isVisible()).toBe(true);
-      expect(await page.getByRole("region", { name: "Authored progress" }).evaluate(el => {
-        const css = getComputedStyle(el);
-        return [css.padding, css.borderTopWidth, css.borderRadius, css.boxShadow, el.getBoundingClientRect().width];
-      })).toEqual(["8px", "1px", "4px", "none", 816]);
+      expect(await overview.getByRole("heading", { name: /Decided ·/ }).isVisible()).toBe(true);
       await capture(page, `${label!.toLowerCase()}-overview`);
       await stagesButton(page).click();
       await page.getByRole("tabpanel", { name: "Stages", exact: true }).getByRole("link", { name: "Implement", exact: true }).click();
@@ -299,7 +296,7 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
   } finally { await context.close(); }
 }, 120_000);
 
-test("Flow lifecycle notices remain outside the identity-only masthead", async () => {
+test("Flow lifecycle notices remain outside the Overview goal", async () => {
   const opened = cli(["open", "--skill", "explain", "--title", "Lifecycle notices"]);
   cli(["submit"], [{ kind: "stage", state: "finished" }]);
   const closed = cli(["close", "--flow", opened.flow]);
@@ -308,11 +305,11 @@ test("Flow lifecycle notices remain outside the identity-only masthead", async (
     await page.goto(closed.live.url);
     const footer = page.getByRole("contentinfo");
     await footer.getByText(/^Closed\b/).waitFor();
-    expect(await page.locator(".masthead").innerText()).toBe("Lifecycle notices");
+    expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Lifecycle notices");
     const reopened = cli(["reopen", "--flow", opened.flow, "--skill", "explain"]);
     await footer.getByText(/^Reopened\b/).waitFor();
     expect(await footer.getByText(`Revision ${reopened.revision}`, { exact: true }).isVisible()).toBe(true);
-    expect(await page.locator(".masthead").innerText()).toBe("Lifecycle notices");
+    expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Lifecycle notices");
   } finally {
     await page.close();
   }

@@ -2,8 +2,8 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/vue/collapsible";
 import { current, readerFolds, restoreReadingAnchor, setReaderFold } from "~/composables/navigation";
 
-const { id, label, count, quiet, keepCard, toggleId, state } = defineProps<{
-  id: string; label: string; count?: string; quiet?: boolean; keepCard?: string; toggleId?: string; state?: string;
+const { id, label, count, quiet, keepCard, toggleId, state, revealOnLink } = defineProps<{
+  id: string; label: string; count?: string; quiet?: boolean; keepCard?: string; toggleId?: string; state?: string; revealOnLink?: boolean;
 }>();
 
 async function change(open: boolean) {
@@ -28,7 +28,7 @@ async function change(open: boolean) {
 
 <template>
   <Collapsible :id="id" :open="readerFolds.has(id)" @open-change="change" class="reader-fold" :class="{ 'quiet-fold': quiet }">
-    <CollapsibleTrigger :id="toggleId ?? `${id}-toggle`" :data-stop="quiet ? undefined : ''" :data-reload-focus="id" :data-reader-fold-toggle="quiet ? id : undefined"
+    <CollapsibleTrigger :id="toggleId ?? `${id}-toggle`" :data-stop="quiet ? undefined : ''" :data-reload-focus="id" :data-reader-fold-toggle="quiet || revealOnLink ? id : undefined"
       :aria-current="!quiet && current === `${id}-toggle` ? 'location' : undefined">
       <span class="fold-chevron i-lucide-chevron-right" aria-hidden="true" />
       <span class="fold-label" :title="label"><slot name="label">{{ label }}</slot></span>

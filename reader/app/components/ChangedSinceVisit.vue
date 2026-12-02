@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useReaderState } from "~/composables/reader";
-const { flow } = useReaderState();
 import { changesSinceVisit, type Visit } from "~/utils/flow";
 import { onReaderReload, readReloadState, savedState } from "~/composables/reload";
+import { readerFolds } from "~/composables/navigation";
+const { flow } = useReaderState();
 
 const previous = shallowRef<Visit>();
 const storageUnavailable = shallowRef(false);
@@ -22,7 +23,9 @@ function readVisit(value: string | null, revision: number): Visit | undefined {
   return { revision: saved.revision, blocks };
 }
 
-const changes = computed(() => flow.value && previous.value ? changesSinceVisit(flow.value, previous.value) : []);
+const changes = computed(() => flow.value && previous.value && !storageUnavailable.value
+  ? changesSinceVisit(flow.value, previous.value) : { entries: [], marked: new Set<string>() });
+const visibleChanges = computed(() => changes.value.entries);
 onReaderReload("visit", () => previous.value ?? null);
 
 onMounted(() => {
@@ -45,18 +48,27 @@ onMounted(() => {
 </script>
 
 <template>
-  <nav class="grid gap-1.5 text-small" aria-labelledby="visit-changes-title">
-    <h3 id="visit-changes-title" class="sr-only">Changed since your last visit</h3>
+  <OverviewNeedsYou v-if="flow?.waiting.count" :flow="flow" :marked="changes.marked" />
+  <nav v-if="storageUnavailable || !previous || visibleChanges.length" id="overview:visit-row" data-stop aria-label="Changed since you last looked">
+    <h2 class="overview-label">Changed since you last looked<span v-if="visibleChanges.length"> · {{ visibleChanges.length }}</span></h2>
     <p v-if="storageUnavailable" class="quiet">Browser-local viewing state is unavailable. This visit cannot be remembered.</p>
     <p v-else-if="!previous" class="quiet">First visit in this browser. This revision is remembered locally for your next visit.</p>
     <template v-else>
-      <p class="quiet">Since revision {{ previous.revision }}. Viewing state stays in this browser and never answers a question.</p>
-      <ul v-if="changes.length" class="grid gap-1.5 list-disc ps-5 marker:text-flow-dimmed">
-        <li v-for="b in changes" :key="b.id">
-          <a :href="`#${b.destination}`" class="[overflow-wrap:anywhere]">{{ b.label }} <span class="text-flow-subtext">{{ b.status }} · {{ b.stageLabel }}<template v-if="b.historical"> · Historical, retained order</template></span></a>
+      <ul class="list-none">
+        <li v-for="b in visibleChanges.slice(0, 3)" :key="b.id">
+          <ReaderLink :href="`#${b.destination}`" class="change-row"><span class="truncate">{{ b.label }}</span><small>{{ b.status.toLowerCase() }}<template v-if="b.historical"> · Historical</template> →</small></ReaderLink>
         </li>
       </ul>
-      <p v-else class="quiet">No new or revised blocks since your last visit.</p>
+      <ReaderFold v-if="visibleChanges.length > 3" id="overview:more-changes" :label="`${visibleChanges.length - 3} more`">
+        <template v-if="readerFolds.has('overview:more-changes')">
+          <ReaderLink v-for="b in visibleChanges.slice(3)" :key="b.id" :href="`#${b.destination}`" class="change-row"><span class="truncate">{{ b.label }}</span><small>{{ b.status.toLowerCase() }} →</small></ReaderLink>
+        </template>
+      </ReaderFold>
     </template>
   </nav>
 </template>
+
+<style scoped>
+.change-row { display: flex; justify-content: space-between; align-items: center; gap: var(--indent); min-block-size: var(--spacing-control); padding-inline-start: var(--indent); color: var(--color-subtext1); }
+.change-row small { flex: none; font-size: var(--text-small); }
+</style>
