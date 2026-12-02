@@ -14,9 +14,10 @@ export function setReaderFold(id: string, open: boolean) {
   else readerFolds.delete(id);
 }
 
-function openReaderAncestors(el: HTMLElement | null) {
-  for (let parent = el?.parentElement; parent; parent = parent.parentElement) {
-    if (parent.dataset.readerFoldPanel) setReaderFold(parent.dataset.readerFoldPanel, true);
+function openReaderFolds(el: HTMLElement | null | undefined, includeTarget: boolean) {
+  if (includeTarget && el?.dataset.readerFoldToggle) setReaderFold(el.dataset.readerFoldToggle, true);
+  for (let node = el; node; node = node.parentElement) {
+    if (node.dataset.readerFoldPanel) setReaderFold(node.dataset.readerFoldPanel, true);
   }
 }
 
@@ -86,9 +87,7 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false):
   if (question?.open) stageCards.set(question.stage, question.id);
   document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
   await nextTick();
-  const fold = findTarget(id)?.dataset.readerFoldToggle;
-  if (fold) setReaderFold(fold, true);
-  openReaderAncestors(findTarget(id));
+  openReaderFolds(findTarget(id), true);
   await nextTick();
   const el = resolve(id);
   if (!el) return false;
@@ -264,6 +263,12 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
     const open = new Set(saved.openDetails);
     for (const el of readingDetails()) {
       if (el.open !== open.has(detailKey(el))) el.open = !el.open;
+      if (!saved.readerFolds && el.open) openReaderFolds(el, false);
+    }
+    if (!saved.readerFolds) {
+      for (const panel of document.querySelectorAll<HTMLElement>("[data-reader-fold-panel]")) {
+        if (open.has(panel.dataset.readerFoldPanel)) openReaderFolds(panel, false);
+      }
     }
   } else {
     // Before this format, `details` held ordinals in a layout that no longer exists.
@@ -282,6 +287,11 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
   const field = saved.focusKey ? findFocus(saved.focusKey)
     : saved.focus && !generatedId.test(saved.focus) ? document.getElementById(saved.focus) : null;
   if (!saved.openDetails) revealAncestors(field);
+  if (!saved.readerFolds) {
+    openReaderFolds(anchor, !saved.openDetails);
+    openReaderFolds(field, false);
+    await nextTick();
+  }
   await document.fonts.ready;
   await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
   field?.focus({ preventScroll: true });

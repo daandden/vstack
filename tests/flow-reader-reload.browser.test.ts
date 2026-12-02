@@ -99,21 +99,22 @@ test("generation swaps refresh unchanged content and restore the reading positio
     expect(new URL(bare.url()).hash).toBe("");
     const attempts = await browser.newPage();
     await attempts.goto(`${url}#${retry}`);
-    const summary = attempts.locator(`#${retry}`).getByText("Earlier attempt", { exact: true });
-    await summary.focus();
-    await attempts.keyboard.press("Enter");
-    expect(await summary.evaluate(el => (el.parentElement as HTMLDetailsElement).open)).toBe(true);
+    const retryCard = attempts.locator(`#${retry}`);
+    await retryCard.getByRole("button", { name: "Details", exact: true }).click();
+    const summary = retryCard.getByText("Earlier attempt", { exact: true });
+    await summary.press("Enter");
+    const priorAttempt = retryCard.getByRole("link", { name: /asked earlier/ });
+    await priorAttempt.waitFor();
     const closedEvidence = await browser.newPage();
     await closedEvidence.goto(`${url}#${retry}-evidence`);
-    const evidenceSummary = closedEvidence.locator(`#${retry}-evidence`);
-    await evidenceSummary.locator("..").and(closedEvidence.locator("details[open]")).waitFor();
-    await evidenceSummary.click();
-    expect(await evidenceSummary.evaluate(el => (el.parentElement as HTMLDetailsElement).open)).toBe(false);
+    const sources = closedEvidence.locator(`#${retry}`).getByRole("button", { name: /^Sources\b/ });
+    await closedEvidence.locator(`#${retry}`).getByRole("button", { name: /^Sources\b/, expanded: true }).click();
+    expect(await sources.getAttribute("aria-expanded")).toBe("false");
     const closedChoices = await browser.newPage();
     await closedChoices.goto(`${url}#${seed.refs.prior}-choices`);
     const choices = closedChoices.locator(`#${seed.refs.prior}-choices`);
     await choices.waitFor();
-    await closedChoices.getByText("Collapse question", { exact: true }).click();
+    await closedChoices.locator(`#${seed.refs.prior} summary`).filter({ hasText: "Retain the draft after replacement?" }).click();
     await choices.waitFor({ state: "hidden" });
     await page.goto(`${url}#${seed.refs.evidence}`);
     cli(["submit"], { version: 1, items: [{ ...table, revises: seed.refs.evidence, summary: "A later captured revision." }] });
@@ -135,25 +136,27 @@ test("generation swaps refresh unchanged content and restore the reading positio
     expect(navigations).toBe(1);
     expect(await historical.isVisible()).toBe(true);
     const linkedQuestion = seed.refs.prior;
-    const legacyQuestion = async (anchor: string, focus: string) => {
+    const legacyQuestion = async (anchor: string, saved: { focus: string; details: number[]; folds: string[] } | { focusKey: string; openDetails: string[] }) => {
       const legacy = await browser.newPage();
-      await legacy.addInitScript(({ anchor, stage, current, focus }) => {
-        sessionStorage.setItem(`flow-reader:reload:${location.pathname}`, JSON.stringify({
-          place: { hash: `#${anchor}`, tab: stage, current, y: 0, anchor, details: [0], folds: [], focus },
-        }));
-      }, { anchor, stage: opened.stage, current: linkedQuestion, focus });
+      await legacy.addInitScript(place => {
+        sessionStorage.setItem(`flow-reader:reload:${location.pathname}`, JSON.stringify({ place }));
+      }, { hash: `#${anchor}`, tab: opened.stage, current: linkedQuestion, y: 0, anchor, ...saved });
       await legacy.goto(`${url}#${anchor}`);
       await legacy.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
       const restored = [
         await legacy.locator(`#${linkedQuestion}-choices`).isVisible(),
-        await legacy.locator(`#${linkedQuestion}-evidence`).evaluate(el => (el.parentElement as HTMLDetailsElement).open),
+        await legacy.locator(`#${linkedQuestion}-evidence`).getAttribute("aria-expanded") === "true",
         await legacy.locator(`#${linkedQuestion}-evidence`).evaluate(el => el === document.activeElement),
       ];
       await legacy.close();
       return restored;
     };
-    const legacyChoices = await legacyQuestion(linkedQuestion, "v-6");
-    const legacyEvidence = await legacyQuestion(`${linkedQuestion}-evidence`, `${linkedQuestion}-evidence`);
+    const evidence = `${linkedQuestion}-evidence`;
+    expect(await legacyQuestion(linkedQuestion, { details: [0], folds: [], focus: "v-6" })).toEqual([true, false, false]);
+    expect(await legacyQuestion(evidence, { details: [0], folds: [], focus: evidence })).toEqual([true, true, true]);
+    const questionFold = `${linkedQuestion}-fold`;
+    expect(await legacyQuestion(evidence, { openDetails: [questionFold], focusKey: `id:${evidence}` })).toEqual([true, false, true]);
+    expect(await legacyQuestion(evidence, { openDetails: [questionFold, `${linkedQuestion}-sources-context`], focusKey: `id:${evidence}` })).toEqual([true, true, true]);
     await attempts.evaluate(() => document.fonts.ready.then(() => undefined));
     const attemptPosition = await attempts.evaluate(() => ({ hash: location.hash, y: scrollY }));
     const stable = await versions();
@@ -173,16 +176,12 @@ test("generation swaps refresh unchanged content and restore the reading positio
       await tab.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
     }));
     expect({
-      legacyChoices,
-      legacyEvidence,
-      attempt: await summary.evaluate(el => [(el.parentElement as HTMLDetailsElement).open, document.activeElement === el]),
-      closedEvidence: await evidenceSummary.evaluate(el => (el.parentElement as HTMLDetailsElement).open),
+      attempt: [await priorAttempt.isVisible(), await summary.evaluate(el => document.activeElement === el)],
+      closedEvidence: await sources.getAttribute("aria-expanded"),
       closedChoices: !(await choices.isVisible()),
     }).toEqual({
-      legacyChoices: [true, false, false],
-      legacyEvidence: [true, true, true],
       attempt: [true, true],
-      closedEvidence: false,
+      closedEvidence: "false",
       closedChoices: true,
     });
     expect(await attempts.evaluate(() => location.hash)).toBe(attemptPosition.hash);
