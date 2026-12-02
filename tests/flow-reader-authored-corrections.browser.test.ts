@@ -60,7 +60,7 @@ test("authored corrections show current non-consent, retained raw words, histori
       expect(await forward.innerText()).toBe(`Corrected by ${replacementNames[i]}, revision 1`);
       expect(await forward.innerText()).not.toContain("`");
       if (i === 3) expect(await forward.locator("code").allInnerTexts()).toEqual(["reversible defaults"]);
-      await forward.click();
+      await forward.press("Enter");
       const replacement = (i === 4 ? `${sent.refs["new-summary"]}/${q}` : sent.refs[replacements[i]]!).replace("/", "-");
       expect(new URL(page.url()).hash).toBe(`#${replacement}`);
       const back = page.locator(`#${replacement}`).getByRole("complementary", { name: "Corrects earlier content", exact: true }).locator(`a[href="#${anchor}"]`);
@@ -69,7 +69,7 @@ test("authored corrections show current non-consent, retained raw words, histori
         expect(await back.locator("code").allInnerTexts()).toEqual(["captured evidence"]);
       }
       expect(await back.innerText()).toBe(names[i]);
-      await back.click();
+      await back.press("Enter");
       expect(new URL(page.url()).hash).toBe(`#${anchor}`);
     }
     await page.goto(`${opened.live.url}#${q}`);
@@ -89,6 +89,14 @@ test("authored corrections show current non-consent, retained raw words, histori
         await page.setViewportSize({ width, height: 900 });
         await page.goto(`${opened.live.url}#${q}`);
         expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        const status = page.locator(`#${q}-fold > summary .history-state`);
+        expect((await status.innerText()).replace(/\s+/gu, " ").trim()).toBe("unresolved after correction · Corrected");
+        expect(await status.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const row = el.closest("summary")!.getBoundingClientRect();
+          return Array.from(range.getClientRects()).every(line => line.left >= row.left && line.right <= row.right);
+        })).toBe(true);
         const proof = process.env.FLOW_READER_EVIDENCE;
         if (proof) {
           mkdirSync(proof, { recursive: true });

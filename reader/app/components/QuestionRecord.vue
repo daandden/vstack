@@ -28,8 +28,8 @@ watch(() => q.open, open => {
         <span class="i-lucide-chevron-right history-chevron" aria-hidden="true" />
         <span class="history-title"><span class="history-number">Q{{ q.q }} </span>{{ q.title }}</span>
         <span class="history-state">
-          <span class="state-dot" aria-hidden="true" />{{ outcome }}
-          <span v-if="q.context.correction || q.answer.correction"> · Corrected</span>
+          <span class="state-dot" aria-hidden="true" />
+          <span>{{ outcome }}<template v-if="q.context.correction || q.answer.correction"> · Corrected</template></span>
         </span>
       </summary>
       <QuestionBlock :q="q" />
@@ -45,5 +45,5 @@ details[open] > .history-question > .history-chevron { rotate: 90deg; }
 .history-question[aria-current="location"] { background: var(--color-surface0); }
 .history-question[aria-current="location"] .history-title { font-weight: var(--font-weight-semibold); }
 .history-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; color: var(--color-text); }
-.history-state { flex: none; display: flex; gap: 6px; margin-inline-start: var(--indent); font-size: var(--text-small); font-weight: normal; }
+.history-state { display: flex; align-items: center; max-inline-size: 50%; gap: 6px; margin-inline-start: var(--indent); overflow-wrap: anywhere; font-size: var(--text-small); font-weight: normal; }
 </style>
