@@ -2,11 +2,10 @@
 import type { CloseView } from "#flow/model.ts";
 import { useReaderState } from "~/composables/reader";
 const { flow } = useReaderState();
-import type { StageView } from "~/utils/flow";
 
-const props = defineProps<{ close: CloseView; stage: StageView }>();
+const props = defineProps<{ close: CloseView }>();
 const ask = (id: string) => flow.value!.question.get(id);
-const assumed = computed(() => props.stage.assumed.filter((a) => props.close.assumed.includes(a.id)));
+const assumed = computed(() => flow.value!.summaries.get(props.close.id)!.assumed);
 </script>
 
 <template>

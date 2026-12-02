@@ -7,7 +7,7 @@ const { q } = defineProps<{ q: QuestionView }>();
 const { flow } = useReaderState();
 const disclosure = useTemplateRef<HTMLDetailsElement>("disclosure");
 const expanded = shallowRef(false);
-const rank = computed(() => flow.value!.next.indexOf(q.id));
+const rank = computed(() => flow.value!.waiting.rank.get(q.id));
 const outcome = computed(() => foldedQuestionOutcome(q));
 const latest = computed(() => flow.value!.latestAttempt.get(q.id));
 const latestLabel = computed(() => {
@@ -23,7 +23,7 @@ watch(() => q.open, open => {
 </script>
 
 <template>
-  <article :id="q.id" class="question grid gap-2.5" :data-fold-target="`${q.id}-fold`" :data-state="q.answer.state" :data-next="rank >= 0 ? rank : undefined" :data-retired="q.retired ? '' : undefined" data-stop>
+  <article :id="q.id" class="question grid gap-2.5" :data-fold-target="`${q.id}-fold`" :data-state="q.answer.state" :data-next="rank" :data-retired="q.retired ? '' : undefined" data-stop>
     <details :id="`${q.id}-fold`" ref="disclosure" data-reading-fold :open="q.open || expanded" @toggle="expanded = !q.open && disclosure?.open === true">
       <summary v-show="!q.open" class="min-h-8 py-1 [overflow-wrap:anywhere]">
         <template v-if="!expanded">

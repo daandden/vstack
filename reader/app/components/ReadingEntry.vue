@@ -35,6 +35,6 @@ const ordinal = computed(() => (props.position === undefined || question.value ?
     <TopicBlock v-else-if="topic" :topic="topic" />
     <AssumedBlock v-else-if="assumed && st" :a="assumed" :first="st.assumed[0]?.id === assumed.id" :stage="st.id" />
     <AnswerReadingBlock v-else-if="reading" :note="reading" />
-    <SummaryBlock v-else-if="close && st" :close="close" :stage="st" />
+    <SummaryBlock v-else-if="close" :close="close" />
   </div>
 </template>

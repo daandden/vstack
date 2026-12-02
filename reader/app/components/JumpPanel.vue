@@ -3,43 +3,14 @@ import Button from "~/components/ui/Button.vue";
 import { current, jumpOpen, nextReadingIndex, shortcutEligible, tab } from "~/composables/navigation";
 import { useReadingDialog, focusReadingItem } from "~/composables/reading-dialog";
 import { useReaderState } from "~/composables/reader";
-import { blockLabel, foldedQuestionOutcome, questionHasConcern, stageWorkName } from "~/utils/flow";
+import { jumpEntries, stageWorkName } from "~/utils/flow";
 import { inlineLinkLabel } from "~/utils/format";
 
 const { flow } = useReaderState();
 const f = computed(() => flow.value!);
 const stage = computed(() => f.value.stage.get(tab.value));
 const label = computed(() => stage.value ? stageWorkName(f.value, stage.value) : tab.value === "topics" ? "Topics" : "Overview");
-type Jump = { id: string; label: string; state?: string };
-const entries = computed<Jump[]>(() => {
-  if (tab.value === "overview") return [
-    { id: "overview:decisions", label: "Open decisions" },
-    { id: "overview:progress-row", label: "Progress" },
-    { id: "observations", label: "Observations" },
-    { id: "overview:visit-row", label: "Changed since your last visit" },
-    { id: "overview:stages-row", label: "All Stages" },
-    { id: "overview:topics-row", label: "Topics" },
-  ];
-  if (tab.value === "topics") return f.value.topics.map(t => ({ id: t.id, label: t.title }));
-  const ordered: Jump[] = [];
-  let includedAssumed = false;
-  for (const blocks of [f.value.reading.historical, f.value.reading.publications]) {
-    for (const block of blocks) {
-      if (block.stage !== tab.value) continue;
-      if (block.kind === "background" || block.kind === "result") ordered.push({ id: block.id, label: blockLabel(f.value, block) });
-      else if (block.kind === "assumed" && !includedAssumed) {
-        ordered.push({ id: `${block.id}-batch`, label: "Assumed picks" });
-        includedAssumed = true;
-      } else if (block.kind === "question") {
-        const q = f.value.question.get(block.id);
-        if (!q?.latest || f.value.latestAttempt.has(q.id)) continue;
-        const state = q.open && questionHasConcern(f.value, q) ? "Concern" : q.answer.state === "open" && q.open ? "Open" : foldedQuestionOutcome(q);
-        ordered.push({ id: q.id, label: `Q${q.q}. ${q.title}`, state });
-      }
-    }
-  }
-  return ordered;
-});
+const entries = computed(() => jumpEntries(f.value, tab.value));
 const at = computed(() => {
   const id = current.value;
   if (!jumpOpen.value || !id) return;

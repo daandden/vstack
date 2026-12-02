@@ -3,9 +3,7 @@ import { useReaderState } from "~/composables/reader";
 const { flow } = useReaderState();
 
 const f = computed(() => flow.value!);
-const backgrounds = computed(() => f.value.stages.flatMap((st) => (st.background ? [{ stage: st, bg: st.background }] : [])));
-const terms = computed(() => f.value.questions.flatMap((q) => (q.terms ?? []).map((t) => ({ q, t }))));
-const backlinks = computed(() => f.value.questions.flatMap((q) => q.result_links.map((link) => ({ q, link }))));
+const lists = computed(() => f.value.contextLists);
 const ask = (id: string) => f.value.question.get(id);
 </script>
 
@@ -13,10 +11,10 @@ const ask = (id: string) => f.value.question.get(id);
   <details id="context-notes" class="context-outline py-1 border-be border-flow-line open:grid open:gap-2 open:pbe-2">
     <summary>Context and related notes</summary>
     <div class="grid gap-2">
-      <section v-if="backgrounds.length" aria-labelledby="context-backgrounds">
+      <section v-if="lists.backgrounds.length" aria-labelledby="context-backgrounds">
         <h2 id="context-backgrounds" class="eyebrow">Backgrounds</h2>
         <ul class="bullets gap-1 ps-3">
-          <li v-for="{ stage, bg } in backgrounds" :key="bg.id"><a :href="`#${bg.id}`" v-html="inline(bg.title)" /> <span class="quiet">{{ stage.label }}</span></li>
+          <li v-for="{ stage, bg } in lists.backgrounds" :key="bg.id"><a :href="`#${bg.id}`" v-html="inline(bg.title)" /> <span class="quiet">{{ stage.label }}</span></li>
         </ul>
       </section>
       <section v-if="f.topics.length" aria-labelledby="context-topics">
@@ -28,19 +26,19 @@ const ask = (id: string) => f.value.question.get(id);
           </li>
         </ul>
       </section>
-      <section v-if="terms.length" aria-labelledby="context-terms">
+      <section v-if="lists.terms.length" aria-labelledby="context-terms">
         <h2 id="context-terms" class="eyebrow">Term notes</h2>
         <dl class="grid gap-1 [&_dt]:font-semibold [&_dt]:text-flow-teal [&_dd+dt]:mbs-1">
-          <template v-for="{ q, t } in terms" :key="`${q.id}:${t.term}`">
+          <template v-for="{ q, t } in lists.terms" :key="`${q.id}:${t.term}`">
             <dt><span v-html="inline(t.term)" /> <a class="quiet" :href="`#${q.id}`">on Q{{ q.q }}</a></dt>
             <dd class="ms-0" v-html="inline(t.text)" />
           </template>
         </dl>
       </section>
-      <section v-if="backlinks.length" aria-labelledby="context-backlinks">
+      <section v-if="lists.backlinks.length" aria-labelledby="context-backlinks">
         <h2 id="context-backlinks" class="eyebrow">Backlinks</h2>
         <ul class="bullets gap-1 ps-3">
-          <li v-for="b in backlinks" :key="`${b.q.id}:${b.link.id}`">
+          <li v-for="b in lists.backlinks" :key="`${b.q.id}:${b.link.id}`">
             <a :href="`#${b.link.anchor}`"><span v-html="inline(b.link.title)" /> <span v-if="b.link.entry" class="entry-id">{{ b.link.entry }}</span></a>
             informs <a :href="`#${b.q.id}`">Q{{ b.q.q }}</a>
           </li>

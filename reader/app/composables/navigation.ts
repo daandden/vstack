@@ -80,6 +80,22 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false):
   return true;
 }
 
+export async function applyReaderUpdate(change: () => void) {
+  const { flow } = useReaderState();
+  const previous = flow.value;
+  const anchor = readingAnchor();
+  const focused = document.activeElement;
+  change();
+  const updated = flow.value;
+  const question = previous && updated !== previous
+    ? updated?.waiting.byStage.get(tab.value)?.items.findLast(({ q }) => !previous.question.has(q.id))?.q
+    : undefined;
+  await nextTick();
+  if (focused instanceof HTMLElement && focused !== document.body && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  restoreReadingAnchor(anchor);
+  if (question) await goTo(question.id, true, true);
+}
+
 async function select(el: HTMLElement | undefined) {
   if (!el) return;
   await reveal(el);
@@ -309,9 +325,9 @@ export function onKey(e: KeyboardEvent) {
   }
   if (mapOpen.value || jumpOpen.value) return;
   if (e.key === "n") {
-    const focusedStage = flow.value?.stage.has(tab.value) ? tab.value : undefined;
-    const queue = (flow.value?.next ?? []).map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => !!el && (!focusedStage || tabOf(el) === focusedStage));
+    const f = flow.value;
+    const items = f?.stage.has(tab.value) ? f.waiting.byStage.get(tab.value)?.items : f?.waiting.items;
+    const queue = (items ?? []).map(({ q }) => document.getElementById(q.id)).filter((el): el is HTMLElement => !!el);
     if (!queue.length) return;
     e.preventDefault();
     const at = queue.findIndex((el) => el.id === current.value);

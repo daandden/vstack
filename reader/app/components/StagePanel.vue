@@ -7,8 +7,8 @@ import type { StageView } from "~/utils/flow";
 const props = defineProps<{ stage: StageView }>();
 const f = computed(() => flow.value!);
 const label = (id: string) => f.value.stage.get(id)?.label ?? id;
-const historical = computed(() => f.value.reading.historical.filter((b) => b.stage === props.stage.id));
-const publications = computed(() => f.value.reading.publications.filter((b) => b.stage === props.stage.id));
+const entries = computed(() => f.value.stageEntries.get(props.stage.id)!);
+const openCount = computed(() => f.value.waiting.byStage.get(props.stage.id)?.count ?? 0);
 </script>
 
 <template>
@@ -22,11 +22,11 @@ const publications = computed(() => f.value.reading.publications.filter((b) => b
         <span v-if="stage.children.length">Continued in <template v-for="(id, i) in stage.children" :key="id">{{ i ? ", " : "" }}<a :href="`#${id}`">{{ label(id) }}</a></template></span>
       </p>
     </header>
-    <p v-if="stage.open_questions === 0" class="quiet" role="status">This Stage has no open questions.</p>
-    <p v-if="historical.length" :id="`${stage.id}-historical`" class="quiet pbs-3">Historical content in retained order. Exact publication order is unknown.</p>
-    <StageReading v-if="historical.length" :stage="stage" :blocks="historical" />
-    <div v-if="historical.length && publications.length" :id="`${stage.id}-publication`" class="border-bs border-flow-line" />
-    <StageReading v-if="publications.length" :stage="stage" :blocks="publications" />
-    <p v-if="!historical.length && !publications.length" class="quiet">Nothing recorded yet.</p>
+    <p v-if="openCount === 0" class="quiet" role="status">This Stage has no open questions.</p>
+    <p v-if="entries.historical.length" :id="`${stage.id}-historical`" class="quiet pbs-3">Historical content in retained order. Exact publication order is unknown.</p>
+    <StageReading v-if="entries.historical.length" :sections="entries.historicalSections" />
+    <div v-if="entries.historical.length && entries.publications.length" :id="`${stage.id}-publication`" class="border-bs border-flow-line" />
+    <StageReading v-if="entries.publications.length" :sections="entries.publicationSections" />
+    <p v-if="!entries.historical.length && !entries.publications.length" class="quiet">Nothing recorded yet.</p>
   </section>
 </template>

@@ -1,6 +1,5 @@
 import { flowOf, type Content, type Flow, type Observations } from "~/utils/flow";
 import type { Versions } from "#flow/host-api.ts";
-import { goTo, readingAnchor, restoreReadingAnchor, tab } from "~/composables/navigation";
 import { reloadReader } from "~/composables/reload";
 
 export function useReaderState() {
@@ -21,16 +20,7 @@ async function fetchJson<T>(path: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-async function keepPlace(change: () => void) {
-  const anchor = readingAnchor();
-  const focused = document.activeElement;
-  change();
-  await nextTick();
-  if (focused instanceof HTMLElement && focused !== document.body && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
-  restoreReadingAnchor(anchor);
-}
-
-export function startReader() {
+export function startReader(applyUpdate: (change: () => void) => Promise<void>) {
   const { flow, observations, failure, connection, updateFailure } = useReaderState();
   let seenObservations: string | undefined;
   let seenHost = document.querySelector<HTMLMetaElement>('meta[name="flow-host-generation"]')?.content;
@@ -52,24 +42,21 @@ export function startReader() {
       if (!flow.value || replaced || versions.revision > flow.value.revision) {
         const next = await fetchJson<Content>("content");
         if (!flow.value || next.revision >= flow.value.revision) {
-          const previous = flow.value;
           const updated = flowOf(next);
-          const question = previous && updated.next.findLast((id) => !previous.question.has(id) && updated.question.get(id)?.stage === tab.value);
-          await keepPlace(() => { flow.value = updated; });
-          if (question) await goTo(question, true, true);
+          await applyUpdate(() => { flow.value = updated; });
         }
       }
       seenHost = versions.hostGeneration;
       if (replaced || versions.observationVersion !== seenObservations) {
         const next = await fetchJson<Observations>("observations");
-        await keepPlace(() => { observations.value = next; });
+        await applyUpdate(() => { observations.value = next; });
         seenObservations = versions.observationVersion;
       }
       failure.value = undefined;
-      if (connection.value !== "live") await keepPlace(() => { connection.value = "live"; });
+      if (connection.value !== "live") await applyUpdate(() => { connection.value = "live"; });
     } catch (e) {
       if (!flow.value) failure.value = (e as Error).message;
-      if (connection.value !== "reconnecting") await keepPlace(() => { connection.value = "reconnecting"; });
+      if (connection.value !== "reconnecting") await applyUpdate(() => { connection.value = "reconnecting"; });
     } finally {
       setTimeout(poll, connection.value === "live" ? 500 : 2000);
     }

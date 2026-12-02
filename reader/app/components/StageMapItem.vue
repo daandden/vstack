@@ -17,6 +17,6 @@ const name = computed(() => {
     <a class="inline-flex gap-2 items-center min-h-control wrap-anywhere text-flow-blue font-semibold no-underline" :href="`#${stage.id}`" data-map-item :aria-description="parent ? `Parent Stage: ${parent.label}` : undefined" :aria-current="tab === stage.id ? 'page' : undefined">
       <span aria-hidden="true" class="shrink-0 size-1.5 rounded-full bg-flow-state" /><span dir="auto">{{ name }}</span>
     </a>
-    <span class="quiet"><span class="text-flow-state font-semibold">{{ STATE_LABELS[stage.state] }}</span> · {{ stage.open_questions }} open</span>
+    <span class="quiet"><span class="text-flow-state font-semibold">{{ STATE_LABELS[stage.state] }}</span> · {{ flow!.waiting.byStage.get(stage.id)?.count ?? 0 }} open</span>
   </li>
 </template>

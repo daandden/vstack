@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { startReader, useReaderState } from "~/composables/reader";
-import { captureReadingPlace, restoreReadingPlace, goTo, onClick, onFocusIn, onFocusOut, onHashChange, onKey, onScroll, tab } from "~/composables/navigation";
+import { applyReaderUpdate, captureReadingPlace, restoreReadingPlace, goTo, onClick, onFocusIn, onFocusOut, onHashChange, onKey, onScroll, tab } from "~/composables/navigation";
 import { startLearning } from "~/composables/learning";
 import { finishReaderRestore, onReaderReload, readReloadState } from "~/composables/reload";
 const { flow, connection, failure, updateFailure } = useReaderState();
@@ -22,7 +22,7 @@ onMounted(() => {
     if (!(await restoreReadingPlace(readReloadState("place")))) await goTo(fragment(), false);
     try { finishReaderRestore(); } catch {}
   }, { immediate: true });
-  startReader();
+  startReader(applyReaderUpdate);
   addEventListener("keydown", onKey);
   addEventListener("click", onClick);
   addEventListener("scroll", onScroll, { passive: true });
@@ -32,8 +32,6 @@ onMounted(() => {
 });
 
 let arrived = false;
-
-const stageless = computed(() => flow.value?.reading.historical.filter((b) => !b.stage) ?? []);
 </script>
 
 <template>
@@ -57,10 +55,10 @@ const stageless = computed(() => flow.value?.reading.historical.filter((b) => !b
         <section v-if="flow.topics.length" id="topics" class="panel grid gap-2 py-entry border-bs border-flow-line" data-tab="topics" :hidden="tab !== 'topics'" aria-labelledby="topics-title">
           <h2 id="topics-title">Topic notes</h2>
           <TopicLinks />
-          <section v-if="stageless.length" class="grid gap-1 py-2 border-bs border-flow-line" aria-labelledby="topics-historical">
+          <section v-if="flow.stageless.length" class="grid gap-1 py-2 border-bs border-flow-line" aria-labelledby="topics-historical">
             <h3 id="topics-historical" class="eyebrow">Historical content in retained order</h3>
             <p class="quiet">Exact publication order across content types was not recorded. This retained order is not a proved chronology.</p>
-            <ReadingEntry v-for="b in stageless" :key="b.id" :block="b" />
+            <ReadingEntry v-for="b in flow.stageless" :key="b.id" :block="b" />
           </section>
         </section>
       </main>

@@ -5,30 +5,25 @@ const { flow, observations } = useReaderState();
 const f = computed(() => flow.value!);
 const p = computed(() => f.value.progress);
 const stageLabel = (id: string) => f.value.stage.get(id)?.label ?? id;
-const count = (state: string) => p.value.tasks.filter((t) => t.state === state).length;
+const lists = computed(() => f.value.progressLists);
 const verdict = computed(() => {
   const v = p.value;
   if (v.complete) return v.delivery ? "Complete: every task is settled and the requested End state is reached." : "Complete: every task is settled; this Flow delivers no commit or PR.";
   const why: string[] = [];
   if (!v.tasks.length) why.push("no tasks recorded");
-  const left = v.remaining.filter((id) => v.tasks.some((t) => t.id === id)).length;
-  if (left) why.push(`${left} ${left === 1 ? "task" : "tasks"} left`);
-  const open = v.remaining.length - left;
-  if (open) why.push(`${open} open ${open === 1 ? "blocker" : "blockers"}`);
+  const { tasksLeft, blockersLeft } = lists.value;
+  if (tasksLeft) why.push(`${tasksLeft} ${tasksLeft === 1 ? "task" : "tasks"} left`);
+  if (blockersLeft) why.push(`${blockersLeft} open ${blockersLeft === 1 ? "blocker" : "blockers"}`);
   if (v.delivery === undefined) why.push("End state not chosen");
   else if (!v.end_state_met) why.push("requested End state not reached");
   return `Not complete: ${why.join(", ")}.`;
 });
 const taskLine = computed(() => {
-  const work = p.value.tasks.filter((t) => t.state !== "skipped" && t.state !== "inapplicable").length;
-  const blocked = p.value.tasks.filter((t) => t.blocked_by.length).length;
-  const notWork = count("skipped") + count("inapplicable");
-  return [`${count("done")} of ${work} done`, ...(count("active") ? [`${count("active")} active`] : []), ...(blocked ? [`${blocked} blocked`] : []), ...(notWork ? [`${notWork} skipped or not applicable`] : [])].join(", ");
+  const { done, work, active, blocked, skipped } = lists.value;
+  return [`${done} of ${work} done`, ...(active ? [`${active} active`] : []), ...(blocked ? [`${blocked} blocked`] : []), ...(skipped ? [`${skipped} skipped or not applicable`] : [])].join(", ");
 });
-const openBlockers = computed(() => p.value.blockers.filter((b) => !b.resolved));
-const taskTitle = (id: string) => p.value.tasks.find((t) => t.id === id)?.title ?? id;
-const blockerText = (id: string) => p.value.blockers.find((b) => b.id === id)?.text ?? id;
-const resolvedFor = (task: string) => p.value.blockers.filter((b) => b.resolved && b.tasks.includes(task));
+const taskTitle = (id: string) => lists.value.tasks.get(id)?.title ?? id;
+const blockerText = (id: string) => lists.value.blockers.get(id)?.text ?? id;
 const KINDS: Record<string, string> = { git: "Git", ci: "CI", "code-host": "Code host" };
 </script>
 
@@ -81,10 +76,10 @@ const KINDS: Record<string, string> = { git: "Git", ci: "CI", "code-host": "Code
         </dd>
       </div>
     </dl>
-    <div v-if="openBlockers.length" class="labelled blockers">
+    <div v-if="lists.openBlockers.length" class="labelled blockers">
       <p class="font-semibold text-flow-red">Blockers</p>
       <ul class="bullets">
-        <li v-for="b in openBlockers" :id="b.id" :key="b.id">
+        <li v-for="b in lists.openBlockers" :id="b.id" :key="b.id">
           <span v-html="inline(b.text)" />
           <span v-if="b.tasks.length" class="quiet"> blocks <template v-for="(id, i) in b.tasks" :key="id">{{ i ? ", " : "" }}<a :href="`#${id}`">{{ taskTitle(id) }}</a></template></span>
           <span class="quiet"> {{ formatTime(b.opened) }}, <a :href="`#${b.stage}`">{{ stageLabel(b.stage) }}</a></span>
@@ -99,8 +94,8 @@ const KINDS: Record<string, string> = { git: "Git", ci: "CI", "code-host": "Code
         <span class="quiet">{{ formatTime(t.updates.at(-1)!.time) }}, <a :href="`#${t.updates.at(-1)!.stage}`">{{ stageLabel(t.updates.at(-1)!.stage) }}</a></span>
         <p v-if="t.reason" class="reason basis-full" v-html="inline(t.reason)" />
         <details v-if="t.evidence.length" :id="`${t.id}-evidence`" class="disclosure basis-full"><summary>Evidence</summary><ul class="bullets"><li v-for="(e, i) in t.evidence" :key="i" v-html="inline(e)" /></ul></details>
-        <ul v-if="resolvedFor(t.id).length" class="bullets resolved basis-full">
-          <li v-for="b in resolvedFor(t.id)" :key="b.id"><span class="label">Blocker resolved</span> <span v-html="inline(b.resolved!.text)" /> <span class="quiet">Was: <span v-html="inline(b.text)" /></span></li>
+        <ul v-if="lists.resolvedByTask.has(t.id)" class="bullets resolved basis-full">
+          <li v-for="b in lists.resolvedByTask.get(t.id)" :key="b.id"><span class="label">Blocker resolved</span> <span v-html="inline(b.resolved!.text)" /> <span class="quiet">Was: <span v-html="inline(b.text)" /></span></li>
         </ul>
       </li>
     </ol>

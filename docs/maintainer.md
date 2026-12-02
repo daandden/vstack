@@ -57,11 +57,10 @@ Install the development dependencies with `bun install --frozen-lockfile`. Run `
 Check the Nuxt reader separately:
 
 ```sh
-bun run reader:prepare
 bun run reader:typecheck
 ```
 
-`reader:prepare` generates the ignored `reader/.nuxt/` configuration and declarations. `reader:typecheck` runs that preparation itself before checking the reader's project references with `vue-tsc`. Preparation is required after a fresh checkout or a Nuxt configuration change. It does not build or replace the shipped reader bundle.
+`reader:typecheck` prepares a fresh temporary copy of the reader and checks its project references with `vue-tsc`. It does not use previously generated declarations or replace the shipped bundle. Run `bun run reader:prepare` separately to generate `reader/.nuxt/` for editor tooling.
 
 Both checks exit 0 on a clean tree and return a nonzero exit status for source errors. The Bun check includes the omp extension. The repo pins `@oh-my-pi/pi-ai`, `@oh-my-pi/pi-coding-agent`, and `@oh-my-pi/pi-tui` as exact devDependencies only for their TypeScript declarations. omp still supplies those modules to the extension at runtime, and tests mock them. Keep the pins on the omp version vstack targets. Do not replace them with ambient `any` modules or disable strict checking.
 

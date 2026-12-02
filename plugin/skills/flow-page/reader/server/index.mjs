@@ -100347,7 +100347,7 @@ function eventTime(iso) {
     return date;
   return `${date}, ${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""} ${t[4] === "Z" ? "UTC" : t[4]}`;
 }
-function flowOf(content) {
+function flowOf({ next, reading, ...content }) {
   const aliases = new Map(Object.entries(content.migrated?.anchors ?? {}).filter(([old, target]) => old !== target));
   for (const st of content.stages)
     aliases.set(`tab-${st.id}`, st.id);
@@ -100368,13 +100368,323 @@ function flowOf(content) {
     if (again && question.get(again)?.stage !== stage && descendant > (latest.get(again) ?? -1))
       latest.set(again, descendant);
   }
-  return {
+  const index = {
     ...content,
     question,
     latestAttempt: new Map([...latest].map(([id, index]) => [id, content.questions[index]])),
     stage: new Map(content.stages.map((st) => [st.id, st])),
     aliases
   };
+  const rounds = /* @__PURE__ */ new Map;
+  for (const stage of index.stages)
+    for (const item of stage.items)
+      if (item.type === "round")
+        rounds.set(item.round.id, item.round);
+  const waiting = projectWaiting(index, next, rounds);
+  const entries = /* @__PURE__ */ new Map;
+  for (const st of index.stages)
+    entries.set(st.id, {
+      historical: [],
+      publications: []
+    });
+  const stageless = [];
+  const byId = /* @__PURE__ */ new Map;
+  for (const kind of ["historical", "publications"])
+    for (const block of reading[kind]) {
+      byId.set(block.id, block);
+      if (block.stage)
+        entries.get(block.stage)?.[kind].push(block);
+      else if (kind === "historical")
+        stageless.push(block);
+    }
+  const stageEntries = /* @__PURE__ */ new Map;
+  const summaries = /* @__PURE__ */ new Map;
+  for (const stage of index.stages) {
+    const blocks = entries.get(stage.id);
+    const nextQuestion = waiting.byStage.get(stage.id)?.items[0]?.q;
+    const openEntry = (nextQuestion && byId.get(nextQuestion.id)) ?? blocks.publications.findLast((b) => b.kind === "result") ?? blocks.historical.findLast((b) => b.kind === "result");
+    stageEntries.set(stage.id, projectStageEntries(index, blocks, rounds, openEntry));
+    for (const item of stage.items) {
+      if (item.type !== "close")
+        continue;
+      summaries.set(item.close.id, {
+        assumed: stage.assumed.filter((a) => item.close.assumed.includes(a.id)),
+        decidedCount: item.close.decisions.length
+      });
+    }
+  }
+  return {
+    ...index,
+    waiting,
+    stageEntries,
+    stageless,
+    summaries,
+    stageGroups: projectStageGroups(index.stages, waiting.byStage),
+    visit: projectVisit(index, reading),
+    progressLists: projectProgress(index.progress),
+    contextLists: {
+      backgrounds: index.stages.flatMap((stage) => stage.background ? [{
+        stage,
+        bg: stage.background
+      }] : []),
+      terms: index.questions.flatMap((q) => (q.terms ?? []).map((t) => ({
+        q,
+        t
+      }))),
+      backlinks: index.questions.flatMap((q) => q.result_links.map((link) => ({
+        q,
+        link
+      })))
+    }
+  };
+}
+function projectWaiting(flow, next, rounds) {
+  const items = [];
+  const byStage = /* @__PURE__ */ new Map;
+  const rank = /* @__PURE__ */ new Map;
+  for (const id of next) {
+    const q = flow.question.get(id);
+    if (!q)
+      continue;
+    let group = byStage.get(q.stage);
+    if (!group) {
+      const stage = flow.stage.get(q.stage);
+      byStage.set(q.stage, group = {
+        stage,
+        name: stageWorkName(flow, stage),
+        items: [],
+        count: 0
+      });
+    }
+    const round = rounds.get(q.round);
+    const concern = questionHasConcern(flow, q);
+    const lead = (q.brief ? round?.now : undefined) ?? sentences.segment(q.description.trim())[Symbol.iterator]().next().value?.segment.trim();
+    const status = q.answer.state !== "open" ? foldedQuestionOutcome(q) : concern ? "Concern" : "Open";
+    const timestamp = round?.time ? Date.parse(round.time) : NaN;
+    const item = {
+      q,
+      concern,
+      lead,
+      status,
+      timestamp,
+      time: Number.isFinite(timestamp) ? round?.time : undefined
+    };
+    rank.set(id, items.length);
+    items.push(item);
+    group.items.push(item);
+    group.count++;
+  }
+  return {
+    items,
+    byStage,
+    rank,
+    count: items.length
+  };
+}
+function projectStageEntries(flow, blocks, rounds, openEntry) {
+  const jump = [];
+  let includedAssumed = false;
+  const sections = (entries) => {
+    const ordered = [];
+    for (const block of entries) {
+      const previous = ordered.at(-1);
+      if (block.kind === "assumed") {
+        if (previous?.type === "assumed") {
+          previous.blocks.push(block);
+          previous.count++;
+        } else
+          ordered.push({
+            type: "assumed",
+            id: block.id,
+            blocks: [block],
+            count: 1
+          });
+        if (!includedAssumed) {
+          jump.push({
+            id: `${block.id}-batch`,
+            label: "Assumed picks"
+          });
+          includedAssumed = true;
+        }
+        continue;
+      }
+      const q = block.kind === "question" ? flow.question.get(block.id) : undefined;
+      const round = q && rounds.get(q.round);
+      if (q && round) {
+        if (previous?.type === "round" && previous.id === round.id) {
+          previous.blocks.push(block);
+          previous.numbers.push(q.q);
+        } else
+          ordered.push({
+            type: "round",
+            id: round.id,
+            round,
+            blocks: [block],
+            numbers: [q.q]
+          });
+      } else
+        ordered.push({
+          type: "entry",
+          id: block.id,
+          block
+        });
+      if (block.kind === "background" || block.kind === "result")
+        jump.push({
+          id: block.id,
+          label: blockLabel(flow, block)
+        });
+      else if (q?.latest && !flow.latestAttempt.has(q.id)) {
+        const state = q.open && questionHasConcern(flow, q) ? "Concern" : q.answer.state === "open" && q.open ? "Open" : foldedQuestionOutcome(q);
+        jump.push({
+          id: q.id,
+          label: `Q${q.q}. ${q.title}`,
+          state
+        });
+      }
+    }
+    return ordered;
+  };
+  return {
+    ...blocks,
+    openEntry,
+    historicalSections: sections(blocks.historical),
+    publicationSections: sections(blocks.publications),
+    jump
+  };
+}
+function projectStageGroups(stages, byStage) {
+  const waiting = [];
+  const other = [];
+  const finished = /* @__PURE__ */ new Map;
+  for (const stage of stages) {
+    const queue = byStage.get(stage.id);
+    if (queue)
+      waiting.push(queue);
+    else if (stage.state !== "finished")
+      other.push(stage);
+    else {
+      const ticket = stage.ticket?.replace(/^#/, "") ?? "";
+      const group = finished.get(ticket);
+      if (group) {
+        group.stages.push(stage);
+        group.count++;
+      } else
+        finished.set(ticket, {
+          stages: [stage],
+          count: 1
+        });
+    }
+  }
+  return {
+    waiting,
+    other,
+    finished
+  };
+}
+function jumpEntries(flow, view) {
+  if (view === "overview")
+    return OVERVIEW_JUMP;
+  if (view === "topics")
+    return flow.topics.map((t) => ({
+      id: t.id,
+      label: t.title
+    }));
+  return flow.stageEntries.get(view)?.jump ?? [];
+}
+function projectProgress(progress) {
+  const tasks = new Map(progress.tasks.map((task) => [task.id, task]));
+  const blockers = new Map(progress.blockers.map((blocker) => [blocker.id, blocker]));
+  const openBlockers = [];
+  const resolvedByTask = /* @__PURE__ */ new Map;
+  for (const blocker of progress.blockers)
+    if (!blocker.resolved)
+      openBlockers.push(blocker);
+    else
+      for (const id of blocker.tasks) {
+        const group = resolvedByTask.get(id);
+        if (group)
+          group.push(blocker);
+        else
+          resolvedByTask.set(id, [blocker]);
+      }
+  let done = 0, active = 0, blocked = 0, skipped = 0, tasksLeft = 0;
+  for (const task of progress.tasks) {
+    if (task.state === "done")
+      done++;
+    if (task.state === "active")
+      active++;
+    if (task.state === "skipped" || task.state === "inapplicable")
+      skipped++;
+    if (task.blocked_by.length)
+      blocked++;
+  }
+  for (const id of progress.remaining)
+    if (tasks.has(id))
+      tasksLeft++;
+  return {
+    tasks,
+    blockers,
+    openBlockers,
+    resolvedByTask,
+    done,
+    active,
+    blocked,
+    skipped,
+    tasksLeft,
+    work: tasks.size - skipped,
+    blockersLeft: progress.remaining.length - tasksLeft
+  };
+}
+function projectVisit(flow, reading) {
+  const blocks = {};
+  const entries = [];
+  for (const group of [reading.historical, reading.publications])
+    for (const block of group) {
+      const stage = block.stage ? flow.stage.get(block.stage) : undefined;
+      const result = block.kind === "result" ? stage?.results.find((r) => r.id === block.id) : undefined;
+      if (block.kind === "result")
+        blocks[block.id] = String(result?.changed);
+      else if (block.kind === "question") {
+        const q = flow.question.get(block.id);
+        blocks[block.id] = JSON.stringify([
+          q?.answer,
+          q?.retired,
+          q?.asked_again_by,
+          q?.decided_in
+        ]);
+      } else if (block.kind === "assumed")
+        blocks[block.id] = stage?.assumed.find((a) => a.id === block.id)?.reopened_by ?? "";
+      else
+        blocks[block.id] = "";
+      entries.push({
+        block,
+        result
+      });
+    }
+  return {
+    blocks,
+    entries
+  };
+}
+function changesSinceVisit(flow, seen) {
+  return flow.visit.entries.flatMap(({ block, result }) => {
+    const { id, publication } = block;
+    const isNew = publication !== undefined && publication > seen.revision;
+    if (!isNew && !(Object.hasOwn(seen.blocks, id) && seen.blocks[id] !== flow.visit.blocks[id]))
+      return [];
+    const prior = Number(seen.blocks[id]);
+    const version = !isNew && (result?.history.find((h) => h.changed === prior) ?? result?.history.at(-1));
+    const destination = version ? `${id}-changes-${version.changed}` : id;
+    const title = blockLabel(flow, block);
+    return [{
+      id,
+      label: block.kind === "question" ? `${title}. ${flow.question.get(id)?.title ?? id}` : title,
+      stageLabel: block.stage ? flow.stage.get(block.stage)?.label : "Topic notes",
+      destination,
+      status: isNew ? "New" : "Revised",
+      historical: publication === undefined
+    }];
+  });
 }
 function questionHasConcern(flow, q) {
   return q.answer.reading?.outcome === "concern" || !!q.again && flow.question.get(q.again)?.answer.reading?.outcome === "concern";
@@ -100542,6 +100852,55 @@ function keepPlaceNow(change) {
   const anchor = readingAnchor();
   change();
   restoreReadingAnchor(anchor);
+}
+function waitingChips(flow, stage, current) {
+  const group = flow.waiting.byStage.get(stage);
+  const queue = group?.items ?? [];
+  const stages = flow.stageGroups.waiting;
+  const other = group ? stages.filter((s) => s.stage.id !== stage) : stages;
+  return {
+    queue,
+    other,
+    selected: queue.find(({ q }) => q.id === current),
+    questionCount: group?.count ?? 0,
+    stageCount: other.length
+  };
+}
+function packWaitingChips(view, width, sizes) {
+  const { queue, other, selected, questionCount, stageCount } = view;
+  const reserve = Number(!!selected);
+  const n = questionCount - reserve;
+  const [chip = 0, open = 0, waiting = 0, more = 0, gap = 0] = sizes;
+  let questions = 0, stages = 0;
+  let openCount = false, waitingCount = false;
+  if (chip && width) {
+    const size = (qs, sts, hasOpen, hasMore) => {
+      const count = reserve + qs + sts + Number(hasOpen) + Number(hasMore);
+      return (reserve + qs) * chip + sts * waiting + Number(hasOpen) * open + Number(hasMore) * more + Math.max(0, count - 1) * gap;
+    };
+    openCount = n > 0 && size(0, 0, true, false) <= width;
+    waitingCount = stageCount > 0 && size(0, 0, openCount, true) <= width;
+    const fits = (qs, sts) => size(qs, sts, openCount && qs < n, waitingCount && sts < stageCount) <= width;
+    if (stageCount && fits(0, 1))
+      stages = 1;
+    questions = Math.min(n, Math.floor(width / chip));
+    while (questions && !fits(questions, stages))
+      questions--;
+    for (let i = Math.min(3, stageCount);i > stages; i--)
+      if (fits(questions, i)) {
+        stages = i;
+        break;
+      }
+  }
+  let rest = questions;
+  return {
+    questions: questions === n ? queue : queue.filter((item) => item === selected || rest-- > 0),
+    stages: other.slice(0, stages),
+    openCount: openCount && questions < n,
+    waitingCount: waitingCount && stages < stageCount,
+    hiddenQueue: n - questions,
+    hiddenStages: stageCount - stages
+  };
 }
 function useReadingClock() {
   return sharedClock(useState("flow-reading-clock", () => Date.now()).value);
@@ -107399,7 +107758,7 @@ var import_es53, _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespac
   for (const [key, val] of props)
     target[key] = val;
   return target;
-}, _sfc_setup$60, Button_default, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, size$1 = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), STATE_LABELS, CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, PROVENANCE, SHAPE_LABELS, optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, current, mapOpen, mapTab, jumpOpen, tab, shown = (el) => el.getClientRects().length > 0, stops = () => [...undefined.querySelectorAll("[data-stop]:not(details[open])")].filter((el) => {
+}, _sfc_setup$60, Button_default, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, size$1 = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), STATE_LABELS, CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, PROVENANCE, SHAPE_LABELS, sentences, OVERVIEW_JUMP, optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, current, mapOpen, mapTab, jumpOpen, tab, shown = (el) => el.getClientRects().length > 0, stops = () => [...undefined.querySelectorAll("[data-stop]:not(details[open])")].filter((el) => {
   if (!shown(el))
     return false;
   return !(el.matches("details[data-reading-fold] > summary") ? el.parentElement?.parentElement : el.parentElement)?.closest("details[data-reading-fold]:not([open])");
@@ -111602,6 +111961,33 @@ var init_entry = __esm(() => {
     quiz: "Quiz",
     demo: "Demo"
   };
+  sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+  OVERVIEW_JUMP = [
+    {
+      id: "overview:decisions",
+      label: "Open decisions"
+    },
+    {
+      id: "overview:progress-row",
+      label: "Progress"
+    },
+    {
+      id: "observations",
+      label: "Observations"
+    },
+    {
+      id: "overview:visit-row",
+      label: "Changed since your last visit"
+    },
+    {
+      id: "overview:stages-row",
+      label: "All Stages"
+    },
+    {
+      id: "overview:topics-row",
+      label: "Topics"
+    }
+  ];
   NON_CONSENT = {
     headless: "Headless, not your answer",
     cancelled: "Cancelled, not your answer",
@@ -111621,27 +112007,13 @@ var init_entry = __esm(() => {
       const f = exports_vue.computed(() => flow.value);
       const stage = exports_vue.computed(() => f.value.stage.get(tab.value));
       const stageName = exports_vue.computed(() => stage.value ? stageWorkName(f.value, stage.value) : tab.value === "topics" ? "Topics" : "Overview");
-      const queue = exports_vue.computed(() => {
-        if (!stage.value)
-          return [];
-        return f.value.next.flatMap((id) => {
-          const q = f.value.question.get(id);
-          if (!q || q.stage !== stage.value.id)
-            return [];
-          return [{
-            q,
-            concern: questionHasConcern(f.value, q)
-          }];
-        });
-      });
-      const selected = exports_vue.computed(() => queue.value.find(({ q }) => q.id === current.value));
-      const other = exports_vue.computed(() => f.value.stages.filter((st) => st.id !== tab.value && st.open_questions > 0));
+      const chips = exports_vue.computed(() => waitingChips(f.value, tab.value, current.value));
       const slotSizes = exports_vue.computed(() => ({
-        "--queue-slot": `${String(queue.value.at(-1)?.q.q ?? 1).length + 2}ch`,
-        "--open-slot": `${String(queue.value.length).length + 6}ch`,
-        "--queue-count-slot": `${String(queue.value.length).length + 1}ch`,
-        "--other-slot": `${String(other.value.length).length + 1}ch`,
-        "--current-slot": selected.value ? "var(--queue-chip-width)" : "0px"
+        "--queue-slot": `${String(chips.value.queue.at(-1)?.q.q ?? 1).length + 2}ch`,
+        "--open-slot": `${String(chips.value.questionCount).length + 6}ch`,
+        "--queue-count-slot": `${String(chips.value.questionCount).length + 1}ch`,
+        "--other-slot": `${String(chips.value.stageCount).length + 1}ch`,
+        "--current-slot": chips.value.selected ? "var(--queue-chip-width)" : "0px"
       }));
       const slots = exports_vue.useTemplateRef("slots");
       const ruler = exports_vue.useTemplateRef("ruler");
@@ -111655,50 +112027,9 @@ var init_entry = __esm(() => {
       }
       useResizeObserver$1([slots, ruler], measure);
       exports_vue.watch(slotSizes, measure, { flush: "post" });
-      const packed = exports_vue.computed(() => {
-        const active = Number(!!selected.value);
-        const n = queue.value.length - active;
-        const m = other.value.length;
-        const [chip = 0, open = 0, waiting = 0, more = 0, gap = 0] = sizes.value;
-        let questions = 0;
-        let stages = 0;
-        if (!chip || !width.value)
-          return {
-            questions,
-            stages,
-            openCount: false,
-            waitingCount: false
-          };
-        const size = (qs, sts, hasOpen, hasMore) => {
-          const count = active + qs + sts + Number(hasOpen) + Number(hasMore);
-          return (active + qs) * chip + sts * waiting + Number(hasOpen) * open + Number(hasMore) * more + Math.max(0, count - 1) * gap;
-        };
-        const openCount = n > 0 && size(0, 0, true, false) <= width.value;
-        const waitingCount = m > 0 && size(0, 0, openCount, true) <= width.value;
-        const fits = (qs, sts) => size(qs, sts, openCount && qs < n, waitingCount && sts < m) <= width.value;
-        if (m && fits(0, 1))
-          stages = 1;
-        questions = Math.min(n, Math.floor(width.value / chip));
-        while (questions && !fits(questions, stages))
-          questions--;
-        for (let i = Math.min(3, m);i > stages; i--)
-          if (fits(questions, i)) {
-            stages = i;
-            break;
-          }
-        return {
-          questions,
-          stages,
-          openCount: openCount && questions < n,
-          waitingCount: waitingCount && stages < m
-        };
-      });
-      const visibleQueue = exports_vue.computed(() => {
-        let rest = packed.value.questions;
-        return queue.value.filter((item) => item === selected.value || rest-- > 0);
-      });
-      const hiddenQueue = exports_vue.computed(() => queue.value.length - visibleQueue.value.length);
-      const hiddenStages = exports_vue.computed(() => other.value.length - packed.value.stages);
+      const packed = exports_vue.computed(() => packWaitingChips(chips.value, width.value, sizes.value));
+      const hiddenQueue = exports_vue.computed(() => packed.value.hiddenQueue);
+      const hiddenStages = exports_vue.computed(() => packed.value.hiddenStages);
       const waitingLabel = exports_vue.computed(() => `+${hiddenStages.value} waiting ${hiddenStages.value === 1 ? "Stage" : "Stages"}`);
       const queueLabel = exports_vue.computed(() => `+${hiddenQueue.value} open`);
       const inlineWaiting = exports_vue.computed(() => hiddenStages.value > 0 && !packed.value.waitingCount);
@@ -111711,11 +112042,11 @@ var init_entry = __esm(() => {
         _push(`<nav${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
           class: "bar sticky inset-bs-0 z-1 [grid-column:1/-1]! border-be border-flow-line bg-flow-base",
           "aria-label": "Flow navigation"
-        }, _attrs))} data-v-bbc43170><div class="bar-row" style="${exports_server_renderer.ssrRenderStyle(exports_vue.unref(slotSizes))}" data-v-bbc43170><span class="identity project text-flow-subtext"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(f).project)} dir="auto" data-v-bbc43170>${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).project)}</span><a href="#overview" class="identity flow-title min-h-control content-center text-flow-text font-bold"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(f).flow.title)}${exports_server_renderer.ssrRenderAttr("aria-current", exports_vue.unref(tab) === "overview" ? "page" : undefined)} dir="auto" data-v-bbc43170>${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).flow.title)}</a><span class="identity stage-title text-flow-blue font-semibold"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(stageName))}${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(stage)?.state)} dir="auto" data-v-bbc43170>${exports_server_renderer.ssrInterpolate(exports_vue.unref(stageName))}</span><div class="slots" data-v-bbc43170><!--[-->`);
-        ssrRenderList$2(exports_vue.unref(visibleQueue), ({ q, concern }) => {
-          _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)} class="${exports_server_renderer.ssrRenderClass([[chipClass, concern ? "text-flow-peach!" : exports_vue.unref(current) === q.id ? "text-flow-blue!" : ""], "queue-chip aria-[current=location]:border-flow-blue aria-[current=location]:bg-flow-accented"])}"${exports_server_renderer.ssrRenderAttr("aria-current", exports_vue.unref(current) === q.id ? "location" : undefined)}${exports_server_renderer.ssrRenderAttr("aria-label", `Q${q.q}. ${q.title}${concern ? " \xB7 Concern recorded" : ""}`)}${exports_server_renderer.ssrRenderAttr("title", `${q.title}${concern ? " \xB7 Concern recorded" : ""}`)} data-v-bbc43170><span class="truncate" data-v-bbc43170>Q${exports_server_renderer.ssrInterpolate(q.q)}</span>`);
+        }, _attrs))} data-v-705bfe3e><div class="bar-row" style="${exports_server_renderer.ssrRenderStyle(exports_vue.unref(slotSizes))}" data-v-705bfe3e><span class="identity project text-flow-subtext"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(f).project)} dir="auto" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).project)}</span><a href="#overview" class="identity flow-title min-h-control content-center text-flow-text font-bold"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(f).flow.title)}${exports_server_renderer.ssrRenderAttr("aria-current", exports_vue.unref(tab) === "overview" ? "page" : undefined)} dir="auto" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).flow.title)}</a><span class="identity stage-title text-flow-blue font-semibold"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(stageName))}${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(stage)?.state)} dir="auto" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(exports_vue.unref(stageName))}</span><div class="slots" data-v-705bfe3e><!--[-->`);
+        ssrRenderList$2(exports_vue.unref(packed).questions, ({ q, concern }) => {
+          _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)} class="${exports_server_renderer.ssrRenderClass([[chipClass, concern ? "text-flow-peach!" : exports_vue.unref(current) === q.id ? "text-flow-blue!" : ""], "queue-chip aria-[current=location]:border-flow-blue aria-[current=location]:bg-flow-accented"])}"${exports_server_renderer.ssrRenderAttr("aria-current", exports_vue.unref(current) === q.id ? "location" : undefined)}${exports_server_renderer.ssrRenderAttr("aria-label", `Q${q.q}. ${q.title}${concern ? " \xB7 Concern recorded" : ""}`)}${exports_server_renderer.ssrRenderAttr("title", `${q.title}${concern ? " \xB7 Concern recorded" : ""}`)} data-v-705bfe3e><span class="truncate" data-v-705bfe3e>Q${exports_server_renderer.ssrInterpolate(q.q)}</span>`);
           if (concern)
-            _push(`<span class="shrink-0 font-extrabold" aria-hidden="true" data-v-bbc43170>!</span>`);
+            _push(`<span class="shrink-0 font-extrabold" aria-hidden="true" data-v-705bfe3e>!</span>`);
           else
             _push(`<!---->`);
           _push(`</a>`);
@@ -111730,7 +112061,7 @@ var init_entry = __esm(() => {
           }, {
             default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push)
-                _push(`<span class="truncate" data-v-bbc43170${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(queueLabel))}</span>`);
+                _push(`<span class="truncate" data-v-705bfe3e${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(queueLabel))}</span>`);
               else
                 return [exports_vue.createVNode("span", { class: "truncate" }, exports_vue.toDisplayString(exports_vue.unref(queueLabel)), 1)];
             }),
@@ -111739,8 +112070,8 @@ var init_entry = __esm(() => {
         else
           _push(`<!---->`);
         _push(`<!--[-->`);
-        ssrRenderList$2(exports_vue.unref(other).slice(0, exports_vue.unref(packed).stages), (st) => {
-          _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${st.id}`)} class="${exports_server_renderer.ssrRenderClass([chipClass, "waiting-chip"])}"${exports_server_renderer.ssrRenderAttr("title", `${exports_vue.unref(stageWorkName)(exports_vue.unref(f), st)} \xB7 ${st.open_questions} open`)}${exports_server_renderer.ssrRenderAttr("aria-label", `${exports_vue.unref(stageWorkName)(exports_vue.unref(f), st)} \xB7 ${st.open_questions} open`)} data-v-bbc43170><span class="truncate" dir="auto" data-v-bbc43170>${exports_server_renderer.ssrInterpolate(exports_vue.unref(stageWorkName)(exports_vue.unref(f), st))}</span><span class="shrink-0 text-flow-peach" data-v-bbc43170>${exports_server_renderer.ssrInterpolate(st.open_questions)}</span></a>`);
+        ssrRenderList$2(exports_vue.unref(packed).stages, ({ stage: st, count, name }) => {
+          _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${st.id}`)} class="${exports_server_renderer.ssrRenderClass([chipClass, "waiting-chip"])}"${exports_server_renderer.ssrRenderAttr("title", `${name} \xB7 ${count} open`)}${exports_server_renderer.ssrRenderAttr("aria-label", `${name} \xB7 ${count} open`)} data-v-705bfe3e><span class="truncate" dir="auto" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(name)}</span><span class="shrink-0 text-flow-peach" data-v-705bfe3e>${exports_server_renderer.ssrInterpolate(count)}</span></a>`);
         });
         _push(`<!--]-->`);
         if (exports_vue.unref(packed).waitingCount)
@@ -111754,7 +112085,7 @@ var init_entry = __esm(() => {
           }, {
             default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push)
-                _push(`<span class="truncate" data-v-bbc43170${_scopeId}>+${exports_server_renderer.ssrInterpolate(exports_vue.unref(hiddenStages))}</span>`);
+                _push(`<span class="truncate" data-v-705bfe3e${_scopeId}>+${exports_server_renderer.ssrInterpolate(exports_vue.unref(hiddenStages))}</span>`);
               else
                 return [exports_vue.createVNode("span", { class: "truncate" }, "+" + exports_vue.toDisplayString(exports_vue.unref(hiddenStages)), 1)];
             }),
@@ -111775,11 +112106,11 @@ var init_entry = __esm(() => {
         }, {
           default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
             if (_push) {
-              _push(`<span class="action-label truncate" aria-hidden="true" data-v-bbc43170${_scopeId}>Stages</span><span class="i-lucide-list-tree action-icon size-[1.25em]" aria-hidden="true" data-v-bbc43170${_scopeId}></span><span class="action-hint" aria-hidden="true" data-v-bbc43170${_scopeId}>`);
+              _push(`<span class="action-label truncate" aria-hidden="true" data-v-705bfe3e${_scopeId}>Stages</span><span class="i-lucide-list-tree action-icon size-[1.25em]" aria-hidden="true" data-v-705bfe3e${_scopeId}></span><span class="action-hint" aria-hidden="true" data-v-705bfe3e${_scopeId}>`);
               if (exports_vue.unref(inlineWaiting))
-                _push(`<span class="max-w-full truncate" data-v-bbc43170${_scopeId}>+${exports_server_renderer.ssrInterpolate(exports_vue.unref(hiddenStages))}</span>`);
+                _push(`<span class="max-w-full truncate" data-v-705bfe3e${_scopeId}>+${exports_server_renderer.ssrInterpolate(exports_vue.unref(hiddenStages))}</span>`);
               else
-                _push(`<kbd data-v-bbc43170${_scopeId}>m</kbd>`);
+                _push(`<kbd data-v-705bfe3e${_scopeId}>m</kbd>`);
               _push(`</span>`);
             } else
               return [
@@ -111814,11 +112145,11 @@ var init_entry = __esm(() => {
         }, {
           default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
             if (_push) {
-              _push(`<span class="action-label truncate" aria-hidden="true" data-v-bbc43170${_scopeId}>Jump</span><span class="i-lucide-list-end action-icon size-[1.25em]" aria-hidden="true" data-v-bbc43170${_scopeId}></span><span class="action-hint" aria-hidden="true" data-v-bbc43170${_scopeId}>`);
+              _push(`<span class="action-label truncate" aria-hidden="true" data-v-705bfe3e${_scopeId}>Jump</span><span class="i-lucide-list-end action-icon size-[1.25em]" aria-hidden="true" data-v-705bfe3e${_scopeId}></span><span class="action-hint" aria-hidden="true" data-v-705bfe3e${_scopeId}>`);
               if (exports_vue.unref(inlineQueue))
-                _push(`<span class="max-w-full truncate" data-v-bbc43170${_scopeId}>+${exports_server_renderer.ssrInterpolate(exports_vue.unref(hiddenQueue))}</span>`);
+                _push(`<span class="max-w-full truncate" data-v-705bfe3e${_scopeId}>+${exports_server_renderer.ssrInterpolate(exports_vue.unref(hiddenQueue))}</span>`);
               else
-                _push(`<kbd data-v-bbc43170${_scopeId}>g</kbd>`);
+                _push(`<kbd data-v-705bfe3e${_scopeId}>g</kbd>`);
               _push(`</span>`);
             } else
               return [
@@ -111841,7 +112172,7 @@ var init_entry = __esm(() => {
           }),
           _: 1
         }, _parent));
-        _push(`<div class="ruler" aria-hidden="true" data-v-bbc43170><span class="queue-chip" data-v-bbc43170></span><span class="open-count" data-v-bbc43170></span><span class="waiting-chip" data-v-bbc43170></span><span class="waiting-count" data-v-bbc43170></span><span class="gap-size" data-v-bbc43170></span></div></div></nav>`);
+        _push(`<div class="ruler" aria-hidden="true" data-v-705bfe3e><span class="queue-chip" data-v-705bfe3e></span><span class="open-count" data-v-705bfe3e></span><span class="waiting-chip" data-v-705bfe3e></span><span class="waiting-count" data-v-705bfe3e></span><span class="gap-size" data-v-705bfe3e></span></div></div></nav>`);
       };
     }
   });
@@ -111851,7 +112182,7 @@ var init_entry = __esm(() => {
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowBar.vue");
     return _sfc_setup$59 ? _sfc_setup$59(props, ctx) : undefined;
   };
-  FlowBar_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowBar_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-bbc43170"]]), { __name: "FlowBar" });
+  FlowBar_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowBar_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-705bfe3e"]]), { __name: "FlowBar" });
   FlowMasthead_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "FlowMasthead",
     __ssrInlineRender: true,
@@ -111881,27 +112212,16 @@ var init_entry = __esm(() => {
     setup(__props) {
       const { flow } = useReaderState();
       const f = exports_vue.computed(() => flow.value);
-      const backgrounds = exports_vue.computed(() => f.value.stages.flatMap((st) => st.background ? [{
-        stage: st,
-        bg: st.background
-      }] : []));
-      const terms = exports_vue.computed(() => f.value.questions.flatMap((q) => (q.terms ?? []).map((t) => ({
-        q,
-        t
-      }))));
-      const backlinks = exports_vue.computed(() => f.value.questions.flatMap((q) => q.result_links.map((link) => ({
-        q,
-        link
-      }))));
+      const lists = exports_vue.computed(() => f.value.contextLists);
       const ask = (id) => f.value.question.get(id);
       return (_ctx, _push, _parent, _attrs) => {
         _push(`<details${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
           id: "context-notes",
           class: "context-outline py-1 border-be border-flow-line open:grid open:gap-2 open:pbe-2"
         }, _attrs))}><summary>Context and related notes</summary><div class="grid gap-2">`);
-        if (exports_vue.unref(backgrounds).length) {
+        if (exports_vue.unref(lists).backgrounds.length) {
           _push(`<section aria-labelledby="context-backgrounds"><h2 id="context-backgrounds" class="eyebrow">Backgrounds</h2><ul class="bullets gap-1 ps-3"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(backgrounds), ({ stage, bg }) => {
+          ssrRenderList$2(exports_vue.unref(lists).backgrounds, ({ stage, bg }) => {
             _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${bg.id}`)}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(bg.title) ?? ""}</a> <span class="quiet">${exports_server_renderer.ssrInterpolate(stage.label)}</span></li>`);
           });
           _push(`<!--]--></ul></section>`);
@@ -111924,17 +112244,17 @@ var init_entry = __esm(() => {
           _push(`<!--]--></ul></section>`);
         } else
           _push(`<!---->`);
-        if (exports_vue.unref(terms).length) {
+        if (exports_vue.unref(lists).terms.length) {
           _push(`<section aria-labelledby="context-terms"><h2 id="context-terms" class="eyebrow">Term notes</h2><dl class="grid gap-1 [&amp;_dt]:font-semibold [&amp;_dt]:text-flow-teal [&amp;_dd+dt]:mbs-1"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(terms), ({ q, t }) => {
+          ssrRenderList$2(exports_vue.unref(lists).terms, ({ q, t }) => {
             _push(`<!--[--><dt><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.term) ?? ""}</span> <a class="quiet"${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)}>on Q${exports_server_renderer.ssrInterpolate(q.q)}</a></dt><dd class="ms-0">${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(t.text) ?? ""}</dd><!--]-->`);
           });
           _push(`<!--]--></dl></section>`);
         } else
           _push(`<!---->`);
-        if (exports_vue.unref(backlinks).length) {
+        if (exports_vue.unref(lists).backlinks.length) {
           _push(`<section aria-labelledby="context-backlinks"><h2 id="context-backlinks" class="eyebrow">Backlinks</h2><ul class="bullets gap-1 ps-3"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(backlinks), (b) => {
+          ssrRenderList$2(exports_vue.unref(lists).backlinks, (b) => {
             _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${b.link.anchor}`)}><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.link.title) ?? ""}</span> `);
             if (b.link.entry)
               _push(`<span class="entry-id">${exports_server_renderer.ssrInterpolate(b.link.entry)}</span>`);
@@ -111969,43 +112289,7 @@ var init_entry = __esm(() => {
     setup(__props) {
       const { flow } = useReaderState();
       const now = useReadingClock();
-      const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-      const groups = exports_vue.computed(() => {
-        const f = flow.value;
-        const queued = /* @__PURE__ */ new Map;
-        for (const id of f.next) {
-          const q = f.question.get(id);
-          if (!q)
-            continue;
-          const group = queued.get(q.stage);
-          if (group)
-            group.push(q);
-          else
-            queued.set(q.stage, [q]);
-        }
-        return [...queued].map(([id, questions]) => {
-          const stage = f.stage.get(id);
-          const rounds = new Map(stage.items.flatMap((item) => item.type === "round" ? [[item.round.id, item.round]] : []));
-          return {
-            stage,
-            name: stageWorkName(f, stage),
-            decisions: questions.map((q) => {
-              const round = rounds.get(q.round);
-              const lead = (q.brief ? round?.now : undefined) ?? sentences.segment(q.description.trim())[Symbol.iterator]().next().value?.segment.trim();
-              const status = q.answer.state !== "open" ? foldedQuestionOutcome(q) : questionHasConcern(f, q) ? "Concern" : "Open";
-              const time = round?.time;
-              const timestamp = time ? Date.parse(time) : NaN;
-              return {
-                q,
-                lead,
-                status,
-                timestamp,
-                time: Number.isFinite(timestamp) ? time : undefined
-              };
-            })
-          };
-        });
-      });
+      const groups = exports_vue.computed(() => flow.value.waiting.byStage);
       return (_ctx, _push, _parent, _attrs) => {
         _push(`<section${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
           id: "overview:decisions",
@@ -112013,19 +112297,19 @@ var init_entry = __esm(() => {
           "data-stop": "",
           "aria-labelledby": "overview:decisions-title"
         }, _attrs))}><h3 id="overview:decisions-title">Open decisions</h3>`);
-        if (!exports_vue.unref(groups).length)
+        if (!exports_vue.unref(groups).size)
           _push(`<p class="quiet">No open decisions.</p>`);
         else
           _push(`<!---->`);
         _push(`<!--[-->`);
-        ssrRenderList$2(exports_vue.unref(groups), (group) => {
+        ssrRenderList$2(exports_vue.unref(groups), ([id, group]) => {
           _push(`<section class="grid gap-1"><h4 class="font-semibold" dir="auto">${exports_server_renderer.ssrInterpolate(group.name)} `);
           if (group.name !== group.stage.label)
             _push(`<span class="quiet">${exports_server_renderer.ssrInterpolate(group.stage.label)}</span>`);
           else
             _push(`<!---->`);
           _push(`</h4><ol class="grid list-none divide-y divide-flow-line rounded-md border border-flow-line bg-flow-muted"><!--[-->`);
-          ssrRenderList$2(group.decisions, ({ q, lead, status, time, timestamp }) => {
+          ssrRenderList$2(group.items, ({ q, lead, status, time, timestamp }) => {
             _push(`<li class="grid gap-1 px-3 py-2"><div class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><a${exports_server_renderer.ssrRenderAttr("href", `#${q.id}`)} class="font-semibold" dir="auto">${exports_vue.unref(inlineLinkLabel)(q.title) ?? ""}</a><span class="${exports_server_renderer.ssrRenderClass([status === "Open" ? "" : "font-semibold text-flow-peach", "quiet"])}">${exports_server_renderer.ssrInterpolate(status)}</span>`);
             if (time)
               _push(`<time${exports_server_renderer.ssrRenderAttr("datetime", time)}${exports_server_renderer.ssrRenderAttr("title", ("eventTime" in _ctx ? _ctx.eventTime : exports_vue.unref(eventTime))(time))}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(readingAge)(timestamp, exports_vue.unref(now)))}</time>`);
@@ -112059,7 +112343,7 @@ var init_entry = __esm(() => {
       const f = exports_vue.computed(() => flow.value);
       const p = exports_vue.computed(() => f.value.progress);
       const stageLabel = (id) => f.value.stage.get(id)?.label ?? id;
-      const count = (state) => p.value.tasks.filter((t) => t.state === state).length;
+      const lists = exports_vue.computed(() => f.value.progressLists);
       const verdict = exports_vue.computed(() => {
         const v = p.value;
         if (v.complete)
@@ -112067,12 +112351,11 @@ var init_entry = __esm(() => {
         const why = [];
         if (!v.tasks.length)
           why.push("no tasks recorded");
-        const left = v.remaining.filter((id) => v.tasks.some((t) => t.id === id)).length;
-        if (left)
-          why.push(`${left} ${left === 1 ? "task" : "tasks"} left`);
-        const open = v.remaining.length - left;
-        if (open)
-          why.push(`${open} open ${open === 1 ? "blocker" : "blockers"}`);
+        const { tasksLeft, blockersLeft } = lists.value;
+        if (tasksLeft)
+          why.push(`${tasksLeft} ${tasksLeft === 1 ? "task" : "tasks"} left`);
+        if (blockersLeft)
+          why.push(`${blockersLeft} open ${blockersLeft === 1 ? "blocker" : "blockers"}`);
         if (v.delivery === undefined)
           why.push("End state not chosen");
         else if (!v.end_state_met)
@@ -112080,20 +112363,16 @@ var init_entry = __esm(() => {
         return `Not complete: ${why.join(", ")}.`;
       });
       const taskLine = exports_vue.computed(() => {
-        const work = p.value.tasks.filter((t) => t.state !== "skipped" && t.state !== "inapplicable").length;
-        const blocked = p.value.tasks.filter((t) => t.blocked_by.length).length;
-        const notWork = count("skipped") + count("inapplicable");
+        const { done, work, active, blocked, skipped } = lists.value;
         return [
-          `${count("done")} of ${work} done`,
-          ...count("active") ? [`${count("active")} active`] : [],
+          `${done} of ${work} done`,
+          ...active ? [`${active} active`] : [],
           ...blocked ? [`${blocked} blocked`] : [],
-          ...notWork ? [`${notWork} skipped or not applicable`] : []
+          ...skipped ? [`${skipped} skipped or not applicable`] : []
         ].join(", ");
       });
-      const openBlockers = exports_vue.computed(() => p.value.blockers.filter((b) => !b.resolved));
-      const taskTitle = (id) => p.value.tasks.find((t) => t.id === id)?.title ?? id;
-      const blockerText = (id) => p.value.blockers.find((b) => b.id === id)?.text ?? id;
-      const resolvedFor = (task) => p.value.blockers.filter((b) => b.resolved && b.tasks.includes(task));
+      const taskTitle = (id) => lists.value.tasks.get(id)?.title ?? id;
+      const blockerText = (id) => lists.value.blockers.get(id)?.text ?? id;
       const KINDS = {
         git: "Git",
         ci: "CI",
@@ -112149,9 +112428,9 @@ var init_entry = __esm(() => {
         } else
           _push(`<!---->`);
         _push(`</dl>`);
-        if (exports_vue.unref(openBlockers).length) {
+        if (exports_vue.unref(lists).openBlockers.length) {
           _push(`<div class="labelled blockers"><p class="font-semibold text-flow-red">Blockers</p><ul class="bullets"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(openBlockers), (b) => {
+          ssrRenderList$2(exports_vue.unref(lists).openBlockers, (b) => {
             _push(`<li${exports_server_renderer.ssrRenderAttr("id", b.id)}><span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.text) ?? ""}</span>`);
             if (b.tasks.length) {
               _push(`<span class="quiet"> blocks <!--[-->`);
@@ -112191,9 +112470,9 @@ var init_entry = __esm(() => {
               _push(`<!--]--></ul></details>`);
             } else
               _push(`<!---->`);
-            if (resolvedFor(t.id).length) {
+            if (exports_vue.unref(lists).resolvedByTask.has(t.id)) {
               _push(`<ul class="bullets resolved basis-full"><!--[-->`);
-              ssrRenderList$2(resolvedFor(t.id), (b) => {
+              ssrRenderList$2(exports_vue.unref(lists).resolvedByTask.get(t.id), (b) => {
                 _push(`<li><span class="label">Blocker resolved</span> <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.resolved.text) ?? ""}</span> <span class="quiet">Was: <span>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline3))(b.text) ?? ""}</span></span></li>`);
               });
               _push(`<!--]--></ul>`);
@@ -112259,53 +112538,7 @@ var init_entry = __esm(() => {
       const { flow } = useReaderState();
       const previous = exports_vue.shallowRef();
       const storageUnavailable = exports_vue.shallowRef(false);
-      function tokens(f) {
-        const blocks = {};
-        const results = new Map(f.stages.flatMap((st) => st.results.map((r) => [r.id, r.changed])));
-        const assumptions = new Map(f.stages.flatMap((st) => st.assumed.map((a) => [a.id, a.reopened_by])));
-        for (const b of [...f.reading.historical, ...f.reading.publications])
-          if (b.kind === "result")
-            blocks[b.id] = String(results.get(b.id));
-          else if (b.kind === "question") {
-            const q = f.question.get(b.id);
-            blocks[b.id] = JSON.stringify([
-              q?.answer,
-              q?.retired,
-              q?.asked_again_by,
-              q?.decided_in
-            ]);
-          } else if (b.kind === "assumed")
-            blocks[b.id] = assumptions.get(b.id) ?? "";
-          else
-            blocks[b.id] = "";
-        return blocks;
-      }
-      const current = exports_vue.computed(() => flow.value ? tokens(flow.value) : {});
-      const changes = exports_vue.computed(() => {
-        const f = flow.value;
-        const seen = previous.value;
-        if (!f || !seen)
-          return [];
-        const changed = (b) => Object.hasOwn(seen.blocks, b.id) && seen.blocks[b.id] !== current.value[b.id];
-        return [...f.reading.historical.filter(changed).map((b) => ({
-          ...b,
-          status: "Revised",
-          historical: true
-        })), ...f.reading.publications.filter((b) => b.publication > seen.revision || changed(b)).map((b) => ({
-          ...b,
-          status: b.publication > seen.revision ? "New" : "Revised",
-          historical: false
-        }))];
-      });
-      const label = (b) => b.kind === "question" ? `${blockLabel(flow.value, b)}. ${flow.value.question.get(b.id)?.title ?? b.id}` : blockLabel(flow.value, b);
-      function destination(b, status) {
-        if (b.kind !== "result" || status !== "Revised")
-          return b.id;
-        const result = flow.value?.stages.flatMap((st) => st.results).find((r) => r.id === b.id);
-        const seen = Number(previous.value?.blocks[b.id]);
-        const snapshot = result?.history.find((h) => h.changed === seen) ?? result?.history.at(-1);
-        return snapshot ? `${b.id}-changes-${snapshot.changed}` : b.id;
-      }
+      const changes = exports_vue.computed(() => flow.value && previous.value ? changesSinceVisit(flow.value, previous.value) : []);
       return (_ctx, _push, _parent, _attrs) => {
         _push(`<nav${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
           class: "grid gap-1.5 text-small",
@@ -112320,7 +112553,7 @@ var init_entry = __esm(() => {
           if (exports_vue.unref(changes).length) {
             _push(`<ul class="grid gap-1.5 list-disc ps-5 marker:text-flow-dimmed"><!--[-->`);
             ssrRenderList$2(exports_vue.unref(changes), (b) => {
-              _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${destination(b, b.status)}`)} class="[overflow-wrap:anywhere]">${exports_server_renderer.ssrInterpolate(label(b))} <span class="text-flow-subtext">${exports_server_renderer.ssrInterpolate(b.status)} \xB7 ${exports_server_renderer.ssrInterpolate(b.stage ? exports_vue.unref(flow)?.stage.get(b.stage)?.label : "Topic notes")}`);
+              _push(`<li><a${exports_server_renderer.ssrRenderAttr("href", `#${b.destination}`)} class="[overflow-wrap:anywhere]">${exports_server_renderer.ssrInterpolate(b.label)} <span class="text-flow-subtext">${exports_server_renderer.ssrInterpolate(b.status)} \xB7 ${exports_server_renderer.ssrInterpolate(b.stageLabel)}`);
               if (b.historical)
                 _push(`<!--[--> \xB7 Historical, retained order<!--]-->`);
               else
@@ -112359,7 +112592,7 @@ var init_entry = __esm(() => {
             "aria-label": "Stages"
           }, _attrs))}><!--[-->`);
           ssrRenderList$2(exports_vue.unref(f).stages, (st) => {
-            _push(`<li${exports_server_renderer.ssrRenderAttr("id", `overview-${st.id}`)} class="stage grid gap-1 pbe-2 border-be border-flow-line"${exports_server_renderer.ssrRenderAttr("data-state", st.state)}><h3><a${exports_server_renderer.ssrRenderAttr("href", `#${st.id}`)}>${exports_server_renderer.ssrInterpolate(st.label)}</a> <span class="quiet"><span class="font-semibold text-flow-state">${exports_server_renderer.ssrInterpolate(("STATE_LABELS" in _ctx ? _ctx.STATE_LABELS : exports_vue.unref(STATE_LABELS))[st.state])}</span> \xB7 ${exports_server_renderer.ssrInterpolate(st.open_questions)} open \xB7 ${exports_server_renderer.ssrInterpolate(st.skill)}</span></h3>`);
+            _push(`<li${exports_server_renderer.ssrRenderAttr("id", `overview-${st.id}`)} class="stage grid gap-1 pbe-2 border-be border-flow-line"${exports_server_renderer.ssrRenderAttr("data-state", st.state)}><h3><a${exports_server_renderer.ssrRenderAttr("href", `#${st.id}`)}>${exports_server_renderer.ssrInterpolate(st.label)}</a> <span class="quiet"><span class="font-semibold text-flow-state">${exports_server_renderer.ssrInterpolate(("STATE_LABELS" in _ctx ? _ctx.STATE_LABELS : exports_vue.unref(STATE_LABELS))[st.state])}</span> \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).waiting.byStage.get(st.id)?.count ?? 0)} open \xB7 ${exports_server_renderer.ssrInterpolate(st.skill)}</span></h3>`);
             if (st.parent)
               _push(`<p class="quiet">Parent <a${exports_server_renderer.ssrRenderAttr("href", `#${st.parent}`)}>${exports_server_renderer.ssrInterpolate(label(st.parent))}</a></p>`);
             else
@@ -113538,7 +113771,7 @@ ${drawn.css}`;
       const { flow } = useReaderState();
       const disclosure = exports_vue.useTemplateRef("disclosure");
       const expanded = exports_vue.shallowRef(false);
-      const rank = exports_vue.computed(() => flow.value.next.indexOf(__props.q.id));
+      const rank = exports_vue.computed(() => flow.value.waiting.rank.get(__props.q.id));
       const outcome = exports_vue.computed(() => foldedQuestionOutcome(__props.q));
       const latest = exports_vue.computed(() => flow.value.latestAttempt.get(__props.q.id));
       const latestLabel = exports_vue.computed(() => {
@@ -113558,7 +113791,7 @@ ${drawn.css}`;
           class: "question grid gap-2.5",
           "data-fold-target": `${__props.q.id}-fold`,
           "data-state": __props.q.answer.state,
-          "data-next": exports_vue.unref(rank) >= 0 ? exports_vue.unref(rank) : undefined,
+          "data-next": exports_vue.unref(rank),
           "data-retired": __props.q.retired ? "" : undefined,
           "data-stop": ""
         }, _attrs))}><details${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-fold`)} data-reading-fold${exports_server_renderer.ssrIncludeBooleanAttr(__props.q.open || exports_vue.unref(expanded)) ? " open" : ""}><summary class="min-h-8 py-1 [overflow-wrap:anywhere]" style="${exports_server_renderer.ssrRenderStyle(!__props.q.open ? null : { display: "none" })}">`);
@@ -117434,15 +117667,12 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
   SummaryBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "SummaryBlock",
     __ssrInlineRender: true,
-    props: {
-      close: {},
-      stage: {}
-    },
+    props: { close: {} },
     setup(__props) {
       const { flow } = useReaderState();
       const props = __props;
       const ask = (id) => flow.value.question.get(id);
-      const assumed = exports_vue.computed(() => props.stage.assumed.filter((a) => props.close.assumed.includes(a.id)));
+      const assumed = exports_vue.computed(() => flow.value.summaries.get(props.close.id).assumed);
       return (_ctx, _push, _parent, _attrs) => {
         const _component_CorrectionNotice = CorrectionNotice_default;
         _push(`<section${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
@@ -117580,11 +117810,8 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           }, null, _parent));
         else if (exports_vue.unref(reading))
           _push(exports_server_renderer.ssrRenderComponent(_component_AnswerReadingBlock, { note: exports_vue.unref(reading) }, null, _parent));
-        else if (exports_vue.unref(close) && exports_vue.unref(st))
-          _push(exports_server_renderer.ssrRenderComponent(_component_SummaryBlock, {
-            close: exports_vue.unref(close),
-            stage: exports_vue.unref(st)
-          }, null, _parent));
+        else if (exports_vue.unref(close))
+          _push(exports_server_renderer.ssrRenderComponent(_component_SummaryBlock, { close: exports_vue.unref(close) }, null, _parent));
         else
           _push(`<!---->`);
         _push(`</div>`);
@@ -117601,61 +117828,13 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
   StageReading_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "StageReading",
     __ssrInlineRender: true,
-    props: {
-      stage: {},
-      blocks: {}
-    },
+    props: { sections: {} },
     setup(__props) {
-      const { flow } = useReaderState();
-      const props = __props;
-      const sections = exports_vue.computed(() => {
-        const rounds = /* @__PURE__ */ new Map;
-        for (const item of props.stage.items)
-          if (item.type === "round")
-            rounds.set(item.round.id, item.round);
-        const ordered = [];
-        for (const block of props.blocks) {
-          const previous = ordered.at(-1);
-          if (block.kind === "assumed") {
-            if (previous?.type === "assumed")
-              previous.blocks.push(block);
-            else
-              ordered.push({
-                type: "assumed",
-                id: block.id,
-                blocks: [block]
-              });
-            continue;
-          }
-          const question = block.kind === "question" ? flow.value.question.get(block.id) : undefined;
-          const round = question && rounds.get(question.round);
-          if (!question || !round) {
-            ordered.push({
-              type: "entry",
-              id: block.id,
-              block
-            });
-            continue;
-          }
-          if (previous?.type === "round" && previous.id === round.id) {
-            previous.blocks.push(block);
-            previous.numbers.push(question.q);
-          } else
-            ordered.push({
-              type: "round",
-              id: round.id,
-              round,
-              blocks: [block],
-              numbers: [question.q]
-            });
-        }
-        return ordered;
-      });
       return (_ctx, _push, _parent, _attrs) => {
         const _component_RoundHeader = RoundHeader_default;
         const _component_ReadingEntry = ReadingEntry_default;
         _push(`<!--[-->`);
-        ssrRenderList$2(exports_vue.unref(sections), (part) => {
+        ssrRenderList$2(__props.sections, (part) => {
           _push(`<!--[-->`);
           if (part.type === "round") {
             _push(`<section${exports_server_renderer.ssrRenderAttr("aria-labelledby", `${part.id}-title`)} class="entry grid pbs-entry [&amp;+.entry]:border-bs [&amp;+.entry]:border-flow-line">`);
@@ -117673,7 +117852,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
             });
             _push(`<!--]--></section>`);
           } else if (part.type === "assumed") {
-            _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${part.id}-batch`)} class="entry py-1 [&amp;+.entry]:border-bs [&amp;+.entry]:border-flow-line" data-reading-fold data-stop><summary class="min-h-8 py-1 [overflow-wrap:anywhere]"><span class="text-flow-text">${exports_server_renderer.ssrInterpolate(part.blocks.length)} ${exports_server_renderer.ssrInterpolate(part.blocks.length === 1 ? "decision" : "decisions")} the agent made</span><span class="text-small font-normal text-flow-subtext"> \xB7 To reopen one, name it in a picker note.</span></summary><!--[-->`);
+            _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${part.id}-batch`)} class="entry py-1 [&amp;+.entry]:border-bs [&amp;+.entry]:border-flow-line" data-reading-fold data-stop><summary class="min-h-8 py-1 [overflow-wrap:anywhere]"><span class="text-flow-text">${exports_server_renderer.ssrInterpolate(part.count)} ${exports_server_renderer.ssrInterpolate(part.count === 1 ? "decision" : "decisions")} the agent made</span><span class="text-small font-normal text-flow-subtext"> \xB7 To reopen one, name it in a picker note.</span></summary><!--[-->`);
             ssrRenderList$2(part.blocks, (b) => {
               _push(exports_server_renderer.ssrRenderComponent(_component_ReadingEntry, {
                 key: b.id,
@@ -117709,8 +117888,8 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       const props = __props;
       const f = exports_vue.computed(() => flow.value);
       const label = (id) => f.value.stage.get(id)?.label ?? id;
-      const historical = exports_vue.computed(() => f.value.reading.historical.filter((b) => b.stage === props.stage.id));
-      const publications = exports_vue.computed(() => f.value.reading.publications.filter((b) => b.stage === props.stage.id));
+      const entries = exports_vue.computed(() => f.value.stageEntries.get(props.stage.id));
+      const openCount = exports_vue.computed(() => f.value.waiting.byStage.get(props.stage.id)?.count ?? 0);
       return (_ctx, _push, _parent, _attrs) => {
         const _component_StageReading = StageReading_default;
         _push(`<section${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
@@ -117734,33 +117913,27 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         } else
           _push(`<!---->`);
         _push(`</p></header>`);
-        if (__props.stage.open_questions === 0)
+        if (exports_vue.unref(openCount) === 0)
           _push(`<p class="quiet" role="status">This Stage has no open questions.</p>`);
         else
           _push(`<!---->`);
-        if (exports_vue.unref(historical).length)
+        if (exports_vue.unref(entries).historical.length)
           _push(`<p${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-historical`)} class="quiet pbs-3">Historical content in retained order. Exact publication order is unknown.</p>`);
         else
           _push(`<!---->`);
-        if (exports_vue.unref(historical).length)
-          _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, {
-            stage: __props.stage,
-            blocks: exports_vue.unref(historical)
-          }, null, _parent));
+        if (exports_vue.unref(entries).historical.length)
+          _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, { sections: exports_vue.unref(entries).historicalSections }, null, _parent));
         else
           _push(`<!---->`);
-        if (exports_vue.unref(historical).length && exports_vue.unref(publications).length)
+        if (exports_vue.unref(entries).historical.length && exports_vue.unref(entries).publications.length)
           _push(`<div${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-publication`)} class="border-bs border-flow-line"></div>`);
         else
           _push(`<!---->`);
-        if (exports_vue.unref(publications).length)
-          _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, {
-            stage: __props.stage,
-            blocks: exports_vue.unref(publications)
-          }, null, _parent));
+        if (exports_vue.unref(entries).publications.length)
+          _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, { sections: exports_vue.unref(entries).publicationSections }, null, _parent));
         else
           _push(`<!---->`);
-        if (!exports_vue.unref(historical).length && !exports_vue.unref(publications).length)
+        if (!exports_vue.unref(entries).historical.length && !exports_vue.unref(entries).publications.length)
           _push(`<p class="quiet">Nothing recorded yet.</p>`);
         else
           _push(`<!---->`);
@@ -117956,7 +118129,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         _push(`<li${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
           class: "grid grid-cols-[1fr_auto] gap-x-3 items-baseline",
           "data-state": __props.stage.state
-        }, _attrs))}><a class="inline-flex gap-2 items-center min-h-control wrap-anywhere text-flow-blue font-semibold no-underline"${exports_server_renderer.ssrRenderAttr("href", `#${__props.stage.id}`)} data-map-item${exports_server_renderer.ssrRenderAttr("aria-description", exports_vue.unref(parent) ? `Parent Stage: ${exports_vue.unref(parent).label}` : undefined)}${exports_server_renderer.ssrRenderAttr("aria-current", exports_vue.unref(tab) === __props.stage.id ? "page" : undefined)}><span aria-hidden="true" class="shrink-0 size-1.5 rounded-full bg-flow-state"></span><span dir="auto">${exports_server_renderer.ssrInterpolate(exports_vue.unref(name))}</span></a><span class="quiet"><span class="text-flow-state font-semibold">${exports_server_renderer.ssrInterpolate(("STATE_LABELS" in _ctx ? _ctx.STATE_LABELS : exports_vue.unref(STATE_LABELS))[__props.stage.state])}</span> \xB7 ${exports_server_renderer.ssrInterpolate(__props.stage.open_questions)} open</span></li>`);
+        }, _attrs))}><a class="inline-flex gap-2 items-center min-h-control wrap-anywhere text-flow-blue font-semibold no-underline"${exports_server_renderer.ssrRenderAttr("href", `#${__props.stage.id}`)} data-map-item${exports_server_renderer.ssrRenderAttr("aria-description", exports_vue.unref(parent) ? `Parent Stage: ${exports_vue.unref(parent).label}` : undefined)}${exports_server_renderer.ssrRenderAttr("aria-current", exports_vue.unref(tab) === __props.stage.id ? "page" : undefined)}><span aria-hidden="true" class="shrink-0 size-1.5 rounded-full bg-flow-state"></span><span dir="auto">${exports_server_renderer.ssrInterpolate(exports_vue.unref(name))}</span></a><span class="quiet"><span class="text-flow-state font-semibold">${exports_server_renderer.ssrInterpolate(("STATE_LABELS" in _ctx ? _ctx.STATE_LABELS : exports_vue.unref(STATE_LABELS))[__props.stage.state])}</span> \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(flow).waiting.byStage.get(__props.stage.id)?.count ?? 0)} open</span></li>`);
       };
     }
   });
@@ -117972,38 +118145,16 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     __ssrInlineRender: true,
     setup(__props) {
       const { flow } = useReaderState();
-      const groups = exports_vue.computed(() => {
-        const waiting = [];
-        const other = [];
-        const finished = /* @__PURE__ */ new Map;
-        for (const stage of flow.value.stages)
-          if (stage.open_questions > 0)
-            waiting.push(stage);
-          else if (stage.state !== "finished")
-            other.push(stage);
-          else {
-            const ticket = stage.ticket?.replace(/^#/, "") ?? "";
-            const group = finished.get(ticket);
-            if (group)
-              group.push(stage);
-            else
-              finished.set(ticket, [stage]);
-          }
-        return {
-          waiting,
-          other,
-          finished
-        };
-      });
+      const groups = exports_vue.computed(() => flow.value.stageGroups);
       return (_ctx, _push, _parent, _attrs) => {
         const _component_StageMapItem = StageMapItem_default;
         _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "grid gap-4 px-4 py-3" }, _attrs))}>`);
         if (exports_vue.unref(groups).waiting.length) {
           _push(`<section aria-labelledby="map-waiting"><h3 id="map-waiting" class="eyebrow">Waiting for an answer</h3><ul class="grid list-none"><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(groups).waiting, (st) => {
+          ssrRenderList$2(exports_vue.unref(groups).waiting, ({ stage }) => {
             _push(exports_server_renderer.ssrRenderComponent(_component_StageMapItem, {
-              key: st.id,
-              stage: st
+              key: stage.id,
+              stage
             }, null, _parent));
           });
           _push(`<!--]--></ul></section>`);
@@ -118022,8 +118173,8 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           _push(`<!---->`);
         if (exports_vue.unref(groups).finished.size) {
           _push(`<section aria-labelledby="map-finished"><h3 id="map-finished" class="eyebrow">Finished</h3><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(groups).finished, ([ticket, stages]) => {
-            _push(`<details data-navigation-fold><summary class="py-2 wrap-anywhere" data-map-item>${exports_server_renderer.ssrInterpolate(ticket ? `#${ticket}` : "Ticketless")} \xB7 ${exports_server_renderer.ssrInterpolate(stages.length)} ${exports_server_renderer.ssrInterpolate(stages.length === 1 ? "Stage" : "Stages")}</summary><ul class="grid list-none border-s border-flow-line ps-3"><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(groups).finished, ([ticket, { stages, count }]) => {
+            _push(`<details data-navigation-fold><summary class="py-2 wrap-anywhere" data-map-item>${exports_server_renderer.ssrInterpolate(ticket ? `#${ticket}` : "Ticketless")} \xB7 ${exports_server_renderer.ssrInterpolate(count)} ${exports_server_renderer.ssrInterpolate(count === 1 ? "Stage" : "Stages")}</summary><ul class="grid list-none border-s border-flow-line ps-3"><!--[-->`);
             ssrRenderList$2(stages, (st) => {
               _push(exports_server_renderer.ssrRenderComponent(_component_StageMapItem, {
                 key: st.id,
@@ -118289,70 +118440,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       const f = exports_vue.computed(() => flow.value);
       const stage = exports_vue.computed(() => f.value.stage.get(tab.value));
       const label = exports_vue.computed(() => stage.value ? stageWorkName(f.value, stage.value) : tab.value === "topics" ? "Topics" : "Overview");
-      const entries = exports_vue.computed(() => {
-        if (tab.value === "overview")
-          return [
-            {
-              id: "overview:decisions",
-              label: "Open decisions"
-            },
-            {
-              id: "overview:progress-row",
-              label: "Progress"
-            },
-            {
-              id: "observations",
-              label: "Observations"
-            },
-            {
-              id: "overview:visit-row",
-              label: "Changed since your last visit"
-            },
-            {
-              id: "overview:stages-row",
-              label: "All Stages"
-            },
-            {
-              id: "overview:topics-row",
-              label: "Topics"
-            }
-          ];
-        if (tab.value === "topics")
-          return f.value.topics.map((t) => ({
-            id: t.id,
-            label: t.title
-          }));
-        const ordered = [];
-        let includedAssumed = false;
-        for (const blocks of [f.value.reading.historical, f.value.reading.publications])
-          for (const block of blocks) {
-            if (block.stage !== tab.value)
-              continue;
-            if (block.kind === "background" || block.kind === "result")
-              ordered.push({
-                id: block.id,
-                label: blockLabel(f.value, block)
-              });
-            else if (block.kind === "assumed" && !includedAssumed) {
-              ordered.push({
-                id: `${block.id}-batch`,
-                label: "Assumed picks"
-              });
-              includedAssumed = true;
-            } else if (block.kind === "question") {
-              const q = f.value.question.get(block.id);
-              if (!q?.latest || f.value.latestAttempt.has(q.id))
-                continue;
-              const state = q.open && questionHasConcern(f.value, q) ? "Concern" : q.answer.state === "open" && q.open ? "Open" : foldedQuestionOutcome(q);
-              ordered.push({
-                id: q.id,
-                label: `Q${q.q}. ${q.title}`,
-                state
-              });
-            }
-          }
-        return ordered;
-      });
+      const entries = exports_vue.computed(() => jumpEntries(f.value, tab.value));
       const at = exports_vue.computed(() => {
         const id = current.value;
         if (!jumpOpen.value || !id)
@@ -118417,7 +118505,6 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       if (initial)
         flow.value = flowOf(initial);
       useHead(() => ({ title: flow.value ? `Flow: ${flow.value.flow.title}` : "Flow" }));
-      const stageless = exports_vue.computed(() => flow.value?.reading.historical.filter((b) => !b.stage) ?? []);
       return (_ctx, _push, _parent, _attrs) => {
         const _component_FlowBar = FlowBar_default;
         const _component_FlowMasthead = FlowMasthead_default;
@@ -118460,9 +118547,9 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           if (exports_vue.unref(flow).topics.length) {
             _push(`<section id="topics" class="panel grid gap-2 py-entry border-bs border-flow-line" data-tab="topics"${exports_server_renderer.ssrRenderDynamicAttr("hidden", exports_vue.unref(tab) !== "topics")} aria-labelledby="topics-title"><h2 id="topics-title">Topic notes</h2>`);
             _push(exports_server_renderer.ssrRenderComponent(_component_TopicLinks, null, null, _parent));
-            if (exports_vue.unref(stageless).length) {
+            if (exports_vue.unref(flow).stageless.length) {
               _push(`<section class="grid gap-1 py-2 border-bs border-flow-line" aria-labelledby="topics-historical"><h3 id="topics-historical" class="eyebrow">Historical content in retained order</h3><p class="quiet">Exact publication order across content types was not recorded. This retained order is not a proved chronology.</p><!--[-->`);
-              ssrRenderList$2(exports_vue.unref(stageless), (b) => {
+              ssrRenderList$2(exports_vue.unref(flow).stageless, (b) => {
                 _push(exports_server_renderer.ssrRenderComponent(_component_ReadingEntry, {
                   key: b.id,
                   block: b
@@ -118592,7 +118679,7 @@ __export(exports_precomputed, {
 });
 var client_precomputed;
 var init_precomputed = __esm(() => {
-  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "C_jkc7Ba.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.DbbUpbRG.css"] } }, styles: { "entry.DbbUpbRG.css": x = { file: "entry.DbbUpbRG.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BU-L6txe.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.DbbUpbRG.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.DbbUpbRG.css": { scripts: {}, styles: {}, preload: { "entry.DbbUpbRG.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_X8gN6AN4.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "_X8gN6AN4.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "X8gN6AN4.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BnegQf0o.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CFFRi-Hd.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DbbUpbRG.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BKHLL3Zy.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DzaZmTi2.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "3DH5N-i1.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DbbUpbRG.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DBHTgall.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DqF-Fj-1.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DbbUpbRG.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BU-L6txe.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "C_jkc7Ba.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.DbbUpbRG.css": { file: "entry.DbbUpbRG.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "BnegQf0o.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "CFFRi-Hd.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "BKHLL3Zy.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "DzaZmTi2.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "3DH5N-i1.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "DBHTgall.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "DqF-Fj-1.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_X8gN6AN4.js": { file: "X8gN6AN4.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 64 }))();
+  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "U7Z7KaBq.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.Bdt18vBV.css"] } }, styles: { "entry.Bdt18vBV.css": x = { file: "entry.Bdt18vBV.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BU-L6txe.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.Bdt18vBV.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.Bdt18vBV.css": { scripts: {}, styles: {}, preload: { "entry.Bdt18vBV.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_X8gN6AN4.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "_X8gN6AN4.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "X8gN6AN4.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BnegQf0o.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CFFRi-Hd.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bdt18vBV.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BKHLL3Zy.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DzaZmTi2.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "3DH5N-i1.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bdt18vBV.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DBHTgall.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.Bdt18vBV.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.Bdt18vBV.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DqF-Fj-1.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bdt18vBV.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bdt18vBV.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BU-L6txe.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "U7Z7KaBq.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.Bdt18vBV.css": { file: "entry.Bdt18vBV.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "BnegQf0o.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "CFFRi-Hd.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "BKHLL3Zy.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "DzaZmTi2.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "3DH5N-i1.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "DBHTgall.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "DqF-Fj-1.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_X8gN6AN4.js": { file: "X8gN6AN4.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 64 }))();
 });
 
 // reader/.output/server/chunks/build/error-404-styles.CIkI-cSY.mjs
@@ -118624,7 +118711,7 @@ var Button_vue_vue_type_style_index_0_scoped_3df077bb_inline_used_lang_default =
 var init_entry_styles_1_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-2.mjs.mjs
-var FlowBar_vue_vue_type_style_index_0_scoped_bbc43170_inline_used_lang_default = ".bar[data-v-bbc43170]{block-size:var(--bar);container-type:inline-size}.bar-row[data-v-bbc43170]{--gap:var(--spacing-1);--identity-pad:calc(1.5 * var(--spacing-1));--chip-pad:calc(2 * (1px + var(--spacing-1)));--identity-min:calc(min(72px, 24cqi));--row-pad:clamp(var(--identity-pad), 1.5cqi, 5 * var(--spacing-1));--control-max:max(var(--spacing-control), (100cqi - 2 * (var(--identity-min) + var(--row-pad)) - 5 * var(--gap)) / 3);--queue-chip-width:min(var(--queue-slot) + var(--chip-pad), var(--control-max));align-items:center;gap:var(--gap);block-size:100%;padding-inline:var(--row-pad);white-space:nowrap;font-size:var(--text-small);display:flex;position:relative}.identity[data-v-bbc43170]{text-overflow:ellipsis;overflow:hidden}.project[data-v-bbc43170]{max-inline-size:calc(min(15cqi,16ch))}.flow-title[data-v-bbc43170]{max-inline-size:calc(min(27cqi,32ch))}.stage-title[data-v-bbc43170]{max-inline-size:calc(min(24cqi,28ch))}.flow-title[data-v-bbc43170],.stage-title[data-v-bbc43170]{min-inline-size:var(--identity-min);border-inline-start:1px solid var(--color-line);padding-inline-start:var(--identity-pad)}.slots[data-v-bbc43170]{align-items:center;gap:var(--gap);min-inline-size:var(--current-slot);flex:1 0 0;display:flex;overflow:clip}:is(.queue-chip[data-v-bbc43170],.waiting-chip[data-v-bbc43170],.open-count[data-v-bbc43170],.waiting-count[data-v-bbc43170]){padding-inline:var(--spacing-1)}.queue-chip[data-v-bbc43170]{inline-size:var(--queue-chip-width);gap:0}.waiting-chip[data-v-bbc43170]{inline-size:calc(15ch + var(--chip-pad));justify-content:space-between}.open-count[data-v-bbc43170]{inline-size:calc(var(--open-slot) + var(--chip-pad))}.waiting-count[data-v-bbc43170]{inline-size:calc(var(--other-slot) + var(--chip-pad))}.ruler[data-v-bbc43170]{visibility:hidden;pointer-events:none;display:flex;position:absolute;inset-inline-start:0}.ruler[data-v-bbc43170]>*{flex:none}.gap-size[data-v-bbc43170]{inline-size:var(--gap)}.action[data-v-bbc43170]{max-inline-size:var(--control-max)}.action-hint[data-v-bbc43170]{min-inline-size:min(max(2ch,var(--count-slot)),100%);font-variant-numeric:tabular-nums;place-items:center;display:grid}.action-icon[data-v-bbc43170]{display:none}@container (width<520px){.action[data-v-bbc43170]{padding-inline:var(--spacing-1);min-inline-size:min(max(var(--spacing-control),var(--count-slot) + var(--chip-pad)),var(--control-max));grid-template-columns:minmax(0,1fr);place-content:center;place-items:center;gap:0;display:grid}:is(.action-hint[data-v-bbc43170]:has(kbd),.action-label[data-v-bbc43170]){display:none}.action-icon[data-v-bbc43170]{display:block}}";
+var FlowBar_vue_vue_type_style_index_0_scoped_705bfe3e_inline_used_lang_default = ".bar[data-v-705bfe3e]{block-size:var(--bar);container-type:inline-size}.bar-row[data-v-705bfe3e]{--gap:var(--spacing-1);--identity-pad:calc(1.5 * var(--spacing-1));--chip-pad:calc(2 * (1px + var(--spacing-1)));--identity-min:calc(min(72px, 24cqi));--row-pad:clamp(var(--identity-pad), 1.5cqi, 5 * var(--spacing-1));--control-max:max(var(--spacing-control), (100cqi - 2 * (var(--identity-min) + var(--row-pad)) - 5 * var(--gap)) / 3);--queue-chip-width:min(var(--queue-slot) + var(--chip-pad), var(--control-max));align-items:center;gap:var(--gap);block-size:100%;padding-inline:var(--row-pad);white-space:nowrap;font-size:var(--text-small);display:flex;position:relative}.identity[data-v-705bfe3e]{text-overflow:ellipsis;overflow:hidden}.project[data-v-705bfe3e]{max-inline-size:calc(min(15cqi,16ch))}.flow-title[data-v-705bfe3e]{max-inline-size:calc(min(27cqi,32ch))}.stage-title[data-v-705bfe3e]{max-inline-size:calc(min(24cqi,28ch))}.flow-title[data-v-705bfe3e],.stage-title[data-v-705bfe3e]{min-inline-size:var(--identity-min);border-inline-start:1px solid var(--color-line);padding-inline-start:var(--identity-pad)}.slots[data-v-705bfe3e]{align-items:center;gap:var(--gap);min-inline-size:var(--current-slot);flex:1 0 0;display:flex;overflow:clip}:is(.queue-chip[data-v-705bfe3e],.waiting-chip[data-v-705bfe3e],.open-count[data-v-705bfe3e],.waiting-count[data-v-705bfe3e]){padding-inline:var(--spacing-1)}.queue-chip[data-v-705bfe3e]{inline-size:var(--queue-chip-width);gap:0}.waiting-chip[data-v-705bfe3e]{inline-size:calc(15ch + var(--chip-pad));justify-content:space-between}.open-count[data-v-705bfe3e]{inline-size:calc(var(--open-slot) + var(--chip-pad))}.waiting-count[data-v-705bfe3e]{inline-size:calc(var(--other-slot) + var(--chip-pad))}.ruler[data-v-705bfe3e]{visibility:hidden;pointer-events:none;display:flex;position:absolute;inset-inline-start:0}.ruler[data-v-705bfe3e]>*{flex:none}.gap-size[data-v-705bfe3e]{inline-size:var(--gap)}.action[data-v-705bfe3e]{max-inline-size:var(--control-max)}.action-hint[data-v-705bfe3e]{min-inline-size:min(max(2ch,var(--count-slot)),100%);font-variant-numeric:tabular-nums;place-items:center;display:grid}.action-icon[data-v-705bfe3e]{display:none}@container (width<520px){.action[data-v-705bfe3e]{padding-inline:var(--spacing-1);min-inline-size:min(max(var(--spacing-control),var(--count-slot) + var(--chip-pad)),var(--control-max));grid-template-columns:minmax(0,1fr);place-content:center;place-items:center;gap:0;display:grid}:is(.action-hint[data-v-705bfe3e]:has(kbd),.action-label[data-v-705bfe3e]){display:none}.action-icon[data-v-705bfe3e]{display:block}}";
 var init_entry_styles_2_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-3.mjs.mjs
@@ -118690,7 +118777,7 @@ var init_entry_styles_8LlKlO1Q = __esm(() => {
   init_vue();
   entryStyles_8LlKlO1Q = [
     Button_vue_vue_type_style_index_0_scoped_3df077bb_inline_used_lang_default,
-    FlowBar_vue_vue_type_style_index_0_scoped_bbc43170_inline_used_lang_default,
+    FlowBar_vue_vue_type_style_index_0_scoped_705bfe3e_inline_used_lang_default,
     QuestionFigure_vue_vue_type_style_index_0_scoped_1f52258a_inline_used_lang_default,
     QuestionBlock_vue_vue_type_style_index_0_scoped_dd8cabfc_inline_used_lang_default,
     DocumentBody_vue_vue_type_style_index_0_scoped_6af404ef_inline_used_lang_default,
@@ -118740,7 +118827,7 @@ var FlowBarStyles_mv9LoS5r;
 var init_FlowBar_styles_mv9LoS5r = __esm(() => {
   init_entry_styles_2_mjs();
   FlowBarStyles_mv9LoS5r = [
-    FlowBar_vue_vue_type_style_index_0_scoped_bbc43170_inline_used_lang_default
+    FlowBar_vue_vue_type_style_index_0_scoped_705bfe3e_inline_used_lang_default
   ];
 });
 
@@ -119457,7 +119544,7 @@ var NodeRenderResponse = class {
     _to.shift();
   }
   return [..._from.map(() => ".."), ..._to].join("/");
-}, entryIds, entryFileName = "C_jkc7Ba.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
+}, entryIds, entryFileName = "U7Z7KaBq.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
 var init_renderer = __esm(() => {
   init_nitro();
   init_dist2();

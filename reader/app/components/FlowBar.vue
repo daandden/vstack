@@ -2,28 +2,20 @@
 import Button from "~/components/ui/Button.vue";
 import { current, jumpOpen, mapOpen, mapTab, tab } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
-import { questionHasConcern, stageWorkName } from "~/utils/flow";
+import { stageWorkName } from "~/utils/flow";
+import { packWaitingChips, waitingChips } from "~/utils/waiting-chips";
 
 const { flow } = useReaderState();
 const f = computed(() => flow.value!);
 const stage = computed(() => f.value.stage.get(tab.value));
 const stageName = computed(() => stage.value ? stageWorkName(f.value, stage.value) : tab.value === "topics" ? "Topics" : "Overview");
-const queue = computed(() => {
-  if (!stage.value) return [];
-  return f.value.next.flatMap((id) => {
-    const q = f.value.question.get(id);
-    if (!q || q.stage !== stage.value!.id) return [];
-    return [{ q, concern: questionHasConcern(f.value, q) }];
-  });
-});
-const selected = computed(() => queue.value.find(({ q }) => q.id === current.value));
-const other = computed(() => f.value.stages.filter(st => st.id !== tab.value && st.open_questions > 0));
+const chips = computed(() => waitingChips(f.value, tab.value, current.value));
 const slotSizes = computed(() => ({
-  "--queue-slot": `${String(queue.value.at(-1)?.q.q ?? 1).length + 2}ch`,
-  "--open-slot": `${String(queue.value.length).length + 6}ch`,
-  "--queue-count-slot": `${String(queue.value.length).length + 1}ch`,
-  "--other-slot": `${String(other.value.length).length + 1}ch`,
-  "--current-slot": selected.value ? "var(--queue-chip-width)" : "0px",
+  "--queue-slot": `${String(chips.value.queue.at(-1)?.q.q ?? 1).length + 2}ch`,
+  "--open-slot": `${String(chips.value.questionCount).length + 6}ch`,
+  "--queue-count-slot": `${String(chips.value.questionCount).length + 1}ch`,
+  "--other-slot": `${String(chips.value.stageCount).length + 1}ch`,
+  "--current-slot": chips.value.selected ? "var(--queue-chip-width)" : "0px",
 }));
 const chipClass = "inline-flex min-h-control shrink-0 touch-manipulation cursor-pointer items-center justify-center gap-1 rounded-sm border border-flow-line text-flow-toned no-underline outline-offset-[-2px] @hover:text-flow-lavender active:text-flow-lavender";
 
@@ -38,36 +30,9 @@ function measure() {
 }
 useResizeObserver([slots, ruler], measure);
 watch(slotSizes, measure, { flush: "post" });
-const packed = computed(() => {
-  const active = Number(!!selected.value);
-  const n = queue.value.length - active;
-  const m = other.value.length;
-  const [chip = 0, open = 0, waiting = 0, more = 0, gap = 0] = sizes.value;
-  let questions = 0;
-  let stages = 0;
-  if (!chip || !width.value) return { questions, stages, openCount: false, waitingCount: false };
-  const size = (qs: number, sts: number, hasOpen: boolean, hasMore: boolean) => {
-    const count = active + qs + sts + Number(hasOpen) + Number(hasMore);
-    return (active + qs) * chip + sts * waiting + Number(hasOpen) * open + Number(hasMore) * more
-      + Math.max(0, count - 1) * gap;
-  };
-  const openCount = n > 0 && size(0, 0, true, false) <= width.value;
-  const waitingCount = m > 0 && size(0, 0, openCount, true) <= width.value;
-  const fits = (qs: number, sts: number) => size(qs, sts, openCount && qs < n, waitingCount && sts < m) <= width.value;
-  if (m && fits(0, 1)) stages = 1;
-  questions = Math.min(n, Math.floor(width.value / chip));
-  while (questions && !fits(questions, stages)) questions--;
-  for (let i = Math.min(3, m); i > stages; i--) {
-    if (fits(questions, i)) { stages = i; break; }
-  }
-  return { questions, stages, openCount: openCount && questions < n, waitingCount: waitingCount && stages < m };
-});
-const visibleQueue = computed(() => {
-  let rest = packed.value.questions;
-  return queue.value.filter(item => item === selected.value || rest-- > 0);
-});
-const hiddenQueue = computed(() => queue.value.length - visibleQueue.value.length);
-const hiddenStages = computed(() => other.value.length - packed.value.stages);
+const packed = computed(() => packWaitingChips(chips.value, width.value, sizes.value));
+const hiddenQueue = computed(() => packed.value.hiddenQueue);
+const hiddenStages = computed(() => packed.value.hiddenStages);
 const waitingLabel = computed(() => `+${hiddenStages.value} waiting ${hiddenStages.value === 1 ? "Stage" : "Stages"}`);
 const queueLabel = computed(() => `+${hiddenQueue.value} open`);
 const inlineWaiting = computed(() => hiddenStages.value > 0 && !packed.value.waitingCount);
@@ -87,14 +52,14 @@ function openMap() {
       <span class="identity stage-title text-flow-blue font-semibold" :title="stageName" :data-state="stage?.state" dir="auto">{{ stageName }}</span>
 
       <div ref="slots" class="slots">
-        <a v-for="{ q, concern } in visibleQueue" :key="q.id" :href="`#${q.id}`" class="queue-chip aria-[current=location]:border-flow-blue aria-[current=location]:bg-flow-accented"
+        <a v-for="{ q, concern } in packed.questions" :key="q.id" :href="`#${q.id}`" class="queue-chip aria-[current=location]:border-flow-blue aria-[current=location]:bg-flow-accented"
           :class="[chipClass, concern ? 'text-flow-peach!' : current === q.id ? 'text-flow-blue!' : '']"
           :aria-current="current === q.id ? 'location' : undefined" :aria-label="`Q${q.q}. ${q.title}${concern ? ' · Concern recorded' : ''}`"
           :title="`${q.title}${concern ? ' · Concern recorded' : ''}`"><span class="truncate">Q{{ q.q }}</span><span v-if="concern" class="shrink-0 font-extrabold" aria-hidden="true">!</span></a>
         <Button v-if="packed.openCount" variant="bare" class="open-count" :class="chipClass" aria-haspopup="dialog" @click="jumpOpen = true"><span class="truncate">{{ queueLabel }}</span></Button>
-        <a v-for="st in other.slice(0, packed.stages)" :key="st.id" :href="`#${st.id}`" class="waiting-chip" :class="chipClass"
-          :title="`${stageWorkName(f, st)} · ${st.open_questions} open`" :aria-label="`${stageWorkName(f, st)} · ${st.open_questions} open`">
-          <span class="truncate" dir="auto">{{ stageWorkName(f, st) }}</span><span class="shrink-0 text-flow-peach">{{ st.open_questions }}</span>
+        <a v-for="{ stage: st, count, name } in packed.stages" :key="st.id" :href="`#${st.id}`" class="waiting-chip" :class="chipClass"
+          :title="`${name} · ${count} open`" :aria-label="`${name} · ${count} open`">
+          <span class="truncate" dir="auto">{{ name }}</span><span class="shrink-0 text-flow-peach">{{ count }}</span>
         </a>
         <Button v-if="packed.waitingCount" variant="bare" class="waiting-count" :class="chipClass" aria-haspopup="dialog"
           :aria-label="waitingLabel" :title="waitingLabel" @click="openMap"><span class="truncate">+{{ hiddenStages }}</span></Button>
