@@ -58,14 +58,14 @@ test("fixture relay refuses the whole listing when the structured response canno
   expect(refused).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32603, message: "Could not isolate the fixture document listing" } });
 });
 
-test("retains only the document returned by creation before its first save", () => {
+test.each(["Seed-Product.fig", "Feature-Design.fig"])("retains the created document before and after saving %s", filename => {
   const work = mkdtempSync(join(tmpdir(), "open-pencil-seed-relay-"));
   try {
     const fixture = join(work, "fixture");
     mkdirSync(fixture);
-    const saved = { id: "new", path: join(fixture, "Seed-Product.fig"), active: false };
+    const saved = { id: "new", path: join(fixture, filename), active: false };
     const decoy = { id: "decoy", path: join(fixture, "Decoy.fig"), active: true };
-    const foreign = { id: "foreign-decoy", path: join(work, "Decoy.fig"), active: false };
+    const foreign = { id: "foreign-decoy", path: join(work, filename), active: false };
     for (const doc of [saved, decoy, foreign]) writeFileSync(doc.path, "");
     const pathless = { id: "new", path: null, active: false, pages: [{ id: "page", name: "Page 1" }] };
     const foreignUntitled = { id: "unowned", path: null, active: false };

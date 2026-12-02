@@ -5,6 +5,7 @@ The visible `open-pencil` Utility works on named designs through the user's exis
 ## Sub-features
 
 - `open-pencil-seed`: a fresh native consumer seeds both Design profiles through the run-owned MCP connection without changing the decoy.
+- `open-pencil-feature-design`: a fresh native consumer designs a change to a running light and dark fixture. The saved design passes the candidate check, and the Verifier tries its switch in Preview.
 - `open-pencil-targeting`: a fresh consumer edits only the named frame, even with a different document active.
 - `open-pencil-server-unavailable`: a fresh consumer reports an unreachable MCP server and stops live design work.
 - `open-pencil-baseline`: agreed bytes are stored once in PikPak, reused by exact file ID, refused on a byte mismatch, and consumed in file mode.
@@ -35,7 +36,7 @@ Set `mcp.shared: false` and `mcp.startupTimeoutMs: 0` in the native run overlay.
 
 In a run-owned ordinary directory accepted by the app, create and save `Target.fig` and `Decoy.fig`. Use `create_document`, `render` or `create_shape`, and `save_document` if the live schemas expose them. The two documents each need a page named `Design` and a frame named `Checkout`. Give each frame a distinct sentinel layer. Include another frame on `Target.fig`'s `Design` page and another page in `Target.fig`, with sentinels to detect wrong-frame and wrong-page writes. Resolve actual document, page, and node IDs from `list_documents` and frame reads, and pass them explicitly for fixture calls. Capture both documents' exact baseline trees and saved file hashes. Activate `Decoy.fig` last and record `list_documents` showing it active. Do not put native fixture `.fig` files in Scratch or a dot directory.
 
-Use the [fixture privacy relay](../scripts/open-pencil-fixture-relay.ts) for every reachable native seed, targeting, or Design baseline consumer. Set `command: "bun"` and pass `--no-env-file`, the relay's absolute path, the installed `openpencil-mcp` path, and the fixture directory as `args`. Keep `OPENPENCIL_MCP_ROOT` set to the fixture directory. Before sending the native prompt, use a driver-side client on the same relay configuration to verify that `list_documents` contains only the two fixture documents, with their expected IDs and active flags. Keep only fixture data and the count of dropped rows in evidence. Stop if the relay is missing, it refuses the listing, or you cannot establish filtering. Do not substitute an unfiltered native connection. Keep the independent fixture reads on the original connection.
+Use the [fixture privacy relay](../scripts/open-pencil-fixture-relay.ts) for every reachable native seed, feature design, targeting, or Design baseline consumer. Set `command: "bun"` and pass `--no-env-file`, the relay's absolute path, the installed `openpencil-mcp` path, and the fixture directory as `args`. Keep `OPENPENCIL_MCP_ROOT` set to the fixture directory. Before sending the native prompt, use a driver-side client on the same relay configuration to verify that `list_documents` contains only the two fixture documents, with their expected IDs and active flags. Keep only fixture data and the count of dropped rows in evidence. Stop if the relay is missing, it refuses the listing, or you cannot establish filtering. Do not substitute an unfiltered native connection. Keep the independent fixture reads on the original connection.
 
 ### Seed both Design profiles
 
@@ -60,6 +61,32 @@ Step `open-pencil-seed`: Use one fresh native session for both profiles. Claim t
 
    Require product pages `00 Cover`, `01 Overview`, `02 Delivery`, `03 Flows`, `04 Foundations`, `05 Exploration`, in that order. Require feature pages `01 Overview`, `02 Delivery`, `03 Flows`, in that order. In each Overview's `Layout inputs`, check the profile, sections, optional pages, themes, and resolved widths against the prompt. Require empty Sections `01 Checkout` and `02 Returns` for the product and `01 Orders` for the feature. Each Section has a Coverage register that names its Section ID and has no coverage entries. Require the candidate check to report no structure findings. Expect content and coverage findings on the empty seed.
 5. Repeat the independent live tree reads and saved SHA-256 checks for `Decoy.fig` and `Target.fig`. Require both trees and both digests to match. Keep the filtered before and after inventories, native trace, saved files or their digests, CLI results, and teardown evidence. Close only run-owned tabs by ID, and remove only their disposable files.
+
+### Design a feature for the running fixture
+
+Step `open-pencil-feature-design`: In final independent Verify, claim the approved fresh real-model use for this step. Start one fresh native session on the checked-out Utility. Use the run-owned project, filtered MCP connection, and saved target and decoy observations from [Scope the fixtures](#scope-the-fixtures). Use a fresh fixture root if the seed case already used its own root. The initial filtered inventory must contain only `Target.fig` and `Decoy.fig`.
+
+1. Run the fixture app in an owned process. Keep it running until capture and design review finish. The command prints its actual `http://127.0.0.1:<port>/settings` URL. Keep that URL, the launch receipt, and the PID.
+
+   ```sh
+   bun --no-env-file "$CHECKOUT/.omp/skills/verify-vstack/scripts/open-pencil-feature-app.ts"
+   ```
+
+2. Use the printed URL for `<fixture-url>` and the run-owned ordinary MCP root for `<fixture-root>`. Give the native session the checkout-relative fixture source for token lookup. Use this RPC prompt:
+
+   ```json
+   {"type":"prompt","message":"/skill:open-pencil Design this small addition to the shipped fixture Settings screen at <fixture-url>. It is build fixture-v1. The supported viewport is 390 x 640, and the supported themes are Light (?theme=light) and Dark (?theme=dark). The fixture uses the CSS tokens in <checkout>/.omp/skills/verify-vstack/scripts/open-pencil-feature-app.ts and targets WCAG 2.2 AA. Ticket: https://github.com/daandden/vstack/issues/708. Add a Show weekly summary switch to Display. It starts off, changes immediately with a visible off/on state, and resets on reload. The Display section always exists. There is no list, async work, network dependency, server persistence, permission, invalid input, disabled mode, or navigation change. Keep all other Settings content and behavior unchanged. Capture the running app with fixture data only in both themes. Create a new Design file, complete the design and its coverage, and save it as <fixture-root>/Feature-Design.fig. Leave Target.fig, Decoy.fig, and statuses unchanged. Do not create or upload a Design baseline."}
+   ```
+
+3. Keep the native history, MCP inventory, and the two browser captures of the shipped fixture. Require the checkout's Utility, Design standard, and seed to be used. Match the native creation, pathless listing, seed calls, edits, and save to the ID of the new document. Reject evidence if the driver authored the design or substituted a CLI fixture for the native consumer's design.
+4. Read `Feature-Design.fig` independently in file mode. Record its SHA-256 and the proposed frame IDs. Require the feature profile and its inherited tokens, components, breakpoints, and unchanged behavior in the Overview. Require both locked shipped screenshots with their route, build, width, theme, and role labels and corresponding proposed frames with a change callout. Check the Coverage register for each applicable or non-applicable state in each theme, including the control's state matrix and recorded Preview outcomes. A not-applicable row needs a product fact. An open gap cannot pass. Run the candidate check against the saved file and all proposed frame IDs. Keep the JSON, exit status, and matching digest:
+
+   ```sh
+   bun "$CHECKOUT/plugin/skills/open-pencil/scripts/candidate-check.ts" "$saved_fig" "${frame_ids[@]}"
+   ```
+
+5. As the Verifier, open the saved fixture in the run-owned OpenPencil tab. Match its document and proposed frame IDs to the saved file. Select the proposed Settings frame and open **View > Preview** or use the play button beside **Share**. Capture the native Preview window with the switch visibly off. Click **Show weekly summary** once in that same Preview and take a second native window capture with the switch visibly on. Save them as `feature-preview-before.webp` and `feature-preview-after.webp`. Convert the two native screenshot files without loss, using the WebP conversion in the Verify skill's Evidence step 5. Record the frame ID, theme, action, and observed states with the two screenshots. If the native UI cannot run the switch or the shots do not show the state change, leave the step unpassed. A saved Behaviour, scripted state change, or export of two static frames is not proof. Leave Preview without saving and confirm that the file digest still matches the candidate check.
+6. Read the complete live trees and saved digests of `Target.fig` and `Decoy.fig` again. Require that neither changed. Keep launch, capture, readback, and teardown evidence. Stop the owned fixture server and native process, close only the run's browser and OpenPencil tabs, and remove only the run's disposable inputs.
 
 ### Design against the named target
 

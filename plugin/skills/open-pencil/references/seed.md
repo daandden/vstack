@@ -1,8 +1,8 @@
 # Seed a new design
 
-Use the seed for a new document, not to restructure an existing file. Choose the product profile for a new product or full redesign. Choose the feature profile for a change to a shipped app. State your choice and use the user's override if they give one.
+Seed an empty new document. Resolve the profile and project inputs using the [Design standard](design-standard.md) before generating tool calls.
 
-Write a case JSON file. List flows for the product profile or affected screens for the feature profile in `sections`. The seed numbers them in input order. Record the project's themes in order. If the project does not declare its themes, ask instead of assuming a theme. Supply `widths` when the project declares viewports. Otherwise the seed uses the Layout manifest's default viewports.
+Write a case JSON file. List flows for the product profile or affected screens for the feature profile in `sections`. The seed numbers them in input order. Pass the resolved `themes` in order. Pass `widths` to override the Layout manifest defaults.
 
 ```json
 {
@@ -14,7 +14,7 @@ Write a case JSON file. List flows for the product profile or affected screens f
 }
 ```
 
-For a feature, select `navigation-change` when a path between screens changes. Select `component-change` when the change adds or changes components. For a product, select `exploration` if you need the optional Exploration page. Omit `optionalPages` when no optional page applies.
+Use the optional page keys in the [Layout manifest](../scripts/layout-manifest.ts). Omit `optionalPages` when none apply.
 
 ```sh
 bun "$(realpath skill://open-pencil/scripts/seed.ts)" "$case_json"

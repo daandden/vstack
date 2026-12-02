@@ -10,7 +10,7 @@ type JsonObject = Record<string, unknown>;
 type RpcId = string | number;
 const pendingCalls = new Map<RpcId, string | undefined>();
 const createdDocuments = new Set<string>();
-const fixtureFiles = new Set(['Target.fig', 'Decoy.fig', 'Seed-Product.fig', 'Seed-Feature.fig']);
+const fixtureFiles = new Set(['Target.fig', 'Decoy.fig', 'Seed-Product.fig', 'Seed-Feature.fig', 'Feature-Design.fig']);
 
 function object(value: unknown): JsonObject {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Unexpected MCP object');
