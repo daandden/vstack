@@ -131,7 +131,14 @@ const realpath = (path: string) => {
   try { return realpathSync(path); } catch { return ""; }
 };
 
-export function ompWorktreeListing(base: string): { ok: boolean; reason?: string; paths: Set<string>; parentRepos: Map<string, string>; ovnfsParentRepos: Map<string, string | undefined> } {
+export function ompWorktreeListing(base: string): {
+  ok: boolean;
+  reason?: string;
+  paths: Set<string>;
+  parentRepos: Map<string, string>;
+  ovnfsParentRepos: Map<string, string | undefined>;
+  kindConflicts: Map<string, string | undefined>;
+} {
   return readOmpWorktreeListing(base);
 }
 
@@ -156,10 +163,15 @@ function readOmpWorktreeListing(base: string, normalizePath = (path: string) => 
         if (parentRepo) parentRepos.set(path, parentRepo);
       }
     }
-    for (const path of native) ovnfsParentRepos.delete(path);
-    return { ok: true, paths, parentRepos, ovnfsParentRepos };
+    const kindConflicts = new Map<string, string | undefined>();
+    for (const path of native) {
+      if (!ovnfsParentRepos.has(path)) continue;
+      kindConflicts.set(path, ovnfsParentRepos.get(path));
+      ovnfsParentRepos.delete(path);
+    }
+    return { ok: true, paths, parentRepos, ovnfsParentRepos, kindConflicts };
   } catch (e) {
-    return { ok: false, reason: `cannot read omp worktree list --json for ${base}: ${(e as Error).message}`, paths: new Set(), parentRepos: new Map(), ovnfsParentRepos: new Map() };
+    return { ok: false, reason: `cannot read omp worktree list --json for ${base}: ${(e as Error).message}`, paths: new Set(), parentRepos: new Map(), ovnfsParentRepos: new Map(), kindConflicts: new Map() };
   }
 }
 
@@ -347,7 +359,10 @@ export function listNativeCheckoutsForCleanup(base: string) {
   }
   const paths = listedPaths();
   const listing = readOmpWorktreeListing(base, paths.normalize);
-  const locations = scanCheckoutLocations(base, { ...listing, paths: new Set([...listing.paths].filter((path) => !listing.ovnfsParentRepos.has(path))) });
+  const locations = scanCheckoutLocations(base, {
+    ...listing,
+    paths: new Set([...listing.paths].filter((path) => !listing.ovnfsParentRepos.has(path) && !listing.kindConflicts.has(path))),
+  });
   const instances = collectListedInstances(locations, ({ path, entry, kind }) => {
     const original = paths.original.get(entry) ?? entry;
     const observed = original ? before.get(join(original, path.slice(entry.length))) : undefined;
