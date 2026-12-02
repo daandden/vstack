@@ -256,6 +256,22 @@ _Avoid_: code scaffold, implementation plan
 The OpenPencil .fig file that one change agreed on, identified by its recorded SHA-256. implement and Verify build and check against it, while the live design document can keep changing.
 _Avoid_: design handoff, mockup, PNG export
 
+**Design standard**:
+The rules every OpenPencil design follows: its page and canvas structure, how it uses OpenPencil's features, and what it must contain before a Design baseline is agreed.
+_Avoid_: design template, design guidelines
+
+**Layout manifest**:
+The open-pencil Utility's single record of a Design standard's pages, sections, names, spacing, and default widths, for each Design profile. It seeds new design files and checks saved ones.
+_Avoid_: design template, scaffold
+
+**Design profile**:
+The variant of the Design standard that one design file follows. The product profile covers a new product or a full redesign. The feature profile covers a change to an app that already ships, showing only the new or changed UI beside the shipped UI.
+_Avoid_: design mode, design level
+
+**Coverage register**:
+The frame beside each delivery section of a design file that lists every expected screen, state, width, and theme with its frame, its Preview trial, or a product fact that makes it not applicable.
+_Avoid_: QA page, checklist, ledger
+
 **Blast radius**:
 The review axis that lists what code outside a diff depends on and may break. code-review runs it through the blast-radius skill, and a PR body reports it under its Blast Radius heading. It is not a security review.
 _Avoid_: Safety (for this axis), safety review

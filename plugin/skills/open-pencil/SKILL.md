@@ -11,6 +11,7 @@ For standalone result-producing work, follow `skill://flow-page`'s "Stage entry/
 
 - To save and agree frames before handoff, or to hand over the exact saved file the user agreed to in the grill, follow [Create a Design baseline](references/create-design-baseline.md).
 - To build or verify against an existing Design baseline, follow [Fetch and verify a Design baseline](references/fetch-design-baseline.md). Start there even when the editor or MCP server is unavailable.
+- To inspect a saved candidate without the editor, use the [candidate check and canvas encodings](references/candidate-check.md).
 
 ## Locate the live target
 

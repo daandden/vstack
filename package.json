@@ -22,6 +22,7 @@
     "@oh-my-pi/pi-ai": "19.2.1",
     "@oh-my-pi/pi-coding-agent": "19.2.1",
     "@oh-my-pi/pi-tui": "19.2.1",
+    "@open-pencil/cli": "0.17.0",
     "@tanstack/vue-form": "1.33.5",
     "@tanstack/vue-table": "8.21.3",
     "@types/bun": "^1.4.4",

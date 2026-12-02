@@ -1,0 +1,139 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { openPencilCLI } from "../openpencil-cli.ts";
+
+const run = openPencilCLI();
+const [variant, output] = process.argv.slice(2);
+if (!variant || !output?.endsWith(".fig")) {
+  throw new Error("Usage: bun product-candidate.ts VARIANT OUTPUT.fig");
+}
+
+const code = `
+const variant = ${JSON.stringify(variant)};
+const cover = figma.currentPage;
+const badFace = variant === "render-failure" ? cover.children[0] : undefined;
+cover.name = "00 Cover";
+const overview = figma.createPage(); overview.name = "01 Overview";
+const delivery = figma.createPage(); delivery.name = "02 Delivery";
+if (variant === "page-order") {
+  figma.createPage().name = "04 Foundations";
+  figma.createPage().name = "03 Flows";
+} else {
+  figma.createPage().name = "03 Flows";
+  if (variant !== "missing-page") figma.createPage().name = "04 Foundations";
+}
+await figma.loadFontAsync({ family: "Inter", style: "Regular" });
+function frame(parent, name, x, y, width, height) {
+  const f = figma.createFrame();
+  parent.appendChild(f);
+  f.name = name; f.x = x; f.y = y; f.resize(width, height);
+  return f;
+}
+function text(parent, name, value, y = 0) {
+  const t = figma.createText();
+  parent.appendChild(t);
+  t.name = name; t.fontSize = 16; t.characters = value; t.y = y;
+  return t;
+}
+const title = frame(cover, "Cover", 0, 0, 1920, 1080);
+title.layoutMode = "VERTICAL";
+title.primaryAxisSizingMode = "FIXED";
+title.counterAxisSizingMode = "FIXED";
+title.itemSpacing = 16;
+Object.entries({ Project: "Fixture", Feature: "Orders", Owner: "Design team", "Ticket link": "https://example.test/orders", Date: "2026-12-02", Purpose: "Show customer orders." })
+  .forEach(([name, value], i) => text(title, name, value, 32 * i));
+const inputs = frame(overview, "Overview", 0, 0, 800, 400);
+const custom = variant === "custom-width" || variant === "grid";
+const widths = custom ? [{ width: 880, height: 620 }] : [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
+const themes = custom ? ["Warm"] : ["Light", "Dark"];
+if (variant !== "no-profile") {
+  text(inputs, "Layout inputs", JSON.stringify({ profile: "product", ...(variant !== "defaults" && { widths }), themes }, null, 2));
+}
+const section = figma.createSection();
+delivery.appendChild(section); section.name = "01 Orders"; section.x = 0; section.y = 0;
+const screens = variant === "grid" ? ["01 Orders", "02 Detail"] : ["01 Orders"];
+const states = variant === "grid" ? ["Ideal", "Error"] : ["Ideal"];
+const entries = [];
+const lint = [];
+let y = 64;
+let proposed;
+for (const { width, height } of widths) for (const theme of themes) for (const state of states) {
+  let x = 64;
+  for (const screen of screens) {
+    const cell = { screen, state, width, theme };
+    let draw = true;
+    if (width === 1440 && theme === "Dark") {
+      if (variant === "missing-theme") draw = false;
+      if (variant === "missing-register-frame") {
+        entries.push({ ...cell, kind: "frame", frameId: "999:999" });
+        draw = false;
+      }
+      if (variant === "product-na" || variant === "tool-limit") {
+        const product = variant === "product-na";
+        entries.push({ ...cell, kind: "not-applicable", basis: product ? "product-fact" : "tool-limit",
+          reason: product ? "Order history is disabled in this project theme." : "OpenPencil cannot run Select." });
+        draw = false;
+      }
+    }
+    if (draw) {
+      const f = frame(section, [screen, state, width, theme].join(" / "), x, y, width, height);
+      proposed ??= f;
+      text(f, "Order summary", "Your orders");
+      if (variant === "grid" && screen === "02 Detail" && state === "Error") {
+        entries.push({ ...cell, kind: "preview", frameId: f.id, result: "passed", reason: "Retried the failed order." });
+      } else {
+        entries.push({ ...cell, kind: "frame", frameId: f.id });
+      }
+    }
+    x += width + 80;
+  }
+  y += height + 96;
+}
+if (badFace) proposed.appendChild(badFace);
+if (variant === "lint" || variant === "lint-accounted") {
+  const blemish = proposed.children[0];
+  blemish.name = "Text";
+  if (variant === "lint-accounted") lint.push({ ruleId: "no-default-names", nodeId: blemish.id, reason: "Fixture simulates imported UI." });
+}
+const sectionWidth = 128 + Math.max(...widths.map(view => view.width)) * screens.length + (screens.length - 1) * 80;
+section.resizeWithoutConstraints(sectionWidth, y - 96 + 64);
+const register = frame(delivery, "Coverage register / " + section.name, sectionWidth + 80, 0, 800, 1400);
+text(register, "Coverage entries", JSON.stringify({ sectionId: section.id, screens, states, entries, lint }, null, 2));
+if (variant === "misnamed-frame") proposed.name = "Orders screen";
+if (variant === "duplicate-frame") {
+  const duplicate = figma.createSection();
+  delivery.appendChild(duplicate); duplicate.name = section.name; duplicate.y = section.height + 160;
+  const copy = frame(duplicate, proposed.name, proposed.x, proposed.y, proposed.width, proposed.height);
+  text(copy, "Order summary", "Your orders");
+}
+if (variant === "frame-position") proposed.x += 24;
+if (variant === "frame-size") proposed.resize(1439, 900);
+if (variant === "outside-delivery") {
+  const stray = figma.createSection();
+  cover.appendChild(stray); stray.name = "01 Stray flow";
+}
+if (variant === "frame-hierarchy") delivery.appendChild(proposed);
+if (variant === "exploration") {
+  const exploration = figma.createPage(); exploration.name = "05 Exploration";
+  proposed = frame(exploration, "Alternate orders", 0, 0, 390, 844);
+  text(proposed, "Alternative title", "Explore the order list.");
+}
+return { id: proposed.id, frameName: proposed.name };
+`;
+
+const work = mkdtempSync(join(tmpdir(), "open-pencil-fixture-"));
+try {
+  const seed = join(work, "blank.pen");
+  const children = variant === "render-failure"
+    ? [{ type: "text", id: "missing-face", name: "Unavailable fixture face", content: "Unavailable fixture face",
+        fontFamily: "Vstack Fixture Font That Does Not Exist", fontSize: 16, x: 100, y: 100 }]
+    : [];
+  writeFileSync(seed, JSON.stringify({ version: "2.8", children }));
+  const generated = run(["tool", "call", "eval", seed, "--args", JSON.stringify({ code }),
+    "--output", resolve(output), "--json"]);
+  if (generated.exitCode !== 0) throw new Error(`${generated.stdout}${generated.stderr}`);
+  process.stdout.write(generated.stdout);
+} finally {
+  rmSync(work, { recursive: true });
+}
