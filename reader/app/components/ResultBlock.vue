@@ -4,7 +4,6 @@ const { flow } = useReaderState();
 import { askLabel, type ResultView } from "~/utils/flow";
 
 const props = withDefaults(defineProps<{ r: ResultView; historical?: boolean }>(), { historical: false });
-const content = useTemplateRef<HTMLElement>("content");
 const f = computed(() => flow.value!);
 const shown = computed(() => new Map(props.r.shown.map((a) => [a.id, a])));
 const embedded = computed(() => new Set([...(props.r.doc?.figures ?? []), ...(props.r.comparison?.alternatives.flatMap((a) => a.attachments ?? []) ?? [])]));
@@ -22,7 +21,7 @@ const earlier = computed(() => [...props.r.history].reverse());
 <template>
   <component :is="historical ? 'article' : 'section'" :id="r.anchor" class="result grid gap-2" :class="historical ? 'border-s-2 border-flow-border ps-2' : undefined" :data-shape="r.shape" :aria-labelledby="`${r.anchor}-title`" :data-stop="historical ? undefined : ''">
     <span v-if="r.review && !historical" :id="`${r.stage}-review`" />
-    <div ref="content" class="grid min-w-0 gap-2">
+    <div class="grid min-w-0 gap-2">
     <CorrectionNotice :notice="r" />
     <header class="grid gap-1">
       <h2 :id="`${r.anchor}-title`" v-html="inline(r.title)" />
@@ -44,7 +43,6 @@ const earlier = computed(() => [...props.r.history].reverse());
     </div>
     </div>
     <ResultChanges v-if="!historical && r.history.length" :r="r" />
-    <ResultComments :r="r" :content="content" />
     <details v-if="r.history.length" :id="`${r.anchor}-history`" class="text-small open:grid open:gap-2 [&>:not(summary)]:text-body">
       <summary>Earlier revisions ({{ r.history.length }})</summary>
       <ResultBlock v-for="h in earlier" :key="h.anchor" :r="h" historical />

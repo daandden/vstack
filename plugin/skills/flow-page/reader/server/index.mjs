@@ -37602,19 +37602,6 @@ var init___path_2 = __esm(async () => {
   ____path_2 = flowHandler((request) => host.flow(request, "assets"));
 });
 
-// reader/.output/server/chunks/routes/f/_key/_id/_cap/comments.mjs
-var exports_comments = {};
-__export(exports_comments, {
-  default: () => comments
-});
-var comments;
-var init_comments = __esm(async () => {
-  init_nitro();
-  init_vue();
-  await init_flow_host();
-  comments = flowHandler((request) => host.flow(request, "comments"));
-});
-
 // reader/.output/server/chunks/routes/f/_key/_id/_cap/content.mjs
 var exports_content = {};
 __export(exports_content, {
@@ -100512,61 +100499,6 @@ function blockLabel(flow, b) {
     return `Answer reading: ${flow.question.get(st?.readings.find((r) => r.id === b.id)?.question ?? "")?.title ?? b.id}`;
   return "Summary";
 }
-async function refreshComments() {
-  const response = await fetch(new URL("comments", undefined.href), {
-    credentials: "same-origin",
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000)
-  });
-  if (!response.ok)
-    throw new Error(`Could not load Reader comments (${response.status}).`);
-  const raw = await response.text();
-  if (raw !== previous) {
-    readerComments.value = JSON.parse(raw).comments;
-    previous = raw;
-  }
-}
-async function saveComment(result, revision, edit, anchor, text) {
-  await changeComment({
-    version: 1,
-    result,
-    revision,
-    edit,
-    anchor,
-    text
-  });
-}
-async function editComment(id, text) {
-  await changeComment({
-    version: 1,
-    action: "edit",
-    id,
-    text
-  });
-}
-async function removeComment(id) {
-  await changeComment({
-    version: 1,
-    action: "remove",
-    id
-  });
-}
-async function changeComment(input) {
-  const response = await fetch(new URL("comments", undefined.href), {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(input),
-    signal: AbortSignal.timeout(5000)
-  });
-  if (!response.ok) {
-    const body = await response.json();
-    throw new Error(body.error ?? `Could not save Reader comment (${response.status}).`);
-  }
-  const body = await response.text();
-  readerComments.value = JSON.parse(body).comments;
-  previous = body;
-}
 function useReaderState() {
   return {
     flow: useState("flow"),
@@ -107467,11 +107399,11 @@ var import_es53, _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespac
   for (const [key, val] of props)
     target[key] = val;
   return target;
-}, _sfc_setup$64, Button_default, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, size$1 = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), STATE_LABELS, CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, PROVENANCE, SHAPE_LABELS, optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, readerComments, previous = "", current, mapOpen, mapTab, jumpOpen, tab, shown = (el) => el.getClientRects().length > 0, stops = () => [...undefined.querySelectorAll("[data-stop]:not(details[open])")].filter((el) => {
+}, _sfc_setup$60, Button_default, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, size$1 = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), STATE_LABELS, CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, PROVENANCE, SHAPE_LABELS, optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, current, mapOpen, mapTab, jumpOpen, tab, shown = (el) => el.getClientRects().length > 0, stops = () => [...undefined.querySelectorAll("[data-stop]:not(details[open])")].filter((el) => {
   if (!shown(el))
     return false;
   return !(el.matches("details[data-reading-fold] > summary") ? el.parentElement?.parentElement : el.parentElement)?.closest("details[data-reading-fold]:not([open])");
-}), chipClass = "inline-flex min-h-control shrink-0 touch-manipulation cursor-pointer items-center justify-center gap-1 rounded-sm border border-flow-line text-flow-toned no-underline outline-offset-[-2px] @hover:text-flow-lavender active:text-flow-lavender", FlowBar_vue_vue_type_script_setup_true_lang_default, _sfc_setup$63, FlowBar_default, FlowMasthead_vue_vue_type_script_setup_true_lang_default, _sfc_setup$62, FlowMasthead_default, ContextNotes_vue_vue_type_script_setup_true_lang_default, _sfc_setup$61, ContextNotes_default, sharedClock, OpenDecisions_vue_vue_type_script_setup_true_lang_default, _sfc_setup$60, OpenDecisions_default, ProgressPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$59, ProgressPanel_default, ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, ChangedSinceVisit_default, StageOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, StageOverview_default, TopicLinks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, TopicLinks_default, FlowOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, FlowOverview_default, RoundHeader_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, RoundHeader_default, CorrectionNotice_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, CorrectionNotice_default, FigureSource_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, FigureSource_default, FigureCaption_vue_vue_type_script_setup_true_lang_default, _sfc_setup$51, FigureCaption_default, settingsByModel, trackedSankey, FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", BASE$1 = "#1e1e2e", TEXT = "#cdd6f4", SURFACE = "#313244", BORDER = "#6c7086", MAUVE = "#cba6f7", ROLES, ACCENTS, CHARTS, PELE_CLASS, SHAPE, PAINT, decode = (s) => s.replace(/&(?:quot|apos|amp|lt|gt|#\d+|#x[\da-f]+);/gi, (s) => ({
+}), chipClass = "inline-flex min-h-control shrink-0 touch-manipulation cursor-pointer items-center justify-center gap-1 rounded-sm border border-flow-line text-flow-toned no-underline outline-offset-[-2px] @hover:text-flow-lavender active:text-flow-lavender", FlowBar_vue_vue_type_script_setup_true_lang_default, _sfc_setup$59, FlowBar_default, FlowMasthead_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, FlowMasthead_default, ContextNotes_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, ContextNotes_default, sharedClock, OpenDecisions_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, OpenDecisions_default, ProgressPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, ProgressPanel_default, ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, ChangedSinceVisit_default, StageOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, StageOverview_default, TopicLinks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, TopicLinks_default, FlowOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$51, FlowOverview_default, RoundHeader_vue_vue_type_script_setup_true_lang_default, _sfc_setup$50, RoundHeader_default, CorrectionNotice_vue_vue_type_script_setup_true_lang_default, _sfc_setup$49, CorrectionNotice_default, FigureSource_vue_vue_type_script_setup_true_lang_default, _sfc_setup$48, FigureSource_default, FigureCaption_vue_vue_type_script_setup_true_lang_default, _sfc_setup$47, FigureCaption_default, settingsByModel, trackedSankey, FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", BASE$1 = "#1e1e2e", TEXT = "#cdd6f4", SURFACE = "#313244", BORDER = "#6c7086", MAUVE = "#cba6f7", ROLES, ACCENTS, CHARTS, PELE_CLASS, SHAPE, PAINT, decode = (s) => s.replace(/&(?:quot|apos|amp|lt|gt|#\d+|#x[\da-f]+);/gi, (s) => ({
   "&quot;": '"',
   "&apos;": "'",
   "&amp;": "&",
@@ -107479,7 +107411,7 @@ var import_es53, _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespac
   "&gt;": ">"
 })[s] ?? String.fromCodePoint(parseInt(s.slice(s[2] === "x" ? 3 : 2, -1), s[2] === "x" ? 16 : 10))), DIAGRAM_CONFIG, DIAGRAM_FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", SVG = "http://www.w3.org/2000/svg", ELEMENTS, UNSAFE, SHAPES = ":is(rect, path, polygon, circle, ellipse)", MOCHA_PAINTS, PAINT_ATTRIBUTES, BASE = `:host { display: block; inline-size: fit-content; max-inline-size: 100%; overflow-x: auto; }
 svg { display: block; max-inline-size: none; block-size: auto; }
-text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$50, DiagramFigure_default, FigureList_vue_vue_type_script_setup_true_lang_default, _sfc_setup$49, FigureList_default, VISUAL_KINDS, ASK_REASONS, QuestionFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$48, QuestionFigure_default, EarlierAttempt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$47, EarlierAttempt_default, QuestionBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$46, QuestionBlock_default, QuestionRecord_vue_vue_type_script_setup_true_lang_default, _sfc_setup$45, QuestionRecord_default, ReviewSummary_vue_vue_type_script_setup_true_lang_default, _sfc_setup$44, ReviewSummary_default, CodeFrame_vue_vue_type_script_setup_true_lang_default, _sfc_setup$43, CodeFrame_default, ArtifactView_vue_vue_type_script_setup_true_lang_default, _sfc_setup$42, ArtifactView_default, AttachmentFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$41, AttachmentFigure_default, HEADER, HUNK, linesOf = (s) => {
+text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$46, DiagramFigure_default, FigureList_vue_vue_type_script_setup_true_lang_default, _sfc_setup$45, FigureList_default, VISUAL_KINDS, ASK_REASONS, QuestionFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$44, QuestionFigure_default, EarlierAttempt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$43, EarlierAttempt_default, QuestionBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$42, QuestionBlock_default, QuestionRecord_vue_vue_type_script_setup_true_lang_default, _sfc_setup$41, QuestionRecord_default, ReviewSummary_vue_vue_type_script_setup_true_lang_default, _sfc_setup$40, ReviewSummary_default, CodeFrame_vue_vue_type_script_setup_true_lang_default, _sfc_setup$39, CodeFrame_default, ArtifactView_vue_vue_type_script_setup_true_lang_default, _sfc_setup$38, ArtifactView_default, AttachmentFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$37, AttachmentFigure_default, HEADER, HUNK, linesOf = (s) => {
   const ls = s.split(`
 `);
   if (ls.at(-1) === "")
@@ -107499,7 +107431,7 @@ text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup
   quotes: ['"', "'"],
   keywords,
   hashNeedsSpace: true
-}), LANGS, NUMBER, WORD, Badge_vue_vue_type_script_setup_true_lang_default, _sfc_setup$40, Badge_default, DocumentBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$39, DocumentBody_default, demoControl = "demo-control border border-flow-line bg-flow-muted text-small font-medium text-flow-text", DemoBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$38, DemoBody_default, ComparisonBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$37, ComparisonBody_default, Table_vue_vue_type_script_setup_true_lang_default, _sfc_setup$36, Table_default, MetricsChart_vue_vue_type_script_setup_true_lang_default, _sfc_setup$35, MetricsChart_default, MetricsBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$34, MetricsBody_default, learning2, durableLocal, syncError, flowId = "", syncing = false, key = () => `flow-page:learning:${flowId}`, Field_vue_vue_type_script_setup_true_lang_default, _sfc_setup$33, Field_default, Input_vue_vue_type_script_setup_true_lang_default, _sfc_setup$32, Input_default, OmpError = class {
+}), LANGS, NUMBER, WORD, Badge_vue_vue_type_script_setup_true_lang_default, _sfc_setup$36, Badge_default, DocumentBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$35, DocumentBody_default, demoControl = "demo-control border border-flow-line bg-flow-muted text-small font-medium text-flow-text", DemoBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$34, DemoBody_default, ComparisonBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$33, ComparisonBody_default, Table_vue_vue_type_script_setup_true_lang_default, _sfc_setup$32, Table_default, MetricsChart_vue_vue_type_script_setup_true_lang_default, _sfc_setup$31, MetricsChart_default, MetricsBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$30, MetricsBody_default, learning2, durableLocal, syncError, flowId = "", syncing = false, key = () => `flow-page:learning:${flowId}`, Field_vue_vue_type_script_setup_true_lang_default, _sfc_setup$29, Field_default, Input_vue_vue_type_script_setup_true_lang_default, _sfc_setup$28, Input_default, OmpError = class {
   path;
   data;
   #rawExpected;
@@ -108586,7 +108518,7 @@ text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup
     this.error(input);
     return false;
   }
-}, kBase, kSteps, EMPTY_STEPS, EMPTY_META, ARK_COMPAT_SCOPE, JIT_THRESHOLD = 3, OPAQUE_OUTPUT_IR, typeMethods, allowsMethod, assertMethod, fromMethod, kIntersections, GENERIC_META, matchBuilder, MODULE_SCOPE, answered, choiceSchema, textSchema, decimal, numberSchema, QuizQuestion_vue_vue_type_script_setup_true_lang_default, _sfc_setup$31, QuizQuestion_default, QuizBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$30, QuizBody_default, Select_vue_vue_type_script_setup_true_lang_default, _sfc_setup$29, Select_default, allStatuses = "all", ResultTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$28, ResultTable_default, EntryAsks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$27, EntryAsks_default, CodeEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$26, CodeEntry_default, ResultEntries_vue_vue_type_script_setup_true_lang_default, _sfc_setup$25, ResultEntries_default, object = (v) => v !== null && typeof v === "object" && !Array.isArray(v), title = (s) => s.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()), tokens = (text) => text.match(/\p{L}[\p{L}\p{M}'\u2019]*|\p{N}+(?:[.,]\p{N}+)*|\s+|[^]/gu) ?? [], ResultChanges_vue_vue_type_script_setup_true_lang_default, _sfc_setup$24, ResultChanges_default, Textarea_vue_vue_type_script_setup_true_lang_default, _sfc_setup$23, Textarea_default, ResultTextSelection_vue_vue_type_script_setup_true_lang_default, _sfc_setup$22, ResultTextSelection_default, COMMENT_LIMIT = 4096, countFormat, commentSchema, ResultComments_vue_vue_type_script_setup_true_lang_default, _sfc_setup$21, ResultComments_default, ResultBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$20, ResultBlock_default, BackgroundBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$19, BackgroundBlock_default, TopicBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$18, TopicBlock_default, AssumedBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$17, AssumedBlock_default, AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$16, AnswerReadingBlock_default, SummaryBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$15, SummaryBlock_default, ReadingEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$14, ReadingEntry_default, StageReading_vue_vue_type_script_setup_true_lang_default, _sfc_setup$13, StageReading_default, StagePanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$12, StagePanel_default, CopyFeedback_vue_vue_type_script_setup_true_lang_default, _sfc_setup$11, CopyFeedback_default, useColorMode = () => {
+}, kBase, kSteps, EMPTY_STEPS, EMPTY_META, ARK_COMPAT_SCOPE, JIT_THRESHOLD = 3, OPAQUE_OUTPUT_IR, typeMethods, allowsMethod, assertMethod, fromMethod, kIntersections, GENERIC_META, matchBuilder, MODULE_SCOPE, answered, choiceSchema, textSchema, decimal, numberSchema, QuizQuestion_vue_vue_type_script_setup_true_lang_default, _sfc_setup$27, QuizQuestion_default, QuizBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$26, QuizBody_default, Select_vue_vue_type_script_setup_true_lang_default, _sfc_setup$25, Select_default, allStatuses = "all", ResultTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$24, ResultTable_default, EntryAsks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$23, EntryAsks_default, CodeEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$22, CodeEntry_default, ResultEntries_vue_vue_type_script_setup_true_lang_default, _sfc_setup$21, ResultEntries_default, object = (v) => v !== null && typeof v === "object" && !Array.isArray(v), title = (s) => s.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()), tokens = (text) => text.match(/\p{L}[\p{L}\p{M}'\u2019]*|\p{N}+(?:[.,]\p{N}+)*|\s+|[^]/gu) ?? [], ResultChanges_vue_vue_type_script_setup_true_lang_default, _sfc_setup$20, ResultChanges_default, ResultBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$19, ResultBlock_default, BackgroundBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$18, BackgroundBlock_default, TopicBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$17, TopicBlock_default, AssumedBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$16, AssumedBlock_default, AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$15, AnswerReadingBlock_default, SummaryBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$14, SummaryBlock_default, ReadingEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$13, ReadingEntry_default, StageReading_vue_vue_type_script_setup_true_lang_default, _sfc_setup$12, StageReading_default, StagePanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$11, StagePanel_default, useColorMode = () => {
   return useState("color-mode").value;
 }, FlowFooter_vue_vue_type_script_setup_true_lang_default, _sfc_setup$10, FlowFooter_default, MattPathStep_vue_vue_type_script_setup_true_lang_default, _sfc_setup$9, MattPathStep_default, MattPath_vue_vue_type_script_setup_true_lang_default, _sfc_setup$8, MattPath_default, StageMapItem_vue_vue_type_script_setup_true_lang_default, _sfc_setup$7, StageMapItem_default, MapStages_vue_vue_type_script_setup_true_lang_default, _sfc_setup$6, MapStages_default, WayfinderMap_vue_vue_type_script_setup_true_lang_default, _sfc_setup$5, WayfinderMap_default, MapPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$4, MapPanel_default, JumpPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$3, JumpPanel_default, app_vue_vue_type_script_setup_true_lang_default, _sfc_setup$2, app_default, _sfc_main$1, _sfc_setup$1, IslandRenderer = () => null, _sfc_main3, _sfc_setup3, entry$1 = async function createNuxtAppServer(ssrContext) {
   const vueApp = exports_vue.createApp(_sfc_main3);
@@ -111555,11 +111487,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$64 = Button_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$60 = Button_vue_vue_type_script_setup_true_lang_default.setup;
   Button_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Button.vue");
-    return _sfc_setup$64 ? _sfc_setup$64(props, ctx) : undefined;
+    return _sfc_setup$60 ? _sfc_setup$60(props, ctx) : undefined;
   };
   Button_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(Button_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-3df077bb"]]), { __name: "UiButton" });
   MONTHS = [
@@ -111676,7 +111608,6 @@ var init_entry = __esm(() => {
     "timed-out": "Timed out, not your answer",
     empty: "Empty response, not your answer"
   };
-  readerComments = exports_vue.shallowRef([]);
   current = exports_vue.ref();
   mapOpen = exports_vue.ref(false);
   mapTab = exports_vue.ref("stages");
@@ -111914,11 +111845,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$63 = FlowBar_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$59 = FlowBar_vue_vue_type_script_setup_true_lang_default.setup;
   FlowBar_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowBar.vue");
-    return _sfc_setup$63 ? _sfc_setup$63(props, ctx) : undefined;
+    return _sfc_setup$59 ? _sfc_setup$59(props, ctx) : undefined;
   };
   FlowBar_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowBar_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-bbc43170"]]), { __name: "FlowBar" });
   FlowMasthead_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -111937,11 +111868,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$62 = FlowMasthead_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$58 = FlowMasthead_vue_vue_type_script_setup_true_lang_default.setup;
   FlowMasthead_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowMasthead.vue");
-    return _sfc_setup$62 ? _sfc_setup$62(props, ctx) : undefined;
+    return _sfc_setup$58 ? _sfc_setup$58(props, ctx) : undefined;
   };
   FlowMasthead_default = Object.assign(FlowMasthead_vue_vue_type_script_setup_true_lang_default, { __name: "FlowMasthead" });
   ContextNotes_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112018,11 +111949,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$61 = ContextNotes_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$57 = ContextNotes_vue_vue_type_script_setup_true_lang_default.setup;
   ContextNotes_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ContextNotes.vue");
-    return _sfc_setup$61 ? _sfc_setup$61(props, ctx) : undefined;
+    return _sfc_setup$57 ? _sfc_setup$57(props, ctx) : undefined;
   };
   ContextNotes_default = Object.assign(ContextNotes_vue_vue_type_script_setup_true_lang_default, { __name: "ContextNotes" });
   sharedClock = createSharedComposable$1((initial) => {
@@ -112113,11 +112044,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$60 = OpenDecisions_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$56 = OpenDecisions_vue_vue_type_script_setup_true_lang_default.setup;
   OpenDecisions_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/OpenDecisions.vue");
-    return _sfc_setup$60 ? _sfc_setup$60(props, ctx) : undefined;
+    return _sfc_setup$56 ? _sfc_setup$56(props, ctx) : undefined;
   };
   OpenDecisions_default = Object.assign(OpenDecisions_vue_vue_type_script_setup_true_lang_default, { __name: "OpenDecisions" });
   ProgressPanel_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112314,11 +112245,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$59 = ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$55 = ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup;
   ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ProgressPanel.vue");
-    return _sfc_setup$59 ? _sfc_setup$59(props, ctx) : undefined;
+    return _sfc_setup$55 ? _sfc_setup$55(props, ctx) : undefined;
   };
   ProgressPanel_default = Object.assign(ProgressPanel_vue_vue_type_script_setup_true_lang_default, { __name: "ProgressPanel" });
   ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112405,11 +112336,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$58 = ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$54 = ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup;
   ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ChangedSinceVisit.vue");
-    return _sfc_setup$58 ? _sfc_setup$58(props, ctx) : undefined;
+    return _sfc_setup$54 ? _sfc_setup$54(props, ctx) : undefined;
   };
   ChangedSinceVisit_default = Object.assign(ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, { __name: "ChangedSinceVisit" });
   StageOverview_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112457,11 +112388,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$57 = StageOverview_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$53 = StageOverview_vue_vue_type_script_setup_true_lang_default.setup;
   StageOverview_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StageOverview.vue");
-    return _sfc_setup$57 ? _sfc_setup$57(props, ctx) : undefined;
+    return _sfc_setup$53 ? _sfc_setup$53(props, ctx) : undefined;
   };
   StageOverview_default = Object.assign(StageOverview_vue_vue_type_script_setup_true_lang_default, { __name: "StageOverview" });
   TopicLinks_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112481,11 +112412,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$56 = TopicLinks_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$52 = TopicLinks_vue_vue_type_script_setup_true_lang_default.setup;
   TopicLinks_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/TopicLinks.vue");
-    return _sfc_setup$56 ? _sfc_setup$56(props, ctx) : undefined;
+    return _sfc_setup$52 ? _sfc_setup$52(props, ctx) : undefined;
   };
   TopicLinks_default = Object.assign(TopicLinks_vue_vue_type_script_setup_true_lang_default, { __name: "TopicLinks" });
   FlowOverview_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112518,11 +112449,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$55 = FlowOverview_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$51 = FlowOverview_vue_vue_type_script_setup_true_lang_default.setup;
   FlowOverview_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowOverview.vue");
-    return _sfc_setup$55 ? _sfc_setup$55(props, ctx) : undefined;
+    return _sfc_setup$51 ? _sfc_setup$51(props, ctx) : undefined;
   };
   FlowOverview_default = Object.assign(FlowOverview_vue_vue_type_script_setup_true_lang_default, { __name: "FlowOverview" });
   RoundHeader_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112558,11 +112489,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$54 = RoundHeader_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$50 = RoundHeader_vue_vue_type_script_setup_true_lang_default.setup;
   RoundHeader_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/RoundHeader.vue");
-    return _sfc_setup$54 ? _sfc_setup$54(props, ctx) : undefined;
+    return _sfc_setup$50 ? _sfc_setup$50(props, ctx) : undefined;
   };
   RoundHeader_default = Object.assign(RoundHeader_vue_vue_type_script_setup_true_lang_default, { __name: "RoundHeader" });
   CorrectionNotice_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112594,11 +112525,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$53 = CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$49 = CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup;
   CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CorrectionNotice.vue");
-    return _sfc_setup$53 ? _sfc_setup$53(props, ctx) : undefined;
+    return _sfc_setup$49 ? _sfc_setup$49(props, ctx) : undefined;
   };
   CorrectionNotice_default = Object.assign(CorrectionNotice_vue_vue_type_script_setup_true_lang_default, { __name: "CorrectionNotice" });
   FigureSource_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112631,11 +112562,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$52 = FigureSource_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$48 = FigureSource_vue_vue_type_script_setup_true_lang_default.setup;
   FigureSource_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureSource.vue");
-    return _sfc_setup$52 ? _sfc_setup$52(props, ctx) : undefined;
+    return _sfc_setup$48 ? _sfc_setup$48(props, ctx) : undefined;
   };
   FigureSource_default = Object.assign(FigureSource_vue_vue_type_script_setup_true_lang_default, { __name: "FigureSource" });
   FigureCaption_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -112688,11 +112619,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$51 = FigureCaption_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$47 = FigureCaption_vue_vue_type_script_setup_true_lang_default.setup;
   FigureCaption_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureCaption.vue");
-    return _sfc_setup$51 ? _sfc_setup$51(props, ctx) : undefined;
+    return _sfc_setup$47 ? _sfc_setup$47(props, ctx) : undefined;
   };
   FigureCaption_default = Object.assign(FigureCaption_vue_vue_type_script_setup_true_lang_default, { __name: "FigureCaption" });
   settingsByModel = /* @__PURE__ */ new WeakMap;
@@ -112898,11 +112829,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$50 = DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$46 = DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup;
   DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DiagramFigure.vue");
-    return _sfc_setup$50 ? _sfc_setup$50(props, ctx) : undefined;
+    return _sfc_setup$46 ? _sfc_setup$46(props, ctx) : undefined;
   };
   DiagramFigure_default = Object.assign(DiagramFigure_vue_vue_type_script_setup_true_lang_default, { __name: "DiagramFigure" });
   FigureList_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -113037,11 +112968,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$49 = FigureList_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$45 = FigureList_vue_vue_type_script_setup_true_lang_default.setup;
   FigureList_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureList.vue");
-    return _sfc_setup$49 ? _sfc_setup$49(props, ctx) : undefined;
+    return _sfc_setup$45 ? _sfc_setup$45(props, ctx) : undefined;
   };
   FigureList_default = Object.assign(FigureList_vue_vue_type_script_setup_true_lang_default, { __name: "FigureList" });
   VISUAL_KINDS = {
@@ -113146,11 +113077,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$48 = QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$44 = QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionFigure.vue");
-    return _sfc_setup$48 ? _sfc_setup$48(props, ctx) : undefined;
+    return _sfc_setup$44 ? _sfc_setup$44(props, ctx) : undefined;
   };
   QuestionFigure_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionFigure_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-1f52258a"]]), { __name: "QuestionFigure" });
   EarlierAttempt_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -113197,11 +113128,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$47 = EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$43 = EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup;
   EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/EarlierAttempt.vue");
-    return _sfc_setup$47 ? _sfc_setup$47(props, ctx) : undefined;
+    return _sfc_setup$43 ? _sfc_setup$43(props, ctx) : undefined;
   };
   EarlierAttempt_default = Object.assign(EarlierAttempt_vue_vue_type_script_setup_true_lang_default, { __name: "EarlierAttempt" });
   QuestionBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -113592,11 +113523,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$46 = QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$42 = QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionBlock.vue");
-    return _sfc_setup$46 ? _sfc_setup$46(props, ctx) : undefined;
+    return _sfc_setup$42 ? _sfc_setup$42(props, ctx) : undefined;
   };
   QuestionBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-dd8cabfc"]]), { __name: "QuestionBlock" });
   QuestionRecord_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -113650,11 +113581,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$45 = QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$41 = QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionRecord.vue");
-    return _sfc_setup$45 ? _sfc_setup$45(props, ctx) : undefined;
+    return _sfc_setup$41 ? _sfc_setup$41(props, ctx) : undefined;
   };
   QuestionRecord_default = Object.assign(QuestionRecord_vue_vue_type_script_setup_true_lang_default, { __name: "QuestionRecord" });
   ReviewSummary_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -113691,11 +113622,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$44 = ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$40 = ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup;
   ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReviewSummary.vue");
-    return _sfc_setup$44 ? _sfc_setup$44(props, ctx) : undefined;
+    return _sfc_setup$40 ? _sfc_setup$40(props, ctx) : undefined;
   };
   ReviewSummary_default = Object.assign(ReviewSummary_vue_vue_type_script_setup_true_lang_default, { __name: "ReviewSummary" });
   CodeFrame_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -113723,11 +113654,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$43 = CodeFrame_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$39 = CodeFrame_vue_vue_type_script_setup_true_lang_default.setup;
   CodeFrame_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CodeFrame.vue");
-    return _sfc_setup$43 ? _sfc_setup$43(props, ctx) : undefined;
+    return _sfc_setup$39 ? _sfc_setup$39(props, ctx) : undefined;
   };
   CodeFrame_default = Object.assign(CodeFrame_vue_vue_type_script_setup_true_lang_default, { __name: "CodeFrame" });
   ArtifactView_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -113767,11 +113698,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$42 = ArtifactView_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$38 = ArtifactView_vue_vue_type_script_setup_true_lang_default.setup;
   ArtifactView_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ArtifactView.vue");
-    return _sfc_setup$42 ? _sfc_setup$42(props, ctx) : undefined;
+    return _sfc_setup$38 ? _sfc_setup$38(props, ctx) : undefined;
   };
   ArtifactView_default = Object.assign(ArtifactView_vue_vue_type_script_setup_true_lang_default, { __name: "ArtifactView" });
   AttachmentFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -113830,11 +113761,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$41 = AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$37 = AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup;
   AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AttachmentFigure.vue");
-    return _sfc_setup$41 ? _sfc_setup$41(props, ctx) : undefined;
+    return _sfc_setup$37 ? _sfc_setup$37(props, ctx) : undefined;
   };
   AttachmentFigure_default = Object.assign(AttachmentFigure_vue_vue_type_script_setup_true_lang_default, { __name: "AttachmentFigure" });
   HEADER = /^(diff |index |--- |\+\+\+ |new file mode|deleted file mode|old mode|new mode|similarity index|dissimilarity index|rename from|rename to|copy from|copy to)/;
@@ -113931,11 +113862,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$40 = Badge_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$36 = Badge_vue_vue_type_script_setup_true_lang_default.setup;
   Badge_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Badge.vue");
-    return _sfc_setup$40 ? _sfc_setup$40(props, ctx) : undefined;
+    return _sfc_setup$36 ? _sfc_setup$36(props, ctx) : undefined;
   };
   Badge_default = Object.assign(Badge_vue_vue_type_script_setup_true_lang_default, { __name: "UiBadge" });
   DocumentBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114085,11 +114016,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$39 = DocumentBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$35 = DocumentBody_vue_vue_type_script_setup_true_lang_default.setup;
   DocumentBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DocumentBody.vue");
-    return _sfc_setup$39 ? _sfc_setup$39(props, ctx) : undefined;
+    return _sfc_setup$35 ? _sfc_setup$35(props, ctx) : undefined;
   };
   DocumentBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(DocumentBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-6af404ef"]]), { __name: "DocumentBody" });
   DemoBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114251,11 +114182,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$38 = DemoBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$34 = DemoBody_vue_vue_type_script_setup_true_lang_default.setup;
   DemoBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DemoBody.vue");
-    return _sfc_setup$38 ? _sfc_setup$38(props, ctx) : undefined;
+    return _sfc_setup$34 ? _sfc_setup$34(props, ctx) : undefined;
   };
   DemoBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(DemoBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-7d2f691e"]]), { __name: "DemoBody" });
   ComparisonBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114334,11 +114265,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$37 = ComparisonBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$33 = ComparisonBody_vue_vue_type_script_setup_true_lang_default.setup;
   ComparisonBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ComparisonBody.vue");
-    return _sfc_setup$37 ? _sfc_setup$37(props, ctx) : undefined;
+    return _sfc_setup$33 ? _sfc_setup$33(props, ctx) : undefined;
   };
   ComparisonBody_default = Object.assign(ComparisonBody_vue_vue_type_script_setup_true_lang_default, { __name: "ComparisonBody" });
   Table_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114359,11 +114290,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$36 = Table_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$32 = Table_vue_vue_type_script_setup_true_lang_default.setup;
   Table_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Table.vue");
-    return _sfc_setup$36 ? _sfc_setup$36(props, ctx) : undefined;
+    return _sfc_setup$32 ? _sfc_setup$32(props, ctx) : undefined;
   };
   Table_default = Object.assign(Table_vue_vue_type_script_setup_true_lang_default, { __name: "UiTable" });
   MetricsChart_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114494,11 +114425,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$35 = MetricsChart_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$31 = MetricsChart_vue_vue_type_script_setup_true_lang_default.setup;
   MetricsChart_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MetricsChart.vue");
-    return _sfc_setup$35 ? _sfc_setup$35(props, ctx) : undefined;
+    return _sfc_setup$31 ? _sfc_setup$31(props, ctx) : undefined;
   };
   MetricsChart_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MetricsChart_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-bdc394f9"]]), { __name: "MetricsChart" });
   MetricsBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114602,11 +114533,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$34 = MetricsBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$30 = MetricsBody_vue_vue_type_script_setup_true_lang_default.setup;
   MetricsBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MetricsBody.vue");
-    return _sfc_setup$34 ? _sfc_setup$34(props, ctx) : undefined;
+    return _sfc_setup$30 ? _sfc_setup$30(props, ctx) : undefined;
   };
   MetricsBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MetricsBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-29d20ee9"]]), { __name: "MetricsBody" });
   learning2 = exports_vue.ref({
@@ -114672,11 +114603,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$33 = Field_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$29 = Field_vue_vue_type_script_setup_true_lang_default.setup;
   Field_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Field.vue");
-    return _sfc_setup$33 ? _sfc_setup$33(props, ctx) : undefined;
+    return _sfc_setup$29 ? _sfc_setup$29(props, ctx) : undefined;
   };
   Field_default = Object.assign(Field_vue_vue_type_script_setup_true_lang_default, { __name: "UiField" });
   Input_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -114698,11 +114629,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$32 = Input_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$28 = Input_vue_vue_type_script_setup_true_lang_default.setup;
   Input_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Input.vue");
-    return _sfc_setup$32 ? _sfc_setup$32(props, ctx) : undefined;
+    return _sfc_setup$28 ? _sfc_setup$28(props, ctx) : undefined;
   };
   Input_default = Object.assign(Input_vue_vue_type_script_setup_true_lang_default, { __name: "UiInput" });
   MISSING = Symbol("omptype.missing");
@@ -116002,11 +115933,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$31 = QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$27 = QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup;
   QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuizQuestion.vue");
-    return _sfc_setup$31 ? _sfc_setup$31(props, ctx) : undefined;
+    return _sfc_setup$27 ? _sfc_setup$27(props, ctx) : undefined;
   };
   QuizQuestion_default = Object.assign(QuizQuestion_vue_vue_type_script_setup_true_lang_default, { __name: "QuizQuestion" });
   QuizBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116052,11 +115983,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$30 = QuizBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$26 = QuizBody_vue_vue_type_script_setup_true_lang_default.setup;
   QuizBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuizBody.vue");
-    return _sfc_setup$30 ? _sfc_setup$30(props, ctx) : undefined;
+    return _sfc_setup$26 ? _sfc_setup$26(props, ctx) : undefined;
   };
   QuizBody_default = Object.assign(QuizBody_vue_vue_type_script_setup_true_lang_default, { __name: "QuizBody" });
   Select_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116420,11 +116351,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$29 = Select_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$25 = Select_vue_vue_type_script_setup_true_lang_default.setup;
   Select_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Select.vue");
-    return _sfc_setup$29 ? _sfc_setup$29(props, ctx) : undefined;
+    return _sfc_setup$25 ? _sfc_setup$25(props, ctx) : undefined;
   };
   Select_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(Select_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-a6a1fafb"]]), { __name: "UiSelect" });
   ResultTable_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116730,11 +116661,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$28 = ResultTable_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$24 = ResultTable_vue_vue_type_script_setup_true_lang_default.setup;
   ResultTable_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultTable.vue");
-    return _sfc_setup$28 ? _sfc_setup$28(props, ctx) : undefined;
+    return _sfc_setup$24 ? _sfc_setup$24(props, ctx) : undefined;
   };
   ResultTable_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultTable_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-957586cd"]]), { __name: "ResultTable" });
   EntryAsks_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116757,11 +116688,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$27 = EntryAsks_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$23 = EntryAsks_vue_vue_type_script_setup_true_lang_default.setup;
   EntryAsks_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/EntryAsks.vue");
-    return _sfc_setup$27 ? _sfc_setup$27(props, ctx) : undefined;
+    return _sfc_setup$23 ? _sfc_setup$23(props, ctx) : undefined;
   };
   EntryAsks_default = Object.assign(EntryAsks_vue_vue_type_script_setup_true_lang_default, { __name: "EntryAsks" });
   CodeEntry_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116859,11 +116790,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$26 = CodeEntry_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$22 = CodeEntry_vue_vue_type_script_setup_true_lang_default.setup;
   CodeEntry_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CodeEntry.vue");
-    return _sfc_setup$26 ? _sfc_setup$26(props, ctx) : undefined;
+    return _sfc_setup$22 ? _sfc_setup$22(props, ctx) : undefined;
   };
   CodeEntry_default = Object.assign(CodeEntry_vue_vue_type_script_setup_true_lang_default, { __name: "CodeEntry" });
   ResultEntries_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -116959,11 +116890,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$25 = ResultEntries_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$21 = ResultEntries_vue_vue_type_script_setup_true_lang_default.setup;
   ResultEntries_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultEntries.vue");
-    return _sfc_setup$25 ? _sfc_setup$25(props, ctx) : undefined;
+    return _sfc_setup$21 ? _sfc_setup$21(props, ctx) : undefined;
   };
   ResultEntries_default = Object.assign(ResultEntries_vue_vue_type_script_setup_true_lang_default, { __name: "ResultEntries" });
   ResultChanges_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117093,578 +117024,13 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$24 = ResultChanges_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$20 = ResultChanges_vue_vue_type_script_setup_true_lang_default.setup;
   ResultChanges_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultChanges.vue");
-    return _sfc_setup$24 ? _sfc_setup$24(props, ctx) : undefined;
+    return _sfc_setup$20 ? _sfc_setup$20(props, ctx) : undefined;
   };
   ResultChanges_default = Object.assign(ResultChanges_vue_vue_type_script_setup_true_lang_default, { __name: "ResultChanges" });
-  Textarea_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "Textarea",
-    __ssrInlineRender: true,
-    props: {
-      modelValue: {},
-      modelModifiers: {}
-    },
-    emits: ["update:modelValue"],
-    setup(__props) {
-      const value = exports_vue.useModel(__props, "modelValue");
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<textarea${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          "data-slot": "textarea",
-          class: "reader-field w-full min-w-0 rounded-sm border border-flow-dimmed bg-flow-base px-2 py-0.5 text-body placeholder:text-flow-dimmed disabled:opacity-75"
-        }, _attrs), "textarea")}>${exports_server_renderer.ssrInterpolate(value.value)}</textarea>`);
-      };
-    }
-  });
-  _sfc_setup$23 = Textarea_vue_vue_type_script_setup_true_lang_default.setup;
-  Textarea_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ui/Textarea.vue");
-    return _sfc_setup$23 ? _sfc_setup$23(props, ctx) : undefined;
-  };
-  Textarea_default = Object.assign(Textarea_vue_vue_type_script_setup_true_lang_default, { __name: "UiTextarea" });
-  ResultTextSelection_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "ResultTextSelection",
-    __ssrInlineRender: true,
-    props: { content: {} },
-    emits: ["select"],
-    setup(__props, { emit: __emit }) {
-      const props = __props;
-      const emit = __emit;
-      const quote = exports_vue.shallowRef("");
-      const selectable = exports_vue.shallowRef();
-      const fieldId = exports_vue.useId();
-      useEventListener$1(undefined, "selectionchange", () => {
-        const selection = undefined.getSelection();
-        if (!selection || selection.isCollapsed || !selection.rangeCount)
-          return;
-        const range = selection.getRangeAt(0);
-        if (props.content?.contains(range.startContainer) && props.content.contains(range.endContainer))
-          quote.value = selection.toString();
-      });
-      function selectInField(event) {
-        const field = event.target;
-        quote.value = field.value.slice(field.selectionStart, field.selectionEnd);
-      }
-      function choose() {
-        emit("select", quote.value);
-        selectable.value = undefined;
-        quote.value = "";
-      }
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "flex min-w-0 flex-wrap items-center gap-1" }, _attrs))}>`);
-        exports_server_renderer.ssrRenderSlot(_ctx.$slots, "default", {}, null, _push, _parent);
-        _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-          variant: "ghost",
-          class: "max-w-full whitespace-normal text-start",
-          onClick: ($event) => selectable.value = __props.content?.innerText ?? ""
-        }, {
-          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-            if (_push)
-              _push(`Select text to comment`);
-            else
-              return [exports_vue.createTextVNode("Select text to comment")];
-          }),
-          _: 1
-        }, _parent));
-        if (exports_vue.unref(selectable) !== undefined)
-          _push(exports_server_renderer.ssrRenderComponent(Field_default, {
-            id: exports_vue.unref(fieldId),
-            class: "basis-full",
-            label: "Result text for selection",
-            description: "Select a passage with Shift and the arrow keys, then choose Comment on selected text."
-          }, {
-            default: exports_vue.withCtx(({ control }, _push, _parent, _scopeId) => {
-              if (_push)
-                _push(exports_server_renderer.ssrRenderComponent(Textarea_default, exports_vue.mergeProps(control, {
-                  "model-value": exports_vue.unref(selectable),
-                  "aria-readonly": "true",
-                  rows: 5,
-                  onBeforeinput: () => {},
-                  onSelect: selectInField
-                }), null, _parent, _scopeId));
-              else
-                return [exports_vue.createVNode(Textarea_default, exports_vue.mergeProps(control, {
-                  "model-value": exports_vue.unref(selectable),
-                  "aria-readonly": "true",
-                  rows: 5,
-                  onBeforeinput: exports_vue.withModifiers(() => {}, ["prevent"]),
-                  onSelect: selectInField
-                }), null, 16, ["model-value", "onBeforeinput"])];
-            }),
-            _: 1
-          }, _parent));
-        else
-          _push(`<!---->`);
-        _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-          variant: "ghost",
-          disabled: !exports_vue.unref(quote).trim(),
-          class: "max-w-full whitespace-normal text-start",
-          onClick: choose
-        }, {
-          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-            if (_push)
-              _push(`Comment on selected text`);
-            else
-              return [exports_vue.createTextVNode("Comment on selected text")];
-          }),
-          _: 1
-        }, _parent));
-        _push(`</div>`);
-      };
-    }
-  });
-  _sfc_setup$22 = ResultTextSelection_vue_vue_type_script_setup_true_lang_default.setup;
-  ResultTextSelection_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultTextSelection.vue");
-    return _sfc_setup$22 ? _sfc_setup$22(props, ctx) : undefined;
-  };
-  ResultTextSelection_default = Object.assign(ResultTextSelection_vue_vue_type_script_setup_true_lang_default, { __name: "ResultTextSelection" });
-  countFormat = new Intl.NumberFormat("en-US");
-  commentSchema = type({ text: type("string").atMostLength(COMMENT_LIMIT).narrow((text) => text.trim().length > 0).configure({ message: `Keep the comment to ${countFormat.format(COMMENT_LIMIT)} characters.` }) });
-  ResultComments_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "ResultComments",
-    __ssrInlineRender: true,
-    props: {
-      r: {},
-      content: {}
-    },
-    setup(__props) {
-      const props = __props;
-      const open = exports_vue.shallowRef(false);
-      const target = exports_vue.shallowRef("");
-      const commentForm = useForm({
-        defaultValues: { text: "" },
-        validationLogic: revalidateLogic(),
-        validators: { onDynamic: commentSchema },
-        onSubmit: async ({ value }) => {
-          const parsed = commentSchema(value);
-          if (parsed instanceof type.errors) {
-            saveError.value = parsed.summary;
-            return;
-          }
-          await save(parsed.text);
-        }
-      });
-      const pending = exports_vue.shallowRef(false);
-      const saveError = exports_vue.shallowRef("");
-      const removeError = exports_vue.shallowRef("");
-      const editing = exports_vue.shallowRef("");
-      const removing = exports_vue.shallowRef("");
-      const passage = exports_vue.shallowRef("");
-      const revision = exports_vue.shallowRef(props.r.revision);
-      const edit = exports_vue.shallowRef(props.r.edit ?? null);
-      const form = exports_vue.useTemplateRef("form");
-      const add = exports_vue.useTemplateRef("add");
-      `${props.r.anchor}`;
-      async function begin(comment, quote = "") {
-        editing.value = comment?.id ?? "";
-        revision.value = props.r.revision;
-        edit.value = props.r.edit ?? null;
-        commentForm.reset({ text: comment?.text ?? "" });
-        passage.value = quote;
-        saveError.value = "";
-        removeError.value = "";
-        open.value = true;
-        await exports_vue.nextTick();
-        form.value?.querySelector("textarea")?.focus();
-      }
-      async function close() {
-        open.value = false;
-        await exports_vue.nextTick();
-        add.value?.$el.focus();
-      }
-      async function remove(id) {
-        pending.value = true;
-        removeError.value = "";
-        try {
-          await removeComment(id);
-          removing.value = "";
-          await exports_vue.nextTick();
-          add.value?.$el.focus();
-        } catch (cause) {
-          removeError.value = cause.message;
-        } finally {
-          pending.value = false;
-        }
-      }
-      const saved = exports_vue.computed(() => readerComments.value.filter((c) => c.result === props.r.id && c.revision === props.r.revision && c.edit !== undefined && c.edit === (props.r.edit ?? null)));
-      const selectedTarget = exports_vue.computed({
-        get: () => target.value || "block",
-        set: (value) => {
-          target.value = value === "block" ? "" : value;
-        }
-      });
-      const targets = exports_vue.computed(() => [
-        {
-          label: "Whole Result block",
-          value: "block"
-        },
-        ...props.r.entries.map((e) => ({
-          label: `${e.id}: ${String(e.title ?? e.claim ?? e.file ?? e.cells?.[0] ?? e.id)}`,
-          value: e.id
-        })),
-        ...target.value && !props.r.entries.some((e) => e.id === target.value) ? [{
-          label: `${target.value}: original draft target`,
-          value: target.value
-        }] : []
-      ]);
-      async function save(text) {
-        if (pending.value)
-          return;
-        pending.value = true;
-        saveError.value = "";
-        try {
-          const anchor = passage.value ? {
-            kind: "text",
-            quote: passage.value
-          } : target.value ? {
-            kind: "entry",
-            entry: target.value
-          } : { kind: "block" };
-          if (editing.value)
-            await editComment(editing.value, text);
-          else
-            await saveComment(props.r.id, revision.value, edit.value, anchor, text);
-          await close();
-        } catch (cause) {
-          saveError.value = `Could not save the comment: ${cause.message} Your draft is kept.`;
-        } finally {
-          pending.value = false;
-        }
-      }
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_ResultTextSelection = ResultTextSelection_default;
-        _push(`<section${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          "aria-label": `Reader comments on ${__props.r.title}`,
-          class: "grid min-w-0 gap-2 rounded-md border border-dashed border-flow-border bg-flow-muted p-2 text-small [overflow-wrap:anywhere]"
-        }, _attrs))} data-v-4f7d0722><h3 class="text-small" data-v-4f7d0722>Reader comments</h3><p class="text-flow-subtext" data-v-4f7d0722>Reader notes, not agent-authored content, answers, or consent.</p>`);
-        if (exports_vue.unref(saved).length) {
-          _push(`<ul class="grid list-none gap-3 ps-0" aria-live="polite" data-v-4f7d0722><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(saved), (c) => {
-            _push(`<li class="grid gap-1" data-v-4f7d0722><p class="text-flow-subtext" data-v-4f7d0722>Stage ${exports_server_renderer.ssrInterpolate(c.stage)} \xB7 Result ${exports_server_renderer.ssrInterpolate(c.result)}: ${exports_server_renderer.ssrInterpolate(__props.r.title)} \xB7 Revision ${exports_server_renderer.ssrInterpolate(c.revision)}`);
-            if (c.edit != null)
-              _push(`<!--[--> \xB7 Edit ${exports_server_renderer.ssrInterpolate(c.edit)}<!--]-->`);
-            else
-              _push(`<!---->`);
-            _push(` \xB7 ${exports_server_renderer.ssrInterpolate(c.anchor.kind === "entry" ? `Entry ${c.anchor.entry}` : c.anchor.kind === "text" ? "Selected text" : "Whole Result block")}</p>`);
-            if (c.anchor.kind === "text")
-              _push(`<blockquote class="whitespace-pre-wrap border-s-2 border-flow-border ps-2" data-v-4f7d0722>${exports_server_renderer.ssrInterpolate(c.anchor.quote)}</blockquote>`);
-            else
-              _push(`<!---->`);
-            _push(`<p class="whitespace-pre-wrap" data-v-4f7d0722>${exports_server_renderer.ssrInterpolate(c.text)}</p><time${exports_server_renderer.ssrRenderAttr("datetime", c.time)} class="text-flow-subtext" data-v-4f7d0722>${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(c.time))}</time><div class="flex flex-wrap items-center gap-2" data-v-4f7d0722>`);
-            _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-              variant: "ghost",
-              disabled: exports_vue.unref(pending),
-              class: "max-w-full whitespace-normal text-start",
-              onClick: ($event) => begin(c)
-            }, {
-              default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                if (_push)
-                  _push(`Edit comment`);
-                else
-                  return [exports_vue.createTextVNode("Edit comment")];
-              }),
-              _: 2
-            }, _parent));
-            if (exports_vue.unref(removing) !== c.id)
-              _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-                variant: "ghost",
-                disabled: exports_vue.unref(pending),
-                class: "max-w-full whitespace-normal text-start",
-                onClick: ($event) => removing.value = c.id
-              }, {
-                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                  if (_push)
-                    _push(`Remove comment`);
-                  else
-                    return [exports_vue.createTextVNode("Remove comment")];
-                }),
-                _: 2
-              }, _parent));
-            else {
-              _push(`<!--[--><span data-v-4f7d0722>Remove this Reader comment?</span>`);
-              _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-                disabled: exports_vue.unref(pending),
-                "aria-busy": exports_vue.unref(pending) || undefined,
-                class: "confirm-removal max-w-full whitespace-normal text-start",
-                onClick: ($event) => remove(c.id)
-              }, {
-                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                  if (_push)
-                    _push(`Confirm removal`);
-                  else
-                    return [exports_vue.createTextVNode("Confirm removal")];
-                }),
-                _: 2
-              }, _parent));
-              _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-                variant: "ghost",
-                disabled: exports_vue.unref(pending),
-                class: "max-w-full whitespace-normal text-start",
-                onClick: ($event) => removing.value = ""
-              }, {
-                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                  if (_push)
-                    _push(`Keep comment`);
-                  else
-                    return [exports_vue.createTextVNode("Keep comment")];
-                }),
-                _: 2
-              }, _parent));
-              _push(`<!--]-->`);
-            }
-            _push(`</div></li>`);
-          });
-          _push(`<!--]--></ul>`);
-        } else
-          _push(`<p class="text-flow-subtext" data-v-4f7d0722>No Reader comments on this revision.</p>`);
-        if (exports_vue.unref(removeError))
-          _push(`<p role="alert" class="text-flow-red" data-v-4f7d0722>${exports_server_renderer.ssrInterpolate(exports_vue.unref(removeError))}</p>`);
-        else
-          _push(`<!---->`);
-        if (!exports_vue.unref(open))
-          _push(exports_server_renderer.ssrRenderComponent(_component_ResultTextSelection, {
-            key: `${__props.r.revision}-${__props.r.edit ?? ""}`,
-            content: __props.content,
-            onSelect: ($event) => begin(undefined, $event)
-          }, {
-            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-              if (_push)
-                _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-                  ref_key: "add",
-                  ref: add,
-                  variant: "ghost",
-                  class: "w-fit max-w-full whitespace-normal text-start",
-                  onClick: ($event) => begin()
-                }, {
-                  default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                    if (_push)
-                      _push(`Add Reader comment`);
-                    else
-                      return [exports_vue.createTextVNode("Add Reader comment")];
-                  }),
-                  _: 1
-                }, _parent, _scopeId));
-              else
-                return [exports_vue.createVNode(Button_default, {
-                  ref_key: "add",
-                  ref: add,
-                  variant: "ghost",
-                  class: "w-fit max-w-full whitespace-normal text-start",
-                  onClick: ($event) => begin()
-                }, {
-                  default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Add Reader comment")]),
-                  _: 1
-                }, 8, ["onClick"])];
-            }),
-            _: 1
-          }, _parent));
-        else {
-          _push(`<form class="grid min-w-0 gap-2" novalidate data-v-4f7d0722><p class="text-flow-subtext" data-v-4f7d0722>Draft for Revision ${exports_server_renderer.ssrInterpolate(exports_vue.unref(revision))}`);
-          if (exports_vue.unref(edit) != null)
-            _push(`<!--[--> \xB7 Edit ${exports_server_renderer.ssrInterpolate(exports_vue.unref(edit))}<!--]-->`);
-          else
-            _push(`<!---->`);
-          _push(`. Saving is a separate action.</p>`);
-          if (exports_vue.unref(passage))
-            _push(`<blockquote class="whitespace-pre-wrap border-s-2 border-flow-border ps-2" data-v-4f7d0722>${exports_server_renderer.ssrInterpolate(exports_vue.unref(passage))}</blockquote>`);
-          else if (!exports_vue.unref(editing))
-            _push(exports_server_renderer.ssrRenderComponent(Field_default, {
-              id: `${__props.r.anchor}-target`,
-              label: "Comment target"
-            }, {
-              default: exports_vue.withCtx(({ control }, _push, _parent, _scopeId) => {
-                if (_push)
-                  _push(exports_server_renderer.ssrRenderComponent(Select_default, exports_vue.mergeProps(control, {
-                    modelValue: exports_vue.unref(selectedTarget),
-                    "onUpdate:modelValue": ($event) => exports_vue.isRef(selectedTarget) ? selectedTarget.value = $event : null,
-                    items: exports_vue.unref(targets),
-                    class: "w-full",
-                    disabled: exports_vue.unref(pending)
-                  }), null, _parent, _scopeId));
-                else
-                  return [exports_vue.createVNode(Select_default, exports_vue.mergeProps(control, {
-                    modelValue: exports_vue.unref(selectedTarget),
-                    "onUpdate:modelValue": ($event) => exports_vue.isRef(selectedTarget) ? selectedTarget.value = $event : null,
-                    items: exports_vue.unref(targets),
-                    class: "w-full",
-                    disabled: exports_vue.unref(pending)
-                  }), null, 16, [
-                    "modelValue",
-                    "onUpdate:modelValue",
-                    "items",
-                    "disabled"
-                  ])];
-              }),
-              _: 1
-            }, _parent));
-          else
-            _push(`<!---->`);
-          exports_server_renderer.ssrRenderVNode(_push, exports_vue.createVNode(exports_vue.resolveDynamicComponent(exports_vue.unref(commentForm).Field), { name: "text" }, {
-            default: exports_vue.withCtx(({ field }, _push, _parent, _scopeId) => {
-              if (_push) {
-                _push(exports_server_renderer.ssrRenderComponent(Field_default, {
-                  id: `${__props.r.anchor}-comment`,
-                  label: "Comment",
-                  required: "",
-                  errors: field.state.value.trim() ? field.state.meta.errors : []
-                }, {
-                  default: exports_vue.withCtx(({ control }, _push, _parent, _scopeId) => {
-                    if (_push)
-                      _push(exports_server_renderer.ssrRenderComponent(Textarea_default, exports_vue.mergeProps(control, {
-                        "data-reload-focus": `${__props.r.anchor}-comment`,
-                        "model-value": field.state.value,
-                        rows: 3,
-                        disabled: exports_vue.unref(pending),
-                        class: "field-sizing-content min-h-18 max-h-[12lh]",
-                        "onUpdate:modelValue": ($event) => field.handleChange($event ?? ""),
-                        onBlur: ($event) => field.handleBlur()
-                      }), null, _parent, _scopeId));
-                    else
-                      return [exports_vue.createVNode(Textarea_default, exports_vue.mergeProps(control, {
-                        "data-reload-focus": `${__props.r.anchor}-comment`,
-                        "model-value": field.state.value,
-                        rows: 3,
-                        disabled: exports_vue.unref(pending),
-                        class: "field-sizing-content min-h-18 max-h-[12lh]",
-                        "onUpdate:modelValue": ($event) => field.handleChange($event ?? ""),
-                        onBlur: ($event) => field.handleBlur()
-                      }), null, 16, [
-                        "data-reload-focus",
-                        "model-value",
-                        "disabled",
-                        "onUpdate:modelValue",
-                        "onBlur"
-                      ])];
-                  }),
-                  "error-detail": exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                    if (_push) {
-                      if (field.state.value.length > COMMENT_LIMIT)
-                        _push(`<p class="ms-auto whitespace-nowrap tabular-nums" data-v-4f7d0722${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(countFormat).format(field.state.value.length))} / ${exports_server_renderer.ssrInterpolate(exports_vue.unref(countFormat).format(COMMENT_LIMIT))}</p>`);
-                      else
-                        _push(`<!---->`);
-                    } else
-                      return [field.state.value.length > COMMENT_LIMIT ? (exports_vue.openBlock(), exports_vue.createBlock("p", {
-                        key: 0,
-                        class: "ms-auto whitespace-nowrap tabular-nums"
-                      }, exports_vue.toDisplayString(exports_vue.unref(countFormat).format(field.state.value.length)) + " / " + exports_vue.toDisplayString(exports_vue.unref(countFormat).format(COMMENT_LIMIT)), 1)) : exports_vue.createCommentVNode("", true)];
-                  }),
-                  _: 2
-                }, _parent, _scopeId));
-                if (exports_vue.unref(editing))
-                  _push(`<p class="text-flow-subtext" data-v-4f7d0722${_scopeId}>Editing preserves the original anchor and revision.</p>`);
-                else
-                  _push(`<!---->`);
-                if (exports_vue.unref(saveError))
-                  _push(`<p role="alert" class="text-flow-red" data-v-4f7d0722${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(saveError))}</p>`);
-                else
-                  _push(`<!---->`);
-                _push(`<div class="flex flex-wrap gap-2" data-v-4f7d0722${_scopeId}>`);
-                _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-                  type: "submit",
-                  disabled: exports_vue.unref(pending) || !field.state.value.trim(),
-                  "aria-busy": exports_vue.unref(pending) || undefined,
-                  class: "max-w-full whitespace-normal text-start"
-                }, {
-                  default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                    if (_push)
-                      _push(`Save comment`);
-                    else
-                      return [exports_vue.createTextVNode("Save comment")];
-                  }),
-                  _: 2
-                }, _parent, _scopeId));
-                _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-                  variant: "ghost",
-                  disabled: exports_vue.unref(pending),
-                  class: "max-w-full whitespace-normal text-start",
-                  onClick: close
-                }, {
-                  default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                    if (_push)
-                      _push(`Cancel`);
-                    else
-                      return [exports_vue.createTextVNode("Cancel")];
-                  }),
-                  _: 2
-                }, _parent, _scopeId));
-                _push(`</div>`);
-              } else
-                return [
-                  exports_vue.createVNode(Field_default, {
-                    id: `${__props.r.anchor}-comment`,
-                    label: "Comment",
-                    required: "",
-                    errors: field.state.value.trim() ? field.state.meta.errors : []
-                  }, {
-                    default: exports_vue.withCtx(({ control }) => [exports_vue.createVNode(Textarea_default, exports_vue.mergeProps(control, {
-                      "data-reload-focus": `${__props.r.anchor}-comment`,
-                      "model-value": field.state.value,
-                      rows: 3,
-                      disabled: exports_vue.unref(pending),
-                      class: "field-sizing-content min-h-18 max-h-[12lh]",
-                      "onUpdate:modelValue": ($event) => field.handleChange($event ?? ""),
-                      onBlur: ($event) => field.handleBlur()
-                    }), null, 16, [
-                      "data-reload-focus",
-                      "model-value",
-                      "disabled",
-                      "onUpdate:modelValue",
-                      "onBlur"
-                    ])]),
-                    "error-detail": exports_vue.withCtx(() => [field.state.value.length > COMMENT_LIMIT ? (exports_vue.openBlock(), exports_vue.createBlock("p", {
-                      key: 0,
-                      class: "ms-auto whitespace-nowrap tabular-nums"
-                    }, exports_vue.toDisplayString(exports_vue.unref(countFormat).format(field.state.value.length)) + " / " + exports_vue.toDisplayString(exports_vue.unref(countFormat).format(COMMENT_LIMIT)), 1)) : exports_vue.createCommentVNode("", true)]),
-                    _: 2
-                  }, 1032, ["id", "errors"]),
-                  exports_vue.unref(editing) ? (exports_vue.openBlock(), exports_vue.createBlock("p", {
-                    key: 0,
-                    class: "text-flow-subtext"
-                  }, "Editing preserves the original anchor and revision.")) : exports_vue.createCommentVNode("", true),
-                  exports_vue.unref(saveError) ? (exports_vue.openBlock(), exports_vue.createBlock("p", {
-                    key: 1,
-                    role: "alert",
-                    class: "text-flow-red"
-                  }, exports_vue.toDisplayString(exports_vue.unref(saveError)), 1)) : exports_vue.createCommentVNode("", true),
-                  exports_vue.createVNode("div", { class: "flex flex-wrap gap-2" }, [exports_vue.createVNode(Button_default, {
-                    type: "submit",
-                    disabled: exports_vue.unref(pending) || !field.state.value.trim(),
-                    "aria-busy": exports_vue.unref(pending) || undefined,
-                    class: "max-w-full whitespace-normal text-start"
-                  }, {
-                    default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Save comment")]),
-                    _: 1
-                  }, 8, ["disabled", "aria-busy"]), exports_vue.createVNode(Button_default, {
-                    variant: "ghost",
-                    disabled: exports_vue.unref(pending),
-                    class: "max-w-full whitespace-normal text-start",
-                    onClick: close
-                  }, {
-                    default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Cancel")]),
-                    _: 1
-                  }, 8, ["disabled"])])
-                ];
-            }),
-            _: 1
-          }), _parent);
-          _push(`</form>`);
-        }
-        _push(`</section>`);
-      };
-    }
-  });
-  _sfc_setup$21 = ResultComments_vue_vue_type_script_setup_true_lang_default.setup;
-  ResultComments_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultComments.vue");
-    return _sfc_setup$21 ? _sfc_setup$21(props, ctx) : undefined;
-  };
-  ResultComments_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultComments_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-4f7d0722"]]), { __name: "ResultComments" });
   ResultBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "ResultBlock",
     __ssrInlineRender: true,
@@ -117678,7 +117044,6 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     setup(__props) {
       const { flow } = useReaderState();
       const props = __props;
-      const content = exports_vue.useTemplateRef("content");
       const f = exports_vue.computed(() => flow.value);
       const shown = exports_vue.computed(() => new Map(props.r.shown.map((a) => [a.id, a])));
       const embedded = exports_vue.computed(() => /* @__PURE__ */ new Set([...props.r.doc?.figures ?? [], ...props.r.comparison?.alternatives.flatMap((a) => a.attachments ?? []) ?? []]));
@@ -117706,7 +117071,6 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         const _component_ResultEntries = ResultEntries_default;
         const _component_AttachmentFigure = AttachmentFigure_default;
         const _component_ResultChanges = ResultChanges_default;
-        const _component_ResultComments = ResultComments_default;
         const _component_ResultBlock = ResultBlock_default;
         exports_server_renderer.ssrRenderVNode(_push, exports_vue.createVNode(exports_vue.resolveDynamicComponent(__props.historical ? "article" : "section"), exports_vue.mergeProps({
           id: __props.r.anchor,
@@ -117801,10 +117165,6 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                 _push(exports_server_renderer.ssrRenderComponent(_component_ResultChanges, { r: __props.r }, null, _parent, _scopeId));
               else
                 _push(`<!---->`);
-              _push(exports_server_renderer.ssrRenderComponent(_component_ResultComments, {
-                r: __props.r,
-                content: exports_vue.unref(content)
-              }, null, _parent, _scopeId));
               if (__props.r.history.length) {
                 _push(`<details${exports_server_renderer.ssrRenderAttr("id", `${__props.r.anchor}-history`)} class="text-small open:grid open:gap-2 [&amp;&gt;:not(summary)]:text-body"${_scopeId}><summary${_scopeId}>Earlier revisions (${exports_server_renderer.ssrInterpolate(__props.r.history.length)})</summary><!--[-->`);
                 ssrRenderList$2(exports_vue.unref(earlier), (h) => {
@@ -117823,11 +117183,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                   key: 0,
                   id: `${__props.r.stage}-review`
                 }, null, 8, ["id"])) : exports_vue.createCommentVNode("", true),
-                exports_vue.createVNode("div", {
-                  ref_key: "content",
-                  ref: content,
-                  class: "grid min-w-0 gap-2"
-                }, [
+                exports_vue.createVNode("div", { class: "grid min-w-0 gap-2" }, [
                   exports_vue.createVNode(_component_CorrectionNotice, { notice: __props.r }, null, 8, ["notice"]),
                   exports_vue.createVNode("header", { class: "grid gap-1" }, [
                     exports_vue.createVNode("h2", {
@@ -117902,15 +117258,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                       anchor: `${__props.r.anchor}-${a.id}`
                     }, null, 8, ["a", "anchor"]);
                   }), 128))])) : exports_vue.createCommentVNode("", true)
-                ], 512),
+                ]),
                 !__props.historical && __props.r.history.length ? (exports_vue.openBlock(), exports_vue.createBlock(_component_ResultChanges, {
                   key: 1,
                   r: __props.r
                 }, null, 8, ["r"])) : exports_vue.createCommentVNode("", true),
-                exports_vue.createVNode(_component_ResultComments, {
-                  r: __props.r,
-                  content: exports_vue.unref(content)
-                }, null, 8, ["r", "content"]),
                 __props.r.history.length ? (exports_vue.openBlock(), exports_vue.createBlock("details", {
                   key: 2,
                   id: `${__props.r.anchor}-history`,
@@ -117929,11 +117281,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$20 = ResultBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$19 = ResultBlock_vue_vue_type_script_setup_true_lang_default.setup;
   ResultBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultBlock.vue");
-    return _sfc_setup$20 ? _sfc_setup$20(props, ctx) : undefined;
+    return _sfc_setup$19 ? _sfc_setup$19(props, ctx) : undefined;
   };
   ResultBlock_default = Object.assign(ResultBlock_vue_vue_type_script_setup_true_lang_default, { __name: "ResultBlock" });
   BackgroundBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -117970,11 +117322,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$19 = BackgroundBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$18 = BackgroundBlock_vue_vue_type_script_setup_true_lang_default.setup;
   BackgroundBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/BackgroundBlock.vue");
-    return _sfc_setup$19 ? _sfc_setup$19(props, ctx) : undefined;
+    return _sfc_setup$18 ? _sfc_setup$18(props, ctx) : undefined;
   };
   BackgroundBlock_default = Object.assign(BackgroundBlock_vue_vue_type_script_setup_true_lang_default, { __name: "BackgroundBlock" });
   TopicBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -118005,11 +117357,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$18 = TopicBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$17 = TopicBlock_vue_vue_type_script_setup_true_lang_default.setup;
   TopicBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/TopicBlock.vue");
-    return _sfc_setup$18 ? _sfc_setup$18(props, ctx) : undefined;
+    return _sfc_setup$17 ? _sfc_setup$17(props, ctx) : undefined;
   };
   TopicBlock_default = Object.assign(TopicBlock_vue_vue_type_script_setup_true_lang_default, { __name: "TopicBlock" });
   AssumedBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -118040,11 +117392,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$17 = AssumedBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$16 = AssumedBlock_vue_vue_type_script_setup_true_lang_default.setup;
   AssumedBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AssumedBlock.vue");
-    return _sfc_setup$17 ? _sfc_setup$17(props, ctx) : undefined;
+    return _sfc_setup$16 ? _sfc_setup$16(props, ctx) : undefined;
   };
   AssumedBlock_default = Object.assign(AssumedBlock_vue_vue_type_script_setup_true_lang_default, { __name: "AssumedBlock" });
   AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -118072,11 +117424,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$16 = AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$15 = AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default.setup;
   AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AnswerReadingBlock.vue");
-    return _sfc_setup$16 ? _sfc_setup$16(props, ctx) : undefined;
+    return _sfc_setup$15 ? _sfc_setup$15(props, ctx) : undefined;
   };
   AnswerReadingBlock_default = Object.assign(AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, { __name: "AnswerReadingBlock" });
   SummaryBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -118145,11 +117497,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$15 = SummaryBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$14 = SummaryBlock_vue_vue_type_script_setup_true_lang_default.setup;
   SummaryBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/SummaryBlock.vue");
-    return _sfc_setup$15 ? _sfc_setup$15(props, ctx) : undefined;
+    return _sfc_setup$14 ? _sfc_setup$14(props, ctx) : undefined;
   };
   SummaryBlock_default = Object.assign(SummaryBlock_vue_vue_type_script_setup_true_lang_default, { __name: "SummaryBlock" });
   ReadingEntry_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -118239,11 +117591,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$14 = ReadingEntry_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$13 = ReadingEntry_vue_vue_type_script_setup_true_lang_default.setup;
   ReadingEntry_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReadingEntry.vue");
-    return _sfc_setup$14 ? _sfc_setup$14(props, ctx) : undefined;
+    return _sfc_setup$13 ? _sfc_setup$13(props, ctx) : undefined;
   };
   ReadingEntry_default = Object.assign(ReadingEntry_vue_vue_type_script_setup_true_lang_default, { __name: "ReadingEntry" });
   StageReading_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -118341,11 +117693,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$13 = StageReading_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$12 = StageReading_vue_vue_type_script_setup_true_lang_default.setup;
   StageReading_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StageReading.vue");
-    return _sfc_setup$13 ? _sfc_setup$13(props, ctx) : undefined;
+    return _sfc_setup$12 ? _sfc_setup$12(props, ctx) : undefined;
   };
   StageReading_default = Object.assign(StageReading_vue_vue_type_script_setup_true_lang_default, { __name: "StageReading" });
   StagePanel_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -118416,107 +117768,13 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$12 = StagePanel_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$11 = StagePanel_vue_vue_type_script_setup_true_lang_default.setup;
   StagePanel_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StagePanel.vue");
-    return _sfc_setup$12 ? _sfc_setup$12(props, ctx) : undefined;
-  };
-  StagePanel_default = Object.assign(StagePanel_vue_vue_type_script_setup_true_lang_default, { __name: "StagePanel" });
-  CopyFeedback_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "CopyFeedback",
-    __ssrInlineRender: true,
-    setup(__props) {
-      const { flow } = useReaderState();
-      const pending = exports_vue.shallowRef(false);
-      const status = exports_vue.shallowRef("");
-      const error = exports_vue.shallowRef("");
-      async function copy() {
-        pending.value = true;
-        status.value = "";
-        error.value = "";
-        try {
-          await refreshComments();
-          const f = flow.value;
-          const feedback = readerComments.value.map((c) => {
-            const stage = f.stage.get(c.stage);
-            const current = stage?.results.find((r) => r.id === c.result);
-            const result = c.edit === undefined ? undefined : [current, ...current?.history ?? []].find((r) => r && r.revision === c.revision && (r.edit ?? null) === c.edit);
-            const anchor = c.anchor;
-            const entry2 = anchor.kind === "entry" ? result?.entries.find((e) => e.id === anchor.entry) : undefined;
-            const quote = c.anchor.kind === "text" ? c.anchor.quote : entry2 ? String(entry2.title ?? entry2.claim ?? entry2.file ?? entry2.cells?.join(" | ") ?? entry2.id) : result?.title ?? c.result;
-            const target = c.anchor.kind === "entry" ? `Entry ${c.anchor.entry}` : c.anchor.kind === "block" ? "Whole Result block" : "Selected text";
-            return `Stage ${c.stage}${stage ? `: ${stage.label}` : ""}
-Result ${c.result}${result ? `: ${result.title}` : ""}
-Revision ${c.revision}${c.edit != null ? ` \xB7 Edit ${c.edit}` : ""}${c.edit === undefined ? " \xB7 Captured version unknown" : ""} \xB7 ${target}
-${quote.split(`
-`).map((line) => `> ${line}`).join(`
-`)}
-${c.text}`;
-          });
-          await undefined.clipboard.writeText(`Please review these Reader comments. They are notes, not answers or consent.
-
-${feedback.join(`
-
-`)}`);
-          status.value = "Feedback copied";
-        } catch (cause) {
-          error.value = `Could not copy feedback: ${cause.message}`;
-        } finally {
-          pending.value = false;
-        }
-      }
-      return (_ctx, _push, _parent, _attrs) => {
-        if (exports_vue.unref(readerComments).length) {
-          _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "grid gap-1 text-small [overflow-wrap:anywhere]" }, _attrs))} data-v-fa187c79>`);
-          _push(exports_server_renderer.ssrRenderComponent(Button_default, {
-            variant: "soft",
-            "aria-busy": exports_vue.unref(pending) || undefined,
-            disabled: exports_vue.unref(pending),
-            class: "w-fit max-w-full whitespace-normal",
-            onClick: copy
-          }, {
-            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-              if (_push) {
-                if (exports_vue.unref(pending))
-                  _push(`<span class="copy-spinner i-lucide-loader-circle shrink-0 text-base" aria-hidden="true" data-v-fa187c79${_scopeId}></span>`);
-                else
-                  _push(`<!---->`);
-                _push(` Copy feedback `);
-              } else
-                return [exports_vue.unref(pending) ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
-                  key: 0,
-                  class: "copy-spinner i-lucide-loader-circle shrink-0 text-base",
-                  "aria-hidden": "true"
-                })) : exports_vue.createCommentVNode("", true), exports_vue.createTextVNode(" Copy feedback ")];
-            }),
-            _: 1
-          }, _parent));
-          if (exports_vue.unref(readerComments).some((c) => c.version_unknown))
-            _push(`<p class="text-flow-peach" data-v-fa187c79>Some saved Reader comments have an unknown captured version. Copy feedback includes them without attaching them to current content.</p>`);
-          else
-            _push(`<!---->`);
-          if (exports_vue.unref(status))
-            _push(`<p role="status" data-v-fa187c79>${exports_server_renderer.ssrInterpolate(exports_vue.unref(status))}</p>`);
-          else
-            _push(`<!---->`);
-          if (exports_vue.unref(error))
-            _push(`<p role="alert" class="text-flow-red" data-v-fa187c79>${exports_server_renderer.ssrInterpolate(exports_vue.unref(error))}</p>`);
-          else
-            _push(`<!---->`);
-          _push(`</div>`);
-        } else
-          _push(`<!---->`);
-      };
-    }
-  });
-  _sfc_setup$11 = CopyFeedback_vue_vue_type_script_setup_true_lang_default.setup;
-  CopyFeedback_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CopyFeedback.vue");
     return _sfc_setup$11 ? _sfc_setup$11(props, ctx) : undefined;
   };
-  CopyFeedback_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(CopyFeedback_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-fa187c79"]]), { __name: "CopyFeedback" });
+  StagePanel_default = Object.assign(StagePanel_vue_vue_type_script_setup_true_lang_default, { __name: "StagePanel" });
   FlowFooter_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "FlowFooter",
     __ssrInlineRender: true,
@@ -118539,14 +117797,12 @@ ${feedback.join(`
         }
       ];
       return (_ctx, _push, _parent, _attrs) => {
-        const _component_CopyFeedback = CopyFeedback_default;
-        _push(`<footer${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "grid gap-2 border-bs border-flow-line pbs-3" }, _attrs))} data-v-b75edc9b>`);
+        _push(`<footer${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "grid gap-2 border-bs border-flow-line pbs-3" }, _attrs))} data-v-4f8b7f04>`);
         if (exports_vue.unref(last))
-          _push(`<p class="text-small font-semibold text-flow-state"${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(last).event)} data-v-b75edc9b>${exports_server_renderer.ssrInterpolate(exports_vue.unref(last).event === "closed" ? "Closed" : "Reopened")} <time${exports_server_renderer.ssrRenderAttr("datetime", exports_vue.unref(last).time)} data-v-b75edc9b>${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(exports_vue.unref(last).time))}</time></p>`);
+          _push(`<p class="text-small font-semibold text-flow-state"${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(last).event)} data-v-4f8b7f04>${exports_server_renderer.ssrInterpolate(exports_vue.unref(last).event === "closed" ? "Closed" : "Reopened")} <time${exports_server_renderer.ssrRenderAttr("datetime", exports_vue.unref(last).time)} data-v-4f8b7f04>${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(exports_vue.unref(last).time))}</time></p>`);
         else
           _push(`<!---->`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_CopyFeedback, null, null, _parent));
-        _push(`<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-v-b75edc9b><div class="theme flex flex-wrap gap-1" role="group" aria-label="Color theme" data-v-b75edc9b><!--[-->`);
+        _push(`<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-v-4f8b7f04><div class="theme flex flex-wrap gap-1" role="group" aria-label="Color theme" data-v-4f8b7f04><!--[-->`);
         ssrRenderList$2(themes, (t) => {
           _push(exports_server_renderer.ssrRenderComponent(Button_default, {
             key: t.value,
@@ -118564,7 +117820,7 @@ ${feedback.join(`
             _: 2
           }, _parent));
         });
-        _push(`<!--]--></div><p class="quiet" data-v-b75edc9b>Revision ${exports_server_renderer.ssrInterpolate(exports_vue.unref(flow)?.revision)}</p></div></footer>`);
+        _push(`<!--]--></div><p class="quiet" data-v-4f8b7f04>Revision ${exports_server_renderer.ssrInterpolate(exports_vue.unref(flow)?.revision)}</p></div></footer>`);
       };
     }
   });
@@ -118574,7 +117830,7 @@ ${feedback.join(`
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowFooter.vue");
     return _sfc_setup$10 ? _sfc_setup$10(props, ctx) : undefined;
   };
-  FlowFooter_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowFooter_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-b75edc9b"]]), { __name: "FlowFooter" });
+  FlowFooter_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowFooter_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-4f8b7f04"]]), { __name: "FlowFooter" });
   MattPathStep_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "MattPathStep",
     __ssrInlineRender: true,
@@ -119336,7 +118592,7 @@ __export(exports_precomputed, {
 });
 var client_precomputed;
 var init_precomputed = __esm(() => {
-  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cFt71zM7.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.DLfQ02E7.css"] } }, styles: { "entry.DLfQ02E7.css": x = { file: "entry.DLfQ02E7.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DLfQ02E7.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.DLfQ02E7.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BU-L6txe.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.DLfQ02E7.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.DLfQ02E7.css": { scripts: {}, styles: {}, preload: { "entry.DLfQ02E7.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_X8gN6AN4.js": { scripts: {}, styles: { "entry.DLfQ02E7.css": x }, preload: { "_X8gN6AN4.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "X8gN6AN4.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DLfQ02E7.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.DLfQ02E7.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BnegQf0o.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DLfQ02E7.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.DLfQ02E7.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CFFRi-Hd.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DLfQ02E7.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.DLfQ02E7.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BKHLL3Zy.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.DLfQ02E7.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.DLfQ02E7.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DzaZmTi2.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DLfQ02E7.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.DLfQ02E7.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "3DH5N-i1.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DLfQ02E7.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.DLfQ02E7.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DBHTgall.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.DLfQ02E7.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.DLfQ02E7.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DqF-Fj-1.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DLfQ02E7.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DLfQ02E7.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BU-L6txe.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "cFt71zM7.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.DLfQ02E7.css": { file: "entry.DLfQ02E7.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "BnegQf0o.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "CFFRi-Hd.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "BKHLL3Zy.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "DzaZmTi2.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "3DH5N-i1.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "DBHTgall.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "DqF-Fj-1.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_X8gN6AN4.js": { file: "X8gN6AN4.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 64 }))();
+  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "C_jkc7Ba.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.DbbUpbRG.css"] } }, styles: { "entry.DbbUpbRG.css": x = { file: "entry.DbbUpbRG.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BU-L6txe.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.DbbUpbRG.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.DbbUpbRG.css": { scripts: {}, styles: {}, preload: { "entry.DbbUpbRG.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_X8gN6AN4.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "_X8gN6AN4.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "X8gN6AN4.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BnegQf0o.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CFFRi-Hd.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DbbUpbRG.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BKHLL3Zy.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DzaZmTi2.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "3DH5N-i1.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_X8gN6AN4.js"] }, "_X8gN6AN4.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DbbUpbRG.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DBHTgall.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.DbbUpbRG.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.DbbUpbRG.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DqF-Fj-1.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DbbUpbRG.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DbbUpbRG.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BU-L6txe.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "C_jkc7Ba.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.DbbUpbRG.css": { file: "entry.DbbUpbRG.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "BnegQf0o.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "CFFRi-Hd.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "BKHLL3Zy.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "DzaZmTi2.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "3DH5N-i1.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "DBHTgall.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "DqF-Fj-1.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_X8gN6AN4.js": { file: "X8gN6AN4.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 64 }))();
 });
 
 // reader/.output/server/chunks/build/error-404-styles.CIkI-cSY.mjs
@@ -119404,28 +118660,20 @@ var ResultTable_vue_vue_type_style_index_0_scoped_957586cd_inline_used_lang_defa
 var init_entry_styles_11_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-12.mjs.mjs
-var ResultComments_vue_vue_type_style_index_0_scoped_4f7d0722_inline_used_lang_default = ".confirm-removal[data-v-4f7d0722]{border-color:var(--color-red);color:var(--color-red)}";
+var FlowFooter_vue_vue_type_style_index_0_scoped_4f8b7f04_inline_used_lang_default = ".theme-button[data-v-4f8b7f04]:active{background-color:var(--color-surface1);color:var(--color-lavender)}@media (hover:hover) and (pointer:fine){.theme-button[data-v-4f8b7f04]:hover{color:var(--color-lavender)}}.theme-button[aria-pressed=true][data-v-4f8b7f04]{border-color:var(--color-blue);color:var(--color-blue)}";
 var init_entry_styles_12_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-13.mjs.mjs
-var CopyFeedback_vue_vue_type_style_index_0_scoped_fa187c79_inline_used_lang_default = "@media (prefers-reduced-motion:no-preference){.copy-spinner[data-v-fa187c79]{animation:1s linear infinite copy-spin-fa187c79}}@keyframes copy-spin-fa187c79{to{transform:rotate(1turn)}}";
+var MapPanel_vue_vue_type_style_index_0_scoped_1cc26fb5_inline_used_lang_default = ".map-control[data-v-1cc26fb5],.map-panel[data-v-1cc26fb5]{border-color:var(--color-surface1)}.map-control[data-v-1cc26fb5]{font-weight:400}.map-control[aria-selected=true][data-v-1cc26fb5]{border-color:var(--color-blue);color:var(--color-blue);background:color-mix(in oklch,var(--color-blue) 8%,var(--color-base))}";
 var init_entry_styles_13_mjs = () => {};
 
-// reader/.output/server/chunks/build/entry-styles-14.mjs.mjs
-var FlowFooter_vue_vue_type_style_index_0_scoped_b75edc9b_inline_used_lang_default = ".theme-button[data-v-b75edc9b]:active{background-color:var(--color-surface1);color:var(--color-lavender)}@media (hover:hover) and (pointer:fine){.theme-button[data-v-b75edc9b]:hover{color:var(--color-lavender)}}.theme-button[aria-pressed=true][data-v-b75edc9b]{border-color:var(--color-blue);color:var(--color-blue)}";
-var init_entry_styles_14_mjs = () => {};
-
-// reader/.output/server/chunks/build/entry-styles-15.mjs.mjs
-var MapPanel_vue_vue_type_style_index_0_scoped_1cc26fb5_inline_used_lang_default = ".map-control[data-v-1cc26fb5],.map-panel[data-v-1cc26fb5]{border-color:var(--color-surface1)}.map-control[data-v-1cc26fb5]{font-weight:400}.map-control[aria-selected=true][data-v-1cc26fb5]{border-color:var(--color-blue);color:var(--color-blue);background:color-mix(in oklch,var(--color-blue) 8%,var(--color-base))}";
-var init_entry_styles_15_mjs = () => {};
-
-// reader/.output/server/chunks/build/entry-styles.BbfgWLO4.mjs
-var exports_entry_styles_BbfgWLO4 = {};
-__export(exports_entry_styles_BbfgWLO4, {
-  default: () => entryStyles_BbfgWLO4
+// reader/.output/server/chunks/build/entry-styles.8LlKlO1Q.mjs
+var exports_entry_styles_8LlKlO1Q = {};
+__export(exports_entry_styles_8LlKlO1Q, {
+  default: () => entryStyles_8LlKlO1Q
 });
-var entryStyles_BbfgWLO4;
-var init_entry_styles_BbfgWLO4 = __esm(() => {
+var entryStyles_8LlKlO1Q;
+var init_entry_styles_8LlKlO1Q = __esm(() => {
   init_entry_styles_1_mjs();
   init_entry_styles_2_mjs();
   init_entry_styles_3_mjs();
@@ -119438,11 +118686,9 @@ var init_entry_styles_BbfgWLO4 = __esm(() => {
   init_entry_styles_11_mjs();
   init_entry_styles_12_mjs();
   init_entry_styles_13_mjs();
-  init_entry_styles_14_mjs();
-  init_entry_styles_15_mjs();
   init_server_placeholder();
   init_vue();
-  entryStyles_BbfgWLO4 = [
+  entryStyles_8LlKlO1Q = [
     Button_vue_vue_type_style_index_0_scoped_3df077bb_inline_used_lang_default,
     FlowBar_vue_vue_type_style_index_0_scoped_bbc43170_inline_used_lang_default,
     QuestionFigure_vue_vue_type_style_index_0_scoped_1f52258a_inline_used_lang_default,
@@ -119454,23 +118700,8 @@ var init_entry_styles_BbfgWLO4 = __esm(() => {
     MetricsBody_vue_vue_type_style_index_0_scoped_29d20ee9_inline_used_lang_default,
     Select_vue_vue_type_style_index_0_scoped_a6a1fafb_inline_used_lang_default,
     ResultTable_vue_vue_type_style_index_0_scoped_957586cd_inline_used_lang_default,
-    ResultComments_vue_vue_type_style_index_0_scoped_4f7d0722_inline_used_lang_default,
-    CopyFeedback_vue_vue_type_style_index_0_scoped_fa187c79_inline_used_lang_default,
-    FlowFooter_vue_vue_type_style_index_0_scoped_b75edc9b_inline_used_lang_default,
+    FlowFooter_vue_vue_type_style_index_0_scoped_4f8b7f04_inline_used_lang_default,
     MapPanel_vue_vue_type_style_index_0_scoped_1cc26fb5_inline_used_lang_default
-  ];
-});
-
-// reader/.output/server/chunks/build/CopyFeedback-styles.ky8NQnw7.mjs
-var exports_CopyFeedback_styles_ky8NQnw7 = {};
-__export(exports_CopyFeedback_styles_ky8NQnw7, {
-  default: () => CopyFeedbackStyles_ky8NQnw7
-});
-var CopyFeedbackStyles_ky8NQnw7;
-var init_CopyFeedback_styles_ky8NQnw7 = __esm(() => {
-  init_entry_styles_13_mjs();
-  CopyFeedbackStyles_ky8NQnw7 = [
-    CopyFeedback_vue_vue_type_style_index_0_scoped_fa187c79_inline_used_lang_default
   ];
 });
 
@@ -119513,28 +118744,28 @@ var init_FlowBar_styles_mv9LoS5r = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/FlowFooter-styles.CijkI2qO.mjs
-var exports_FlowFooter_styles_CijkI2qO = {};
-__export(exports_FlowFooter_styles_CijkI2qO, {
-  default: () => FlowFooterStyles_CijkI2qO
+// reader/.output/server/chunks/build/FlowFooter-styles.DFH6ddwq.mjs
+var exports_FlowFooter_styles_DFH6ddwq = {};
+__export(exports_FlowFooter_styles_DFH6ddwq, {
+  default: () => FlowFooterStyles_DFH6ddwq
 });
-var FlowFooterStyles_CijkI2qO;
-var init_FlowFooter_styles_CijkI2qO = __esm(() => {
-  init_entry_styles_14_mjs();
-  FlowFooterStyles_CijkI2qO = [
-    FlowFooter_vue_vue_type_style_index_0_scoped_b75edc9b_inline_used_lang_default
+var FlowFooterStyles_DFH6ddwq;
+var init_FlowFooter_styles_DFH6ddwq = __esm(() => {
+  init_entry_styles_12_mjs();
+  FlowFooterStyles_DFH6ddwq = [
+    FlowFooter_vue_vue_type_style_index_0_scoped_4f8b7f04_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/MapPanel-styles.K8PUkWPX.mjs
-var exports_MapPanel_styles_K8PUkWPX = {};
-__export(exports_MapPanel_styles_K8PUkWPX, {
-  default: () => MapPanelStyles_K8PUkWPX
+// reader/.output/server/chunks/build/MapPanel-styles.ky8NQnw7.mjs
+var exports_MapPanel_styles_ky8NQnw7 = {};
+__export(exports_MapPanel_styles_ky8NQnw7, {
+  default: () => MapPanelStyles_ky8NQnw7
 });
-var MapPanelStyles_K8PUkWPX;
-var init_MapPanel_styles_K8PUkWPX = __esm(() => {
-  init_entry_styles_15_mjs();
-  MapPanelStyles_K8PUkWPX = [
+var MapPanelStyles_ky8NQnw7;
+var init_MapPanel_styles_ky8NQnw7 = __esm(() => {
+  init_entry_styles_13_mjs();
+  MapPanelStyles_ky8NQnw7 = [
     MapPanel_vue_vue_type_style_index_0_scoped_1cc26fb5_inline_used_lang_default
   ];
 });
@@ -119591,19 +118822,6 @@ var init_QuestionFigure_styles_Bg45ANky = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/ResultComments-styles.DFH6ddwq.mjs
-var exports_ResultComments_styles_DFH6ddwq = {};
-__export(exports_ResultComments_styles_DFH6ddwq, {
-  default: () => ResultCommentsStyles_DFH6ddwq
-});
-var ResultCommentsStyles_DFH6ddwq;
-var init_ResultComments_styles_DFH6ddwq = __esm(() => {
-  init_entry_styles_12_mjs();
-  ResultCommentsStyles_DFH6ddwq = [
-    ResultComments_vue_vue_type_style_index_0_scoped_4f7d0722_inline_used_lang_default
-  ];
-});
-
 // reader/.output/server/chunks/build/ResultTable-styles.DKa0I-PY.mjs
 var exports_ResultTable_styles_DKa0I_PY = {};
 __export(exports_ResultTable_styles_DKa0I_PY, {
@@ -119654,18 +118872,16 @@ var init_styles = __esm(() => {
   styles = {
     "../../node_modules/nuxt/dist/app/components/error-404.vue": () => Promise.resolve().then(() => (init_error_404_styles_CIkI_cSY(), exports_error_404_styles_CIkI_cSY)).then(interopDefault),
     "../../node_modules/nuxt/dist/app/components/error-500.vue": () => Promise.resolve().then(() => (init_error_500_styles_D3rQecbQ(), exports_error_500_styles_D3rQecbQ)).then(interopDefault),
-    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_BbfgWLO4(), exports_entry_styles_BbfgWLO4)).then(interopDefault),
-    "components/CopyFeedback.vue": () => Promise.resolve().then(() => (init_CopyFeedback_styles_ky8NQnw7(), exports_CopyFeedback_styles_ky8NQnw7)).then(interopDefault),
+    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_8LlKlO1Q(), exports_entry_styles_8LlKlO1Q)).then(interopDefault),
     "components/DemoBody.vue": () => Promise.resolve().then(() => (init_DemoBody_styles_CGvpKCw5(), exports_DemoBody_styles_CGvpKCw5)).then(interopDefault),
     "components/DocumentBody.vue": () => Promise.resolve().then(() => (init_DocumentBody_styles_BIlcJbfL(), exports_DocumentBody_styles_BIlcJbfL)).then(interopDefault),
     "components/FlowBar.vue": () => Promise.resolve().then(() => (init_FlowBar_styles_mv9LoS5r(), exports_FlowBar_styles_mv9LoS5r)).then(interopDefault),
-    "components/FlowFooter.vue": () => Promise.resolve().then(() => (init_FlowFooter_styles_CijkI2qO(), exports_FlowFooter_styles_CijkI2qO)).then(interopDefault),
-    "components/MapPanel.vue": () => Promise.resolve().then(() => (init_MapPanel_styles_K8PUkWPX(), exports_MapPanel_styles_K8PUkWPX)).then(interopDefault),
+    "components/FlowFooter.vue": () => Promise.resolve().then(() => (init_FlowFooter_styles_DFH6ddwq(), exports_FlowFooter_styles_DFH6ddwq)).then(interopDefault),
+    "components/MapPanel.vue": () => Promise.resolve().then(() => (init_MapPanel_styles_ky8NQnw7(), exports_MapPanel_styles_ky8NQnw7)).then(interopDefault),
     "components/MetricsBody.vue": () => Promise.resolve().then(() => (init_MetricsBody_styles_BLMqxhf8(), exports_MetricsBody_styles_BLMqxhf8)).then(interopDefault),
     "components/MetricsChart.vue": () => Promise.resolve().then(() => (init_MetricsChart_styles_n4SzW3Mz(), exports_MetricsChart_styles_n4SzW3Mz)).then(interopDefault),
     "components/QuestionBlock.vue": () => Promise.resolve().then(() => (init_QuestionBlock_styles_DNPCBZ5L(), exports_QuestionBlock_styles_DNPCBZ5L)).then(interopDefault),
     "components/QuestionFigure.vue": () => Promise.resolve().then(() => (init_QuestionFigure_styles_Bg45ANky(), exports_QuestionFigure_styles_Bg45ANky)).then(interopDefault),
-    "components/ResultComments.vue": () => Promise.resolve().then(() => (init_ResultComments_styles_DFH6ddwq(), exports_ResultComments_styles_DFH6ddwq)).then(interopDefault),
     "components/ResultTable.vue": () => Promise.resolve().then(() => (init_ResultTable_styles_DKa0I_PY(), exports_ResultTable_styles_DKa0I_PY)).then(interopDefault),
     "components/ui/Button.vue": () => Promise.resolve().then(() => (init_Button_styles_Omq_Qowo(), exports_Button_styles_Omq_Qowo)).then(interopDefault),
     "components/ui/Select.vue": () => Promise.resolve().then(() => (init_Select_styles_DRGyqLCq(), exports_Select_styles_DRGyqLCq)).then(interopDefault)
@@ -120241,7 +119457,7 @@ var NodeRenderResponse = class {
     _to.shift();
   }
   return [..._from.map(() => ".."), ..._to].join("/");
-}, entryIds, entryFileName = "cFt71zM7.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
+}, entryIds, entryFileName = "C_jkc7Ba.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
 var init_renderer = __esm(() => {
   init_nitro();
   init_dist2();
@@ -124474,7 +123690,7 @@ var suspectProtoRx, suspectConstructorRx, JsonSigRx, HASH_RE$1, AMPERSAND_RE, SL
   nitro.hooks.hook("render:html", (htmlContext) => {
     htmlContext.head.push(`<script>${script}</script>`);
   });
-}, _flow_generated_2$1, _flow_generated_3$1, plugins, _flow_generated_0, _flow_generated_1 = () => init___path_().then(() => exports___path_), _flow_generated_2 = () => init_hello().then(() => exports_hello), _flow_generated_3 = () => init_hold().then(() => exports_hold), _flow_generated_4 = () => init_picker().then(() => exports_picker), _flow_generated_5 = () => init_stop().then(() => exports_stop), _flow_generated_6 = () => init_storage().then(() => exports_storage), _flow_generated_7 = () => init___path_2().then(() => exports___path_2), _flow_generated_8 = () => init_comments().then(() => exports_comments), _flow_generated_9 = () => init_content().then(() => exports_content), _flow_generated_10 = () => init_learning().then(() => exports_learning), _flow_generated_11 = () => init_observations().then(() => exports_observations), _flow_generated_12 = () => init_presence().then(() => exports_presence), _flow_generated_13 = () => init_versions().then(() => exports_versions), _flow_generated_14 = () => Promise.resolve().then(() => (init_renderer(), exports_renderer)).then(function(n) {
+}, _flow_generated_2$1, _flow_generated_3$1, plugins, _flow_generated_0, _flow_generated_1 = () => init___path_().then(() => exports___path_), _flow_generated_2 = () => init_hello().then(() => exports_hello), _flow_generated_3 = () => init_hold().then(() => exports_hold), _flow_generated_4 = () => init_picker().then(() => exports_picker), _flow_generated_5 = () => init_stop().then(() => exports_stop), _flow_generated_6 = () => init_storage().then(() => exports_storage), _flow_generated_7 = () => init___path_2().then(() => exports___path_2), _flow_generated_8 = () => init_content().then(() => exports_content), _flow_generated_9 = () => init_learning().then(() => exports_learning), _flow_generated_10 = () => init_observations().then(() => exports_observations), _flow_generated_11 = () => init_presence().then(() => exports_presence), _flow_generated_12 = () => init_versions().then(() => exports_versions), _flow_generated_13 = () => Promise.resolve().then(() => (init_renderer(), exports_renderer)).then(function(n) {
   return n.r;
 }), handlers, nitroApp;
 var init_nitro = __esm(() => {
@@ -125646,15 +124862,14 @@ var init_nitro = __esm(() => {
     { route: "/.host/stop", handler: _flow_generated_5, lazy: true, middleware: false, method: undefined },
     { route: "/.host/storage", handler: _flow_generated_6, lazy: true, middleware: false, method: undefined },
     { route: "/f/:key/:id/:cap/assets/**:path", handler: _flow_generated_7, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/comments", handler: _flow_generated_8, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/content", handler: _flow_generated_9, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/learning", handler: _flow_generated_10, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/observations", handler: _flow_generated_11, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/presence", handler: _flow_generated_12, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/versions", handler: _flow_generated_13, lazy: true, middleware: false, method: undefined },
-    { route: "/__nuxt_error", handler: _flow_generated_14, lazy: true, middleware: false, method: undefined },
+    { route: "/f/:key/:id/:cap/content", handler: _flow_generated_8, lazy: true, middleware: false, method: undefined },
+    { route: "/f/:key/:id/:cap/learning", handler: _flow_generated_9, lazy: true, middleware: false, method: undefined },
+    { route: "/f/:key/:id/:cap/observations", handler: _flow_generated_10, lazy: true, middleware: false, method: undefined },
+    { route: "/f/:key/:id/:cap/presence", handler: _flow_generated_11, lazy: true, middleware: false, method: undefined },
+    { route: "/f/:key/:id/:cap/versions", handler: _flow_generated_12, lazy: true, middleware: false, method: undefined },
+    { route: "/__nuxt_error", handler: _flow_generated_13, lazy: true, middleware: false, method: undefined },
     { route: "/__nuxt_island/**", handler: _flow_generated_0, lazy: false, middleware: false, method: undefined },
-    { route: "/**", handler: _flow_generated_14, lazy: true, middleware: false, method: undefined }
+    { route: "/**", handler: _flow_generated_13, lazy: true, middleware: false, method: undefined }
   ];
   nitroApp = createNitroApp();
   runNitroPlugins(nitroApp);

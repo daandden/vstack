@@ -1,4 +1,4 @@
-export type FlowRoute = "shell" | "content" | "observations" | "presence" | "versions" | "assets" | "comments" | "learning" | "missing";
+export type FlowRoute = "shell" | "content" | "observations" | "presence" | "versions" | "assets" | "learning" | "missing";
 export type FlowHost = {
   start: (fetch: (request: Request) => Response | Promise<Response>) => void;
   hello: (request: Request) => Response;

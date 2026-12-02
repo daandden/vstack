@@ -17,7 +17,6 @@ const themes = [
     <p v-if="last" class="text-small font-semibold text-flow-state" :data-state="last.event">
       {{ last.event === "closed" ? "Closed" : "Reopened" }} <time :datetime="last.time">{{ formatTime(last.time) }}</time>
     </p>
-    <CopyFeedback />
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div class="theme flex flex-wrap gap-1" role="group" aria-label="Color theme">
         <Button v-for="t in themes" :key="t.value" variant="bare" :aria-pressed="colorMode.preference === t.value" class="theme-button border border-flow-line bg-flow-muted text-small text-flow-toned font-semibold cursor-pointer touch-manipulation motion-safe:transition-[color,background-color] motion-safe:duration-[130ms] motion-safe:ease-out" @click="colorMode.preference = t.value">{{ t.label }}</Button>

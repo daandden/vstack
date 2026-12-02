@@ -51,6 +51,29 @@ async function capture(page: Page, name: string) {
   writeFileSync(join(proof, `${name}.aria.txt`), await page.locator("body").ariaSnapshot());
 }
 
+test("Results offer no comment controls before or after selecting a passage", async () => {
+  const opened = cli(["open", "--skill", "explain", "--title", "Historical findings"]);
+  const sent = cli(["submit"], [{ kind: "result", ref: "report", shape: "document", title: "Import report",
+    sections: [{ heading: "Finding", blocks: [{ prose: "Every saved record survived the import." }] }],
+  }]);
+  for (const colorScheme of ["light", "dark"] as const) {
+    const context = await browser.newContext({ colorScheme });
+    try {
+      const page = await context.newPage();
+      await Promise.all([page.waitForResponse(new URL("versions", opened.live.url).href), page.goto(`${opened.live.url}#${sent.refs.report}`)]);
+      const passage = page.getByText("Every saved record survived the import.", { exact: true });
+      await passage.waitFor();
+      expect(await page.getByRole("region", { name: /Reader comments/ }).count()).toBe(0);
+      await passage.evaluate(el => new Promise<void>(resolve => {
+        document.addEventListener("selectionchange", () => resolve(), { once: true });
+        getSelection()!.selectAllChildren(el);
+      }));
+      expect(await page.evaluate(() => getSelection()?.toString())).toBe("Every saved record survived the import.");
+      expect(await page.getByRole("button", { name: /comment|Copy feedback/i }).count()).toBe(0);
+    } finally { await context.close(); }
+  }
+});
+
 test("the reader shows a compact reconnecting notice without dropping the rendered Flow", async () => {
   const { live } = cli(["open", "--skill", "implement", "--title", "Reader connection states"]);
   const versions = new URL("versions", live.url).href;

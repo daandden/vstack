@@ -30,7 +30,7 @@ function seal(w: ReturnType<typeof world>) {
   expect(run.exitCode).toBe(0);
 }
 function previous(w: ReturnType<typeof world>) {
-  for (const name of ["store.ts", "cli.ts", "live.ts", "host.ts", "generation.ts", "managed-host.ts", "flow-page.ts"]) writeFileSync(join(w.script, "..", name), readFileSync(join(pinned, `${name}.txt`)));
+  for (const name of ["store.ts", "cli.ts", "live.ts", "host.ts", "comments.ts", "generation.ts", "managed-host.ts", "flow-page.ts"]) writeFileSync(join(w.script, "..", name), readFileSync(join(pinned, `${name}.txt`)));
   seal(w);
 }
 function current(w: ReturnType<typeof world>, broken = false) {
@@ -77,7 +77,7 @@ for (const broken of [false, true]) test(`first SQLite cutover stops the pinned 
     expect(result.json.live.state).toBe(broken ? "unavailable" : "serving");
     if (broken) {
       await expect(fetch(new URL("content", opened.live.url))).rejects.toThrow();
-      await expect(fetch(new URL("comments", opened.live.url), { method: "POST", headers: { cookie, origin: new URL(opened.live.url).origin, "content-type": "application/json" }, body: JSON.stringify({ ...oldComment, text: "Must remain a browser draft." }) })).rejects.toThrow();
+      await expect(fetch(new URL("learning", opened.live.url), { method: "POST", headers: { cookie, origin: new URL(opened.live.url).origin, "content-type": "application/json" }, body: JSON.stringify({ version: 1, attempts: [] }) })).rejects.toThrow();
       expect(legacyExists(commentsPath)).toBe(false);
       expect(legacyBackup(commentsPath)).toEqual(originalComments);
       expect(result.stderr).toContain("content is stored");
@@ -118,16 +118,17 @@ test("a pinned supervisor starts a SQLite worker and repeated CLIs recognize its
     expect(ok(await cli(w, ["host", "status"])).host.pid).toBe(before.pid);
     expect(legacyBytes(backup)).toEqual(bytes);
   }
-  const submitted = ok(await cli(w, ["submit"], contribution, { VSTACK_FLOW_HOST: "off" }));
+  const submitted = ok(await cli(w, ["submit"], { version: 1, items: [{ kind: "result", ref: "lesson", shape: "quiz", title: "Storage lesson",
+    questions: [{ ref: "name", prompt: "What stores the Flow?", answer: { text: ["SQLite"] }, explanation: "The worker uses SQLite." }],
+  }] }, { VSTACK_FLOW_HOST: "off" }));
   expect(submitted.revision).toBe(2);
-  const shown = await (await fetch(new URL("content", opened.live.url))).json();
-  const result = shown.stages[0].results[0];
-  const comment = await fetch(new URL("comments", opened.live.url), {
-    method: "POST", headers: { cookie, origin: new URL(opened.live.url).origin, "content-type": "application/json" },
-    body: JSON.stringify({ version: 1, result: result.id, revision: result.revision, edit: null, anchor: { kind: "block" }, text: "Survives a failed candidate." }),
+  const learning = new URL("learning", opened.live.url);
+  const progress = await fetch(learning, {
+    method: "POST", headers: { cookie, origin: learning.origin, "content-type": "application/json" },
+    body: JSON.stringify({ version: 1, attempts: [{ id: "surviving-attempt", result: submitted.refs.lesson, revision: 1, question: "name", answer: "SQLite" }] }),
   });
-  expect(comment.status).toBe(200);
-  expect((await (await fetch(new URL("comments", opened.live.url), { headers: { cookie } })).json()).comments).toHaveLength(1);
+  expect(progress.status).toBe(200);
+  expect((await (await fetch(learning, { headers: { cookie } })).json()).attempts).toMatchObject([{ id: "surviving-attempt", correct: true }]);
 }, 20_000);
 
 test("an explicitly isolated pre-SQLite host is never stopped automatically", async () => {

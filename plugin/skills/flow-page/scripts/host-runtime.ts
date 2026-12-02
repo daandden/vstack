@@ -5,7 +5,6 @@ import { parseArgs } from "node:util";
 import { attest, capability, originOf, readerBundle, record, recordPath, same, secrets, version, type HostRecord, type Runtimes } from "./live.ts";
 import { SLUG, view, type State } from "./model.ts";
 import { learning } from "./learning.ts";
-import { comments } from "./comments.ts";
 import { hostedStore } from "./store.ts";
 import { writeAtomic } from "./files.ts";
 import { observations, observationVersion, observing } from "./observations.ts";
@@ -175,6 +174,7 @@ async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
   const id = m[2];
   if (!/^[^./\\\x00][^/\\\x00]*$/.test(key) || !SLUG.test(id) || !same(m[3], capability(secret.read, key, id))) return missing();
   if (m[4] === undefined) return response(null, 308, { Location: `${url.pathname}/` });
+  if (m[4] === "/comments") return missing();
   if (endpoint !== "assets" && m[4] !== (endpoint === "shell" ? "/" : `/${endpoint}`)) endpoint = "missing";
   const store = hostedStore(home, key);
   if (endpoint === "versions") {
@@ -190,12 +190,12 @@ async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
   if (!store || !s || s.flow.id !== id) return missing();
   const json = (body: unknown) => response(req.method === "HEAD" ? null : JSON.stringify(body), 200, { "Content-Type": "application/json" });
   const progressToken = createHmac("sha256", secret.control).update(`flow-learning-v1\n${key}\n${id}`).digest("hex");
-  if (endpoint === "learning" || endpoint === "comments") {
+  if (endpoint === "learning") {
     const token = req.headers.get("cookie")?.split(";").map((x) => x.trim()).find((x) => x.startsWith("flow_learning="))?.slice(14) ?? "";
     if (!same(token, progressToken)) return response("Reader permission required.", 401);
     if (req.method === "POST" && req.headers.get("origin") !== origin) return response("Invalid reader origin.", 403);
     if (req.method === "POST" && req.headers.get("content-type") !== "application/json") return response("Use application/json.", 415);
-    const result = await (endpoint === "comments" ? comments : learning)(store, id, req);
+    const result = await learning(store, id, req);
     return response(JSON.stringify(result.body), result.status, { "Content-Type": "application/json" });
   }
   if (req.method !== "GET" && req.method !== "HEAD") return response("Read-only host.", 405, { Allow: "GET, HEAD" });

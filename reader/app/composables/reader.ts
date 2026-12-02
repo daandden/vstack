@@ -1,7 +1,6 @@
 import { flowOf, type Content, type Flow, type Observations } from "~/utils/flow";
 import type { Versions } from "#flow/host-api.ts";
 import { goTo, readingAnchor, restoreReadingAnchor, tab } from "~/composables/navigation";
-import { refreshComments } from "~/composables/comments";
 import { reloadReader } from "~/composables/reload";
 
 export function useReaderState() {
@@ -45,7 +44,7 @@ export function startReader() {
           reloadReader();
           return;
         } catch {
-          updateFailure.value = "The reader update is waiting until Reader comments finish saving and browser-local recovery state can be saved. Your drafts remain on this page.";
+          updateFailure.value = "The reader update is waiting until this browser can save your reading position.";
         }
       } else updateFailure.value = undefined;
       seenReader ??= versions.readerGeneration;
@@ -66,7 +65,6 @@ export function startReader() {
         await keepPlace(() => { observations.value = next; });
         seenObservations = versions.observationVersion;
       }
-      await refreshComments();
       failure.value = undefined;
       if (connection.value !== "live") await keepPlace(() => { connection.value = "live"; });
     } catch (e) {

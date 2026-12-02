@@ -149,13 +149,6 @@ export class FlowStore {
     this.requireFolder(id);
     return this.db.select().from(readerComments).where(eq(readerComments.flow, id)).get()?.data ?? { version: 1, comments: [] };
   }
-  updateComments<T>(id: string, fn: (saved: Comments, state: State) => T): T {
-    return this.commit(id, state => {
-      const saved = this.readComments(id), result = fn(saved, state);
-      this.db.insert(readerComments).values({ flow: id, data: saved }).onConflictDoUpdate({ target: readerComments.flow, set: { data: saved } }).run();
-      return result;
-    });
-  }
   readLearning(id: string): Learning {
     this.requireFolder(id);
     return this.db.select().from(learningProgress).where(eq(learningProgress.flow, id)).get()?.data ?? { version: 1, attempts: [], completed: [] };

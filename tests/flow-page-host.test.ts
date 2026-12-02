@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
-import { storedFolder } from "./support/flow-store.ts";
+import { seedStoredComments, storedFolder } from "./support/flow-store.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 
 import { secrets } from "../plugin/skills/flow-page/scripts/live.ts";
@@ -773,6 +773,33 @@ test("control routes keep exact paths and methods rather than Nuxt's trailing-sl
     await result.body?.cancel();
   }
   expect((await contentOf(opened.live.url)).flow.id).toBe(opened.flow);
+});
+
+test("retired comment writes return not found and leave saved history and authored content unchanged", async () => {
+  const w = world();
+  const opened = ok(open(w));
+  const sent = ok(run(["submit"], w, { session: "s-1", stdin: contribution({
+    kind: "result", ref: "report", shape: "document", title: "Report",
+    sections: [{ heading: "Finding", blocks: [{ prose: "The import retains history." }] }],
+  }) }));
+  const saved = {
+    id: "historical-comment", stage: opened.stage, result: sent.refs.report, revision: 1, edit: null,
+    anchor: { kind: "text" as const, quote: "retains history" }, text: "Keep this finding.", time: "2026-11-16T00:00:00Z",
+  };
+  seedStoredComments(w.home, opened.flow, [saved]);
+  const show = () => ok(run(["show", "--flow", opened.flow], w));
+  const before = show();
+  expect(before.reader_comments).toEqual([saved]);
+  const url = new URL(opened.live.url);
+  const cookie = (await fetch(url)).headers.get("set-cookie")!.split(";")[0]!;
+  const missing = await fetch(new URL("unregistered", url));
+  const post = await fetch(new URL("comments", url), {
+    method: "POST", headers: { cookie, origin: url.origin, "content-type": "application/json" },
+    body: JSON.stringify({ version: 1, result: sent.refs.report, revision: 1, edit: null, anchor: { kind: "block" }, text: "New comment." }),
+  });
+  expect(post.status).toBe(404);
+  expect(await post.text()).toBe(await missing.text());
+  expect(show()).toEqual(before);
 });
 
 test("Flow endpoint aliases and unknown paths preserve the capability-scoped method refusals", async () => {

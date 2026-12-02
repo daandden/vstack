@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Question, State } from "../../plugin/skills/flow-page/scripts/model.ts";
+import type { ReaderComment } from "../../plugin/skills/flow-page/scripts/comments.ts";
 import { Database } from "bun:sqlite";
 import { closedAt } from "../../plugin/skills/flow-page/scripts/model.ts";
 import { repoKey } from "../../plugin/skills/vstack-tmp/scripts/scratch.ts";
@@ -130,11 +131,9 @@ export function seedStoredQuestion(home: string, flow: string, stage: string, co
   return id;
 }
 
-export function editStoredComments(home: string, flow: string, edit: (comments: any, state: State) => void): void {
-  const { db, row } = stored(home, flow);
-  const comments = JSON.parse(db.query<{ data: string }, [string]>("SELECT data FROM reader_comments WHERE flow = ?").get(flow)!.data);
-  edit(comments, JSON.parse(row.state));
-  db.query("UPDATE reader_comments SET data = ? WHERE flow = ?").run(JSON.stringify(comments), flow);
+export function seedStoredComments(home: string, flow: string, comments: ReaderComment[]): void {
+  const { db } = stored(home, flow);
+  db.query("INSERT INTO reader_comments (flow, data) VALUES (?, ?)").run(flow, JSON.stringify({ version: 1, comments }));
   db.close();
 }
 
