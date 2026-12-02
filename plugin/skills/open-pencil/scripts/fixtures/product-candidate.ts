@@ -11,18 +11,6 @@ if (!variant || !output?.endsWith(".fig")) {
 
 const code = `
 const variant = ${JSON.stringify(variant)};
-const cover = figma.currentPage;
-const badFace = variant === "render-failure" ? cover.children[0] : undefined;
-cover.name = "00 Cover";
-const overview = figma.createPage(); overview.name = "01 Overview";
-const delivery = figma.createPage(); delivery.name = "02 Delivery";
-if (variant === "page-order") {
-  figma.createPage().name = "04 Foundations";
-  figma.createPage().name = "03 Flows";
-} else {
-  figma.createPage().name = "03 Flows";
-  if (variant !== "missing-page") figma.createPage().name = "04 Foundations";
-}
 await figma.loadFontAsync({ family: "Inter", style: "Regular" });
 function frame(parent, name, x, y, width, height) {
   const f = figma.createFrame();
@@ -35,6 +23,96 @@ function text(parent, name, value, y = 0) {
   parent.appendChild(t);
   t.name = name; t.fontSize = 16; t.characters = value; t.y = y;
   return t;
+}
+if (variant.startsWith("feature-")) {
+  const overview = figma.currentPage; overview.name = "01 Overview";
+  const delivery = figma.createPage(); delivery.name = "02 Delivery";
+  if (variant === "feature-page-order") {
+    figma.createPage().name = "04 Foundations";
+    figma.createPage().name = "03 Flows";
+  } else {
+    if (variant === "feature-optional-pages" || variant === "feature-flows") figma.createPage().name = "03 Flows";
+    if (variant === "feature-optional-pages" || variant === "feature-foundations") figma.createPage().name = "04 Foundations";
+  }
+  if (variant === "feature-cover") figma.createPage().name = "00 Cover";
+  if (variant === "feature-exploration") figma.createPage().name = "05 Exploration";
+  const inputs = frame(overview, "Overview", 0, 0, 800, 400);
+  const widths = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
+  const themes = ["Light", "Dark"];
+  text(inputs, "Layout inputs", JSON.stringify({
+    profile: variant === "feature-product-rules" ? "product" : "feature", widths, themes,
+    ticketLink: variant === "feature-invalid-ticket" ? "orders" : "https://example.test/orders",
+    scope: "Show the updated order summary.",
+    inherits: { tokens: "Orders tokens", components: "Order card", breakpoints: "Orders app viewports",
+      ...(variant !== "feature-no-inheritance" && { unchangedBehavior: "Order history" }) }
+  }, null, 2));
+  const section = figma.createSection();
+  delivery.appendChild(section); section.name = "01 Orders"; section.x = 0; section.y = 0;
+  const screens = ["01 Orders"];
+  const states = ["Ideal", "Empty"];
+  const entries = [];
+  const image = figma.createImage(new Uint8Array(${JSON.stringify([...Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxGQAAAAASUVORK5CYII=", "base64"
+  )])}));
+  let y = 64;
+  let proposed;
+  for (const { width, height } of widths) for (const theme of themes) {
+    const drift = width === 1440 && theme === "Dark";
+    if (!drift || variant !== "feature-missing-screenshot") {
+      const shipped = figma.createRectangle();
+      section.appendChild(shipped);
+      shipped.name = "Shipped screenshot / " + JSON.stringify({ role: "shipped", route: "/orders",
+        ...(!drift || variant !== "feature-screenshot-labels" ? { build: "v1.9.0" } : {}), width, theme });
+      shipped.x = 64; shipped.y = y; shipped.resize(width, height);
+      if (!drift || variant !== "feature-fake-screenshot") {
+        shipped.fills = [{ type: "IMAGE", imageHash: image.hash, scaleMode: "FILL" }];
+      }
+      shipped.locked = !drift || variant !== "feature-unlocked-screenshot";
+    }
+    for (const state of states) {
+      const cell = { screen: "01 Orders", state, width, theme };
+      if ((width === 390 && theme === "Light" && state === "Ideal" && variant === "feature-missing-width")
+        || (drift && state === "Ideal" && variant === "feature-missing-theme")) {
+        entries.push({ ...cell, kind: "frame", frameId: "999:999" });
+      } else if (drift && state === "Empty" && variant === "feature-missing-register-frame") {
+        entries.push({ ...cell, kind: "frame", frameId: "999:999" });
+      } else if (drift && (variant === "feature-na" && state === "Empty" || variant === "feature-na-proposed" && state === "Ideal")) {
+        entries.push({ ...cell, kind: "not-applicable", basis: "product-fact", reason: "The shipped Orders page always shows the order archive for dark mode." });
+      } else {
+        const f = frame(section, ["01 Orders", state, width, theme].join(" / "), 64 + width + 80, y, width, height);
+        proposed ??= f;
+        text(f, "Order summary", state === "Ideal" ? "Your orders" : "No orders yet");
+        entries.push({ ...cell, kind: "frame", frameId: f.id });
+        if (state === "Ideal" && (!drift || variant !== "feature-missing-callout")) {
+          const kind = width === 390 ? "Added" : drift ? "Removed" : "Changed";
+          const callout = text(section, "Change / " + kind + " / " + f.id, "Order summary", y + height);
+          callout.x = f.x;
+        }
+      }
+      y += height + 96;
+    }
+  }
+  const sectionWidth = 128 + 1440 * 2 + 80;
+  section.resizeWithoutConstraints(sectionWidth, y - 96 + 64);
+  const register = frame(delivery, "Coverage register / " + section.name, sectionWidth + 80, 0, 800, 1400);
+  text(register, "Coverage entries", JSON.stringify({ sectionId: section.id, screens, states, entries }, null, 2));
+  if (variant === "feature-missing-overview") overview.name = "Unmarked notes";
+  if (variant === "feature-misnamed-section") section.name = "01 Not Orders";
+  if (variant === "feature-misnamed-frame") proposed.name = "Proposed Orders";
+  if (variant === "feature-frame-position") proposed.x += 24;
+  return { id: proposed.id, frameName: proposed.name };
+}
+const cover = figma.currentPage;
+const badFace = variant === "render-failure" ? cover.children[0] : undefined;
+cover.name = "00 Cover";
+const overview = figma.createPage(); overview.name = "01 Overview";
+const delivery = figma.createPage(); delivery.name = "02 Delivery";
+if (variant === "page-order") {
+  figma.createPage().name = "04 Foundations";
+  figma.createPage().name = "03 Flows";
+} else {
+  figma.createPage().name = "03 Flows";
+  if (variant !== "missing-page") figma.createPage().name = "04 Foundations";
 }
 const title = frame(cover, "Cover", 0, 0, 1920, 1080);
 title.layoutMode = "VERTICAL";

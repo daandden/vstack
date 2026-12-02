@@ -2,7 +2,7 @@ import { layoutManifest as manifest } from "./layout-manifest.ts";
 
 export type DesignNode = {
   id: string; type: string; name: string; x: number; y: number; width: number; height: number;
-  rotation: number; text?: string; children: DesignNode[];
+  rotation: number; text?: string; locked?: boolean; hasImage?: boolean; children: DesignNode[];
 };
 export type Report = (group: "structure" | "content" | "coverage", code: string, message: string, node?: DesignNode) => void;
 export type PageDefinition = { role: string; name: string; required: boolean };
@@ -60,7 +60,7 @@ function overlap(note: DesignNode, screen: DesignNode, origin?: DesignNode) {
   return note.x < x + screen.width && x < note.x + note.width && note.y < y + screen.height && y < note.y + note.height;
 }
 
-export function readLayout(pages: DesignNode[], definitions: readonly PageDefinition[], report: Report) {
+export function readLayout(pages: DesignNode[], definitions: readonly PageDefinition[], report: Report, uniqueSections: boolean) {
   const sectionNames = new Map<string, Set<string>>();
   const registers: DesignNode[] = [];
   const deliveryPage = definitions.find(definition => definition.role === "delivery")!.name;
@@ -94,6 +94,9 @@ export function readLayout(pages: DesignNode[], definitions: readonly PageDefini
     for (const node of page.children) visit(node, page);
     if (!onDelivery) continue;
     const pageSections = page.children.filter(node => node.type === "SECTION");
+    if (uniqueSections && pageSections.length === 0) {
+      report("structure", "section-missing", `${page.name} needs a Section for each affected screen`, page);
+    }
     const pageNotes = page.children.filter(node => node.type !== "SECTION" && (node.type !== "FRAME"
       || labeled(node.name, delivery.annotationPrefix) || labeled(node.name, delivery.detailPrefix) || labeled(node.name, delivery.registerPrefix)));
     for (const [i, node] of pageSections.entries()) {
@@ -109,6 +112,9 @@ export function readLayout(pages: DesignNode[], definitions: readonly PageDefini
         }
       }
       let used = sectionNames.get(node.name);
+      if (uniqueSections && used) {
+        report("structure", "duplicate-section", `${page.name} repeats Section ${node.name}`, node);
+      }
       if (!used) sectionNames.set(node.name, used = new Set());
       const screens: DesignNode[] = [];
       const annotations: DesignNode[] = [];
@@ -149,17 +155,17 @@ function* blocks(order: readonly ("width" | "theme")[], widths: readonly Viewpor
     for (const theme of themes) for (const width of widths) yield { ...width, theme };
   }
 }
-export function* grid(screens: string[], states: string[], widths: readonly Viewport[], themes: string[]) {
+export function* grid(screens: string[], states: string[], widths: readonly Viewport[], themes: string[], leadingColumns = 0) {
   const axes = { screen: screens, state: states };
   const { columns, rows } = delivery.grid;
   let y: number = delivery.padding;
   for (const { width, height, theme } of blocks(delivery.blockOrder, widths, themes)) {
-    for (const row of axes[rows]) {
-      let x: number = delivery.padding;
+    for (const [rowIndex, row] of axes[rows].entries()) {
+      let x = delivery.padding + leadingColumns * (width + delivery.columnGap);
       for (const column of axes[columns]) {
         const cell = { [columns]: column, [rows]: row, width, theme } as Cell;
         const name = delivery.frameParts.map(part => cell[part]).join(delivery.frameSeparator);
-        yield { cell, name, width, height, x, y };
+        yield { cell, name, width, height, x, y, rowIndex };
         x += width + delivery.columnGap;
       }
       y += height + delivery.rowGap;

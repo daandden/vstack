@@ -15,7 +15,7 @@ Exit `0` returns `ok: true`, the profile, and the SHA-256 of the checked bytes. 
 Read page roles, names, and geometry from the [Layout manifest](../scripts/layout-manifest.ts). Write each record as editable canvas text, not plugin data.
 
 - **Cover.** Under the Cover page, draw one direct frame. Use the manifest's frame name, dimensions, and field names. Each field is a direct text layer named for the field. Put the URL in the ticket link layer and keep the purpose on one line.
-- **Overview.** In the Overview frame, add one direct `Layout inputs` text layer containing a JSON object. Use `profile: "product"` for the product profile. Record `widths` as an ordered list of `{ "width": 880, "height": 620 }` objects, using the project's viewport dimensions. Omit `widths` only to use the manifest defaults. Record the project's themes in the ordered `themes` string list. The check never supplies a theme.
+- **Overview.** In the Overview frame, add one direct `Layout inputs` text layer containing a JSON object. Use `profile: "product"` or `profile: "feature"`. Record `widths` as an ordered list of viewport objects, such as `{ "width": 880, "height": 620 }`. A product file may omit `widths` to use the manifest defaults. A feature file records the resolved widths even when it uses the defaults. Record the project's ordered `themes` string list. The check never supplies a theme.
 - **Coverage register.** On the Delivery page, put one frame beside each Section. Use the manifest's register prefix followed by the Section name. Add one direct `Coverage entries` text layer with the JSON below. Use the Section's node ID so the register identifies the Section even if a name is repeated.
 
 ```json
@@ -41,6 +41,15 @@ Set each entry's `kind`:
 
 To account for a lint finding, add `lint` to a Coverage register. Each entry has the exact `nodeId`, `ruleId`, and a nonempty `reason`. The check reports unaccounted Strict findings outside Exploration. It does not judge the reasons or run Preview.
 
+## Feature comparison records
+
+Read `profiles.feature` in the [Layout manifest](../scripts/layout-manifest.ts) for the Overview fields, Section rule, block positions, layer types, and label prefixes. The Design review judges whether the optional pages apply and whether the recorded facts are correct.
+
+- Add the ticket URL and scope to `Layout inputs`. Put a nonempty reference or description for each inherited field in its inheritance object.
+- Put the proposed screen in the manifest's comparison row in each block. Draw that state at every resolved width and theme. Product-fact not-applicable entries can omit other states. Reserve their row positions.
+- Add the screenshot as a direct child of the Section. Use the manifest's layer type, lock setting, and fill type. Append a JSON object with the manifest's screenshot fields to the screenshot prefix. For example, the label payload could be `{"route":"/orders","build":"v1.9.0","width":880,"theme":"Light","role":"shipped"}`.
+- Add a callout as a direct child of the Section for each applicable change. Use the manifest's layer type and callout prefix. Follow the prefix with the change kind and the proposed frame's node ID, joined by the frame separator. Use the layer's text to describe the change. Keep the callout outside the screen frame.
+
 ## Rebuild a test fixture
 
 The integration tests generate their `.fig` files at run time with `openpencil tool call`. To generate one from the checkout:
@@ -48,5 +57,7 @@ The integration tests generate their `.fig` files at run time with `openpencil t
 ```sh
 bun plugin/skills/open-pencil/scripts/fixtures/product-candidate.ts conforming /tmp/product-candidate.fig
 ```
+
+Pass `feature-compact` in place of `conforming` to generate a feature fixture with no optional pages. Pass `feature-optional-pages` to include both optional pages.
 
 The script returns a proposed frame ID and name. Use the returned ID to check the file and render that frame.

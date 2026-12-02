@@ -99,3 +99,57 @@ for (const variant of ["product-na", "custom-width", "defaults", "grid", "lint-a
     });
   });
 }
+
+test.concurrent("a compact feature candidate passes on its exact bytes", async () => {
+  await candidate("feature-compact", async (file, id) => {
+    const before = sha256(file);
+    const result = await run("candidate-check.ts", file, id);
+    if (result.exitCode !== 0) throw new Error(`${result.stdout}${result.stderr}`);
+    expect(JSON.parse(result.stdout)).toEqual({ ok: true, profile: "feature", sha256: before, findings: [] });
+    expect(sha256(file)).toBe(before);
+  });
+});
+
+for (const variant of ["feature-optional-pages", "feature-flows", "feature-foundations", "feature-na"]) {
+  test.concurrent(`accepts ${variant}`, async () => {
+    await candidate(variant, async (file) => {
+      const result = await run("candidate-check.ts", file);
+      if (result.exitCode !== 0) throw new Error(`${result.stdout}${result.stderr}`);
+      expect(JSON.parse(result.stdout)).toEqual({ ok: true, profile: "feature", sha256: sha256(file), findings: [] });
+    });
+  });
+}
+
+const featureFindings = [
+  ["feature-page-order", "feature", "page-order", "03 Flows"],
+  ["feature-misnamed-section", "feature", "section-name", "01 Not Orders"],
+  ["feature-misnamed-frame", "feature", "frame-name", "Proposed Orders"],
+  ["feature-missing-overview", null, "no-profile", "01 Overview"],
+  ["feature-cover", "feature", "unexpected-page", "00 Cover"],
+  ["feature-exploration", "feature", "unexpected-page", "05 Exploration"],
+  ["feature-product-rules", "product", "required-page-missing", "00 Cover"],
+  ["feature-missing-register-frame", "feature", "register-frame-missing", "01 Orders / Empty / 1440 / Dark"],
+  ["feature-frame-position", "feature", "frame-position", "01 Orders / Ideal / 1440 / Light"],
+  ["feature-missing-screenshot", "feature", "shipped-screenshot-missing", "01 Orders / Ideal / 1440 / Dark"],
+  ["feature-unlocked-screenshot", "feature", "screenshot-layer", "locked image layer"],
+  ["feature-fake-screenshot", "feature", "screenshot-layer", "locked image layer"],
+  ["feature-screenshot-labels", "feature", "screenshot-labels", "route, build, width, theme, and role"],
+  ["feature-missing-callout", "feature", "change-callout-missing", "01 Orders / Ideal / 1440 / Dark"],
+  ["feature-missing-width", "feature", "missing-copy", "01 Orders / Ideal / 390 / Light"],
+  ["feature-missing-theme", "feature", "missing-copy", "01 Orders / Ideal / 1440 / Dark"],
+  ["feature-na-proposed", "feature", "missing-copy", "01 Orders / Ideal / 1440 / Dark"],
+  ["feature-invalid-ticket", "feature", "overview-ticket", "ticketLink"],
+  ["feature-no-inheritance", "feature", "overview-inheritance", "unchangedBehavior"],
+] as const;
+
+for (const [variant, profile, code, named] of featureFindings) {
+  test.concurrent(`reports ${variant} for its recorded profile`, async () => {
+    await candidate(variant, async (file) => {
+      const result = await run("candidate-check.ts", file);
+      if (result.exitCode !== 1) throw new Error(`Expected findings, got exit ${result.exitCode}\n${result.stdout}${result.stderr}`);
+      expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, profile, findings: expect.arrayContaining([
+        expect.objectContaining({ code, message: expect.stringContaining(named) }),
+      ]) });
+    });
+  });
+}

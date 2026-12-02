@@ -7,6 +7,36 @@ const key = (...parts: unknown[]) => JSON.stringify(parts);
 export const lintKey = (nodeId: string, ruleId: string) => key(nodeId, ruleId);
 
 type Register = { frame: DesignNode; data: Record<string, unknown> };
+type Feature = typeof manifest.profiles.feature;
+
+function readComparison(section: Section, spec: Feature["comparison"], report: Report) {
+  const screenshots = new Map<string, DesignNode>();
+  const callouts = new Set<string>();
+  for (const layer of section.node.children) {
+    if (layer.name.startsWith(spec.screenshot.prefix)) {
+      const labels = readObject(layer.name.slice(spec.screenshot.prefix.length));
+      const fields = spec.screenshot.fields;
+      const width = labels?.[fields.width];
+      const theme = labels?.[fields.theme];
+      if (!labels || labels[fields.role] !== spec.screenshot.role || !text(labels[fields.route]) || !text(labels[fields.build])
+        || typeof width !== "number" || !Number.isSafeInteger(width) || width <= 0 || !text(theme)) {
+        report("content", "screenshot-labels", `${layer.name} in ${section.node.name} needs route, build, width, theme, and role labels`, layer);
+        continue;
+      }
+      if (layer.type !== spec.screenshot.type || layer.locked !== spec.screenshot.locked || !layer.hasImage) {
+        report("content", "screenshot-layer", `${layer.name} in ${section.node.name} must be a locked image layer`, layer);
+        continue;
+      }
+      const id = key(width, theme);
+      if (screenshots.has(id)) report("coverage", "duplicate-screenshot", `${section.node.name} repeats the shipped screenshot for ${width} ${theme}`, layer);
+      else screenshots.set(id, layer);
+    } else if (layer.type === spec.callout.type && layer.name.startsWith(spec.callout.prefix) && text(layer.text)) {
+      const [kind, target, ...extra] = layer.name.slice(spec.callout.prefix.length).split(delivery.frameSeparator);
+      if (spec.callout.kinds.some(allowed => allowed === kind) && text(target) && extra.length === 0) callouts.add(target);
+    }
+  }
+  return { screenshots, callouts };
+}
 
 function readRegisters(sections: Section[], frames: DesignNode[], report: Report) {
   const byId = new Map(sections.map(section => [section.node.id, section.node]));
@@ -34,8 +64,9 @@ function readRegisters(sections: Section[], frames: DesignNode[], report: Report
 }
 
 export function checkCoverage(sections: Section[], registerFrames: DesignNode[], widths: readonly Viewport[] | undefined,
-  themes: string[] | undefined, report: Report) {
+  themes: string[] | undefined, report: Report, feature?: Feature) {
   const registers = readRegisters(sections, registerFrames, report);
+  const spec = feature?.comparison;
   const recordedLint = new Set<string>();
   for (const section of sections) {
     const register = registers.get(section.node.id);
@@ -57,6 +88,10 @@ export function checkCoverage(sections: Section[], registerFrames: DesignNode[],
       report("coverage", "register-invalid", `${frame.name} needs ordered screens and states and a list of coverage entries`, frame);
       continue;
     }
+    if (feature?.oneScreenPerSection && (data.screens.length !== 1 || data.screens[0] !== section.node.name)) {
+      report("structure", "section-name", `${section.node.name} must be named for the one screen in ${frame.name}`, section.node);
+      continue;
+    }
     if (!widths || !themes) continue;
     const entries = new Map<string, Record<string, unknown>>();
     for (const row of data.entries) {
@@ -71,18 +106,30 @@ export function checkCoverage(sections: Section[], registerFrames: DesignNode[],
     const byName = new Map(section.screens.map(frame => [frame.name, frame]));
     const byId = new Map(section.screens.map(frame => [frame.id, frame]));
     const checked = new Set<string>();
-    for (const expected of grid(data.screens, data.states, widths, themes)) {
+    const comparison = spec && readComparison(section, spec, report);
+    for (const expected of grid(data.screens, data.states, widths, themes, spec?.leadingColumns)) {
       const { cell, name } = expected;
       const id = key(cell.screen, cell.state, cell.width, cell.theme);
       const row = entries.get(id);
       entries.delete(id);
       const screen = byName.get(name);
+      const proposed = spec && expected.rowIndex === spec.comparisonRow;
+      if (proposed && comparison) {
+        const screenshotId = key(cell.width, cell.theme);
+        const shipped = comparison.screenshots.get(screenshotId);
+        comparison.screenshots.delete(screenshotId);
+        if (shipped) checkGeometry(section, shipped, { ...expected, x: delivery.padding }, report);
+        else report("coverage", "shipped-screenshot-missing", `${section.node.name} needs a locked shipped screenshot beside ${name}`, section.node);
+        if (screen && !comparison.callouts.has(screen.id)) {
+          report("coverage", "change-callout-missing", `${name} needs a change callout`, screen);
+        }
+      }
       if (screen) {
         checked.add(name);
         checkGeometry(section, screen, expected, report);
       }
       const hasProductFact = row?.kind === "not-applicable" && row.basis === "product-fact" && text(row.reason);
-      if (!screen && !hasProductFact) {
+      if (!screen && (proposed || !hasProductFact)) {
         report("coverage", "missing-copy", `${section.node.name} is missing screen copy ${name}`, section.node);
       }
       if (!row) {
@@ -106,6 +153,9 @@ export function checkCoverage(sections: Section[], registerFrames: DesignNode[],
       } else {
         report("coverage", "register-entry-invalid", `${frame.name} has an invalid entry kind for ${name}`, frame);
       }
+    }
+    if (comparison) for (const layer of comparison.screenshots.values()) {
+      report("coverage", "unexpected-screenshot", `${layer.name} is outside the registered blocks in ${section.node.name}`, layer);
     }
     for (const row of entries.values()) {
       report("coverage", "unexpected-register-entry", `${frame.name} records ${row.screen}, ${row.state}, ${row.width}, ${row.theme} outside its grid`, frame);

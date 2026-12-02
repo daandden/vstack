@@ -11,11 +11,19 @@ import { openPencilCLI } from "./openpencil-cli.ts";
 type Finding = { group: Parameters<Report>[0]; code: string; message: string; nodeId?: string };
 type NodeLocation = { node: Node; page: Node };
 
+const screenshotSpec = manifest.profiles.feature.comparison.screenshot;
 const captureTree = `
 function capture(node) {
+  const screenshot = node.name.startsWith(${JSON.stringify(screenshotSpec.prefix)});
   return { id: node.id, type: node.type, name: node.name, x: node.x, y: node.y,
     width: node.width, height: node.height, rotation: node.rotation || 0,
     text: node.type === "TEXT" ? node.characters : undefined,
+    locked: screenshot ? node.locked : undefined,
+    hasImage: screenshot && node.type === ${JSON.stringify(screenshotSpec.type)}
+      ? node.visible && node.opacity !== 0 && node.fills.some(paint =>
+        paint.type === ${JSON.stringify(screenshotSpec.fillType)} && paint.visible !== false
+        && paint.opacity !== 0 && paint.imageHash && figma.getImageByHash(paint.imageHash) !== null)
+      : undefined,
     children: node.children?.map(capture) ?? [] };
 }
 return figma.root.children.map(capture);
@@ -25,6 +33,8 @@ function treeNode(value: unknown): value is Node {
   return record(value) && text(value.id) && typeof value.name === "string" && text(value.type)
     && [value.x, value.y, value.width, value.height, value.rotation].every(n => typeof n === "number" && Number.isFinite(n))
     && (value.type !== "TEXT" || typeof value.text === "string")
+    && (value.locked === undefined || typeof value.locked === "boolean")
+    && (value.hasImage === undefined || typeof value.hasImage === "boolean")
     && Array.isArray(value.children) && value.children.every(treeNode);
 }
 function readJSON(run: ReturnType<typeof openPencilCLI>, args: string[]): unknown {
@@ -124,17 +134,34 @@ async function check(file: string, agreedIds: string[]) {
     }
     for (const page of pages) index(page, page);
     if (definition && inputs) {
-      const { sections, registers } = readLayout(pages, definition.pages, report);
+      const feature = "comparison" in definition ? definition : undefined;
+      const { sections, registers } = readLayout(pages, definition.pages, report, !!feature?.oneScreenPerSection);
       const covers = definition.pages.filter(page => page.role === "cover");
       for (const page of pages) if (covers.some(cover => cover.name === page.name)) checkCover(page, report);
       if (overviewPage && overviewPage.children.filter(node => node.type === "FRAME" && node.name === manifest.overview.frame).length > 1) {
         report("structure", "duplicate-overview", `${overviewName} has more than one ${manifest.overview.frame} frame`, overviewPage);
       }
-      const widths = inputs.widths === undefined ? manifest.delivery.defaults : viewports(inputs.widths) ? inputs.widths : undefined;
+      const widths = inputs.widths === undefined && !feature ? manifest.delivery.defaults : viewports(inputs.widths) ? inputs.widths : undefined;
       const themes = names(inputs.themes) ? inputs.themes : undefined;
       if (!widths) report("content", "overview-widths", `${overviewName} needs unique positive viewport widths and heights`, overview);
       if (!themes) report("content", "overview-themes", `${overviewName} needs the project's ordered themes`, overview);
-      const lint = checkCoverage(sections, registers, widths, themes, report);
+      if (feature) {
+        const fields = feature.overview;
+        const ticket = inputs[fields.ticket];
+        if (!text(ticket) || !/^https?:\/\//iu.test(ticket) || !URL.canParse(ticket)) {
+          report("content", "overview-ticket", `${overviewName} needs a valid ${fields.ticket}`, overview);
+        }
+        if (!text(inputs[fields.scope])) {
+          report("content", "overview-scope", `${overviewName} needs ${fields.scope}`, overview);
+        }
+        const inherits = inputs[fields.inherits];
+        for (const field of fields.inheritedFields) {
+          if (!record(inherits) || !text(inherits[field])) {
+            report("content", "overview-inheritance", `${overviewName} needs ${fields.inherits}.${field}`, overview);
+          }
+        }
+      }
+      const lint = checkCoverage(sections, registers, widths, themes, report, feature);
       checkLint(run, snapshot, lint, location, exploration, report);
     }
     const output = join(work, "render.png");

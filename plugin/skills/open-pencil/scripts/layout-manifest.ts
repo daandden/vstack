@@ -1,14 +1,45 @@
+const pages = {
+  overview: { role: "overview", name: "01 Overview", required: true },
+  delivery: { role: "delivery", name: "02 Delivery", required: true },
+  flows: { role: "flows", name: "03 Flows", required: true },
+  foundations: { role: "foundations", name: "04 Foundations", required: true },
+} as const;
+
 export const layoutManifest = {
   profiles: {
     product: {
       pages: [
         { role: "cover", name: "00 Cover", required: true },
-        { role: "overview", name: "01 Overview", required: true },
-        { role: "delivery", name: "02 Delivery", required: true },
-        { role: "flows", name: "03 Flows", required: true },
-        { role: "foundations", name: "04 Foundations", required: true },
+        pages.overview, pages.delivery, pages.flows, pages.foundations,
         { role: "exploration", name: "05 Exploration", required: false },
       ],
+    },
+    feature: {
+      pages: [
+        pages.overview, pages.delivery,
+        { ...pages.flows, required: false, when: "navigation-change" },
+        { ...pages.foundations, required: false, when: "component-change" },
+      ],
+      oneScreenPerSection: true,
+      overview: {
+        ticket: "ticketLink",
+        scope: "scope",
+        inherits: "inherits",
+        inheritedFields: ["tokens", "components", "breakpoints", "unchangedBehavior"],
+      },
+      comparison: {
+        leadingColumns: 1,
+        comparisonRow: 0,
+        screenshot: {
+          type: "RECTANGLE",
+          locked: true,
+          fillType: "IMAGE",
+          prefix: "Shipped screenshot / ",
+          role: "shipped",
+          fields: { route: "route", build: "build", width: "width", theme: "theme", role: "role" },
+        },
+        callout: { type: "TEXT", prefix: "Change / ", kinds: ["Added", "Changed", "Removed"] },
+      },
     },
   },
   cover: {
