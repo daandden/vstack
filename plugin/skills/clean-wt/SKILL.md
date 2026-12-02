@@ -155,13 +155,20 @@ With no checkouts, skip investigation and approval. Run `remove` without `--appr
 
 ## 4. Ask once per bounded batch
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) before planning a batch. The command already authorizes automatic removals. Preserve the explicit selection for otherwise eligible checkouts whose work would be lost. Asking does not make a protected checkout eligible.
 
 Report protected owners, uncertain records, excluded entries, and unique-history blockers separately. Offer only investigated records with `verdict: "unused"`, `state: "dirty"`, `automatic: false`, no owners or protection reasons, no unique history, and a valid inspected fingerprint.
 
 Save `{version: 1, targets: [...]}` as `investigated-evidence.json` in this run's `clean-wt` Scratch entry. Each target contains `checkout`, the unchanged authoritative targeted inventory record, plus `repository`, `verdict`, `contents`, `integration`, `classification`, `risk`, and `recommendation` from step 3. Run `approval.ts` with that file and save stdout as `approval-plan.json`. A rejected plan grants no permission. Treat an invalid or absent repository or one-line verdict as missing investigation evidence. Repair the investigation evidence, not the inventory's eligibility fields or fingerprint.
 
-The planner emits `rounds`. Each round has a Flow `contribution` with one self-contained question and its Decision brief, a `question_ref`, and a `mapping`. Each mapping entry holds the option's `letter`, `label`, full `path`, original `fingerprint`, and `recommendation` (`keep` or `remove`). The label shows the short path, repository, verdict, and recommendation. Process the remove-recommended batches first, then the keep-recommended batches. Keep the structured investigation evidence in Scratch.
+The planner emits `rounds`. Each round has a Flow `contribution` with one self-contained question and its Decision brief, a `question_ref`, and a `mapping`. Each mapping entry holds the option's `letter`, `label`, full `path`, original `fingerprint`, and `recommendation` (`keep` or `remove`). The label gives the numbered checkout name, repository name and recommendation in plain words. The option details and the pre-picker Summary carry the exact escaped path, repository and investigator verdict. Process the remove-recommended batches first, then the keep-recommended batches. Keep the structured investigation evidence in Scratch.
 
 Save the valid plan in the summary records. If there are no rounds, skip `ask`. Otherwise publish the `picking` summary before the first round, and process rounds in order. For each round, use `summary.ts link-round` with the saved plan, `question_ref`, and the summary's Result id. Save the complete output contribution. Validate it for this Stage and correct any diagnostics. Then submit the unchanged contribution, record the offered round in Scratch, and use the receipt's `ask.html` unchanged under `skill://flow-page`'s "Every ask in a Flow" contract, including its current-content check. The brief explains why no option is preselected, even though each label shows its investigator recommendation.
 

@@ -26,6 +26,13 @@ An upstream ticket may own obtaining a still-needed human answer, but assigning 
 
 ## Fix and show
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 1. Fix omissions and contradictions the sources settle. Use the current decision where its provenance supersedes an earlier answer or Assumed pick. Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) to any remaining conflict. A checker finding is not itself a question.
 2. For a conflict that still needs a user decision, hold the affected work and put only the unresolved choice to the user. In to-spec, use [Consequential gaps](SKILL.md#consequential-gaps) for a consequential architecture gap. Otherwise use `ask` under skill://flow-page's "Every ask in a Flow" contract when enrolled, or plain `ask` in chat. Preserve the raw answer and separate reading. Do not treat a recommendation as a resolution. If the user names an Assumed pick to reopen, follow the shared rule's reopen path for that pick alone.
 3. Submit the coverage table as a table Result on the caller's Stage, with the columns Decision, Covered in, and Found and one row per checker row. Decision names the close decision, Assumed pick, or source requirement, preserving its provenance. Covered in names the part of the draft that covers it after your fixes. Found names the miss or contradiction that you fixed, or "None".

@@ -104,6 +104,7 @@ if (command === "catalog") {
   process.stdout.write(`${JSON.stringify({
     shapes: Object.entries(resultContracts).map(([shape, contract]) => ({ shape, purpose: contract.purpose })),
     kinds: Object.keys(contributionKinds),
+    question: contributionKinds.round!.fields!.questions!.items,
   })}\n`);
   process.exit(0);
 }
@@ -200,6 +201,12 @@ const io: Io = {
     const { bytes, ...c } = capture(path, type, roots(), process.cwd(), where, focus);
     captured.set(c.file, bytes);
     return c;
+  },
+  diagramSource(flow, file) {
+    const bytes = captured.get(file);
+    if (bytes) return new TextDecoder().decode(bytes);
+    const path = store.asset(flow, file);
+    return path && readFileSync(path, "utf8");
   },
   canonical(path, where, root) {
     const rs = roots(true);

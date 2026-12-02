@@ -19,6 +19,15 @@ Before a `prototype` or `quiz`, read [Interactive Result fields](interactive-res
 
 ## Static Result shapes
 
+When this Result or attachment supports a Flow question:
+
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
   - `cards` has `entries`, each with optional `ref`, `title`, `label` (such as `issue`), `blocking` (`true` or `false`), `impact`, `action`, and `evidence`. In a review finding, `impact` opens with what a user or caller sees, and `evidence` gives the file and line.
   - `review` has `axes` and `entries`. State each of `standards`, `spec`, and `blast-radius` exactly once as `{ axis, status, reason? }`. `status` is `findings`, `clean`, `skipped`, `unavailable`, or `blocked`. Every status except `findings` needs a `reason`. `findings` needs at least one entry. `blocked` may have entries established before the blocker, while clean, skipped, and unavailable axes have none. `entries` may be empty when the review has no findings. Each entry has the `cards` fields plus required `axis` and `location`, the source file and line or named interface. A Stage has one review Result. Its opening summary table is derived from these entries and links to the full impact, action, and evidence cards. Keep findings in reviewer order within their axis. Never submit a duplicate summary table. `show` exposes the derived rows under `review`, including each finding's `target` anchor. Focused entry revisions update the summary automatically. Revise the Result's `axes` with `set` and its `base` when a review's availability changes.
   - `ledger` has a nonempty `entries` array. The [ledger entry contract](#ledger-entry-contract) defines its fields and a checked contribution example.

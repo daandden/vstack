@@ -619,6 +619,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         {"kind": "round", "now": "The disposable fixture is ready for the first picker.", "questions": [
             {"ref": "pick", "title": "Pick fixture paths", "description": "Full authored context retained on Flow.", "multi": True,
              "brief": {"unblocks": "Record the selected fixture paths.", "undo": "Run the disposable fixture again.",
+                       "no_as_today": "No fixture paths have been recorded.",
                        "no_recommendation": "Selecting either path exercises the same picker behavior.",
                        "ask_reason": "explicit-decision-required", "evidence_checked": "The fixture has two options and needs an observed picker response."},
              "needs": [{"need": "Compare fixture tradeoffs.", "kind": "prose"}],
@@ -630,7 +631,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                        "ask_reason": "explicit-decision-required", "evidence_checked": "The response fixture leaves this control unselected to test words without a pick."},
              "needs": [{"need": "Explain the fixture concern.", "kind": "prose"}],
              "options": [{"label": "Proceed", "does": "Continue.", "gains": ["Progress"], "costs": ["Unresolved concern"]},
-                         {"label": "Pause", "does": "Wait.", "gains": ["Review"], "costs": ["Delay"]}]}]}]}
+                         {"label": "Pause", "as_today": True, "does": "Wait.", "gains": ["Review"], "costs": ["Delay"]}]}]}]}
     if args.case == "native-answers":
         contribution["items"][1]["questions"] = initial_questions()
     elif native:
@@ -666,7 +667,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
             "options": [
                 {"label": "Approve", "does": "Approve the fixture inputs.", "gains": ["Exercise native approval"], "costs": ["Fixture only"]},
                 {"label": "Revise", "does": "Return feedback without approval.", "gains": ["Keep feedback"], "costs": ["No approval"]},
-                {"label": "Abort", "does": "Stop the disposable run.", "gains": ["No approval"], "costs": ["No continuation"]},
+                {"label": "Abort", "as_today": True, "does": "Stop the disposable run.", "gains": ["No approval"], "costs": ["No continuation"]},
             ],
         }]
     save(out / "contribution.json", contribution)

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { State } from "../../plugin/skills/flow-page/scripts/model.ts";
+import type { Question, State } from "../../plugin/skills/flow-page/scripts/model.ts";
 import { Database } from "bun:sqlite";
 import { closedAt } from "../../plugin/skills/flow-page/scripts/model.ts";
 import { repoKey } from "../../plugin/skills/vstack-tmp/scripts/scratch.ts";
@@ -115,6 +115,19 @@ export function editStoredFlow(home: string, flow: string, edit: (state: State) 
   edit(state);
   db.query("UPDATE flows SET state = ?, revision = ?, slug = ?, title = ?, created = ?, closed = ? WHERE id = ?").run(JSON.stringify(state), state.revision, state.flow.slug, state.flow.title, state.flow.created, closedAt(state) ?? null, flow);
   db.close();
+}
+
+export function seedStoredQuestion(home: string, flow: string, stage: string, content: Omit<Question, "id" | "round" | "stage" | "q">): string {
+  let id = "";
+  editStoredFlow(home, flow, state => {
+    const sequence = (kind: string) => state.next[kind] = (state.next[kind] ?? 0) + 1;
+    const round = `round-${sequence("round")}`;
+    state.rounds.push({ id: round, stage, n: 1 + Math.max(0, ...state.rounds.filter(r => r.stage === stage).map(r => r.n)), seq: ++state.seq, time: state.flow.created });
+    id = `question-${sequence("question")}`;
+    state.questions.push({ ...content, id, round, stage, q: 1 + Math.max(0, ...state.questions.filter(q => q.stage === stage).map(q => q.q)) });
+    state.reading.publications.push({ id, kind: "question", stage, position: state.reading.publications.length + 1, publication: ++state.revision });
+  });
+  return id;
 }
 
 export function editStoredComments(home: string, flow: string, edit: (comments: any, state: State) => void): void {

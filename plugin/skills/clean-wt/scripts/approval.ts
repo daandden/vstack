@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { isAbsolute, parse, resolve } from "node:path";
+import { basename, isAbsolute, parse, resolve } from "node:path";
 import type { Option, Question } from "../../flow-page/scripts/model.ts";
-import { displayField, FIELD_SEPARATOR, shortPath } from "./display.ts";
+import { displayField, FIELD_SEPARATOR } from "./display.ts";
 import { isTargetedFingerprint, type Fingerprint } from "./fingerprint.ts";
 
 const CATEGORIES = ["source", "configuration", "scratch", "design", "generated-metadata", "other"] as const;
@@ -15,7 +15,7 @@ type InspectedTarget = {
   readonly action: Recommendation;
 };
 type ApprovalQuestion = Pick<Question, "title" | "description" | "needs"> & {
-  brief: Required<Pick<NonNullable<Question["brief"]>, "unblocks" | "undo" | "no_recommendation" | "ask_reason" | "evidence_checked">>;
+  brief: Required<Pick<NonNullable<Question["brief"]>, "unblocks" | "undo" | "no_as_today" | "no_recommendation" | "ask_reason" | "evidence_checked">>;
   ref: string;
   results?: string[];
   multi: true;
@@ -94,6 +94,10 @@ function readTargets(value: unknown): InspectedTarget[] {
     return { path, fingerprint, repository, verdict, action, integrationGap: "gap" in rawIntegration };
   });
 }
+function pickerName(value: string): string {
+  return value.replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\badr\s*\d+/giu, " ").trim();
+}
+
 
 function plan(targets: InspectedTarget[]): ApprovalPlan {
   const rounds: ApprovalRound[] = [];
@@ -104,9 +108,9 @@ function plan(targets: InspectedTarget[]): ApprovalPlan {
       const number = rounds.length + 1;
       const batch = group.slice(offset, offset + 26);
       let gaps = 0;
-      const mapping = batch.map(({ path, fingerprint, repository, verdict, integrationGap }, i) => {
+      const mapping = batch.map(({ path, fingerprint, repository, integrationGap }, i) => {
         if (integrationGap) gaps++;
-        const label = [shortPath(path), displayField(repository), displayField(verdict), groupName].join(FIELD_SEPARATOR);
+        const label = [`Checkout ${offset + i + 1}: ${pickerName(basename(path)) || "unnamed"}`, pickerName(repository), groupName].filter(Boolean).join(FIELD_SEPARATOR);
         return { letter: String.fromCharCode(65 + i), label, path, fingerprint, recommendation: action };
       });
       const question: ApprovalQuestion = {
@@ -116,15 +120,16 @@ function plan(targets: InspectedTarget[]): ApprovalPlan {
         brief: {
           unblocks: "Run the final safety checks and remove only the checkouts you select.",
           undo: "Removal discards uncommitted changes and cannot be undone.",
+          no_as_today: "Every selected option removes a checkout. Select none to leave all checkouts in place.",
           no_recommendation: "Each checkout has its own recommendation. Nothing is selected because removal needs your explicit choice.",
           ask_reason: "irreversible",
           evidence_checked: `Targeted inventory found no live owner, protection reason, or unique commit history for ${batch.length} dirty ${batch.length === 1 ? "checkout" : "checkouts"}. None qualified for automatic removal. The integration check reported gaps for ${gaps} of them.`,
         },
         needs: [{ need: "Compare the verdicts and recommendations to decide which checkouts to remove.", kind: "prose" }],
         multi: true,
-        options: mapping.map(({ label }) => ({
+        options: mapping.map(({ label }, i) => ({
           label,
-          does: "Authorize removal of this checkout.",
+          does: [displayField(batch[i]!.path), displayField(batch[i]!.repository), displayField(batch[i]!.verdict)].join(FIELD_SEPARATOR),
           gains: ["Frees the checkout directory."],
           costs: ["Discards local changes in that copy."],
         })),

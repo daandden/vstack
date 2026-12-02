@@ -15,13 +15,14 @@ export type Round = { id: string; stage: string; n: number; seq: number; time: s
 export type VisualKind = keyof typeof VISUAL_KINDS;
 export type ReaderNeed = { need: string; kind: VisualKind };
 export type Figure = { id: string; kind?: Exclude<VisualKind, "prose"> } & ({ text: string } | { html: string; css?: string; attachments?: string[] } | { attachment: string });
-export type Option = { label: string; does: string; gains: string[]; costs: string[]; recommended?: string; preview?: Figure };
+export type Option = { label: string; does: string; gains: string[]; costs: string[]; recommended?: string; as_today?: boolean; preview?: Figure };
 export type Fact = { text: string; source: string };
 export type Term = { term: string; text: string };
-type DecisionBrief = { unblocks: string; undo: string; asked_again_because?: string; no_recommendation?: string; ask_reason?: AskReason; evidence_checked?: string };
+type DecisionBrief = { unblocks: string; undo: string; asked_again_because?: string; no_recommendation?: string; no_as_today?: string; ask_reason?: AskReason; evidence_checked?: string };
 export type Question = {
   id: string; stage: string; round: string; q: number; title: string; description: string; options: Option[];
   multi?: boolean;
+  clears?: string; bigger?: boolean;
   brief?: DecisionBrief;
   again?: string; reopens?: string; today?: Fact[]; terms?: Term[]; topics?: string[]; entries?: string[]; example?: string; figures?: Figure[]; needs?: ReaderNeed[];
 };
@@ -116,6 +117,7 @@ export type Attachment = {
 };
 export type Io = {
   capture(path: string, type: AttachmentType, where: string, focus?: string[]): { revision: string; file: string; size: number; name: string; from: { root: string; path: string } };
+  diagramSource(flow: string, file: string): string | undefined;
   /** The canonical file `path` names, resolved from the working directory, or from the named `root` when given. */
   canonical(path: string, where: string, root?: string): { file: string; root: string; sha256: string };
 };
@@ -471,6 +473,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   const nextEntry = new Map<string, number>();
   const newContent = new Set<string>();
   const authoredFigures: Figure[] = [];
+  const firstNewQuestion = s.questions.length;
   const figure = (raw: unknown, id: string, where: string): Figure => {
     const o = fields(raw, where, [], ["attachment", "text", "kind"]);
     if (["attachment", "text"].filter((k) => o[k] !== undefined).length !== 1) refuse(where, "a figure needs exactly one of attachment or text");
@@ -788,6 +791,17 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   for (const f of authoredFigures) if ("attachment" in f) {
     const a = s.attachments.find((a) => a.id === f.attachment);
     if (a && (!["image", "svg", "mermaid"].includes(a.type) || a.availability !== "captured")) diagnostics.push({ code: "invalid_reference", path: locations.get(f.id) ?? "$", message: `attachment ${a.id} must be a captured image, SVG, or Mermaid figure`, allowed: "captured image, SVG, or Mermaid attachment" });
+  }
+  for (let i = firstNewQuestion; i < s.questions.length; i++) {
+    const q = s.questions[i]!;
+    const path = locations.get(q.id)!;
+    if (q.clears && !s.progress?.blockers.some(b => b.id === q.clears)) diagnostics.push({
+      path: `${path}.clears`, code: "invalid_reference", message: `blocker ${q.clears} does not exist; clears must name an open or resolved blocker`,
+    });
+    const diagrams = q.figures?.filter(f => f.kind === "option-diagram");
+    if (!diagrams?.length) continue;
+    const message = diagrams.length > 1 ? "use at most one option-diagram" : decidingFigure(s, diagrams[0]!, q.options.length, io);
+    if (message) diagnostics.push({ path: `${path}.figures`, code: "invalid_value", message: `Rule 8: ${message}` });
   }
   checkLinks(s, (id, suffix, message, allowed) => {
     diagnostics.push({ code: "invalid_reference", path: (locations.get(id) ?? "$") + suffix, message, ...(allowed ? { allowed } : {}) });
@@ -1495,15 +1509,40 @@ export function readerNeeds(raw: unknown, where: string): ReaderNeed[] {
   });
 }
 
+function decidingFigure(s: State, f: Figure, options: number, io: Io): string | undefined {
+  const a = "attachment" in f && s.attachments.find(a => a.id === f.attachment);
+  if (!a || a.type !== "mermaid" || !a.file) return "use a captured Mermaid flowchart for the deciding figure";
+  let model: ReturnType<typeof parseMermaid>;
+  try {
+    const source = io.diagramSource(s.flow.id, a.file);
+    if (!source) return "the deciding figure needs a readable Mermaid capture";
+    model = parseMermaid(source);
+  } catch { return "the deciding figure needs a readable Mermaid capture"; }
+  if (model.type !== "flowchart") return "use a Mermaid flowchart with the options as arrows";
+  if (model.nodes.size > 6) return "use at most six nodes in the deciding figure";
+  const letters = new Set(Array.from({ length: options }, (_, i) => letter(i)));
+  const seen = new Set<string>();
+  let style: string | undefined;
+  for (const edge of model.edges) {
+    const label = edge.text?.trim();
+    if (!label || !letters.has(label) || !["arrow_point", "double_arrow_point"].includes(edge.type ?? "")) continue;
+    seen.add(label);
+    const next = JSON.stringify([edge.type, edge.stroke, edge.style, edge.classes, edge.interpolate]);
+    if (style !== undefined && style !== next) return "draw all option arrows in the same style";
+    style = next;
+  }
+  for (const label of letters) if (!seen.has(label)) return `label an arrow with option letter ${label}`;
+}
+
 function parseQuestion(raw: unknown, where: string, id: string, stage: string, round: string, resolve: (v: unknown, wanted: string | Wanted, where: string) => string, figure: (raw: unknown, id: string, where: string) => Figure): Question {
-  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "again", "reopens", "today", "terms", "topics", "results", "example", "figures", "multi"]);
+  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "again", "reopens", "today", "terms", "topics", "results", "example", "figures", "multi", "clears", "bigger"]);
   if (o.multi !== undefined && typeof o.multi !== "boolean") refuse(where, "multi must be true or false");
   const options = validatedMap(list(o, "options", where), (op, i) => {
     const ow = `${where}: option ${i + 1}`;
-    const oo = fields(op, ow, ["label", "does", "gains", "costs"], ["recommended", "preview"]);
+    const oo = fields(op, ow, ["label", "does", "gains", "costs"], ["recommended", "as_today", "preview"]);
     const label = text(oo, "label", ow);
     if (/^[A-Z]\.\s/.test(label)) reject(ow, `label starts with "${label.slice(0, 3)}"; give the label alone, the script adds the option letter`)
-    return { label: `${letter(i)}. ${label}`, does: text(oo, "does", ow), gains: texts(oo, "gains", ow), costs: texts(oo, "costs", ow), ...(oo.recommended !== undefined ? { recommended: text(oo, "recommended", ow) } : {}), ...(oo.preview !== undefined ? { preview: figure(oo.preview, `${id}-option-${i + 1}-preview`, `${ow}: preview`) } : {}) };
+    return { label: `${letter(i)}. ${label}`, does: text(oo, "does", ow), gains: texts(oo, "gains", ow), costs: texts(oo, "costs", ow), ...(oo.recommended !== undefined ? { recommended: text(oo, "recommended", ow) } : {}), ...(typeof oo.as_today === "boolean" ? { as_today: oo.as_today } : {}), ...(oo.preview !== undefined ? { preview: figure(oo.preview, `${id}-option-${i + 1}-preview`, `${ow}: preview`) } : {}) };
   });
   if (options.length > 26) refuse(where, "options must be 26 or fewer");
   const pairs = (k: string, a: string, b: string) =>
@@ -1513,7 +1552,7 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
       return { [a]: text(xo, a, xw), [b]: text(xo, b, xw) };
     });
   const bw = `${where}: brief`;
-  const b = fields(o.brief, bw, ["unblocks", "undo"], ["asked_again_because", "no_recommendation", "ask_reason", "evidence_checked"]);
+  const b = fields(o.brief, bw, ["unblocks", "undo"], ["asked_again_because", "no_recommendation", "no_as_today", "ask_reason", "evidence_checked"]);
   const brief: DecisionBrief = { unblocks: text(b, "unblocks", bw), undo: text(b, "undo", bw) };
   if (typeof b.ask_reason === "string" && Object.hasOwn(ASK_REASONS, b.ask_reason) && typeof b.evidence_checked === "string") {
     brief.ask_reason = b.ask_reason as AskReason;
@@ -1521,8 +1560,11 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
   }
   if (b.asked_again_because !== undefined) brief.asked_again_because = text(b, "asked_again_because", bw);
   if (b.no_recommendation !== undefined) brief.no_recommendation = text(b, "no_recommendation", bw);
+  if (b.no_as_today !== undefined) brief.no_as_today = text(b, "no_as_today", bw);
   const q: Question = { id, stage, round, q: 0, title: text(o, "title", where), description: text(o, "description", where), options, needs: readerNeeds(o.needs, where), brief };
   if (o.multi !== undefined) q.multi = o.multi === true;
+  if (typeof o.bigger === "boolean") q.bigger = o.bigger;
+  if (o.clears !== undefined) q.clears = resolve(o.clears, "blocker", `${where}: clears`);
   if (o.figures !== undefined) q.figures = validatedMap(list(o, "figures", where), (f, j) => figure(f, `${id}-figure-${j + 1}`, `${where}: figure ${j + 1}`));
   if (o.again !== undefined) q.again = resolve(o.again, "question", `${where}: again`);
   if (o.reopens !== undefined) q.reopens = resolve(o.reopens, "assumed pick", `${where}: reopens`);
@@ -2112,12 +2154,13 @@ export function snapshot(v: View) {
         context: q.context,
         ...(q.brief ? { brief: q.brief } : {}),
         ...(q.multi !== undefined ? { multi: q.multi } : {}),
+        ...(q.clears ? { clears: q.clears } : {}), ...(q.bigger !== undefined ? { bigger: q.bigger } : {}),
         ...(q.again ? { again: q.again } : {}), asked_again_by: q.asked_again_by, ...(q.reopens ? { reopens: q.reopens } : {}),
         results: q.entries ?? [], result_links: q.result_links, topics: q.topics ?? [], ...(q.decided_in ? { decided_in: q.decided_in } : {}),
         ...(q.figures ? { figures: q.figures } : {}),
         ...(q.needs ? { needs: q.needs } : {}),
-        ...(q.options.some((o) => o.preview || o.recommended) ? { options: q.options.map(({ label, preview, recommended }) => ({
-          label, ...(preview ? { preview } : {}), ...(recommended !== undefined ? { recommended } : {}),
+        ...(q.options.some((o) => o.preview || o.recommended || o.as_today !== undefined) ? { options: q.options.map(({ label, preview, recommended, as_today }) => ({
+          label, ...(preview ? { preview } : {}), ...(recommended !== undefined ? { recommended } : {}), ...(as_today !== undefined ? { as_today } : {}),
         })) } : {}),
       })),
       closes: st.items.filter((i) => i.type === "close").map((i) => ({

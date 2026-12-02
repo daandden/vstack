@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { ASK_REASONS, isObj, Refusal, VISUAL_KINDS, type Obj } from "./fields.ts";
 
 export type Diagnostic = { code: string; path: string; message: string; allowed?: readonly unknown[] | string };
@@ -119,23 +121,65 @@ resultContracts.table!.check = (value, path) => {
 
 const decisionBrief = optional({
   unblocks: string,
-  undo: string,
+  undo: { ...string, diagnosticPrefix: "Rule 7: say how hard the choice is to undo; " },
   ask_reason: { ...enumeration(...Object.keys(ASK_REASONS)), diagnosticPrefix: "Settle-or-ask test: " },
   evidence_checked: { ...string, expected: "non-empty string", diagnosticPrefix: "Settle-or-ask test: " },
 }, {
   asked_again_because: { ...string, selection: "required when again is set; otherwise absent" },
   no_recommendation: { ...string, selection: "required when no option has recommended; otherwise absent" },
+  no_as_today: { ...string, selection: "Rule 6: give a reason when no option is as_today; otherwise absent" },
 });
+const tradeoff = { ...strings, max: 1, diagnosticPrefix: "Rule 6: give exactly one gain and one cost; " };
 const question = optional({
   title: string, description: string, brief: decisionBrief,
   needs: array(object({ need: string, kind: enumeration(...Object.keys(VISUAL_KINDS)) })),
-  options: array(optional({ label: string, does: string, gains: strings, costs: strings }, {
-    recommended: { ...string, selection: "reason on exactly one option unless brief.no_recommendation is set" },
+  options: array(optional({ label: string, does: string, gains: tradeoff, costs: tradeoff }, {
+    recommended: { ...string, selection: "one line of reason on exactly one option unless brief.no_recommendation is set" },
+    as_today: { ...boolean, selection: "Rule 6: mark exactly one option true unless brief.no_as_today explains why none qualifies" },
     preview: figure,
   }), 1, 26),
-}, { ref, again: ref, reopens: ref, today: array(object({ text: string, source: string })), terms: array(object({ term: string, text: string })), topics: strings, results: strings, example: string, figures: array(figure), multi: boolean });
+}, { ref, again: ref, reopens: ref, today: array(object({ text: string, source: string })), terms: array(object({ term: string, text: string })), topics: strings, results: strings, example: string,
+  figures: { ...array(figure), selection: "Rule 8: at most one option-diagram, a captured Mermaid flowchart of at most six nodes with arrows labelled with each option letter, all the same style" },
+  multi: boolean, clears: { ...ref, selection: "an existing open or resolved blocker" }, bigger: boolean });
+question.selection = "Rule 3: at most 60 words across title, description and example. Rule 4: no file path, filename with extension, ADR identifier or skill identifier in these fields or option labels.";
+function installedNames(): Set<string> {
+  const names = new Set<string>();
+  const collect = (dir: string) => {
+    if (!existsSync(dir)) return;
+    for (const path of new Bun.Glob("*/SKILL.md").scanSync({ cwd: dir, followSymlinks: true })) names.add(path.split("/")[0]!);
+  };
+  collect(`${import.meta.dir}/../..`);
+  const home = process.env.HOME;
+  for (let dir = process.cwd(); dir !== home && dir !== dirname(dir); dir = dirname(dir)) {
+    for (const base of [".omp", ".agent", ".agents"]) collect(join(dir, base, "skills"));
+  }
+  if (home) {
+    collect(join(home, ".omp", "agent", "skills"));
+    for (const base of [".agent", ".agents"]) collect(join(home, base, "skills"));
+  }
+  return names;
+}
+let skillNames: Set<string> | undefined;
+function hasIdentifier(text: string): boolean {
+  if (/(?:\bskill:\/\/|\/skill:|\bADR[\s#:_-]*\d+\b|(?:^|[\s(`'"])(?:[A-Z]:\\|[~.]?\/)[\w.-]|[\w.-]+[/\\][\w.-]+|\b(?!\d+(?:\.\d+)+\b)[\w-]+(?:\.[\w-]+)+\b)/iu.test(text)) return true;
+  const names = text.toLowerCase().match(/\b[a-z0-9]+(?:-[a-z0-9]+)+\b/g);
+  if (!names) return false;
+  skillNames ??= installedNames();
+  return names.some(name => skillNames!.has(name));
+}
 question.check = (value, path) => {
   const diagnostics: Diagnostic[] = [];
+  const lead = [value.title, value.description, value.example].filter(v => typeof v === "string").join(" ");
+  if ((lead.match(/\S+/gu)?.length ?? 0) > 60) diagnostics.push({
+    code: "too_many_words", path, message: "Rule 3: use at most 60 words across title, description and example",
+  });
+  const checkText = (text: unknown, field: string) => {
+    if (typeof text === "string" && hasIdentifier(text)) diagnostics.push({
+      code: "invalid_value", path: `${path}.${field}`, message: "Rule 4: use no file paths, file names with extensions, ADR identifiers or skill identifiers here",
+    });
+  };
+  for (const field of ["title", "description", "example"]) checkText(value[field], field);
+  if (Array.isArray(value.options)) value.options.forEach((o, i) => { if (isObj(o)) checkText(o.label, `options[${i}].label`); });
   const brief = value.brief;
   if (isObj(brief)) {
     const field = `${path}.brief.asked_again_because`;
@@ -147,12 +191,20 @@ question.check = (value, path) => {
   }
   if (Array.isArray(value.options) && value.options.length > 0 && value.options.every(isObj)) {
     let recommended = false;
+    let asToday = 0;
     for (const [index, option] of value.options.entries()) {
+      if (option.as_today === true) asToday++;
+      if (typeof option.recommended === "string" && /[\n\r\u0085\u2028\u2029]/u.test(option.recommended)) diagnostics.push({
+        code: "invalid_value", path: `${path}.options[${index}].recommended`, message: "Rule 6: write the recommendation reason on one line",
+      });
       if (option.recommended === undefined) continue;
       if (recommended) diagnostics.push({ code: "invalid_value", path: `${path}.options[${index}].recommended`, message: "at most one option can be recommended" });
       recommended = true;
     }
     if (isObj(brief)) {
+      if (asToday !== (brief.no_as_today === undefined ? 1 : 0)) diagnostics.push({
+        code: "invalid_value", path: `${path}.brief.no_as_today`, message: "Rule 6: mark exactly one option as_today or give brief.no_as_today, never both",
+      });
       const field = `${path}.brief.no_recommendation`;
       if (recommended && brief.no_recommendation !== undefined) {
         diagnostics.push({ code: "invalid_value", path: field, message: "give a recommendation or a reason for none, not both" });

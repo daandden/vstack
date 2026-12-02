@@ -11,6 +11,15 @@ Use `catalog` to list shapes and `describe comparison --compact` or `describe me
 
 ## Metrics charts
 
+When this Result or attachment supports a Flow question:
+
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 A measurement may set `chart` to `line`, `scatter`, or `histogram`. Measurements without `chart` keep their numeric tables and zero-based bars.
 
 - `line` and `scatter` require each measured series value to carry `points`, a non-empty array of `{ x, y }` pairs of finite JSON numbers. Lines connect points in increasing x order. Scatter draws dots without connections.

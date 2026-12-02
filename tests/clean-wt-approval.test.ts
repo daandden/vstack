@@ -70,17 +70,17 @@ test("Flow offers one-line remove batches before keep batches without changing w
   expect(output).not.toHaveProperty("approved");
 
   expect(output.rounds[0].mapping[0]).toEqual({
-    letter: "A", label: "~/checkout-2 · example-repo · Unmerged source changes in checkout 2. · Agent says remove",
+    letter: "A", label: "Checkout 1: checkout 2 · example repo · Agent says remove",
     path: input.targets[1].checkout.path, fingerprint: input.targets[1].checkout.fingerprint,
     recommendation: "remove",
   });
   expect(output.rounds[1].mapping[1]).toEqual({
-    letter: "B", label: `${root}/home-adjacent/checkout-31 · example-repo · Unmerged source changes in checkout 31. · Agent says remove`,
+    letter: "B", label: "Checkout 28: checkout 31 · example repo · Agent says remove",
     path: input.targets[30].checkout.path, fingerprint: "v1:targeted:000000000000000000000000000000000000000000000000000000000000001f",
     recommendation: "remove",
   });
   expect(output.rounds[2].mapping[0]).toEqual({
-    letter: "A", label: "~/checkout-1 · example-repo · Unmerged source changes in checkout 1. · Agent says keep",
+    letter: "A", label: "Checkout 1: checkout 1 · example repo · Agent says keep",
     path: input.targets[0].checkout.path, fingerprint: input.targets[0].checkout.fingerprint,
     recommendation: "keep",
   });
@@ -112,6 +112,9 @@ test("Flow offers one-line remove batches before keep batches without changing w
     for (const [i, option] of question.options.entries()) {
       expect(option.label).toBe(round.mapping[i].label);
       expect(option.label.endsWith(group)).toBe(true);
+      const target = input.targets.find(t => t.checkout.path === round.mapping[i].path)!;
+      expect(option.does).toContain(target.repository);
+      expect(option.does).toContain(target.verdict);
       expect(visible).not.toContain(round.mapping[i].fingerprint);
       expect(Object.keys(option).sort()).toEqual(["costs", "does", "gains", "label"]);
       expect(option.gains).toHaveLength(1);
@@ -158,7 +161,7 @@ test("Flow offers one-line remove batches before keep batches without changing w
   }
 });
 
-test("Flow receipt labels expose invisible path characters without changing the pick identities", () => {
+test("Flow receipt labels distinguish names with invisible characters without changing the pick identities", () => {
   const { root, input } = fixture(2, ["wt-alpha", "wt-\u200balpha"]);
   for (const target of input.targets) {
     target.verdict = "Unmerged changes";
@@ -177,8 +180,8 @@ test("Flow receipt labels expose invisible path characters without changing the 
   expect(published.code).toBe(0);
   const [asked] = JSON.parse(published.stdout).ask.questions;
   const labels = [
-    "A. ~/wt-alpha · example-repo · Unmerged changes · Agent says remove",
-    "B. ~/wt-\\u200balpha · example-repo · Unmerged changes · Agent says remove",
+    "A. Checkout 1: wt alpha · example repo · Agent says remove",
+    "B. Checkout 2: wt alpha · example repo · Agent says remove",
   ];
   expect(asked.options.map(({ label }: { label: string }) => label)).toEqual(labels);
   expect(round.mapping).toEqual(input.targets.map(({ checkout: { path, fingerprint } }, i) => ({

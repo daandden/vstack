@@ -1,5 +1,12 @@
 # Contribution fields, version 1
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 Read the relevant section before publishing a Background, Topic note, round, answer, Assumed pick, Correction, close, Stage state, or progress item. These are fields of the version 1 envelope described in flow-page. Result and attachment branches have separate triggered references below.
 
 `validate [<file> | -]` checks these fields against the bound or explicitly named Flow and Stage without publishing. It leaves the contribution, Stages, assets, and Flow revision unchanged. `submit` runs the same validator before committing. Both commands report independent errors together with stable codes, JSON paths, messages, and allowed values or expected types. See [Validate without publishing](../SKILL.md#validate-without-publishing) for output and exit codes.
@@ -33,7 +40,7 @@ Item kinds and their fields:
   - `example`: text that makes the question concrete.
   - `figures`: an array of `{ attachment: "<ref or id>", kind: "<Visual kind>" }` captured figure references or `{ text: "<source excerpt or output>", kind: "<Visual kind>" }` escaped text figures.
 
-  Option `gains` and `costs` are lists with one or more nonempty strings. Empty lists, scalar strings, and empty or whitespace-only elements are refused.
+  Option `gains` and `costs` are lists with exactly one nonempty string each. Empty lists, scalar strings, and empty or whitespace-only elements are refused.
 
   A new round is refused when different questions reuse text in `brief.unblocks`, `brief.undo`, `brief.asked_again_because`, `brief.no_recommendation`, the description, a reader need, or an option's `does`, `gains`, `costs`, or `recommended` field. The check ignores finding and question numbers such as F01 or Q3. Reused option labels are allowed. Put shared status in `now` and shared background in the Stage Background. The check does not apply to stored or migrated questions.
 - `answer`: `question`, `response`, and, for words with no pick, `reading`. A question takes one answer. To reopen it, ask it again with `again`, which keeps the earlier answer beside the new one.
@@ -47,7 +54,7 @@ Text fields are plain text. A blank line starts a paragraph, a block of `- ` lin
 
 ## Example round
 
-This contribution recommends **Keep**. The picker selects it by default, but that default is not a recorded answer.
+This contribution recommends **Keep one retry**. The picker selects it by default, but that default is not a recorded answer.
 
 ```json
 {
@@ -66,13 +73,14 @@ This contribution recommends **Keep**. The picker selects it by default, but tha
 			},
 			"needs": [{ "need": "Compare recovery against a faster failure notice.", "kind": "prose" }],
 			"options": [{
-				"label": "Keep",
+				"label": "Keep one retry",
+				"as_today": true,
 				"does": "Retries the interrupted request once.",
 				"gains": ["The reader does not have to repeat the request."],
 				"costs": ["The failure notice can arrive one second later."],
 				"recommended": "The local test recovered without another reader action."
 			}, {
-				"label": "Remove",
+				"label": "Report failure without retrying",
 				"does": "Reports the interruption without retrying.",
 				"gains": ["The reader sees the interruption at once."],
 				"costs": ["The reader has to repeat the request."]

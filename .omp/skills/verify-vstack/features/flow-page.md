@@ -2,6 +2,8 @@
 
 The flow-page script takes typed contributions for one bound Stage, assigns ids, Q numbers, option letters, Stage labels, and links, and commits them to the Flow. The Local Flow host serves the prebuilt Nuxt reader. A 44 px sticky bar shows the project, Flow, Focused Stage, and open question chips. Stages opens the Map panel and Jump opens the reading index. Each Stage lists its content in first-publication order. Answers and Result revisions stay in place with history. Unprovable historical order stays behind a retained-order boundary at the top of its Stage. A bare URL opens Overview with open decisions grouped by Stage. Progress, visit changes, All Stages, and Topics follow as closed rows. The footer holds the revision and the theme control, which switches between Catppuccin Mocha and Latte and defaults to the system preference.
 
+For every fixture that publishes or re-asks a question, follow the [ten plain-question rules](../../../../plugin/skills/flow-page/references/reader-needs.md#ten-rules-for-a-plain-question). Mark one option `as_today` or give `brief.no_as_today`. For a negative fixture, satisfy the other rules so the intended refusal is observable. Run `bun test tests/flow-page-plain-questions.test.ts` for the boundaries, `clears`, `bigger`, and committed-state checks.
+
 ## Sub-features
 
 - `flow-open`: `open` starts a Flow with a Stage for any skill name, or adds a Stage to an existing Flow, and binds the calling session's agent.

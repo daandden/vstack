@@ -484,7 +484,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
   const next = submit(opened.flow, opened.stage, [{ kind: "round", now: "Replica lag crossed the failover threshold.", questions: [
     question("retry", "Change the failover threshold?", first.prior),
     question("reply", "Keep the replica alert?"),
-    question("fresh", "Add the [follow-up report](https://example.com/report) for `AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion`?"),
+    question("fresh", "Add the [follow-up report](#report) for `AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion`?"),
   ] }]).refs;
   submit(opened.flow, opened.stage, [{ kind: "answer", question: next.reply, response: { status: "answered", text: "Who receives the alert?" }, reading: { outcome: "question", unresolved: "Name the on-call team." } }]);
   const research = cli(["open", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
