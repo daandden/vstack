@@ -63,10 +63,11 @@ Read `profiles.feature` in the [Layout manifest](../scripts/layout-manifest.ts) 
 
 ## Rebuild a test fixture
 
-The integration tests generate their `.fig` files at run time with `openpencil tool call`. To generate one from the checkout:
+The integration tests generate their `.fig` files at run time with `openpencil tool call`. To generate one from the checkout, use a marked Scratch folder. When delegated, resolve `fixture_dir` with `skill://vstack-tmp`'s explicit mode instead of the first command.
 
 ```sh
-bun plugin/skills/open-pencil/scripts/fixtures/product-candidate.ts conforming /tmp/product-candidate.fig
+fixture_dir=$(bun "$(realpath skill://vstack-tmp/scripts/path.ts)" open-pencil) &&
+	bun plugin/skills/open-pencil/scripts/fixtures/product-candidate.ts conforming "${fixture_dir%/}/product-candidate.fig"
 ```
 
 Pass `feature-compact` in place of `conforming` to generate a feature fixture with no optional pages. Pass `feature-optional-pages` to include both optional pages.

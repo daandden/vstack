@@ -10,7 +10,9 @@ Use the [Layout manifest](../scripts/layout-manifest.ts) for pages, naming, spac
 
 ## Record project inputs
 
-Use the project's declared widths, themes, token source, and accessibility target in preference to any defaults. If the project doesn't declare widths, use the manifest defaults. If the project doesn't declare themes, ask the user which themes the product supports. Draw only supported themes.
+Use the project's declared widths, themes, token source, and accessibility target in preference to any defaults. If the project doesn't declare widths, use the manifest defaults.
+
+If the project doesn't declare themes, apply the [Settle-or-ask test](../../../rules/vstack-settle-or-ask.md). If the supported themes are still unknown, return the question to the coordinator when delegated. In a direct run, use `ask` under `skill://flow-page`'s "Every ask in a Flow" contract, or plain `ask` outside a Flow. Draw only supported themes.
 
 In the Overview, record the brief, scope and non-goals, resolved widths and themes, token source, accessibility target, review steps, and an index of delivery Sections. A feature Overview also records the ticket and what the work inherits: tokens, components, breakpoints, and unchanged behavior.
 
