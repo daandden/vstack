@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Refuse to open vstack checkouts when the ovnfs CLI and daemon builds differ. Report the mismatch or an unavailable daemon in setup-vstack."
+  ]
+}

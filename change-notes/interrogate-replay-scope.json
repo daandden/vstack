@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Interrogate records staged, unstaged, and named untracked bytes before adversaries run. It replays a contaminated finding in a replacement omp clone only after restoring and checking that state."
+  ]
+}

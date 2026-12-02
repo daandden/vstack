@@ -51,7 +51,7 @@ if (operation === "audit") {
     requireEvidence(record.proof_steps?.some((s: { id: string; outcome: string }) => s.id === fixtureStep && s.outcome === "passed"), "No passing editable-app proof step");
     const checkout = readJSON(join(run, "checkout.json"));
     const proof = readJSON(app);
-    requireEvidence(checkout.backend === "ovnfs" && checkout.removed === true, "No removed ovnfs head checkout record");
+    requireEvidence(checkout.removed === true, "No removed head checkout record");
     requireEvidence(proof.prefix === join(proof.head, ".venv") && proof.module === join(proof.head, "src/vstack_verify_fixture.py") && proof.value === "head", "The app did not use the head environment and source");
     requireEvidence(proof.head === checkout.path && !existsSync(checkout.path), "The recorded head and app do not match or the head still exists");
   } else {

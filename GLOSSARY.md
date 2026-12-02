@@ -65,7 +65,7 @@ The native judge model that omp's judge role names, which selects Addons during 
 _Avoid_: jev judge, principle judge
 
 **Utility skill**:
-A vstack skill that is not a Matt skill and that the user can use whatever the work is. unslop, technical-writing, good-css, the skills derived from the UI upstream, and skill-creator set how text, styles, interfaces, and skills are made. The Cloudflare skills cover Cloudflare platform work. explain, how, why, and forensics answer questions about existing work. interrogate reports only adversarial findings that the coordinator reproduces, without fixes. in-your-own-words restates the user's goal so that the user and the agent agree. clean-wt removes omp checkouts that nothing uses anymore. clean-adr archives ADRs that no longer fully hold and restates what holds. The hidden helpers are vstack-tmp, vstack-fan-out, vstack-figures, flow-page, and vstack-worktree. Other skills name these helpers by `skill://`. Utility skills can start from their descriptions, from a rule, or by name, subject to each skill's invocation settings.
+A vstack skill that is not a Matt skill and that the user can use whatever the work is. unslop, technical-writing, good-css, the skills derived from the UI upstream, and skill-creator set how text, styles, interfaces, and skills are made. The Cloudflare skills cover Cloudflare platform work. explain, how, why, and forensics answer questions about existing work. interrogate reports only adversarial findings that the coordinator reproduces, without fixes. in-your-own-words restates intent and uses expert terms from checked sources to clarify the request without expanding or executing it. clean-wt removes omp checkouts that nothing uses anymore. clean-adr archives ADRs that no longer fully hold and restates what holds. The hidden helpers are vstack-tmp, vstack-fan-out, vstack-figures, flow-page, and vstack-worktree. Other skills name these helpers by `skill://`. Utility skills can start from their descriptions, from a rule, or by name, subject to each skill's invocation settings.
 _Avoid_: standalone skill, helper skill
 
 **Command**:
@@ -205,7 +205,7 @@ The document one Flow keeps across all its Stages, including questions, answers,
 _Avoid_: Grilling page, Grilling HTML, question page, round page
 
 **Flow panel**:
-The omp panel above the composer that shows the live Flow page link while a question picker in a Flow is open. It goes away when the picker closes, and its text never reaches the model.
+The omp panel above the composer that shows the live Flow page link during an accepted Flow ask or Ratchet approval. Its text never reaches the model.
 _Avoid_: Flow popup, Flow card, Flow link note, Flow notification
 
 **Focused Stage**:
@@ -213,7 +213,7 @@ The Stage the Flow page shows. Its open questions are the ones the page's `n` ke
 _Avoid_: current Stage, active Stage, followed Stage
 
 **Picker presence**:
-The Local Flow host's short-lived record that one omp session has a question picker open, with its Stage and asked questions. It is not Flow content and is gone when the picker closes, the host restarts, or it expires.
+The Local Flow host's short-lived record of the ask or Ratchet approval that owns an omp session's Flow panel, with its Stage and asked questions. It is not Flow content.
 _Avoid_: open ask, asking state, active ask
 
 **Map panel**:
@@ -313,7 +313,7 @@ A Visual kind that runs one concrete case through each option, step by step, to 
 _Avoid_: example (when a run through the options is meant)
 
 **Costly seam**:
-A test seam whose test reaches a real service beyond localhost, needs a real credential, account, or paid quota, or whose test command runs for more than 180 seconds. It is the only kind of test seam the agent asks the user about before it tests there.
+A test seam whose test reaches a real service beyond localhost, needs a real credential, account, or paid quota, or runs a test command for more than 300 seconds. It is the only kind of test seam that needs the user's approval before use.
 _Avoid_: expensive test, heavy seam
 
 **Bookkeeping list**:

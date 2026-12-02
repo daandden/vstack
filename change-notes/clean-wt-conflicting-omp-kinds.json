@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": ["clean-wt rejects inventory when omp lists one path as both native and ovnfs, and skips that checkout without stopping other removals."]
+}

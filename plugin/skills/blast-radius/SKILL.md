@@ -36,7 +36,7 @@ Use a distinct run entry inside the marked folder for proof scripts, outputs, an
 
 1. Read the change, its added, changed, and deleted symbols, and the behavior that the diff does not spell out. Pin the change once:
    - When the caller passes a pinned diff command and commit list, reuse them. Also reuse the caller's PR worktree path when it passes one, and create no second worktree.
-   - Otherwise, when the user supplies a PR as a number or URL, resolve the vstack root once through the Private-mode rule, or use a supplied one. Then follow the PR case in step 1 of `skill://code-review`, with the purpose `blast-radius-<first 12 characters of the head SHA>`. On a plain checkout, install deps first when the proof needs them.
+   - Otherwise, when the user supplies a PR as a number or URL, resolve the vstack root once through the Private-mode rule, or use a supplied one. Then follow the PR case in step 1 of `skill://code-review`, with the purpose `blast-radius-<first 12 characters of the head SHA>`.
    - Otherwise resolve the fixed point from the supplied reference and comparison evidence. Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) before using `ask` for an unresolved fixed point. Follow `skill://flow-page`'s "Every ask in a Flow" when enrolled, or use plain `ask` in chat. A reviewer worker returns the question to its coordinator. Once resolved, pin `git diff <fixed-point>...HEAD` and `git log <fixed-point>..HEAD --oneline`.
 
    Use the pinned base and head from `skill://code-review` for the PR diff and commit history. Read further history only when a claim needs it.

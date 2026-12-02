@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Start final verification automatically when its proof plan is ready. Require approval only for uncovered Costly uses, including local test commands over five minutes, and record each use against its run allowance.",
+    "Keep optional activities out of required readiness. Record duration approval independently of estimates and hold affected checks when the run ledger is missing."
+  ]
+}

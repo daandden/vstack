@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { costlyOnDuration } from "../../../../plugin/skills/tdd/scripts/costly-use.ts";
 
 const [checkoutArg, evidenceArg] = process.argv.slice(2);
 if (!checkoutArg || !evidenceArg || process.argv.length !== 4) throw new Error("Usage: private-mcp.ts <checkout> <new evidence directory>");
@@ -17,13 +18,14 @@ const env: Record<string, string> = {
 const setup = join(checkout, "plugin/skills/setup-vstack/scripts/private-mcp.ts");
 let sequence = 0;
 const commands: unknown[] = [];
+const SPAWN_DEADLINE_MS = 180_000;
 function command(name: string, argv: string[], cwd = repo, extra: Record<string, string> = {}, expected = 0) {
   const start = Date.now();
-  const p = Bun.spawnSync(argv, { cwd, env: { ...env, ...extra }, stdout: "pipe", stderr: "pipe", timeout: 180_000 });
+  const p = Bun.spawnSync(argv, { cwd, env: { ...env, ...extra }, stdout: "pipe", stderr: "pipe", timeout: SPAWN_DEADLINE_MS });
   const result = { name, command: argv, cwd, exit_code: p.exitCode, stdout: p.stdout.toString(), stderr: p.stderr.toString(), duration_ms: Date.now() - start };
   const path = join(evidence, `${String(++sequence).padStart(2, "0")}-${name}.json`);
   writeFileSync(path, JSON.stringify(result, null, 2) + "\n"); commands.push({ name, path, exit_code: p.exitCode });
-  if (result.duration_ms >= 180_000) throw new Error(`Costly seam reached 180 seconds. Stop and obtain approval before another use. Evidence: ${path}`);
+  if (costlyOnDuration(result.duration_ms / 1000)) throw new Error(`Costly seam on measured duration. Hold further use pending approval. Evidence: ${path}`);
   if (p.exitCode !== expected) throw new Error(`${name} expected exit ${expected}, observed ${p.exitCode}. Evidence: ${path}`);
   return result;
 }

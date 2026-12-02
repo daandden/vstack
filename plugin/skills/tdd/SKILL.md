@@ -23,9 +23,11 @@ Run real code behind the seam. Replace only system boundaries with stand-ins, lo
 
 Record every pick with what it catches and misses: an `assumed` item in the owning Stage in a Flow, or a line in chat outside one. The user's pushback reopens that seam.
 
-A Costly seam reaches a real service beyond localhost, needs a real credential, account, or paid quota, or runs a test command that takes more than 180 seconds. Estimate command duration before writing the test or measure it on the first run. If that run reveals the time limit, stop further use until approved.
+Use the [shared Costly use contract](references/costly-use.md) to classify, claim, and measure test commands. Estimate each command before writing the test. When there is no estimate, use the first local run to measure duration. If the measurement crosses the cutoff, hold further use until approved. A real service beyond localhost, a real credential or account, or paid quota requires consent on the first run regardless of duration.
 
-Before writing a test at a known Costly seam, state the proposed use and allowance. For retries, apply the [Settle-or-ask rule's Costly seam path](../../rules/vstack-settle-or-ask.md#decisions-the-agent-settles). Keep the approval source, approved use and limits, and consumed attempts in the run record. In each Assumed pick for reuse, cite the earlier approval and say why the retry fits the remaining allowance. If a proof picker was missed, follow its existing recovery and proof steps separately from approval for the test.
+For a fresh standalone tdd run, [initialize its ledger once](references/costly-use.md#initialize-once). On resume use the recorded ledger. If a caller supplies a ledger and proof context, reuse them.
+
+Before writing a test at a known Costly seam, preview its named use and obtain any missing approval. Claim each execution immediately before it runs. Apply the [Settle-or-ask rule's Costly seam path](../../rules/vstack-settle-or-ask.md#decisions-the-agent-settles) for reuse. A proof picker is separate from consent to run the test.
 
 When explicit approval does not cover the proposed use, use `ask` through skill://flow-page's "Every ask in a Flow" contract, or plain `ask` outside a Flow. In a subagent, return the question to the coordinator. For implement or implement-spec, follow [Question timing](../implement/END-STATE.md#question-timing). Timeout, cancellation, an empty response, a headless default, and an unavailable picker grant no approval. Without applicable approval, test at the best seam that is not costly or prove the change another way, and name the gap.
 

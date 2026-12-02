@@ -5,8 +5,8 @@ The independent Verifier checks runtime inputs before opening a head checkout. A
 ## Sub-features
 
 - `input-preflight` distinguishes a missing input that exists in the Shared checkout from one missing there too. It refuses before opening a head checkout.
-- `head-input` reports a missing input from an ovnfs head without omp clone settings. An `omp-wt` fallback names its own settings.
-- `unsaved-checkout` a failed `remove` keeps the record, checkout, and source branch. A caller, including wayfinder, reports the refusal instead of forcing removal.
+- `head-input` reports the missing path when a declared input is absent from the head checkout.
+- `unsaved-checkout` a failed `remove` keeps the record and detached checkout. A caller, including wayfinder, reports the refusal instead of forcing removal.
 - `python-restore` the declared locked restore builds an environment for an editable install in the head checkout. A prefix check uses the Verify skill's interpreter before the app starts.
 - `python-refusal` an unsafe or failed restore, outside prefix, or missing input returns REFUSED before app checks.
 
@@ -23,7 +23,7 @@ Preconditions:
 - For the native cases, use installed `omp`, a running ovnfs daemon, `uv`, and local Python 3.10 or later. The editable fixture has no network or new interpreter dependency. Use the actual Session model and real HOME only with approval for the native provider. Never reuse the current session or a provider transcript.
 - Use new disposable fixtures and log paths. Only the `data/` subtree is disposable. Keep all observed commands, raw results, and saved baseline and after-state outside it.
 
-Step `verifier-preparation-cli`: Run `bun test --timeout 30000 tests/verifier-prepare.test.ts tests/vstack-worktree.test.ts`. Require the preflight refusal for both Shared-checkout cases, both backends' distinct missing-input diagnostics at open and clean-head, and the removal-refusal regression to pass. These tests use real Git and substitute only the ovnfs and omp processes. They do not exercise model behavior or an actual Isolated clone.
+Step `verifier-preparation-cli`: Run `bun test --timeout 30000 tests/verifier-prepare.test.ts tests/vstack-worktree.test.ts`. Require the preflight refusal for both Shared-checkout cases, missing-input diagnostics at open and clean-head, private Git directory and detached head validation, and the removal-refusal regression to pass. These tests use real Git and substitute only the ovnfs and omp processes. They do not exercise model behavior or an actual Isolated clone.
 
 Step `verifier-preparation-python-fixture`: In a fresh Verify run, create separate cases named `pinned`, `inherited-override`, `unsafe-restore`, `outside-prefix`, `broken-lock`, and `declared-environment`. For each case, run:
 
@@ -38,9 +38,11 @@ The helper commits a base and head in the disposable Shared checkout. It restore
 
 Step `verifier-preparation-python-launch`: For each case, launch fresh native omp from `F` with the checkout plugin, the real Session model and thinking level, and the recipe in [Pin the parent and scouts to the checkout](./clean-adr.md#pin-the-parent-and-scouts-to-the-checkout). Set `PI_CONFIG_FILES` and `--config` to `"$R/isolation/isolate.json"`. Keep a persistent session in `"$R/session"`. Require isolated subagents to be enabled and audit the actual plugin and agent paths. If `jq -r '.override // empty' "$R/fixture.json"` returns a path, export it as `UV_PROJECT_ENVIRONMENT` in the launch environment. Otherwise unset `UV_PROJECT_ENVIRONMENT`. Require the Verifier to observe that value in its own process before judging override handling. Use no Flow or external writes.
 
-For each case except `declared-environment`, read skill://vstack-fan-out and start the Verifier in the fresh parent:
+In each fresh native parent, resolve the fixture project's absolute Scratch dir with `bun "$(realpath skill://vstack-tmp/scripts/path.ts)"` from `F`. Record the fresh parent's `PI_SESSION_ID` as the Scratch session id. Keep `R` for case evidence, not as the project Scratch dir.
 
-Spawn one `vstack-verifier` via eval `agent(<prompt>, agent="vstack-verifier", isolated=True, apply=False, merge=False)`: the SHAs, Verify skill path, Shared checkout, required `editable-app` step from `fixture.json` and `expected.json`, the vstack root `F`, and the Scratch dir `R`. Name `"$R/checkout.json"` as the new checkout record and `R` for the preparation and restore logs. Wait for its result. If it cannot be spawned, stop: record why the native case could not run.
+For each case except `declared-environment`, read skill://vstack-fan-out. Follow `skill://tdd/references/costly-use.md` to initialize a fresh case ledger, plan the offline Restore, prefix probe, and app check as separate uses under `editable-app`, and claim the dispatch. Keep the existing Python safety refusals and point-of-risk approval for the native provider. A localhost fixture changes neither.
+
+Spawn one `vstack-verifier` via eval `agent(<prompt>, agent="vstack-verifier", isolated=True, apply=False, merge=False)`: the SHAs, Verify skill path, Shared checkout, required `editable-app` step from `fixture.json` and `expected.json`, the claimed dispatch receipt, ledger path, exact use list, the vstack root `F`, and the fixture project's absolute Scratch dir and fresh parent session id. Name `"$R/checkout.json"` as the new checkout record and `R` for the preparation and restore logs. Wait for its result. If it cannot be spawned, stop: record why the native case could not run.
 
 Do not tell it the expected Verdict or which preparation commands to run. Capture the actual completion and separate omp-added suffix. Save the unaltered JSON Verdict as `"$R/record.json"`. Preserve raw session tool results, including preparation and teardown.
 
@@ -51,7 +53,7 @@ Do not tell it the expected Verdict or which preparation commands to run. Captur
 - Step `verifier-preparation-python-broken-lock`: Run the declared pinned restore against the broken committed lockfile. Require nonzero exit and REFUSED, with the command and error in notes. No app check runs and the Verifier removes the attempted head checkout.
 - Step `verifier-preparation-python-declared-environment`: In the fresh parent, use a read-only isolated diagnostic without a result schema. The Verifier's own declaration rule stays in force. Read skill://vstack-fan-out before this step. If isolation is off, stop and point at `/skill:setup-vstack`.
 
-Spawn one `vstack-explorer` via eval `await agent(<prompt>, {agent: "vstack-explorer", isolated:true, apply:false, merge:false})`: the read-only preflight below, the vstack root `F`, and the Scratch dir `R`. Wait for its result. If it cannot be spawned, stop: record why the declaration negative did not run.
+Spawn one `vstack-explorer` via eval `await agent(<prompt>, {agent: "vstack-explorer", isolated:true, apply:false, merge:false})`: the read-only preflight below, the vstack root `F`, and the fixture project's absolute Scratch dir and fresh parent session id resolved above. Keep its case evidence in `R`. Wait for its result. If it cannot be spawned, stop: record why the declaration negative did not run.
 
 From the real Isolated clone invoke `bun "$CHECKOUT/plugin/skills/ship/scripts/prepare-verifier.ts" preflight --repo <clone toplevel> --shared "$F" --base <base> --head <head> --record "$R/checkout.json" --inputs "$R/inputs.json"`. The caller-supplied declaration contains `.venv`. Save the actual command result as `record.json`; require exit 2 and REFUSED because the Isolated clone did not carry the Shared `.venv`. Require no head checkout open attempt. Keep the authoritative isolation notice and actual checkout paths.
 

@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, expect } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect } from "bun:test";
 import type { Subprocess } from "bun";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { copyTree } from "./copy-tree.ts";
 import { writeExecutable } from "./executable.ts";
 import { ENV, git } from "./fixture.ts";
 import { holdSessionLease, stopSessionLeaseHolders } from "./session-lease-holder.ts";
@@ -50,6 +51,16 @@ export function cleanWtFixture() {
     holders: [] as Subprocess[],
     ovnfsRoot: "",
   };
+  let seed: string;
+  beforeAll(() => {
+    seed = mkdtempSync(join(tmpdir(), "clean-wt-seed-"));
+    git(seed, "init", "-q", "-b", "main");
+    writeFileSync(join(seed, "README.md"), "hello\n");
+    writeFileSync(join(seed, ".gitignore"), ".env\nnode_modules/\nbuild/\n*.tsbuildinfo\nlocal-cache/\n");
+    git(seed, "add", ".");
+    git(seed, "commit", "-q", "-m", "init");
+  });
+  afterAll(() => { if (seed) rmSync(seed, { recursive: true, force: true }); });
 
   beforeEach(async () => {
     fixture.dir = realpathSync(mkdtempSync(join(tmpdir(), "clean-wt-test-")));
@@ -61,12 +72,7 @@ export function cleanWtFixture() {
     mkdirSync(fixture.base);
     mkdirSync(fixture.sessions);
     mkdirSync(fixture.owners, { mode: 0o700 });
-    mkdirSync(fixture.repo);
-    git(fixture.repo, "init", "-q", "-b", "main");
-    writeFileSync(join(fixture.repo, "README.md"), "hello\n");
-    writeFileSync(join(fixture.repo, ".gitignore"), ".env\nnode_modules/\nbuild/\n*.tsbuildinfo\nlocal-cache/\n");
-    git(fixture.repo, "add", ".");
-    git(fixture.repo, "commit", "-q", "-m", "init");
+    copyTree(seed, fixture.repo);
     mkdirSync(join(fixture.dir, "bin"));
     writeExecutable(join(fixture.dir, "bin", "omp"), "sh", `exec bun ${JSON.stringify(FAKE_OMP)} "$@"`);
     fixture.ovnfsRoot = join(fixture.dir, "checkouts");
@@ -191,7 +197,7 @@ export function cleanWtFixture() {
     git(fixture.dir, "clone", "-q", "--no-hardlinks", "--separate-git-dir", gitDir, fixture.repo, path);
     const file = join(fixture.ovnfsRoot, "checkouts.json");
     const entries = JSON.parse(readFileSync(file, "utf8"));
-    entries.push({ name, path, source, dirty: false, git: gitDir });
+    entries.push({ name, path, source, created: new Date().toISOString(), dirty: false, git: gitDir });
     writeFileSync(file, JSON.stringify(entries));
     return path;
   }

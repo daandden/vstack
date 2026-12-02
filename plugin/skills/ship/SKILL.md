@@ -12,11 +12,13 @@ Accept the caller's chain facts. Follow these rules in skill://implement/END-STA
 
 - Step 0a: the chain facts, Code host routing, and the reuse of the vstack root and Scratch dir.
 - Step 4: Verify discovery and link repair.
-- Step 6b: the Verifier brief, the result and record checks, and the accepted Verdict.
+- Step 6b: the shared preparation decision, Verifier brief, result and record checks, and accepted Verdict.
 
 Follow `skill://flow-page`'s "Stage entry/exit line" and "Every ask in a Flow" for all user questions through `ask`, including Flow CLI publication and separate answer recording. Follow END-STATE.md's "Publish delivery progress" and track verification and landing tasks per PR.
 
 ## 0. Establish the frontier
+
+For a fresh standalone ship run, [initialize one ledger](../tdd/references/costly-use.md#initialize-once) for the stack in this run's Scratch entry. On resume use the recorded path. In a chained run, use the delivery caller's recorded ledger instead. Hold affected proof if the original is unavailable.
 
 Take the PR or bottom-to-top stack from the caller. Resolve the default branch through `default-branch`. Read each PR's base, head, state, checks, review state, and merge state through `read-pr`. Freeze the bottom-to-top PR numbers for this pass. Confirm that each descendant depends on the previous PR. Keep independent work outside this chain.
 
@@ -32,9 +34,9 @@ For each new verification or reverification, save an `expected.json` for that PR
 
 Prepare END-STATE step 6b's Verifier brief for each PR that needs a new Verdict, with a distinct Scratch entry per PR. Use the SHAs and PR number from `read-pr`. Resolve ship's own `git rev-parse --show-toplevel` to an absolute path for the Shared checkout. Choose the Verify skill through END-STATE step 4. Count changed files and diff lines for each PR.
 
-Run END-STATE step 6b's `prepare-verifier.ts pre-spawn` check separately for each prepared PR before you start its Verifier, including on retries. On refusal, do not start that PR's Verifier. Its proof is unavailable for step 2. Keep the refusal and report its fix. Skip this check for a reused Verdict.
+Preview each fresh dispatch through END-STATE step 6b. Collect known uncovered gating uses across the PRs and ask once about the named uses and limits. Reuse the caller's ledger across the stack and on reverification. Claim each ready dispatch just before starting it. On refusal or missing approval, keep the PR's proof unavailable for step 2 and report the fix or unrun action. An accepted Verdict reused for the current patch and required set skips both dispatch and Costly use accounting.
 
-If one PR passes the `pre-spawn` check, use the single-subagent line below. If two or more pass, use the Fan-out line. Keep the calls schemaless so their result text includes omp's isolation notice.
+If one PR has a successful `claim-dispatch`, use the single-subagent line below. If two or more do, use the Fan-out line. Start automatically. Keep the calls schemaless so their result text includes omp's isolation notice.
 
 For every new Verifier, including batch, partial-start, and step 3 reverification paths, follow END-STATE step 6b's lifecycle duty and skill://vstack-fan-out/WORKER-LIFECYCLE.md. Release only after checking the machine record and runtime isolation suffix, preserving evidence, and resolving every need for the worker. Preserve unavailable or malformed results and useful failure work before deciding release. Reconcile all started workers before a ceiling or early stop; retain running or needed children with reasons. A reused Verdict starts no worker. Report clone-release outcomes separately from detached head worktree `cleanup_error` and the app Verdict.
 
@@ -42,7 +44,7 @@ Spawn one `vstack-verifier` via eval `agent(<prompt>, agent="vstack-verifier", i
 
 Before this step, read skill://vstack-fan-out.
 
-Fan-out (skill://vstack-fan-out): parts: one per PR that needs a Verifier and passed its pre-spawn check. One eval cell: per part, `agent(<prompt>, agent="vstack-verifier", isolated=True, apply=False, merge=False)`; `wait()` on all handles and retain each returned result text. Each prompt: END-STATE step 6b's Verifier brief for one PR, the Shared checkout absolute path, the vstack root, the Scratch dir and session id. Never apply a Verifier patch. If they cannot start or isolation is off, stop: after END-STATE step 6b's safe own-run infrastructure retry is exhausted or unavailable, ship cannot verify its own PRs, so point to `/skill:setup-vstack`.
+Fan-out (skill://vstack-fan-out): parts: one per PR that needs a Verifier and has a claimed dispatch. One eval cell: per part, `agent(<prompt>, agent="vstack-verifier", isolated=True, apply=False, merge=False)`; `wait()` on all handles and retain each returned result text. Each prompt: END-STATE step 6b's Verifier brief for one PR, the Shared checkout absolute path, the vstack root, the Scratch dir and session id. Never apply a Verifier patch. If they cannot start or isolation is off, stop: after END-STATE step 6b's safe own-run infrastructure retry is exhausted or unavailable, ship cannot verify its own PRs, so point to `/skill:setup-vstack`.
 
 Check each result's isolation notice and JSON record as END-STATE step 6b says. Run `scripts/check-verdict.ts <expected.json> <record.json>` relative to this skill directory with your own expected identity and required proof set. A successful machine check still requires isolation, evidence, and notes review. Resolve `open_questions` through END-STATE step 6b's Settle-or-ask and proof rules. Record who produced each Verdict. Post only complete valid Verdict records yourself through `comment-pr` from a Scratch file, unless the caller already posted them, including REFUSED and records with `cleanup_error`. Include SHAs and patch id as returned, expected proof IDs, per-step outcomes, evidence paths, notes, Verifier identity, any cleanup error, and any separate isolation-evidence gap.
 

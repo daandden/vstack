@@ -29,7 +29,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const STEP_TIMEOUT_MS = 90_000;
@@ -98,7 +98,7 @@ function outsideDir(): string {
 }
 const proj = join(outsideDir(), "proj");
 mkdirSync(proj, { recursive: true });
-const env = { PATH: process.env.PATH ?? "", HOME: home, TERM: "dumb" };
+const env = { PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ""}`, HOME: home, TERM: "dumb" };
 
 const link = Bun.spawnSync(["omp", "plugin", "link", plugin], { cwd: proj, env, stdout: "pipe", stderr: "pipe" });
 writeFileSync(join(out, "link.txt"), link.stdout.toString() + link.stderr.toString());

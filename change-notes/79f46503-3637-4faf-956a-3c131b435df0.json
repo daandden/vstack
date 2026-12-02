@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Load the vstack extension on omp 19.4, which removed the approval-scope token. Eval asks now open the Flow panel only for their own picker."
+  ]
+}

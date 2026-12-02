@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Use one ovnfs adapter for vstack checkout creation, listing, and removal. Keep clean-wt's removal guards and snapshot retention."
+  ]
+}

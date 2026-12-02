@@ -250,7 +250,7 @@ class NativeAnswers:
         done.set()
         return {"text": "FLOW_QUESTIONS_FIXTURE_COMPLETE"}, 8
 
-    def drive(self, ctl, click, wait, shot):
+    def drive(self, ctl, click, wait, shot, panel_nodes):
         form = '[data-role="omp.ask.card"]'
 
         def nodes(css):
@@ -337,7 +337,7 @@ class NativeAnswers:
 
         def drive_history():
             def settled():
-                return not nodes(form) and not nodes('[data-role="vstack.flow-panel"]')
+                return not nodes(form) and not panel_nodes()
 
             wait("second answered Flow record", lambda: (self.out / "native-1-show.json").exists() and settled())
             before = self.read("native-1-show.json")
@@ -354,7 +354,7 @@ class NativeAnswers:
             capture("native-history-selector")
             click("switch to the selected ask result", wait("Session tree Switch", lambda: visible(".sf-picker .lbl", "Switch")))
             wait("native history re-answer form", lambda: visible(form + " .sf-text", self.second["ask"]["questions"][0]["question"]))
-            assert not nodes('[data-role="vstack.flow-panel"]'), "History re-answer opened an authoring panel"
+            assert not panel_nodes(), "History re-answer opened an authoring panel"
             pick("B. Beta")
             capture("native-history-form")
             action("Submit")
