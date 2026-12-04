@@ -451,7 +451,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     await page.goto(`${opened.live.url}#${research.stage}`);
     await shown(page, research.stage);
     await page.goto(`${opened.live.url}#${first.prior}`);
-    await page.locator(`#${first.prior}-fold[open]`).waitFor();
+    await page.locator(`#${first.prior}`).getByRole("button", { name: /^Q1\b/, expanded: true }).waitFor();
     expect(await selected(page)).toBe(opened.stage);
   } finally {
     await page.close();

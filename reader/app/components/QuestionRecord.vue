@@ -1,49 +1,45 @@
 <script setup lang="ts">
-import { current } from "~/composables/navigation";
+import { readerFolds } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
-import { foldedQuestionOutcome, type QuestionView } from "~/utils/flow";
+import { askLabel, foldedQuestionOutcome, type QuestionView } from "~/utils/flow";
 
 const { q, card } = defineProps<{ q: QuestionView; card?: boolean }>();
 const { flow } = useReaderState();
-const disclosure = useTemplateRef<HTMLDetailsElement>("disclosure");
-const expanded = shallowRef(false);
 const rank = computed(() => flow.value!.waiting.rank.get(q.id));
+const fold = computed(() => `${q.id}-fold`);
+const full = computed(() => `${q.id}-full`);
 const outcome = computed(() => {
+  if (q.open && q.answer.state === "open") return "waiting for you";
   const status = foldedQuestionOutcome(q);
   return /^(You|Agent)/.test(status) ? status : status.charAt(0).toLowerCase() + status.slice(1);
 });
-
-watch(() => q.open, open => {
-  expanded.value = !open && (current.value === q.id || disclosure.value?.contains(document.activeElement) === true);
-});
+const latest = computed(() => flow.value!.latestAttempt.get(q.id));
+const status = computed(() => q.answer.correction ? "unresolved" : q.retired || q.asked_again_by.length || (q.answer.response && q.answer.response.status !== "answered") ? "open" : q.answer.state);
 </script>
 
 <template>
-  <article v-if="card" :id="q.id" class="question" :data-state="q.answer.state" :data-next="rank" :data-retired="q.retired ? '' : undefined" data-stop>
-    <QuestionBlock :q="q" />
-  </article>
-  <article v-else :id="q.id" class="question grid gap-2.5" :data-fold-target="`${q.id}-fold`" :data-state="q.answer.state" :data-next="rank" :data-retired="q.retired ? '' : undefined" data-stop>
-    <details :id="`${q.id}-fold`" ref="disclosure" data-reading-fold :open="q.open || expanded" @toggle="expanded = !q.open && disclosure?.open === true">
-      <summary v-show="!q.open" class="history-question" :title="q.title" :aria-current="current === q.id ? 'location' : undefined">
-        <span class="i-lucide-chevron-right history-chevron" aria-hidden="true" />
-        <span class="history-title"><span class="history-number">Q{{ q.q }} </span>{{ q.title }}</span>
-        <span class="history-state">
-          <span class="state-dot" aria-hidden="true" />
-          <span>{{ outcome }}<template v-if="q.context.correction || q.answer.correction"> · Corrected</template></span>
-        </span>
-      </summary>
-      <QuestionBlock :q="q" />
-    </details>
+  <article :id="q.id" class="question" :data-state="q.open && q.answer.state === 'open' ? 'waiting' : q.answer.state" :data-next="rank" :data-retired="q.retired ? '' : undefined"
+    :data-fold-target="!card ? `${fold}-toggle` : undefined" :data-reader-fold-target="!card ? full : undefined" data-stop>
+    <QuestionBlock v-if="card" :q="q" />
+    <ReaderFold v-else :id="fold" :label="`Q${q.q} ${q.title}`" :count="`${outcome}${q.asked_again_by.length ? ' · asked again' : ''}${q.context.correction ? ' · corrected' : ''}`"
+      :state="status" :active-stop="q.id" class="question-history" reveal-on-link>
+      <template #label><span class="history-number">Q{{ q.q }}</span> {{ q.title }}</template>
+      <div v-if="!readerFolds.has(full)" class="history-answer">
+        <QuestionAnswer :q="q" :anchor="`${q.id}-history-answer`" show-pick />
+        <ReaderLink v-if="latest" :href="`#${latest.id}`">Latest attempt: {{ askLabel(flow!, latest.id) }}<template v-if="latest.stage !== q.stage"> in {{ flow!.stage.get(latest.stage)?.label }}</template></ReaderLink>
+      </div>
+      <ReaderFold :id="full" label="Full question" quiet>
+        <QuestionBlock :q="q" />
+      </ReaderFold>
+    </ReaderFold>
   </article>
 </template>
 
 <style scoped>
-.history-question { display: flex; align-items: center; inline-size: 100%; min-block-size: var(--spacing-control); gap: var(--spacing-1); border-radius: var(--radius-sm); }
-.history-chevron { flex: none; inline-size: 10px; block-size: 10px; color: var(--color-overlay0); }
-details[open] > .history-question > .history-chevron { rotate: 90deg; }
-.history-number { display: inline-block; min-inline-size: calc(2 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); }
-.history-question[aria-current="location"] { background: var(--color-surface0); }
-.history-question[aria-current="location"] .history-title { font-weight: var(--font-weight-semibold); }
-.history-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; color: var(--color-text); }
-.history-state { display: flex; align-items: center; max-inline-size: 50%; gap: 6px; margin-inline-start: var(--indent); overflow-wrap: anywhere; font-size: var(--text-small); font-weight: normal; }
+.history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); }
+.question-history :deep(.fold-label) { color: var(--color-text); }
+.question-history :deep([data-open] > .fold-label) { font-weight: var(--font-weight-semibold); }
+.question-history :deep(.fold-count) { max-inline-size: 48%; overflow-wrap: anywhere; }
+.question-history :deep(.state-dot) { flex: none; }
+.history-answer { display: grid; gap: var(--spacing-1); padding-block-end: var(--spacing-1); }
 </style>

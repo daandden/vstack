@@ -39,7 +39,7 @@ export default defineConfig({
     pipeline: { include: [/[/\\]app[/\\].*\.(?:vue|ts)(?:$|\?)/] },
     filesystem: [fileURLToPath(new URL("./app/**/*.{vue,ts}", import.meta.url))],
   },
-  safelist: ["isolate", "spacing:control", "spacing:gutter", "container:content", "font:sans", "font:heading", "leading:body", "leading:heading", "radius:xs", "radius:sm"],
+  safelist: ["isolate", "spacing:control", "spacing:gutter", "container:content", "font:sans", "font:heading", "leading:body", "leading:heading", "radius:xs", "radius:sm", "radius:lg"],
   outputToCssLayers: {
     cssLayerName: layer => layer === "base" ? "reset" : null,
   },

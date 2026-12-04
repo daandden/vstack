@@ -3,7 +3,7 @@ import { useReaderState } from "~/composables/reader";
 const { flow } = useReaderState();
 import type { Attachment } from "~/utils/flow";
 
-const props = defineProps<{ a: Attachment; anchor: string; hideSource?: boolean }>();
+const props = defineProps<{ a: Attachment; anchor: string }>();
 const f = computed(() => flow.value!);
 const src = computed(() => `assets/${props.a.file}`);
 
@@ -35,9 +35,7 @@ onMounted(() => {
   <ArtifactView v-if="a.type === 'artifact'" :a="a" :runtime="f.runtimes[a.id]" :anchor="anchor" />
   <figure v-else :id="anchor" class="figure attachment grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5" :data-type="a.type" :data-availability="a.availability">
     <template v-if="a.availability === 'captured' && (a.type === 'image' || a.type === 'svg' || a.type === 'mermaid')">
-      <QuestionFigure :figure="{ id: `${anchor}-visual`, attachment: a.id }" class="w-full" />
-      <p v-if="a.description" v-html="inline(a.description)" />
-      <FigureSource v-if="!hideSource" :id="`${anchor}-source`" :a="a" />
+      <QuestionFigure :figure="{ id: `${anchor}-visual`, attachment: a.id }" />
     </template>
     <template v-else>
     <FigureCaption :a="a" :anchor="anchor" />

@@ -1,0 +1,71 @@
+<script setup lang="ts">
+import { optionLabel, type QuestionView } from "~/utils/flow";
+
+const { q, anchor: anchorProp, showPick } = defineProps<{ q: QuestionView; anchor?: string; showPick?: boolean }>();
+const anchor = computed(() => anchorProp ?? `${q.id}-reading`);
+const answer = computed(() => q.answer);
+const response = computed(() => answer.value.response);
+const reading = computed(() => answer.value.reading);
+const pick = computed(() => answer.value.picks?.join(", "));
+const automatic = computed(() => response.value?.picks?.join(", "));
+const notAsked = {
+  "timed-out": "The ask timed out. This is not your answer.",
+  cancelled: "The ask was cancelled. This is not your answer.",
+  empty: "The ask came back empty. This is not your answer.",
+};
+const nonAnswer = computed(() => {
+  const status = response.value?.status;
+  if (!status || status === "answered") return;
+  if (status === "headless") return `No one was asked. ${automatic.value} stands in as the recommended answer. This is not your answer.`;
+  const ignored = automatic.value ? ` The automatic selection, ${automatic.value}, is ignored.` : "";
+  return `${notAsked[status]}${ignored}`;
+});
+const askedAgain = computed(() => !response.value && !answer.value.legacy && !q.open && q.asked_again_by.length > 0);
+</script>
+
+<template>
+  <div v-if="nonAnswer || pick && showPick || response?.text !== undefined || answer.legacy || reading || q.retired || askedAgain || !q.open && !pick" class="answer" :id="anchor">
+    <CorrectedContent v-if="answer.recorded_reading" :id="anchor" :notice="answer">
+      <template v-if="answer.recorded_reading.outcome === 'resolved'">
+        <p v-html="inline(answer.recorded_reading.decision)" />
+        <p v-html="inline(answer.recorded_reading.basis)" />
+      </template>
+      <p v-else v-html="inline(answer.recorded_reading.unresolved)" />
+    </CorrectedContent>
+    <CorrectionNotice v-else :notice="answer" />
+    <p v-if="nonAnswer">{{ nonAnswer }}</p>
+    <p v-if="askedAgain">This attempt was asked again before an answer was recorded.</p>
+    <dl class="answer-lines">
+      <template v-if="pick && showPick"><dt>Your pick</dt><dd>{{ pick }}</dd></template>
+      <template v-if="response?.status === 'answered' && response.text !== undefined">
+        <dt>{{ pick ? 'Your note' : 'Your words' }}<template v-if="response.note_on"> on {{ response.note_on }}</template></dt>
+        <dd class="verbatim">{{ response.text }}</dd>
+      </template>
+      <template v-if="answer.legacy">
+        <template v-if="answer.legacy.other !== undefined"><dt>Recorded answer</dt><dd class="verbatim">{{ answer.legacy.other }}</dd></template>
+        <template v-else><dt>Unanswered</dt><dd>{{ answer.legacy.unanswered || 'No answer was recorded.' }}</dd></template>
+        <template v-if="answer.legacy.note"><dt>Recorded note</dt><dd class="verbatim">{{ answer.legacy.note }}</dd></template>
+      </template>
+      <template v-if="reading?.outcome === 'resolved'">
+        <dt>Read as</dt><dd v-html="inline(reading.decision)" />
+        <dt>Because</dt><dd v-html="inline(reading.basis)" />
+        <template v-if="reading.maps_to"><dt>Matches</dt><dd><span v-html="inline(optionLabel(q, reading.maps_to))" />, which you did not pick</dd></template>
+      </template>
+      <template v-else-if="reading">
+        <dt>{{ reading.outcome === 'concern' ? 'Concern' : 'Not a decision' }}</dt>
+        <dd><template v-if="!q.asked_again_by.length">Still to ask: </template><span v-html="inline(reading.unresolved)" /></dd>
+      </template>
+      <template v-if="q.retired"><dt>Why retired</dt><dd v-html="inline(q.retired.reason)" /></template>
+    </dl>
+    <p v-if="!q.open && !response && !answer.legacy && !pick && !q.retired && !askedAgain">No answer was recorded.</p>
+  </div>
+</template>
+
+<style scoped>
+.answer { display: grid; gap: var(--spacing-1); min-inline-size: 0; color: var(--color-subtext1); overflow-wrap: anywhere; }
+.answer-lines { display: grid; grid-template-columns: min(8em, 32%) minmax(0, 1fr); align-items: baseline; gap: var(--spacing-1) var(--spacing-2); }
+.answer-lines:empty { display: none; }
+.answer-lines > dt { font-size: var(--text-small); line-height: var(--leading-small); }
+.answer-lines > dd { margin: 0; color: var(--color-text); }
+.verbatim { white-space: pre-wrap; }
+</style>

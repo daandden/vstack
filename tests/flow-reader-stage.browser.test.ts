@@ -165,7 +165,7 @@ test("a Stage opens on a Catch-up and one question, with other entries in rows",
     const before = (await card.boundingBox())!.y;
     expect(await stage.getByRole("link", { name: title, exact: true }).count()).toBe(0);
     expect((await bridge(page, "Earlier in this Stage", "setOpen")).ok).toBe(true);
-    await stage.getByRole("heading", { name: "Review notes" }).waitFor();
+    await stage.getByRole("button", { name: /^Review notes/ }).waitFor();
     await page.waitForFunction(({ title, before }) => {
       const heading = [...document.querySelectorAll("h2")].find(el => el.textContent === title);
       return !!heading && Math.abs(heading.getBoundingClientRect().top - before) < 1;
@@ -347,12 +347,12 @@ test("the pill opens the oldest question in another Stage, while n stays in a St
     await page.getByRole("heading", { name: "Legacy decision archived", exact: true }).waitFor();
     const earlier = page.getByRole("button", { name: /Earlier in this Stage/ });
     await earlier.click();
-    const row = page.locator("summary").filter({ hasText: oldTitle });
+    const row = page.getByRole("button", { name: new RegExp(oldTitle.replace(/\?$/, "\\?")) });
     await row.waitFor();
     const rowBox = (await row.boundingBox())!;
     await earlier.focus();
     await page.keyboard.press("Tab");
-    expect(await row.getByText(oldTitle).evaluate(title =>
+    expect(await row.locator(".fold-label").evaluate(title =>
       title.scrollWidth > title.clientWidth && getComputedStyle(title).whiteSpace === "nowrap")).toBe(true);
     expect(await row.evaluate(el => {
       const style = getComputedStyle(el);

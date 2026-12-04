@@ -84,6 +84,7 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     await page.reload();
     await procedure.waitFor();
     expect(await steps.count()).toBe(2);
+    await page.getByRole("button", { name: /^One step\b/ }).click();
     await page.locator(`#${seeded.refs.single}-s1`).click();
     expect(await page.locator(`#${seeded.refs.single}`).getByRole("listitem").count()).toBe(1);
     const large = cli(["submit"], [{ kind: "result", ref: "large", shape: "document", title: "Long recovery procedure", sections: [{ heading: "Restore partitions", blocks: [{ steps: Array.from({ length: 1000 }, (_, i) => ({ title: `Restore partition ${i + 1}`, text: "Confirm the partition is healthy." })) }] }] }]);

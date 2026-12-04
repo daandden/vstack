@@ -3,13 +3,13 @@ import { keepPlaceNow } from "~/composables/navigation";
 import { derivePele, drawMermaid, type Drawn } from "~/utils/diagram";
 import type { Attachment } from "~/utils/flow";
 
-const props = defineProps<({ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }) & { todayLetter?: string; nodeLabels?: ReadonlyMap<string, string> }>();
+const props = defineProps<({ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }) & { todayLetter?: string; nodeLabels?: ReadonlyMap<string, string>; fit?: boolean }>();
 const src = computed(() => props.a ? `assets/${props.a.file}` : undefined);
 const name = computed(() => props.a?.caption ?? props.name);
 const mode = ref<"pending" | "drawn" | "image" | "failed">("pending");
 const error = ref("");
 const host = ref<HTMLElement>();
-const BASE = ":host { display: block; inline-size: fit-content; max-inline-size: 100%; overflow-x: auto; }\nsvg { display: block; max-inline-size: none; block-size: auto; }\ntext { font-variant-ligatures: none; }";
+const BASE = ":host { display: block; inline-size: fit-content; max-inline-size: 100%; overflow-x: auto; }\nsvg { display: block; max-inline-size: none; block-size: auto; }\n:host([data-fit]) { inline-size: 100%; }\n:host([data-fit]) svg { inline-size: 100%; }\ntext { font-variant-ligatures: none; }";
 
 let drawing = 0;
 async function draw() {
@@ -63,5 +63,5 @@ watch(() => [props.source, props.a?.file, props.a?.focus?.join("\n"), props.toda
 <template>
   <img v-if="mode === 'image'" class="rounded bg-flow-accented" :src="src" :alt="name">
   <p v-else-if="mode === 'failed'" class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span class="font-semibold text-flow-red">Diagram unavailable</span> {{ error }}</p>
-  <div v-else ref="host" class="diagram rounded-md bg-flow-muted px-3 py-2.5" role="img" :aria-label="name" :aria-busy="mode === 'pending'" :data-render="mode" tabindex="0" @keydown.stop="pan" />
+  <div v-else ref="host" class="diagram rounded-md bg-flow-muted px-3 py-2.5" role="img" :aria-label="name" :aria-busy="mode === 'pending'" :data-render="mode" :data-fit="fit ? '' : undefined" tabindex="0" @keydown="!fit && ($event.stopPropagation(), pan($event))" />
 </template>

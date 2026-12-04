@@ -112,8 +112,10 @@ test("table readers sort, filter, and follow stable row links without persisting
     expect(await page.evaluate(id => document.activeElement?.id === id, rowAnchor)).toBe(true);
     expect(await page.locator(`#${rowAnchor}`).evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })).toBe(true);
     const legacy = page.locator(`#${seeded.refs.legacy}`);
+    await page.getByRole("button", { name: /^Untyped results/ }).click();
     await legacy.getByRole("button", { name: "Sort by Number as text", exact: true }).click();
     const exact = page.locator(`#${seeded.refs.statuses}`);
+    await page.getByRole("button", { name: /^Exact status values/ }).click();
     await exact.getByRole("button", { name: "Filters", exact: true }).click();
     await exact.getByRole("combobox", { name: "Filter State", exact: true }).click();
     await page.getByRole("option", { name: "Failed", exact: true }).click();
@@ -133,6 +135,7 @@ test("table readers sort, filter, and follow stable row links without persisting
     await exact.getByRole("button", { name: "Filters", exact: true }).click();
     expect(await exact.getByRole("combobox", { name: "Filter State", exact: true }).textContent()).toBe("State: All values");
     expect(await legacy.locator("tbody tr td:first-child").allTextContents()).toEqual(["10", "9"]);
+    await page.getByRole("button", { name: /^Worker checkpoints/ }).click();
     const wide = page.getByRole("table", { name: "Worker checkpoints" });
     await wide.waitFor();
     const lines = (cell: Locator) => cell.evaluate(el => {
@@ -214,6 +217,7 @@ test("table readers sort, filter, and follow stable row links without persisting
       }
     }
     await page.reload();
+    await page.getByRole("button", { name: /^Timing results/ }).click();
     await latency.waitFor();
     expect(await cells()).toEqual(["Zebra", "Alpha", "Beta", "Gamma"]);
     expect(await search.isVisible()).toBe(false);

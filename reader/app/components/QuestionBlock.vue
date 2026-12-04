@@ -32,7 +32,6 @@ const askedIn = (id: string) => {
 };
 const topics = computed(() => (props.q.topics ?? []).map((id) => f.value.topics.find((t) => t.id === id)).filter((t) => t !== undefined));
 const reopened = computed(() => (props.q.reopens ? f.value.stages.flatMap((s) => s.assumed).find((a) => a.id === props.q.reopens) : undefined));
-const label = (letter: string) => optionLabel(props.q, letter);
 const outcome = computed(() => questionOutcome(props.q));
 const latestAttempt = computed(() => f.value.latestAttempt.get(props.q.id));
 const latestOutcome = computed(() => latestAttempt.value && questionOutcome(latestAttempt.value));
@@ -54,50 +53,18 @@ const decidingKinds = new Set(["option-diagram", "before-after", "comparison-tab
 const visuals = computed(() => {
   const figures = props.q.figures ?? [];
   const modern = !!(todayLetter.value || props.q.brief?.no_as_today);
-  const deciding = figures.find(fig => modern ? fig.kind && decidingKinds.has(fig.kind) : fig.kind !== "option-preview");
+  const deciding = modern ? figures.find(fig => fig.kind && decidingKinds.has(fig.kind)) : figures[0];
   return { deciding, additional: figures.filter(fig => fig !== deciding) };
 });
 const sources = computed(() => [...new Set(props.q.today?.map(fact => fact.source))]);
 const sourceCount = computed(() => Number(!!st.value.background) + topics.value.length + props.q.result_links.length + sources.value.length);
 const hasWhy = computed(() => askReason.value || props.q.brief?.evidence_checked || props.q.brief?.asked_again_because);
 
-type Line = { label: string; html: string };
-const NOT_ASKED: Record<string, string> = {
-  "timed-out": "The ask timed out. This is not your answer.",
-  cancelled: "The ask was cancelled. This is not your answer.",
-  empty: "The ask came back empty. This is not your answer.",
-};
-const NOT_DECIDED: Record<string, string> = { question: "Question", concern: "Concern", ambiguous: "Not settled" };
-const lines = computed(() => {
-  const a = props.q.answer;
-  const out: Line[] = [];
-  if (a.legacy) {
-    if (a.legacy.other !== undefined) out.push({ label: "Recorded", html: inline(a.legacy.other) });
-    else out.push({ label: "Unanswered", html: inline(a.legacy.unanswered || "No answer was recorded.") });
-    if (a.legacy.note) out.push({ label: "Note", html: inline(a.legacy.note) });
-  }
-  const r = a.response;
-  if (r) {
-    const on = r.note_on ? ` on ${r.note_on}` : "";
-    if (r.status === "answered" && r.text !== undefined) out.push({ label: a.picks ? `Note${on}` : r.note_on ? `Words${on}` : "Your words", html: inline(r.text) });
-    if (r.status === "headless") out.push({ label: "Headless", html: `No one was asked; ${inline(r.picks!.map(label).join(", "))} stands in as the recommended answer. This is not your answer.` });
-    else if (r.status !== "answered") out.push({ label: "Unanswered", html: `${NOT_ASKED[r.status]}${r.picks ? ` The automatic selection, ${inline(r.picks.map(label).join(", "))}, is ignored.` : ""}` });
-  }
-  const rd = a.reading;
-  if (rd?.outcome === "resolved") {
-    out.push({ label: "Read as", html: inline(rd.decision) });
-    out.push({ label: "Because", html: inline(rd.basis) });
-    if (rd.maps_to) out.push({ label: "Matches", html: `${inline(label(rd.maps_to))}, which you did not pick` });
-  } else if (rd) {
-    out.push({ label: NOT_DECIDED[rd.outcome]!, html: "Not a decision." });
-    out.push({ label: props.q.asked_again_by.length ? "Unresolved at this attempt" : "Still to ask", html: inline(rd.unresolved) });
-  }
-  if (props.q.retired) out.push({ label: "Retired", html: inline(props.q.retired.reason) });
-  if (!out.length && !a.picks && !props.q.open) {
-    if (props.q.asked_again_by.length) out.push({ label: "Re-asked", html: "This attempt was asked again before an answer was recorded." });
-    else out.push({ label: "Not answered", html: "No answer was recorded." });
-  }
-  return out;
+const blockerHint = computed(() => {
+  const blocker = props.q.clears && f.value.progressLists.blockers.get(props.q.clears);
+  if (!blocker || blocker.resolved) return;
+  const count = new Set(blocker.tasks).size;
+  return count ? `unblocks ${count} ${count === 1 ? "task" : "tasks"}` : "clears a blocker";
 });
 </script>
 
@@ -117,10 +84,13 @@ const lines = computed(() => {
         </template>
       </section>
       <h2 class="question-title">{{ q.title }}</h2>
-      <div class="grid gap-1" v-html="prose(q.description)" />
-      <p v-if="q.example" v-html="inline(q.example)" />
+      <div :id="`${q.id}-context`" class="grid gap-1">
+        <CorrectedContent :id="`${q.id}-context`" :notice="q.context">
+          <div class="grid gap-1" v-html="prose(q.description)" />
+          <p v-if="q.example" v-html="inline(q.example)" />
+        </CorrectedContent>
+      </div>
     </header>
-    <div v-if="q.context.correction || q.context.corrects.length" :id="`${q.id}-context`"><CorrectionNotice :notice="q.context" /></div>
     <QuestionFigure v-if="visuals.deciding" :figure="visuals.deciding"
       :today-letter="visuals.deciding.kind === 'option-diagram' ? todayLetter : undefined" />
     <ol :id="`${q.id}-choices`" aria-label="Choices" class="choices">
@@ -143,6 +113,7 @@ const lines = computed(() => {
     <p v-if="q.brief || q.open" class="question-footer">
       <span v-if="q.brief" class="footer-undo"><span class="i-lucide-undo-2 size-[1em]" aria-hidden="true" /><span v-html="inline(q.brief.undo)" /></span>
       <span v-if="q.brief" class="footer-next"><span aria-hidden="true">·</span> Then <span v-html="inline(q.brief.unblocks)" /></span>
+      <span v-if="blockerHint" class="footer-next"><span aria-hidden="true">·</span> {{ blockerHint }}</span>
       <span v-if="q.open" class="picker-hint">Answer in the omp picker</span>
     </p>
     <p v-if="earlierAttempts.length || reopened || q.decided_in" class="meta">
@@ -150,22 +121,8 @@ const lines = computed(() => {
       <a v-if="reopened" :href="`#${reopened.id}`">Reopens an Assumed pick: <span v-html="inline(reopened.decision)" /> <span aria-hidden="true">→</span></a>
       <a v-if="q.decided_in" :href="`#${q.decided_in}`">Decision in the summary <span aria-hidden="true">→</span></a>
     </p>
-    <div v-if="lines.length || q.answer.correction || q.answer.corrects.length || q.answer.recorded_reading" class="grid gap-4 pbs-1.5">
-      <section v-if="q.answer.correction || q.answer.corrects.length || q.answer.recorded_reading" :id="`${q.id}-reading`" class="grid gap-1.5">
-        <CorrectionNotice :notice="q.answer" />
-        <details v-if="q.answer.recorded_reading" :id="`${q.id}-recorded-reading`">
-          <summary>Original agent reading, no longer current</summary>
-          <template v-if="q.answer.recorded_reading.outcome === 'resolved'">
-            <p v-html="inline(q.answer.recorded_reading.decision)" />
-            <p v-html="inline(q.answer.recorded_reading.basis)" />
-          </template>
-          <p v-else v-html="inline(q.answer.recorded_reading.unresolved)" />
-        </details>
-      </section>
-      <div v-if="lines.length" class="answer grid grid-cols-[12ch_minmax(0,1fr)] gap-x-3 gap-y-1 rounded border border-flow-border px-3 py-2">
-        <p v-for="(l, i) in lines" :key="i" class="col-span-full grid grid-cols-subgrid"><span class="font-semibold">{{ l.label }}</span><span v-html="l.html" /></p>
-      </div>
-    </div>
+    <QuestionAnswer :q="q" />
+    <EarlierAttempt v-if="earlier && !q.open" :id="`${q.id}-earlier-attempt`" :question="earlier" :label="`Q${earlier.q}${askedIn(earlier.id)}`" />
     <div class="question-folds">
       <ReaderFold :id="`${q.id}-details`" label="Details" quiet>
         <div class="fold-copy">
@@ -178,7 +135,7 @@ const lines = computed(() => {
             <div v-for="(fact, i) in q.today" :key="i"><dt>Today</dt><dd v-html="inline(fact.text)" /></div>
             <div v-for="t in q.terms" :key="t.term"><dt>Term</dt><dd><span v-html="inline(t.term)" />: <span v-html="inline(t.text)" /></dd></div>
           </dl>
-          <EarlierAttempt v-if="earlier" :id="`${q.id}-earlier-attempt`" :question="earlier" :label="`Q${earlier.q}${askedIn(earlier.id)}`" />
+          <EarlierAttempt v-if="earlier && q.open" :id="`${q.id}-earlier-attempt`" :question="earlier" :label="`Q${earlier.q}${askedIn(earlier.id)}`" />
         </div>
       </ReaderFold>
       <ReaderFold v-if="hasWhy" :id="`${q.id}-why`" label="Why I am asking you" quiet>

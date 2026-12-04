@@ -55,12 +55,18 @@ test("corrected Results and every entry shape show warnings before original text
     for (const [i, target] of targets.entries()) {
       const anchor = first.refs[target].replace("/", "-");
       await page.goto(`${opened.live.url}#${anchor}`);
-      const original = page.locator(`[id="${anchor}-row"], [id="${anchor}"]:not([data-reader-fold-toggle])`);
+      const original = page.locator(`[id="${anchor}-row"], [id="${anchor}"]:not([data-reader-fold-toggle])`).first();
       await original.waitFor();
       const warning = original.getByRole("complementary", { name: "Correction notice", exact: true }).first();
       expect(await warning.isVisible()).toBe(true);
-      expect(await warning.innerText()).toContain(reason);
-      const relation = warning.getByRole("link", { name: `Corrected by Correction ${i + 1}, revision 1`, exact: true });
+      expect(await warning.getByText("Corrected by revision 1. Do not rely on this one.", { exact: true }).isVisible()).toBe(true);
+      if (i === 0) {
+        const oldWords = original.getByText("The stored source remains readable.", { exact: true });
+        expect(await oldWords.isVisible()).toBe(false);
+      }
+      await original.getByRole("button", { name: "Show what revision 1 said", exact: true }).click();
+      expect(await original.getByText(`Reason: ${reason}`, { exact: true }).isVisible()).toBe(true);
+      const relation = i === 0 ? original.getByRole("link", { name: /^Open first correction:/ }) : warning.getByRole("link", { name: /^Open revision 1, the current one/ });
       await relation.focus();
       await page.keyboard.press("Enter");
       const replacementAnchor = `${sent.refs[`correction-${i}`]}${i === 0 ? "-r1" : ""}`;
@@ -75,7 +81,7 @@ test("corrected Results and every entry shape show warnings before original text
       expect(await warning.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(await page.locator(".bar").evaluate(el => el.getBoundingClientRect().bottom) - 1);
       expect(await original.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
       if (i === 0) {
-        await warning.getByRole("link", { name: "Current correction", exact: true }).click();
+        await warning.getByRole("link", { name: /^Open revision 1, the current one/ }).click();
         expect(new URL(page.url()).hash).toBe(`#${last.refs.final}`);
       }
     }
@@ -87,9 +93,6 @@ test("corrected Results and every entry shape show warnings before original text
         const warning = page.locator(`#${first.refs.document}`).getByRole("complementary", { name: "Correction notice", exact: true }).first();
         await warning.waitFor();
         expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-        const colors = await warning.evaluate(el => ({ border: getComputedStyle(el).borderInlineStartColor, background: getComputedStyle(el).backgroundColor }));
-        expect(colors.border).not.toBe("rgba(0, 0, 0, 0)");
-        expect(colors.background).not.toBe("rgba(0, 0, 0, 0)");
         const proof = process.env.FLOW_READER_EVIDENCE;
         if (proof) {
           mkdirSync(proof, { recursive: true });

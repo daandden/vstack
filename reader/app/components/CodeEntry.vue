@@ -54,7 +54,7 @@ const rendered = computed(() => {
 
 <template>
   <li :id="e.anchor" class="grid gap-2">
-    <CorrectionNotice :notice="e" />
+    <CorrectedContent :id="e.anchor" :notice="e">
     <p class="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 text-small text-flow-subtext">
       <span class="me-2 font-bold uppercase tabular-nums">{{ e.id }}</span>
       <strong class="text-body text-flow-text">{{ loc.file }}</strong>
@@ -65,5 +65,6 @@ const rendered = computed(() => {
     <div v-if="e.note" class="grid gap-1.5" v-html="prose(e.note as string)" />
     <CodeFrame :html="rendered.html" :kind="kind.toLowerCase()" :language="language" />
     <EntryAsks :questions="e.questions" />
+    </CorrectedContent>
   </li>
 </template>

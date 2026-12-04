@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { ENV } from "./support/fixture.ts";
+import { actThroughReader } from "./support/reader-agent.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const question = (ref: string, title: string, previous?: { id: string; reason: string }) => ({
@@ -94,7 +95,7 @@ test("folded questions show their own decision provenance and earlier attempts p
     ] }]).refs;
     f.cli(["submit"], [
       { kind: "answer", question: q.picked, response: { status: "answered", picks: ["A"] } },
-      { kind: "answer", question: q.words, response: { status: "answered", text: "Keep the full audit trail." }, reading: { outcome: "resolved", decision: "Retain every audit entry", basis: "The note says to keep all entries." } },
+      { kind: "answer", question: q.words, response: { status: "answered", text: "Keep the `full` audit trail.\n  [No redaction](https://example.test/review)." }, reading: { outcome: "resolved", decision: "Retain every audit entry", basis: "The note says to keep all entries." } },
       { kind: "answer", question: q.concern, response: { status: "answered", text: "Will this publish private details?" }, reading: { outcome: "concern", unresolved: "Check which fields would become public." } },
       { kind: "answer", question: q.timed, response: { status: "timed-out", picks: ["A"] } },
       { kind: "answer", question: q.cancelled, response: { status: "cancelled", picks: ["A"] } },
@@ -115,11 +116,11 @@ test("folded questions show their own decision provenance and earlier attempts p
     await stage.getByRole("button", { name: /^Earlier in this Stage/ }).click();
     for (const [ref, status] of Object.entries({
       picked: "Your pick: A. Keep the record", words: "Agent read your words: Retain every audit entry",
-      concern: "concern", timed: "retired · Timed out, not your answer", cancelled: "retired · Cancelled, not your answer",
+      concern: "concern · asked again", timed: "retired · Timed out, not your answer", cancelled: "retired · Cancelled, not your answer",
       empty: "retired · Empty response, not your answer", headless: "retired · Headless, not your answer", retired: "retired", unsettled: "not settled",
     })) {
       const row = stage.locator(`#${q[ref]}`);
-      const summary = row.locator("summary").first();
+      const summary = row.getByRole("button", { name: /^Q\d/ }).first();
       expect(await summary.isVisible()).toBe(true);
       expect(await summary.innerText()).toContain(status);
       expect(await row.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
@@ -127,14 +128,17 @@ test("folded questions show their own decision provenance and earlier attempts p
     }
     await capture(page, "question-outcomes-folded");
     const picked = stage.locator(`#${q.picked}`);
-    expect(await picked.locator("summary").first().innerText()).toMatch(/Q1\s*Keep a copy of the signed source\?/);
-    const summary = picked.locator("summary").first();
+    const summary = picked.getByRole("button", { name: /^Q1 Keep a copy of the signed source/ });
     await summary.focus();
     await page.keyboard.press("Enter");
-    expect(await picked.getByRole("region", { name: "Current outcome" }).getByText("Your pick: A. Keep the record", { exact: true }).isVisible()).toBe(true);
+    expect(await picked.getByText("A. Keep the record", { exact: true }).filter({ visible: true }).isVisible()).toBe(true);
     await page.keyboard.press("Space");
     expect(await picked.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
-    await stage.locator(`#${q.concern}`).locator("summary").first().click();
+    const words = stage.locator(`#${q.words}`);
+    await actThroughReader(page, "Q2 Keep the audit trail?", "setOpen", true);
+    const rawWords = words.getByText("Keep the `full` audit trail.", { exact: false }).filter({ visible: true });
+    expect(await rawWords.textContent()).toBe("Keep the `full` audit trail.\n  [No redaction](https://example.test/review).");
+    await stage.locator(`#${q.concern}`).getByRole("button", { name: /^Q3 Publish the route now/ }).click();
     const link = stage.locator(`#${q.concern}`).getByRole("link", { name: /Latest attempt.*Implement/ });
     expect(await link.getAttribute("href")).toBe(`#${latest}`);
     await link.focus();
@@ -184,12 +188,12 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await stage.waitFor();
     await stage.getByRole("button", { name: /^Earlier in this Stage/ }).click();
     await stage.getByRole("button", { name: /^Later in this Stage/ }).click();
-    const batches = stage.locator("summary").filter({ hasText: /decisions? the agent made/ });
+    const batches = stage.getByRole("button", { name: /^\d+ decisions? the agent made/ });
     expect(await batches.count()).toBe(1);
     expect(await batches.first().innerText()).toContain("2 decisions the agent made");
     const separate = stage.getByRole("button", { name: "Assumed: Use a second review", exact: true });
     expect(await separate.isVisible()).toBe(true);
-    expect(await batches.first().innerText()).toContain("name it in a picker note");
+    expect(await stage.getByText("Not your answers. To reopen one, name it in a picker note.").isVisible()).toBe(false);
     const report = stage.getByRole("heading", { name: "Evidence between the agent decisions" });
     const reportTop = () => report.evaluate(el => el.getBoundingClientRect().top + scrollY);
     const before = await reportTop();
@@ -200,7 +204,7 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     expect(await first.isVisible()).toBe(false);
     expect(await second.isVisible()).toBe(false);
     await capture(page, "stage-folded-1280");
-    await batches.first().click();
+    await actThroughReader(page, "2 decisions the agent made", "setOpen", true);
     expect(await first.isVisible()).toBe(true);
     expect(await second.isVisible()).toBe(true);
     expect(await reportTop()).toBeGreaterThan(before);
@@ -208,8 +212,10 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await separate.click();
     expect(await stage.getByRole("heading", { name: "Use a second review" }).isVisible()).toBe(true);
     const warning = stage.locator(`#${q.archive}`).getByRole("complementary", { name: "Correction notice" });
-    expect(await warning.innerText()).toContain("The archive needs another review.");
-    await warning.getByRole("link", { name: /^Corrected by/ }).click();
+    expect(await warning.innerText()).toContain("Do not rely on this one.");
+    await actThroughReader(page, "Show what revision 1 said", "setOpen", true);
+    expect(await stage.getByText("Reason: The archive needs another review.", { exact: true }).isVisible()).toBe(true);
+    await actThroughReader(page, "Open revision 1, the current one", "press");
     expect(new URL(page.url()).hash).toBe(`#${corrected}`);
     const replacement = page.locator(`#${corrected}`);
     expect(await replacement.getByRole("heading", { name: "Require an archive review" }).isVisible()).toBe(true);
@@ -288,7 +294,7 @@ test("a migrated Stage keeps retained order, one boundary notice, and old round 
     expect(await round.locator("time").getAttribute("datetime")).toBe(time);
     expect(await round.innerText()).toMatch(/ago/);
     const question = page.locator("#legacy-q");
-    expect(await question.locator("summary").first().innerText()).toContain("recorded answer: Keep the archive under its old name.");
+    expect(await question.getByRole("button", { name: /^Q1 Keep the previous source/ }).innerText()).toContain("recorded answer: Keep the archive under its old name.");
     expect(await question.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
     await page.goto(`${migrated.live.url}#q-legacy-q`);
     await question.getByRole("list", { name: "Choices" }).waitFor();

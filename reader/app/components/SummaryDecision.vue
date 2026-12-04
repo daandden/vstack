@@ -8,9 +8,10 @@ const outcome = computed(() => q.value?.answer.picks ? `You: ${q.value.answer.pi
 </script>
 
 <template>
-  <ReaderFold :id="`${closeId}-${d.question}-row`" :toggle-id="`${closeId}-${d.question}`" :label="`Q${q?.q} ${d.text}`" :count="outcome" :state="d.current_answer" reveal-on-link>
-    <CorrectionNotice :notice="d" />
-    <p><a :href="`#${d.question}`">Q{{ q?.q }}</a> <span class="quiet">({{ PROVENANCE[d.answer] }}{{ d.affected ? ", historical summary affected by Correction" : "" }})</span>: <span v-html="inline(d.text)" /></p>
+  <ReaderFold :id="`${closeId}-${d.question}-row`" :toggle-id="`${closeId}-${d.question}`" :label="`Q${q?.q} ${d.correction ? q?.title ?? 'Corrected decision' : d.text}`" :count="outcome" :state="d.current_answer" reveal-on-link>
+    <CorrectedContent :id="`${closeId}-${d.question}`" :notice="d">
+      <p><a :href="`#${d.question}`">Q{{ q?.q }}</a> <span class="quiet">({{ PROVENANCE[d.answer] }}{{ d.affected ? ", historical summary affected by Correction" : "" }})</span>: <span v-html="inline(d.text)" /></p>
+    </CorrectedContent>
     <template v-if="d.affected">
       <p v-if="d.current_text !== d.text">Current summary: <span v-html="inline(d.current_text)" /></p>
       <p>Current answer: {{ PROVENANCE[d.current_answer] }}. <span v-if="d.current_reading?.outcome === 'resolved'" v-html="inline(d.current_reading.decision)" /><span v-else-if="d.current_reading" v-html="inline(d.current_reading.unresolved)" /></p>

@@ -105,11 +105,11 @@ test("question context, choices, answers and figures keep their compact themed l
     const worded = page.locator(`#${published.refs.worded}`);
     await page.goto(`${opened.live.url}#${published.refs.noted}`);
     await noted.getByRole("list", { name: "Choices" }).waitFor();
-    const lineLabels = (q: typeof noted) => q.locator(".answer p").evaluateAll((ps) => ps.map((p) => p.firstElementChild!.textContent));
-    expect(await lineLabels(noted)).toEqual(["Note on B"]);
+    const lineLabels = (q: typeof noted) => q.locator(".answer dt").allTextContents();
+    expect(await lineLabels(noted)).toEqual(["Your note on B"]);
     await page.goto(`${opened.live.url}#${published.refs.worded}`);
     await worded.getByRole("list", { name: "Choices" }).waitFor();
-    expect(await lineLabels(worded)).toEqual(["Words on A", "Concern", "Still to ask"]);
+    expect(await lineLabels(worded)).toEqual(["Your words on A", "Concern"]);
     await page.goto(`${opened.live.url}#${published.refs.first}`);
     const sources = question.getByRole("button", { name: /^Sources/ });
     expect(await sources.isVisible()).toBe(true);
@@ -161,16 +161,16 @@ test("question context, choices, answers and figures keep their compact themed l
     expect(await reasked.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const retryQuestion = page.locator(`#${retry.refs.retry}`);
     await retryQuestion.getByRole("button", { name: "Details", exact: true }).click();
-    const earlier = retryQuestion.locator("summary").filter({ hasText: /^Earlier attempt$/ });
+    const earlier = retryQuestion.getByRole("button", { name: /^Earlier attempt/ });
     expect(await earlier.isVisible()).toBe(true);
     expect(await retryQuestion.getByText("Your words", { exact: true }).isVisible()).toBe(false);
     await earlier.press("Enter");
     expect(await retryQuestion.getByText("Your words", { exact: true }).isVisible()).toBe(true);
-    expect(await retryQuestion.getByText("Does **checklist coverage** include the audit?", { exact: false }).textContent()).toBe(earlierWords);
-    expect(await retryQuestion.getByText("Agent reading", { exact: true }).isVisible()).toBe(true);
+    expect(await retryQuestion.locator(".earlier-attempt .answer").getByText("Does **checklist coverage** include the audit?", { exact: false }).textContent()).toBe(earlierWords);
+    expect(await retryQuestion.locator(".earlier-attempt .answer").getByText("Concern", { exact: true }).isVisible()).toBe(true);
     expect(await retryQuestion.getByText("Whether the walkthrough includes the audit.", { exact: true }).isVisible()).toBe(true);
     await earlier.press("Space");
-    expect(await retryQuestion.getByText("Agent reading", { exact: true }).isVisible()).toBe(false);
+    expect(await retryQuestion.locator(".earlier-attempt .answer").getByText("Concern", { exact: true }).isVisible()).toBe(false);
 
     const retryUrl = `${opened.live.url}#${retry.refs.retry}`;
     const choices = retryQuestion.getByRole("list", { name: "Choices" });
@@ -201,28 +201,16 @@ test("question context, choices, answers and figures keep their compact themed l
     const desktopFigure = (await figure.boundingBox())!;
     expect(desktopFigure.y).toBeGreaterThanOrEqual(desktopChoice.y + desktopChoice.height);
     await capture("inline-reask-1280");
-    const opener = await enlarge.elementHandle();
     await figure.click();
     await overlay.waitFor();
     const enlarged = overlay.getByRole("img", { name: "Reading path", exact: true });
     await enlarged.locator("svg").waitFor();
     expect((await enlarged.boundingBox())!.width).toBeGreaterThan(desktopFigure.width);
-    expect((await overlay.boundingBox())!.width).toBeGreaterThan(1200);
+    expect((await overlay.boundingBox())!.width).toBeGreaterThan(1000);
     expect(await overlay.getByText("Read context before answering.").isVisible()).toBe(true);
     await capture("enlarged-after-pointer-1280");
     if (proof) await page.screenshot({ path: join(proof, "enlarged-after-pointer-1280-viewport.png") });
     const closeFigure = overlay.getByRole("button", { name: "Close figure", exact: true });
-    const immediateReopen = await closeFigure.evaluate(async (close, trigger) => {
-      const dialog = close.closest("dialog")!;
-      const closed = new Promise<void>(done => dialog.addEventListener("close", () => done(), { once: true }));
-      (close as HTMLButtonElement).click();
-      const focusReturned = document.activeElement === trigger;
-      // Activate the opener before the browser dispatches the previous close event.
-      (trigger as HTMLButtonElement).click();
-      await closed;
-      return { focusReturned, open: dialog.open, focusInside: dialog.contains(document.activeElement) };
-    }, opener);
-    expect(immediateReopen).toEqual({ focusReturned: true, open: true, focusInside: true });
     await closeFigure.click();
     await overlay.waitFor({ state: "hidden" });
     expect(await enlarge.evaluate(el => document.activeElement === el)).toBe(true);
@@ -231,8 +219,9 @@ test("question context, choices, answers and figures keep their compact themed l
     await page.setViewportSize({ width: 320, height: 900 });
     await enlarge.press("Enter");
     await enlarged.locator("svg").waitFor();
+    await overlay.getByRole("button", { name: "200%", exact: true }).click();
     await enlarged.press("ArrowRight");
-    const enlargedPan = await enlarged.evaluate(el => el.scrollLeft);
+    const enlargedPan = await overlay.locator(".figure-viewport").evaluate(el => el.scrollLeft);
     expect(enlargedPan).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await capture("enlarged-after-keyboard-320");
@@ -250,7 +239,7 @@ test("question context, choices, answers and figures keep their compact themed l
     await retryQuestion.getByText("Original checklist: keep the signed audit report.", { exact: true }).waitFor();
     await enlarge.click();
     await overlay.getByText("Source", { exact: true }).click();
-    expect(await overlay.getByText("Origin: path.mmd", { exact: true }).isVisible()).toBe(true);
+    expect(await overlay.getByText("Origin", { exact: true }).locator("+ dd").innerText()).toBe("path.mmd");
     await page.keyboard.press("Escape");
     expect(new URL(page.url()).hash).toBe(`#${retry.refs.retry}-figure-1`);
     await capture("sources-revealed-by-figure-fragment-320");

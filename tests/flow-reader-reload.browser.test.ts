@@ -101,7 +101,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
     await attempts.goto(`${url}#${retry}`);
     const retryCard = attempts.locator(`#${retry}`);
     await retryCard.getByRole("button", { name: "Details", exact: true }).click();
-    const summary = retryCard.getByText("Earlier attempt", { exact: true });
+    const summary = retryCard.getByRole("button", { name: /^Earlier attempt\b/ });
     await summary.press("Enter");
     const priorAttempt = retryCard.getByRole("link", { name: /asked earlier/ });
     await priorAttempt.waitFor();
@@ -114,7 +114,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
     await closedChoices.goto(`${url}#${seed.refs.prior}-choices`);
     const choices = closedChoices.locator(`#${seed.refs.prior}-choices`);
     await choices.waitFor();
-    await closedChoices.locator(`#${seed.refs.prior} summary`).filter({ hasText: "Retain the draft after replacement?" }).click();
+    await closedChoices.locator(`#${seed.refs.prior}`).getByRole("button", { name: /^Q1 Retain the draft after replacement\?/ }).click();
     await choices.waitFor({ state: "hidden" });
     await page.goto(`${url}#${seed.refs.evidence}`);
     cli(["submit"], { version: 1, items: [{ ...table, revises: seed.refs.evidence, summary: "A later captured revision." }] });

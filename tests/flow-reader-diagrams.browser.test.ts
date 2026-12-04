@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright-core";
+import { actThroughReader } from "./support/reader-agent.ts";
 import { ENV } from "./support/fixture.ts";
 import { seedHistoricalMermaidCapture as seedStoredMermaidCapture } from "./support/flow-store.ts";
 
@@ -216,7 +217,13 @@ test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader'
   await page.goto(stageUrl);
   await page.getByRole("button", { name: /^Earlier in this Stage/ }).click();
   for (const name of ["hostile", "reading", "captured", "styled"]) {
-    await page.locator(`#${submitted.refs[`${name}-question`]}`).getByRole("button", { name: "Details", exact: true }).click();
+    const question = page.locator(`#${submitted.refs[`${name}-question`]}`);
+    const history = question.getByRole("button", { name: /^Q\d/ });
+    if (await history.isVisible()) {
+      await history.click();
+      await question.getByRole("button", { name: "Full question", exact: true }).click();
+    }
+    await question.getByRole("button", { name: "Details", exact: true }).click();
   }
   await setReaderTheme(page, "Light");
 
@@ -406,13 +413,30 @@ test("figures retain caption, formatted description and Source when a question s
     expect(await question.getByRole("img", { name: "Q1 · Legacy screenshot" }).isVisible()).toBe(true);
     const enlarge = question.getByRole("button", { name: "Enlarge figure: Narrow flow", exact: true });
     expect(await enlarge.evaluate(el => el.previousElementSibling?.textContent)).toBe("Narrow flow");
-    await enlarge.click();
+    expect(await question.getByRole("button", { name: "Source", exact: true }).isVisible()).toBe(false);
+    await actThroughReader(page, "Enlarge figure: Narrow flow", "setOpen", true);
     const dialog = page.getByRole("dialog", { name: "Narrow flow", exact: true });
-    const diagramSourceRow = dialog.getByText("Source", { exact: true });
-    const diagramSource = diagramSourceRow.locator("..");
-    expect(await diagramSource.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
-    await diagramSourceRow.click();
-    expect(await dialog.getByText("Origin: Mermaid source narrow.mmd").isVisible()).toBe(true);
+    expect(await dialog.getByRole("heading", { name: "Narrow flow", exact: true }).count()).toBe(1);
+    const zoom = (level: string) => dialog.getByRole("button", { name: level, exact: true });
+    expect(await zoom("Fit").getAttribute("aria-pressed")).toBe("true");
+    await actThroughReader(page, "150%", "setPressed", true);
+    expect(await zoom("150%").getAttribute("aria-pressed")).toBe("true");
+    await zoom("150%").focus();
+    const viewport = dialog.locator('[aria-label="Figure viewport"]');
+    const beforePan = await viewport.evaluate(el => el.scrollLeft);
+    const readingUrl = page.url();
+    await page.keyboard.press("ArrowRight");
+    expect(await viewport.evaluate(el => el.scrollLeft)).toBeGreaterThan(beforePan);
+    expect(page.url()).toBe(readingUrl);
+    expect(await dialog.evaluate(el => getComputedStyle(el).borderTopLeftRadius)).toBe("8px");
+    await actThroughReader(page, "200%", "setPressed", true);
+    expect(await zoom("200%").getAttribute("aria-pressed")).toBe("true");
+    await actThroughReader(page, "Fit", "setPressed", true);
+    expect(await zoom("Fit").getAttribute("aria-pressed")).toBe("true");
+    const diagramSourceRow = dialog.getByRole("button", { name: "Source", exact: true });
+    expect(await diagramSourceRow.getAttribute("aria-expanded")).toBe("false");
+    await actThroughReader(page, "Source", "setOpen", true);
+    expect(await dialog.getByText("Mermaid source narrow.mmd", { exact: true }).isVisible()).toBe(true);
     const description = dialog.locator(".figure-description");
     expect(await description.locator("li").count()).toBe(2);
     expect(await description.locator("code").innerText()).toBe("Start");
@@ -422,7 +446,8 @@ test("figures retain caption, formatted description and Source when a question s
       return [parseFloat(getComputedStyle(text).fontSize), parseFloat(getComputedStyle(document.body).fontSize)];
     });
     expect(font[0]).toBeCloseTo(font[1]!, 1);
-    await page.keyboard.press("Escape");
+    await actThroughReader(page, "Narrow flow", "setOpen", false);
+    await dialog.waitFor({ state: "hidden" });
     expect(await page.locator("figcaption").filter({ hasText: /Q\d+ ·/ }).count()).toBe(0);
 
     const response = await page.goto(`${migrated.live.url}#historical-caption`);
@@ -442,20 +467,19 @@ test("figures retain caption, formatted description and Source when a question s
     await largerImage.waitFor({ state: "hidden" });
     expect(await old.getByRole("button", { name: "Enlarge figure: Historical figure" }).evaluate(el => document.activeElement === el)).toBe(true);
     await old.getByRole("button", { name: "Enlarge figure: Historical figure" }).click();
-    const sourceRow = largerImage.getByText("Source", { exact: true });
-    expect(await sourceRow.innerText()).toBe("Source");
+    const sourceRow = largerImage.getByRole("button", { name: "Source", exact: true });
     await sourceRow.click();
-    const source = await sourceRow.locator("..").innerText();
-    for (const field of ["Image", "Captured", "Revision", "Origin: Grilling page"]) expect(source).toContain(field);
-    expect(await sourceRow.locator("..").locator("time").getAttribute("datetime")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(await sourceRow.locator("..").getByText("Revision").locator("code").innerText()).toMatch(/^[a-f0-9]{12}$/);
+    const source = await largerImage.locator(".source-facts").innerText();
+    for (const field of ["Image", "Captured", "revision", "Origin", "Grilling page"]) expect(source).toContain(field);
+    expect(await largerImage.locator("time").getAttribute("datetime")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(await largerImage.locator(".source-facts code").first().innerText()).toMatch(/^[a-f0-9]{12}$/);
     await page.keyboard.press("Escape");
     await old.getByRole("button", { name: "Details", exact: true }).click();
     await old.locator('[data-reader-fold-panel$="-details"]').getByRole("button", { name: /^Enlarge figure:/ }).click();
-    const unknownRow = page.getByRole("dialog").getByText("Source", { exact: true });
-    await unknownRow.click();
-    expect(await unknownRow.locator("..").innerText()).toContain("Origin: unknown");
-    expect(await unknownRow.locator("..").innerText()).toContain("Unrecorded example identity, theme, or viewport: unknown.");
+    const unknownDialog = page.getByRole("dialog");
+    await unknownDialog.getByRole("button", { name: "Source", exact: true }).click();
+    expect(await unknownDialog.getByText("unknown", { exact: true }).isVisible()).toBe(true);
+    expect(await unknownDialog.getByText("Unrecorded example identity, theme, or viewport: unknown.", { exact: true }).isVisible()).toBe(true);
   } finally {
     await context.close();
   }

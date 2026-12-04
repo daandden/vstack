@@ -15,6 +15,11 @@ export function setReaderFold(id: string, open: boolean) {
 
 function openReaderFolds(el: HTMLElement | null | undefined, includeTarget: boolean) {
   if (includeTarget && el?.dataset.readerFoldToggle) setReaderFold(el.dataset.readerFoldToggle, true);
+  if (includeTarget && el?.dataset.readerFoldTarget) setReaderFold(el.dataset.readerFoldTarget, true);
+  if (el?.dataset.foldTarget) {
+    const trigger = document.getElementById(el.dataset.foldTarget)?.dataset.readerFoldToggle;
+    if (trigger) setReaderFold(trigger, true);
+  }
   for (let node = el; node; node = node.parentElement) {
     if (node.dataset.readerFoldPanel) setReaderFold(node.dataset.readerFoldPanel, true);
   }

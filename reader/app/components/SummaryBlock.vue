@@ -17,8 +17,9 @@ const summary = computed(() => flow.value!.summaries.get(props.close.id)!);
       </ReaderFold>
       <ReaderFold v-if="summary.assumed.length" :id="`${close.id}-assumed`" :label="`${summary.assumed.length} ${summary.assumed.length === 1 ? 'decision' : 'decisions'} the agent made`" count="Agent decided" state="agent-decided">
         <div v-for="a in summary.assumed" :key="a.id">
-          <CorrectionNotice :notice="a" />
-          <ReaderLink :href="`#${a.id}`">{{ a.decision }}</ReaderLink>: <span v-html="inline(a.pick)" /> <span class="quiet">(<span v-html="inline(a.why)" />)</span>
+          <CorrectedContent :id="`${close.id}-${a.id}`" :notice="a">
+            <ReaderLink :href="`#${a.id}`">{{ a.decision }}</ReaderLink>: <span v-html="inline(a.pick)" /> <span class="quiet">(<span v-html="inline(a.why)" />)</span>
+          </CorrectedContent>
         </div>
       </ReaderFold>
       <p v-for="(e, i) in close.extra" :key="i" v-html="inline(e)" />

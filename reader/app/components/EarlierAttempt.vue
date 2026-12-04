@@ -1,39 +1,23 @@
 <script setup lang="ts">
+import { readerFolds } from "~/composables/navigation";
 import { foldedQuestionOutcome, type QuestionView } from "~/utils/flow";
 
-const { question, label } = defineProps<{ question: QuestionView; label: string }>();
-const answer = computed(() => question.answer);
-const response = computed(() => answer.value.response);
-const reading = computed(() => answer.value.reading);
+const { id, question, label } = defineProps<{ id: string; question: QuestionView; label: string }>();
+const response = computed(() => question.answer.response);
+const words = computed(() => response.value?.status === "answered" ? response.value.text : question.answer.legacy?.other);
 </script>
 
 <template>
-  <details class="disclosure wrap-anywhere">
-    <summary class="min-h-control content-center">Earlier attempt</summary>
-    <a :href="`#${question.id}`">{{ label }}, asked earlier</a>
-    <CorrectionNotice :notice="answer" />
-    <p>{{ foldedQuestionOutcome(question) }}</p>
-    <dl class="grid gap-1 [&_dt]:font-semibold [&_dt]:text-flow-teal">
-      <template v-if="response?.status === 'answered' && response.text !== undefined">
-        <dt>Your words<span v-if="response.note_on"> on {{ response.note_on }}</span></dt>
-        <dd class="whitespace-pre-wrap">{{ response.text }}</dd>
-      </template>
-      <template v-else-if="answer.legacy?.other !== undefined">
-        <dt>Recorded answer</dt>
-        <dd class="whitespace-pre-wrap">{{ answer.legacy.other }}</dd>
-      </template>
-      <template v-if="answer.legacy?.note">
-        <dt>Recorded note</dt>
-        <dd class="whitespace-pre-wrap">{{ answer.legacy.note }}</dd>
-      </template>
-      <template v-if="reading">
-        <dt>Agent reading</dt>
-        <dd v-if="reading.outcome === 'resolved'" class="grid gap-1">
-          <p v-html="inline(reading.decision)" />
-          <p v-html="inline(reading.basis)" />
-        </dd>
-        <dd v-else v-html="inline(reading.unresolved)" />
-      </template>
-    </dl>
-  </details>
+  <div class="earlier-attempt">
+    <ReaderFold :id="id" label="Earlier attempt" :count="foldedQuestionOutcome(question)" :state="question.answer.state" reveal-on-link>
+      <ReaderLink :href="`#${question.id}`">{{ label }}, asked earlier</ReaderLink>
+      <QuestionAnswer :q="question" :anchor="`${id}-answer`" show-pick />
+    </ReaderFold>
+    <p v-if="words !== undefined && !readerFolds.has(id)" class="earlier-words">{{ words }}</p>
+  </div>
 </template>
+
+<style scoped>
+.earlier-attempt { border-block-start: 1px solid var(--color-surface0); padding-block-start: var(--spacing-2); }
+.earlier-words { padding-inline-start: var(--indent); white-space: pre-wrap; color: var(--color-subtext1); }
+</style>

@@ -11,7 +11,9 @@ const earlier = computed(() => `${stage.id}-earlier`);
 const later = computed(() => `${stage.id}-later`);
 const openCount = computed(() => f.value.waiting.byStage.get(stage.id)?.count ?? 0);
 const earlierCount = computed(() => {
-  const { earlierCount: count, decidedCount } = entries.value;
+  const { earlierCount, decidedCount, earlierHistorical, earlierPublished } = entries.value;
+  const assumedExtras = (parts: typeof earlierHistorical) => parts.reduce((sum, part) => sum + (part.type === 'assumed' ? part.count - 1 : 0), 0);
+  const count = earlierCount - assumedExtras(earlierHistorical) - assumedExtras(earlierPublished);
   return `${count} ${count === 1 ? "entry" : "entries"} · ${decidedCount} decided`;
 });
 </script>
@@ -26,7 +28,9 @@ const earlierCount = computed(() => {
       <StageReading :sections="entries.earlierPublished" />
     </ReaderFold>
     <ReadingEntry v-if="entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
-    <ReaderFold v-if="entries.later.length" :id="later" label="Later in this Stage" :count="`${entries.laterWaiting} waiting for you`" :state="entries.laterWaiting ? 'waiting' : undefined">
+    <ReaderFold v-if="entries.later.length" :id="later" label="Later in this Stage"
+      :count="entries.laterWaiting ? `${entries.laterWaiting} waiting for you` : `${entries.later.length} ${entries.later.length === 1 ? 'entry' : 'entries'}`"
+      :state="entries.laterWaiting ? 'waiting' : undefined">
       <StageEntryRow v-for="{ block, title } in entries.later" :key="block.id" :block="block" :title="title" />
     </ReaderFold>
     <p v-if="openCount === 0" class="quiet" role="status">This Stage has no open questions.</p>

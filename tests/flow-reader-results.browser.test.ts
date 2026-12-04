@@ -62,6 +62,10 @@ test("all Results retain compact themed rendering, learning progress and isolate
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`${opened.live.url}#${seeded.refs.cards}`);
+    const openEarlierResult = (title: RegExp) => page.getByRole("button", { name: title, expanded: false }).click();
+    for (const title of [/^Review\b/, /^Ledger\b/, /^Table\b/, /^Document\b/, /^Code and diff\b/, /^Timeline\b/, /^Comparison\b/, /^Metrics\b/, /^Quiz\b/, /^Declarative demo\b/]) {
+      await openEarlierResult(title);
+    }
     await page.locator(`#${seeded.refs.artifact} iframe`).waitFor();
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
@@ -187,9 +191,11 @@ test("all Results retain compact themed rendering, learning progress and isolate
     await written.getByRole("status").filter({ hasText: "Correct." }).waitFor();
     await page.waitForFunction((id) => document.getElementById(id)!.textContent!.includes("3 attempt(s) saved"), seeded.refs.quiz);
     expect(await quiz.innerText()).toContain("Lesson complete.");
+    await page.goto(`${opened.live.url}#${seeded.refs.quiz}`);
     await page.reload();
     await quiz.waitFor();
     expect(await quiz.innerText()).toContain("Lesson complete.");
+    await openEarlierResult(/^Declarative demo\b/);
     expect(await demo.locator("strong").innerText()).toBe("Full");
     await page.unroute("**/learning");
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -211,6 +217,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
       const { attempts } = await response.json() as Learning;
       expect(attempts.find(attempt => attempt.question === "sum")?.answer).toBe("5");
     } finally { await fresh.close(); }
+    await openEarlierResult(/^Declarative demo\b/);
     await demo.getByRole("button", { name: "Reset", exact: true }).click();
     expect(await demo.locator("strong").innerText()).toBe("Ready");
     for (const width of [320, 360, 1280]) {
@@ -223,9 +230,14 @@ test("all Results retain compact themed rendering, learning progress and isolate
       { kind: "result", ref: "empty", shape: "review", title: "No findings", axes: [{ axis: "standards", status: "clean", reason: "No standards findings." }, { axis: "spec", status: "skipped", reason: "No acceptance changes." }, { axis: "blast-radius", status: "unavailable", reason: "No external caller." }], entries: [] },
       { kind: "result", ref: "large", shape: "table", title: "Long source paths", columns: ["Source", "Status"], rows: Array.from({ length: 1000 }, (_, i) => ({ ref: `row-${i}`, cells: [`reader/app/components/recorded-review-of-reconnection-and-durable-learning-progress-${i}.vue`, i % 2 ? "Covered" : "Not yet measured"] })) },
     ]);
+    await page.locator(`#${stress.stage}`).waitFor({ state: "attached" });
     await page.goto(`${opened.live.url}#${stress.stage}`);
-    await page.locator(`#${adverse.refs.large} tbody tr`).nth(999).waitFor({ state: "attached" });
-    expect(await page.locator(`#${adverse.refs.large} tbody tr`).count()).toBe(1000);
+    const stressStage = page.getByRole("region", { name: "Code review", exact: true });
+    const largeRows = stressStage.locator(`#${adverse.refs.large} tbody tr`);
+    await largeRows.nth(999).waitFor();
+    expect(await largeRows.count()).toBe(1000);
+    await stressStage.getByRole("button", { name: /^Earlier in this Stage/ }).click();
+    await openEarlierResult(/^No findings\b/);
     expect(await page.locator(`#${adverse.refs.empty}`).innerText()).toContain("No finding recorded");
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 900 });

@@ -165,18 +165,35 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
         </tr>
       </thead>
       <tbody data-slot="table-body">
-        <tr v-for="row in rows" :key="row.id" data-slot="table-row" class="result-row">
-          <td v-for="(cell, i) in row.getVisibleCells()" :key="cell.id" data-slot="table-cell" class="result-cell" :class="{ 'result-number': labels[i]?.type === 'number' }">
-            <template v-if="cell.column.id === 'questions'">
-              <EntryAsks :questions="row.original.questions" :stage="r.stage" in-table />
-            </template>
-            <div v-else-if="i === 0" :id="row.id" class="min-h-[1lh]">
-              <CorrectionNotice :notice="row.original" />
-              <span :class="valueClass(cell.getValue<string>(), labels[i]?.type)" v-html="inline(cell.getValue<string>() ?? '')" />
-            </div>
-            <span v-else :class="valueClass(cell.getValue<string>(), labels[i]?.type)" v-html="inline(cell.getValue<string>() ?? '')" />
-          </td>
-        </tr>
+        <template v-for="row in rows" :key="row.id">
+          <tr v-if="row.original.correction" data-slot="table-row" class="result-row">
+            <td :id="row.id" :colspan="columns.length" data-slot="table-cell" class="result-cell">
+              <CorrectedContent :id="row.id" :notice="row.original">
+                <dl class="grid gap-1">
+                  <template v-for="cell in row.getVisibleCells()" :key="cell.id">
+                    <template v-if="cell.column.id !== 'questions'">
+                      <dt class="quiet">{{ cell.column.columnDef.header }}</dt>
+                      <dd v-html="inline(cell.getValue<string>() ?? '')" />
+                    </template>
+                  </template>
+                </dl>
+                <EntryAsks :questions="row.original.questions" :stage="r.stage" />
+              </CorrectedContent>
+            </td>
+          </tr>
+          <tr v-else data-slot="table-row" class="result-row">
+            <td v-for="(cell, i) in row.getVisibleCells()" :key="cell.id" data-slot="table-cell" class="result-cell" :class="{ 'result-number': labels[i]?.type === 'number' }">
+              <template v-if="cell.column.id === 'questions'">
+                <EntryAsks :questions="row.original.questions" :stage="r.stage" in-table />
+              </template>
+              <div v-else-if="i === 0" :id="row.id" class="min-h-[1lh]">
+                <CorrectionNotice :notice="row.original" />
+                <span :class="valueClass(cell.getValue<string>(), labels[i]?.type)" v-html="inline(cell.getValue<string>() ?? '')" />
+              </div>
+              <span v-else :class="valueClass(cell.getValue<string>(), labels[i]?.type)" v-html="inline(cell.getValue<string>() ?? '')" />
+            </td>
+          </tr>
+        </template>
         <tr v-if="!rows.length" data-slot="table-row">
           <td :colspan="columns.length" data-slot="table-cell" class="py-1 px-2 text-center text-body leading-body text-flow-subtext">No matching rows.</td>
         </tr>
