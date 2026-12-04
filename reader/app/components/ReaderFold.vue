@@ -2,8 +2,8 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/vue/collapsible";
 import { current, readerFolds, restoreReadingAnchor, setReaderFold } from "~/composables/navigation";
 
-const { id, label, count, quiet, keepCard, toggleId, state, revealOnLink, activeStop } = defineProps<{
-  id: string; label: string; count?: string; quiet?: boolean; keepCard?: string; toggleId?: string; state?: string; revealOnLink?: boolean; activeStop?: string;
+const { id, label, count, quiet, keepCard, toggleId, state, stateDot, revealOnLink, activeStop } = defineProps<{
+  id: string; label: string; count?: string; quiet?: boolean; keepCard?: string; toggleId?: string; state?: string; stateDot?: boolean; revealOnLink?: boolean; activeStop?: string;
 }>();
 
 async function change(open: boolean) {
@@ -31,7 +31,7 @@ async function change(open: boolean) {
       :aria-current="!quiet && current === (activeStop ?? toggleId ?? `${id}-toggle`) ? 'location' : undefined">
       <span class="fold-chevron i-lucide-chevron-right" aria-hidden="true" />
       <span class="fold-label" :title="label"><slot name="label">{{ label }}</slot></span>
-      <span v-if="count" class="fold-count" :data-state="state"><span v-if="state" class="state-dot" aria-hidden="true" />{{ count }}</span>
+      <span v-if="count" class="fold-count" :data-state="state"><span v-if="state || stateDot" class="state-dot" aria-hidden="true" />{{ count }}</span>
       <slot name="state" />
     </CollapsibleTrigger>
     <CollapsiblePanel keep-mounted :data-reader-fold-panel="id" class="fold-panel">

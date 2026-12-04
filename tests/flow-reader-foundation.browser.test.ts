@@ -330,6 +330,46 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
   } finally { await context.close(); }
 }, 120_000);
 
+test("Overview distinguishes active work from Needs you in both themes", async () => {
+  const opened = cli(["open", "--skill", "implement", "--title", "Reader build"]);
+  cli(["submit"], [
+    { kind: "task", title: "Build reader assets", state: "active" },
+    { kind: "check", name: "Run reader browser tests", outcome: "pending" },
+    { kind: "pr", title: "Ship reader assets", url: "https://example.invalid/pull/42", state: "open" },
+    { kind: "blocker", text: "Choose the release date." },
+  ]);
+  const paints: Record<string, Record<string, string | null>> = {};
+  for (const colorScheme of ["light", "dark"] as const) {
+    const context = await browser.newContext({ colorScheme, viewport: { width: 880, height: 900 } });
+    try {
+      const page = await context.newPage();
+      await page.goto(opened.live.url);
+      const overview = page.getByRole("region", { name: "Overview", exact: true });
+      await overview.getByRole("button", { name: /^Progress/ }).click();
+      const progress = overview.getByRole("region", { name: "Authored progress" });
+      const rows = {
+        active: progress.getByRole("button", { name: /^Build reader assets\b/ }),
+        pending: progress.getByRole("button", { name: /^Run reader browser tests\b/ }),
+        open: progress.getByRole("button", { name: /^Ship reader assets\b/ }),
+        waiting: page.getByRole("navigation", { name: "Flow navigation" })
+          .getByRole("button", { name: /^Needs you\b/ }),
+      };
+      paints[colorScheme] = {};
+      for (const [state, row] of Object.entries(rows)) {
+        await row.waitFor();
+        paints[colorScheme][state] = await row.evaluate((el) => {
+          const dot = el.querySelector(".state-dot");
+          return dot ? getComputedStyle(dot).backgroundColor : null;
+        });
+      }
+    } finally { await context.close(); }
+  }
+  expect(paints).toEqual({
+    light: { active: "oklch(0.559 0.226 262.1)", pending: "oklch(0.708 0.024 274.6)", open: "oklch(0.559 0.226 262.1)", waiting: "oklch(0.692 0.204 42.4)" },
+    dark: { active: "oklch(0.766 0.111 259.9)", pending: "oklch(0.55 0.034 277.1)", open: "oklch(0.766 0.111 259.9)", waiting: "oklch(0.824 0.101 52.6)" },
+  });
+});
+
 test("Flow lifecycle notices remain outside the Overview goal", async () => {
   const opened = cli(["open", "--skill", "explain", "--title", "Lifecycle notices"]);
   cli(["submit"], [{ kind: "stage", state: "finished" }]);

@@ -51,11 +51,11 @@ const KINDS: Record<string, string> = { git: "Git", ci: "CI", "code-host": "Code
     </ol>
     <div v-if="p.prs.length || p.checks.length">
       <h3 class="overview-label">Pull requests and checks · reported by the agent</h3>
-      <ReaderFold v-for="pr in p.prs" :key="pr.id" :id="`${pr.id}-details`" :toggle-id="pr.id" reveal-on-link :label="pr.title ?? pr.url" :count="PR_LABELS[pr.state]?.toLowerCase()" :data-pr="pr.state">
+      <ReaderFold v-for="pr in p.prs" :key="pr.id" :id="`${pr.id}-details`" :toggle-id="pr.id" reveal-on-link :label="pr.title ?? pr.url" :count="PR_LABELS[pr.state]?.toLowerCase()" state-dot :data-pr="pr.state">
         <ReaderLink :href="pr.url">Open pull request →</ReaderLink>
         <p class="quiet">Reported {{ formatTime(pr.reported.time) }}, <ReaderLink :href="`#${pr.reported.stage}`">{{ stageLabel(pr.reported.stage) }}</ReaderLink></p>
       </ReaderFold>
-      <ReaderFold v-for="check in p.checks" :key="check.id" :id="`${check.id}-evidence`" :toggle-id="check.id" reveal-on-link :label="check.name" :count="CHECK_LABELS[check.outcome]?.toLowerCase()" :data-check="check.outcome">
+      <ReaderFold v-for="check in p.checks" :key="check.id" :id="`${check.id}-evidence`" :toggle-id="check.id" reveal-on-link :label="check.name" :count="CHECK_LABELS[check.outcome]?.toLowerCase()" state-dot :data-check="check.outcome">
         <p class="quiet">Reported {{ formatTime(check.reported.time) }}, <ReaderLink :href="`#${check.reported.stage}`">{{ stageLabel(check.reported.stage) }}</ReaderLink></p>
         <ul v-if="check.evidence.length" class="bullets"><li v-for="e in check.evidence" :key="e" v-html="inline(e)" /></ul>
       </ReaderFold>
