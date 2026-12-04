@@ -5,7 +5,7 @@ import { extname, join, resolve } from "node:path";
 import { checkCoverage, lintKey } from "./candidate-coverage.ts";
 import { namedText, names, readLayout, readObject, record, text, viewports,
   type DesignNode as Node, type Report } from "./candidate-layout.ts";
-import { layoutManifest as manifest, resolveLayoutPages, type LayoutProfile } from "./layout-manifest.ts";
+import { deliverySectionName, layoutManifest as manifest, resolveLayoutPages, type LayoutProfile } from "./layout-manifest.ts";
 import { openPencilCLI } from "./openpencil-cli.ts";
 
 type Finding = { group: Parameters<Report>[0]; code: string; message: string; nodeId?: string };
@@ -154,6 +154,16 @@ async function check(file: string, agreedIds: string[], profileOnly: boolean) {
       if (!resolved) report("content", "optional-pages-invalid", `${overviewName} needs valid optional page keys for ${profile}`, overview);
       const definitions = resolved ?? definition.pages;
       const { sections, registers } = readLayout(pages, definitions, report, !!feature?.oneScreenPerSection);
+      if (Array.isArray(inputs.sections)) {
+        const delivered = new Set(sections.map(({ node }) => node.name));
+        for (const [index, name] of inputs.sections.entries()) {
+          if (!text(name)) continue;
+          const sectionName = deliverySectionName(name, index);
+          if (!delivered.has(sectionName)) {
+            report("structure", "indexed-section-missing", `Section ${sectionName} listed in ${overviewName} is missing from Delivery`, marker?.node);
+          }
+        }
+      }
       const covers = definitions.filter(page => page.role === "cover");
       for (const page of pages) if (covers.some(cover => cover.name === page.name)) checkCover(page, report);
       if (overviewPage && overviewPage.children.filter(node => node.type === "FRAME" && node.name === manifest.overview.frame).length > 1) {
@@ -209,7 +219,7 @@ async function check(file: string, agreedIds: string[], profileOnly: boolean) {
 const profileOnly = process.argv[2] === "--profile-only";
 const [input, ...ids] = process.argv.slice(profileOnly ? 3 : 2);
 if (!input || extname(input).toLowerCase() !== ".fig" || (profileOnly ? ids.length > 0 : ids.some(id => !text(id)))) {
-  console.error("Usage: bun candidate-check.ts FILE.fig [AGREED_FRAME_ID ...]\n       bun candidate-check.ts --profile-only FILE.fig");
+  console.error("Usage: bun --no-install candidate-check.ts FILE.fig [AGREED_FRAME_ID ...]\n       bun --no-install candidate-check.ts --profile-only FILE.fig");
   process.exitCode = 2;
 } else {
   try {

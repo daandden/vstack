@@ -4,9 +4,15 @@
 
 Propose the product profile for a new product and the feature profile for a change to a shipped app. Use the user's override when they give one. A full redesign starts in a new, seeded product-profile file, not in the old file. Record the profile in the Overview.
 
-Apply the standard to all new Design files and to any file that records a profile, including migrated files. A file without a profile predates the standard only if its earliest Design baseline predates the standard or the user confirms it. For a targeted edit to a pre-standard file, keep its structure and offer migration. An unprofiled file without that evidence is drift. To bring it into the standard, get the user's go-ahead to seed a replacement or to migrate. Restructure an existing file only with that authorization.
+Apply the standard to new Design files and any file that records a profile. An unprofiled file predates the standard only if its earliest Design baseline predates the standard or the user confirms it. For a targeted edit to a pre-standard file, keep its structure and offer migration. An unprofiled file without evidence that it predates the standard is drift. Follow [migration approval](#migration-approval) before seeding a replacement for an unprofiled file or restructuring it.
 
 Use the [Layout manifest](../scripts/layout-manifest.ts) for pages, naming, spacing, and default viewports. Use the [canvas encodings](candidate-check.md#canvas-records) to write the machine-readable records.
+
+### Migration approval
+
+If recorded explicit approval already covers the named file and proposed migration or [seeded replacement](seed.md), use that approval. Otherwise, present the proposed action and ask for explicit approval with native `ask`. In a Flow, follow `skill://flow-page`'s "Every ask in a Flow" contract. Outside a Flow, give the context in chat before `ask`.
+
+When delegated, return the question in your result for the coordinator to ask. Proceed only after the approval is recorded. Cancellation, timeout, an empty response, or an unavailable picker grants no approval.
 
 ## Record project inputs
 

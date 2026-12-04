@@ -75,6 +75,10 @@ export const layoutManifest = {
 export type LayoutProfile = keyof typeof layoutManifest.profiles;
 export type PageDefinition = { role: string; name: string; required: boolean; when?: string };
 
+export function deliverySectionName(name: string, index: number) {
+  return `${String(index + 1).padStart(2, "0")} ${name}`;
+}
+
 export function resolveLayoutPages(profile: LayoutProfile, selection?: unknown) {
   const pages: readonly PageDefinition[] = layoutManifest.profiles[profile].pages;
   const optional = (page: PageDefinition) => page.when ?? page.role;

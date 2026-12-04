@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { openPencilCLI } from "../plugin/skills/open-pencil/scripts/openpencil-cli.ts";
 
 const scripts = join(import.meta.dir, "../plugin/skills/open-pencil/scripts");
 
@@ -21,7 +23,7 @@ async function candidate(variant: string, inspect: (file: string, id: string, fr
   const work = mkdtempSync(join(tmpdir(), "open-pencil-candidate-test-"));
   try {
     const file = join(work, `${variant}.fig`);
-    const generated = await run("fixtures/product-candidate.ts", variant, file);
+    const generated = await run("fixtures/design-candidate.ts", variant, file);
     if (generated.exitCode !== 0) throw new Error(generated.stderr);
     const { id, frameName } = JSON.parse(generated.stdout);
     await inspect(file, id, frameName);
@@ -37,6 +39,58 @@ test.serial("a saved product candidate passes on its exact bytes without changin
     if (result.exitCode !== 0) throw new Error(`${result.stdout}${result.stderr}`);
     expect(JSON.parse(result.stdout)).toEqual({ ok: true, profile: "product", sha256: before, findings: [] });
     expect(sha256(file)).toBe(before);
+  });
+});
+
+test.serial("reports a Delivery Section deleted without updating the Overview index", async () => {
+  await candidate("with-returns", async (file, id) => {
+    const before = await run("candidate-check.ts", file, id);
+    expect(before.exitCode, before.stdout + before.stderr).toBe(0);
+
+    const changed = join(dirname(file), "without-returns.fig");
+    const removed = openPencilCLI()(["tool", "call", "eval", file, "--args", JSON.stringify({ code: `
+const delivery = figma.root.children.find(page => page.name === "02 Delivery");
+delivery.children.find(node => node.name === "02 Returns").remove();
+delivery.children.find(node => node.name === "Coverage register / 02 Returns").remove();
+return true;
+` }), "--output", changed, "--json"]);
+    expect(removed.exitCode, removed.stderr.toString()).toBe(0);
+
+    const after = await run("candidate-check.ts", changed, id);
+    expect(after.exitCode, after.stdout + after.stderr).toBe(1);
+    expect(JSON.parse(after.stdout)).toMatchObject({
+      ok: false, sha256: sha256(changed), findings: [
+        { group: "structure", code: "indexed-section-missing", message: expect.stringContaining("02 Returns") },
+      ],
+    });
+  });
+});
+
+test.serial("checks both candidate routes with the pinned CLI only on PATH", async () => {
+  await candidate("conforming", async file => {
+    const work = dirname(file);
+    const installedScripts = join(work, "open-pencil", "scripts");
+    mkdirSync(installedScripts, { recursive: true });
+    for (const name of readdirSync(scripts)) {
+      if (name.endsWith(".ts")) copyFileSync(join(scripts, name), join(installedScripts, name));
+    }
+    const bin = join(work, "bin");
+    mkdirSync(bin);
+    const require = createRequire(import.meta.url);
+    const packageFile = require.resolve("@open-pencil/cli/package.json");
+    const cli = require(packageFile);
+    expect(cli.version).toBe("0.17.0");
+    symlinkSync(join(dirname(packageFile), cli.bin.openpencil), join(bin, "openpencil"));
+    writeFileSync(join(work, "bunfig.toml"), '[install]\nregistry = "http://127.0.0.1:0"\n');
+
+    for (const flags of [[], ["--profile-only"]]) {
+      const result = Bun.spawnSync([process.execPath, "--no-install", "--no-env-file", join(installedScripts, "candidate-check.ts"), ...flags, file], {
+        cwd: work, env: { HOME: work, PATH: `${bin}:${dirname(Bun.which("node")!)}`, BUN_INSTALL_CACHE_DIR: join(work, "cache") },
+        stderr: "pipe", timeout: 10000,
+      });
+      expect(result.exitCode, flags.join(" ") + "\n" + result.stderr.toString()).toBe(0);
+      expect(JSON.parse(result.stdout.toString())).toEqual({ ok: true, profile: "product", sha256: sha256(file), findings: [] });
+    }
   });
 });
 

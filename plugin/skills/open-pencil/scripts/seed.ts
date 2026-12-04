@@ -1,5 +1,5 @@
 import { names, record, viewports } from "./candidate-layout.ts";
-import { layoutManifest as manifest, resolveLayoutPages, type LayoutProfile } from "./layout-manifest.ts";
+import { deliverySectionName, layoutManifest as manifest, resolveLayoutPages, type LayoutProfile } from "./layout-manifest.ts";
 
 function seed(input: unknown) {
   if (!record(input) || typeof input.profile !== "string" || !Object.hasOwn(manifest.profiles, input.profile)) {
@@ -13,10 +13,10 @@ function seed(input: unknown) {
   const pages = resolved.filter(page => page.selected);
   const sections = input.sections;
   const { delivery } = manifest;
-  if (!names(sections) || sections.length > 99 || sections.some(name => !delivery.sectionName.test(`01 ${name}`))) {
+  if (!names(sections) || sections.length > 99 || sections.some((name, index) => !delivery.sectionName.test(deliverySectionName(name, index)))) {
     throw new Error("Supply 1 to 99 distinct flow or screen names without slashes");
   }
-  const sectionNames = sections.map((name, index) => `${String(index + 1).padStart(2, "0")} ${name}`);
+  const sectionNames = sections.map(deliverySectionName);
   const widths = input.widths === undefined ? delivery.defaults : input.widths;
   if (!viewports(widths)) throw new Error("Supply distinct positive viewport widths and heights");
   if (!names(input.themes)) throw new Error("Supply the project's distinct themes in order");
@@ -86,7 +86,7 @@ return { sections };` } },
 
 const [file, ...extra] = process.argv.slice(2);
 try {
-  if (!file || extra.length) throw new Error("Usage: bun seed.ts CASE.json");
+  if (!file || extra.length) throw new Error("Usage: bun --no-install seed.ts CASE.json");
   console.log(JSON.stringify(seed(await Bun.file(file).json()), null, 2));
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));

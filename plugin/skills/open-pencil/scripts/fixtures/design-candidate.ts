@@ -6,7 +6,7 @@ import { openPencilCLI } from "../openpencil-cli.ts";
 const run = openPencilCLI();
 const [variant, output] = process.argv.slice(2);
 if (!variant || !output?.endsWith(".fig")) {
-  throw new Error("Usage: bun product-candidate.ts VARIANT OUTPUT.fig");
+  throw new Error("Usage: bun --no-install design-candidate.ts VARIANT OUTPUT.fig");
 }
 
 const code = `
@@ -23,6 +23,17 @@ function text(parent, name, value, y = 0) {
   parent.appendChild(t);
   t.name = name; t.fontSize = 16; t.characters = value; t.y = y;
   return t;
+}
+function gridGeometry(columns, widths) {
+  const padding = 64, columnGap = 80, rowGap = 96;
+  const widest = widths.reduce((max, view) => Math.max(max, view.width), 0);
+  const sectionWidth = 2 * padding + widest * columns + (columns - 1) * columnGap;
+  return {
+    padding, sectionWidth, registerX: sectionWidth + columnGap,
+    columnX: (width, column) => padding + column * (width + columnGap),
+    nextRow: (y, height) => y + height + rowGap,
+    sectionHeight: y => y - rowGap + padding,
+  };
 }
 if (variant === "legacy") {
   const page = figma.currentPage;
@@ -61,7 +72,8 @@ if (variant.startsWith("feature-")) {
   const image = figma.createImage(new Uint8Array(${JSON.stringify([...Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxGQAAAAASUVORK5CYII=", "base64"
   )])}));
-  let y = 64;
+  const layout = gridGeometry(2, widths);
+  let y = layout.padding;
   let proposed;
   for (const { width, height } of widths) for (const theme of themes) {
     const drift = width === 1440 && theme === "Dark";
@@ -70,7 +82,7 @@ if (variant.startsWith("feature-")) {
       section.appendChild(shipped);
       shipped.name = "Shipped screenshot / " + JSON.stringify({ role: "shipped", route: "/orders",
         ...(!drift || variant !== "feature-screenshot-labels" ? { build: "v1.9.0" } : {}), width, theme });
-      shipped.x = 64; shipped.y = y; shipped.resize(width, height);
+      shipped.x = layout.padding; shipped.y = y; shipped.resize(width, height);
       if (!drift || variant !== "feature-fake-screenshot") {
         shipped.fills = [{ type: "IMAGE", imageHash: image.hash, scaleMode: "FILL" }];
       }
@@ -86,7 +98,7 @@ if (variant.startsWith("feature-")) {
       } else if (drift && (variant === "feature-na" && state === "Empty" || variant === "feature-na-proposed" && state === "Ideal")) {
         entries.push({ ...cell, kind: "not-applicable", basis: "product-fact", reason: "The shipped Orders page always shows the order archive for dark mode." });
       } else {
-        const f = frame(section, ["01 Orders", state, width, theme].join(" / "), 64 + width + 80, y, width, height);
+        const f = frame(section, ["01 Orders", state, width, theme].join(" / "), layout.columnX(width, 1), y, width, height);
         proposed ??= f;
         text(f, "Order summary", state === "Ideal" ? "Your orders" : "No orders yet");
         entries.push({ ...cell, kind: "frame", frameId: f.id });
@@ -96,12 +108,11 @@ if (variant.startsWith("feature-")) {
           callout.x = f.x;
         }
       }
-      y += height + 96;
+      y = layout.nextRow(y, height);
     }
   }
-  const sectionWidth = 128 + 1440 * 2 + 80;
-  section.resizeWithoutConstraints(sectionWidth, y - 96 + 64);
-  const register = frame(delivery, "Coverage register / " + section.name, sectionWidth + 80, 0, 800, 1400);
+  section.resizeWithoutConstraints(layout.sectionWidth, layout.sectionHeight(y));
+  const register = frame(delivery, "Coverage register / " + section.name, layout.registerX, 0, 800, 1400);
   text(register, "Coverage entries", JSON.stringify({ sectionId: section.id, screens, states, entries }, null, 2));
   if (variant === "feature-missing-overview") overview.name = "Unmarked notes";
   if (variant === "feature-misnamed-section") section.name = "01 Not Orders";
@@ -133,7 +144,10 @@ const custom = variant === "custom-width" || variant === "grid";
 const widths = custom ? [{ width: 880, height: 620 }] : [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 const themes = custom ? ["Warm"] : ["Light", "Dark"];
 if (variant !== "no-profile") {
-  text(inputs, "Layout inputs", JSON.stringify({ profile: "product", ...(variant !== "defaults" && { widths }), themes }, null, 2));
+  text(inputs, "Layout inputs", JSON.stringify({
+    profile: "product", ...(variant !== "defaults" && { widths }), themes,
+    ...(variant === "with-returns" && { sections: ["Orders", "Returns"] }),
+  }, null, 2));
 }
 const section = figma.createSection();
 delivery.appendChild(section); section.name = "01 Orders"; section.x = 0; section.y = 0;
@@ -145,11 +159,12 @@ if (variant === "ambiguous-profile") {
 }
 const entries = [];
 const lint = [];
-let y = 64;
+const layout = gridGeometry(screens.length, widths);
+let y = layout.padding;
 let proposed;
 for (const { width, height } of widths) for (const theme of themes) for (const state of states) {
-  let x = 64;
-  for (const screen of screens) {
+  for (let column = 0; column < screens.length; column++) {
+    const screen = screens[column];
     const cell = { screen, state, width, theme };
     let draw = true;
     if (width === 1440 && theme === "Dark") {
@@ -166,7 +181,7 @@ for (const { width, height } of widths) for (const theme of themes) for (const s
       }
     }
     if (draw) {
-      const f = frame(section, [screen, state, width, theme].join(" / "), x, y, width, height);
+      const f = frame(section, [screen, state, width, theme].join(" / "), layout.columnX(width, column), y, width, height);
       proposed ??= f;
       text(f, "Order summary", "Your orders");
       if (variant === "grid" && screen === "02 Detail" && state === "Error") {
@@ -175,9 +190,8 @@ for (const { width, height } of widths) for (const theme of themes) for (const s
         entries.push({ ...cell, kind: "frame", frameId: f.id });
       }
     }
-    x += width + 80;
   }
-  y += height + 96;
+  y = layout.nextRow(y, height);
 }
 if (badFace) proposed.appendChild(badFace);
 if (variant === "lint" || variant === "lint-accounted") {
@@ -185,10 +199,26 @@ if (variant === "lint" || variant === "lint-accounted") {
   blemish.name = "Text";
   if (variant === "lint-accounted") lint.push({ ruleId: "no-default-names", nodeId: blemish.id, reason: "Fixture simulates imported UI." });
 }
-const sectionWidth = 128 + Math.max(...widths.map(view => view.width)) * screens.length + (screens.length - 1) * 80;
-section.resizeWithoutConstraints(sectionWidth, y - 96 + 64);
-const register = frame(delivery, "Coverage register / " + section.name, sectionWidth + 80, 0, 800, 1400);
+section.resizeWithoutConstraints(layout.sectionWidth, layout.sectionHeight(y));
+const register = frame(delivery, "Coverage register / " + section.name, layout.registerX, 0, 800, 1400);
 text(register, "Coverage entries", JSON.stringify({ sectionId: section.id, screens, states, entries, lint }, null, 2));
+if (variant === "with-returns") {
+  const returns = figma.createSection();
+  delivery.appendChild(returns);
+  returns.name = "02 Returns"; returns.x = 0; returns.y = section.height + 160;
+  const screens = ["01 Returns"];
+  const returnEntries = entries.map((entry, index) => {
+    const original = section.children[index];
+    const screen = screens[0];
+    const f = frame(returns, [screen, entry.state, entry.width, entry.theme].join(" / "),
+      original.x, original.y, original.width, original.height);
+    text(f, "Return summary", "Your returns");
+    return { ...entry, screen, frameId: f.id };
+  });
+  returns.resizeWithoutConstraints(section.width, section.height);
+  const returnRegister = frame(delivery, "Coverage register / " + returns.name, register.x, returns.y, register.width, register.height);
+  text(returnRegister, "Coverage entries", JSON.stringify({ sectionId: returns.id, screens, states, entries: returnEntries }, null, 2));
+}
 if (variant === "misnamed-frame") proposed.name = "Orders screen";
 if (variant === "duplicate-frame") {
   const duplicate = figma.createSection();

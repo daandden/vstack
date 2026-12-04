@@ -13,6 +13,7 @@ function settings(theme: 'light' | 'dark') {
       --panel: light-dark(oklch(100% 0 none), oklch(27% 0.022 250));
       --text: light-dark(oklch(24% 0.025 250), oklch(94% 0.012 250));
       --border: light-dark(oklch(85% 0.020 250), oklch(45% 0.030 250));
+      --settings-padding: clamp(1rem, 0.93rem + 1.19vw, 2rem);
       background: var(--background);
       color: var(--text);
       font: 1rem / 1.5 system-ui, sans-serif;
@@ -21,7 +22,7 @@ function settings(theme: 'light' | 'dark') {
     [data-theme="dark"] { color-scheme: dark; }
     body { margin: 0; }
     main, header, section { display: grid; gap: 0.5rem; }
-    main { gap: 1.5rem; padding: clamp(1rem, 5vw, 2rem); }
+    main { gap: 1.5rem; padding: var(--settings-padding); }
     section {
       background: var(--panel);
       border: 1px solid var(--border);

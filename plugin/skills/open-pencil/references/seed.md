@@ -17,7 +17,7 @@ Write a case JSON file. List flows for the product profile or affected screens f
 Use the optional page keys in the [Layout manifest](../scripts/layout-manifest.ts). Omit `optionalPages` when none apply.
 
 ```sh
-bun "$(realpath skill://open-pencil/scripts/seed.ts)" "$case_json"
+bun --no-install "$(realpath skill://open-pencil/scripts/seed.ts)" "$case_json"
 ```
 
 1. Discover the OpenPencil MCP tools and confirm the schemas for `create_document`, `list_documents`, `eval`, and `create_page`. Run the command above to generate the ordered tool calls before creating the document. The command does not open the editor.
