@@ -153,7 +153,6 @@ for (const [variant, profile, code, named] of featureFindings) {
   });
 }
 
-// Use the actual saved files in both the full check and the pre-standard inspection.
 for (const [variant, code, location] of [
   ["feature-missing-overview", "profile-misplaced", "Unmarked notes"],
   ["ambiguous-profile", "profile-ambiguous", "03 Flows"],
