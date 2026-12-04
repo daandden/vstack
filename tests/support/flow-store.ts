@@ -57,6 +57,16 @@ export function storageSnapshot(home: string, cwd: string) {
   return existsSync(path) ? readFileSync(path) : undefined;
 }
 
+export function storedActivity(home: string, flow: string, revisionAt: number | null, recordedSince?: number): void {
+  const { db } = stored(home, flow);
+  try {
+    db.query("UPDATE flows SET revision_at = ? WHERE id = ?").run(revisionAt, flow);
+    if (recordedSince !== undefined) db.query("UPDATE flow_activity SET recorded_since = ?").run(recordedSince);
+  } finally {
+    db.close();
+  }
+}
+
 export function legacyMetadata(home: string, cwd: string, id: string, name: string, bytes: string): string {
   const path = name === "migration" ? join(projectStorage(home, cwd), "flow/.migrations", id) : join(projectStorage(home, cwd), "flow", id, "data", `${name}.json`);
   mkdirSync(dirname(path), { recursive: true });

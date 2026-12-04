@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
-import { seedStoredComments, storedFolder } from "./support/flow-store.ts";
+import { projectStorage, seedStoredComments, storedActivity, storedFolder } from "./support/flow-store.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 
 import { secrets } from "../plugin/skills/flow-page/scripts/live.ts";
@@ -103,6 +103,77 @@ const page = async (url: string) => {
   const r = await fetch(url);
   return { status: r.status, html: await r.text() };
 };
+
+test("All tasks is a project-capability read with revision-based activity", async () => {
+  const w = world();
+  const otherDir = join(root, "other-all-tasks-project");
+  mkdirSync(otherDir);
+  git(w.cwd, "init", "-q");
+  git(otherDir, "init", "-q");
+  const waiting = ok(open(w, "all-tasks-wait", "Choose the rollout"));
+  const queued = ok(run(["submit"], w, { session: "all-tasks-wait", stdin: contribution(round(question("window"))) }));
+  const stalled = ok(open(w, "all-tasks-stall", "Prepare the release"));
+  const unknown = ok(open(w, "all-tasks-unknown", "Review the launch plan"));
+  const working = ok(open(w, "all-tasks-work", "Write the guide"));
+  const quiet = ok(open(w, "all-tasks-quiet", "Archive the proposal"));
+  ok(run(["submit"], w, { session: "all-tasks-quiet", stdin: contribution({ kind: "stage", state: "finished" }) }));
+  const other = ok(open({ ...w, cwd: otherDir }, "all-tasks-other", "Separate project"));
+
+  const flowPage = await fetch(waiting.live.url);
+  expect(flowPage.status).toBe(200);
+  const content = await contentOf(waiting.live.url);
+  expect(content.allTasksUrl).toBeString();
+  const shell = new URL(content.allTasksUrl, waiting.live.url);
+  const data = new URL("content", shell);
+  const [, , key, projectCap] = shell.pathname.split("/");
+  const flowCap = new URL(waiting.live.url).pathname.split("/")[4]!;
+  for (const url of [shell, data]) {
+    for (const cap of ["0".repeat(64), flowCap]) {
+      expect((await fetch(url.href.replace(projectCap!, cap))).status).toBe(404);
+    }
+    const otherKey = new URL(other.live.url).pathname.split("/")[2]!;
+    expect((await fetch(url.href.replace(`/${key}/`, `/${otherKey}/`))).status).toBe(404);
+    expect((await fetch(url, { method: "POST" })).status).toBe(405);
+  }
+  expect((await fetch(waiting.live.url.replace(flowCap, projectCap!))).status).toBe(404);
+
+  const now = Date.now();
+  storedActivity(w.home, waiting.flow, now - 90 * 60_000);
+  storedActivity(w.home, stalled.flow, now - 60 * 60_000);
+  storedActivity(w.home, unknown.flow, null, now - 60 * 60_000);
+  storedActivity(w.home, working.flow, now - 59 * 60_000);
+  const storage = join(projectStorage(w.home, w.cwd), "flow.db");
+  const bytes = () => [storage, `${storage}-wal`].map(path => Bun.file(path).exists().then(exists => exists ? Bun.file(path).text() : null));
+  const before = await Promise.all(bytes());
+  const projectPage = await page(shell.href);
+  expect(projectPage.status).toBe(200);
+  expect(projectPage.html).toContain("All tasks");
+  const summary = async () => {
+    const response = await fetch(data);
+    expect(response.status).toBe(200);
+    return await response.json() as any;
+  };
+  const snapshot = await summary();
+  expect(snapshot.groups.needsYou.map((row: any) => [row.id, row.waiting.count, row.waiting.oldest.id])).toEqual([[waiting.flow, 1, queued.refs.window]]);
+  expect(snapshot.groups.stalled.map((row: any) => [row.id, row.activity.since, row.activity.exact])).toEqual([
+    [stalled.flow, now - 60 * 60_000, true],
+    [unknown.flow, now - 60 * 60_000, false],
+  ].sort(([a], [b]) => String(a).localeCompare(String(b))));
+  expect(snapshot.groups.working.map((row: any) => row.id)).toEqual([working.flow]);
+  expect(snapshot.groups.quiet.map((row: any) => row.id)).toEqual([quiet.flow]);
+  expect(snapshot.groups.stalled.find((row: any) => row.id === stalled.flow).activity.since).toBe(now - 60 * 60_000);
+  expect(await Promise.all(bytes())).toEqual(before);
+
+  const aliased = ok(run(["alias", "ticket:701", "--flow", stalled.flow], w));
+  expect(aliased.revision).toBeGreaterThan(stalled.revision);
+  const afterAlias = await summary();
+  expect(afterAlias.groups.stalled.map((row: any) => row.id)).toEqual([unknown.flow]);
+  const resumed = afterAlias.groups.working.find((row: any) => row.id === stalled.flow);
+  expect(resumed.activity).toMatchObject({ exact: true });
+  expect(resumed.activity.since).toBeGreaterThanOrEqual(now);
+  ok(run(["alias", "ticket:701", "--flow", stalled.flow], w));
+  expect((await summary()).groups.working.find((row: any) => row.id === stalled.flow).activity).toEqual(resumed.activity);
+});
 /** Every file the reader shell loads, by its URL path, read from the served shell itself. */
 async function shellResources(html: string): Promise<string[]> {
   const found: string[] = [];

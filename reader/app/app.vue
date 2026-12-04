@@ -3,18 +3,21 @@ import { startReader, useReaderState } from "~/composables/reader";
 import { applyReaderUpdate, captureReadingPlace, restoreReadingPlace, goTo, onClick, onFocusIn, onFocusOut, onHashChange, onKey, onScroll, tab } from "~/composables/navigation";
 import { startLearning } from "~/composables/learning";
 import { finishReaderRestore, onReaderReload, readReloadState } from "~/composables/reload";
+import type { AllTasks } from "#flow/host-api.ts";
 const { flow, connection, failure, updateFailure } = useReaderState();
-const initial = useRequestEvent()?.context.flowPage?.content;
-if (initial) flow.value = flowOf(initial);
+const initial = useRequestEvent()?.context.flowPage;
+if (initial?.content) flow.value = flowOf(initial.content);
+const tasks = useState<AllTasks | undefined>("all-tasks", () => initial?.tasks);
 if (import.meta.client) history.scrollRestoration = "manual";
 
 onReaderReload("place", captureReadingPlace);
 
-useHead(() => ({ title: flow.value ? `Flow: ${flow.value.flow.title}` : "Flow" }));
+useHead(() => ({ title: tasks.value ? "All tasks" : flow.value ? `Flow: ${flow.value.flow.title}` : "Flow" }));
 useHead({ meta: [{ property: "csp-nonce", content: "none" }] });
 
 const fragment = () => decodeURIComponent(location.hash.slice(1));
 onMounted(() => {
+  if (tasks.value) return;
   watch(flow, async (f) => {
     if (!f || arrived) return;
     arrived = true;
@@ -37,16 +40,17 @@ let arrived = false;
 
 <template>
   <div class="reader grid [grid-template-columns:minmax(var(--spacing-gutter),1fr)_min(100%_-_var(--spacing-gutter)*2,var(--container-content))_minmax(var(--spacing-gutter),1fr)] gap-y-2 pbe-6 [&>*]:[grid-column:2]">
-    <header v-if="!flow" class="bar [grid-column:1/-1]!"><strong>Flow</strong></header>
-    <div v-if="!flow && failure" class="reader-notice" role="alert">
+    <AllTasksPage v-if="tasks" :initial="tasks" />
+    <header v-else-if="!flow" class="bar [grid-column:1/-1]!"><strong>Flow</strong></header>
+    <div v-if="!tasks && !flow && failure" class="reader-notice" role="alert">
       <p class="reader-notice-line" data-state="failed">
         <span class="state-dot" aria-hidden="true" />
         <span>This Flow could not be read: {{ failure }}.</span>
       </p>
       <p>The reader needs the running Local Flow host. Run any flow-page command, such as flow-page bound, to start it, then reload.</p>
     </div>
-    <p v-else-if="!flow" class="reader-notice" role="status">Loading the Flow from the Local Flow host…</p>
-    <template v-else>
+    <p v-else-if="!tasks && !flow" class="reader-notice" role="status">Loading the Flow from the Local Flow host…</p>
+    <template v-else-if="flow">
       <FlowBar />
       <p v-if="connection === 'reconnecting'" class="reader-notice reader-notice-line" data-state="failed" role="status">
         <span class="state-dot" aria-hidden="true" />

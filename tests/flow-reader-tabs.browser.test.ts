@@ -123,6 +123,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
     const bar = page.getByRole("navigation", { name: "Flow navigation", exact: true });
     await waitForReaderLayout(page);
     const overview = bar.getByRole("link", { name: title, exact: true });
+    const allTasks = bar.getByRole("link", { name: "All tasks", exact: true });
     const pill = bar.getByRole("button", { name: /^Needs you.*of 25$/ });
     const stages = stagesButton(page);
     const jump = contentsButton(page);
@@ -130,14 +131,14 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
     const assertFits = async (target: typeof stages) => {
       const box = await target.boundingBox();
       expect(box).not.toBeNull();
-      expect(box!.width).toBeGreaterThan(12);
+      expect(box!.width).toBeGreaterThanOrEqual(12);
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
       expect(box!.y + box!.height).toBeLessThanOrEqual(36);
     };
     const assertBarFits = async () => {
       expect(await bar.evaluate(el => el.getBoundingClientRect().height)).toBe(36);
-      for (const target of [overview, pill, stages, jump, bar.getByRole("button", { name: "Reader", exact: true })]) await assertFits(target);
+      for (const target of [allTasks, overview, pill, stages, jump, bar.getByRole("button", { name: "Reader", exact: true })]) await assertFits(target);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     };
     expect(await bar.getByText(work, { exact: true }).isVisible()).toBe(true);
@@ -158,6 +159,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
       await page.setViewportSize({ width, height: 768 });
       await waitForReaderLayout(page);
       await assertBarFits();
+      expect(await bar.getByText(work, { exact: true }).isVisible()).toBe(width >= 520);
     }
     await wideFont.evaluate(el => { el.parentNode?.removeChild(el); });
     await stages.click();

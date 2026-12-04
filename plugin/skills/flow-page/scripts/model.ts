@@ -1980,6 +1980,39 @@ function metricsView(m: MetricsBody, anchor: string): MetricsView {
   return { ...m, ...(baseline ? { baseline } : {}), measurements };
 }
 
+function questionActivity(s: State, stages: Stage[]) {
+  const asked = new Map(stages.map(stage => [stage.id, [...latestAsks(s, stage.id).values()]]));
+  const retired = new Map(s.retirements.map(retirement => [retirement.question, retirement]));
+  const open = new Map<string, Question>();
+  for (let i = stages.length - 1; i >= 0; i--) {
+    const stage = stages[i]!;
+    if (stage.state !== "in-progress") continue;
+    for (const question of asked.get(stage.id)!) {
+      if (!retired.has(question.id) && !settled(answerState(s, question.id))) open.set(question.id, question);
+    }
+  }
+  return { asked, retired, open };
+}
+
+function wayfinderView(s: State): View["wayfinder"] {
+  return s.wayfinder?.length ? { ...s.wayfinder.at(-1)!, history: s.wayfinder.slice(0, -1) } : undefined;
+}
+
+export function taskView(s: State) {
+  const ordered = s.stages.toSorted((a, b) => a.order - b.order);
+  const labels = stageLabels(ordered);
+  return {
+    flow: s.flow, stages: ordered.map(stage => ({ ...stage, label: labels.get(stage.id)! })),
+    rounds: s.rounds, open: questionActivity(s, ordered).open,
+    blockers: s.progress?.blockers ?? [], lifecycle: s.lifecycle, reached: s.progress?.reached,
+    wayfinder: wayfinderView(s), path: mattPath(s.stages),
+  };
+}
+
+export function openTaskQuestions(s: State): ReadonlyMap<string, Question> {
+  return questionActivity(s, s.stages).open;
+}
+
 export function view(s: State): View {
   const corrections = correctionViews(s);
   const notice = (id: string): CorrectionNotice => ({
@@ -1987,17 +2020,18 @@ export function view(s: State): View {
     corrects: corrections.filter(c => c.replacement.id === id),
   });
   const sourceText = new Map(s.sources.map((x) => [x.id, x.text]));
-  const labels = stageLabels([...s.stages].sort((a, b) => a.order - b.order));
+  const ordered = s.stages.toSorted((a, b) => a.order - b.order);
+  const labels = stageLabels(ordered);
+  const activity = questionActivity(s, ordered);
   const decidedIn = new Map<string, string>();
   for (const c of [...s.closes].sort((a, b) => a.seq - b.seq)) for (const d of c.decisions) decidedIn.set(d.question, c.id);
-  const latestIds = new Set(s.stages.flatMap((st) => [...latestAsks(s, st.id).values()].map((q) => q.id)));
-  const inProgress = new Set(s.stages.filter((st) => st.state === "in-progress").map((st) => st.id));
+  const latestIds = new Set([...activity.asked.values()].flatMap(asked => asked.map(q => q.id)));
   const questions = new Map<string, QuestionView>();
   for (const q of s.questions) {
     const answer = answerView(s, q, notice(endpointId({ kind: "reading", question: q.id })));
     const latest = latestIds.has(q.id);
-    const retired = s.retirements.find((r) => r.question === q.id);
-    const qv: QuestionView = { ...q, context: notice(endpointId({ kind: "context", question: q.id })), result_links: (q.entries ?? []).flatMap((id) => { const link = resultLink(s, id); return link ? [link] : []; }), answer, latest, open: latest && inProgress.has(q.stage) && !retired && !settled(answer.state), asked_again_by: s.questions.filter((x) => x.again === q.id).map((x) => x.id) };
+    const retired = activity.retired.get(q.id);
+    const qv: QuestionView = { ...q, context: notice(endpointId({ kind: "context", question: q.id })), result_links: (q.entries ?? []).flatMap((id) => { const link = resultLink(s, id); return link ? [link] : []; }), answer, latest, open: activity.open.has(q.id), asked_again_by: s.questions.filter((x) => x.again === q.id).map((x) => x.id) };
     if (retired) qv.retired = { reason: retired.reason, time: retired.time };
     if (decidedIn.has(q.id)) qv.decided_in = decidedIn.get(q.id);
     questions.set(q.id, qv);
@@ -2036,7 +2070,7 @@ export function view(s: State): View {
     if (current) rv.history = s.history.filter((h) => h.id === r.id).map((h) => resultView(h, `${r.id}-r${h.revision ?? 1}${h.edit === undefined ? "" : `-edit${h.edit}`}`, false));
     return rv;
   };
-  const stages = [...s.stages].sort((a, b) => a.order - b.order).map((st): StageView => {
+  const stages = ordered.map((st): StageView => {
     const bg = s.backgrounds.find((b) => b.stage === st.id);
     const results = s.results.filter((r) => r.stage === st.id).map((r) => resultView(r, r.id, true));
     const closes = s.closes.filter((c) => c.stage === st.id);
@@ -2055,7 +2089,7 @@ export function view(s: State): View {
         }) },
       })),
     ].sort((a, b) => a.seq - b.seq).map(({ seq: _, ...item }) => item);
-    const asked = [...latestAsks(s, st.id).values()].map((q) => questions.get(q.id)!);
+    const asked = activity.asked.get(st.id)!.map(q => questions.get(q.id)!);
     return {
       ...st, label: labels.get(st.id)!, children: s.stages.filter((x) => x.parent === st.id).map((x) => x.id), results, items,
       readings: (s.readings ?? []).filter(r => r.stage === st.id).map(r => ({ ...r, ...notice(r.id) })),
@@ -2074,12 +2108,13 @@ export function view(s: State): View {
     ...s.questions.filter((q) => q.today?.some((f) => f.source === id)).map((q) => q.id),
     ...s.results.filter((r) => r.document && (r.document.sources.includes(id) || r.document.citations.some((c) => c.source === id))).map((r) => r.id),
   ];
+  const wayfinder = wayfinderView(s);
   return {
     flow: s.flow, revision: s.revision, stages, questions, progress: progressView(s), lifecycle: s.lifecycle, ...(s.migrated ? { migrated: s.migrated } : {}),
     reading: s.reading, corrections,
     path: mattPath(s.stages),
-    ...(s.wayfinder?.length ? { wayfinder: { ...s.wayfinder.at(-1)!, history: s.wayfinder.slice(0, -1) } } : {}),
-    next: stages.filter((st) => st.state === "in-progress").reverse().flatMap((st) => st.asked.filter((q) => q.open).map((q) => q.id)),
+    ...(wayfinder ? { wayfinder } : {}),
+    next: [...activity.open.keys()],
     topics: s.topics.map((t) => ({ ...t, ...notice(t.id), sourceTexts: t.sources.map((x) => sourceText.get(x)!), questions: s.questions.filter((q) => q.topics?.includes(t.id)).map((q) => q.id) })),
     sources: s.sources.map((x) => ({ ...x, cited_by: citers(x.id) })),
     attachments: s.attachments.map((a) => ({

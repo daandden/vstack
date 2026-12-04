@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ASK_REASONS } from "#flow/fields.ts";
+import { blockerClearLabel } from "#flow/reader-attention.ts";
 import { useReaderState } from "~/composables/reader";
 import { readingAge, useReadingClock } from "~/composables/reading-clock";
 import { askLabel, optionLabel, questionOutcome, sourceText, type QuestionView } from "~/utils/flow";
@@ -63,8 +64,7 @@ const hasWhy = computed(() => askReason.value || props.q.brief?.evidence_checked
 const blockerHint = computed(() => {
   const blocker = props.q.clears && f.value.progressLists.blockers.get(props.q.clears);
   if (!blocker || blocker.resolved) return;
-  const count = new Set(blocker.tasks).size;
-  return count ? `unblocks ${count} ${count === 1 ? "task" : "tasks"}` : "clears a blocker";
+  return blockerClearLabel(blocker);
 });
 </script>
 

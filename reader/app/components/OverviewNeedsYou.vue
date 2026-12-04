@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Flow } from "~/utils/flow";
+import { blockerClearLabel } from "#flow/reader-attention.ts";
 import { readingAge, useReadingClock } from "~/composables/reading-clock";
 const { flow, marked } = defineProps<{ flow: Flow; marked: Set<string> }>();
 const now = useReadingClock();
@@ -7,9 +8,7 @@ const rows = computed(() => flow.waiting.queue.map(item => {
   const blocker = "blocker" in item ? item.blocker
     : item.q.clears && flow.waiting.covered.has(item.q.clears) ? flow.progressLists.blockers.get(item.q.clears) : undefined;
   const tasks = blocker && new Set(blocker.tasks);
-  const hint = "q" in item && tasks
-    ? tasks.size ? `unblocks ${tasks.size} ${tasks.size === 1 ? "task" : "tasks"}` : "clears a blocker"
-    : undefined;
+  const hint = "q" in item && blocker ? blockerClearLabel(blocker) : undefined;
   return { item, tasks, hint };
 }));
 </script>

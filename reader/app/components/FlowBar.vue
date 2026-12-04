@@ -2,6 +2,7 @@
 import { Button } from "@ui-sdk/vue/button";
 import { goTo, singleKeys, stageCards, tab } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
+import { useTaskFeed } from "~/composables/task-feed";
 import { stageWorkName } from "~/utils/flow";
 
 const { flow } = useReaderState();
@@ -9,6 +10,11 @@ onMounted(() => {
   try { singleKeys.value = localStorage.getItem("flow-reader:single-keys") !== "false"; } catch {}
 });
 const f = computed(() => flow.value!);
+const { data: other } = useTaskFeed<{ waitingCount: number }>(() => {
+  if (f.value.waiting.count || !f.value.allTasksUrl) return;
+  return `${f.value.allTasksUrl}content?except=${encodeURIComponent(f.value.flow.id)}`;
+});
+const otherLabel = computed(() => other.value && `${other.value.waitingCount} waiting in other tasks`);
 const view = computed(() => {
   const stage = f.value.stage.get(tab.value);
   return stage ? stageWorkName(f.value, stage) : tab.value === "topics" ? "Topics" : "Overview";
@@ -29,14 +35,21 @@ function oldest() {
 <template>
   <nav class="bar sticky inset-bs-0 z-1 [grid-column:1/-1]!" aria-label="Flow navigation">
     <div class="breadcrumbs">
+      <ReaderLink :href="f.allTasksUrl" class="tasks-crumb" aria-label="All tasks">
+        <span class="tasks-crumb-name">All tasks</span><span class="tasks-crumb-back i-lucide-chevron-left" aria-hidden="true" />
+      </ReaderLink>
+      <span class="breadcrumb-divider tasks-divider" aria-hidden="true">/</span>
       <a href="#overview" :title="f.flow.title" dir="auto">{{ f.flow.title }}</a>
-      <span class="breadcrumb-divider" aria-hidden="true">/</span>
+      <span class="breadcrumb-divider view-divider" aria-hidden="true">/</span>
       <span class="view-name" :title="view" dir="auto">{{ view }}</span>
     </div>
     <div class="bar-actions">
-      <Button v-if="f.waiting.count" data-state="waiting" data-reader-button="normal" class="needs-you" @click="oldest">
-        <span class="state-dot" aria-hidden="true" /><span>{{ pill }}</span>
+      <Button v-if="f.waiting.count" data-state="waiting" data-reader-button="normal" class="needs-you" :aria-label="pill" @click="oldest">
+        <span class="state-dot" aria-hidden="true" /><span class="pill-long">{{ pill }}</span><span class="pill-count" aria-hidden="true">{{ f.waiting.count }}</span>
       </Button>
+      <ReaderLink v-else-if="otherLabel" :href="f.allTasksUrl" :data-state="other?.waitingCount ? 'waiting' : 'unknown'" data-reader-button="normal" class="needs-you" :aria-label="otherLabel">
+        <span class="state-dot" aria-hidden="true" /><span class="pill-long">{{ otherLabel }}</span><span class="pill-count" aria-hidden="true">{{ other?.waitingCount }}</span>
+      </ReaderLink>
       <BarMenu name="Stages" icon="i-lucide-layers" hotkey="m"><StagesMenu :flow="f" /></BarMenu>
       <BarMenu name="Contents" icon="i-lucide-list" hotkey="g"><ContentsMenu :flow="f" /></BarMenu>
       <BarMenu name="Reader" icon="i-lucide-sliders-horizontal"><ReaderSettings :flow="f" /></BarMenu>
@@ -60,13 +73,15 @@ function oldest() {
 .breadcrumbs { gap: var(--spacing-2); min-inline-size: 36px; }
 .breadcrumbs a, .view-name { overflow: hidden; text-overflow: ellipsis; }
 .breadcrumbs a { min-inline-size: 24px; font-weight: var(--font-weight-semibold); color: var(--color-text); }
+.breadcrumbs .tasks-crumb { flex: none; min-inline-size: 0; font-weight: inherit; color: var(--color-subtext1); }
+.tasks-crumb-back, .pill-count { display: none; }
 .breadcrumb-divider { color: var(--color-overlay0); font-size: var(--text-small); }
 .view-name { color: var(--color-subtext1); }
 .bar-actions { flex: none; max-inline-size: calc(100% - 36px - var(--spacing-2)); gap: var(--spacing-1); }
-.needs-you > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.needs-you > .pill-long { overflow: hidden; text-overflow: ellipsis; }
 .bar-actions > .needs-you {
   min-block-size: 22px;
-  margin-inline-end: var(--spacing-1);
+  margin-inline-end: var(--spacing-2);
   padding-inline: var(--spacing-2);
   gap: 6px;
   font-size: var(--text-small);
@@ -76,5 +91,14 @@ function oldest() {
   background: var(--color-surface0);
 }
 .bar-actions > .needs-you:hover { background: var(--color-surface1); }
-@media (width < 520px) { .bar { padding-inline: var(--spacing-3); } }
+@media (width < 520px) {
+  .bar { padding-inline: var(--spacing-3); }
+  .bar .tasks-crumb { position: relative; display: grid; place-items: center; inline-size: 12px; min-block-size: 24px; overflow: visible; }
+  .bar .tasks-crumb::after { content: ""; position: absolute; inset-block: 0; inset-inline: -6px; }
+  .bar .breadcrumbs a:not(.tasks-crumb) { max-inline-size: 16ch; }
+  .bar .needs-you { margin-inline-end: 1px; }
+  .tasks-crumb-back { display: block; }
+  .tasks-crumb-name, .tasks-divider, .view-divider, .view-name, .bar .pill-long { display: none; }
+  .bar .pill-count { display: inline; }
+}
 </style>

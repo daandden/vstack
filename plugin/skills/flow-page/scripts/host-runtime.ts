@@ -2,10 +2,11 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { extname } from "node:path";
 import { parseArgs } from "node:util";
-import { attest, capability, originOf, readerBundle, record, recordPath, same, secrets, version, type HostRecord, type Runtimes } from "./live.ts";
+import { allTasksPath, attest, capability, flowUrl, originOf, projectCapability, readerBundle, record, recordPath, same, secrets, version, type HostRecord, type Runtimes } from "./live.ts";
 import { SLUG, view, type State } from "./model.ts";
 import { learning } from "./learning.ts";
 import { hostedStore } from "./store.ts";
+import { allTasks, countOtherWaiting } from "./all-tasks.ts";
 import { writeAtomic } from "./files.ts";
 import { observations, observationVersion, observing } from "./observations.ts";
 import type { Content, PickerPresence, Presence, Versions } from "./host-api.ts";
@@ -164,6 +165,28 @@ function readerAsset(req: Request): Response {
   return response(req.method === "HEAD" ? null : bytes, 200, { "Content-Type": executableMime[extname(path).toLowerCase()] ?? "application/octet-stream" });
 }
 
+function tasks(req: Request, endpoint: "shell" | "content"): Response {
+  const url = new URL(req.url);
+  const m = url.pathname.match(/^\/tasks\/([^/]+)\/([a-f0-9]{64})(\/.*)?$/);
+  if (!m) return missing();
+  let key: string;
+  try { key = decodeURIComponent(m[1]); } catch { return missing(); }
+  if (!same(m[2], projectCapability(secret.read, key))) return missing();
+  if (req.method !== "GET" && req.method !== "HEAD") return response("Read-only host.", 405, { Allow: "GET, HEAD" });
+  if (m[3] === undefined) return response(null, 308, { Location: `${url.pathname}/${url.search}` });
+  if (m[3] !== (endpoint === "shell" ? "/" : "/content")) return missing();
+  const store = hostedStore(home, key);
+  if (!store) return missing();
+  const json = (body: unknown) => response(req.method === "HEAD" ? null : JSON.stringify(body), 200, { "Content-Type": "application/json" });
+  const except = url.searchParams.get("except");
+  if (endpoint === "content" && except !== null) return json({ waitingCount: countOtherWaiting(store.activities(), except) });
+  const summary = allTasks(store.activities(), id => flowUrl(port, secret.read, key, id).slice(origin.length), Date.now());
+  if (endpoint === "content") return json(summary);
+  return response(req.method === "HEAD" ? null : JSON.stringify({ tasks: summary, hostGeneration: instance, readerGeneration: readerVersion }), 200, {
+    "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp,
+  });
+}
+
 async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
   if (!["GET", "HEAD", "POST"].includes(req.method)) return response("Unsupported method.", 405);
   const url = new URL(req.url);
@@ -202,7 +225,7 @@ async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
   if (endpoint === "shell" || endpoint === "content") {
     const content = view(s);
     const project = key === "_global" ? "Global" : key.replace(/-[0-9a-f]{6}$/, "");
-    const initial = { ...content, project, questions: [...content.questions.values()], runtimes: await runtimes(s, key) } satisfies Content;
+    const initial = { ...content, project, questions: [...content.questions.values()], runtimes: await runtimes(s, key), allTasksUrl: allTasksPath(secret.read, key) } satisfies Content;
     if (endpoint === "content") return json(initial);
     return response(req.method === "HEAD" ? null : JSON.stringify({ content: initial, hostGeneration: instance, readerGeneration: readerVersion }), 200, {
       "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp,
@@ -274,7 +297,7 @@ function start(fetch: (req: Request) => Response | Promise<Response>) {
 }
 
 export const host: FlowHost = {
-  start, hello, hold, picker, readerAsset, flow, missing,
+  start, hello, hold, picker, readerAsset, flow, allTasks: tasks, missing,
   storage() { return response(JSON.stringify({ storage: "sqlite" }), 200, { "Content-Type": "application/json" }); },
   failure(error: unknown) { return (error as NodeJS.ErrnoException).code === "ENOENT" ? missing() : response("Flow presentation is unavailable. The committed Flow content is unchanged.", 500); },
   stop() { setTimeout(shutdown, 50); return response("Stopping."); },

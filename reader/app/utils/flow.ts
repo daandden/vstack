@@ -1,9 +1,11 @@
 import type { Attachment, QuestionView, ResultView, StageView, View } from "#flow/model.ts";
 import type { Runtimes } from "#flow/live.ts";
 import type { Content, Observations } from "#flow/host-api.ts";
+import { latestStatus, mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
 import { inline } from "./format";
 
 export type { Attachment, QuestionView, ResultView, StageView, Runtimes, Observations, Content };
+export { stageWorkName };
 export type ReadingBlock = View["reading"]["historical"][number];
 type Entry = ReadingBlock & Partial<Pick<View["reading"]["publications"][number], "position" | "publication">>;
 type Round = Extract<StageView["items"][number], { type: "round" }>["round"];
@@ -13,9 +15,7 @@ export type ReadingSection =
   | { type: "entry"; id: string; block: Entry };
 export type ContentsRow = { id: string; label: string; number?: number; hint?: string; waiting?: boolean };
 type StageEntries = { historical: Entry[]; publications: Entry[] };
-type WaitingItem = { id: string; title: string; q: QuestionView; concern: boolean; lead?: string; status: string; timestamp: number; time?: string };
-type Blocker = Content["progress"]["blockers"][number];
-type WaitingBlocker = { id: string; title: string; blocker: Blocker; timestamp: number; time: string };
+type WaitingItem = { id: string; title: string; q: QuestionView; concern: boolean; lead?: string; status: string; timestamp: number; time: string | undefined };
 type WaitingStage = { stage: StageView; name: string; items: WaitingItem[]; count: number };
 type FlowIndex = Omit<Content, "next" | "reading"> & {
   question: Map<string, QuestionView>;
@@ -53,13 +53,11 @@ export function flowOf({ next, reading, ...content }: Content) {
     aliases,
   };
   const rounds = new Map<string, Round>();
-  let latestRound: Round | undefined;
   for (const stage of index.stages) {
     for (const item of stage.items) {
       if (item.type !== "round") continue;
       const { round } = item;
       rounds.set(round.id, round);
-      if (!latestRound || round.seq >= latestRound.seq) latestRound = round;
     }
   }
   const activeStage = index.stages.findLast(stage => stage.state === "in-progress");
@@ -98,7 +96,7 @@ export function flowOf({ next, reading, ...content }: Content) {
     decided: projectDecided(index.stages),
     stageEntries,
     rounds,
-    catchUp: { goal: index.flow.title, now: latestRound?.now, agent: activeStage },
+    catchUp: { goal: index.flow.title, now: latestStatus(rounds.values()), agent: activeStage },
     stageless,
     topicNotes: index.topics.filter(topic => {
       const entry = byId.get(topic.id);
@@ -126,7 +124,6 @@ const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 function projectWaiting(flow: FlowIndex, next: string[], rounds: ReadonlyMap<string, Round>) {
   const items: WaitingItem[] = [];
   const byStage = new Map<string, WaitingStage>();
-  const covering = new Map<string, QuestionView>();
   for (const id of next) {
     const q = flow.question.get(id);
     if (!q) continue;
@@ -140,25 +137,13 @@ function projectWaiting(flow: FlowIndex, next: string[], rounds: ReadonlyMap<str
     const lead = (q.brief ? round?.now : undefined)
       ?? sentences.segment(q.description.trim())[Symbol.iterator]().next().value?.segment.trim();
     const status = q.answer.state !== "open" ? foldedQuestionOutcome(q) : concern ? "Concern" : "Open";
-    const timestamp = round?.time ? Date.parse(round.time) : NaN;
-    const item = { id, title: q.title, q, concern, lead, status, timestamp, time: Number.isFinite(timestamp) ? round?.time : undefined };
-    if (q.clears && !covering.has(q.clears)) covering.set(q.clears, q);
+    const item = { ...waitingQuestion(q, round), concern, lead, status };
     items.push(item);
     group.items.push(item);
     group.count++;
   }
-  const queue: (WaitingItem | WaitingBlocker)[] = [...items];
-  const covered = new Set<string>();
-  for (const blocker of flow.progress.blockers) {
-    if (blocker.resolved) continue;
-    if (covering.has(blocker.id)) covered.add(blocker.id);
-    else queue.push({ id: blocker.id, title: blocker.text, blocker, time: blocker.opened, timestamp: Date.parse(blocker.opened) });
-  }
-  const order = (item: WaitingItem | WaitingBlocker) => Number.isFinite(item.timestamp) ? item.timestamp : Infinity;
-  const seq = (item: WaitingItem | WaitingBlocker) => "q" in item ? rounds.get(item.q.round)?.seq ?? Infinity : Infinity;
-  queue.sort((a, b) => order(a) - order(b) || seq(a) - seq(b));
-  const rank = new Map(queue.map((item, i) => [item.id, i]));
-  return { items, byStage, queue, rank, covering, covered, oldest: queue[0], count: queue.length };
+  const waiting = mergeWaiting(items, flow.progress.blockers, rounds);
+  return { ...waiting, items, byStage, rank: new Map(waiting.queue.map((item, i) => [item.id, i])) };
 }
 
 const isDecided = (q: QuestionView) => q.answer.state === "picked" || q.answer.state === "resolved";
@@ -335,15 +320,6 @@ export function changesSinceVisit(flow: Flow, seen: Visit) {
 
 export function questionHasConcern(flow: Pick<FlowIndex, "question">, q: QuestionView): boolean {
   return q.answer.reading?.outcome === "concern" || (!!q.again && flow.question.get(q.again)?.answer.reading?.outcome === "concern");
-}
-
-export function stageWorkName(flow: Pick<FlowIndex, "wayfinder">, stage: StageView): string {
-  if (!stage.ticket || !flow.wayfinder) return stage.label;
-  const id = stage.ticket.replace(/^#/, "");
-  const match = (t: { id: string }) => t.id.replace(/^#/, "") === id;
-  return flow.wayfinder.tickets.find(match)?.title
-    ?? flow.wayfinder.history.findLast(map => map.tickets.some(match))?.tickets.find(match)?.title
-    ?? stage.label;
 }
 
 export const optionLabel = (q: QuestionView, letter: string) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter;

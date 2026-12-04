@@ -1,0 +1,128 @@
+import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { createAgent } from "@ui-sdk/vue/agent";
+import { chromium } from "playwright-core";
+import { decisionBrief } from "./support/decision-brief.ts";
+import { ENV } from "./support/fixture.ts";
+import { storedActivity } from "./support/flow-store.ts";
+
+const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
+const blocker = "Confirm that the regional deployment window is available before the fallback traffic leaves the current production region.";
+const nextRecordedSecond = () => Bun.sleep(1000 - Date.now() % 1000 + 20);
+const question = (ref: string, title: string, clears?: string) => ({
+  ref, title, description: "The release is ready for a decision.", brief: decisionBrief(ref),
+  needs: [{ kind: "prose", need: "Compare the consequences for the rollout." }],
+  options: [{ label: "Keep the rollout", does: "Keeps the release plan", gains: ["Keeps the current safeguards"], costs: ["No earlier launch"] },
+    { label: "Move the rollout", does: "Changes the release date", gains: ["Releases sooner"], costs: ["Less time to prepare"] }],
+  ...(clears ? { clears } : {}),
+});
+
+test("All tasks links the oldest waiting item, opens a row through the agent bridge, and counts other tasks once", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-all-tasks-")));
+  const home = join(root, "flow-home");
+  mkdirSync(home);
+  const socket = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const port = socket.port;
+  socket.stop(true);
+  const cli = (args: string[], items?: object[]) => {
+    const p = Bun.spawnSync([process.execPath, SCRIPT, ...args, "--home", home, "--session", "all-tasks-reader"], {
+      cwd: root, env: { ...ENV, HOME: join(root, "default-home"), VSTACK_FLOW_PORT: String(port) },
+      stdin: items ? new TextEncoder().encode(JSON.stringify({ version: 1, items })) : "ignore", stdout: "pipe", stderr: "pipe",
+    });
+    if (p.exitCode) throw new Error(p.stderr.toString());
+    return JSON.parse(p.stdout.toString());
+  };
+  const browser = await chromium.launch();
+  try {
+    const current = cli(["open", "--skill", "to-spec", "--title", "Write the rollout spec"]);
+    const taskTitle = "Deploy to the European service catalogue";
+    const task = cli(["open", "--skill", "grill-with-docs", "--title", taskTitle]);
+    const oldest = cli(["submit"], [{ kind: "blocker", ref: "window", text: blocker }]).refs.window;
+    await nextRecordedSecond();
+    cli(["open", "--flow", task.flow, "--skill", "implement"]);
+    const later = "Which region gets the release first?";
+    cli(["submit"], [{ kind: "round", now: "The release plan is ready.", questions: [question("region", later)] }]);
+    await nextRecordedSecond();
+    cli(["open", "--skill", "grill-with-docs", "--title", "Set the maintenance schedule"]);
+    const covered = cli(["submit"], [{ kind: "blocker", ref: "approval", text: "The release needs an approval." }]).refs.approval;
+    const ownQuestion = "Keep the Thursday maintenance slot?";
+    cli(["submit"], [{ kind: "round", now: "The Thursday slot has capacity.", questions: [question("slot", ownQuestion, covered)] }]);
+    const stalled = cli(["open", "--skill", "implement", "--title", "Check release notes"]);
+    storedActivity(home, stalled.flow, null, Date.now() - 65 * 60_000);
+    const page = await browser.newPage({ viewport: { width: 880, height: 768 } });
+    page.setDefaultTimeout(3000);
+    await page.goto(current.live.url);
+    const bar = page.getByRole("navigation", { name: "Flow navigation" });
+    const crumb = bar.getByRole("link", { name: "All tasks", exact: true });
+    await crumb.waitFor();
+    const listUrl = new URL((await crumb.getAttribute("href"))!, current.live.url).href;
+    const otherPill = bar.getByRole("link", { name: "3 waiting in other tasks" });
+    await otherPill.waitFor();
+    expect(await otherPill.getAttribute("href")).toBe(new URL(listUrl).pathname);
+    await page.setViewportSize({ width: 320, height: 768 });
+    expect(await crumb.isVisible()).toBe(true);
+    expect(await bar.getByRole("link", { name: "Write the rollout spec" }).isVisible()).toBe(true);
+    expect(await bar.getByText("Overview", { exact: true }).isVisible()).toBe(false);
+    expect(await otherPill.innerText()).toBe("3");
+    for (const name of ["Stages", "Contents", "Reader"]) expect(await bar.getByRole("button", { name, exact: true }).isVisible()).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await crumb.click();
+    await page.waitForURL(listUrl);
+    const group = page.getByRole("region", { name: /Needs you.*3 in 2 tasks · oldest first/ });
+    await group.waitFor();
+    expect(await group.getByRole("link").allTextContents()).toEqual([`${blocker} →`, `${ownQuestion} →`]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    const oldestLink = group.getByRole("link", { name: blocker, exact: true });
+    expect(new URL((await oldestLink.getAttribute("href"))!, listUrl).hash).toBe(`#${oldest}`);
+    expect(await group.getByText(/blocked.*2 open/).count()).toBe(1);
+    expect(await group.getByText(/clears a blocker/).isVisible()).toBe(true);
+    expect(await page.getByRole("term").count()).toBe(0);
+    const openStalled = page.getByRole("button", { name: "Check release notes", exact: true });
+    await openStalled.focus();
+    await openStalled.press("Enter");
+    expect(await openStalled.getAttribute("aria-expanded")).toBe("true");
+    expect(await page.getByText(/at least 1 h/).first().isVisible()).toBe(true);
+    expect(await page.getByText(/The exact time is unknown\./).isVisible()).toBe(true);
+    expect(await page.getByText(`bun "$(realpath skill://flow-page/scripts/flow-page.ts)" bind --flow ${stalled.flow} --stage ${stalled.stage}`, { exact: true }).isVisible()).toBe(true);
+    await openStalled.press("Space");
+    expect(await openStalled.getAttribute("aria-expanded")).toBe("false");
+    const act = async (text: string, action: string, ...args: boolean[]) => {
+      await page.waitForFunction(() => "flowReaderAgent" in window);
+      const result = await page.evaluate(async ({ text, action, args }) => {
+        const agent = (window as unknown as { flowReaderAgent: ReturnType<typeof createAgent> }).flowReaderAgent;
+        const matches = await agent.query({ text });
+        const entry = Array.isArray(matches) && matches.find(e => !e.offPage && e.label?.includes(text) && e.actions.includes(action));
+        if (!entry) throw new Error(`Missing ${text} in ${JSON.stringify(matches)}`);
+        return agent.act({ steps: [{ ref: entry.ref, action, args }] });
+      }, { text, action, args });
+      expect(result.ok, result.error?.message).toBe(true);
+    };
+    const follow = async (text: string, url: string) => {
+      await Promise.all([
+        page.waitForURL(url),
+        act(text, "press").catch(error => {
+          if (!String(error).includes("Execution context was destroyed")) throw error;
+        }),
+      ]);
+    };
+    await follow(blocker, `**/#${oldest}`);
+    await page.getByRole("button", { name: blocker }).waitFor();
+    await page.goBack();
+    await group.waitFor();
+    await act(taskTitle, "setOpen", true);
+    const catchUp = group.getByLabel("Catch-up");
+    await catchUp.getByText("The release plan is ready.", { exact: true }).waitFor();
+    await catchUp.getByRole("navigation", { name: "Matt flow path" }).waitFor();
+    await follow("Open the task", task.live.url);
+    const overviewQueue = page.getByRole("region", { name: /Needs you/ }).first();
+    await overviewQueue.getByRole("button", { name: blocker }).waitFor();
+    expect(await overviewQueue.getByRole("button", { name: new RegExp(later.slice(0, -1)) }).isVisible()).toBe(true);
+    expect(await page.getByLabel("Catch-up").first().getByText("The release plan is ready.", { exact: true }).isVisible()).toBe(true);
+  } finally {
+    await browser.close();
+    cli(["host", "stop"]);
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -37667,6 +37667,19 @@ var init_versions = __esm(async () => {
   versions = flowHandler((request) => host.flow(request, "versions"));
 });
 
+// reader/.output/server/chunks/routes/tasks/_key/_cap/content.mjs
+var exports_content2 = {};
+__export(exports_content2, {
+  default: () => content2
+});
+var content2;
+var init_content2 = __esm(async () => {
+  init_nitro();
+  init_vue();
+  await init_flow_host();
+  content2 = flowHandler((request) => host.allTasks(request, "content"));
+});
+
 // node_modules/nostics/dist/index.mjs
 function formatDiagnostic(diagnostic) {
   const header = `[${diagnostic.name}] ${diagnostic.message}`;
@@ -41439,6 +41452,613 @@ var init_utils2 = __esm(() => {
   init_unhead_DJuZwX9c();
 });
 
+// node_modules/@ui-sdk/core/dist/foundation/kernel/early-text.js
+function noteEarlyText() {
+  if (early || typeof document === "undefined") {
+    return;
+  }
+  early = /* @__PURE__ */ new WeakMap;
+  for (const input of Array.from(document.querySelectorAll("input"))) {
+    if (input.value !== input.defaultValue) {
+      early.set(input, input.value);
+    }
+  }
+}
+var early;
+var init_early_text = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/order.js
+function inDocumentOrder(entries) {
+  const count = entries.length;
+  if (count <= 1) {
+    return entries;
+  }
+  const firstParent = entries[0].el.parentNode;
+  if (firstParent) {
+    let sameParent = true;
+    let contiguous = true;
+    for (let index = 1;index < count; index++) {
+      const el = entries[index].el;
+      if (el.parentNode !== firstParent) {
+        sameParent = false;
+        break;
+      }
+      if (contiguous && entries[index - 1].el.nextElementSibling !== el) {
+        contiguous = false;
+      }
+    }
+    if (sameParent) {
+      if (contiguous) {
+        return entries;
+      }
+      if ("firstElementChild" in firstParent) {
+        const byElement = /* @__PURE__ */ new Map;
+        for (let index = 0;index < count; index++) {
+          byElement.set(entries[index].el, entries[index]);
+        }
+        const sorted = [];
+        let budget = count * walkPerEntry;
+        for (let child = firstParent.firstElementChild;child && budget--; child = child.nextElementSibling) {
+          const entry = byElement.get(child);
+          if (entry && sorted.push(entry) === count) {
+            return sorted;
+          }
+        }
+      }
+    }
+  }
+  let container = count < walkFrom ? null : firstParent;
+  while (container) {
+    let containsAll = true;
+    for (let index = 0;index < count; index++) {
+      if (!container.contains(entries[index].el)) {
+        containsAll = false;
+        break;
+      }
+    }
+    if (containsAll) {
+      break;
+    }
+    container = container.parentNode;
+  }
+  if (container) {
+    const byElement = /* @__PURE__ */ new Map;
+    for (let index = 0;index < count; index++) {
+      byElement.set(entries[index].el, entries[index]);
+    }
+    const sorted = [];
+    const walker = entries[0].el.ownerDocument.createTreeWalker(container, 1);
+    let budget = count * walkPerEntry;
+    for (let node = container;node && budget--; node = walker.nextNode()) {
+      const entry = byElement.get(node);
+      if (entry && sorted.push(entry) === count) {
+        return sorted;
+      }
+    }
+  }
+  return entries.sort((a, b) => documentOrder(a.el, b.el));
+}
+function createOrder() {
+  const entries = /* @__PURE__ */ new Map;
+  let order;
+  let joined = [];
+  let left = false;
+  let moves;
+  const watched = /* @__PURE__ */ new Set;
+  const current = (entry) => entries.get(entry.key) === entry;
+  function watch(added, list) {
+    moves ??= new MutationObserver(() => order = undefined);
+    const last = list[list.length - 1]?.el;
+    for (const { el } of added) {
+      for (let node = el.parentNode;node && !watched.has(node); node = node.parentNode) {
+        watched.add(node);
+        moves.observe(node, { childList: true });
+        if (node.contains(last)) {
+          break;
+        }
+      }
+    }
+  }
+  function sorted() {
+    const connected = [];
+    for (const entry of entries.values()) {
+      if (entry.el.isConnected) {
+        connected.push(entry);
+      }
+    }
+    const list = inDocumentOrder(connected);
+    if (list.length < entries.size) {
+      return list;
+    }
+    if (typeof MutationObserver !== "undefined") {
+      moves?.disconnect();
+      watched.clear();
+      watch(list, list);
+    }
+    return order = list;
+  }
+  function updated(kept) {
+    const added = joined.filter(current);
+    if (added.some((entry) => !entry.el.isConnected)) {
+      return;
+    }
+    const list = kept.filter(current);
+    if (added.length * Math.log2(list.length + 2) > list.length) {
+      return;
+    }
+    for (const entry of added) {
+      let low = 0;
+      let high = list.length;
+      while (low < high) {
+        const middle = low + high >> 1;
+        if (isAfter(list[middle].el, entry.el)) {
+          low = middle + 1;
+        } else {
+          high = middle;
+        }
+      }
+      list.splice(low, 0, entry);
+    }
+    if (moves) {
+      watch(added, list);
+    }
+    return list;
+  }
+  return {
+    list() {
+      if (moves?.takeRecords().length) {
+        order = undefined;
+      }
+      if (order && (joined.length || left)) {
+        order = updated(order);
+      }
+      joined = [];
+      left = false;
+      return order ?? sorted();
+    },
+    add(entry) {
+      if (order && entries.has(entry.key)) {
+        left = true;
+      }
+      entries.set(entry.key, entry);
+      if (order) {
+        joined.push(entry);
+      }
+      return () => {
+        if (!current(entry)) {
+          return;
+        }
+        entries.delete(entry.key);
+        left = true;
+        if (!entries.size) {
+          moves?.disconnect();
+          watched.clear();
+          order = undefined;
+        }
+      };
+    },
+    get: (key) => entries.get(key),
+    size: () => entries.size
+  };
+}
+var following = 4, isAfter = (node, later) => !!(node.compareDocumentPosition(later) & following), documentOrder = (a, b) => isAfter(a, b) ? -1 : 1, walkFrom = 16, walkPerEntry = 32;
+var init_order = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/trusted.js
+var trusted = (event) => event.isTrusted;
+var init_trusted = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/forms/value.js
+function prototypeValue(el) {
+  return Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value");
+}
+function pageDocument(el) {
+  const doc = el.ownerDocument;
+  return doc.defaultView ? doc : globalThis.document ?? doc;
+}
+function afterReset(event, run) {
+  setTimeout(() => {
+    if (!event.defaultPrevented) {
+      run();
+    }
+  });
+}
+function writingFromScript(el) {
+  for (let node = el;node; node = node.parentElement) {
+    if (scriptWrites.has(node)) {
+      return true;
+    }
+  }
+  return false;
+}
+function writeValue(el, value, options) {
+  if (options?.asUser && !writingFromScript(el)) {
+    prototypeValue(el).set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  } else if (el.value !== value) {
+    el.value = value;
+  }
+}
+function notify(el, source) {
+  watchers.get(el)?.forEach((listener) => listener(source));
+}
+function watchValue(el, listener) {
+  let listeners = watchers.get(el);
+  if (!listeners) {
+    listeners = /* @__PURE__ */ new Set;
+    watchers.set(el, listeners);
+    intercept(el);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size) {
+      return;
+    }
+    watchers.delete(el);
+    release(el);
+  };
+}
+function intercept(el) {
+  let layer = wrapped.get(el);
+  if (!layer || !Object.getOwnPropertyDescriptor(el, "value")) {
+    const own = Object.getOwnPropertyDescriptor(el, "value");
+    const base = own ?? prototypeValue(el);
+    const wrapper2 = {
+      configurable: true,
+      enumerable: base.enumerable,
+      get() {
+        return base.get.call(el);
+      },
+      set(value) {
+        base.set.call(el, value);
+        notify(el, "write");
+      }
+    };
+    Object.defineProperty(el, "value", wrapper2);
+    layer = {
+      wrapper: wrapper2,
+      unwrap: () => {
+        if (own) {
+          Object.defineProperty(el, "value", own);
+        } else {
+          delete el.value;
+        }
+      }
+    };
+    wrapped.set(el, layer);
+  }
+  const { wrapper, unwrap } = layer;
+  const onInput = () => notify(el, "input");
+  const onReset = (event) => {
+    if (event.target === el.form) {
+      afterReset(event, () => notify(el, "reset"));
+    }
+  };
+  const doc = pageDocument(el);
+  el.addEventListener("input", onInput);
+  doc.addEventListener("reset", onReset, true);
+  restores.set(el, () => {
+    el.removeEventListener("input", onInput);
+    doc.removeEventListener("reset", onReset, true);
+    if (Object.getOwnPropertyDescriptor(el, "value")?.set === wrapper.set) {
+      unwrap();
+      wrapped.delete(el);
+    }
+  });
+}
+function release(el) {
+  restores.get(el)?.();
+  restores.delete(el);
+}
+function keepsValueOnReset(value, defaultValue) {
+  return value !== undefined && defaultValue === undefined;
+}
+var watchers, scriptWrites, restores, wrapped;
+var init_value = __esm(() => {
+  watchers = /* @__PURE__ */ new WeakMap;
+  scriptWrites = /* @__PURE__ */ new Set;
+  restores = /* @__PURE__ */ new WeakMap;
+  wrapped = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/forms/form.js
+function formInternals(el) {
+  return el ? internalsOf.get(el)?.internals : undefined;
+}
+function valueMissingMessage(type) {
+  if (typeof document === "undefined") {
+    return "";
+  }
+  if (!messages.has(type)) {
+    const control = type === "select" ? document.createElement("select") : Object.assign(document.createElement("input"), { type });
+    control.name = "message";
+    control.required = true;
+    messages.set(type, control.validationMessage);
+  }
+  return messages.get(type);
+}
+function submitImplicitly(form) {
+  if (!form) {
+    return;
+  }
+  const button = defaultButton(form);
+  if (button) {
+    if (!button.disabled) {
+      button.click();
+    }
+    return;
+  }
+  if (blocking(Array.from(form.elements)).filter((el) => !segments.has(el)).length <= 1) {
+    form.requestSubmit();
+  }
+}
+function dispatchChange(el, types = ["input", "change"]) {
+  if (!el || writingFromScript(el)) {
+    return;
+  }
+  queueMicrotask(() => {
+    if (!el.isConnected) {
+      return;
+    }
+    if (types.includes("input")) {
+      el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    }
+    if (types.includes("change")) {
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+}
+function watchDocumentReset(input, run) {
+  const doc = pageDocument(input);
+  let watcher = documentResets.get(doc);
+  if (!watcher) {
+    const entries = /* @__PURE__ */ new Set;
+    const listen = (event) => {
+      for (const entry2 of entries) {
+        if (event.target === entry2.input.form) {
+          afterReset(event, entry2.run);
+        }
+      }
+    };
+    doc.addEventListener("reset", listen, true);
+    watcher = { entries, listen };
+    documentResets.set(doc, watcher);
+  }
+  const entry = { input, run };
+  watcher.entries.add(entry);
+  return () => {
+    watcher.entries.delete(entry);
+    if (!watcher.entries.size) {
+      doc.removeEventListener("reset", watcher.listen, true);
+      documentResets.delete(doc);
+    }
+  };
+}
+function associate(input, options) {
+  const unwatchReset = watchDocumentReset(input, () => {
+    options.reset();
+    options.write();
+  });
+  const onFocus = () => options.focus();
+  input.addEventListener("focus", onFocus);
+  const unwatchFieldsets = watchFieldsets(input, options.disabled);
+  return () => {
+    unwatchReset();
+    input.removeEventListener("focus", onFocus);
+    unwatchFieldsets();
+  };
+}
+function watchFieldsets(el, onChange) {
+  let disabled;
+  let observer;
+  let active = true;
+  const check = () => {
+    let lastFieldset = null;
+    let now = false;
+    for (let node = el.parentElement;node; node = node.parentElement) {
+      if (node instanceof HTMLFieldSetElement) {
+        lastFieldset = node;
+        if (!now && node.disabled) {
+          const legend = node.querySelector(":scope > legend");
+          if (!legend?.contains(el)) {
+            now = true;
+          }
+        }
+      }
+    }
+    if (lastFieldset && typeof MutationObserver !== "undefined") {
+      observer ??= new MutationObserver(check);
+      observer.disconnect();
+      for (let node = el.parentElement;node; node = node.parentElement) {
+        observer.observe(node, {
+          childList: true,
+          attributeFilter: ["disabled"]
+        });
+        if (node === lastFieldset) {
+          break;
+        }
+      }
+    } else {
+      observer?.disconnect();
+    }
+    if (now !== disabled) {
+      onChange(disabled = now);
+    }
+  };
+  const watch = () => {
+    if (!active) {
+      return;
+    }
+    check();
+    moves.set(el, check);
+  };
+  if (el.isConnected) {
+    watch();
+  } else {
+    queueMicrotask(watch);
+  }
+  return () => {
+    active = false;
+    observer?.disconnect();
+    moves.delete(el);
+  };
+}
+function bindHiddenInput(input, options) {
+  const write = () => {
+    const checked = options.checked();
+    if (input.checked !== checked) {
+      input.checked = checked;
+    }
+    const indeterminate = options.indeterminate?.() ?? false;
+    if (input.indeterminate !== indeterminate) {
+      input.indeterminate = indeterminate;
+    }
+  };
+  write();
+  const cleanups = [
+    options.subscribe(write),
+    associate(input, { ...options, write })
+  ];
+  const onClick = (event) => {
+    const control = options.control?.();
+    if (!control || isLabelable(control)) {
+      return;
+    }
+    event.preventDefault();
+    options.focus();
+    options.activate?.(event);
+  };
+  input.addEventListener("click", onClick);
+  cleanups.push(() => input.removeEventListener("click", onClick));
+  queueMicrotask(() => {
+    const control = options.control?.();
+    if (control && !isLabelable(control)) {
+      cleanups.push(labelledBy(control, () => labelsOf(input)));
+    }
+  });
+  return () => cleanups.forEach((cleanup) => cleanup());
+}
+function bindValueInput(input, options) {
+  const write = () => writeValue(input, options.value());
+  write();
+  const onChange = (event) => {
+    if (!trusted(event) || input.value === options.value()) {
+      return;
+    }
+    options.autofill?.(input.value);
+    write();
+  };
+  input.addEventListener("change", onChange);
+  const cleanups = [
+    options.subscribe(write),
+    associate(input, { ...options, write }),
+    () => input.removeEventListener("change", onChange)
+  ];
+  return () => cleanups.forEach((cleanup) => cleanup());
+}
+function bindInternals(el, options) {
+  const attached = internalsOf.get(el);
+  return attached ? attached.bind(el, attached.internals, options) : () => {};
+}
+function isLabelable(el) {
+  return el instanceof HTMLButtonElement || el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || el instanceof HTMLMeterElement || el instanceof HTMLOutputElement || el instanceof HTMLProgressElement || internalsOf.has(el);
+}
+function nameFromLabels(el, target = el) {
+  return formInternals(el) ? labelledBy(target, () => labelsOf(el), el) : () => {};
+}
+function nameFromLegend(el) {
+  return labelledBy(el, () => {
+    const labels = formInternals(el) ? labelsOf(el) : [];
+    const set = el.parentElement?.closest(setSelector);
+    if (labels.length || !set || el instanceof HTMLFieldSetElement) {
+      return labels;
+    }
+    return [
+      ...set.querySelectorAll(':scope > legend, [data-slot="field-legend"]')
+    ].filter((legend) => legend.closest(setSelector) === set && !legend.contains(el));
+  });
+}
+function labelsOf(el) {
+  const labels = [];
+  const around = el.closest("label");
+  if (around?.control === el) {
+    labels.push(around);
+  }
+  if (el.id) {
+    const root = el.getRootNode();
+    root.querySelectorAll(`label[for="${CSS.escape(el.id)}"]`).forEach((label) => {
+      if (label !== around && label.control === el) {
+        labels.push(label);
+      }
+    });
+  }
+  return labels.sort(documentOrder);
+}
+function labelledBy(el, findLabels, watch = el) {
+  let written;
+  const update = () => {
+    const current = el.getAttribute("aria-labelledby");
+    if (current !== null && current !== written) {
+      return;
+    }
+    if (el.hasAttribute("aria-label")) {
+      if (written !== undefined) {
+        el.removeAttribute("aria-labelledby");
+      }
+      written = undefined;
+      return;
+    }
+    const labels = findLabels();
+    for (const label of labels) {
+      if (!label.id) {
+        label.id = `ui-sdk-native-label-${++labelCount.count}`;
+      }
+    }
+    const ids = labels.map((label) => label.id).join(" ");
+    if (!ids) {
+      if (written !== undefined) {
+        el.removeAttribute("aria-labelledby");
+      }
+      written = undefined;
+      return;
+    }
+    written = ids;
+    if (current !== ids) {
+      el.setAttribute("aria-labelledby", ids);
+    }
+  };
+  queueMicrotask(update);
+  watch.addEventListener("focusin", update);
+  return () => watch.removeEventListener("focusin", update);
+}
+var internalsOf, messages, blocksImplicitSubmission, segments, defaultButton = (form) => Array.from(form.getRootNode().querySelectorAll("button, input[type=submit], input[type=image]")).find((el) => el.form === form && (el.type === "submit" || el.type === "image")), blocking = (elements) => elements.filter((el) => el instanceof HTMLInputElement && blocksImplicitSubmission.has(el.type)), hiddenInputStyle = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;opacity:0;pointer-events:none", documentResets, moves, isDisabled = (state) => state.disabled || state.formDisabled, watchFormDisabled = (el, store) => watchFieldsets(el, (formDisabled) => store.set({ formDisabled })), labelCount, setSelector = 'fieldset, [data-slot="field-set"]';
+var init_form = __esm(() => {
+  init_order();
+  init_trusted();
+  init_value();
+  internalsOf = /* @__PURE__ */ new WeakMap;
+  messages = /* @__PURE__ */ new Map;
+  blocksImplicitSubmission = /* @__PURE__ */ new Set([
+    "text",
+    "search",
+    "url",
+    "tel",
+    "email",
+    "password",
+    "date",
+    "month",
+    "week",
+    "time",
+    "datetime-local",
+    "number"
+  ]);
+  segments = /* @__PURE__ */ new WeakSet;
+  documentResets = /* @__PURE__ */ new WeakMap;
+  moves = /* @__PURE__ */ new WeakMap;
+  labelCount = globalThis[/* @__PURE__ */ Symbol.for("ui-sdk.label-ids@1")] ??= { count: 0 };
+});
+
 // node_modules/@ui-sdk/core/dist/foundation/kernel/option-names.js
 var capitalized = (key) => `${key[0].toUpperCase()}${key.slice(1)}`, callbackName = (key, kind) => `on${capitalized(key)}${kind}`, defaultName = (key) => `default${capitalized(key)}`;
 var init_option_names = () => {};
@@ -42173,156 +42793,2523 @@ var init_dev = __esm(() => {
   pending = /* @__PURE__ */ new WeakMap;
 });
 
-// node_modules/@ui-sdk/core/dist/foundation/text/accessible-name.js
-function roleOf(el) {
-  const explicit = el.getAttribute("role")?.trim().split(/\s+/)[0];
-  if (explicit) {
-    return explicit;
-  }
-  return implicitRoles.find(([selector]) => el.matches(selector))?.[1] ?? "";
+// node_modules/@ui-sdk/core/dist/foundation/kernel/details.js
+function isDismissal(reason) {
+  return dismissReasons.includes(reason);
 }
-function isHidden(el) {
-  if (el.hasAttribute("hidden") || el.getAttribute("aria-hidden") === "true") {
-    return true;
+function resolveSource(reason, eventSource) {
+  if (cause === "agent") {
+    return cause;
   }
-  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
-  return style?.display === "none" || style?.visibility === "hidden";
+  if (programmaticReasons.has(reason)) {
+    return "programmatic";
+  }
+  if (eventSource) {
+    const source = eventSource();
+    return source === "programmatic" && cause ? cause : source;
+  }
+  return cause ?? "programmatic";
 }
-function byId(el, id) {
-  const root = el.getRootNode();
-  return root.getElementById?.(id) ?? null;
+function withSource(source, run) {
+  const outer = cause;
+  cause = source;
+  try {
+    return run();
+  } finally {
+    cause = outer;
+  }
 }
-function labelledByOf(el) {
-  return (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => id && byId(el, id)).filter((label) => !!label).map((label) => label.getAttribute("aria-label") ?? contentOf(label, true)).join(" ");
-}
-function embeddedName(el) {
-  if (el.localName === "img") {
-    return el.getAttribute("alt") ?? "";
+function createDetails(given, source, cancelable = true) {
+  if (!cancelable) {
+    return { ...given, source };
   }
-  if (el.localName === "fieldset") {
-    const legend = [...el.children].find((child) => child.localName === "legend");
-    return legend ? contentOf(legend) : "";
-  }
-  if (el.localName !== "svg") {
-    return "";
-  }
-  return [...el.children].find((child) => child.localName === "title")?.textContent ?? "";
-}
-function nameWithin(el, labelling, hidden) {
-  if (el.matches("input, select, textarea")) {
-    return "";
-  }
-  const own = !labelling && labelledByOf(el) || el.getAttribute("aria-label")?.trim() || embeddedName(el);
-  if (own) {
-    return ` ${own} `;
-  }
-  if (el.localName === "svg") {
-    return "";
-  }
-  const content = contentOf(el, labelling, hidden);
-  const title = el.getAttribute("title");
-  return content || (title ? ` ${title} ` : "");
-}
-function contentOf(el, labelling = false, hidden) {
-  let text = "";
-  for (const node of el.childNodes) {
-    if (node.nodeType === Node.TEXT_NODE) {
-      text += node.nodeValue;
-    } else if (node.nodeType === Node.ELEMENT_NODE) {
-      hidden ??= isHidden(el);
-      if (!hidden && isHidden(node)) {
-        continue;
-      }
-      const name = nameWithin(node, labelling, hidden);
-      text += apart(node, name) ? ` ${name} ` : name;
+  let canceled = false;
+  return {
+    ...given,
+    source,
+    cancel: () => {
+      canceled = true;
+    },
+    get canceled() {
+      return canceled;
     }
-  }
-  return text;
+  };
 }
-function apart(el, name) {
-  const display = el.ownerDocument.defaultView?.getComputedStyle(el).display;
-  return !!display && display !== "inline" && (!display.startsWith("inline") || !!name.trim());
-}
-function labelElements(el) {
-  const labels = el.labels;
-  return labels && typeof labels.item === "function" ? [...labels] : [];
-}
-function firstName(el, sources) {
-  for (const source of sources) {
-    const name = collapse(source(el));
-    if (name) {
-      return name;
-    }
-  }
-  return "";
-}
-function accessibleName(el) {
-  return firstName(el, nameSources);
-}
-function hasAccessibleName(el) {
-  return firstName(el, labelsLast) !== "";
-}
-var implicitRoles, namedByContent, collapse = (text) => text.replace(/\s+/g, " ").trim(), labelsOf = (el) => labelElements(el).map((label) => contentOf(label)).join(" "), nameSources, labelsLast;
-var init_accessible_name = __esm(() => {
-  implicitRoles = [
-    ["button", "button"],
-    ["a[href]", "link"],
-    ["input[type=checkbox][switch]", "switch"],
-    ["input[type=checkbox]", "checkbox"],
-    ["input[type=radio]", "radio"],
-    ["input[type=range]", "slider"],
-    ["dialog", "dialog"],
-    ["h1, h2, h3, h4, h5, h6", "heading"]
+var dismissReasons, programmaticReasons, cause;
+var init_details = __esm(() => {
+  dismissReasons = [
+    "escape-key",
+    "outside-press",
+    "focus-out",
+    "window-blur",
+    "back",
+    "swipe"
   ];
-  namedByContent = /* @__PURE__ */ new Set([
-    "button",
-    "cell",
-    "checkbox",
-    "columnheader",
-    "gridcell",
-    "heading",
-    "link",
-    "menuitem",
-    "menuitemcheckbox",
-    "menuitemradio",
-    "option",
-    "radio",
-    "row",
-    "rowheader",
-    "switch",
-    "tab",
-    "treeitem"
+  programmaticReasons = /* @__PURE__ */ new Set([
+    "image-load",
+    "image-error",
+    "imperative",
+    "item-removed",
+    "unmount",
+    "reset",
+    "restore",
+    "timeout",
+    "resize",
+    "page-hide"
   ]);
-  nameSources = [
-    labelledByOf,
-    (el) => el.getAttribute("aria-label") ?? "",
-    labelsOf,
-    embeddedName,
-    (el) => namedByContent.has(roleOf(el)) ? contentOf(el) : "",
-    (el) => el.getAttribute("title") ?? ""
-  ];
-  labelsLast = [
-    ...nameSources.filter((source) => source !== labelsOf),
-    labelsOf
-  ];
 });
 
-// node_modules/@ui-sdk/core/dist/foundation/text/name-check.js
-function checkName(el, part, from) {
-  if (typeof document === "undefined") {
+// node_modules/@ui-sdk/core/dist/foundation/platform/announce.js
+function regionIn(doc, priority) {
+  let found = regions.get(doc);
+  if (!found) {
+    regions.set(doc, found = {});
+  }
+  const existing = found[priority];
+  if (existing?.isConnected) {
+    return existing;
+  }
+  const region = doc.createElement("div");
+  region.setAttribute("role", priority === "assertive" ? "alert" : "status");
+  region.setAttribute("aria-live", priority);
+  region.setAttribute("aria-atomic", "true");
+  region.setAttribute("data-ui-sdk-announcer", priority === "assertive" ? "assertive" : "");
+  region.style.cssText = "position:fixed;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
+  doc.body.append(region);
+  found[priority] = region;
+  return region;
+}
+function announce(text, {
+  priority = "polite",
+  doc = typeof document === "undefined" ? undefined : document
+} = {}) {
+  if (!text) {
     return;
   }
-  setTimeout(() => {
-    if (el.isConnected && !el.closest('[aria-hidden="true"]') && !hasAccessibleName(el) && !namers.get(el)?.()) {
-      warn(`${part} has no accessible name. Add text or an aria-label.`, from);
+  if (announcer) {
+    return announcer(text, priority);
+  }
+  if (!doc?.body) {
+    return;
+  }
+  const region = regionIn(doc, priority);
+  region.textContent = "";
+  clearTimeout(pending2[priority]);
+  pending2[priority] = setTimeout(() => {
+    region.textContent = text;
+  }, 100);
+}
+var regions, announcer, pending2;
+var init_announce = __esm(() => {
+  regions = /* @__PURE__ */ new WeakMap;
+  pending2 = {};
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/action.js
+function runAction(action, source, handlers) {
+  const failed = (error) => {
+    note("an action failed. The error is in its part's `error` state.", undefined, error);
+    handlers.failed(error);
+  };
+  const done = () => withSource(source, handlers.done);
+  let result;
+  try {
+    result = action({ source });
+  } catch (error) {
+    return failed(error);
+  }
+  if (result === canceledAction) {
+    return;
+  }
+  if (!isPromise(result)) {
+    return done();
+  }
+  handlers.pending(true);
+  result.then(() => {
+    handlers.pending(false);
+    done();
+  }, (error) => {
+    handlers.pending(false);
+    failed(error);
+  });
+}
+function announcePending(context, isPending) {
+  const say = () => {
+    const text = context.options().pendingAnnouncement ?? DEFAULT_PENDING_ANNOUNCEMENT;
+    Promise.resolve().then(() => (init_announce(), {})).then(({}) => wasPending && announce(text), () => {});
+  };
+  let timer;
+  let wasPending = false;
+  const unsubscribe = context.store.subscribe(() => {
+    const pending = isPending();
+    if (pending === wasPending) {
+      return;
+    }
+    wasPending = pending;
+    clearTimeout(timer);
+    if (pending) {
+      timer = setTimeout(say, PENDING_ANNOUNCE_DELAY);
+    }
+  });
+  context.onDestroy(() => {
+    wasPending = false;
+    clearTimeout(timer);
+    unsubscribe();
+  });
+}
+var DEFAULT_PENDING_ANNOUNCEMENT = "Loading", PENDING_ANNOUNCE_DELAY = 1000, popupResults, popupResult = (promise) => (popupResults.add(promise), promise), isPromise = (value) => !!value && typeof value.then === "function" && !popupResults.has(value), canceledAction;
+var init_action = __esm(() => {
+  init_dev();
+  init_details();
+  popupResults = /* @__PURE__ */ new WeakSet;
+  canceledAction = /* @__PURE__ */ Symbol("canceled action");
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/platform/button.js
+function buttonElement(el) {
+  if (el.tagName === "BUTTON") {
+    return "button";
+  }
+  if (el.matches("a[href]")) {
+    return "link";
+  }
+  return "other";
+}
+function buttonRole(elementOf) {
+  return {
+    role: (state, context) => elementOf(state, context) === "other" ? "button" : undefined,
+    roles: ["button"]
+  };
+}
+function buttonElementAttrs(element, options) {
+  const native = element === "button";
+  const unknown = element === "unknown";
+  const mayBeNative = native || unknown;
+  const unfocusable = options.disabled && !options.focusable;
+  const leavesTabOrder = unfocusable && !mayBeNative;
+  const defaultTabindex = leavesTabOrder ? "-1" : element === "other" ? "0" : undefined;
+  return {
+    type: mayBeNative ? options.type : undefined,
+    disabled: mayBeNative && unfocusable ? "" : undefined,
+    "aria-disabled": options.disabled && (unknown || !(native && unfocusable)) ? "true" : undefined,
+    tabindex: options.tabindex ?? defaultTabindex
+  };
+}
+function keyClick(event, el) {
+  const click = () => typeof el.click === "function" ? el.click() : el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  if (trusted(event)) {
+    withSource("keyboard", click);
+  } else {
+    click();
+  }
+}
+function buttonKeydown(event, el) {
+  if (event.target !== el || buttonElement(el) !== "other") {
+    return;
+  }
+  if (event.key === "Enter") {
+    event.preventDefault();
+    if (!event.repeat) {
+      keyClick(event, el);
+    }
+  } else if (event.key === " ") {
+    event.preventDefault();
+  }
+}
+function buttonKeyup(event, el) {
+  if (event.target === el && event.key === " " && buttonElement(el) === "other") {
+    keyClick(event, el);
+  }
+}
+var init_button = __esm(() => {
+  init_details();
+  init_trusted();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/keep.js
+function whileDestroying(run) {
+  destroying++;
+  try {
+    run();
+  } finally {
+    destroying--;
+  }
+}
+function withLifecycle(make) {
+  const outer = making;
+  const lifecycle = { starts: [] };
+  making = lifecycle;
+  let instance;
+  try {
+    instance = make();
+  } finally {
+    making = outer;
+  }
+  lifecycles.set(instance, lifecycle);
+  if (outer) {
+    outer.starts.push(() => {
+      keep2(instance);
+      return () => release2(instance);
+    });
+  } else if (!deferring && typeof document !== "undefined") {
+    keep2(instance);
+  }
+  return instance;
+}
+function unwatched(make) {
+  const outer = deferring;
+  deferring = true;
+  try {
+    return make();
+  } finally {
+    deferring = outer;
+  }
+}
+function whenKept(start) {
+  if (making) {
+    making.starts.push(start);
+  } else if (dev) {
+    warn("`whenKept` runs only while an instance is made, so this work never starts.");
+  }
+}
+function extendLifecycle(instance, run) {
+  const outer = making;
+  const added = { starts: [] };
+  making = added;
+  try {
+    run();
+  } finally {
+    making = outer;
+  }
+  const lifecycle = lifecycles.get(instance);
+  if (!lifecycle) {
+    return;
+  }
+  lifecycle.starts.push(...added.starts);
+  for (const start of lifecycle.stops ? added.starts : []) {
+    const stop = start();
+    if (stop) {
+      lifecycle.stops.push(stop);
+    }
+  }
+}
+function keep2(instance) {
+  const lifecycle = lifecycles.get(instance);
+  if (!lifecycle || lifecycle.stops) {
+    return;
+  }
+  const stops = lifecycle.stops = [];
+  for (const start of lifecycle.starts) {
+    const stop = start();
+    if (stop) {
+      stops.push(stop);
+    }
+  }
+}
+function release2(instance) {
+  const lifecycle = lifecycles.get(instance);
+  const stops = lifecycle?.stops;
+  if (!stops) {
+    return;
+  }
+  lifecycle.stops = undefined;
+  stops.forEach((stop) => stop());
+}
+function discard(instance) {
+  release2(instance);
+  lifecycles.delete(instance);
+}
+var lifecycles, making, deferring = false, destroying = 0;
+var init_keep = __esm(() => {
+  init_dev();
+  lifecycles = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/controller.js
+function attachController(controller, api) {
+  controller?.[attach]?.(api);
+}
+function detachController(controller, api) {
+  controller?.[detach]?.(api);
+}
+function connectController(context, api) {
+  let current = context.options().controller;
+  let kept = false;
+  whenKept(() => {
+    kept = true;
+    attachController(current, api);
+    return () => {
+      kept = false;
+      detachController(current, api);
+    };
+  });
+  context.onOptions(({ controller }) => {
+    if (controller === current) {
+      return;
+    }
+    detachController(current, api);
+    current = controller;
+    if (kept) {
+      attachController(controller, api);
     }
   });
 }
-var namers;
-var init_name_check = __esm(() => {
+var attach, detach;
+var init_controller = __esm(() => {
+  init_keep();
+  attach = /* @__PURE__ */ Symbol.for("ui-sdk.controller.attach");
+  detach = /* @__PURE__ */ Symbol.for("ui-sdk.controller.detach");
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/derive.js
+function register(store, derivation) {
+  let list = derivations.get(store);
+  if (!list) {
+    derivations.set(store, list = []);
+  }
+  list.push(derivation);
+}
+function deriveFromOptions(context, keys, derive) {
+  register(context.store, {
+    from: "options",
+    keys,
+    derive
+  });
+}
+function deriveState(context, keys, derive, { live = true } = {}) {
+  const { store } = context;
+  register(store, {
+    from: "state",
+    keys,
+    derive
+  });
+  store.subscribe((liveOnly) => {
+    if (liveOnly && !live) {
+      return;
+    }
+    const patch = derive(store.get());
+    if (patch) {
+      store.set(patch);
+    }
+  });
+}
+function withDerived(store, options, synced, state) {
+  const list = derivations.get(store);
+  if (!list) {
+    return synced;
+  }
+  let result = synced ?? {};
+  let copied = !synced;
+  let hasKeys = !!synced;
+  for (let index = 0;index < list.length; index++) {
+    const derivation = list[index];
+    if (!synced && derivation.from === "state") {
+      continue;
+    }
+    const next = hasKeys ? { ...state, ...result } : state;
+    const derived = derivation.from === "state" ? store.view(next, () => derivation.derive(next)) : derivation.derive(result, state, options);
+    if (!derived && derivation.from === "options") {
+      continue;
+    }
+    if (!copied) {
+      result = { ...result };
+      copied = true;
+    }
+    for (let keyIndex = 0;keyIndex < derivation.keys.length; keyIndex++) {
+      const key = derivation.keys[keyIndex];
+      if (derived && key in derived) {
+        result[key] = derived[key];
+        hasKeys = true;
+      } else if (derivation.from === "state") {
+        result[key] = next[key];
+        hasKeys = true;
+      }
+    }
+  }
+  return hasKeys ? result : undefined;
+}
+var derivations, derives = (store) => derivations.has(store);
+var init_derive = __esm(() => {
+  derivations = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/after-bind.js
+function afterBind(write) {
+  pending3.add(write);
+  if (!scheduled) {
+    scheduled = true;
+    queueMicrotask(runBindWrites);
+  }
+}
+function runBindWrites() {
+  scheduled = false;
+  try {
+    for (const write of pending3) {
+      pending3.delete(write);
+      write();
+    }
+  } finally {
+    if (pending3.size && !scheduled) {
+      scheduled = true;
+      queueMicrotask(runBindWrites);
+    }
+  }
+}
+var pending3, scheduled = false;
+var init_after_bind = __esm(() => {
+  pending3 = /* @__PURE__ */ new Set;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/platform/style.js
+function setStyle(el, name, value) {
+  const previous = el.style.getPropertyValue(name);
+  const priority = el.style.getPropertyPriority(name);
+  el.style.setProperty(name, value);
+  const ours = el.style.getPropertyValue(name);
+  return () => {
+    if (el.style.getPropertyValue(name) !== ours) {
+      return;
+    }
+    if (previous) {
+      el.style.setProperty(name, previous, priority);
+    } else {
+      el.style.removeProperty(name);
+    }
+  };
+}
+function registerUninherited(names) {
+  if (typeof CSS === "undefined" || !CSS.registerProperty) {
+    return;
+  }
+  for (const name of names) {
+    if (registered.has(name)) {
+      continue;
+    }
+    registered.add(name);
+    try {
+      CSS.registerProperty({ name, syntax: "*", inherits: false });
+    } catch {}
+  }
+}
+function pageNonce(doc) {
+  if (nonces.has(doc)) {
+    return nonces.get(doc);
+  }
+  let meta;
+  for (let at = doc;at && !meta; at = at.defaultView?.frameElement?.ownerDocument) {
+    meta = at.head?.querySelector('meta[property="csp-nonce"]');
+  }
+  const nonce = meta ? meta.nonce || meta.getAttribute("nonce") || "" : null;
+  nonces.set(doc, nonce);
+  return nonce;
+}
+function writeStyle(doc, id, css) {
+  if (!doc.head) {
+    return;
+  }
+  const view = doc.defaultView;
+  if (pageNonce(doc) === "" && view && "adoptedStyleSheets" in doc) {
+    adoptStyle(doc, view, id, css);
+  } else {
+    appendStyle(doc, id, css);
+  }
+}
+function appendStyle(doc, id, css) {
+  const existing = doc.getElementById(id);
+  if (existing) {
+    if (styleText.get(existing) === css) {
+      return;
+    }
+    if (existing.textContent !== css) {
+      existing.textContent = css;
+    }
+    styleText.set(existing, css);
+    return;
+  }
+  const style = doc.createElement("style");
+  style.id = id;
+  const nonce = pageNonce(doc);
+  if (nonce) {
+    style.nonce = nonce;
+  }
+  style.textContent = css;
+  styleText.set(style, css);
+  const ours = doc.head.querySelectorAll(':scope > style[id^="ui-sdk-"]');
+  if (ours.length) {
+    ours[ours.length - 1].after(style);
+  } else {
+    doc.head.prepend(style);
+  }
+}
+function adoptStyle(doc, view, id, css) {
+  let sheets = adopted().get(doc);
+  if (!sheets) {
+    adopted().set(doc, sheets = /* @__PURE__ */ new Map);
+  }
+  let entry = sheets.get(id);
+  if (!entry) {
+    sheets.set(id, entry = { sheet: new view.CSSStyleSheet, css: "" });
+  }
+  if (entry.css !== css) {
+    entry.sheet.replaceSync(css);
+    entry.css = css;
+  }
+  if (!doc.adoptedStyleSheets.includes(entry.sheet)) {
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, entry.sheet];
+  }
+}
+function enforceHidden(doc) {
+  writeStyle(doc, "ui-sdk-hidden", '@layer ui-sdk { :where([data-slot][hidden]:not([hidden="until-found"])) { display: none !important } }');
+}
+function ahead(work) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  if (!performance.getEntriesByType("paint").length) {
+    work();
+  } else if (queued) {
+    queued.push(work);
+  } else {
+    queued = [work];
+    (window.requestIdleCallback ?? setTimeout)(() => {
+      const jobs = queued;
+      queued = undefined;
+      jobs.forEach((job) => job());
+    });
+  }
+}
+function afterPaint(work) {
+  let timer;
+  const frame = requestAnimationFrame(() => {
+    timer = setTimeout(work);
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  };
+}
+var registered, adopted = () => globalThis[/* @__PURE__ */ Symbol.for("ui-sdk.styles@1")] ??= /* @__PURE__ */ new WeakMap, nonces, styleText, queued, entering;
+var init_style = __esm(() => {
+  registered = /* @__PURE__ */ new Set;
+  nonces = /* @__PURE__ */ new WeakMap;
+  styleText = /* @__PURE__ */ new WeakMap;
+  entering = /* @__PURE__ */ new WeakSet;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/events.js
+function on(target, type, listener, options) {
+  target.addEventListener(type, listener, options);
+  return () => target.removeEventListener(type, listener, options);
+}
+function isComposing(event) {
+  const key = "nativeEvent" in event ? event.nativeEvent : event;
+  return key.isComposing === true || key.keyCode === 229;
+}
+var init_events = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/store.js
+function markChangedInPlace(list) {
+  changedInPlace.add(list);
+  return list;
+}
+function sameValue(a, b) {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+    return false;
+  }
+  if (changedInPlace.has(a) || changedInPlace.has(b)) {
+    return false;
+  }
+  return a.every((item, index) => Object.is(item, b[index]));
+}
+function sameSlotState(a, b) {
+  return sameWithin(a, b, undefined);
+}
+function sameWithin(a, b, open) {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  const arrays = Array.isArray(a) && Array.isArray(b);
+  if (!arrays && !(isPlainObject(a) && isPlainObject(b))) {
+    return false;
+  }
+  if (open) {
+    for (let index = 0;index < open.length; index += 2) {
+      if (open[index] === a && open[index + 1] === b) {
+        return true;
+      }
+    }
+  }
+  const within = open ?? [];
+  within.push(a, b);
+  try {
+    if (arrays) {
+      const left2 = a;
+      const right2 = b;
+      if (left2.length !== right2.length || changedInPlace.has(left2) || changedInPlace.has(right2)) {
+        return false;
+      }
+      for (let index = 0;index < left2.length; index++) {
+        if (!sameWithin(left2[index], right2[index], within)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    const left = a;
+    const right = b;
+    const keys = Object.keys(left);
+    if (keys.length !== Object.keys(right).length) {
+      return false;
+    }
+    for (const key of keys) {
+      if (!(key in right) || !sameWithin(left[key], right[key], within)) {
+        return false;
+      }
+    }
+    return true;
+  } finally {
+    within.length -= 2;
+  }
+}
+function createStore(initial, live) {
+  let state = initial;
+  let followed;
+  let merged;
+  let reading = false;
+  let viewed;
+  const listeners = /* @__PURE__ */ new Set;
+  const skipping = /* @__PURE__ */ new Map;
+  let fanout;
+  const meta = {
+    state: initial,
+    renders: 0,
+    writes: 0,
+    touch: () => notify([], state, false, false),
+    skipping
+  };
+  const store = {
+    get() {
+      return viewed ?? withFollowed();
+    },
+    set(patch, delivered = false) {
+      if (followed && !delivered && !reading) {
+        const over = withFollowed();
+        if (over !== state) {
+          const rest = { ...over };
+          for (const key in patch) {
+            delete rest[key];
+          }
+          store.set(rest, true);
+        }
+      }
+      let changed;
+      for (const key in patch) {
+        if (!sameValue(state[key], patch[key])) {
+          (changed ??= []).push(key);
+        }
+      }
+      if (!changed) {
+        return;
+      }
+      const previous = state;
+      state = { ...state, ...patch };
+      meta.state = state;
+      let liveOnly = live.length > 0;
+      if (liveOnly) {
+        for (let index = 0;index < changed.length; index++) {
+          if (!live.includes(changed[index])) {
+            liveOnly = false;
+            break;
+          }
+        }
+      }
+      notify(changed, previous, liveOnly, delivered);
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    setFanout(next) {
+      fanout = next;
+    },
+    follow(read) {
+      followed = read;
+    },
+    view(next, read) {
+      const before = viewed;
+      viewed = next;
+      try {
+        return read();
+      } finally {
+        viewed = before;
+      }
+    }
+  };
+  function withFollowed() {
+    if (!followed || reading) {
+      return state;
+    }
+    reading = true;
+    let over;
+    try {
+      over = followed(state);
+    } finally {
+      reading = false;
+    }
+    if (!over) {
+      return state;
+    }
+    if (merged?.state === state && merged.over === over) {
+      return merged.result;
+    }
+    let result = state;
+    for (const key in over) {
+      if (!sameValue(state[key], over[key])) {
+        result = { ...state, ...over };
+        break;
+      }
+    }
+    merged = { state, over, result };
+    return result;
+  }
+  function notify(changed, previous, liveOnly, delivered) {
+    if (!liveOnly) {
+      meta.renders++;
+    }
+    if (!delivered) {
+      meta.writes++;
+    }
+    for (const listener of listeners) {
+      listener(liveOnly, delivered, changed);
+    }
+    for (const [skip, group] of skipping) {
+      let notifyGroup = !changed.length;
+      if (!notifyGroup) {
+        for (let index = 0;index < changed.length; index++) {
+          if (!Object.hasOwn(skip, changed[index])) {
+            notifyGroup = true;
+            break;
+          }
+        }
+      }
+      if (notifyGroup) {
+        for (const listener of group) {
+          listener(liveOnly, delivered, changed);
+        }
+      }
+    }
+    fanout?.(changed, previous, liveOnly, delivered);
+  }
+  held.set(store, meta);
+  return store;
+}
+function subscribeSkipping(store, skip, listener) {
+  return join(held.get(store).skipping, skip, listener);
+}
+function join(groups, group, listener) {
+  let members = groups.get(group);
+  if (!members) {
+    groups.set(group, members = /* @__PURE__ */ new Set);
+  }
+  members.add(listener);
+  return () => {
+    members.delete(listener);
+    if (!members.size && groups.get(group) === members) {
+      groups.delete(group);
+    }
+  };
+}
+var changedInPlace, isPlainObject = (value) => {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}, held, heldState = (store) => held.get(store).state, renders = (store) => held.get(store).renders, standFor = (owner, store) => {
+  held.set(owner, held.get(store));
+}, touch = (store) => held.get(store).touch();
+var init_store = __esm(() => {
+  changedInPlace = /* @__PURE__ */ new WeakSet;
+  held = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/selects.js
+function narrowedOf(store) {
+  const found = narrowedStores.get(store);
+  if (found) {
+    return found;
+  }
+  const narrowed = {
+    selectors: /* @__PURE__ */ new Map,
+    selecting: /* @__PURE__ */ new Map
+  };
+  narrowedStores.set(store, narrowed);
+  store.setFanout((changed, previous, liveOnly, delivered) => {
+    const state = store.get();
+    const keys = changed;
+    let activeSelectors;
+    const notify = (value) => {
+      const selector = activeSelectors?.get(String(value));
+      if (typeof selector === "function") {
+        selector(liveOnly, delivered, keys);
+      } else if (selector) {
+        for (const listener of selector) {
+          listener(liveOnly, delivered, keys);
+        }
+      }
+    };
+    for (let index = 0;index < changed.length; index++) {
+      const key = changed[index];
+      const movers = narrowed.selecting.get(key);
+      if (!movers) {
+        continue;
+      }
+      activeSelectors = narrowed.selectors.get(key);
+      const before = previous[key];
+      for (const [moved, { naming }] of movers) {
+        if (moved(before, state[key], notify) === true) {
+          for (const listener of naming) {
+            listener(liveOnly, delivered, keys);
+          }
+        }
+      }
+    }
+  });
+  return narrowed;
+}
+function encodeSelected(value) {
+  if (typeof value === "string") {
+    return `s${value.length}:${value}`;
+  }
+  if (typeof value === "number") {
+    return `n:${value}`;
+  }
+  if (typeof value === "boolean") {
+    return value ? "t" : "f";
+  }
+  if (value === null) {
+    return "0";
+  }
+  if (value === undefined) {
+    return "u";
+  }
+  return `o:${String(value)}`;
+}
+function selects(reads) {
+  const narrowing = Object.entries(reads).filter(([, values]) => isReader(values) || typeof values === "function" || values.length > 0);
+  const valuesOf = (values, partView) => isReader(values) ? values.values(partView) : typeof values === "function" ? values(partView) : values;
+  const moverOf = (key) => {
+    const reader = reads[key];
+    return isReader(reader) ? reader.moved : eachMoved;
+  };
+  const formatValues = (values) => {
+    let out = `${values.length}:`;
+    for (let index = 0;index < values.length; index++) {
+      if (index) {
+        out += ",";
+      }
+      out += encodeSelected(values[index]);
+    }
+    return out;
+  };
+  const staticKey = !narrowing.length ? "" : narrowing.every(([, values]) => Array.isArray(values)) ? narrowing.map(([key, values]) => `${String(key)}=${formatValues(values)}`).join("|") : undefined;
+  return {
+    reading(part, props, key) {
+      const values = Object.hasOwn(reads, key) ? reads[key] : undefined;
+      if (values === undefined || isReader(values)) {
+        return;
+      }
+      const list = typeof values === "function" ? values(view(part, props)) : values;
+      return list;
+    },
+    selection(part, props) {
+      if (staticKey !== undefined) {
+        return staticKey;
+      }
+      const partView = view(part, props);
+      let out = "";
+      for (let index = 0;index < narrowing.length; index++) {
+        const [key, source] = narrowing[index];
+        if (index) {
+          out += "|";
+        }
+        out += `${String(key)}=${formatValues(valuesOf(source, partView))}`;
+      }
+      return out;
+    },
+    subscribe(part, listener, props) {
+      const { store } = part;
+      const leaveSkipping = subscribeSkipping(store, reads, listener);
+      if (!narrowing.length) {
+        return leaveSkipping;
+      }
+      const narrowed = narrowedOf(store);
+      const partView = view(part, props);
+      const joined = [];
+      for (let index = 0;index < narrowing.length; index++) {
+        const [key, source] = narrowing[index];
+        const values = valuesOf(source, partView);
+        const moved = moverOf(key);
+        joined.push([key, values, moved]);
+        for (let i = 0;i < values.length; i++) {
+          enter(narrowed, key, values[i], listener, moved);
+        }
+        if (moved !== eachMoved) {
+          hold2(narrowed, key, moved, listener);
+        }
+      }
+      let subscribed = true;
+      return () => {
+        if (!subscribed) {
+          return;
+        }
+        subscribed = false;
+        leaveSkipping();
+        for (let index = 0;index < joined.length; index++) {
+          const [key, values, moved] = joined[index];
+          for (let i = 0;i < values.length; i++) {
+            leave(narrowed, key, values[i], listener, moved);
+          }
+          if (moved !== eachMoved) {
+            release3(narrowed, key, moved, listener);
+          }
+        }
+      };
+    }
+  };
+}
+function enter(narrowed, key, value, listener, moved) {
+  hold2(narrowed, key, moved);
+  let selectors = narrowed.selectors.get(key);
+  if (!selectors) {
+    narrowed.selectors.set(key, selectors = /* @__PURE__ */ new Map);
+  }
+  const name = String(value);
+  const selector = selectors.get(name);
+  if (!selector) {
+    selectors.set(name, listener);
+  } else if (typeof selector === "function") {
+    if (selector !== listener) {
+      selectors.set(name, /* @__PURE__ */ new Set([selector, listener]));
+    }
+  } else {
+    selector.add(listener);
+  }
+}
+function leave(narrowed, key, value, listener, moved) {
+  const selectors = narrowed.selectors.get(key);
+  const name = String(value);
+  const selector = selectors?.get(name);
+  if (selector === listener) {
+    selectors.delete(name);
+  } else if (typeof selector === "object") {
+    selector.delete(listener);
+    if (!selector.size) {
+      selectors.delete(name);
+    }
+  }
+  if (selectors && !selectors.size) {
+    narrowed.selectors.delete(key);
+  }
+  release3(narrowed, key, moved);
+}
+function hold2({ selecting }, key, moved, reader) {
+  let movers = selecting.get(key);
+  if (!movers) {
+    selecting.set(key, movers = /* @__PURE__ */ new Map);
+  }
+  let mover = movers.get(moved);
+  if (!mover) {
+    movers.set(moved, mover = { held: 0, naming: /* @__PURE__ */ new Set });
+  }
+  mover.held++;
+  if (reader) {
+    mover.naming.add(reader);
+  }
+}
+function release3({ selecting }, key, moved, reader) {
+  const movers = selecting.get(key);
+  const mover = movers?.get(moved);
+  if (!movers || !mover) {
+    return;
+  }
+  if (reader) {
+    mover.naming.delete(reader);
+  }
+  if (--mover.held) {
+    return;
+  }
+  movers.delete(moved);
+  if (!movers.size) {
+    selecting.delete(key);
+  }
+}
+function eachMoved(before, after, notify) {
+  if (before == null) {
+    before = emptyLike(after, before);
+  } else if (after == null) {
+    after = emptyLike(before, after);
+  }
+  if (isRecord(before) && isRecord(after)) {
+    for (const name in before) {
+      if (!Object.hasOwn(after, name) || !Object.is(before[name], after[name])) {
+        notify(name);
+      }
+    }
+    for (const name in after) {
+      if (!Object.hasOwn(before, name)) {
+        notify(name);
+      }
+    }
+    return;
+  }
+  if (!Array.isArray(before) || !Array.isArray(after)) {
+    notify(before);
+    notify(after);
+    return;
+  }
+  let start = 0;
+  let end = 0;
+  while (start < before.length && before[start] === after[start]) {
+    start++;
+  }
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) {
+    end++;
+  }
+  for (let index = start;index < before.length - end; index++) {
+    notify(before[index]);
+  }
+  for (let index = start;index < after.length - end; index++) {
+    notify(after[index]);
+  }
+}
+var isReader = (values) => typeof values === "object" && values !== null && !Array.isArray(values), narrowedStores, isRecord = (value) => !!value && Object.getPrototypeOf(value) === Object.prototype, noItems, noEntries, emptyLike = (other, missing) => Array.isArray(other) ? noItems : isRecord(other) ? noEntries : missing;
+var init_selects = __esm(() => {
+  init_part();
+  init_store();
+  narrowedStores = /* @__PURE__ */ new WeakMap;
+  noItems = [];
+  noEntries = {};
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/part.js
+function view(part, props) {
+  const kept = part;
+  if (kept.owner.sleeping) {
+    return new AsleepView(kept, props);
+  }
+  const cached = kept.view;
+  if (cached && cached.props === props && cached.api === part.api) {
+    return cached;
+  }
+  const next = { id: part.id, key: part.key, props, api: part.api };
+  if (props === part.props) {
+    kept.view = next;
+  }
+  return next;
+}
+function lease(part) {
+  if (part.dropped && !part.owner.parts.has(part.mapKey)) {
+    enlist(part);
+    part.dropped = false;
+  }
+  part.leases++;
+  let held2 = true;
+  return () => {
+    if (!held2) {
+      return;
+    }
+    held2 = false;
+    if (--part.leases) {
+      return;
+    }
+    const { owner } = part;
+    if (!owner.released) {
+      owner.released = [part];
+      queueMicrotask(() => sweep(owner));
+    } else {
+      owner.released.push(part);
+    }
+  };
+}
+function provisional(part) {
+  const { owner } = part;
+  if (!owner.released) {
+    owner.released = [part];
+    queueMicrotask(() => sweep(owner));
+  } else {
+    owner.released.push(part);
+  }
+}
+function sweep(owner) {
+  const released = owner.released;
+  if (!released) {
+    return;
+  }
+  owner.released = undefined;
+  for (let index = 0;index < released.length; index++) {
+    const part = released[index];
+    if (!part.leases && owner.parts.get(part.mapKey) === part) {
+      owner.parts.delete(part.mapKey);
+      const slot = owner.keyed.get(part.slot);
+      if (slot === part) {
+        owner.keyed.delete(part.slot);
+      } else if (slot instanceof Map && slot.get(part.key) === part) {
+        slot.delete(part.key);
+      }
+      part.dropped = true;
+    }
+  }
+}
+function ordered(owner) {
+  const { parts } = owner;
+  if (owner.unordered) {
+    owner.unordered = false;
+    let last = 0;
+    let sorted = true;
+    for (const part of parts.values()) {
+      if (part.rank < last) {
+        sorted = false;
+        break;
+      }
+      last = part.rank;
+    }
+    if (!sorted) {
+      const all = [...parts.values()].sort((a, b) => a.rank - b.rank);
+      parts.clear();
+      for (const part of all) {
+        parts.set(part.mapKey, part);
+      }
+    }
+  }
+  return parts;
+}
+function enlist(part) {
+  const { owner } = part;
+  const { parts, keyed } = owner;
+  part.rank = ++owner.rank;
+  parts.set(part.mapKey, part);
+  const slot = keyed.get(part.slot);
+  if (!slot) {
+    keyed.set(part.slot, part);
+  } else if (slot instanceof Map) {
+    slot.set(part.key, part);
+  } else if (slot.key === part.key) {
+    keyed.set(part.slot, part);
+  } else {
+    const map = /* @__PURE__ */ new Map;
+    map.set(slot.key, slot);
+    map.set(part.key, part);
+    keyed.set(part.slot, map);
+  }
+}
+function attrs(part, props = part.props, state = part.store.get()) {
+  const owner = ownerOf(part);
+  const definition = owner.slots[part.slot];
+  const declared = definition.role;
+  const context2 = definition.attrs || typeof declared === "function" || dev && definition.live ? view(part, props) : undefined;
+  const own = definition.attrs?.(state, context2);
+  const role = typeof declared === "function" ? declared(state, context2) : declared;
+  if (dev) {
+    checkRole(definition, part.slot, own, role, { component: owner.label, id: part.id }, definition.live?.read(state, context2));
+  }
+  if (own) {
+    const known = slotFlags.get(definition);
+    if (known === undefined) {
+      slotFlags.set(definition, ("hidden" in own ? canHide : 0) | ("id" in own ? canMakeId : 0));
+    } else if (!(known & canMakeId) && "id" in own) {
+      slotFlags.set(definition, known | canMakeId);
+    }
+  }
+  const authored = props.id;
+  part.made = authored === undefined || own?.id !== authored ? own?.id ?? null : undefined;
+  const dataSlot = owner.slotNames[part.slot] ?? (owner.slotNames[part.slot] = part.slot === "root" ? owner.name : `${owner.name}-${part.slot}`);
+  const result = declared === undefined ? { "data-slot": dataSlot, ...own } : { "data-slot": dataSlot, role, ...own };
+  if (declared !== undefined) {
+    result.role = role;
+  }
+  return aliased(part, result);
+}
+function yieldToAuthor(attrs2, given) {
+  let result;
+  for (const name in attrs2) {
+    if (attrs2[name] !== undefined && authorOwned.has(name) && given(name)) {
+      (result ??= { ...attrs2 })[name] = undefined;
+    }
+  }
+  return result ?? attrs2;
+}
+function partState(part, props = part.props, state = part.store.get()) {
+  const read = definitionOf(part).state;
+  return read ? read(state, view(part, props)) : emptyState;
+}
+function present(part, props = part.props, state = part.store.get()) {
+  const read = definitionOf(part).present;
+  return read ? read(state, view(part, props)) : true;
+}
+function liveAttrs(part, props = part.props) {
+  const read = definitionOf(part).live;
+  return read ? aliased(part, read.read(part.store.get(), view(part, props))) : emptyAttrs;
+}
+function subscribe(part, listener, props = part.props) {
+  const narrowed = definitionOf(part).selects;
+  const unlease = lease(part);
+  const unsubscribe = narrowed ? narrowed.subscribe(part, listener, props) : subscribeSkipping(part.store, skipNone, listener);
+  return () => {
+    unlease();
+    unsubscribe();
+  };
+}
+function handlers(part) {
+  const kept = part;
+  const definition = definitionOf(part);
+  if (kept.handlersFor === definition && kept.handlers) {
+    return kept.handlers;
+  }
+  const { on: events, press: activate } = definition;
+  if (!events && typeof activate !== "function") {
+    kept.handlersFor = definition;
+    return kept.handlers = emptyHandlers;
+  }
+  const result = {};
+  for (const type in events) {
+    const handler = events[type];
+    result[type] = (event) => {
+      if (event.defaultPrevented || ignoredKey(event)) {
+        return;
+      }
+      handler(event, context(part));
+    };
+  }
+  if (typeof activate === "function" && !result.click) {
+    result.click = (event) => {
+      if (!event.defaultPrevented) {
+        kept.owner.sleeping?.wake();
+        activate(context(part), event);
+      }
+    };
+  }
+  kept.handlersFor = definition;
+  return kept.handlers = result;
+}
+function firstAsleep(view2, slot) {
+  const part = view2[viewed];
+  if (!part) {
+    return;
+  }
+  let first;
+  for (const other of ordered(part.owner).values()) {
+    if (other.slot === slot) {
+      if (other.el?.isConnected) {
+        return other.key;
+      }
+      first ??= other.key;
+    }
+  }
+  return first;
+}
+function nextAsleep(part, slot, except) {
+  for (const other of ordered(ownerOf(part)).values()) {
+    if (other.slot === slot && other.key !== except && other.el?.isConnected) {
+      return other.key;
+    }
+  }
+}
+function propsAsleep(view2, slot) {
+  const part = view2[viewed];
+  if (!part) {
+    return;
+  }
+  let first;
+  for (const other of ordered(part.owner).values()) {
+    if (other.slot === slot) {
+      if (other.el?.isConnected) {
+        return other.props;
+      }
+      first ??= other.props;
+    }
+  }
+  return first ?? {};
+}
+function propsRendered(part) {
+  part.propsListeners?.forEach((listener) => listener());
+}
+function awake(part) {
+  ownerOf(part).sleeping?.wake();
+  return part.api;
+}
+function onProps(part, listener) {
+  const listeners = part.propsListeners ??= /* @__PURE__ */ new Set;
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+function attachedSet(list) {
+  let set = attachedSets.get(list);
+  if (!set) {
+    set = new Set(list);
+    attachedSets.set(list, set);
+  }
+  return set;
+}
+function flagsOf(part) {
+  const definition = definitionOf(part);
+  let flags = slotFlags.get(definition);
+  if (flags === undefined) {
+    const own = definition.attrs?.(part.store.get(), view(part, part.props));
+    flags = own ? ("hidden" in own ? canHide : 0) | ("id" in own ? canMakeId : 0) : 0;
+    slotFlags.set(definition, flags);
+  }
+  return flags;
+}
+function bind(part, el, host = { by: "core" }) {
+  const kept = part;
+  const { owner } = kept;
+  const listed = part.el ? kept : owner.parts.get(kept.mapKey);
+  if (!listed) {
+    enlist(kept);
+  } else if (!part.el && listed === kept && kept.rank !== owner.rank) {
+    kept.rank = ++owner.rank;
+    owner.unordered = true;
+  }
+  const definition = definitionOf(part);
+  if (dev) {
+    checkShared(part, part.el, el);
+    const { focus } = definition;
+    checkFocus(typeof focus === "function" ? focus(part.store.get(), view(part, part.props)) : focus, part.slot, el, {
+      component: owner.label,
+      id: part.id
+    });
+  }
+  const binding = {};
+  part.el = el;
+  kept.binding = binding;
+  const cleanups = [lease(kept)];
+  const flags = flagsOf(part);
+  if (flags & canHide) {
+    enforceHidden(el.ownerDocument);
+  }
+  if ((host.by === "core" || host.attaches !== "all") && (definition.on || typeof definition.press === "function")) {
+    const attached = host.by === "framework" && host.attaches !== "all" ? attachedSet(host.attaches) : undefined;
+    let needsAttach = host.by === "core";
+    if (attached) {
+      for (const type in definition.on) {
+        if (!attached.has(type)) {
+          needsAttach = true;
+          break;
+        }
+      }
+      if (!needsAttach && typeof definition.press === "function" && !attached.has("click")) {
+        needsAttach = true;
+      }
+    }
+    if (needsAttach) {
+      const boundHandlers = handlers(part);
+      for (const type in boundHandlers) {
+        if (!attached || !attached.has(type)) {
+          cleanups.push(on(el, type, boundHandlers[type]));
+        }
+      }
+    }
+  }
+  if (definition.live) {
+    cleanups.push(definition.live.attach(part, el));
+  }
+  if (host.by === "framework" && definition.direct) {
+    cleanups.push(definition.direct.attach(part, el));
+  }
+  const early = definition.asleep?.(el, part);
+  if (early) {
+    cleanups.push(early);
+  }
+  const { sleeping } = owner;
+  if (sleeping && definition.bind) {
+    const late = () => {
+      const cleanup = definition.bind?.(el, part);
+      if (cleanup) {
+        cleanups.push(cleanup);
+      }
+    };
+    sleeping.binds.add(late);
+    cleanups.push(() => sleeping.binds.delete(late));
+  } else if (definition.bind) {
+    const cleanup = definition.bind(el, part);
+    if (cleanup) {
+      cleanups.push(cleanup);
+    }
+  }
+  if (flags & canMakeId && typeof MutationObserver !== "undefined") {
+    cleanups.push(followId(kept, el));
+  }
+  return () => {
+    for (let index = 0;index < cleanups.length; index++) {
+      cleanups[index]();
+    }
+    if (kept.binding !== binding) {
+      return;
+    }
+    part.el = kept.binding = undefined;
+    if (kept.own !== undefined) {
+      readIdLater(kept);
+    }
+  };
+}
+function checkShared(part, bound, el) {
+  if (!part.key || !bound || bound === el) {
+    return;
+  }
+  queueMicrotask(() => {
+    if (part.el !== el || !bound.isConnected || !el.isConnected) {
+      return;
+    }
+    const { parts, label } = ownerOf(part);
+    for (const other of parts.values()) {
+      if (other.el === bound) {
+        return;
+      }
+    }
+    warn(`two "${part.slot}" parts share the key "${part.key}". Give each an id or a unique value.`, {
+      component: label,
+      id: part.id
+    });
+  });
+}
+function ref(part, host) {
+  const kept = part;
+  if (kept.ref) {
+    return kept.ref;
+  }
+  let current = null;
+  let unbind = () => {};
+  return kept.ref = (el) => {
+    if (el === current) {
+      return;
+    }
+    if (dev && el) {
+      checkShared(part, current, el);
+    }
+    unbind();
+    current = el;
+    unbind = el ? bind(part, el, host) : () => {};
+  };
+}
+function aliased(part, attrs2) {
+  const { owner } = part;
+  if (!owner.named?.size || !references.some((name) => attrs2[name])) {
+    return attrs2;
+  }
+  const aliases = aliasesOf(owner, part.store);
+  if (!aliases.size) {
+    return attrs2;
+  }
+  const result = { ...attrs2 };
+  for (const name of references) {
+    const ids = result[name];
+    if (ids) {
+      result[name] = ids.split(" ").map((id) => aliases.get(id) ?? id).join(" ");
+    }
+  }
+  return result;
+}
+function aliasesOf(owner, store) {
+  const version = renders(store);
+  if (owner.aliases?.version === version) {
+    return owner.aliases.map;
+  }
+  const map = /* @__PURE__ */ new Map;
+  for (const part of owner.named) {
+    const made = madeId(part);
+    if (made !== undefined && made !== part.own) {
+      map.set(made, part.own);
+    }
+  }
+  owner.aliases = { version, map };
+  return map;
+}
+function followId(part, el) {
+  const id = idOf(el);
+  if (part.own !== undefined || id && id !== part.made) {
+    readIdLater(part);
+  }
+  const existing = idParts.get(el);
+  if (!existing) {
+    idParts.set(el, part);
+    watchIds().observe(el, idWatchOptions);
+  } else if (existing instanceof Set) {
+    existing.add(part);
+  } else if (existing !== part) {
+    idParts.set(el, /* @__PURE__ */ new Set([existing, part]));
+  }
+  idBound++;
+  let active = true;
+  return () => {
+    if (!active) {
+      return;
+    }
+    active = false;
+    const current = idParts.get(el);
+    if (current === part) {
+      idParts.delete(el);
+    } else if (current instanceof Set) {
+      current.delete(part);
+      if (!current.size) {
+        idParts.delete(el);
+      }
+    }
+    if (!--idBound && idWatcher) {
+      idWatcher.disconnect();
+      idWatcher = undefined;
+    }
+  };
+}
+function watchIds() {
+  if (!idWatcher) {
+    idWatcher = new MutationObserver((records) => {
+      for (const { target } of records) {
+        const entry = idParts.get(target);
+        if (entry instanceof Set) {
+          for (const part of entry) {
+            readIdLater(part);
+          }
+        } else if (entry) {
+          readIdLater(entry);
+        }
+      }
+    });
+  }
+  return idWatcher;
+}
+function readIdLater(part) {
+  const { owner } = part;
+  if (!owner.unread) {
+    owner.unread = /* @__PURE__ */ new Set;
+    afterBind(() => readIds(owner, part.store));
+  }
+  owner.unread.add(part);
+}
+function readIds(owner, store) {
+  const parts = owner.unread;
+  owner.unread = undefined;
+  let renamed = owner.renamed === true;
+  owner.renamed = undefined;
+  for (const part of parts) {
+    renamed = rename(part, part.el && idOf(part.el)) || renamed;
+  }
+  if (renamed) {
+    touch(store);
+  }
+}
+function idOf(el) {
+  const id = el.id;
+  return id && typeof id === "object" ? el.getAttribute("id") : id;
+}
+function takeOwnId(part, id) {
+  if (part.el || typeof id !== "string" || !definitionOf(part).attrs) {
+    return;
+  }
+  if (rename(part, id)) {
+    ownerOf(part).renamed = true;
+  }
+}
+function rename(part, id) {
+  const made = madeId(part);
+  const own = id && id !== made ? id : undefined;
+  if (own === part.own) {
+    return false;
+  }
+  const { owner } = part;
+  part.own = own;
+  owner.named ??= /* @__PURE__ */ new Set;
+  if (own === undefined) {
+    owner.named.delete(part);
+  } else {
+    owner.named.add(part);
+  }
+  owner.aliases = undefined;
+  return made !== undefined;
+}
+function ignoredKey(event) {
+  return (event.type === "keydown" || event.type === "keyup") && (typeof event.key !== "string" || isComposing(event));
+}
+var emptyState, emptyAttrs, emptyHandlers, viewed, ownerOf = (part) => part.owner, definitionOf = (part) => ownerOf(part).slots[part.slot], AsleepPart = class {
+  slot;
+  key;
+  mapKey;
+  id;
+  store;
+  props;
+  el = undefined;
+  owner;
+  leases = 0;
+  constructor(slot, key, mapKey, id, store, props, owner) {
+    this.slot = slot;
+    this.key = key;
+    this.mapKey = mapKey;
+    this.id = id;
+    this.store = store;
+    this.props = props;
+    this.owner = owner;
+  }
+  get api() {
+    return this.owner.api;
+  }
+}, AsleepView, AsleepContext = class {
+  el;
+  id;
+  key;
+  props;
+  store;
+  #part;
+  constructor(part, props) {
+    this.el = part.el;
+    this.id = part.id;
+    this.key = part.key;
+    this.props = props;
+    this.store = part.store;
+    this.#part = part;
+  }
+  get api() {
+    return awake(this.#part);
+  }
+}, isAsleep = (value) => value instanceof AsleepContext, context = (part, props = part.props) => ownerOf(part).sleeping ? new AsleepContext(part, props) : {
+  el: part.el,
+  id: part.id,
+  key: part.key,
+  props,
+  store: part.store,
+  api: part.api
+}, authorOwned, madeLabel = (value) => typeof value === "string" && value.split(/\s+/).every((id) => id.startsWith("ui-sdk-")), directNames = (part) => definitionOf(part).direct?.names, selectedKeys = (part, props = part.props) => definitionOf(part).selects?.selection(part, props) ?? "", skipNone, partsOf = (part) => ordered(ownerOf(part)).values(), canHide = 1, canMakeId = 2, slotFlags, attachedSets, references, madeId = (part) => definitionOf(part).attrs?.(part.store.get(), view(part, { ...part.props, id: undefined })).id, idWatchOptions, idParts, idWatcher, idBound = 0;
+var init_part = __esm(() => {
+  init_after_bind();
   init_dev();
-  init_accessible_name();
-  namers = /* @__PURE__ */ new WeakMap;
+  init_style();
+  init_events();
+  init_store();
+  emptyState = Object.freeze({});
+  emptyAttrs = Object.freeze({});
+  emptyHandlers = Object.freeze({});
+  viewed = /* @__PURE__ */ Symbol();
+  AsleepView = class {
+    id;
+    key;
+    props;
+    [viewed];
+    constructor(part, props) {
+      this.id = part.id;
+      this.key = part.key;
+      this.props = props;
+      this[viewed] = part;
+    }
+    get api() {
+      return awake(this[viewed]);
+    }
+  };
+  authorOwned = /* @__PURE__ */ new Set([
+    "aria-label",
+    "aria-labelledby",
+    "aria-description",
+    "title",
+    "autocomplete",
+    "autocapitalize",
+    "autocorrect",
+    "spellcheck",
+    "inputmode",
+    "enterkeyhint"
+  ]);
+  skipNone = {};
+  slotFlags = /* @__PURE__ */ new WeakMap;
+  attachedSets = /* @__PURE__ */ new WeakMap;
+  references = [
+    "aria-activedescendant",
+    "aria-controls",
+    "aria-describedby",
+    "aria-details",
+    "aria-errormessage",
+    "aria-flowto",
+    "aria-labelledby",
+    "aria-owns",
+    "for",
+    "headers"
+  ];
+  idWatchOptions = { attributeFilter: ["id"] };
+  idParts = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/watchers.js
+function watchWhileKept(instance, parts, definition, options) {
+  whenKept(() => {
+    let unwatch;
+    let waiting;
+    let entry;
+    if (watchers2.add) {
+      unwatch = watchers2.add(instance, parts, definition, options);
+    } else if (typeof document !== "undefined") {
+      earlier.add(waiting = new WeakRef(instance));
+      entry = { parts, definition, options };
+      watchLater.set(instance, entry);
+      if (earlier.size % 1000 === 0) {
+        for (const old of earlier) {
+          if (!old.deref()) {
+            earlier.delete(old);
+          }
+        }
+      }
+    }
+    return () => {
+      (unwatch ?? entry?.unwatch)?.();
+      unwatch = undefined;
+      if (entry) {
+        entry.unwatch = undefined;
+      }
+      if (waiting) {
+        earlier.delete(waiting);
+        waiting = undefined;
+      }
+    };
+  });
+}
+var watchers2, earlier, watchLater;
+var init_watchers = __esm(() => {
+  init_keep();
+  watchers2 = {};
+  earlier = /* @__PURE__ */ new Set;
+  watchLater = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/primitive.js
+function definePrimitive(definition) {
+  const slots = definition.slots((slot) => slot);
+  const name = definition.name;
+  const label = definition.label ?? name;
+  const slotNames = {};
+  for (const slot in slots) {
+    slotNames[slot] = slot === "root" ? name : `${name}-${slot}`;
+  }
+  if (dev) {
+    checkRoles(slots, { component: label });
+  }
+  const make = (initialOptions) => {
+    let options = initialOptions;
+    const id = initialOptions.id;
+    const base = definition.state(options);
+    const initialSynced = definition.sync?.(options);
+    const initial = initialSynced ? { ...base, ...initialSynced } : base;
+    const store = createStore(initial, definition.live ?? noLive);
+    let destroys;
+    let optionsListeners;
+    const from = dev ? { component: label, id } : undefined;
+    const controlled = dev ? (definition.controlled ?? ["open", "value", "checked"]).filter((key) => (key in store.get())) : noControlled;
+    if (dev) {
+      checkControlled(from, controlled, options);
+    }
+    const baseSlots = dev ? warnMissing(slots, from) : slots;
+    let used;
+    function use(feature) {
+      if (used?.has(feature)) {
+        return;
+      }
+      if (!used) {
+        used = /* @__PURE__ */ new Set;
+        owner.slots = Object.create(baseSlots);
+      }
+      used.add(feature);
+      Object.assign(owner.slots, feature.slots);
+      wake();
+      feature.extend?.(api);
+    }
+    const owner = {
+      name,
+      label,
+      slots: baseSlots,
+      slotNames,
+      parts: /* @__PURE__ */ new Map,
+      keyed: /* @__PURE__ */ new Map,
+      rank: 0
+    };
+    const { parts } = owner;
+    function keyOf(props = {}) {
+      return props.id ?? (props.value == null ? "" : String(props.value));
+    }
+    let viewedParts;
+    function part(slot, props = {}, rendering = false) {
+      const key = keyOf(props);
+      const entry = owner.keyed.get(slot);
+      let found = entry instanceof Map ? entry.get(key) : entry?.key === key ? entry : undefined;
+      if (!found) {
+        const mapKey = `${slot}:${key}`;
+        found = owner.sleeping ? new AsleepPart(slot, key, mapKey, id, store, props, owner) : {
+          slot,
+          key,
+          mapKey,
+          id,
+          api,
+          store,
+          props,
+          el: undefined,
+          owner,
+          leases: 0
+        };
+        enlist(found);
+        if (rendering) {
+          provisional(found);
+        }
+      } else if (rendering) {
+        return found;
+      }
+      found.props = props;
+      propsRendered(found);
+      return found;
+    }
+    function element(slot, key) {
+      if (key === undefined) {
+        for (const part2 of ordered(owner).values()) {
+          if (part2.slot === slot && part2.el?.isConnected) {
+            return part2.el;
+          }
+        }
+        return;
+      }
+      const el = parts.get(`${slot}:${key}`)?.el;
+      return el?.isConnected ? el : undefined;
+    }
+    const context = {
+      id,
+      label,
+      store,
+      options: () => options,
+      onOptions: (listener) => {
+        (optionsListeners ??= []).push(listener);
+      },
+      onDestroy: (cleanup) => {
+        (destroys ??= []).push(cleanup);
+      },
+      parts: () => ordered(owner).values(),
+      element,
+      props: (slot, key = "") => {
+        const shown = viewedParts?.[slot];
+        return shown && keyOf(shown) === key ? shown : parts.get(`${slot}:${key}`)?.props;
+      }
+    };
+    let api = undefined;
+    function build() {
+      api = definition.api(context);
+      owner.api = api;
+      connectController(context, api);
+      if (dev) {
+        for (const action of definition.agent?.actions ?? []) {
+          if (typeof api[action] !== "function") {
+            warn(`lists \`${action}\` in \`agent.actions\`, but its api has no such method.`, from);
+          }
+        }
+      }
+    }
+    let waking = false;
+    function wake() {
+      const { sleeping } = owner;
+      if (!sleeping || waking) {
+        return;
+      }
+      waking = true;
+      extendLifecycle(instance, build);
+      owner.sleeping = undefined;
+      for (const bind of [...sleeping.binds]) {
+        bind();
+      }
+    }
+    if (definition.asleep?.(options)) {
+      owner.sleeping = { wake, binds: /* @__PURE__ */ new Set };
+    } else {
+      build();
+    }
+    let handing = false;
+    let following = false;
+    let destroyed = false;
+    const syncFrom = (options2, state) => withDerived(store, options2, definition.sync?.(options2), state);
+    const instance = {
+      types: undefined,
+      name,
+      id,
+      get: store.get,
+      subscribe: store.subscribe,
+      get api() {
+        wake();
+        return api;
+      },
+      part,
+      use,
+      preview(next) {
+        const synced = syncFrom({ ...next, id }, store.get());
+        const current = store.get();
+        for (const key in synced) {
+          if (!sameValue(current[key], synced[key])) {
+            return { ...current, ...synced };
+          }
+        }
+      },
+      get derives() {
+        return derives(store);
+      },
+      view(state, read, around) {
+        const outer = viewedParts;
+        viewedParts = around;
+        try {
+          return store.view(state, read);
+        } finally {
+          viewedParts = outer;
+        }
+      },
+      setOptions(next) {
+        const held = heldState(store);
+        const arriving = next.id === id ? next : { ...next, id };
+        const shown = dev && following ? syncFrom(arriving, held) : undefined;
+        options = arriving;
+        if (dev) {
+          checkControlled(from, controlled, options);
+        }
+        if (owner.sleeping && !definition.asleep(options)) {
+          wake();
+        }
+        const synced = syncFrom(options, held);
+        if (dev && shown) {
+          const torn = tornKeys(shown, synced, held);
+          if (torn.length) {
+            emit({ type: "relay", ...from, keys: torn });
+          }
+        }
+        let source;
+        handing = true;
+        try {
+          if (optionsListeners) {
+            for (const listener of optionsListeners) {
+              source = listener(options, synced) ?? source;
+            }
+          }
+          const landing = heldState(store) === held ? synced : syncFrom(options, heldState(store));
+          if (landing) {
+            withSource(source, () => store.set(landing, true));
+          }
+        } finally {
+          handing = false;
+        }
+      },
+      startState: (next) => definition.state({ ...next, id }),
+      follow(current) {
+        following = true;
+        let last;
+        let synced;
+        const read = (state = heldState(store), before) => {
+          if (before) {
+            return syncFrom({ ...before, id }, state);
+          }
+          if (destroyed) {
+            return synced;
+          }
+          const options2 = current();
+          if (last?.options !== options2 || last.state !== state) {
+            last = { options: options2, state };
+            synced = syncFrom({ ...options2, id }, state);
+          }
+          return synced;
+        };
+        store.follow(read);
+        if (dev) {
+          store.subscribe((_, delivered, keys) => {
+            if (handing && !delivered && !isMeasuring()) {
+              emit({ type: "relay", ...from, keys: [...keys] });
+            }
+          });
+        }
+        return read;
+      },
+      destroy() {
+        if (destroyed) {
+          return;
+        }
+        destroyed = true;
+        discard(instance);
+        if (destroys) {
+          whileDestroying(() => {
+            for (let index = 0;index < destroys.length; index++) {
+              destroys[index]();
+            }
+          });
+        }
+        if (dev) {
+          emit({ type: "instance", action: "destroy", ...from, controlled });
+        }
+      }
+    };
+    standFor(instance, store);
+    watchWhileKept(instance, parts, definition, context.options);
+    if (dev) {
+      emit({ type: "instance", action: "create", ...from, controlled });
+    }
+    return instance;
+  };
+  const create = (initialOptions) => withLifecycle(() => make(initialOptions));
+  Object.defineProperty(create, "name", { value: name });
+  return Object.assign(create, {
+    options: definition.options,
+    slots
+  });
+}
+function tornKeys(shown, landed, held) {
+  const before = shown;
+  const after = landed ?? {};
+  const base = held;
+  const keys = /* @__PURE__ */ new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].filter((key) => !sameValue(key in before ? before[key] : base[key], key in after ? after[key] : base[key]));
+}
+function schemaOf(primitive) {
+  let schema = schemas.get(primitive);
+  if (!schema) {
+    const { options, slots = {} } = primitive;
+    schema = {
+      options: { debug: "boolean", ...options },
+      slots: Object.fromEntries(Object.entries(slots).map(([slot, def]) => [
+        slot,
+        def.props ?? {}
+      ]))
+    };
+    schemas.set(primitive, schema);
+  }
+  return schema;
+}
+var noLive, noControlled, schemas, renderVersion = (instance) => renders(instance);
+var init_primitive = __esm(() => {
+  init_dev();
+  init_controller();
+  init_derive();
+  init_details();
+  init_keep();
+  init_part();
+  init_store();
+  init_watchers();
+  noLive = [];
+  noControlled = [];
+  schemas = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/change.js
+function debug(context, key, value, reason, source) {
+  if (dev && context.options().debug) {
+    console.debug(`[ui-sdk] ${context.label}#${context.id} ${key}: ${String(value)} (${reason}, ${source})`);
+  }
+}
+function changeFrom(context, source) {
+  const { store, options } = context;
+  const requested = /* @__PURE__ */ new Map;
+  const asked = /* @__PURE__ */ new Map;
+  const changing = /* @__PURE__ */ new Map;
+  context.onOptions((next, synced) => {
+    if (dev) {
+      heardControlled(requested, next);
+    }
+    if (!synced) {
+      return;
+    }
+    let source2;
+    for (const [key, entry] of requested) {
+      if (!(key in synced)) {
+        continue;
+      }
+      if (sameValue(synced[key], entry.value)) {
+        source2 = entry.source;
+      }
+      requested.delete(key);
+    }
+    return source2;
+  });
+  if (dev) {
+    context.onDestroy(() => forgetControlled(requested));
+  }
+  return (key, value, details) => {
+    if (changing.has(key) && sameValue(changing.get(key), value)) {
+      return false;
+    }
+    const ask = (asked.get(key) ?? 0) + 1;
+    asked.set(key, ask);
+    const previous = store.get()[key];
+    if (sameValue(previous, value)) {
+      return false;
+    }
+    const { reason, event } = details;
+    const callbackDetails = createDetails(details, details.source ?? source(reason, event));
+    if (dev) {
+      checkEvent(reason, event, { component: context.label, id: context.id });
+    }
+    debug(context, key, value, reason, callbackDetails.source);
+    const current = options();
+    const isControlled = current[key] !== undefined;
+    const outer = changing.has(key);
+    const outerValue = changing.get(key);
+    changing.set(key, value);
+    try {
+      withSource(callbackDetails.source, () => {
+        const name = callbackName(key, "Change");
+        const callback = current[name];
+        if (typeof callback === "function") {
+          const prevented = dev && !!event?.defaultPrevented;
+          callback(value, callbackDetails);
+          if (dev) {
+            checkPrevented(name, prevented, callbackDetails, {
+              component: context.label,
+              id: context.id
+            });
+          }
+        }
+        const askedInside = asked.get(key) !== ask;
+        if (!callbackDetails.canceled && !isControlled && !askedInside) {
+          store.set({ [key]: value });
+        }
+      });
+    } finally {
+      if (outer) {
+        changing.set(key, outerValue);
+      } else {
+        changing.delete(key);
+      }
+    }
+    if (dev) {
+      emit({
+        type: "change",
+        component: context.label,
+        id: context.id,
+        key,
+        value,
+        reason,
+        source: callbackDetails.source,
+        canceled: callbackDetails.canceled,
+        controlled: isControlled
+      });
+    }
+    if (callbackDetails.canceled) {
+      watchers2.cancel?.(context.id, key, callbackDetails.source);
+      return false;
+    }
+    watchers2.change?.(context.id, key, value, callbackDetails, previous);
+    if (isControlled) {
+      requested.set(key, { value, source: callbackDetails.source });
+      if (dev) {
+        expectControlled(requested, {
+          component: context.label,
+          id: context.id,
+          key,
+          value,
+          reason,
+          source: callbackDetails.source
+        }, () => options()[key]);
+      }
+    }
+    return true;
+  };
+}
+function log(context, key, value, details) {
+  const source = details.source ?? resolveSource(details.reason);
+  if (dev) {
+    emit({
+      type: "change",
+      component: context.label,
+      id: context.id,
+      key,
+      value,
+      reason: details.reason,
+      source,
+      canceled: false,
+      controlled: false
+    });
+  }
+  debug(context, key, value, details.reason, source);
+}
+var init_change = __esm(() => {
+  init_dev();
+  init_details();
+  init_option_names();
+  init_store();
+  init_watchers();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/modality.js
+function noteKey(event) {
+  if (event.key !== "Enter" && event.key !== " ") {
+    return;
+  }
+  keyTarget = event.target;
+  setTimeout(forgetKeyTarget);
+}
+function noteKeydown(event) {
+  noteKey(event);
+  windowLeft = false;
+  const modifierOnly = event.metaKey || event.ctrlKey || event.altKey || /^(Meta|Control|Alt|Shift)$/.test(event.key);
+  if (event.key === "Tab" || !modifierOnly) {
+    modality = "keyboard";
+  }
+}
+function notePress(event) {
+  modality = "pointer";
+  windowLeft = false;
+  if (!("pointerType" in event)) {
+    if (!pointerPressed) {
+      lastPointer = "touch";
+    }
+    return;
+  }
+  pointerPressed = true;
+  setTimeout(forgetPointerPress);
+  const type = event.pointerType;
+  lastPointer = isSyntheticPointer(event) ? "virtual" : type === "touch" || type === "pen" ? type : "mouse";
+}
+function install2() {
+  if (installed2 || typeof document === "undefined") {
+    return;
+  }
+  installed2 = true;
+  document.addEventListener("keydown", noteKeydown, true);
+  document.addEventListener("keyup", noteKey, true);
+  document.addEventListener("pointerdown", notePress, true);
+  document.addEventListener("touchstart", notePress, {
+    capture: true,
+    passive: true
+  });
+  window.addEventListener("blur", (event) => {
+    if (event.target === window) {
+      windowLeft = true;
+    }
+  });
+}
+function trackInput() {
+  if (installed2 || scheduled2) {
+    return;
+  }
+  scheduled2 = true;
+  queueMicrotask(install2);
+}
+function isSyntheticPointer(event) {
+  if (event.type === "pointermove") {
+    return false;
+  }
+  if (event.width === 0 && event.height === 0 && event.pressure === 0) {
+    return true;
+  }
+  return event.pointerType === "mouse" && event.width === 1 && event.height === 1 && event.pressure === 0 && event.detail === 0;
+}
+function clickSource(event) {
+  if (event.detail > 0) {
+    return lastPointer;
+  }
+  const fromKey = !!keyTarget && keyTarget.contains(event.target);
+  return fromKey ? "keyboard" : "virtual";
+}
+function sourceOf(event) {
+  install2();
+  if (!event) {
+    return currentSource();
+  }
+  if (!trusted(event)) {
+    return "programmatic";
+  }
+  if (event.type.startsWith("key")) {
+    return "keyboard";
+  }
+  if (event.type.startsWith("touch")) {
+    return "touch";
+  }
+  if (event.type === "click") {
+    return clickSource(event);
+  }
+  const pointerType = event.pointerType;
+  if (pointerType === "mouse" || pointerType === "touch" || pointerType === "pen") {
+    return isSyntheticPointer(event) ? "virtual" : pointerType;
+  }
+  if ("button" in event) {
+    return lastPointer;
+  }
+  return currentSource();
+}
+function restoreFocus(el) {
+  install2();
+  restoring = true;
+  try {
+    el.focus({ preventScroll: true });
+  } finally {
+    restoring = false;
+  }
+}
+function moveFocus(el) {
+  install2();
+  moving = true;
+  try {
+    el.focus({ preventScroll: true });
+  } finally {
+    moving = false;
+  }
+}
+function trackModality(el, initial, keys = () => []) {
+  let current = initial;
+  let last;
+  const write = (next) => {
+    current = next;
+    if (el.getAttribute("data-modality") !== next) {
+      el.setAttribute("data-modality", next);
+    }
+  };
+  write(initial);
+  const onKey = (event) => {
+    if (event.metaKey || event.ctrlKey || /^(Meta|Control|Alt|Shift)$/.test(event.key)) {
+      return;
+    }
+    write("keyboard");
+  };
+  const onDown = () => write("pointer");
+  const onMove = (event) => {
+    const point = { x: event.clientX, y: event.clientY };
+    const moved = last && Math.hypot(point.x - last.x, point.y - last.y) > 2;
+    last = point;
+    if (moved && current !== "pointer") {
+      write("pointer");
+    }
+  };
+  const targets = [
+    el,
+    ...keys().filter((target) => !!target)
+  ];
+  for (const target of targets) {
+    target.addEventListener("keydown", onKey, true);
+  }
+  el.addEventListener("pointerdown", onDown, true);
+  el.addEventListener("pointermove", onMove, true);
+  return () => {
+    for (const target of targets) {
+      target.removeEventListener("keydown", onKey, true);
+    }
+    el.removeEventListener("pointerdown", onDown, true);
+    el.removeEventListener("pointermove", onMove, true);
+    el.removeAttribute("data-modality");
+  };
+}
+var modality = "pointer", installed2 = false, scheduled2 = false, restoring = false, moving = false, windowLeft = false, lastPointer = "mouse", pointerPressed = false, forgetPointerPress = () => pointerPressed = false, keyTarget = null, forgetKeyTarget = () => keyTarget = null, currentSource = () => modality === "keyboard" ? "keyboard" : lastPointer, modalityOf = (opener) => opener === "pointer" || opener === "touch" ? "pointer" : "keyboard";
+var init_modality = __esm(() => {
+  init_trusted();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/input-source.js
+function inputSource() {
+  trackInput();
+  return changeSource;
+}
+function createChange(context, source = inputSource()) {
+  return changeFrom(context, source);
+}
+var changeSource = (reason, event) => resolveSource(reason, event && (() => sourceOf(event)));
+var init_input_source = __esm(() => {
+  init_modality();
+  init_change();
+  init_details();
+});
+
+// node_modules/@ui-sdk/core/dist/components/button/button.js
+function buttonApiBody(context) {
+  const { store, options } = context;
+  const changeSource = inputSource();
+  const write = (key, value, source) => {
+    if (sameValue(store.get()[key], value)) {
+      return;
+    }
+    store.set({ [key]: value });
+    log(context, key, value, { reason: "action", source });
+  };
+  announcePending(context, () => store.get().pending);
+  return {
+    internal: {
+      press(event, action = (details) => options().action?.(event, details)) {
+        const state = store.get();
+        if (isDisabled(state) || state.pending) {
+          return event?.preventDefault();
+        }
+        const source = changeSource("action", event);
+        write("error", undefined, source);
+        runAction(action, source, {
+          pending: (pending) => write("pending", pending, source),
+          done: () => {},
+          failed: (error) => write("error", error, source)
+        });
+      }
+    }
+  };
+}
+var buttonApi, buttonPrimitive, button;
+var init_button2 = __esm(() => {
+  init_form();
+  init_action();
+  init_button();
+  init_primitive();
+  init_change();
+  init_input_source();
+  init_store();
+  buttonApi = buttonApiBody;
+  buttonPrimitive = /* @__PURE__ */ definePrimitive({
+    name: "button",
+    options: {
+      disabled: "boolean",
+      focusableWhenDisabled: "boolean",
+      type: "string",
+      pendingAnnouncement: "string",
+      action: "action"
+    },
+    state: (options) => ({
+      disabled: !!options.disabled,
+      formDisabled: false,
+      focusableWhenDisabled: !!options.focusableWhenDisabled,
+      type: options.type ?? "button",
+      element: "unknown",
+      pending: false,
+      error: undefined
+    }),
+    sync: (options) => ({
+      disabled: !!options.disabled,
+      focusableWhenDisabled: !!options.focusableWhenDisabled,
+      type: options.type ?? "button"
+    }),
+    api: (context) => buttonApi(context),
+    slots: (slot) => ({
+      root: slot({
+        ...buttonRole((state) => state.element),
+        focus: "tab-stop",
+        state: (state) => ({
+          disabled: isDisabled(state),
+          pending: state.pending,
+          error: state.error
+        }),
+        attrs: (state) => ({
+          ...buttonElementAttrs(state.element, {
+            type: state.type,
+            disabled: isDisabled(state),
+            focusable: state.focusableWhenDisabled
+          }),
+          ...state.pending && !isDisabled(state) && { "aria-disabled": "true" },
+          "aria-busy": state.pending ? "true" : undefined,
+          "data-disabled": isDisabled(state) ? "" : undefined,
+          "data-pending": state.pending ? "" : undefined
+        }),
+        press: ({ api }, event) => api.internal.press(event),
+        on: {
+          keydown: (event, { el }) => buttonKeydown(event, el),
+          keyup: (event, { el }) => buttonKeyup(event, el)
+        },
+        bind(el, { store }) {
+          store.set({ element: buttonElement(el) });
+          return watchFormDisabled(el, store);
+        }
+      })
+    })
+  });
+  button = buttonPrimitive;
 });
 
 // node_modules/@ui-sdk/core/dist/foundation/platform/env.js
@@ -42518,6 +45505,1354 @@ var init_platform = __esm(() => {
   parsed = [/* @__PURE__ */ new Map, /* @__PURE__ */ new Map];
 });
 
+// node_modules/@ui-sdk/core/dist/foundation/text/locale.js
+function toLocale(tag) {
+  try {
+    return Intl.getCanonicalLocales(tag ? tag.split(/[.@]/)[0].replaceAll("_", "-") : [])[0];
+  } catch {}
+}
+function userLocale() {
+  if (typeof navigator === "undefined") {
+    return;
+  }
+  return toLocale(navigator.languages?.[0] ?? navigator.language);
+}
+function pageLocale(el) {
+  if (typeof document === "undefined") {
+    return;
+  }
+  const lang = (el ?? document.documentElement).closest("[lang]")?.getAttribute("lang");
+  return toLocale(lang) ?? userLocale();
+}
+function bindPageLocale(el, set) {
+  const read = () => set(pageLocale(el) ?? null);
+  if (el.isConnected) {
+    read();
+  } else {
+    queueMicrotask(read);
+  }
+}
+var localeOf = (state) => state.locale ?? state.pageLocale ?? "en-US";
+var init_locale = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/text/match.js
+function createFolder(locale) {
+  const collator = new Intl.Collator(locale, {
+    sensitivity: "base",
+    usage: "search"
+  });
+  const lower = specialCase.test(locale ?? "") ? (text) => text.toLocaleLowerCase(locale) : (text) => text.toLowerCase();
+  const chars = /* @__PURE__ */ new Map;
+  const texts = /* @__PURE__ */ new Map;
+  function foldChar(char) {
+    let folded = chars.get(char);
+    if (folded !== undefined) {
+      return folded;
+    }
+    const lowered = lower(char);
+    if (char < "\x80") {
+      chars.set(char, lowered);
+      return lowered;
+    }
+    const stripped = lower(char.normalize("NFD").replace(diacritics, ""));
+    if (stripped.length === char.length && stripped !== lowered && collator.compare(char, stripped) === 0) {
+      folded = stripped;
+    } else if (latin.test(char)) {
+      folded = [...latinLetters].find((letter) => collator.compare(char, letter) === 0);
+    }
+    folded ??= lowered.length === char.length ? lowered : char;
+    chars.set(char, folded);
+    return folded;
+  }
+  function fold(text) {
+    let folded = texts.get(text);
+    if (folded !== undefined) {
+      return folded;
+    }
+    if (ascii.test(text)) {
+      folded = lower(text);
+    } else {
+      folded = "";
+      for (const char of text) {
+        folded += foldChar(char);
+      }
+    }
+    if (texts.size > 50000) {
+      texts.clear();
+    }
+    texts.set(text, folded);
+    return folded;
+  }
+  return { locale, fold };
+}
+function userFolder() {
+  if (folder) {
+    return folder;
+  }
+  if (!watching && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    watching = true;
+    window.addEventListener("languagechange", () => {
+      folderVersion++;
+      folder = undefined;
+    });
+  }
+  folderVersion++;
+  return folder = createFolder(userLocale());
+}
+function leadingSpaces(text) {
+  let index = 0;
+  while (index < text.length && text.charCodeAt(index) <= 32) {
+    index++;
+  }
+  return index;
+}
+function matchRanges(text, query, mode) {
+  const needle = foldText(query.trim());
+  if (!needle) {
+    return [];
+  }
+  const haystack = foldText(text);
+  const index = haystack.indexOf(needle);
+  if (mode === "startsWith") {
+    const start = leadingSpaces(haystack);
+    return haystack.startsWith(needle, start) ? [{ start, end: start + needle.length }] : [];
+  }
+  if (index !== -1) {
+    const start = mode === "fuzzy" ? wordStart(haystack, needle, index) : index;
+    return [{ start, end: start + needle.length }];
+  }
+  return mode === "fuzzy" ? letterRanges(haystack, needle) : [];
+}
+function wordStart(haystack, needle, first) {
+  for (let index = first;index !== -1; index = haystack.indexOf(needle, index + 1)) {
+    if (startsWord(haystack, index)) {
+      return index;
+    }
+  }
+  return first;
+}
+function letterRanges(haystack, needle) {
+  const ranges = [];
+  let position = 0;
+  for (const char of needle) {
+    if (char === " ") {
+      continue;
+    }
+    const found = haystack.indexOf(char, position);
+    if (found === -1) {
+      return [];
+    }
+    const last = ranges.at(-1);
+    if (last && last.end === found) {
+      last.end = found + 1;
+    } else {
+      ranges.push({ start: found, end: found + 1 });
+    }
+    position = found + 1;
+  }
+  return ranges;
+}
+function matchSegments(text, ranges) {
+  if (!ranges.length) {
+    return [{ text, match: false }];
+  }
+  const segments = [];
+  let position = 0;
+  for (const { start, end } of ranges) {
+    if (start > position) {
+      segments.push({ text: text.slice(position, start), match: false });
+    }
+    segments.push({ text: text.slice(start, end), match: true });
+    position = end;
+  }
+  if (position < text.length) {
+    segments.push({ text: text.slice(position), match: false });
+  }
+  return segments;
+}
+var latinLetters = "abcdefghijklmnopqrstuvwxyz", diacritics, latin, ascii, specialCase, folder, folderVersion = 0, watching = false, foldText = (text) => (folder ?? userFolder()).fold(text), separatorTable, startsWord = (text, index) => index === 0 || separatorTable[text.charCodeAt(index - 1)] === 1;
+var init_match = __esm(() => {
+  init_locale();
+  diacritics = /\p{Diacritic}/gu;
+  latin = /\p{Script=Latin}/u;
+  ascii = /^[\u0000-\u007f]*$/;
+  specialCase = /^(tr|az|lt)\b/i;
+  separatorTable = /* @__PURE__ */ (() => {
+    const table = new Uint8Array(128);
+    for (const char of " -_/.:,()[]@#") {
+      table[char.charCodeAt(0)] = 1;
+    }
+    return table;
+  })();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/text/typeahead.js
+function normalize(text) {
+  const folded = foldText(text);
+  const length = folded.length;
+  if (!length) {
+    return folded;
+  }
+  const first = folded.charCodeAt(0);
+  const last = folded.charCodeAt(length - 1);
+  if (first > 32 && first < 127 && last > 32 && last < 127) {
+    return folded;
+  }
+  return folded.trim();
+}
+function isTypeaheadKey(event) {
+  return event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+}
+function collectText(node) {
+  let text = "";
+  for (let child = node.firstChild;child; child = child.nextSibling) {
+    if (child.nodeType === 3) {
+      text += child.nodeValue;
+    } else if (child.nodeType === 1) {
+      const element = child;
+      if (element.hasAttribute("hidden") || element.hasAttribute("aria-hidden") && element.getAttribute("aria-hidden") === "true") {
+        continue;
+      }
+      text += element.firstElementChild ? collectText(element) : element.textContent ?? "";
+    }
+  }
+  return text;
+}
+function textOf(el) {
+  if (el.hasAttribute("aria-hidden") && el.getAttribute("aria-hidden") === "true") {
+    return "";
+  }
+  if (!el.firstElementChild) {
+    return el.textContent ?? "";
+  }
+  return collectText(el);
+}
+function labelOf(el) {
+  const text = textOf(el).replace(/\s+/g, " ").trim();
+  return text || (el.getAttribute("aria-label") ?? "");
+}
+function searchStart(current, query) {
+  return query.length === 1 ? current + 1 : Math.max(current, 0);
+}
+function createTypeahead(timeout = 500) {
+  let query = "";
+  let lastKey = "";
+  let stepping = false;
+  let timer;
+  function reset() {
+    query = "";
+    lastKey = "";
+    stepping = false;
+    clearTimeout(timer);
+  }
+  function scan(labels, prefix, start) {
+    const count = labels.length;
+    for (let step = 0;step < count; step++) {
+      const index = ((start + step) % count + count) % count;
+      if (normalize(labels[index]).startsWith(prefix)) {
+        return index;
+      }
+    }
+    return -1;
+  }
+  function search(key, labels, current) {
+    if (key.length !== 1 || key === " " && !query) {
+      return -1;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(reset, timeout);
+    const char = normalize(key) || key;
+    stepping = char === lastKey && (stepping || query.length === 1);
+    lastKey = char;
+    query += char;
+    if (stepping) {
+      const whole = scan(labels, query, Math.max(current, 0));
+      return whole !== -1 ? whole : scan(labels, char, searchStart(current, char));
+    }
+    return scan(labels, query, searchStart(current, query));
+  }
+  return Object.assign(search, { reset, active: () => query.length > 0 });
+}
+var init_typeahead = __esm(() => {
+  init_match();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/focus/collection.js
+function stepFor(key, orientation, rtl) {
+  if (orientation === "both") {
+    return radioStep(key, rtl) ?? (key === "Home" ? "first" : key === "End" ? "last" : undefined);
+  }
+  const forward = orientation === "vertical" ? "ArrowDown" : rtl ? "ArrowLeft" : "ArrowRight";
+  const backward = orientation === "vertical" ? "ArrowUp" : rtl ? "ArrowRight" : "ArrowLeft";
+  if (key === forward) {
+    return 1;
+  }
+  if (key === backward) {
+    return -1;
+  }
+  if (key === "Home") {
+    return "first";
+  }
+  if (key === "End") {
+    return "last";
+  }
+}
+function radioStep(key, rtl) {
+  if (key === "ArrowDown" || key === (rtl ? "ArrowLeft" : "ArrowRight")) {
+    return 1;
+  }
+  if (key === "ArrowUp" || key === (rtl ? "ArrowRight" : "ArrowLeft")) {
+    return -1;
+  }
+}
+function rovingStop(items, remembered = null) {
+  let firstFocusable = null;
+  let firstEnabled = null;
+  let firstPreferred = null;
+  for (let index = 0;index < items.length; index++) {
+    const item = items[index];
+    if (!item.focusable) {
+      continue;
+    }
+    if (remembered !== null && item.key === remembered) {
+      return remembered;
+    }
+    if (firstFocusable === null) {
+      firstFocusable = item.key;
+    }
+    if (!item.disabled) {
+      if (firstEnabled === null) {
+        firstEnabled = item.key;
+      }
+      if (firstPreferred === null && item.preferred) {
+        firstPreferred = item.key;
+      }
+    }
+  }
+  return firstPreferred ?? firstEnabled ?? firstFocusable;
+}
+function moveIndex(index, step, count, loop) {
+  if (step === "first") {
+    return 0;
+  }
+  if (step === "last") {
+    return count - 1;
+  }
+  const next = index + step;
+  if (loop) {
+    return (next % count + count) % count;
+  }
+  return Math.max(0, Math.min(count - 1, next));
+}
+function scrollToShow(scroll, viewport, start, size, before = 0, after = 0) {
+  if (start - before < scroll) {
+    return Math.max(0, start - before);
+  }
+  if (start + size + after > scroll + viewport) {
+    return Math.max(0, start + size + after - viewport);
+  }
+  return scroll;
+}
+var init_collection = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/lists/listbox-engine.js
+function itemKey(value, itemToValue) {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  if (itemToValue) {
+    return itemToValue(value);
+  }
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "object") {
+    const own = value.value ?? value.id;
+    if (own !== undefined && own !== null && typeof own !== "object") {
+      return String(own);
+    }
+  }
+  return String(value);
+}
+function toListItem(entry) {
+  return typeof entry === "string" ? { value: entry, label: entry } : entry;
+}
+function revealInList(el, stop) {
+  for (let node = el.parentElement;node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
+      const box = node.getBoundingClientRect();
+      const layout = node.offsetHeight;
+      const scale = layout > 0 && box.height > 0 && Math.abs(layout - box.height) > 0.5 ? layout / box.height : 1;
+      const top = (el.getBoundingClientRect().top - box.top) * scale - node.clientTop + node.scrollTop;
+      const before = parseFloat(style.scrollPaddingTop) || 0;
+      const after = parseFloat(style.scrollPaddingBottom) || 0;
+      const shown = scrollToShow(node.scrollTop, node.clientHeight, top, el.offsetHeight, before, after);
+      const scrollTop = Math.min(shown, node.scrollHeight - node.clientHeight);
+      if (scrollTop !== node.scrollTop) {
+        node.scrollTop = scrollTop;
+      }
+      return;
+    }
+    if (node === stop) {
+      return;
+    }
+  }
+}
+function createListboxEngine(config, filtering) {
+  const { store } = config;
+  const focusMode = typeof config.focus === "function" ? config.focus : () => config.focus;
+  const registry = createOrder();
+  const known = /* @__PURE__ */ new Map;
+  const typeahead = createTypeahead();
+  const pinned = /* @__PURE__ */ new Set;
+  let dataMemo;
+  let emptyMemo;
+  let visibleMemo;
+  let composedMemo;
+  let labelsVersion = 0;
+  let mountsVersion = 0;
+  const toLiveEntry = (item, group) => {
+    const key = config.toKey(item.value);
+    const baseDisabled = !!item.disabled;
+    return {
+      key,
+      value: item.value,
+      label: item.label,
+      keywords: item.keywords,
+      get disabled() {
+        return baseDisabled || !!registry.get(key)?.meta().disabled;
+      },
+      group
+    };
+  };
+  function flatten(items) {
+    const flat = [];
+    for (let index = 0;index < items.length; index++) {
+      const entry = items[index];
+      if (isSeparator(entry)) {
+        continue;
+      }
+      if (isGroup(entry)) {
+        const group = `group-${index}`;
+        for (let childIndex = 0;childIndex < entry.items.length; childIndex++) {
+          flat.push(toLiveEntry(toListItem(entry.items[childIndex]), group));
+        }
+        continue;
+      }
+      flat.push(toLiveEntry(toListItem(entry)));
+    }
+    return flat;
+  }
+  const memoOf = (items, memo) => {
+    if (memo?.data === items) {
+      return memo;
+    }
+    const flat = flatten(items);
+    const byKey = /* @__PURE__ */ new Map;
+    for (let index = 0;index < flat.length; index++) {
+      byKey.set(flat[index].key, flat[index]);
+    }
+    return {
+      data: items,
+      flat,
+      byKey
+    };
+  };
+  let indexedList;
+  let indexedKeys;
+  function indexOf(list, key) {
+    if (indexedList !== list) {
+      indexedList = list;
+      indexedKeys = /* @__PURE__ */ new Map;
+      for (let index = 0;index < list.length; index++) {
+        const itemKey2 = list[index].key;
+        if (!indexedKeys.has(itemKey2)) {
+          indexedKeys.set(itemKey2, index);
+        }
+      }
+    }
+    return indexedKeys.get(key) ?? -1;
+  }
+  function data() {
+    const items = config.items();
+    if (!items) {
+      return;
+    }
+    return dataMemo = memoOf(items, dataMemo);
+  }
+  function emptySource() {
+    const items = config.emptyItems?.();
+    return items && (emptyMemo = memoOf(items, emptyMemo));
+  }
+  function emptyData() {
+    if (!config.items() || !(config.showEmpty?.() ?? !config.query().trim())) {
+      return;
+    }
+    return emptySource();
+  }
+  function dataEntry(key) {
+    return data()?.byKey.get(key) ?? emptySource()?.byKey.get(key);
+  }
+  function visibleData() {
+    const source = emptyData() ?? data();
+    if (!source) {
+      return;
+    }
+    const query = config.query();
+    const filter = config.filter();
+    const rank = config.rank?.() ?? false;
+    if (visibleMemo?.data !== source.data || visibleMemo.query !== query || visibleMemo.filter !== filter || visibleMemo.rank !== rank) {
+      const list = filtering.data(source.data, query, filter, { rank });
+      visibleMemo = {
+        data: source.data,
+        query,
+        filter,
+        rank,
+        list,
+        flat: list === source.data ? source.flat : flatten(list)
+      };
+    }
+    return visibleMemo;
+  }
+  function matchingKeys() {
+    const visible = config.query().trim() ? visibleData() : undefined;
+    return visible && (visible.keys ??= new Set(visible.flat.map(({ key }) => key)));
+  }
+  const dataShows = (key, keys = matchingKeys()) => !keys || keys.has(key) || !dataEntry(key);
+  function warnIfShared(key, el) {
+    const other = registry.get(key)?.el;
+    if (!other || other === el || !other.isConnected) {
+      return;
+    }
+    const slot = el.getAttribute("data-slot") ?? "";
+    warn(`Two items have the value "${key}". Give each item its own value, or arrow keys skip one and choosing it picks the other.`, { component: slot.replace(/-item$/, "") || "listbox" });
+  }
+  function liveLabel(key, registered) {
+    const meta = registered.meta();
+    const label = meta.label ?? labelOf(registered.el);
+    if (meta.pinned) {
+      return label;
+    }
+    const previous = known.get(key);
+    if (previous?.label !== label) {
+      known.set(key, { ...previous, label, value: meta.value });
+      labelsVersion++;
+    }
+    return label;
+  }
+  function registeredEntry(key, registered) {
+    const meta = registered.meta();
+    return {
+      key,
+      value: meta.value,
+      label: liveLabel(key, registered),
+      keywords: meta.keywords,
+      get disabled() {
+        return !!registered.meta().disabled;
+      },
+      group: meta.group,
+      pinned: meta.pinned
+    };
+  }
+  const asked = /* @__PURE__ */ new Map;
+  const indexed = /* @__PURE__ */ new Set;
+  const hid = /* @__PURE__ */ new Set;
+  const shows = (key, meta) => data() ? dataShows(key) : composedMatches(key, meta);
+  function matches(key, meta) {
+    asked.set(key, meta);
+    if (meta.index !== undefined) {
+      indexed.add(key);
+    } else if (indexed.size) {
+      indexed.delete(key);
+    }
+    const shown2 = shows(key, meta);
+    if (!shown2) {
+      hid.add(key);
+    } else if (hid.size) {
+      hid.delete(key);
+    }
+    return shown2;
+  }
+  function composedMatches(key, meta) {
+    const registered = registry.get(key);
+    const label = meta.label ?? (registered ? liveLabel(key, registered) : known.get(key)?.label) ?? (typeof meta.value === "string" ? meta.value : "");
+    return filtering.matches({ value: meta.value, label, keywords: meta.keywords }, config.query(), config.filter());
+  }
+  function dataEntries(flat) {
+    if (!pinned.size) {
+      return flat;
+    }
+    const first = flat.length ? registry.get(flat[0].key)?.el : undefined;
+    const before = [];
+    const after = [];
+    for (const key of pinned) {
+      const registered = registry.get(key);
+      if (!registered?.el.isConnected) {
+        continue;
+      }
+      const precedes = !!first?.isConnected && isAfter(registered.el, first);
+      (precedes ? before : after).push(registeredEntry(key, registered));
+    }
+    return before.length || after.length ? [...before, ...flat, ...after] : flat;
+  }
+  function composedEntries() {
+    const list = registry.list();
+    const query = config.query();
+    const filter = config.filter();
+    if (composedMemo?.order === list && composedMemo.query === query && composedMemo.filter === filter && composedMemo.version === labelsVersion) {
+      return composedMemo.list;
+    }
+    const activeFilter = filter !== false && filter !== undefined && !!query.trim();
+    const result = [];
+    for (let index = 0;index < list.length; index++) {
+      const registered = list[index];
+      const entry = registeredEntry(registered.key, registered);
+      if (!activeFilter || entry.pinned || filtering.matches({ value: entry.value, label: entry.label, keywords: entry.keywords }, query, filter)) {
+        result.push(entry);
+      }
+    }
+    composedMemo = {
+      order: list,
+      query,
+      filter,
+      version: labelsVersion,
+      list: result
+    };
+    return result;
+  }
+  function entries() {
+    const visible = visibleData();
+    if (visible) {
+      return dataEntries(visible.flat);
+    }
+    return composedEntries();
+  }
+  const disabled = (entry) => entry.disabled || !!config.blocked?.(entry);
+  function find(key) {
+    if (key === null) {
+      return;
+    }
+    const fromData = dataEntry(key);
+    if (fromData) {
+      return fromData;
+    }
+    const registered = registry.get(key);
+    if (registered) {
+      return registeredEntry(key, registered);
+    }
+    const remembered = known.get(key);
+    if (remembered) {
+      return {
+        key,
+        value: remembered.value,
+        label: remembered.label,
+        disabled: false
+      };
+    }
+  }
+  function reveal(el, focus) {
+    if (focusMode() === "real" && focus && config.active()) {
+      el.focus({ preventScroll: true });
+    }
+    if (config.keepInView?.() !== false) {
+      revealInList(el, (config.scrollRoot ?? config.container)?.());
+    }
+  }
+  let shown = null;
+  function highlight(key, { focus = true, event } = {}) {
+    store.set({ highlighted: key });
+    if (config.onHighlight || config.onLastReached) {
+      const list = entries();
+      const index = key === null ? -1 : indexOf(list, key);
+      config.onHighlight?.(key, index, event);
+      if (config.onLastReached && index !== -1) {
+        let last = list.length - 1;
+        if (config.skipDisabled) {
+          while (last > 0 && list[last].disabled) {
+            last--;
+          }
+        }
+        if (index === last) {
+          config.onLastReached();
+        }
+      }
+    }
+    if (key === null) {
+      return;
+    }
+    const el = registry.get(key)?.el;
+    if (el?.isConnected) {
+      shown = key;
+      reveal(el, focus);
+    }
+  }
+  function stepKey(step, { loop = config.loop() && Math.abs(Number(step)) === 1 } = {}) {
+    const all = entries();
+    const count = all.length;
+    if (!count) {
+      return;
+    }
+    const current = store.get().highlighted;
+    if (!config.skipDisabled) {
+      const index2 = current === null ? -1 : indexOf(all, current);
+      if (index2 !== -1 || typeof step !== "number") {
+        return all[moveIndex(index2, step, count, loop)].key;
+      }
+      return all[step > 0 ? 0 : count - 1].key;
+    }
+    if (step === "first") {
+      for (let index2 = 0;index2 < count; index2++) {
+        if (!all[index2].disabled) {
+          return all[index2].key;
+        }
+      }
+      return;
+    }
+    if (step === "last") {
+      for (let index2 = count - 1;index2 >= 0; index2--) {
+        if (!all[index2].disabled) {
+          return all[index2].key;
+        }
+      }
+      return;
+    }
+    const currentIndex = current === null ? -1 : indexOf(all, current);
+    if (currentIndex === -1) {
+      if (step > 0) {
+        for (let index2 = 0;index2 < count; index2++) {
+          if (!all[index2].disabled) {
+            return all[index2].key;
+          }
+        }
+      } else {
+        for (let index2 = count - 1;index2 >= 0; index2--) {
+          if (!all[index2].disabled) {
+            return all[index2].key;
+          }
+        }
+      }
+      return;
+    }
+    if (step === 1) {
+      for (let index2 = currentIndex + 1;index2 < count; index2++) {
+        if (!all[index2].disabled) {
+          return all[index2].key;
+        }
+      }
+      if (loop) {
+        for (let index2 = 0;index2 <= currentIndex; index2++) {
+          if (!all[index2].disabled) {
+            return all[index2].key;
+          }
+        }
+        return;
+      }
+      if (!all[currentIndex].disabled) {
+        return all[currentIndex].key;
+      }
+      for (let index2 = 0;index2 < currentIndex; index2++) {
+        if (!all[index2].disabled) {
+          return all[currentIndex].key;
+        }
+      }
+      return;
+    }
+    if (step === -1) {
+      for (let index2 = currentIndex - 1;index2 >= 0; index2--) {
+        if (!all[index2].disabled) {
+          return all[index2].key;
+        }
+      }
+      if (loop) {
+        for (let index2 = count - 1;index2 >= currentIndex; index2--) {
+          if (!all[index2].disabled) {
+            return all[index2].key;
+          }
+        }
+        return;
+      }
+      if (!all[currentIndex].disabled) {
+        return all[currentIndex].key;
+      }
+      for (let index2 = currentIndex + 1;index2 < count; index2++) {
+        if (!all[index2].disabled) {
+          return all[currentIndex].key;
+        }
+      }
+      return;
+    }
+    const list = [];
+    let index = -1;
+    let before = 0;
+    for (let i = 0;i < count; i++) {
+      if (!all[i].disabled) {
+        if (i === currentIndex) {
+          index = list.length;
+        } else if (i < currentIndex) {
+          before++;
+        }
+        list.push(all[i]);
+      }
+    }
+    if (!list.length) {
+      return;
+    }
+    if (index !== -1) {
+      return list[moveIndex(index, step, list.length, loop)].key;
+    }
+    if (!loop && before === (step > 0 ? list.length : 0)) {
+      return all[currentIndex].key;
+    }
+    return list[moveIndex(step > 0 ? before - 1 : before, step, list.length, loop)].key;
+  }
+  function move(step, event) {
+    const key = stepKey(step);
+    if (key !== undefined) {
+      highlight(key, { event });
+    }
+  }
+  function search(char, from) {
+    const list = entries().filter((entry) => !entry.pinned);
+    const found = typeahead(char, list.map((entry) => disabled(entry) ? "" : entry.label), list.findIndex((entry) => entry.key === from));
+    return found === -1 ? undefined : list[found];
+  }
+  function focusLost(el) {
+    const doc = el.ownerDocument;
+    return !doc.activeElement || doc.activeElement === doc.body;
+  }
+  let moves;
+  let observedParents;
+  function observeParent(parent) {
+    if (typeof MutationObserver === "undefined") {
+      return;
+    }
+    if (!moves) {
+      moves = new MutationObserver(moved);
+    }
+    if (!observedParents) {
+      observedParents = /* @__PURE__ */ new WeakSet;
+    }
+    if (!observedParents.has(parent)) {
+      observedParents.add(parent);
+      moves.observe(parent, { childList: true });
+    }
+  }
+  function moved() {
+    const key = store.get().highlighted;
+    const el = key === null ? undefined : registry.get(key)?.el;
+    if (el?.isConnected && focusLost(el)) {
+      reveal(el, true);
+    }
+  }
+  let pendingMounts;
+  let pendingLeaves;
+  function flushMounts() {
+    const batch = pendingMounts;
+    pendingMounts = undefined;
+    if (!batch) {
+      return;
+    }
+    for (let index = 0;index < batch.length; index++) {
+      const entry = batch[index];
+      if (registry.get(entry.key) !== entry || !entry.el.isConnected) {
+        continue;
+      }
+      liveLabel(entry.key, entry);
+      if (store.get().highlighted === entry.key && shown !== entry.key) {
+        shown = entry.key;
+        reveal(entry.el, false);
+      }
+      if (entry.el.parentNode) {
+        observeParent(entry.el.parentNode);
+      }
+    }
+  }
+  function flushLeaves() {
+    const batch = pendingLeaves;
+    pendingLeaves = undefined;
+    if (!batch) {
+      return;
+    }
+    for (let index = 0;index < batch.length; index++) {
+      left(batch[index][0], batch[index][1]);
+    }
+  }
+  function focusWhenMounted(key, el) {
+    const shouldFocus = () => store.get().highlighted === key && config.active();
+    if (focusMode() !== "real" || !shouldFocus() || el.ownerDocument.activeElement === el) {
+      return;
+    }
+    queueMicrotask(() => {
+      if (shouldFocus() && el.isConnected) {
+        reveal(el, true);
+      }
+    });
+  }
+  function register(key, el, meta) {
+    mountsVersion++;
+    if (dev) {
+      warnIfShared(key, el);
+    }
+    const entry = { key, el, meta };
+    const remove = registry.add(entry);
+    const current = meta();
+    if (current.index !== undefined) {
+      indexed.add(key);
+    }
+    if (current.pinned) {
+      pinned.add(key);
+    } else {
+      const previous = known.get(key);
+      if (current.label !== undefined && previous?.label !== current.label) {
+        labelsVersion++;
+      }
+      known.set(key, {
+        ...previous,
+        label: current.label ?? previous?.label ?? "",
+        value: current.value,
+        keywords: current.keywords,
+        group: current.group
+      });
+    }
+    if (!pendingMounts) {
+      pendingMounts = [entry];
+      queueMicrotask(flushMounts);
+    } else {
+      pendingMounts.push(entry);
+    }
+    config.onRegister?.(key);
+    focusWhenMounted(key, el);
+    return () => {
+      if (registry.get(key) !== entry) {
+        return;
+      }
+      remove();
+      mountsVersion++;
+      pinned.delete(key);
+      if (!registry.size()) {
+        moves?.disconnect();
+        observedParents = undefined;
+      }
+      config.onRegister?.(key);
+      if (!pendingLeaves) {
+        pendingLeaves = [[key, el]];
+        queueMicrotask(flushLeaves);
+      } else {
+        pendingLeaves.push([key, el]);
+      }
+    };
+  }
+  function left(key, el) {
+    if (registry.get(key) || dataEntry(key) || store.get().highlighted !== key) {
+      return;
+    }
+    store.set({ highlighted: null });
+    config.onHighlight?.(null, -1);
+    if (focusMode() === "real" && config.active() && focusLost(el)) {
+      config.container?.()?.focus({ preventScroll: true });
+    }
+  }
+  return {
+    entries,
+    visibleData,
+    dataItems: () => data()?.flat,
+    find,
+    disabled,
+    isItemDisabled: (key) => !!find(key)?.disabled,
+    highlight,
+    move,
+    stepKey,
+    firstEnabled: () => entries().find((entry) => !entry.pinned && !disabled(entry))?.key,
+    search,
+    register,
+    typing: () => typeahead.active(),
+    resetTyping: () => typeahead.reset(),
+    labelOf(key) {
+      const fromData = dataEntry(key);
+      if (fromData) {
+        return fromData.label;
+      }
+      const registered = registry.get(key);
+      if (registered) {
+        return liveLabel(key, registered);
+      }
+      return known.get(key)?.label;
+    },
+    valueOf(key) {
+      const fromData = dataEntry(key);
+      if (fromData) {
+        return fromData.value;
+      }
+      return registry.get(key)?.meta().value ?? known.get(key)?.value;
+    },
+    matches,
+    listing(more, selectedKeys, previous) {
+      const keys = data() ? matchingKeys() : undefined;
+      const filtering2 = !!keys || !data() && !!config.query().trim();
+      if (!filtering2 && (!more || selectedKeys !== undefined)) {
+        if (!indexed.size && (!selectedKeys || !selectedKeys.length)) {
+          return emptyListing;
+        }
+        const listing2 = {};
+        if (indexed.size) {
+          const size2 = String(entries().length);
+          const selected = selectedKeys?.length ? new Set(selectedKeys) : undefined;
+          for (const key of indexed) {
+            const meta = asked.get(key) ?? registry.get(key)?.meta();
+            if (meta?.index !== undefined) {
+              listing2[key] = selected?.has(key) ? `${size2}s` : size2;
+            } else {
+              indexed.delete(key);
+            }
+          }
+        }
+        if (selectedKeys) {
+          for (let index = 0;index < selectedKeys.length; index++) {
+            const key = selectedKeys[index];
+            if (typeof listing2[key] !== "string") {
+              listing2[key] = "s";
+            }
+          }
+        }
+        return listing2;
+      }
+      const listing = {};
+      const seen = /* @__PURE__ */ new Set;
+      let size;
+      const shown2 = filtering2 && !keys ? new Set(composedEntries().map((entry) => entry.key)) : undefined;
+      const add = (key, item, latest) => {
+        if (seen.has(key)) {
+          return;
+        }
+        seen.add(key);
+        const registered = registry.get(key);
+        const meta = latest ? item : registered?.meta() ?? item;
+        const matched = keys ? dataShows(key, keys) : !shown2 || shown2.has(key) || !registered?.el.isConnected && composedMatches(key, meta);
+        let entry = matched ? "" : "-";
+        if (meta.index !== undefined) {
+          entry += size ??= entries().length;
+        }
+        if (more) {
+          entry += more(key, meta.value);
+        }
+        if (entry || hid.size && hid.delete(key) && typeof previous?.[key] !== "string") {
+          listing[key] = entry;
+        }
+      };
+      for (const [key, item] of asked) {
+        add(key, item, true);
+      }
+      for (const [key, item] of known) {
+        add(key, item, false);
+      }
+      const items = data()?.flat;
+      if (items) {
+        for (let index = 0;index < items.length; index++) {
+          const entry = items[index];
+          add(entry.key, entry, false);
+        }
+      }
+      const emptyItems = emptySource()?.flat;
+      if (emptyItems) {
+        for (let index = 0;index < emptyItems.length; index++) {
+          const entry = emptyItems[index];
+          add(entry.key, entry, false);
+        }
+      }
+      return listing;
+    },
+    listingInputs: () => [
+      config.items() ? pinned.size : mountsVersion,
+      config.items() ? 0 : labelsVersion,
+      config.query(),
+      config.filter(),
+      config.items(),
+      config.emptyItems?.(),
+      config.showEmpty?.(),
+      config.rank?.()
+    ],
+    selectable(group) {
+      const keys = [];
+      for (const entry of entries()) {
+        if (entry.pinned || entry.disabled) {
+          continue;
+        }
+        if (group !== undefined && (registry.get(entry.key)?.meta().group ?? entry.group) !== group) {
+          continue;
+        }
+        keys.push(entry.key);
+      }
+      return keys;
+    },
+    count() {
+      let count = 0;
+      for (const entry of entries()) {
+        if (!entry.pinned) {
+          count++;
+        }
+      }
+      return count;
+    },
+    groupMatches(group) {
+      if (data() || !config.query().trim()) {
+        return true;
+      }
+      return registry.list().some((registered) => registered.meta().group === group && composedMatches(registered.key, registered.meta()));
+    },
+    element: (key) => registry.get(key)?.el,
+    labelsVersion: () => labelsVersion,
+    remember(key, label, value, keywords) {
+      const current = known.get(key);
+      const words = current?.keywords;
+      const sameText = current?.label === label && (!keywords || words?.length === keywords.length && keywords.every((word, index) => word === words[index]));
+      if (current && sameText) {
+        if (current.value !== value) {
+          known.set(key, { ...current, value });
+        }
+        return;
+      }
+      known.set(key, {
+        ...current,
+        label,
+        value,
+        ...keywords && { keywords }
+      });
+      labelsVersion++;
+    }
+  };
+}
+var isGroup = (entry) => typeof entry === "object" && ("type" in entry) && entry.type === "group", isSeparator = (entry) => typeof entry === "object" && ("type" in entry) && entry.type === "separator", emptyListing;
+var init_listbox_engine = __esm(() => {
+  init_dev();
+  init_collection();
+  init_order();
+  init_typeahead();
+  emptyListing = Object.freeze({});
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/lists/listbox.js
+function textMatchesNeedle(text, needle, mode) {
+  const haystack = foldText(text);
+  return mode === "startsWith" ? haystack.startsWith(needle, leadingSpaces(haystack)) : haystack.includes(needle);
+}
+function itemMatchesNeedle(item, needle, mode) {
+  if (textMatchesNeedle(item.label, needle, mode)) {
+    return true;
+  }
+  const keywords = item.keywords;
+  if (keywords) {
+    for (let index = 0;index < keywords.length; index++) {
+      if (textMatchesNeedle(keywords[index], needle, mode)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function itemScore(item, query, filter) {
+  if (filter === false || filter === undefined || !query.trim()) {
+    return 1;
+  }
+  if (typeof filter === "function") {
+    const result = filter(item, query);
+    return typeof result === "number" ? Math.max(0, result) : result ? 1 : 0;
+  }
+  const needle = foldText(query.trim());
+  return !needle || itemMatchesNeedle(item, needle, filter) ? 1 : 0;
+}
+function itemMatches(item, query, filter) {
+  return itemScore(item, query, filter) > 0;
+}
+function filterData(data, query, filter, { rank = false } = {}) {
+  if (filter === false || filter === undefined) {
+    return data;
+  }
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return data;
+  }
+  if (rank) {
+    return rankData(data, query, trimmed, filter);
+  }
+  const needle = typeof filter === "function" ? "" : foldText(trimmed);
+  if (typeof filter !== "function" && !needle) {
+    return data;
+  }
+  const matchesEntry = (entry) => {
+    if (typeof filter === "function") {
+      const result2 = filter(toListItem(entry), query);
+      return typeof result2 === "number" ? result2 > 0 : !!result2;
+    }
+    return typeof entry === "string" ? textMatchesNeedle(entry, needle, filter) : itemMatchesNeedle(entry, needle, filter);
+  };
+  const result = [];
+  let separator;
+  const keep = (entry) => {
+    if (separator && result.length) {
+      result.push(separator);
+    }
+    separator = undefined;
+    result.push(entry);
+  };
+  for (let index = 0;index < data.length; index++) {
+    const entry = data[index];
+    if (isSeparator(entry)) {
+      separator = entry;
+      continue;
+    }
+    if (isGroup(entry)) {
+      const items = [];
+      for (let childIndex = 0;childIndex < entry.items.length; childIndex++) {
+        const child = entry.items[childIndex];
+        if (matchesEntry(child)) {
+          items.push(child);
+        }
+      }
+      if (items.length) {
+        keep({ ...entry, items });
+      }
+      continue;
+    }
+    if (matchesEntry(entry)) {
+      keep(entry);
+    }
+  }
+  return result;
+}
+function rankData(data, query, trimmed, filter) {
+  const needle = typeof filter === "function" ? "" : foldText(trimmed);
+  const scoreEntry = (entry) => {
+    if (typeof filter === "function") {
+      const result2 = filter(toListItem(entry), query);
+      return typeof result2 === "number" ? Math.max(0, result2) : result2 ? 1 : 0;
+    }
+    if (!needle) {
+      return 1;
+    }
+    return (typeof entry === "string" ? textMatchesNeedle(entry, needle, filter) : itemMatchesNeedle(entry, needle, filter)) ? 1 : 0;
+  };
+  const ranked = [];
+  let ordered = true;
+  let previousScore = Infinity;
+  let separator;
+  const keep = (entry, score) => {
+    if (score > previousScore) {
+      ordered = false;
+    }
+    previousScore = score;
+    ranked.push({
+      entry,
+      score,
+      separator: ranked.length ? separator : undefined
+    });
+    separator = undefined;
+  };
+  for (let index = 0;index < data.length; index++) {
+    const entry = data[index];
+    if (isSeparator(entry)) {
+      separator = entry;
+      continue;
+    }
+    if (isGroup(entry)) {
+      const items = [];
+      let groupOrdered = true;
+      let groupPrevious = Infinity;
+      for (let childIndex = 0;childIndex < entry.items.length; childIndex++) {
+        const child = entry.items[childIndex];
+        const score2 = scoreEntry(child);
+        if (score2 > 0) {
+          if (score2 > groupPrevious) {
+            groupOrdered = false;
+          }
+          groupPrevious = score2;
+          items.push({ entry: child, score: score2 });
+        }
+      }
+      if (!items.length) {
+        continue;
+      }
+      if (!groupOrdered) {
+        items.sort(byScore);
+      }
+      const entries = [];
+      for (let itemIndex = 0;itemIndex < items.length; itemIndex++) {
+        entries.push(items[itemIndex].entry);
+      }
+      keep({ ...entry, items: entries }, items[0].score);
+      continue;
+    }
+    const score = scoreEntry(entry);
+    if (score > 0) {
+      keep(entry, score);
+    }
+  }
+  if (!ordered) {
+    ranked.sort(byScore);
+    const result2 = [];
+    for (let index = 0;index < ranked.length; index++) {
+      result2.push(ranked[index].entry);
+    }
+    return result2;
+  }
+  const result = [];
+  for (let index = 0;index < ranked.length; index++) {
+    const item = ranked[index];
+    if (item.separator) {
+      result.push(item.separator);
+    }
+    result.push(item.entry);
+  }
+  return result;
+}
+function createFilteredListbox(config) {
+  return createListboxEngine(config, filtering);
+}
+function filterAttribute(modes, fallback) {
+  return (attribute) => {
+    if (attribute === null) {
+      return;
+    }
+    if (attribute === "false") {
+      return false;
+    }
+    return modes.includes(attribute) ? attribute : fallback;
+  };
+}
+var byScore = (a, b) => b.score - a.score, filtering;
+var init_listbox = __esm(() => {
+  init_listbox_engine();
+  init_match();
+  init_listbox_engine();
+  filtering = { data: filterData, matches: itemMatches };
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/lists/listbox-keyboard.js
+function listStep(event, { apple }) {
+  const { key } = event;
+  if (key === "ArrowDown") {
+    return event.metaKey ? "last" : 1;
+  }
+  if (key === "ArrowUp") {
+    return event.metaKey ? "first" : -1;
+  }
+  if (key === "PageDown") {
+    return PAGE;
+  }
+  if (key === "PageUp") {
+    return -PAGE;
+  }
+  const emacs = apple && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+  if (emacs && key === "n") {
+    return 1;
+  }
+  if (emacs && key === "p") {
+    return -1;
+  }
+}
+var PAGE = 10;
+var init_listbox_keyboard = () => {};
+
 // node_modules/@ui-sdk/core/dist/foundation/kernel/attrs.js
 function openAttrs(open) {
   return {
@@ -42539,224 +46874,6 @@ var unsafeIdPart;
 var init_attrs = __esm(() => {
   unsafeIdPart = /[\s%]/;
 });
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/keep.js
-function whileDestroying(run) {
-  destroying++;
-  try {
-    run();
-  } finally {
-    destroying--;
-  }
-}
-function withLifecycle(make) {
-  const outer = making;
-  const lifecycle = { starts: [] };
-  making = lifecycle;
-  let instance;
-  try {
-    instance = make();
-  } finally {
-    making = outer;
-  }
-  lifecycles.set(instance, lifecycle);
-  if (outer) {
-    outer.starts.push(() => {
-      keep2(instance);
-      return () => release(instance);
-    });
-  } else if (!deferring && typeof document !== "undefined") {
-    keep2(instance);
-  }
-  return instance;
-}
-function unwatched(make) {
-  const outer = deferring;
-  deferring = true;
-  try {
-    return make();
-  } finally {
-    deferring = outer;
-  }
-}
-function whenKept(start) {
-  if (making) {
-    making.starts.push(start);
-  } else if (dev) {
-    warn("`whenKept` runs only while an instance is made, so this work never starts.");
-  }
-}
-function extendLifecycle(instance, run) {
-  const outer = making;
-  const added = { starts: [] };
-  making = added;
-  try {
-    run();
-  } finally {
-    making = outer;
-  }
-  const lifecycle = lifecycles.get(instance);
-  if (!lifecycle) {
-    return;
-  }
-  lifecycle.starts.push(...added.starts);
-  for (const start of lifecycle.stops ? added.starts : []) {
-    const stop = start();
-    if (stop) {
-      lifecycle.stops.push(stop);
-    }
-  }
-}
-function keep2(instance) {
-  const lifecycle = lifecycles.get(instance);
-  if (!lifecycle || lifecycle.stops) {
-    return;
-  }
-  const stops = lifecycle.stops = [];
-  for (const start of lifecycle.starts) {
-    const stop = start();
-    if (stop) {
-      stops.push(stop);
-    }
-  }
-}
-function release(instance) {
-  const lifecycle = lifecycles.get(instance);
-  const stops = lifecycle?.stops;
-  if (!stops) {
-    return;
-  }
-  lifecycle.stops = undefined;
-  stops.forEach((stop) => stop());
-}
-function discard(instance) {
-  release(instance);
-  lifecycles.delete(instance);
-}
-var lifecycles, making, deferring = false, destroying = 0;
-var init_keep = __esm(() => {
-  init_dev();
-  lifecycles = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/controller.js
-function attachController(controller, api) {
-  controller?.[attach]?.(api);
-}
-function detachController(controller, api) {
-  controller?.[detach]?.(api);
-}
-function connectController(context, api) {
-  let current = context.options().controller;
-  let kept = false;
-  whenKept(() => {
-    kept = true;
-    attachController(current, api);
-    return () => {
-      kept = false;
-      detachController(current, api);
-    };
-  });
-  context.onOptions(({ controller }) => {
-    if (controller === current) {
-      return;
-    }
-    detachController(current, api);
-    current = controller;
-    if (kept) {
-      attachController(controller, api);
-    }
-  });
-}
-var attach, detach;
-var init_controller = __esm(() => {
-  init_keep();
-  attach = /* @__PURE__ */ Symbol.for("ui-sdk.controller.attach");
-  detach = /* @__PURE__ */ Symbol.for("ui-sdk.controller.detach");
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/derive.js
-function register(store, derivation) {
-  let list = derivations.get(store);
-  if (!list) {
-    derivations.set(store, list = []);
-  }
-  list.push(derivation);
-}
-function deriveFromOptions(context, keys, derive) {
-  register(context.store, {
-    from: "options",
-    keys,
-    derive
-  });
-}
-function deriveState(context, keys, derive, { live = true } = {}) {
-  const { store } = context;
-  register(store, {
-    from: "state",
-    keys,
-    derive
-  });
-  store.subscribe((liveOnly) => {
-    if (liveOnly && !live) {
-      return;
-    }
-    const patch = derive(store.get());
-    if (patch) {
-      store.set(patch);
-    }
-  });
-}
-function withDerived(store, options, synced, state) {
-  const list = derivations.get(store);
-  if (!list) {
-    return synced;
-  }
-  let result = synced ?? {};
-  let copied = !synced;
-  let hasKeys = !!synced;
-  for (let index = 0;index < list.length; index++) {
-    const derivation = list[index];
-    if (!synced && derivation.from === "state") {
-      continue;
-    }
-    const next = hasKeys ? { ...state, ...result } : state;
-    const derived = derivation.from === "state" ? store.view(next, () => derivation.derive(next)) : derivation.derive(result, state, options);
-    if (!derived && derivation.from === "options") {
-      continue;
-    }
-    if (!copied) {
-      result = { ...result };
-      copied = true;
-    }
-    for (let keyIndex = 0;keyIndex < derivation.keys.length; keyIndex++) {
-      const key = derivation.keys[keyIndex];
-      if (derived && key in derived) {
-        result[key] = derived[key];
-        hasKeys = true;
-      } else if (derivation.from === "state") {
-        result[key] = next[key];
-        hasKeys = true;
-      }
-    }
-  }
-  return hasKeys ? result : undefined;
-}
-var derivations, derives = (store) => derivations.has(store);
-var init_derive = __esm(() => {
-  derivations = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/events.js
-function on(target, type, listener, options) {
-  target.addEventListener(type, listener, options);
-  return () => target.removeEventListener(type, listener, options);
-}
-function isComposing(event) {
-  const key = "nativeEvent" in event ? event.nativeEvent : event;
-  return key.isComposing === true || key.keyCode === 229;
-}
-var init_events = () => {};
 
 // node_modules/@ui-sdk/core/dist/foundation/platform/scrollbar.js
 function onScrollbar(point, box) {
@@ -43064,142 +47181,6 @@ var init_layers = __esm(() => {
   };
 });
 
-// node_modules/@ui-sdk/core/dist/foundation/platform/style.js
-function setStyle(el, name, value) {
-  const previous = el.style.getPropertyValue(name);
-  const priority = el.style.getPropertyPriority(name);
-  el.style.setProperty(name, value);
-  const ours = el.style.getPropertyValue(name);
-  return () => {
-    if (el.style.getPropertyValue(name) !== ours) {
-      return;
-    }
-    if (previous) {
-      el.style.setProperty(name, previous, priority);
-    } else {
-      el.style.removeProperty(name);
-    }
-  };
-}
-function registerUninherited(names) {
-  if (typeof CSS === "undefined" || !CSS.registerProperty) {
-    return;
-  }
-  for (const name of names) {
-    if (registered.has(name)) {
-      continue;
-    }
-    registered.add(name);
-    try {
-      CSS.registerProperty({ name, syntax: "*", inherits: false });
-    } catch {}
-  }
-}
-function pageNonce(doc) {
-  if (nonces.has(doc)) {
-    return nonces.get(doc);
-  }
-  let meta;
-  for (let at = doc;at && !meta; at = at.defaultView?.frameElement?.ownerDocument) {
-    meta = at.head?.querySelector('meta[property="csp-nonce"]');
-  }
-  const nonce = meta ? meta.nonce || meta.getAttribute("nonce") || "" : null;
-  nonces.set(doc, nonce);
-  return nonce;
-}
-function writeStyle(doc, id, css) {
-  if (!doc.head) {
-    return;
-  }
-  const view = doc.defaultView;
-  if (pageNonce(doc) === "" && view && "adoptedStyleSheets" in doc) {
-    adoptStyle(doc, view, id, css);
-  } else {
-    appendStyle(doc, id, css);
-  }
-}
-function appendStyle(doc, id, css) {
-  const existing = doc.getElementById(id);
-  if (existing) {
-    if (styleText.get(existing) === css) {
-      return;
-    }
-    if (existing.textContent !== css) {
-      existing.textContent = css;
-    }
-    styleText.set(existing, css);
-    return;
-  }
-  const style = doc.createElement("style");
-  style.id = id;
-  const nonce = pageNonce(doc);
-  if (nonce) {
-    style.nonce = nonce;
-  }
-  style.textContent = css;
-  styleText.set(style, css);
-  const ours = doc.head.querySelectorAll(':scope > style[id^="ui-sdk-"]');
-  if (ours.length) {
-    ours[ours.length - 1].after(style);
-  } else {
-    doc.head.prepend(style);
-  }
-}
-function adoptStyle(doc, view, id, css) {
-  let sheets = adopted().get(doc);
-  if (!sheets) {
-    adopted().set(doc, sheets = /* @__PURE__ */ new Map);
-  }
-  let entry = sheets.get(id);
-  if (!entry) {
-    sheets.set(id, entry = { sheet: new view.CSSStyleSheet, css: "" });
-  }
-  if (entry.css !== css) {
-    entry.sheet.replaceSync(css);
-    entry.css = css;
-  }
-  if (!doc.adoptedStyleSheets.includes(entry.sheet)) {
-    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, entry.sheet];
-  }
-}
-function enforceHidden(doc) {
-  writeStyle(doc, "ui-sdk-hidden", '@layer ui-sdk { :where([data-slot][hidden]:not([hidden="until-found"])) { display: none !important } }');
-}
-function ahead(work) {
-  if (typeof window === "undefined") {
-    return;
-  }
-  if (!performance.getEntriesByType("paint").length) {
-    work();
-  } else if (queued) {
-    queued.push(work);
-  } else {
-    queued = [work];
-    (window.requestIdleCallback ?? setTimeout)(() => {
-      const jobs = queued;
-      queued = undefined;
-      jobs.forEach((job) => job());
-    });
-  }
-}
-function afterPaint(work) {
-  let timer;
-  const frame = requestAnimationFrame(() => {
-    timer = setTimeout(work);
-  });
-  return () => {
-    cancelAnimationFrame(frame);
-    clearTimeout(timer);
-  };
-}
-var registered, adopted = () => globalThis[/* @__PURE__ */ Symbol.for("ui-sdk.styles@1")] ??= /* @__PURE__ */ new WeakMap, nonces, styleText, queued, entering;
-var init_style = __esm(() => {
-  registered = /* @__PURE__ */ new Set;
-  nonces = /* @__PURE__ */ new WeakMap;
-  styleText = /* @__PURE__ */ new WeakMap;
-  entering = /* @__PURE__ */ new WeakSet;
-});
-
 // node_modules/@ui-sdk/core/dist/foundation/popups/modal.js
 function lockScroll(doc = document, modal) {
   const token = {};
@@ -43243,7 +47224,7 @@ function scrollLockStyles({
   return styles;
 }
 function freezeScroller(doc) {
-  const { scroller, gutter, padding } = early.get(doc) ?? measureScroller(doc);
+  const { scroller, gutter, padding } = early2.get(doc) ?? measureScroller(doc);
   const styles = scrollLockStyles({
     scrollbar: gutter,
     gutter: typeof CSS !== "undefined" && CSS.supports("scrollbar-gutter", "stable"),
@@ -43256,11 +47237,11 @@ function freezeScroller(doc) {
   return () => restores.forEach((restore) => restore());
 }
 function measureScrollerEarly(doc) {
-  if (early.has(doc)) {
+  if (early2.has(doc)) {
     return;
   }
-  early.set(doc, measureScroller(doc));
-  setTimeout(() => early.delete(doc));
+  early2.set(doc, measureScroller(doc));
+  setTimeout(() => early2.delete(doc));
 }
 function measureScroller(doc) {
   const view = doc.defaultView ?? window;
@@ -43482,7 +47463,7 @@ function inertOutside(keep) {
     }
   });
 }
-var shared, watches, early, guardRule = "@layer ui-sdk { [data-scroll-guard], [data-scroll-guard] * { overscroll-behavior: contain } }", tapSlop = 8, liveRegions = '[aria-live]:not([aria-live="off"]):not([data-slot="carousel-content"]),[role="status"],[role="alert"],[role="log"],output';
+var shared, watches, early2, guardRule = "@layer ui-sdk { [data-scroll-guard], [data-scroll-guard] * { overscroll-behavior: contain } }", tapSlop = 8, liveRegions = '[aria-live]:not([aria-live="off"]):not([data-slot="carousel-content"]),[role="status"],[role="alert"],[role="log"],output';
 var init_modal = __esm(() => {
   init_events();
   init_layers();
@@ -43494,352 +47475,8 @@ var init_modal = __esm(() => {
     inert: /* @__PURE__ */ new WeakMap
   };
   watches = shared.watches ??= /* @__PURE__ */ new WeakMap;
-  early = /* @__PURE__ */ new WeakMap;
+  early2 = /* @__PURE__ */ new WeakMap;
 });
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/trusted.js
-var trusted = (event) => event.isTrusted;
-var init_trusted = () => {};
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/modality.js
-function noteKey(event) {
-  if (event.key !== "Enter" && event.key !== " ") {
-    return;
-  }
-  keyTarget = event.target;
-  setTimeout(forgetKeyTarget);
-}
-function noteKeydown(event) {
-  noteKey(event);
-  windowLeft = false;
-  const modifierOnly = event.metaKey || event.ctrlKey || event.altKey || /^(Meta|Control|Alt|Shift)$/.test(event.key);
-  if (event.key === "Tab" || !modifierOnly) {
-    modality = "keyboard";
-  }
-}
-function notePress(event) {
-  modality = "pointer";
-  windowLeft = false;
-  if (!("pointerType" in event)) {
-    if (!pointerPressed) {
-      lastPointer = "touch";
-    }
-    return;
-  }
-  pointerPressed = true;
-  setTimeout(forgetPointerPress);
-  const type = event.pointerType;
-  lastPointer = isSyntheticPointer(event) ? "virtual" : type === "touch" || type === "pen" ? type : "mouse";
-}
-function install2() {
-  if (installed2 || typeof document === "undefined") {
-    return;
-  }
-  installed2 = true;
-  document.addEventListener("keydown", noteKeydown, true);
-  document.addEventListener("keyup", noteKey, true);
-  document.addEventListener("pointerdown", notePress, true);
-  document.addEventListener("touchstart", notePress, {
-    capture: true,
-    passive: true
-  });
-  window.addEventListener("blur", (event) => {
-    if (event.target === window) {
-      windowLeft = true;
-    }
-  });
-}
-function trackInput() {
-  if (installed2 || scheduled) {
-    return;
-  }
-  scheduled = true;
-  queueMicrotask(install2);
-}
-function isSyntheticPointer(event) {
-  if (event.type === "pointermove") {
-    return false;
-  }
-  if (event.width === 0 && event.height === 0 && event.pressure === 0) {
-    return true;
-  }
-  return event.pointerType === "mouse" && event.width === 1 && event.height === 1 && event.pressure === 0 && event.detail === 0;
-}
-function clickSource(event) {
-  if (event.detail > 0) {
-    return lastPointer;
-  }
-  const fromKey = !!keyTarget && keyTarget.contains(event.target);
-  return fromKey ? "keyboard" : "virtual";
-}
-function sourceOf(event) {
-  install2();
-  if (!event) {
-    return currentSource();
-  }
-  if (!trusted(event)) {
-    return "programmatic";
-  }
-  if (event.type.startsWith("key")) {
-    return "keyboard";
-  }
-  if (event.type.startsWith("touch")) {
-    return "touch";
-  }
-  if (event.type === "click") {
-    return clickSource(event);
-  }
-  const pointerType = event.pointerType;
-  if (pointerType === "mouse" || pointerType === "touch" || pointerType === "pen") {
-    return isSyntheticPointer(event) ? "virtual" : pointerType;
-  }
-  if ("button" in event) {
-    return lastPointer;
-  }
-  return currentSource();
-}
-function restoreFocus(el) {
-  install2();
-  restoring = true;
-  try {
-    el.focus({ preventScroll: true });
-  } finally {
-    restoring = false;
-  }
-}
-function moveFocus(el) {
-  install2();
-  moving = true;
-  try {
-    el.focus({ preventScroll: true });
-  } finally {
-    moving = false;
-  }
-}
-function trackModality(el, initial, keys = () => []) {
-  let current = initial;
-  let last;
-  const write = (next) => {
-    current = next;
-    if (el.getAttribute("data-modality") !== next) {
-      el.setAttribute("data-modality", next);
-    }
-  };
-  write(initial);
-  const onKey = (event) => {
-    if (event.metaKey || event.ctrlKey || /^(Meta|Control|Alt|Shift)$/.test(event.key)) {
-      return;
-    }
-    write("keyboard");
-  };
-  const onDown = () => write("pointer");
-  const onMove = (event) => {
-    const point = { x: event.clientX, y: event.clientY };
-    const moved = last && Math.hypot(point.x - last.x, point.y - last.y) > 2;
-    last = point;
-    if (moved && current !== "pointer") {
-      write("pointer");
-    }
-  };
-  const targets = [
-    el,
-    ...keys().filter((target) => !!target)
-  ];
-  for (const target of targets) {
-    target.addEventListener("keydown", onKey, true);
-  }
-  el.addEventListener("pointerdown", onDown, true);
-  el.addEventListener("pointermove", onMove, true);
-  return () => {
-    for (const target of targets) {
-      target.removeEventListener("keydown", onKey, true);
-    }
-    el.removeEventListener("pointerdown", onDown, true);
-    el.removeEventListener("pointermove", onMove, true);
-    el.removeAttribute("data-modality");
-  };
-}
-var modality = "pointer", installed2 = false, scheduled = false, restoring = false, moving = false, windowLeft = false, lastPointer = "mouse", pointerPressed = false, forgetPointerPress = () => pointerPressed = false, keyTarget = null, forgetKeyTarget = () => keyTarget = null, currentSource = () => modality === "keyboard" ? "keyboard" : lastPointer, modalityOf = (opener) => opener === "pointer" || opener === "touch" ? "pointer" : "keyboard";
-var init_modality = __esm(() => {
-  init_trusted();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/order.js
-function inDocumentOrder(entries) {
-  const count = entries.length;
-  if (count <= 1) {
-    return entries;
-  }
-  const firstParent = entries[0].el.parentNode;
-  if (firstParent) {
-    let sameParent = true;
-    let contiguous = true;
-    for (let index = 1;index < count; index++) {
-      const el = entries[index].el;
-      if (el.parentNode !== firstParent) {
-        sameParent = false;
-        break;
-      }
-      if (contiguous && entries[index - 1].el.nextElementSibling !== el) {
-        contiguous = false;
-      }
-    }
-    if (sameParent) {
-      if (contiguous) {
-        return entries;
-      }
-      if ("firstElementChild" in firstParent) {
-        const byElement = /* @__PURE__ */ new Map;
-        for (let index = 0;index < count; index++) {
-          byElement.set(entries[index].el, entries[index]);
-        }
-        const sorted = [];
-        let budget = count * walkPerEntry;
-        for (let child = firstParent.firstElementChild;child && budget--; child = child.nextElementSibling) {
-          const entry = byElement.get(child);
-          if (entry && sorted.push(entry) === count) {
-            return sorted;
-          }
-        }
-      }
-    }
-  }
-  let container = count < walkFrom ? null : firstParent;
-  while (container) {
-    let containsAll = true;
-    for (let index = 0;index < count; index++) {
-      if (!container.contains(entries[index].el)) {
-        containsAll = false;
-        break;
-      }
-    }
-    if (containsAll) {
-      break;
-    }
-    container = container.parentNode;
-  }
-  if (container) {
-    const byElement = /* @__PURE__ */ new Map;
-    for (let index = 0;index < count; index++) {
-      byElement.set(entries[index].el, entries[index]);
-    }
-    const sorted = [];
-    const walker = entries[0].el.ownerDocument.createTreeWalker(container, 1);
-    let budget = count * walkPerEntry;
-    for (let node = container;node && budget--; node = walker.nextNode()) {
-      const entry = byElement.get(node);
-      if (entry && sorted.push(entry) === count) {
-        return sorted;
-      }
-    }
-  }
-  return entries.sort((a, b) => documentOrder(a.el, b.el));
-}
-function createOrder() {
-  const entries = /* @__PURE__ */ new Map;
-  let order;
-  let joined = [];
-  let left = false;
-  let moves;
-  const watched = /* @__PURE__ */ new Set;
-  const current = (entry) => entries.get(entry.key) === entry;
-  function watch(added, list) {
-    moves ??= new MutationObserver(() => order = undefined);
-    const last = list[list.length - 1]?.el;
-    for (const { el } of added) {
-      for (let node = el.parentNode;node && !watched.has(node); node = node.parentNode) {
-        watched.add(node);
-        moves.observe(node, { childList: true });
-        if (node.contains(last)) {
-          break;
-        }
-      }
-    }
-  }
-  function sorted() {
-    const connected = [];
-    for (const entry of entries.values()) {
-      if (entry.el.isConnected) {
-        connected.push(entry);
-      }
-    }
-    const list = inDocumentOrder(connected);
-    if (list.length < entries.size) {
-      return list;
-    }
-    if (typeof MutationObserver !== "undefined") {
-      moves?.disconnect();
-      watched.clear();
-      watch(list, list);
-    }
-    return order = list;
-  }
-  function updated(kept) {
-    const added = joined.filter(current);
-    if (added.some((entry) => !entry.el.isConnected)) {
-      return;
-    }
-    const list = kept.filter(current);
-    if (added.length * Math.log2(list.length + 2) > list.length) {
-      return;
-    }
-    for (const entry of added) {
-      let low = 0;
-      let high = list.length;
-      while (low < high) {
-        const middle = low + high >> 1;
-        if (isAfter(list[middle].el, entry.el)) {
-          low = middle + 1;
-        } else {
-          high = middle;
-        }
-      }
-      list.splice(low, 0, entry);
-    }
-    if (moves) {
-      watch(added, list);
-    }
-    return list;
-  }
-  return {
-    list() {
-      if (moves?.takeRecords().length) {
-        order = undefined;
-      }
-      if (order && (joined.length || left)) {
-        order = updated(order);
-      }
-      joined = [];
-      left = false;
-      return order ?? sorted();
-    },
-    add(entry) {
-      if (order && entries.has(entry.key)) {
-        left = true;
-      }
-      entries.set(entry.key, entry);
-      if (order) {
-        joined.push(entry);
-      }
-      return () => {
-        if (!current(entry)) {
-          return;
-        }
-        entries.delete(entry.key);
-        left = true;
-        if (!entries.size) {
-          moves?.disconnect();
-          watched.clear();
-          order = undefined;
-        }
-      };
-    },
-    get: (key) => entries.get(key),
-    size: () => entries.size
-  };
-}
-var following = 4, isAfter = (node, later) => !!(node.compareDocumentPosition(later) & following), documentOrder = (a, b) => isAfter(a, b) ? -1 : 1, walkFrom = 16, walkPerEntry = 32;
-var init_order = () => {};
 
 // node_modules/@ui-sdk/core/dist/foundation/popups/popup-behavior.js
 function resolveBehavior(preset, overrides) {
@@ -45217,32 +48854,859 @@ var init_popup = __esm(() => {
   showsAgain = /* @__PURE__ */ new WeakMap;
 });
 
-// node_modules/@ui-sdk/core/dist/foundation/popups/modal-attribute.js
-function modalAttribute(attribute) {
-  if (attribute === null) {
-    return;
+// node_modules/@ui-sdk/core/dist/foundation/lists/listbox-value.js
+function formatLabels(labels, {
+  maxLabels,
+  getMoreLabel
+} = {}, locale = "en-US") {
+  if (maxLabels === undefined) {
+    return labels.join(", ");
   }
-  if (attribute === "false") {
-    return false;
+  const shown = labels.length > maxLabels ? [
+    ...labels.slice(0, maxLabels),
+    (getMoreLabel ?? ((count) => `${count} more`))(labels.length - maxLabels)
+  ] : labels;
+  if (typeof Intl.ListFormat !== "function") {
+    return shown.join(", ");
   }
-  if (attribute === "pointer" || attribute === "trap-focus") {
-    return attribute;
+  const joined = getMoreLabel ? locale : "en-US";
+  let format = listFormats.get(joined);
+  if (!format) {
+    listFormats.set(joined, format = new Intl.ListFormat(joined, { type: "conjunction" }));
   }
-  return true;
+  return format.format(shown);
 }
-function pointerModalAttribute(attribute) {
-  if (attribute === null) {
-    return;
-  }
-  if (attribute === "false") {
-    return false;
-  }
-  if (attribute === "pointer") {
-    return "pointer";
-  }
-  return true;
+function listOf(value) {
+  return Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
 }
-var init_modal_attribute = () => {};
+function createValueSelection(config) {
+  const { store, options, listbox, toKey, onDestroy } = config;
+  let keysMemo;
+  let labelsQueued = false;
+  let learned = false;
+  let lastLabels = [];
+  let restoring;
+  let stopWaiting;
+  let filling = false;
+  onDestroy(stopRestoring);
+  deriveFromOptions({ store }, ["value", "initial"], (synced, state, next) => {
+    if (synced.multiple === undefined || synced.multiple === state.multiple) {
+      return;
+    }
+    const shaped = (value) => synced.multiple ? listOf(value) : Array.isArray(value) ? value[0] ?? null : value;
+    return {
+      initial: shaped(state.initial),
+      ...next.value === undefined && { value: shaped(state.value) }
+    };
+  });
+  function memoFor(value) {
+    const given = options();
+    const { itemToValue } = given;
+    const waiting = restoring?.value === value ? restoring : undefined;
+    const memo = keysMemo?.restoring === waiting ? keysMemo : undefined;
+    if (memo && memo.value === value && memo.options === given) {
+      return memo;
+    }
+    if (memo && memo.itemToValue === itemToValue && holds(memo, value)) {
+      memo.value = value;
+      memo.options = given;
+      return memo;
+    }
+    const values2 = [...listOf(value)];
+    const keys2 = values2.map((item, index) => waiting?.keys.get(index) ?? toKey(item));
+    return keysMemo = {
+      value,
+      options: given,
+      itemToValue,
+      values: values2,
+      keys: keys2,
+      set: new Set(keys2),
+      restoring: waiting
+    };
+  }
+  function stopRestoring() {
+    stopWaiting?.();
+    stopWaiting = restoring = undefined;
+  }
+  function fillArrived() {
+    const current = restoring;
+    if (!current) {
+      return;
+    }
+    if (store.get().value !== current.value) {
+      return stopRestoring();
+    }
+    const values2 = [...listOf(current.value)];
+    const keys2 = new Map(current.keys);
+    for (const [index, key] of current.keys) {
+      const value2 = listbox.valueOf(key);
+      if (value2 === undefined) {
+        continue;
+      }
+      values2[index] = value2;
+      keys2.delete(index);
+    }
+    if (keys2.size === current.keys.size) {
+      return;
+    }
+    const value = Array.isArray(current.value) ? values2 : values2[0];
+    if (keys2.size) {
+      restoring = { value, keys: keys2 };
+    } else {
+      stopRestoring();
+    }
+    filling = true;
+    try {
+      store.set({ value });
+    } finally {
+      filling = false;
+    }
+  }
+  const values = () => memoFor(store.get().value).values;
+  const keys = () => memoFor(store.get().value).keys;
+  function isSelected(key, itemValue) {
+    const equal = options().isItemEqualToValue;
+    if (equal && itemValue !== undefined) {
+      return values().some((value) => equal(itemValue, value));
+    }
+    return memoFor(store.get().value).set.has(key);
+  }
+  function labelOf(value) {
+    const itemToLabel = options().itemToLabel;
+    if (itemToLabel) {
+      return itemToLabel(value);
+    }
+    const label = listbox.labelOf(toKey(value));
+    if (label !== undefined) {
+      return label;
+    }
+    return typeof value === "string" ? value : toKey(value);
+  }
+  function queueLabels() {
+    if (labelsQueued) {
+      return;
+    }
+    labelsQueued = true;
+    queueMicrotask(() => {
+      labelsQueued = false;
+      store.set({ labels: listbox.labelsVersion() });
+    });
+  }
+  const unlabeled = () => keys().filter((key) => listbox.labelOf(key) === undefined);
+  return {
+    values,
+    keys,
+    keysOf: (value) => memoFor(value).keys,
+    isSelected,
+    labelOf,
+    labels() {
+      const next = values().map(labelOf);
+      if (next.length !== lastLabels.length || next.some((label, index) => label !== lastLabels[index])) {
+        lastLabels = next;
+      }
+      return lastLabels;
+    },
+    queueLabels,
+    learn(find) {
+      if (options().itemToLabel) {
+        return false;
+      }
+      const unmounted = new Set(keys().filter((key) => !listbox.element(key)));
+      if (!unmounted.size) {
+        return false;
+      }
+      const version = listbox.labelsVersion();
+      for (const { value, label } of find(unmounted)) {
+        listbox.remember(toKey(value), label, value);
+      }
+      const changed = listbox.labelsVersion() !== version;
+      if (changed && learned) {
+        queueLabels();
+      }
+      learned = true;
+      return changed;
+    },
+    needsItems: (hasValueIcon) => unlabeled().length > 0 || hasValueIcon && keys().length > 0,
+    toggled(key, itemValue) {
+      if (!isSelected(key, itemValue)) {
+        return [...values(), itemValue];
+      }
+      return values().filter((value) => toKey(value) !== key);
+    },
+    without: (key) => values().filter((value) => toKey(value) !== key),
+    empty: () => store.get().multiple ? [] : null,
+    restore(saved, write) {
+      stopRestoring();
+      let keys2 = [];
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          keys2 = parsed;
+        }
+      } catch {}
+      const { multiple } = store.get();
+      if (!multiple) {
+        keys2 = keys2.slice(0, 1);
+      }
+      const waiting = /* @__PURE__ */ new Map;
+      const found = keys2.map((key, index) => {
+        const value2 = listbox.valueOf(key);
+        if (value2 === undefined) {
+          waiting.set(index, key);
+        }
+        return value2 ?? key;
+      });
+      const value = multiple ? found : found[0] ?? null;
+      if (!waiting.size) {
+        return write(value);
+      }
+      const request = { value, keys: waiting };
+      restoring = request;
+      write(value);
+      if (restoring !== request) {
+        return;
+      }
+      const held = store.get().value;
+      if (!sameValue(held, value)) {
+        return stopRestoring();
+      }
+      restoring = { value: held, keys: waiting };
+      stopWaiting = store.subscribe(fillArrived);
+    },
+    stopRestoring,
+    isFilling: () => filling
+  };
+}
+var listFormats, holds = (memo, value) => Array.isArray(value) ? sameValue(memo.values, value) : memo.value === value;
+var init_listbox_value = __esm(() => {
+  init_derive();
+  init_store();
+  listFormats = /* @__PURE__ */ new Map;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/bound-keys.js
+function later(store, edit) {
+  const waiting = queued2.get(store);
+  if (waiting) {
+    return void waiting.push(edit);
+  }
+  const edits = [edit];
+  queued2.set(store, edits);
+  afterBind(() => {
+    queued2.delete(store);
+    const draft = {};
+    for (const run of edits) {
+      run(draft);
+    }
+    store.set(draft);
+  });
+}
+function keyWhileBound(store, field, key) {
+  const edit = (change) => later(store, (draft) => {
+    draft[field] = change(draft[field] ?? store.get()[field]);
+  });
+  let bound = true;
+  let added = false;
+  edit((keys) => {
+    if (!bound) {
+      return keys;
+    }
+    added = true;
+    return [...keys, key];
+  });
+  return () => {
+    bound = false;
+    edit((keys) => {
+      if (!added) {
+        return keys;
+      }
+      const index = keys.indexOf(key);
+      return index === -1 ? keys : keys.filter((_, at) => at !== index);
+    });
+  };
+}
+function flagWhileBound(store, key, { now = false } = {}) {
+  const flag = (value) => now ? store.set({ [key]: value }) : later(store, (draft) => draft[key] = value);
+  flag(true);
+  return () => flag(false);
+}
+function settleFlag(store, key) {
+  later(store, (draft) => {
+    if (draft[key] === undefined && store.get()[key] === null) {
+      draft[key] = false;
+    }
+  });
+}
+var queued2;
+var init_bound_keys = __esm(() => {
+  init_after_bind();
+  queued2 = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/text/accessible-name.js
+function roleOf(el) {
+  const explicit = el.getAttribute("role")?.trim().split(/\s+/)[0];
+  if (explicit) {
+    return explicit;
+  }
+  return implicitRoles.find(([selector]) => el.matches(selector))?.[1] ?? "";
+}
+function isHidden(el) {
+  if (el.hasAttribute("hidden") || el.getAttribute("aria-hidden") === "true") {
+    return true;
+  }
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+  return style?.display === "none" || style?.visibility === "hidden";
+}
+function byId(el, id) {
+  const root = el.getRootNode();
+  return root.getElementById?.(id) ?? null;
+}
+function labelledByOf(el) {
+  return (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => id && byId(el, id)).filter((label) => !!label).map((label) => label.getAttribute("aria-label") ?? contentOf(label, true)).join(" ");
+}
+function embeddedName(el) {
+  if (el.localName === "img") {
+    return el.getAttribute("alt") ?? "";
+  }
+  if (el.localName === "fieldset") {
+    const legend = [...el.children].find((child) => child.localName === "legend");
+    return legend ? contentOf(legend) : "";
+  }
+  if (el.localName !== "svg") {
+    return "";
+  }
+  return [...el.children].find((child) => child.localName === "title")?.textContent ?? "";
+}
+function nameWithin(el, labelling, hidden) {
+  if (el.matches("input, select, textarea")) {
+    return "";
+  }
+  const own = !labelling && labelledByOf(el) || el.getAttribute("aria-label")?.trim() || embeddedName(el);
+  if (own) {
+    return ` ${own} `;
+  }
+  if (el.localName === "svg") {
+    return "";
+  }
+  const content = contentOf(el, labelling, hidden);
+  const title = el.getAttribute("title");
+  return content || (title ? ` ${title} ` : "");
+}
+function contentOf(el, labelling = false, hidden) {
+  let text = "";
+  for (const node of el.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      text += node.nodeValue;
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      hidden ??= isHidden(el);
+      if (!hidden && isHidden(node)) {
+        continue;
+      }
+      const name = nameWithin(node, labelling, hidden);
+      text += apart(node, name) ? ` ${name} ` : name;
+    }
+  }
+  return text;
+}
+function apart(el, name) {
+  const display = el.ownerDocument.defaultView?.getComputedStyle(el).display;
+  return !!display && display !== "inline" && (!display.startsWith("inline") || !!name.trim());
+}
+function labelElements(el) {
+  const labels = el.labels;
+  return labels && typeof labels.item === "function" ? [...labels] : [];
+}
+function firstName(el, sources) {
+  for (const source of sources) {
+    const name = collapse(source(el));
+    if (name) {
+      return name;
+    }
+  }
+  return "";
+}
+function accessibleName(el) {
+  return firstName(el, nameSources);
+}
+function hasAccessibleName(el) {
+  return firstName(el, labelsLast) !== "";
+}
+var implicitRoles, namedByContent, collapse = (text) => text.replace(/\s+/g, " ").trim(), labelsOf2 = (el) => labelElements(el).map((label) => contentOf(label)).join(" "), nameSources, labelsLast;
+var init_accessible_name = __esm(() => {
+  implicitRoles = [
+    ["button", "button"],
+    ["a[href]", "link"],
+    ["input[type=checkbox][switch]", "switch"],
+    ["input[type=checkbox]", "checkbox"],
+    ["input[type=radio]", "radio"],
+    ["input[type=range]", "slider"],
+    ["dialog", "dialog"],
+    ["h1, h2, h3, h4, h5, h6", "heading"]
+  ];
+  namedByContent = /* @__PURE__ */ new Set([
+    "button",
+    "cell",
+    "checkbox",
+    "columnheader",
+    "gridcell",
+    "heading",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "radio",
+    "row",
+    "rowheader",
+    "switch",
+    "tab",
+    "treeitem"
+  ]);
+  nameSources = [
+    labelledByOf,
+    (el) => el.getAttribute("aria-label") ?? "",
+    labelsOf2,
+    embeddedName,
+    (el) => namedByContent.has(roleOf(el)) ? contentOf(el) : "",
+    (el) => el.getAttribute("title") ?? ""
+  ];
+  labelsLast = [
+    ...nameSources.filter((source) => source !== labelsOf2),
+    labelsOf2
+  ];
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/kernel/elements.js
+function elements(context, slot) {
+  const bound = [...context.parts()].filter((part) => part.slot === slot && !!part.el?.isConnected);
+  return inDocumentOrder(bound).map(({ el, key, props }) => ({
+    el,
+    key,
+    props
+  }));
+}
+var init_elements = __esm(() => {
+  init_order();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/popups/popup-steps.js
+function unopened(reason, event) {
+  return popupResult(Promise.resolve({
+    reason,
+    source: changeSource(reason, event)
+  }));
+}
+function createOpenSteps(config) {
+  const { popup, store, rules = {} } = config;
+  const imperative = "imperative";
+  const triggerPress = "trigger-press";
+  let pending;
+  let requested;
+  let openAnchor;
+  popup.observe((open) => {
+    const closed = open ? undefined : requested ?? { reason: imperative, source: "programmatic" };
+    requested = undefined;
+    if (!closed) {
+      return;
+    }
+    pending?.resolve(closed);
+    pending = undefined;
+    return closed;
+  });
+  config.onDestroy(() => {
+    pending?.resolve({ reason: "unmount", source: "programmatic" });
+    pending = undefined;
+  });
+  function result(signal) {
+    if (!pending) {
+      let resolve;
+      const promise = popupResult(new Promise((done) => resolve = done));
+      pending = { promise, resolve };
+    }
+    if (signal && !signal.aborted) {
+      const abort = () => popup.requestClose("imperative");
+      signal.addEventListener("abort", abort, { once: true });
+      pending.promise.then(() => signal.removeEventListener("abort", abort));
+    }
+    return pending.promise;
+  }
+  let changingTo;
+  const change = (open, details) => {
+    const before = changingTo;
+    changingTo = open;
+    try {
+      return config.change(open, details);
+    } finally {
+      changingTo = before;
+    }
+  };
+  function show(request = {}, openReason) {
+    return attempt(request, openReason).result;
+  }
+  function attempt(request, openReason) {
+    const { event, signal } = request;
+    if (signal?.aborted) {
+      return { opened: false, result: unopened(imperative) };
+    }
+    const payloadReason = request.reason ?? (event ? triggerPress : imperative);
+    const reason = openReason ?? payloadReason;
+    const settled = { ...request, reason, payloadReason };
+    let opened = false;
+    const open = (by = request.by ?? "imperative") => {
+      openAnchor = request.anchor;
+      const restorePayload = config.payload?.opening(request.trigger, request.payload, {
+        reason: payloadReason,
+        event
+      });
+      popup.opening(by, event);
+      opened = change(true, { reason, event });
+      if (!opened) {
+        restorePayload?.();
+      }
+      return opened;
+    };
+    if (store.get().open) {
+      if (popup.opener() === "hover" && request.by !== "hover") {
+        popup.opening(request.by ?? "imperative", event);
+      }
+      if (request.trigger === undefined && config.payload?.reopening(request, { reason: payloadReason }) && request.anchor) {
+        openAnchor = request.anchor;
+      }
+      rules.reopen?.(settled, open);
+      return { opened, result: result(signal) };
+    }
+    if (rules.open) {
+      rules.open(settled, open);
+    } else {
+      open();
+    }
+    return {
+      opened,
+      result: opened ? result(signal) : unopened(reason, event)
+    };
+  }
+  function hide(request = {}) {
+    if (!store.get().open) {
+      return false;
+    }
+    const { event, returnValue } = request;
+    const reason = request.reason ?? imperative;
+    if (config.dismissal && !config.dismissal.allows(reason, event)) {
+      return false;
+    }
+    let closed = false;
+    const close = () => {
+      requested = { reason, source: changeSource(reason, event), returnValue };
+      popup.returnFocus(request.focus ?? config.returnFocus ?? true);
+      const changed = change(false, {
+        reason,
+        event,
+        ...returnValue !== undefined && { returnValue }
+      });
+      if (!changed) {
+        popup.returnFocus(true);
+        requested = undefined;
+      }
+      closed = changed;
+      return changed;
+    };
+    if (rules.close) {
+      rules.close({ ...request, reason }, close);
+    } else {
+      close();
+    }
+    return closed;
+  }
+  function takeOver({
+    trigger,
+    payload,
+    anchor,
+    reason,
+    event
+  }) {
+    openAnchor = anchor;
+    config.payload?.handOver(trigger, payload, { reason, event });
+  }
+  const showFor = (reason, event) => attempt({ reason: imperative, event }, reason).opened;
+  return {
+    api: {
+      isOpen: () => store.get().open,
+      setOpen: (open, { reason, event } = {}) => open !== (changingTo ?? store.get().open) && (open ? showFor(reason, event) : hide({ reason, event })),
+      open: (options = {}) => show({ ...options, reason: options.reason ?? imperative }),
+      close: ({
+        reason,
+        event,
+        returnValue
+      } = {}) => hide({ reason, event, returnValue }),
+      toggle: ({ reason, event } = {}) => store.get().open ? hide({ reason, event }) : showFor(reason, event)
+    },
+    show,
+    attempt,
+    hide,
+    takeOver,
+    result,
+    anchor: () => openAnchor
+  };
+}
+var init_popup_steps = __esm(() => {
+  init_action();
+  init_input_source();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/popups/create-popup.js
+function createPopup(primitiveContext, config) {
+  const context = primitiveContext;
+  const { store, element, options } = context;
+  const { preset } = config;
+  const contentSlot = config.slot ?? "content";
+  const triggerSlot = config.trigger ?? "trigger";
+  const change = createChange(context);
+  const contentProps = (key) => key !== undefined && context.props(contentSlot, key) || elements(context, contentSlot)[0]?.props || context.props(contentSlot) || {};
+  const triggerElement = () => {
+    if (rules?.trigger) {
+      return rules.trigger();
+    }
+    const key = store.get().trigger;
+    return key !== null && element(triggerSlot, key) || element(triggerSlot);
+  };
+  let goneAtOpen = null;
+  let onlyTrigger;
+  const openedFrom = () => {
+    const key = store.get().trigger;
+    if (rules?.trigger || key === null || key === goneAtOpen) {
+      return triggerElement();
+    }
+    const only = onlyTrigger ?? elements(context, triggerSlot).length <= 1;
+    return element(triggerSlot, key) ?? (only ? element(triggerSlot) : undefined);
+  };
+  let wasOpen = store.get().open;
+  store.subscribe(() => {
+    const { open, trigger } = store.get();
+    if (open === wasOpen) {
+      return;
+    }
+    wasOpen = open;
+    if (!open) {
+      return;
+    }
+    goneAtOpen = trigger !== null && !element(triggerSlot, trigger) ? trigger : null;
+    onlyTrigger = elements(context, triggerSlot).length <= 1;
+  });
+  function nextTrigger(except) {
+    for (const part of context.parts()) {
+      if (part.slot === triggerSlot && part.key !== except && part.el?.isConnected) {
+        return part.key;
+      }
+    }
+  }
+  const core = {
+    label: context.label,
+    role: config.role ?? preset.role,
+    store,
+    options,
+    onOptions: context.onOptions,
+    onDestroy: context.onDestroy,
+    element,
+    parts: context.parts,
+    preset,
+    get popup() {
+      return popup;
+    },
+    get control() {
+      return control;
+    },
+    triggerElement,
+    triggerSlot,
+    nextTrigger,
+    firstTrigger() {
+      for (const part of context.parts()) {
+        if (part.slot === triggerSlot) {
+          return nextTrigger() ?? part.key;
+        }
+      }
+    },
+    triggerDisabled: (key) => !!context.props(triggerSlot, key)?.disabled,
+    contentProps
+  };
+  const rules = core.rules = config.rules?.(core);
+  const dismissal = preset.dismissal?.(options, rules);
+  const presentation = preset.presentation?.(core, dismissal);
+  const press = preset.press?.(core);
+  const group = preset.group?.(core);
+  const hover = preset.hover?.(core, group);
+  const focus = preset.focus?.(core);
+  const triggerName = preset.triggerName?.(core);
+  preset.resetStyles?.prepare(context.label, contentSlot);
+  preset.placement?.prepare();
+  function modalOf(arriving, state) {
+    if (preset.modal === undefined) {
+      return;
+    }
+    return {
+      modal: arriving.modal ?? (state.presentation === "sheet" ? true : preset.modal)
+    };
+  }
+  function updateModal() {
+    const patch = modalOf(options(), store.get());
+    if (patch) {
+      store.set(patch);
+    }
+  }
+  function dismiss(reason, details) {
+    if (rules?.dismiss) {
+      rules.dismiss(reason, details);
+    } else {
+      control.hide({ reason, ...details });
+    }
+  }
+  const popup = createPopupLayer({
+    ...config.behavior,
+    preset: preset.behavior,
+    position: preset.placement?.position,
+    owner: { component: context.label, id: context.id },
+    store,
+    trigger: triggerElement,
+    returnTrigger: openedFrom,
+    contains: (target, event) => rules?.contains ? rules.contains(target, event) : !!triggerElement()?.contains(target) || !!press?.contains(target, event),
+    close: dismiss,
+    modal: () => rules?.modal?.() ?? modalTriple(store.get().modal),
+    parent: () => rules?.parent?.(),
+    persistent: () => rules?.persistent?.() ?? [],
+    finalFocus: () => contentProps().finalFocus,
+    takesEscape: rules?.takesEscape,
+    onEscape: (event) => rules?.onEscape ? rules.onEscape(event) : dismiss("escape-key", { event, focus: true }),
+    onShow: (layer) => rules?.onShow?.(layer),
+    onOpenChange(open, closed) {
+      rules?.onOpenChange?.(open, closed);
+      group?.change(open);
+      if (open) {
+        presentation?.open();
+        updateModal();
+        return;
+      }
+      hover?.clear();
+      focus?.clear();
+    },
+    onOpenChangeComplete(open, closed) {
+      rules?.onOpenChangeComplete?.(open, closed);
+      options().onOpenChangeComplete?.(open);
+    }
+  });
+  const control = createOpenSteps({
+    dismissal,
+    popup,
+    store,
+    payload: preset.payload?.(store, (payload, details) => change("payload", payload, details)),
+    change: (open, details) => change("open", open, { ...details, ...rules?.details?.() }),
+    onDestroy: context.onDestroy,
+    get returnFocus() {
+      return rules?.returnFocus;
+    },
+    rules: {
+      open(request, open) {
+        hover?.clear();
+        group?.opening(request.event);
+        if (rules?.open) {
+          rules.open(request, open);
+        } else {
+          open();
+        }
+      },
+      reopen(request) {
+        hover?.clear();
+        if (rules?.reopen) {
+          return rules.reopen(request);
+        }
+        const { trigger, payload, payloadReason, event } = request;
+        if (trigger !== undefined && trigger !== store.get().trigger) {
+          control.takeOver({ trigger, payload, reason: payloadReason, event });
+        }
+      },
+      close: (request, close) => rules?.close ? rules.close(request, close) : close()
+    }
+  });
+  updateModal();
+  deriveFromOptions(context, ["modal"], (synced, state, arriving) => modalOf(arriving, { ...state, ...synced }));
+  let modalShown = store.get().modal;
+  store.subscribe(() => {
+    const { modal } = store.get();
+    if (modal === modalShown) {
+      return;
+    }
+    modalShown = modal;
+    popup.updateModal();
+  });
+  const features = {
+    dismissal,
+    presentation,
+    press,
+    group,
+    hover,
+    focus,
+    triggerName,
+    rules
+  };
+  const controller = {
+    ...control.api,
+    getPayload: () => store.get().payload,
+    focus: () => triggerElement()?.focus()
+  };
+  return {
+    ...controller,
+    internal: Object.assign(core, features)
+  };
+}
+function popupState(options) {
+  const open = options.open ?? options.defaultOpen ?? false;
+  const state = {
+    open,
+    mounted: open,
+    trigger: null,
+    payload: undefined,
+    titled: null,
+    described: false,
+    modal: false,
+    presentation: "popover"
+  };
+  return state;
+}
+var init_create_popup = __esm(() => {
+  init_derive();
+  init_input_source();
+  init_elements();
+  init_popup();
+  init_popup_steps();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/popups/dismissal.js
+function createDismissal(options, rules = {}) {
+  const dismissible = () => options().dismissible !== false;
+  const attempt = (reason, event) => options().onDismissAttempt?.({
+    reason,
+    event
+  });
+  return {
+    allows(reason, event) {
+      const refused = rules.refusal?.(reason) ?? (isDismissal(reason) && !dismissible() ? "attempt" : undefined);
+      if (!refused) {
+        return true;
+      }
+      if (refused === "attempt" && reason !== "focus-out" && reason !== "window-blur") {
+        attempt(reason, event);
+        rules.refused?.(reason);
+      }
+      return false;
+    },
+    sheet: {
+      dismissible,
+      onDismissAttempt: (event) => attempt("swipe", event)
+    }
+  };
+}
+var init_dismissal = __esm(() => {
+  init_details();
+});
 
 // node_modules/@ui-sdk/core/dist/foundation/platform/sides.js
 function physicalSide(side, rtl = false) {
@@ -46030,6 +50494,675 @@ var init_position = __esm(() => {
   ];
 });
 
+// node_modules/@ui-sdk/core/dist/foundation/focus/roving-focus.js
+function rovingStopOf(el) {
+  return stops.get(el)?.();
+}
+function createClaim() {
+  let claimed;
+  return (key, eligible) => {
+    if (claimed === undefined && eligible) {
+      claimed = key;
+    }
+    return claimed === key;
+  };
+}
+function createRovingFocus(context, options) {
+  const { store } = context;
+  const key = options.key;
+  const remember = options.remember ?? true;
+  const order = createOrder();
+  const claim = createClaim();
+  let remembered = null;
+  let moving = false;
+  const setStop = (itemKey) => {
+    moving = true;
+    store.set({ [key]: itemKey });
+    moving = false;
+  };
+  let pending = null;
+  let holder = null;
+  const orientation = () => options.orientation?.() ?? "vertical";
+  const isDisabled = (item) => options.disabled?.(item) ?? false;
+  const isFocusable = (item) => options.focusable?.(item) ?? true;
+  const isPreferred = (item) => options.preferred?.(item) ?? false;
+  function stopFor(preferred = isPreferred) {
+    const list = order.list();
+    if (!list.length) {
+      return;
+    }
+    if (pending && !list.some(({ part }) => part.key === pending.key && isFocusable(part))) {
+      return;
+    }
+    const candidates = list.map(({ part }) => ({
+      key: part.key,
+      disabled: isDisabled(part),
+      focusable: isFocusable(part),
+      preferred: preferred(part)
+    }));
+    const held = remember ? remembered : list.find(({ el }) => el === holder)?.part.key ?? null;
+    return rovingStop(candidates, held);
+  }
+  function check() {
+    const stop2 = stopFor();
+    if (stop2 !== undefined) {
+      setStop(stop2);
+    }
+  }
+  let queued = false;
+  let joined = false;
+  function queue(joinedOrLeft) {
+    joined ||= joinedOrLeft;
+    if (queued) {
+      return;
+    }
+    queued = true;
+    afterBind(() => {
+      queued = false;
+      check();
+      focusPending();
+      if (joined) {
+        options.onItemsChange?.();
+      }
+      joined = false;
+    });
+  }
+  function moveTo(itemKey, from) {
+    const move = pending = { key: itemKey, from };
+    const before = remembered;
+    if (remember) {
+      remembered = itemKey;
+    }
+    setStop(itemKey);
+    setTimeout(() => {
+      focusPending();
+      if (pending !== move) {
+        return;
+      }
+      pending = null;
+      if (remembered === itemKey) {
+        remembered = before;
+      }
+      queue(false);
+    });
+  }
+  const focusOn = (el) => {
+    el.focus();
+    return el.ownerDocument.activeElement === el;
+  };
+  function focusPending() {
+    if (!pending) {
+      return;
+    }
+    const item = order.list().find(({ part }) => part.key === pending.key);
+    if (!item || !isFocusable(item.part)) {
+      return;
+    }
+    const active = item.el.ownerDocument.activeElement;
+    const untouched = active === pending.from || active === null || active === item.el.ownerDocument.body;
+    if (!untouched || focusOn(item.el)) {
+      pending = null;
+    }
+  }
+  let stop = store.get()[key];
+  context.onDestroy(store.subscribe(() => {
+    const was = stop;
+    stop = store.get()[key];
+    if (stop === null && was !== null && !moving) {
+      remembered = null;
+    }
+    if (stop === was && order.size()) {
+      queue(false);
+    }
+  }));
+  function focusables() {
+    return order.list().filter(({ part }) => isFocusable(part)).map(({ part, el }) => ({ key: part.key, props: part.props, el }));
+  }
+  const roving = {
+    bind(el, part) {
+      const leave = order.add({ key: part.key, el, part });
+      if (pending?.left && pending.from === el) {
+        const was = pending.key;
+        pending.key = part.key;
+        if (remembered === was) {
+          remembered = part.key;
+        }
+        if (store.get()[key] === was) {
+          setStop(part.key);
+        }
+        if (el.ownerDocument.activeElement === el) {
+          holder = el;
+        }
+      }
+      const focused = () => {
+        holder = el;
+        if (remember) {
+          roving.remember(part.key);
+        }
+      };
+      const blurred = () => {
+        if (holder === el) {
+          holder = null;
+          if (!remember) {
+            queue(false);
+          }
+        }
+      };
+      el.addEventListener("focus", focused);
+      el.addEventListener("blur", blurred);
+      stops.set(el, () => {
+        const stop2 = stopFor() ?? store.get()[key];
+        return order.list().find((item) => item.part.key === stop2)?.el;
+      });
+      let unwatch;
+      if (options.disabled || options.preferred) {
+        let wasDisabled = isDisabled(part);
+        let wasPreferred = isPreferred(part);
+        unwatch = onProps(part, () => {
+          const nextDisabled = isDisabled(part);
+          const nextPreferred = isPreferred(part);
+          if (nextDisabled === wasDisabled && nextPreferred === wasPreferred) {
+            return;
+          }
+          wasDisabled = nextDisabled;
+          wasPreferred = nextPreferred;
+          queue(false);
+        });
+      }
+      queue(true);
+      return () => {
+        unwatch?.();
+        el.removeEventListener("focus", focused);
+        el.removeEventListener("blur", blurred);
+        stops.delete(el);
+        const doc = el.ownerDocument;
+        const had = !!doc && (doc.activeElement === el || holder === el && doc.activeElement === doc.body);
+        if (holder === el) {
+          holder = null;
+        }
+        leave();
+        if (had && !pending && store.get()[key] === part.key) {
+          const wait = pending = { key: part.key, from: el, left: true };
+          setTimeout(() => {
+            if (pending !== wait) {
+              return;
+            }
+            pending = null;
+            queue(false);
+          });
+        }
+        queue(true);
+      };
+    },
+    tabIndex(state, part) {
+      const stop2 = state[key] ?? null;
+      if (stop2 !== null) {
+        return stop2 === part.key ? "0" : "-1";
+      }
+      const eligible = options.claims ? options.claims(state, part) : !isDisabled(part) && isFocusable(part);
+      return claim(part.key, eligible) ? "0" : "-1";
+    },
+    keydown(event, el) {
+      if (event.defaultPrevented || event.altKey) {
+        return;
+      }
+      if (!options.move) {
+        if (event.ctrlKey || event.metaKey) {
+          return;
+        }
+        const eventKey = event.key;
+        const dir = orientation();
+        let step;
+        if (eventKey === "Home") {
+          step = "first";
+        } else if (eventKey === "End") {
+          step = "last";
+        } else if (eventKey === "ArrowDown") {
+          if (dir !== "horizontal") {
+            step = 1;
+          }
+        } else if (eventKey === "ArrowUp") {
+          if (dir !== "horizontal") {
+            step = -1;
+          }
+        } else if (eventKey === "ArrowLeft" || eventKey === "ArrowRight") {
+          if (dir !== "vertical") {
+            step = stepFor(eventKey, dir, isRTL(el));
+          }
+        }
+        if (step === undefined) {
+          return;
+        }
+        const list2 = options.focusable ? focusables() : order.list();
+        let fromIndex = -1;
+        for (let index = 0;index < list2.length; index++) {
+          if (list2[index].el === el) {
+            fromIndex = index;
+            break;
+          }
+        }
+        if (fromIndex === -1) {
+          return;
+        }
+        const from2 = list2[fromIndex];
+        const next2 = list2[moveIndex(fromIndex, step, list2.length, options.loop?.() ?? false)];
+        if (!next2) {
+          return;
+        }
+        event.preventDefault();
+        if (next2 !== from2 && !focusOn(next2.el)) {
+          moveTo(next2.key, el);
+        }
+        return { key: next2.key, from: from2.key, shift: event.shiftKey };
+      }
+      const list = focusables();
+      const from = list.find((item) => item.el === el);
+      if (!from) {
+        return;
+      }
+      const to = options.move(event, { from, items: list, rtl: isRTL(el) });
+      if (to === undefined) {
+        return;
+      }
+      event.preventDefault();
+      const next = list.find((item) => item.key === to);
+      if (!next || next !== from && !focusOn(next.el)) {
+        moveTo(to, el);
+      }
+      return { key: to, from: from.key, shift: event.shiftKey };
+    },
+    items: focusables,
+    focus(itemKey) {
+      if (itemKey !== undefined) {
+        const item = order.list().find(({ part }) => part.key === itemKey);
+        if (item && isFocusable(item.part) && focusOn(item.el)) {
+          return;
+        }
+        moveTo(itemKey, typeof document === "undefined" ? null : document.activeElement);
+        return;
+      }
+      const list = order.list();
+      (list.find((item) => item.key === stop) ?? list[0])?.el.focus();
+    },
+    remember(itemKey) {
+      if (!remember) {
+        return;
+      }
+      remembered = itemKey;
+      setStop(itemKey);
+    },
+    check,
+    stopFor: (preferred) => order.list().some(({ part }) => preferred(part)) ? stopFor(preferred) : undefined
+  };
+  return roving;
+}
+var stops;
+var init_roving_focus = __esm(() => {
+  init_after_bind();
+  init_collection();
+  init_env();
+  init_order();
+  init_part();
+  stops = /* @__PURE__ */ new WeakMap;
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/popups/bridge.js
+function bridgeBetween(trigger, popup, padding = 4) {
+  const corners = [trigger, popup].flatMap((box) => [
+    { x: box.left - padding, y: box.top - padding },
+    { x: box.right + padding, y: box.top - padding },
+    { x: box.right + padding, y: box.bottom + padding },
+    { x: box.left - padding, y: box.bottom + padding }
+  ]);
+  const hull = convexHull(corners);
+  return (x, y) => {
+    for (let index = 0;index < hull.length; index++) {
+      const from = hull[index];
+      const to = hull[(index + 1) % hull.length];
+      if ((to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x) < 0) {
+        return false;
+      }
+    }
+    return true;
+  };
+}
+function cross(a, b, c) {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+function convexHull(points) {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const half = (list) => {
+    const chain = [];
+    for (const point of list) {
+      while (chain.length >= 2 && cross(chain[chain.length - 2], chain[chain.length - 1], point) <= 0) {
+        chain.pop();
+      }
+      chain.push(point);
+    }
+    chain.pop();
+    return chain;
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+var init_bridge = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/popups/hover.js
+function createHoverIntent(options) {
+  let openTimer;
+  let closeTimer;
+  let stopBridge;
+  function stopWatching() {
+    stopBridge?.();
+    stopBridge = undefined;
+  }
+  function clear() {
+    clearTimeout(openTimer);
+    clearTimeout(closeTimer);
+    stopWatching();
+  }
+  function scheduleClose(event) {
+    stopWatching();
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => options.close(event), options.closeDelay());
+  }
+  return {
+    clear,
+    enter(event, open, delay = 0) {
+      if (event.pointerType === "touch") {
+        return;
+      }
+      clearTimeout(closeTimer);
+      stopWatching();
+      if (!open) {
+        return;
+      }
+      clearTimeout(openTimer);
+      if (delay > 0) {
+        openTimer = setTimeout(open, delay);
+      } else {
+        open();
+      }
+    },
+    leave(event) {
+      if (event.pointerType === "touch") {
+        return;
+      }
+      clearTimeout(openTimer);
+      if (!options.closesOnLeave()) {
+        return;
+      }
+      const trigger = options.trigger();
+      const popup = options.popup();
+      if (!trigger || !popup) {
+        return scheduleClose(event);
+      }
+      const inside = bridgeBetween(trigger.getBoundingClientRect(), popup.getBoundingClientRect());
+      if (!inside(event.clientX, event.clientY)) {
+        return scheduleClose(event);
+      }
+      stopWatching();
+      stopBridge = on(popup.ownerDocument, "pointermove", (move) => {
+        if (!inside(move.clientX, move.clientY)) {
+          scheduleClose(move);
+        }
+      });
+    }
+  };
+}
+var init_hover = __esm(() => {
+  init_events();
+  init_bridge();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/popups/popup-features.js
+function contentAnchor(el, setting, fallback) {
+  if (typeof setting !== "string") {
+    return setting ?? fallback();
+  }
+  const root = el.getRootNode();
+  const own = root === el.ownerDocument ? null : root.querySelector(setting);
+  return own ?? el.ownerDocument.querySelector(setting);
+}
+function placementOptions(props, defaults, arrow) {
+  return {
+    side: props.side ?? defaults.side ?? "bottom",
+    align: props.align ?? defaults.align,
+    sideOffset: props.sideOffset ?? defaults.sideOffset ?? 4,
+    alignOffset: props.alignOffset ?? defaults.alignOffset ?? 0,
+    collisionPadding: props.collisionPadding,
+    arrow,
+    arrowPadding: props.arrowPadding
+  };
+}
+function pressOpening(core) {
+  const { store, preset } = core;
+  function press(key, props, event) {
+    if (props.disabled) {
+      return;
+    }
+    const by = openerOf(event);
+    if (!store.get().open) {
+      return core.control.show({
+        event,
+        by,
+        reason: "trigger-press",
+        trigger: key,
+        payload: props.payload
+      });
+    }
+    const active = store.get().trigger;
+    if (active !== null && active !== key) {
+      return core.control.takeOver({
+        trigger: key,
+        payload: props.payload,
+        reason: "trigger-press",
+        event
+      });
+    }
+    if (core.popup.opener() === "hover") {
+      return core.control.show({ event, by });
+    }
+    core.control.hide({ reason: "trigger-press", event });
+  }
+  return {
+    press,
+    keydown(event, el, key, props) {
+      if (el.tagName === "BUTTON" || event.key !== "Enter" && event.key !== " ") {
+        return false;
+      }
+      event.preventDefault();
+      press(key, props, event);
+      return true;
+    },
+    contains: (target, event) => !!event && elements(core, core.triggerSlot).some(({ el, props }) => el.contains(target) && !props.disabled),
+    initialFocus(content, setting = "auto", preferred) {
+      if (setting === "none") {
+        return;
+      }
+      if (setting === "content") {
+        return content;
+      }
+      if (setting === "auto") {
+        const first = composedTabbables(content)[0];
+        const stop = first && rovingStopOf(first);
+        return preferred?.() ?? (stop && composedContains(content, stop) ? stop : first) ?? content;
+      }
+      if (typeof setting === "function") {
+        return setting() ?? content;
+      }
+      if (typeof setting === "string") {
+        return content.querySelector(setting) ?? content;
+      }
+      return isBrowser && setting instanceof HTMLElement ? setting : content;
+    },
+    contentAttrs: (state, id, role) => ({
+      "aria-labelledby": role ? state.titled ? `${id}-title` : state.named ? undefined : `${id}-trigger` : undefined,
+      "aria-describedby": state.described ? `${id}-description` : undefined,
+      "aria-modal": (role === "dialog" || role === "alertdialog") && state.modal === true ? "true" : undefined,
+      "data-presentation": preset.presentation && state.presentation
+    }),
+    triggerAttrs(state, id, key, props, role) {
+      const haspopup = role === "menu" || role === "listbox" ? role : role && "dialog";
+      return {
+        ...popupTriggerAttrs(state, id, haspopup ?? "", key, core.firstTrigger()),
+        "aria-haspopup": haspopup,
+        type: "button",
+        ...disabledTriggerAttrs(props)
+      };
+    }
+  };
+}
+function closeOtherHovered(core, trigger, event) {
+  for (const other of hoverOpened) {
+    const popup = other.popup.element();
+    if (!other.store.get().open || other.popup.opener() !== "hover") {
+      hoverOpened.delete(other);
+    } else if (other !== core && !popup?.contains(trigger ?? null) && !popup?.contains(document.activeElement)) {
+      other.control.hide({ reason: "trigger-hover", event, focus: false });
+    }
+  }
+}
+function hoverOpening(core, group) {
+  const { store, options, preset } = core;
+  core.onDestroy(() => hoverOpened.delete(core));
+  const intent = createHoverIntent({
+    trigger: core.triggerElement,
+    popup: () => core.popup.element(),
+    closesOnLeave: () => store.get().open && core.popup.opener() === "hover",
+    closeDelay: () => options().closeDelay ?? preset.closeDelay ?? 0,
+    close(event) {
+      if (core.popup.element()?.contains(document.activeElement)) {
+        return;
+      }
+      core.control.hide({ reason: "trigger-hover", event, focus: false });
+    }
+  });
+  core.onDestroy(intent.clear);
+  const opens = () => (!preset.press || !!options().openOnHover) && !options().disabled;
+  const leave = (event) => opens() && intent.leave(event);
+  return {
+    clear: intent.clear,
+    enter(event, key, payload) {
+      if (!opens()) {
+        return;
+      }
+      if (key === undefined) {
+        return intent.enter(event);
+      }
+      const open = () => {
+        if (!opens() || core.triggerDisabled(key)) {
+          return;
+        }
+        if (!group) {
+          closeOtherHovered(core, core.element(core.triggerSlot, key), event);
+          hoverOpened.add(core);
+        }
+        core.control.show({
+          by: "hover",
+          event,
+          reason: "trigger-hover",
+          trigger: key,
+          payload
+        });
+      };
+      if (store.get().open) {
+        intent.enter(event);
+        if (store.get().trigger !== key) {
+          open();
+        }
+        return;
+      }
+      const delay = options().delay ?? preset.delay ?? 300;
+      intent.enter(event, open, group ? group.delay(delay) : delay);
+    },
+    leave,
+    leaveContent(event) {
+      const target = event.relatedTarget;
+      if (!target || !core.triggerElement()?.contains(target)) {
+        leave(event);
+      }
+    }
+  };
+}
+function triggerName(core) {
+  return {
+    contentAttrs: (state, id) => ({
+      "aria-labelledby": state.titled !== false ? `${id}-title` : undefined,
+      "aria-label": state.titled === false ? nameOf(core.triggerElement()) : undefined,
+      "aria-modal": state.modal === true ? "true" : undefined
+    })
+  };
+}
+function selectorsFor(name, contentSlot) {
+  const key = `${name}-${contentSlot}`;
+  let known = resetSelectors.get(key);
+  if (!known) {
+    known = [`[data-slot="${key}"]`, `[data-slot="${name}-backdrop"]`];
+    resetSelectors.set(key, known);
+  }
+  return known;
+}
+var placement, hoverOpened, nameOf = (el) => el && accessibleName(el) || undefined, resetSelectors, styleReset;
+var init_popup_features = __esm(() => {
+  init_elements();
+  init_keep();
+  init_env();
+  init_position();
+  init_platform();
+  init_roving_focus();
+  init_tabbable();
+  init_accessible_name();
+  init_hover();
+  init_popup();
+  placement = {
+    position,
+    prepare: () => whenKept(preparePosition),
+    anchor: contentAnchor,
+    options: placementOptions
+  };
+  hoverOpened = /* @__PURE__ */ new Set;
+  resetSelectors = /* @__PURE__ */ new Map;
+  styleReset = {
+    prepare(name, contentSlot) {
+      const known = selectorsFor(name, contentSlot);
+      whenKept(() => prepareReset(known));
+    },
+    prepareClient(name, contentSlot) {
+      prepareReset(selectorsFor(name, contentSlot));
+    },
+    bind(el) {
+      resetPopoverStyles(el.ownerDocument, [
+        `[data-slot="${el.getAttribute("data-slot")}"]`
+      ]);
+    }
+  };
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/popups/popup-payload.js
+function createPopupPayload(store, change) {
+  return {
+    opening(trigger, payload, details) {
+      const previous = {
+        trigger: store.get().trigger,
+        payload: store.get().payload
+      };
+      if (trigger !== undefined) {
+        store.set({ trigger });
+      }
+      change(payload, details);
+      return () => store.set(previous);
+    },
+    handOver(trigger, payload, details) {
+      store.set({ trigger });
+      change(payload, details);
+    },
+    reopening(openOptions, details) {
+      return "payload" in openOptions && change(openOptions.payload, details);
+    }
+  };
+}
+var init_popup_payload = () => {};
+
 // node_modules/@ui-sdk/core/dist/foundation/motion/handoff.js
 function handoff(input) {
   if (!input.towardMore) {
@@ -46724,7 +51857,7 @@ function trackKeyboard(el, onChange) {
       onChange?.after();
     }
   };
-  const measured = early2.get(view);
+  const measured = early3.get(view);
   apply(measured && measured.layoutHeight - measured.offsetTop - measured.height <= 1 ? measured : measureViewport(view, viewport));
   const stop = followViewport(view, viewport, apply);
   return () => {
@@ -46773,17 +51906,17 @@ function followViewport(view, viewport, follower) {
 }
 function measureViewportEarly(view) {
   const viewport = view?.visualViewport;
-  if (!view || !viewport || early2.has(view)) {
+  if (!view || !viewport || early3.has(view)) {
     return;
   }
-  early2.set(view, measureViewport(view, viewport));
-  setTimeout(() => early2.delete(view));
+  early3.set(view, measureViewport(view, viewport));
+  setTimeout(() => early3.delete(view));
 }
-var pageZoom, followersByViewport, early2;
+var pageZoom, followersByViewport, early3;
 var init_keyboard = __esm(() => {
   pageZoom = /* @__PURE__ */ new WeakMap;
   followersByViewport = /* @__PURE__ */ new WeakMap;
-  early2 = /* @__PURE__ */ new WeakMap;
+  early3 = /* @__PURE__ */ new WeakMap;
 });
 
 // node_modules/@ui-sdk/core/dist/foundation/popups/sheet-axis.js
@@ -48883,2712 +54016,6 @@ var init_presentation = __esm(() => {
   init_popup_elements();
 });
 
-// node_modules/@ui-sdk/core/dist/foundation/kernel/details.js
-function isDismissal(reason) {
-  return dismissReasons.includes(reason);
-}
-function resolveSource(reason, eventSource) {
-  if (cause === "agent") {
-    return cause;
-  }
-  if (programmaticReasons.has(reason)) {
-    return "programmatic";
-  }
-  if (eventSource) {
-    const source = eventSource();
-    return source === "programmatic" && cause ? cause : source;
-  }
-  return cause ?? "programmatic";
-}
-function withSource(source, run) {
-  const outer = cause;
-  cause = source;
-  try {
-    return run();
-  } finally {
-    cause = outer;
-  }
-}
-function createDetails(given, source, cancelable = true) {
-  if (!cancelable) {
-    return { ...given, source };
-  }
-  let canceled = false;
-  return {
-    ...given,
-    source,
-    cancel: () => {
-      canceled = true;
-    },
-    get canceled() {
-      return canceled;
-    }
-  };
-}
-var dismissReasons, programmaticReasons, cause;
-var init_details = __esm(() => {
-  dismissReasons = [
-    "escape-key",
-    "outside-press",
-    "focus-out",
-    "window-blur",
-    "back",
-    "swipe"
-  ];
-  programmaticReasons = /* @__PURE__ */ new Set([
-    "image-load",
-    "image-error",
-    "imperative",
-    "item-removed",
-    "unmount",
-    "reset",
-    "restore",
-    "timeout",
-    "resize",
-    "page-hide"
-  ]);
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/store.js
-function markChangedInPlace(list) {
-  changedInPlace.add(list);
-  return list;
-}
-function sameValue(a, b) {
-  if (Object.is(a, b)) {
-    return true;
-  }
-  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
-    return false;
-  }
-  if (changedInPlace.has(a) || changedInPlace.has(b)) {
-    return false;
-  }
-  return a.every((item, index) => Object.is(item, b[index]));
-}
-function sameSlotState(a, b) {
-  return sameWithin(a, b, undefined);
-}
-function sameWithin(a, b, open) {
-  if (Object.is(a, b)) {
-    return true;
-  }
-  const arrays = Array.isArray(a) && Array.isArray(b);
-  if (!arrays && !(isPlainObject(a) && isPlainObject(b))) {
-    return false;
-  }
-  if (open) {
-    for (let index = 0;index < open.length; index += 2) {
-      if (open[index] === a && open[index + 1] === b) {
-        return true;
-      }
-    }
-  }
-  const within = open ?? [];
-  within.push(a, b);
-  try {
-    if (arrays) {
-      const left2 = a;
-      const right2 = b;
-      if (left2.length !== right2.length || changedInPlace.has(left2) || changedInPlace.has(right2)) {
-        return false;
-      }
-      for (let index = 0;index < left2.length; index++) {
-        if (!sameWithin(left2[index], right2[index], within)) {
-          return false;
-        }
-      }
-      return true;
-    }
-    const left = a;
-    const right = b;
-    const keys = Object.keys(left);
-    if (keys.length !== Object.keys(right).length) {
-      return false;
-    }
-    for (const key of keys) {
-      if (!(key in right) || !sameWithin(left[key], right[key], within)) {
-        return false;
-      }
-    }
-    return true;
-  } finally {
-    within.length -= 2;
-  }
-}
-function createStore(initial, live) {
-  let state = initial;
-  let followed;
-  let merged;
-  let reading = false;
-  let viewed;
-  const listeners = /* @__PURE__ */ new Set;
-  const skipping = /* @__PURE__ */ new Map;
-  let fanout;
-  const meta = {
-    state: initial,
-    renders: 0,
-    writes: 0,
-    touch: () => notify([], state, false, false),
-    skipping
-  };
-  const store = {
-    get() {
-      return viewed ?? withFollowed();
-    },
-    set(patch, delivered = false) {
-      if (followed && !delivered && !reading) {
-        const over = withFollowed();
-        if (over !== state) {
-          const rest = { ...over };
-          for (const key in patch) {
-            delete rest[key];
-          }
-          store.set(rest, true);
-        }
-      }
-      let changed;
-      for (const key in patch) {
-        if (!sameValue(state[key], patch[key])) {
-          (changed ??= []).push(key);
-        }
-      }
-      if (!changed) {
-        return;
-      }
-      const previous = state;
-      state = { ...state, ...patch };
-      meta.state = state;
-      let liveOnly = live.length > 0;
-      if (liveOnly) {
-        for (let index = 0;index < changed.length; index++) {
-          if (!live.includes(changed[index])) {
-            liveOnly = false;
-            break;
-          }
-        }
-      }
-      notify(changed, previous, liveOnly, delivered);
-    },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    setFanout(next) {
-      fanout = next;
-    },
-    follow(read) {
-      followed = read;
-    },
-    view(next, read) {
-      const before = viewed;
-      viewed = next;
-      try {
-        return read();
-      } finally {
-        viewed = before;
-      }
-    }
-  };
-  function withFollowed() {
-    if (!followed || reading) {
-      return state;
-    }
-    reading = true;
-    let over;
-    try {
-      over = followed(state);
-    } finally {
-      reading = false;
-    }
-    if (!over) {
-      return state;
-    }
-    if (merged?.state === state && merged.over === over) {
-      return merged.result;
-    }
-    let result = state;
-    for (const key in over) {
-      if (!sameValue(state[key], over[key])) {
-        result = { ...state, ...over };
-        break;
-      }
-    }
-    merged = { state, over, result };
-    return result;
-  }
-  function notify(changed, previous, liveOnly, delivered) {
-    if (!liveOnly) {
-      meta.renders++;
-    }
-    if (!delivered) {
-      meta.writes++;
-    }
-    for (const listener of listeners) {
-      listener(liveOnly, delivered, changed);
-    }
-    for (const [skip, group] of skipping) {
-      let notifyGroup = !changed.length;
-      if (!notifyGroup) {
-        for (let index = 0;index < changed.length; index++) {
-          if (!Object.hasOwn(skip, changed[index])) {
-            notifyGroup = true;
-            break;
-          }
-        }
-      }
-      if (notifyGroup) {
-        for (const listener of group) {
-          listener(liveOnly, delivered, changed);
-        }
-      }
-    }
-    fanout?.(changed, previous, liveOnly, delivered);
-  }
-  held.set(store, meta);
-  return store;
-}
-function subscribeSkipping(store, skip, listener) {
-  return join(held.get(store).skipping, skip, listener);
-}
-function join(groups, group, listener) {
-  let members = groups.get(group);
-  if (!members) {
-    groups.set(group, members = /* @__PURE__ */ new Set);
-  }
-  members.add(listener);
-  return () => {
-    members.delete(listener);
-    if (!members.size && groups.get(group) === members) {
-      groups.delete(group);
-    }
-  };
-}
-var changedInPlace, isPlainObject = (value) => {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}, held, heldState = (store) => held.get(store).state, renders = (store) => held.get(store).renders, standFor = (owner, store) => {
-  held.set(owner, held.get(store));
-}, touch = (store) => held.get(store).touch();
-var init_store = __esm(() => {
-  changedInPlace = /* @__PURE__ */ new WeakSet;
-  held = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/watchers.js
-function watchWhileKept(instance, parts, definition, options) {
-  whenKept(() => {
-    let unwatch;
-    let waiting;
-    let entry;
-    if (watchers.add) {
-      unwatch = watchers.add(instance, parts, definition, options);
-    } else if (typeof document !== "undefined") {
-      earlier.add(waiting = new WeakRef(instance));
-      entry = { parts, definition, options };
-      watchLater.set(instance, entry);
-      if (earlier.size % 1000 === 0) {
-        for (const old of earlier) {
-          if (!old.deref()) {
-            earlier.delete(old);
-          }
-        }
-      }
-    }
-    return () => {
-      (unwatch ?? entry?.unwatch)?.();
-      unwatch = undefined;
-      if (entry) {
-        entry.unwatch = undefined;
-      }
-      if (waiting) {
-        earlier.delete(waiting);
-        waiting = undefined;
-      }
-    };
-  });
-}
-var watchers, earlier, watchLater;
-var init_watchers = __esm(() => {
-  init_keep();
-  watchers = {};
-  earlier = /* @__PURE__ */ new Set;
-  watchLater = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/change.js
-function debug(context, key, value, reason, source) {
-  if (dev && context.options().debug) {
-    console.debug(`[ui-sdk] ${context.label}#${context.id} ${key}: ${String(value)} (${reason}, ${source})`);
-  }
-}
-function changeFrom(context, source) {
-  const { store, options } = context;
-  const requested = /* @__PURE__ */ new Map;
-  const asked = /* @__PURE__ */ new Map;
-  const changing = /* @__PURE__ */ new Map;
-  context.onOptions((next, synced) => {
-    if (dev) {
-      heardControlled(requested, next);
-    }
-    if (!synced) {
-      return;
-    }
-    let source2;
-    for (const [key, entry] of requested) {
-      if (!(key in synced)) {
-        continue;
-      }
-      if (sameValue(synced[key], entry.value)) {
-        source2 = entry.source;
-      }
-      requested.delete(key);
-    }
-    return source2;
-  });
-  if (dev) {
-    context.onDestroy(() => forgetControlled(requested));
-  }
-  return (key, value, details) => {
-    if (changing.has(key) && sameValue(changing.get(key), value)) {
-      return false;
-    }
-    const ask = (asked.get(key) ?? 0) + 1;
-    asked.set(key, ask);
-    const previous = store.get()[key];
-    if (sameValue(previous, value)) {
-      return false;
-    }
-    const { reason, event } = details;
-    const callbackDetails = createDetails(details, details.source ?? source(reason, event));
-    if (dev) {
-      checkEvent(reason, event, { component: context.label, id: context.id });
-    }
-    debug(context, key, value, reason, callbackDetails.source);
-    const current = options();
-    const isControlled = current[key] !== undefined;
-    const outer = changing.has(key);
-    const outerValue = changing.get(key);
-    changing.set(key, value);
-    try {
-      withSource(callbackDetails.source, () => {
-        const name = callbackName(key, "Change");
-        const callback = current[name];
-        if (typeof callback === "function") {
-          const prevented = dev && !!event?.defaultPrevented;
-          callback(value, callbackDetails);
-          if (dev) {
-            checkPrevented(name, prevented, callbackDetails, {
-              component: context.label,
-              id: context.id
-            });
-          }
-        }
-        const askedInside = asked.get(key) !== ask;
-        if (!callbackDetails.canceled && !isControlled && !askedInside) {
-          store.set({ [key]: value });
-        }
-      });
-    } finally {
-      if (outer) {
-        changing.set(key, outerValue);
-      } else {
-        changing.delete(key);
-      }
-    }
-    if (dev) {
-      emit({
-        type: "change",
-        component: context.label,
-        id: context.id,
-        key,
-        value,
-        reason,
-        source: callbackDetails.source,
-        canceled: callbackDetails.canceled,
-        controlled: isControlled
-      });
-    }
-    if (callbackDetails.canceled) {
-      watchers.cancel?.(context.id, key, callbackDetails.source);
-      return false;
-    }
-    watchers.change?.(context.id, key, value, callbackDetails, previous);
-    if (isControlled) {
-      requested.set(key, { value, source: callbackDetails.source });
-      if (dev) {
-        expectControlled(requested, {
-          component: context.label,
-          id: context.id,
-          key,
-          value,
-          reason,
-          source: callbackDetails.source
-        }, () => options()[key]);
-      }
-    }
-    return true;
-  };
-}
-function log(context, key, value, details) {
-  const source = details.source ?? resolveSource(details.reason);
-  if (dev) {
-    emit({
-      type: "change",
-      component: context.label,
-      id: context.id,
-      key,
-      value,
-      reason: details.reason,
-      source,
-      canceled: false,
-      controlled: false
-    });
-  }
-  debug(context, key, value, details.reason, source);
-}
-var init_change = __esm(() => {
-  init_dev();
-  init_details();
-  init_option_names();
-  init_store();
-  init_watchers();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/input-source.js
-function inputSource() {
-  trackInput();
-  return changeSource;
-}
-function createChange(context, source = inputSource()) {
-  return changeFrom(context, source);
-}
-var changeSource = (reason, event) => resolveSource(reason, event && (() => sourceOf(event)));
-var init_input_source = __esm(() => {
-  init_modality();
-  init_change();
-  init_details();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/elements.js
-function elements(context, slot) {
-  const bound = [...context.parts()].filter((part) => part.slot === slot && !!part.el?.isConnected);
-  return inDocumentOrder(bound).map(({ el, key, props }) => ({
-    el,
-    key,
-    props
-  }));
-}
-var init_elements = __esm(() => {
-  init_order();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/platform/announce.js
-function regionIn(doc, priority) {
-  let found = regions.get(doc);
-  if (!found) {
-    regions.set(doc, found = {});
-  }
-  const existing = found[priority];
-  if (existing?.isConnected) {
-    return existing;
-  }
-  const region = doc.createElement("div");
-  region.setAttribute("role", priority === "assertive" ? "alert" : "status");
-  region.setAttribute("aria-live", priority);
-  region.setAttribute("aria-atomic", "true");
-  region.setAttribute("data-ui-sdk-announcer", priority === "assertive" ? "assertive" : "");
-  region.style.cssText = "position:fixed;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
-  doc.body.append(region);
-  found[priority] = region;
-  return region;
-}
-function announce(text, {
-  priority = "polite",
-  doc = typeof document === "undefined" ? undefined : document
-} = {}) {
-  if (!text) {
-    return;
-  }
-  if (announcer) {
-    return announcer(text, priority);
-  }
-  if (!doc?.body) {
-    return;
-  }
-  const region = regionIn(doc, priority);
-  region.textContent = "";
-  clearTimeout(pending2[priority]);
-  pending2[priority] = setTimeout(() => {
-    region.textContent = text;
-  }, 100);
-}
-var regions, announcer, pending2;
-var init_announce = __esm(() => {
-  regions = /* @__PURE__ */ new WeakMap;
-  pending2 = {};
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/action.js
-function runAction(action, source, handlers) {
-  const failed = (error) => {
-    note("an action failed. The error is in its part's `error` state.", undefined, error);
-    handlers.failed(error);
-  };
-  const done = () => withSource(source, handlers.done);
-  let result;
-  try {
-    result = action({ source });
-  } catch (error) {
-    return failed(error);
-  }
-  if (result === canceledAction) {
-    return;
-  }
-  if (!isPromise(result)) {
-    return done();
-  }
-  handlers.pending(true);
-  result.then(() => {
-    handlers.pending(false);
-    done();
-  }, (error) => {
-    handlers.pending(false);
-    failed(error);
-  });
-}
-function announcePending(context, isPending) {
-  const say = () => {
-    const text = context.options().pendingAnnouncement ?? DEFAULT_PENDING_ANNOUNCEMENT;
-    Promise.resolve().then(() => (init_announce(), {})).then(({}) => wasPending && announce(text), () => {});
-  };
-  let timer;
-  let wasPending = false;
-  const unsubscribe = context.store.subscribe(() => {
-    const pending = isPending();
-    if (pending === wasPending) {
-      return;
-    }
-    wasPending = pending;
-    clearTimeout(timer);
-    if (pending) {
-      timer = setTimeout(say, PENDING_ANNOUNCE_DELAY);
-    }
-  });
-  context.onDestroy(() => {
-    wasPending = false;
-    clearTimeout(timer);
-    unsubscribe();
-  });
-}
-var DEFAULT_PENDING_ANNOUNCEMENT = "Loading", PENDING_ANNOUNCE_DELAY = 1000, popupResults, popupResult = (promise) => (popupResults.add(promise), promise), isPromise = (value) => !!value && typeof value.then === "function" && !popupResults.has(value), canceledAction;
-var init_action = __esm(() => {
-  init_dev();
-  init_details();
-  popupResults = /* @__PURE__ */ new WeakSet;
-  canceledAction = /* @__PURE__ */ Symbol("canceled action");
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/popups/popup-steps.js
-function unopened(reason, event) {
-  return popupResult(Promise.resolve({
-    reason,
-    source: changeSource(reason, event)
-  }));
-}
-function createOpenSteps(config) {
-  const { popup, store, rules = {} } = config;
-  const imperative = "imperative";
-  const triggerPress = "trigger-press";
-  let pending;
-  let requested;
-  let openAnchor;
-  popup.observe((open) => {
-    const closed = open ? undefined : requested ?? { reason: imperative, source: "programmatic" };
-    requested = undefined;
-    if (!closed) {
-      return;
-    }
-    pending?.resolve(closed);
-    pending = undefined;
-    return closed;
-  });
-  config.onDestroy(() => {
-    pending?.resolve({ reason: "unmount", source: "programmatic" });
-    pending = undefined;
-  });
-  function result(signal) {
-    if (!pending) {
-      let resolve;
-      const promise = popupResult(new Promise((done) => resolve = done));
-      pending = { promise, resolve };
-    }
-    if (signal && !signal.aborted) {
-      const abort = () => popup.requestClose("imperative");
-      signal.addEventListener("abort", abort, { once: true });
-      pending.promise.then(() => signal.removeEventListener("abort", abort));
-    }
-    return pending.promise;
-  }
-  let changingTo;
-  const change = (open, details) => {
-    const before = changingTo;
-    changingTo = open;
-    try {
-      return config.change(open, details);
-    } finally {
-      changingTo = before;
-    }
-  };
-  function show(request = {}, openReason) {
-    return attempt(request, openReason).result;
-  }
-  function attempt(request, openReason) {
-    const { event, signal } = request;
-    if (signal?.aborted) {
-      return { opened: false, result: unopened(imperative) };
-    }
-    const payloadReason = request.reason ?? (event ? triggerPress : imperative);
-    const reason = openReason ?? payloadReason;
-    const settled = { ...request, reason, payloadReason };
-    let opened = false;
-    const open = (by = request.by ?? "imperative") => {
-      openAnchor = request.anchor;
-      const restorePayload = config.payload?.opening(request.trigger, request.payload, {
-        reason: payloadReason,
-        event
-      });
-      popup.opening(by, event);
-      opened = change(true, { reason, event });
-      if (!opened) {
-        restorePayload?.();
-      }
-      return opened;
-    };
-    if (store.get().open) {
-      if (popup.opener() === "hover" && request.by !== "hover") {
-        popup.opening(request.by ?? "imperative", event);
-      }
-      if (request.trigger === undefined && config.payload?.reopening(request, { reason: payloadReason }) && request.anchor) {
-        openAnchor = request.anchor;
-      }
-      rules.reopen?.(settled, open);
-      return { opened, result: result(signal) };
-    }
-    if (rules.open) {
-      rules.open(settled, open);
-    } else {
-      open();
-    }
-    return {
-      opened,
-      result: opened ? result(signal) : unopened(reason, event)
-    };
-  }
-  function hide(request = {}) {
-    if (!store.get().open) {
-      return false;
-    }
-    const { event, returnValue } = request;
-    const reason = request.reason ?? imperative;
-    if (config.dismissal && !config.dismissal.allows(reason, event)) {
-      return false;
-    }
-    let closed = false;
-    const close = () => {
-      requested = { reason, source: changeSource(reason, event), returnValue };
-      popup.returnFocus(request.focus ?? config.returnFocus ?? true);
-      const changed = change(false, {
-        reason,
-        event,
-        ...returnValue !== undefined && { returnValue }
-      });
-      if (!changed) {
-        popup.returnFocus(true);
-        requested = undefined;
-      }
-      closed = changed;
-      return changed;
-    };
-    if (rules.close) {
-      rules.close({ ...request, reason }, close);
-    } else {
-      close();
-    }
-    return closed;
-  }
-  function takeOver({
-    trigger,
-    payload,
-    anchor,
-    reason,
-    event
-  }) {
-    openAnchor = anchor;
-    config.payload?.handOver(trigger, payload, { reason, event });
-  }
-  const showFor = (reason, event) => attempt({ reason: imperative, event }, reason).opened;
-  return {
-    api: {
-      isOpen: () => store.get().open,
-      setOpen: (open, { reason, event } = {}) => open !== (changingTo ?? store.get().open) && (open ? showFor(reason, event) : hide({ reason, event })),
-      open: (options = {}) => show({ ...options, reason: options.reason ?? imperative }),
-      close: ({
-        reason,
-        event,
-        returnValue
-      } = {}) => hide({ reason, event, returnValue }),
-      toggle: ({ reason, event } = {}) => store.get().open ? hide({ reason, event }) : showFor(reason, event)
-    },
-    show,
-    attempt,
-    hide,
-    takeOver,
-    result,
-    anchor: () => openAnchor
-  };
-}
-var init_popup_steps = __esm(() => {
-  init_action();
-  init_input_source();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/popups/create-popup.js
-function createPopup(primitiveContext, config) {
-  const context = primitiveContext;
-  const { store, element, options } = context;
-  const { preset } = config;
-  const contentSlot = config.slot ?? "content";
-  const triggerSlot = config.trigger ?? "trigger";
-  const change = createChange(context);
-  const contentProps = (key) => key !== undefined && context.props(contentSlot, key) || elements(context, contentSlot)[0]?.props || context.props(contentSlot) || {};
-  const triggerElement = () => {
-    if (rules?.trigger) {
-      return rules.trigger();
-    }
-    const key = store.get().trigger;
-    return key !== null && element(triggerSlot, key) || element(triggerSlot);
-  };
-  let goneAtOpen = null;
-  let onlyTrigger;
-  const openedFrom = () => {
-    const key = store.get().trigger;
-    if (rules?.trigger || key === null || key === goneAtOpen) {
-      return triggerElement();
-    }
-    const only = onlyTrigger ?? elements(context, triggerSlot).length <= 1;
-    return element(triggerSlot, key) ?? (only ? element(triggerSlot) : undefined);
-  };
-  let wasOpen = store.get().open;
-  store.subscribe(() => {
-    const { open, trigger } = store.get();
-    if (open === wasOpen) {
-      return;
-    }
-    wasOpen = open;
-    if (!open) {
-      return;
-    }
-    goneAtOpen = trigger !== null && !element(triggerSlot, trigger) ? trigger : null;
-    onlyTrigger = elements(context, triggerSlot).length <= 1;
-  });
-  function nextTrigger(except) {
-    for (const part of context.parts()) {
-      if (part.slot === triggerSlot && part.key !== except && part.el?.isConnected) {
-        return part.key;
-      }
-    }
-  }
-  const core = {
-    label: context.label,
-    role: config.role ?? preset.role,
-    store,
-    options,
-    onOptions: context.onOptions,
-    onDestroy: context.onDestroy,
-    element,
-    parts: context.parts,
-    preset,
-    get popup() {
-      return popup;
-    },
-    get control() {
-      return control;
-    },
-    triggerElement,
-    triggerSlot,
-    nextTrigger,
-    firstTrigger() {
-      for (const part of context.parts()) {
-        if (part.slot === triggerSlot) {
-          return nextTrigger() ?? part.key;
-        }
-      }
-    },
-    triggerDisabled: (key) => !!context.props(triggerSlot, key)?.disabled,
-    contentProps
-  };
-  const rules = core.rules = config.rules?.(core);
-  const dismissal = preset.dismissal?.(options, rules);
-  const presentation = preset.presentation?.(core, dismissal);
-  const press = preset.press?.(core);
-  const group = preset.group?.(core);
-  const hover = preset.hover?.(core, group);
-  const focus = preset.focus?.(core);
-  const triggerName = preset.triggerName?.(core);
-  preset.resetStyles?.prepare(context.label, contentSlot);
-  preset.placement?.prepare();
-  function modalOf(arriving, state) {
-    if (preset.modal === undefined) {
-      return;
-    }
-    return {
-      modal: arriving.modal ?? (state.presentation === "sheet" ? true : preset.modal)
-    };
-  }
-  function updateModal() {
-    const patch = modalOf(options(), store.get());
-    if (patch) {
-      store.set(patch);
-    }
-  }
-  function dismiss(reason, details) {
-    if (rules?.dismiss) {
-      rules.dismiss(reason, details);
-    } else {
-      control.hide({ reason, ...details });
-    }
-  }
-  const popup = createPopupLayer({
-    ...config.behavior,
-    preset: preset.behavior,
-    position: preset.placement?.position,
-    owner: { component: context.label, id: context.id },
-    store,
-    trigger: triggerElement,
-    returnTrigger: openedFrom,
-    contains: (target, event) => rules?.contains ? rules.contains(target, event) : !!triggerElement()?.contains(target) || !!press?.contains(target, event),
-    close: dismiss,
-    modal: () => rules?.modal?.() ?? modalTriple(store.get().modal),
-    parent: () => rules?.parent?.(),
-    persistent: () => rules?.persistent?.() ?? [],
-    finalFocus: () => contentProps().finalFocus,
-    takesEscape: rules?.takesEscape,
-    onEscape: (event) => rules?.onEscape ? rules.onEscape(event) : dismiss("escape-key", { event, focus: true }),
-    onShow: (layer) => rules?.onShow?.(layer),
-    onOpenChange(open, closed) {
-      rules?.onOpenChange?.(open, closed);
-      group?.change(open);
-      if (open) {
-        presentation?.open();
-        updateModal();
-        return;
-      }
-      hover?.clear();
-      focus?.clear();
-    },
-    onOpenChangeComplete(open, closed) {
-      rules?.onOpenChangeComplete?.(open, closed);
-      options().onOpenChangeComplete?.(open);
-    }
-  });
-  const control = createOpenSteps({
-    dismissal,
-    popup,
-    store,
-    payload: preset.payload?.(store, (payload, details) => change("payload", payload, details)),
-    change: (open, details) => change("open", open, { ...details, ...rules?.details?.() }),
-    onDestroy: context.onDestroy,
-    get returnFocus() {
-      return rules?.returnFocus;
-    },
-    rules: {
-      open(request, open) {
-        hover?.clear();
-        group?.opening(request.event);
-        if (rules?.open) {
-          rules.open(request, open);
-        } else {
-          open();
-        }
-      },
-      reopen(request) {
-        hover?.clear();
-        if (rules?.reopen) {
-          return rules.reopen(request);
-        }
-        const { trigger, payload, payloadReason, event } = request;
-        if (trigger !== undefined && trigger !== store.get().trigger) {
-          control.takeOver({ trigger, payload, reason: payloadReason, event });
-        }
-      },
-      close: (request, close) => rules?.close ? rules.close(request, close) : close()
-    }
-  });
-  updateModal();
-  deriveFromOptions(context, ["modal"], (synced, state, arriving) => modalOf(arriving, { ...state, ...synced }));
-  let modalShown = store.get().modal;
-  store.subscribe(() => {
-    const { modal } = store.get();
-    if (modal === modalShown) {
-      return;
-    }
-    modalShown = modal;
-    popup.updateModal();
-  });
-  const features = {
-    dismissal,
-    presentation,
-    press,
-    group,
-    hover,
-    focus,
-    triggerName,
-    rules
-  };
-  const controller = {
-    ...control.api,
-    getPayload: () => store.get().payload,
-    focus: () => triggerElement()?.focus()
-  };
-  return {
-    ...controller,
-    internal: Object.assign(core, features)
-  };
-}
-function popupState(options) {
-  const open = options.open ?? options.defaultOpen ?? false;
-  const state = {
-    open,
-    mounted: open,
-    trigger: null,
-    payload: undefined,
-    titled: null,
-    described: false,
-    modal: false,
-    presentation: "popover"
-  };
-  return state;
-}
-var init_create_popup = __esm(() => {
-  init_derive();
-  init_input_source();
-  init_elements();
-  init_popup();
-  init_popup_steps();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/after-bind.js
-function afterBind(write) {
-  pending3.add(write);
-  if (!scheduled2) {
-    scheduled2 = true;
-    queueMicrotask(runBindWrites);
-  }
-}
-function runBindWrites() {
-  scheduled2 = false;
-  try {
-    for (const write of pending3) {
-      pending3.delete(write);
-      write();
-    }
-  } finally {
-    if (pending3.size && !scheduled2) {
-      scheduled2 = true;
-      queueMicrotask(runBindWrites);
-    }
-  }
-}
-var pending3, scheduled2 = false;
-var init_after_bind = __esm(() => {
-  pending3 = /* @__PURE__ */ new Set;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/focus/collection.js
-function stepFor(key, orientation, rtl) {
-  if (orientation === "both") {
-    return radioStep(key, rtl) ?? (key === "Home" ? "first" : key === "End" ? "last" : undefined);
-  }
-  const forward = orientation === "vertical" ? "ArrowDown" : rtl ? "ArrowLeft" : "ArrowRight";
-  const backward = orientation === "vertical" ? "ArrowUp" : rtl ? "ArrowRight" : "ArrowLeft";
-  if (key === forward) {
-    return 1;
-  }
-  if (key === backward) {
-    return -1;
-  }
-  if (key === "Home") {
-    return "first";
-  }
-  if (key === "End") {
-    return "last";
-  }
-}
-function radioStep(key, rtl) {
-  if (key === "ArrowDown" || key === (rtl ? "ArrowLeft" : "ArrowRight")) {
-    return 1;
-  }
-  if (key === "ArrowUp" || key === (rtl ? "ArrowRight" : "ArrowLeft")) {
-    return -1;
-  }
-}
-function rovingStop(items, remembered = null) {
-  let firstFocusable = null;
-  let firstEnabled = null;
-  let firstPreferred = null;
-  for (let index = 0;index < items.length; index++) {
-    const item = items[index];
-    if (!item.focusable) {
-      continue;
-    }
-    if (remembered !== null && item.key === remembered) {
-      return remembered;
-    }
-    if (firstFocusable === null) {
-      firstFocusable = item.key;
-    }
-    if (!item.disabled) {
-      if (firstEnabled === null) {
-        firstEnabled = item.key;
-      }
-      if (firstPreferred === null && item.preferred) {
-        firstPreferred = item.key;
-      }
-    }
-  }
-  return firstPreferred ?? firstEnabled ?? firstFocusable;
-}
-function moveIndex(index, step, count, loop) {
-  if (step === "first") {
-    return 0;
-  }
-  if (step === "last") {
-    return count - 1;
-  }
-  const next = index + step;
-  if (loop) {
-    return (next % count + count) % count;
-  }
-  return Math.max(0, Math.min(count - 1, next));
-}
-function scrollToShow(scroll, viewport, start, size, before = 0, after = 0) {
-  if (start - before < scroll) {
-    return Math.max(0, start - before);
-  }
-  if (start + size + after > scroll + viewport) {
-    return Math.max(0, start + size + after - viewport);
-  }
-  return scroll;
-}
-var init_collection = () => {};
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/selects.js
-function narrowedOf(store) {
-  const found = narrowedStores.get(store);
-  if (found) {
-    return found;
-  }
-  const narrowed = {
-    selectors: /* @__PURE__ */ new Map,
-    selecting: /* @__PURE__ */ new Map
-  };
-  narrowedStores.set(store, narrowed);
-  store.setFanout((changed, previous, liveOnly, delivered) => {
-    const state = store.get();
-    const keys = changed;
-    let activeSelectors;
-    const notify = (value) => {
-      const selector = activeSelectors?.get(String(value));
-      if (typeof selector === "function") {
-        selector(liveOnly, delivered, keys);
-      } else if (selector) {
-        for (const listener of selector) {
-          listener(liveOnly, delivered, keys);
-        }
-      }
-    };
-    for (let index = 0;index < changed.length; index++) {
-      const key = changed[index];
-      const movers = narrowed.selecting.get(key);
-      if (!movers) {
-        continue;
-      }
-      activeSelectors = narrowed.selectors.get(key);
-      const before = previous[key];
-      for (const [moved, { naming }] of movers) {
-        if (moved(before, state[key], notify) === true) {
-          for (const listener of naming) {
-            listener(liveOnly, delivered, keys);
-          }
-        }
-      }
-    }
-  });
-  return narrowed;
-}
-function encodeSelected(value) {
-  if (typeof value === "string") {
-    return `s${value.length}:${value}`;
-  }
-  if (typeof value === "number") {
-    return `n:${value}`;
-  }
-  if (typeof value === "boolean") {
-    return value ? "t" : "f";
-  }
-  if (value === null) {
-    return "0";
-  }
-  if (value === undefined) {
-    return "u";
-  }
-  return `o:${String(value)}`;
-}
-function selects(reads) {
-  const narrowing = Object.entries(reads).filter(([, values]) => isReader(values) || typeof values === "function" || values.length > 0);
-  const valuesOf = (values, partView) => isReader(values) ? values.values(partView) : typeof values === "function" ? values(partView) : values;
-  const moverOf = (key) => {
-    const reader = reads[key];
-    return isReader(reader) ? reader.moved : eachMoved;
-  };
-  const formatValues = (values) => {
-    let out = `${values.length}:`;
-    for (let index = 0;index < values.length; index++) {
-      if (index) {
-        out += ",";
-      }
-      out += encodeSelected(values[index]);
-    }
-    return out;
-  };
-  const staticKey = !narrowing.length ? "" : narrowing.every(([, values]) => Array.isArray(values)) ? narrowing.map(([key, values]) => `${String(key)}=${formatValues(values)}`).join("|") : undefined;
-  return {
-    reading(part, props, key) {
-      const values = Object.hasOwn(reads, key) ? reads[key] : undefined;
-      if (values === undefined || isReader(values)) {
-        return;
-      }
-      const list = typeof values === "function" ? values(view(part, props)) : values;
-      return list;
-    },
-    selection(part, props) {
-      if (staticKey !== undefined) {
-        return staticKey;
-      }
-      const partView = view(part, props);
-      let out = "";
-      for (let index = 0;index < narrowing.length; index++) {
-        const [key, source] = narrowing[index];
-        if (index) {
-          out += "|";
-        }
-        out += `${String(key)}=${formatValues(valuesOf(source, partView))}`;
-      }
-      return out;
-    },
-    subscribe(part, listener, props) {
-      const { store } = part;
-      const leaveSkipping = subscribeSkipping(store, reads, listener);
-      if (!narrowing.length) {
-        return leaveSkipping;
-      }
-      const narrowed = narrowedOf(store);
-      const partView = view(part, props);
-      const joined = [];
-      for (let index = 0;index < narrowing.length; index++) {
-        const [key, source] = narrowing[index];
-        const values = valuesOf(source, partView);
-        const moved = moverOf(key);
-        joined.push([key, values, moved]);
-        for (let i = 0;i < values.length; i++) {
-          enter(narrowed, key, values[i], listener, moved);
-        }
-        if (moved !== eachMoved) {
-          hold2(narrowed, key, moved, listener);
-        }
-      }
-      let subscribed = true;
-      return () => {
-        if (!subscribed) {
-          return;
-        }
-        subscribed = false;
-        leaveSkipping();
-        for (let index = 0;index < joined.length; index++) {
-          const [key, values, moved] = joined[index];
-          for (let i = 0;i < values.length; i++) {
-            leave(narrowed, key, values[i], listener, moved);
-          }
-          if (moved !== eachMoved) {
-            release2(narrowed, key, moved, listener);
-          }
-        }
-      };
-    }
-  };
-}
-function enter(narrowed, key, value, listener, moved) {
-  hold2(narrowed, key, moved);
-  let selectors = narrowed.selectors.get(key);
-  if (!selectors) {
-    narrowed.selectors.set(key, selectors = /* @__PURE__ */ new Map);
-  }
-  const name = String(value);
-  const selector = selectors.get(name);
-  if (!selector) {
-    selectors.set(name, listener);
-  } else if (typeof selector === "function") {
-    if (selector !== listener) {
-      selectors.set(name, /* @__PURE__ */ new Set([selector, listener]));
-    }
-  } else {
-    selector.add(listener);
-  }
-}
-function leave(narrowed, key, value, listener, moved) {
-  const selectors = narrowed.selectors.get(key);
-  const name = String(value);
-  const selector = selectors?.get(name);
-  if (selector === listener) {
-    selectors.delete(name);
-  } else if (typeof selector === "object") {
-    selector.delete(listener);
-    if (!selector.size) {
-      selectors.delete(name);
-    }
-  }
-  if (selectors && !selectors.size) {
-    narrowed.selectors.delete(key);
-  }
-  release2(narrowed, key, moved);
-}
-function hold2({ selecting }, key, moved, reader) {
-  let movers = selecting.get(key);
-  if (!movers) {
-    selecting.set(key, movers = /* @__PURE__ */ new Map);
-  }
-  let mover = movers.get(moved);
-  if (!mover) {
-    movers.set(moved, mover = { held: 0, naming: /* @__PURE__ */ new Set });
-  }
-  mover.held++;
-  if (reader) {
-    mover.naming.add(reader);
-  }
-}
-function release2({ selecting }, key, moved, reader) {
-  const movers = selecting.get(key);
-  const mover = movers?.get(moved);
-  if (!movers || !mover) {
-    return;
-  }
-  if (reader) {
-    mover.naming.delete(reader);
-  }
-  if (--mover.held) {
-    return;
-  }
-  movers.delete(moved);
-  if (!movers.size) {
-    selecting.delete(key);
-  }
-}
-function eachMoved(before, after, notify) {
-  if (before == null) {
-    before = emptyLike(after, before);
-  } else if (after == null) {
-    after = emptyLike(before, after);
-  }
-  if (isRecord(before) && isRecord(after)) {
-    for (const name in before) {
-      if (!Object.hasOwn(after, name) || !Object.is(before[name], after[name])) {
-        notify(name);
-      }
-    }
-    for (const name in after) {
-      if (!Object.hasOwn(before, name)) {
-        notify(name);
-      }
-    }
-    return;
-  }
-  if (!Array.isArray(before) || !Array.isArray(after)) {
-    notify(before);
-    notify(after);
-    return;
-  }
-  let start = 0;
-  let end = 0;
-  while (start < before.length && before[start] === after[start]) {
-    start++;
-  }
-  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) {
-    end++;
-  }
-  for (let index = start;index < before.length - end; index++) {
-    notify(before[index]);
-  }
-  for (let index = start;index < after.length - end; index++) {
-    notify(after[index]);
-  }
-}
-var isReader = (values) => typeof values === "object" && values !== null && !Array.isArray(values), narrowedStores, isRecord = (value) => !!value && Object.getPrototypeOf(value) === Object.prototype, noItems, noEntries, emptyLike = (other, missing) => Array.isArray(other) ? noItems : isRecord(other) ? noEntries : missing;
-var init_selects = __esm(() => {
-  init_part();
-  init_store();
-  narrowedStores = /* @__PURE__ */ new WeakMap;
-  noItems = [];
-  noEntries = {};
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/part.js
-function view(part, props) {
-  const kept = part;
-  if (kept.owner.sleeping) {
-    return new AsleepView(kept, props);
-  }
-  const cached = kept.view;
-  if (cached && cached.props === props && cached.api === part.api) {
-    return cached;
-  }
-  const next = { id: part.id, key: part.key, props, api: part.api };
-  if (props === part.props) {
-    kept.view = next;
-  }
-  return next;
-}
-function lease(part) {
-  if (part.dropped && !part.owner.parts.has(part.mapKey)) {
-    enlist(part);
-    part.dropped = false;
-  }
-  part.leases++;
-  let held2 = true;
-  return () => {
-    if (!held2) {
-      return;
-    }
-    held2 = false;
-    if (--part.leases) {
-      return;
-    }
-    const { owner } = part;
-    if (!owner.released) {
-      owner.released = [part];
-      queueMicrotask(() => sweep(owner));
-    } else {
-      owner.released.push(part);
-    }
-  };
-}
-function provisional(part) {
-  const { owner } = part;
-  if (!owner.released) {
-    owner.released = [part];
-    queueMicrotask(() => sweep(owner));
-  } else {
-    owner.released.push(part);
-  }
-}
-function sweep(owner) {
-  const released = owner.released;
-  if (!released) {
-    return;
-  }
-  owner.released = undefined;
-  for (let index = 0;index < released.length; index++) {
-    const part = released[index];
-    if (!part.leases && owner.parts.get(part.mapKey) === part) {
-      owner.parts.delete(part.mapKey);
-      const slot = owner.keyed.get(part.slot);
-      if (slot === part) {
-        owner.keyed.delete(part.slot);
-      } else if (slot instanceof Map && slot.get(part.key) === part) {
-        slot.delete(part.key);
-      }
-      part.dropped = true;
-    }
-  }
-}
-function ordered(owner) {
-  const { parts } = owner;
-  if (owner.unordered) {
-    owner.unordered = false;
-    let last = 0;
-    let sorted = true;
-    for (const part of parts.values()) {
-      if (part.rank < last) {
-        sorted = false;
-        break;
-      }
-      last = part.rank;
-    }
-    if (!sorted) {
-      const all = [...parts.values()].sort((a, b) => a.rank - b.rank);
-      parts.clear();
-      for (const part of all) {
-        parts.set(part.mapKey, part);
-      }
-    }
-  }
-  return parts;
-}
-function enlist(part) {
-  const { owner } = part;
-  const { parts, keyed } = owner;
-  part.rank = ++owner.rank;
-  parts.set(part.mapKey, part);
-  const slot = keyed.get(part.slot);
-  if (!slot) {
-    keyed.set(part.slot, part);
-  } else if (slot instanceof Map) {
-    slot.set(part.key, part);
-  } else if (slot.key === part.key) {
-    keyed.set(part.slot, part);
-  } else {
-    const map = /* @__PURE__ */ new Map;
-    map.set(slot.key, slot);
-    map.set(part.key, part);
-    keyed.set(part.slot, map);
-  }
-}
-function attrs(part, props = part.props, state = part.store.get()) {
-  const owner = ownerOf(part);
-  const definition = owner.slots[part.slot];
-  const declared = definition.role;
-  const context2 = definition.attrs || typeof declared === "function" || dev && definition.live ? view(part, props) : undefined;
-  const own = definition.attrs?.(state, context2);
-  const role = typeof declared === "function" ? declared(state, context2) : declared;
-  if (dev) {
-    checkRole(definition, part.slot, own, role, { component: owner.label, id: part.id }, definition.live?.read(state, context2));
-  }
-  if (own) {
-    const known = slotFlags.get(definition);
-    if (known === undefined) {
-      slotFlags.set(definition, ("hidden" in own ? canHide : 0) | ("id" in own ? canMakeId : 0));
-    } else if (!(known & canMakeId) && "id" in own) {
-      slotFlags.set(definition, known | canMakeId);
-    }
-  }
-  const authored = props.id;
-  part.made = authored === undefined || own?.id !== authored ? own?.id ?? null : undefined;
-  const dataSlot = owner.slotNames[part.slot] ?? (owner.slotNames[part.slot] = part.slot === "root" ? owner.name : `${owner.name}-${part.slot}`);
-  const result = declared === undefined ? { "data-slot": dataSlot, ...own } : { "data-slot": dataSlot, role, ...own };
-  if (declared !== undefined) {
-    result.role = role;
-  }
-  return aliased(part, result);
-}
-function yieldToAuthor(attrs2, given) {
-  let result;
-  for (const name in attrs2) {
-    if (attrs2[name] !== undefined && authorOwned.has(name) && given(name)) {
-      (result ??= { ...attrs2 })[name] = undefined;
-    }
-  }
-  return result ?? attrs2;
-}
-function partState(part, props = part.props, state = part.store.get()) {
-  const read = definitionOf(part).state;
-  return read ? read(state, view(part, props)) : emptyState;
-}
-function present(part, props = part.props, state = part.store.get()) {
-  const read = definitionOf(part).present;
-  return read ? read(state, view(part, props)) : true;
-}
-function liveAttrs(part, props = part.props) {
-  const read = definitionOf(part).live;
-  return read ? aliased(part, read.read(part.store.get(), view(part, props))) : emptyAttrs;
-}
-function subscribe(part, listener, props = part.props) {
-  const narrowed = definitionOf(part).selects;
-  const unlease = lease(part);
-  const unsubscribe = narrowed ? narrowed.subscribe(part, listener, props) : subscribeSkipping(part.store, skipNone, listener);
-  return () => {
-    unlease();
-    unsubscribe();
-  };
-}
-function handlers(part) {
-  const kept = part;
-  const definition = definitionOf(part);
-  if (kept.handlersFor === definition && kept.handlers) {
-    return kept.handlers;
-  }
-  const { on: events, press: activate } = definition;
-  if (!events && typeof activate !== "function") {
-    kept.handlersFor = definition;
-    return kept.handlers = emptyHandlers;
-  }
-  const result = {};
-  for (const type in events) {
-    const handler = events[type];
-    result[type] = (event) => {
-      if (event.defaultPrevented || ignoredKey(event)) {
-        return;
-      }
-      handler(event, context(part));
-    };
-  }
-  if (typeof activate === "function" && !result.click) {
-    result.click = (event) => {
-      if (!event.defaultPrevented) {
-        kept.owner.sleeping?.wake();
-        activate(context(part), event);
-      }
-    };
-  }
-  kept.handlersFor = definition;
-  return kept.handlers = result;
-}
-function firstAsleep(view2, slot) {
-  const part = view2[viewed];
-  if (!part) {
-    return;
-  }
-  let first;
-  for (const other of ordered(part.owner).values()) {
-    if (other.slot === slot) {
-      if (other.el?.isConnected) {
-        return other.key;
-      }
-      first ??= other.key;
-    }
-  }
-  return first;
-}
-function nextAsleep(part, slot, except) {
-  for (const other of ordered(ownerOf(part)).values()) {
-    if (other.slot === slot && other.key !== except && other.el?.isConnected) {
-      return other.key;
-    }
-  }
-}
-function propsAsleep(view2, slot) {
-  const part = view2[viewed];
-  if (!part) {
-    return;
-  }
-  let first;
-  for (const other of ordered(part.owner).values()) {
-    if (other.slot === slot) {
-      if (other.el?.isConnected) {
-        return other.props;
-      }
-      first ??= other.props;
-    }
-  }
-  return first ?? {};
-}
-function propsRendered(part) {
-  part.propsListeners?.forEach((listener) => listener());
-}
-function awake(part) {
-  ownerOf(part).sleeping?.wake();
-  return part.api;
-}
-function onProps(part, listener) {
-  const listeners = part.propsListeners ??= /* @__PURE__ */ new Set;
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-function attachedSet(list) {
-  let set = attachedSets.get(list);
-  if (!set) {
-    set = new Set(list);
-    attachedSets.set(list, set);
-  }
-  return set;
-}
-function flagsOf(part) {
-  const definition = definitionOf(part);
-  let flags = slotFlags.get(definition);
-  if (flags === undefined) {
-    const own = definition.attrs?.(part.store.get(), view(part, part.props));
-    flags = own ? ("hidden" in own ? canHide : 0) | ("id" in own ? canMakeId : 0) : 0;
-    slotFlags.set(definition, flags);
-  }
-  return flags;
-}
-function bind(part, el, host = { by: "core" }) {
-  const kept = part;
-  const { owner } = kept;
-  const listed = part.el ? kept : owner.parts.get(kept.mapKey);
-  if (!listed) {
-    enlist(kept);
-  } else if (!part.el && listed === kept && kept.rank !== owner.rank) {
-    kept.rank = ++owner.rank;
-    owner.unordered = true;
-  }
-  const definition = definitionOf(part);
-  if (dev) {
-    checkShared(part, part.el, el);
-    const { focus } = definition;
-    checkFocus(typeof focus === "function" ? focus(part.store.get(), view(part, part.props)) : focus, part.slot, el, {
-      component: owner.label,
-      id: part.id
-    });
-  }
-  const binding = {};
-  part.el = el;
-  kept.binding = binding;
-  const cleanups = [lease(kept)];
-  const flags = flagsOf(part);
-  if (flags & canHide) {
-    enforceHidden(el.ownerDocument);
-  }
-  if ((host.by === "core" || host.attaches !== "all") && (definition.on || typeof definition.press === "function")) {
-    const attached = host.by === "framework" && host.attaches !== "all" ? attachedSet(host.attaches) : undefined;
-    let needsAttach = host.by === "core";
-    if (attached) {
-      for (const type in definition.on) {
-        if (!attached.has(type)) {
-          needsAttach = true;
-          break;
-        }
-      }
-      if (!needsAttach && typeof definition.press === "function" && !attached.has("click")) {
-        needsAttach = true;
-      }
-    }
-    if (needsAttach) {
-      const boundHandlers = handlers(part);
-      for (const type in boundHandlers) {
-        if (!attached || !attached.has(type)) {
-          cleanups.push(on(el, type, boundHandlers[type]));
-        }
-      }
-    }
-  }
-  if (definition.live) {
-    cleanups.push(definition.live.attach(part, el));
-  }
-  if (host.by === "framework" && definition.direct) {
-    cleanups.push(definition.direct.attach(part, el));
-  }
-  const early = definition.asleep?.(el, part);
-  if (early) {
-    cleanups.push(early);
-  }
-  const { sleeping } = owner;
-  if (sleeping && definition.bind) {
-    const late = () => {
-      const cleanup = definition.bind?.(el, part);
-      if (cleanup) {
-        cleanups.push(cleanup);
-      }
-    };
-    sleeping.binds.add(late);
-    cleanups.push(() => sleeping.binds.delete(late));
-  } else if (definition.bind) {
-    const cleanup = definition.bind(el, part);
-    if (cleanup) {
-      cleanups.push(cleanup);
-    }
-  }
-  if (flags & canMakeId && typeof MutationObserver !== "undefined") {
-    cleanups.push(followId(kept, el));
-  }
-  return () => {
-    for (let index = 0;index < cleanups.length; index++) {
-      cleanups[index]();
-    }
-    if (kept.binding !== binding) {
-      return;
-    }
-    part.el = kept.binding = undefined;
-    if (kept.own !== undefined) {
-      readIdLater(kept);
-    }
-  };
-}
-function checkShared(part, bound, el) {
-  if (!part.key || !bound || bound === el) {
-    return;
-  }
-  queueMicrotask(() => {
-    if (part.el !== el || !bound.isConnected || !el.isConnected) {
-      return;
-    }
-    const { parts, label } = ownerOf(part);
-    for (const other of parts.values()) {
-      if (other.el === bound) {
-        return;
-      }
-    }
-    warn(`two "${part.slot}" parts share the key "${part.key}". Give each an id or a unique value.`, {
-      component: label,
-      id: part.id
-    });
-  });
-}
-function ref(part, host) {
-  const kept = part;
-  if (kept.ref) {
-    return kept.ref;
-  }
-  let current = null;
-  let unbind = () => {};
-  return kept.ref = (el) => {
-    if (el === current) {
-      return;
-    }
-    if (dev && el) {
-      checkShared(part, current, el);
-    }
-    unbind();
-    current = el;
-    unbind = el ? bind(part, el, host) : () => {};
-  };
-}
-function aliased(part, attrs2) {
-  const { owner } = part;
-  if (!owner.named?.size || !references.some((name) => attrs2[name])) {
-    return attrs2;
-  }
-  const aliases = aliasesOf(owner, part.store);
-  if (!aliases.size) {
-    return attrs2;
-  }
-  const result = { ...attrs2 };
-  for (const name of references) {
-    const ids = result[name];
-    if (ids) {
-      result[name] = ids.split(" ").map((id) => aliases.get(id) ?? id).join(" ");
-    }
-  }
-  return result;
-}
-function aliasesOf(owner, store) {
-  const version = renders(store);
-  if (owner.aliases?.version === version) {
-    return owner.aliases.map;
-  }
-  const map = /* @__PURE__ */ new Map;
-  for (const part of owner.named) {
-    const made = madeId(part);
-    if (made !== undefined && made !== part.own) {
-      map.set(made, part.own);
-    }
-  }
-  owner.aliases = { version, map };
-  return map;
-}
-function followId(part, el) {
-  const id = idOf(el);
-  if (part.own !== undefined || id && id !== part.made) {
-    readIdLater(part);
-  }
-  const existing = idParts.get(el);
-  if (!existing) {
-    idParts.set(el, part);
-    watchIds().observe(el, idWatchOptions);
-  } else if (existing instanceof Set) {
-    existing.add(part);
-  } else if (existing !== part) {
-    idParts.set(el, /* @__PURE__ */ new Set([existing, part]));
-  }
-  idBound++;
-  let active = true;
-  return () => {
-    if (!active) {
-      return;
-    }
-    active = false;
-    const current = idParts.get(el);
-    if (current === part) {
-      idParts.delete(el);
-    } else if (current instanceof Set) {
-      current.delete(part);
-      if (!current.size) {
-        idParts.delete(el);
-      }
-    }
-    if (!--idBound && idWatcher) {
-      idWatcher.disconnect();
-      idWatcher = undefined;
-    }
-  };
-}
-function watchIds() {
-  if (!idWatcher) {
-    idWatcher = new MutationObserver((records) => {
-      for (const { target } of records) {
-        const entry = idParts.get(target);
-        if (entry instanceof Set) {
-          for (const part of entry) {
-            readIdLater(part);
-          }
-        } else if (entry) {
-          readIdLater(entry);
-        }
-      }
-    });
-  }
-  return idWatcher;
-}
-function readIdLater(part) {
-  const { owner } = part;
-  if (!owner.unread) {
-    owner.unread = /* @__PURE__ */ new Set;
-    afterBind(() => readIds(owner, part.store));
-  }
-  owner.unread.add(part);
-}
-function readIds(owner, store) {
-  const parts = owner.unread;
-  owner.unread = undefined;
-  let renamed = owner.renamed === true;
-  owner.renamed = undefined;
-  for (const part of parts) {
-    renamed = rename(part, part.el && idOf(part.el)) || renamed;
-  }
-  if (renamed) {
-    touch(store);
-  }
-}
-function idOf(el) {
-  const id = el.id;
-  return id && typeof id === "object" ? el.getAttribute("id") : id;
-}
-function takeOwnId(part, id) {
-  if (part.el || typeof id !== "string" || !definitionOf(part).attrs) {
-    return;
-  }
-  if (rename(part, id)) {
-    ownerOf(part).renamed = true;
-  }
-}
-function rename(part, id) {
-  const made = madeId(part);
-  const own = id && id !== made ? id : undefined;
-  if (own === part.own) {
-    return false;
-  }
-  const { owner } = part;
-  part.own = own;
-  owner.named ??= /* @__PURE__ */ new Set;
-  if (own === undefined) {
-    owner.named.delete(part);
-  } else {
-    owner.named.add(part);
-  }
-  owner.aliases = undefined;
-  return made !== undefined;
-}
-function ignoredKey(event) {
-  return (event.type === "keydown" || event.type === "keyup") && (typeof event.key !== "string" || isComposing(event));
-}
-var emptyState, emptyAttrs, emptyHandlers, viewed, ownerOf = (part) => part.owner, definitionOf = (part) => ownerOf(part).slots[part.slot], AsleepPart = class {
-  slot;
-  key;
-  mapKey;
-  id;
-  store;
-  props;
-  el = undefined;
-  owner;
-  leases = 0;
-  constructor(slot, key, mapKey, id, store, props, owner) {
-    this.slot = slot;
-    this.key = key;
-    this.mapKey = mapKey;
-    this.id = id;
-    this.store = store;
-    this.props = props;
-    this.owner = owner;
-  }
-  get api() {
-    return this.owner.api;
-  }
-}, AsleepView, AsleepContext = class {
-  el;
-  id;
-  key;
-  props;
-  store;
-  #part;
-  constructor(part, props) {
-    this.el = part.el;
-    this.id = part.id;
-    this.key = part.key;
-    this.props = props;
-    this.store = part.store;
-    this.#part = part;
-  }
-  get api() {
-    return awake(this.#part);
-  }
-}, isAsleep = (value) => value instanceof AsleepContext, context = (part, props = part.props) => ownerOf(part).sleeping ? new AsleepContext(part, props) : {
-  el: part.el,
-  id: part.id,
-  key: part.key,
-  props,
-  store: part.store,
-  api: part.api
-}, authorOwned, madeLabel = (value) => typeof value === "string" && value.split(/\s+/).every((id) => id.startsWith("ui-sdk-")), directNames = (part) => definitionOf(part).direct?.names, selectedKeys = (part, props = part.props) => definitionOf(part).selects?.selection(part, props) ?? "", skipNone, partsOf = (part) => ordered(ownerOf(part)).values(), canHide = 1, canMakeId = 2, slotFlags, attachedSets, references, madeId = (part) => definitionOf(part).attrs?.(part.store.get(), view(part, { ...part.props, id: undefined })).id, idWatchOptions, idParts, idWatcher, idBound = 0;
-var init_part = __esm(() => {
-  init_after_bind();
-  init_dev();
-  init_style();
-  init_events();
-  init_store();
-  emptyState = Object.freeze({});
-  emptyAttrs = Object.freeze({});
-  emptyHandlers = Object.freeze({});
-  viewed = /* @__PURE__ */ Symbol();
-  AsleepView = class {
-    id;
-    key;
-    props;
-    [viewed];
-    constructor(part, props) {
-      this.id = part.id;
-      this.key = part.key;
-      this.props = props;
-      this[viewed] = part;
-    }
-    get api() {
-      return awake(this[viewed]);
-    }
-  };
-  authorOwned = /* @__PURE__ */ new Set([
-    "aria-label",
-    "aria-labelledby",
-    "aria-description",
-    "title",
-    "autocomplete",
-    "autocapitalize",
-    "autocorrect",
-    "spellcheck",
-    "inputmode",
-    "enterkeyhint"
-  ]);
-  skipNone = {};
-  slotFlags = /* @__PURE__ */ new WeakMap;
-  attachedSets = /* @__PURE__ */ new WeakMap;
-  references = [
-    "aria-activedescendant",
-    "aria-controls",
-    "aria-describedby",
-    "aria-details",
-    "aria-errormessage",
-    "aria-flowto",
-    "aria-labelledby",
-    "aria-owns",
-    "for",
-    "headers"
-  ];
-  idWatchOptions = { attributeFilter: ["id"] };
-  idParts = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/focus/roving-focus.js
-function rovingStopOf(el) {
-  return stops.get(el)?.();
-}
-function createClaim() {
-  let claimed;
-  return (key, eligible) => {
-    if (claimed === undefined && eligible) {
-      claimed = key;
-    }
-    return claimed === key;
-  };
-}
-function createRovingFocus(context, options) {
-  const { store } = context;
-  const key = options.key;
-  const remember = options.remember ?? true;
-  const order = createOrder();
-  const claim = createClaim();
-  let remembered = null;
-  let moving = false;
-  const setStop = (itemKey) => {
-    moving = true;
-    store.set({ [key]: itemKey });
-    moving = false;
-  };
-  let pending = null;
-  let holder = null;
-  const orientation = () => options.orientation?.() ?? "vertical";
-  const isDisabled = (item) => options.disabled?.(item) ?? false;
-  const isFocusable = (item) => options.focusable?.(item) ?? true;
-  const isPreferred = (item) => options.preferred?.(item) ?? false;
-  function stopFor(preferred = isPreferred) {
-    const list = order.list();
-    if (!list.length) {
-      return;
-    }
-    if (pending && !list.some(({ part }) => part.key === pending.key && isFocusable(part))) {
-      return;
-    }
-    const candidates = list.map(({ part }) => ({
-      key: part.key,
-      disabled: isDisabled(part),
-      focusable: isFocusable(part),
-      preferred: preferred(part)
-    }));
-    const held = remember ? remembered : list.find(({ el }) => el === holder)?.part.key ?? null;
-    return rovingStop(candidates, held);
-  }
-  function check() {
-    const stop2 = stopFor();
-    if (stop2 !== undefined) {
-      setStop(stop2);
-    }
-  }
-  let queued = false;
-  let joined = false;
-  function queue(joinedOrLeft) {
-    joined ||= joinedOrLeft;
-    if (queued) {
-      return;
-    }
-    queued = true;
-    afterBind(() => {
-      queued = false;
-      check();
-      focusPending();
-      if (joined) {
-        options.onItemsChange?.();
-      }
-      joined = false;
-    });
-  }
-  function moveTo(itemKey, from) {
-    const move = pending = { key: itemKey, from };
-    const before = remembered;
-    if (remember) {
-      remembered = itemKey;
-    }
-    setStop(itemKey);
-    setTimeout(() => {
-      focusPending();
-      if (pending !== move) {
-        return;
-      }
-      pending = null;
-      if (remembered === itemKey) {
-        remembered = before;
-      }
-      queue(false);
-    });
-  }
-  const focusOn = (el) => {
-    el.focus();
-    return el.ownerDocument.activeElement === el;
-  };
-  function focusPending() {
-    if (!pending) {
-      return;
-    }
-    const item = order.list().find(({ part }) => part.key === pending.key);
-    if (!item || !isFocusable(item.part)) {
-      return;
-    }
-    const active = item.el.ownerDocument.activeElement;
-    const untouched = active === pending.from || active === null || active === item.el.ownerDocument.body;
-    if (!untouched || focusOn(item.el)) {
-      pending = null;
-    }
-  }
-  let stop = store.get()[key];
-  context.onDestroy(store.subscribe(() => {
-    const was = stop;
-    stop = store.get()[key];
-    if (stop === null && was !== null && !moving) {
-      remembered = null;
-    }
-    if (stop === was && order.size()) {
-      queue(false);
-    }
-  }));
-  function focusables() {
-    return order.list().filter(({ part }) => isFocusable(part)).map(({ part, el }) => ({ key: part.key, props: part.props, el }));
-  }
-  const roving = {
-    bind(el, part) {
-      const leave = order.add({ key: part.key, el, part });
-      if (pending?.left && pending.from === el) {
-        const was = pending.key;
-        pending.key = part.key;
-        if (remembered === was) {
-          remembered = part.key;
-        }
-        if (store.get()[key] === was) {
-          setStop(part.key);
-        }
-        if (el.ownerDocument.activeElement === el) {
-          holder = el;
-        }
-      }
-      const focused = () => {
-        holder = el;
-        if (remember) {
-          roving.remember(part.key);
-        }
-      };
-      const blurred = () => {
-        if (holder === el) {
-          holder = null;
-          if (!remember) {
-            queue(false);
-          }
-        }
-      };
-      el.addEventListener("focus", focused);
-      el.addEventListener("blur", blurred);
-      stops.set(el, () => {
-        const stop2 = stopFor() ?? store.get()[key];
-        return order.list().find((item) => item.part.key === stop2)?.el;
-      });
-      let unwatch;
-      if (options.disabled || options.preferred) {
-        let wasDisabled = isDisabled(part);
-        let wasPreferred = isPreferred(part);
-        unwatch = onProps(part, () => {
-          const nextDisabled = isDisabled(part);
-          const nextPreferred = isPreferred(part);
-          if (nextDisabled === wasDisabled && nextPreferred === wasPreferred) {
-            return;
-          }
-          wasDisabled = nextDisabled;
-          wasPreferred = nextPreferred;
-          queue(false);
-        });
-      }
-      queue(true);
-      return () => {
-        unwatch?.();
-        el.removeEventListener("focus", focused);
-        el.removeEventListener("blur", blurred);
-        stops.delete(el);
-        const doc = el.ownerDocument;
-        const had = !!doc && (doc.activeElement === el || holder === el && doc.activeElement === doc.body);
-        if (holder === el) {
-          holder = null;
-        }
-        leave();
-        if (had && !pending && store.get()[key] === part.key) {
-          const wait = pending = { key: part.key, from: el, left: true };
-          setTimeout(() => {
-            if (pending !== wait) {
-              return;
-            }
-            pending = null;
-            queue(false);
-          });
-        }
-        queue(true);
-      };
-    },
-    tabIndex(state, part) {
-      const stop2 = state[key] ?? null;
-      if (stop2 !== null) {
-        return stop2 === part.key ? "0" : "-1";
-      }
-      const eligible = options.claims ? options.claims(state, part) : !isDisabled(part) && isFocusable(part);
-      return claim(part.key, eligible) ? "0" : "-1";
-    },
-    keydown(event, el) {
-      if (event.defaultPrevented || event.altKey) {
-        return;
-      }
-      if (!options.move) {
-        if (event.ctrlKey || event.metaKey) {
-          return;
-        }
-        const eventKey = event.key;
-        const dir = orientation();
-        let step;
-        if (eventKey === "Home") {
-          step = "first";
-        } else if (eventKey === "End") {
-          step = "last";
-        } else if (eventKey === "ArrowDown") {
-          if (dir !== "horizontal") {
-            step = 1;
-          }
-        } else if (eventKey === "ArrowUp") {
-          if (dir !== "horizontal") {
-            step = -1;
-          }
-        } else if (eventKey === "ArrowLeft" || eventKey === "ArrowRight") {
-          if (dir !== "vertical") {
-            step = stepFor(eventKey, dir, isRTL(el));
-          }
-        }
-        if (step === undefined) {
-          return;
-        }
-        const list2 = options.focusable ? focusables() : order.list();
-        let fromIndex = -1;
-        for (let index = 0;index < list2.length; index++) {
-          if (list2[index].el === el) {
-            fromIndex = index;
-            break;
-          }
-        }
-        if (fromIndex === -1) {
-          return;
-        }
-        const from2 = list2[fromIndex];
-        const next2 = list2[moveIndex(fromIndex, step, list2.length, options.loop?.() ?? false)];
-        if (!next2) {
-          return;
-        }
-        event.preventDefault();
-        if (next2 !== from2 && !focusOn(next2.el)) {
-          moveTo(next2.key, el);
-        }
-        return { key: next2.key, from: from2.key, shift: event.shiftKey };
-      }
-      const list = focusables();
-      const from = list.find((item) => item.el === el);
-      if (!from) {
-        return;
-      }
-      const to = options.move(event, { from, items: list, rtl: isRTL(el) });
-      if (to === undefined) {
-        return;
-      }
-      event.preventDefault();
-      const next = list.find((item) => item.key === to);
-      if (!next || next !== from && !focusOn(next.el)) {
-        moveTo(to, el);
-      }
-      return { key: to, from: from.key, shift: event.shiftKey };
-    },
-    items: focusables,
-    focus(itemKey) {
-      if (itemKey !== undefined) {
-        const item = order.list().find(({ part }) => part.key === itemKey);
-        if (item && isFocusable(item.part) && focusOn(item.el)) {
-          return;
-        }
-        moveTo(itemKey, typeof document === "undefined" ? null : document.activeElement);
-        return;
-      }
-      const list = order.list();
-      (list.find((item) => item.key === stop) ?? list[0])?.el.focus();
-    },
-    remember(itemKey) {
-      if (!remember) {
-        return;
-      }
-      remembered = itemKey;
-      setStop(itemKey);
-    },
-    check,
-    stopFor: (preferred) => order.list().some(({ part }) => preferred(part)) ? stopFor(preferred) : undefined
-  };
-  return roving;
-}
-var stops;
-var init_roving_focus = __esm(() => {
-  init_after_bind();
-  init_collection();
-  init_env();
-  init_order();
-  init_part();
-  stops = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/popups/bridge.js
-function bridgeBetween(trigger, popup, padding = 4) {
-  const corners = [trigger, popup].flatMap((box) => [
-    { x: box.left - padding, y: box.top - padding },
-    { x: box.right + padding, y: box.top - padding },
-    { x: box.right + padding, y: box.bottom + padding },
-    { x: box.left - padding, y: box.bottom + padding }
-  ]);
-  const hull = convexHull(corners);
-  return (x, y) => {
-    for (let index = 0;index < hull.length; index++) {
-      const from = hull[index];
-      const to = hull[(index + 1) % hull.length];
-      if ((to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x) < 0) {
-        return false;
-      }
-    }
-    return true;
-  };
-}
-function cross(a, b, c) {
-  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-}
-function convexHull(points) {
-  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
-  const half = (list) => {
-    const chain = [];
-    for (const point of list) {
-      while (chain.length >= 2 && cross(chain[chain.length - 2], chain[chain.length - 1], point) <= 0) {
-        chain.pop();
-      }
-      chain.push(point);
-    }
-    chain.pop();
-    return chain;
-  };
-  return [...half(sorted), ...half(sorted.reverse())];
-}
-var init_bridge = () => {};
-
-// node_modules/@ui-sdk/core/dist/foundation/popups/hover.js
-function createHoverIntent(options) {
-  let openTimer;
-  let closeTimer;
-  let stopBridge;
-  function stopWatching() {
-    stopBridge?.();
-    stopBridge = undefined;
-  }
-  function clear() {
-    clearTimeout(openTimer);
-    clearTimeout(closeTimer);
-    stopWatching();
-  }
-  function scheduleClose(event) {
-    stopWatching();
-    clearTimeout(closeTimer);
-    closeTimer = setTimeout(() => options.close(event), options.closeDelay());
-  }
-  return {
-    clear,
-    enter(event, open, delay = 0) {
-      if (event.pointerType === "touch") {
-        return;
-      }
-      clearTimeout(closeTimer);
-      stopWatching();
-      if (!open) {
-        return;
-      }
-      clearTimeout(openTimer);
-      if (delay > 0) {
-        openTimer = setTimeout(open, delay);
-      } else {
-        open();
-      }
-    },
-    leave(event) {
-      if (event.pointerType === "touch") {
-        return;
-      }
-      clearTimeout(openTimer);
-      if (!options.closesOnLeave()) {
-        return;
-      }
-      const trigger = options.trigger();
-      const popup = options.popup();
-      if (!trigger || !popup) {
-        return scheduleClose(event);
-      }
-      const inside = bridgeBetween(trigger.getBoundingClientRect(), popup.getBoundingClientRect());
-      if (!inside(event.clientX, event.clientY)) {
-        return scheduleClose(event);
-      }
-      stopWatching();
-      stopBridge = on(popup.ownerDocument, "pointermove", (move) => {
-        if (!inside(move.clientX, move.clientY)) {
-          scheduleClose(move);
-        }
-      });
-    }
-  };
-}
-var init_hover = __esm(() => {
-  init_events();
-  init_bridge();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/popups/popup-features.js
-function contentAnchor(el, setting, fallback) {
-  if (typeof setting !== "string") {
-    return setting ?? fallback();
-  }
-  const root = el.getRootNode();
-  const own = root === el.ownerDocument ? null : root.querySelector(setting);
-  return own ?? el.ownerDocument.querySelector(setting);
-}
-function placementOptions(props, defaults, arrow) {
-  return {
-    side: props.side ?? defaults.side ?? "bottom",
-    align: props.align ?? defaults.align,
-    sideOffset: props.sideOffset ?? defaults.sideOffset ?? 4,
-    alignOffset: props.alignOffset ?? defaults.alignOffset ?? 0,
-    collisionPadding: props.collisionPadding,
-    arrow,
-    arrowPadding: props.arrowPadding
-  };
-}
-function pressOpening(core) {
-  const { store, preset } = core;
-  function press(key, props, event) {
-    if (props.disabled) {
-      return;
-    }
-    const by = openerOf(event);
-    if (!store.get().open) {
-      return core.control.show({
-        event,
-        by,
-        reason: "trigger-press",
-        trigger: key,
-        payload: props.payload
-      });
-    }
-    const active = store.get().trigger;
-    if (active !== null && active !== key) {
-      return core.control.takeOver({
-        trigger: key,
-        payload: props.payload,
-        reason: "trigger-press",
-        event
-      });
-    }
-    if (core.popup.opener() === "hover") {
-      return core.control.show({ event, by });
-    }
-    core.control.hide({ reason: "trigger-press", event });
-  }
-  return {
-    press,
-    keydown(event, el, key, props) {
-      if (el.tagName === "BUTTON" || event.key !== "Enter" && event.key !== " ") {
-        return false;
-      }
-      event.preventDefault();
-      press(key, props, event);
-      return true;
-    },
-    contains: (target, event) => !!event && elements(core, core.triggerSlot).some(({ el, props }) => el.contains(target) && !props.disabled),
-    initialFocus(content, setting = "auto", preferred) {
-      if (setting === "none") {
-        return;
-      }
-      if (setting === "content") {
-        return content;
-      }
-      if (setting === "auto") {
-        const first = composedTabbables(content)[0];
-        const stop = first && rovingStopOf(first);
-        return preferred?.() ?? (stop && composedContains(content, stop) ? stop : first) ?? content;
-      }
-      if (typeof setting === "function") {
-        return setting() ?? content;
-      }
-      if (typeof setting === "string") {
-        return content.querySelector(setting) ?? content;
-      }
-      return isBrowser && setting instanceof HTMLElement ? setting : content;
-    },
-    contentAttrs: (state, id, role) => ({
-      "aria-labelledby": role ? state.titled ? `${id}-title` : state.named ? undefined : `${id}-trigger` : undefined,
-      "aria-describedby": state.described ? `${id}-description` : undefined,
-      "aria-modal": (role === "dialog" || role === "alertdialog") && state.modal === true ? "true" : undefined,
-      "data-presentation": preset.presentation && state.presentation
-    }),
-    triggerAttrs(state, id, key, props, role) {
-      const haspopup = role === "menu" || role === "listbox" ? role : role && "dialog";
-      return {
-        ...popupTriggerAttrs(state, id, haspopup ?? "", key, core.firstTrigger()),
-        "aria-haspopup": haspopup,
-        type: "button",
-        ...disabledTriggerAttrs(props)
-      };
-    }
-  };
-}
-function closeOtherHovered(core, trigger, event) {
-  for (const other of hoverOpened) {
-    const popup = other.popup.element();
-    if (!other.store.get().open || other.popup.opener() !== "hover") {
-      hoverOpened.delete(other);
-    } else if (other !== core && !popup?.contains(trigger ?? null) && !popup?.contains(document.activeElement)) {
-      other.control.hide({ reason: "trigger-hover", event, focus: false });
-    }
-  }
-}
-function hoverOpening(core, group) {
-  const { store, options, preset } = core;
-  core.onDestroy(() => hoverOpened.delete(core));
-  const intent = createHoverIntent({
-    trigger: core.triggerElement,
-    popup: () => core.popup.element(),
-    closesOnLeave: () => store.get().open && core.popup.opener() === "hover",
-    closeDelay: () => options().closeDelay ?? preset.closeDelay ?? 0,
-    close(event) {
-      if (core.popup.element()?.contains(document.activeElement)) {
-        return;
-      }
-      core.control.hide({ reason: "trigger-hover", event, focus: false });
-    }
-  });
-  core.onDestroy(intent.clear);
-  const opens = () => (!preset.press || !!options().openOnHover) && !options().disabled;
-  const leave = (event) => opens() && intent.leave(event);
-  return {
-    clear: intent.clear,
-    enter(event, key, payload) {
-      if (!opens()) {
-        return;
-      }
-      if (key === undefined) {
-        return intent.enter(event);
-      }
-      const open = () => {
-        if (!opens() || core.triggerDisabled(key)) {
-          return;
-        }
-        if (!group) {
-          closeOtherHovered(core, core.element(core.triggerSlot, key), event);
-          hoverOpened.add(core);
-        }
-        core.control.show({
-          by: "hover",
-          event,
-          reason: "trigger-hover",
-          trigger: key,
-          payload
-        });
-      };
-      if (store.get().open) {
-        intent.enter(event);
-        if (store.get().trigger !== key) {
-          open();
-        }
-        return;
-      }
-      const delay = options().delay ?? preset.delay ?? 300;
-      intent.enter(event, open, group ? group.delay(delay) : delay);
-    },
-    leave,
-    leaveContent(event) {
-      const target = event.relatedTarget;
-      if (!target || !core.triggerElement()?.contains(target)) {
-        leave(event);
-      }
-    }
-  };
-}
-function triggerName(core) {
-  return {
-    contentAttrs: (state, id) => ({
-      "aria-labelledby": state.titled !== false ? `${id}-title` : undefined,
-      "aria-label": state.titled === false ? nameOf(core.triggerElement()) : undefined,
-      "aria-modal": state.modal === true ? "true" : undefined
-    })
-  };
-}
-function selectorsFor(name, contentSlot) {
-  const key = `${name}-${contentSlot}`;
-  let known = resetSelectors.get(key);
-  if (!known) {
-    known = [`[data-slot="${key}"]`, `[data-slot="${name}-backdrop"]`];
-    resetSelectors.set(key, known);
-  }
-  return known;
-}
-var placement, hoverOpened, nameOf = (el) => el && accessibleName(el) || undefined, resetSelectors, styleReset;
-var init_popup_features = __esm(() => {
-  init_elements();
-  init_keep();
-  init_env();
-  init_position();
-  init_platform();
-  init_roving_focus();
-  init_tabbable();
-  init_accessible_name();
-  init_hover();
-  init_popup();
-  placement = {
-    position,
-    prepare: () => whenKept(preparePosition),
-    anchor: contentAnchor,
-    options: placementOptions
-  };
-  hoverOpened = /* @__PURE__ */ new Set;
-  resetSelectors = /* @__PURE__ */ new Map;
-  styleReset = {
-    prepare(name, contentSlot) {
-      const known = selectorsFor(name, contentSlot);
-      whenKept(() => prepareReset(known));
-    },
-    prepareClient(name, contentSlot) {
-      prepareReset(selectorsFor(name, contentSlot));
-    },
-    bind(el) {
-      resetPopoverStyles(el.ownerDocument, [
-        `[data-slot="${el.getAttribute("data-slot")}"]`
-      ]);
-    }
-  };
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/popups/dismissal.js
-function createDismissal(options, rules = {}) {
-  const dismissible = () => options().dismissible !== false;
-  const attempt = (reason, event) => options().onDismissAttempt?.({
-    reason,
-    event
-  });
-  return {
-    allows(reason, event) {
-      const refused = rules.refusal?.(reason) ?? (isDismissal(reason) && !dismissible() ? "attempt" : undefined);
-      if (!refused) {
-        return true;
-      }
-      if (refused === "attempt" && reason !== "focus-out" && reason !== "window-blur") {
-        attempt(reason, event);
-        rules.refused?.(reason);
-      }
-      return false;
-    },
-    sheet: {
-      dismissible,
-      onDismissAttempt: (event) => attempt("swipe", event)
-    }
-  };
-}
-var init_dismissal = __esm(() => {
-  init_details();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/popups/popup-payload.js
-function createPopupPayload(store, change) {
-  return {
-    opening(trigger, payload, details) {
-      const previous = {
-        trigger: store.get().trigger,
-        payload: store.get().payload
-      };
-      if (trigger !== undefined) {
-        store.set({ trigger });
-      }
-      change(payload, details);
-      return () => store.set(previous);
-    },
-    handOver(trigger, payload, details) {
-      store.set({ trigger });
-      change(payload, details);
-    },
-    reopening(openOptions, details) {
-      return "payload" in openOptions && change(openOptions.payload, details);
-    }
-  };
-}
-var init_popup_payload = () => {};
-
 // node_modules/@ui-sdk/core/dist/foundation/popups/popup-presets.js
 function sheetPresentation(core, dismissal) {
   const dialog = core.preset.behavior === "dialog";
@@ -51642,2891 +54069,6 @@ var init_popup_presets = __esm(() => {
     placement,
     presentation: sheetPresentation
   };
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/bound-keys.js
-function later(store, edit) {
-  const waiting = queued2.get(store);
-  if (waiting) {
-    return void waiting.push(edit);
-  }
-  const edits = [edit];
-  queued2.set(store, edits);
-  afterBind(() => {
-    queued2.delete(store);
-    const draft = {};
-    for (const run of edits) {
-      run(draft);
-    }
-    store.set(draft);
-  });
-}
-function keyWhileBound(store, field, key) {
-  const edit = (change) => later(store, (draft) => {
-    draft[field] = change(draft[field] ?? store.get()[field]);
-  });
-  let bound = true;
-  let added = false;
-  edit((keys) => {
-    if (!bound) {
-      return keys;
-    }
-    added = true;
-    return [...keys, key];
-  });
-  return () => {
-    bound = false;
-    edit((keys) => {
-      if (!added) {
-        return keys;
-      }
-      const index = keys.indexOf(key);
-      return index === -1 ? keys : keys.filter((_, at) => at !== index);
-    });
-  };
-}
-function flagWhileBound(store, key, { now = false } = {}) {
-  const flag = (value) => now ? store.set({ [key]: value }) : later(store, (draft) => draft[key] = value);
-  flag(true);
-  return () => flag(false);
-}
-function settleFlag(store, key) {
-  later(store, (draft) => {
-    if (draft[key] === undefined && store.get()[key] === null) {
-      draft[key] = false;
-    }
-  });
-}
-var queued2;
-var init_bound_keys = __esm(() => {
-  init_after_bind();
-  queued2 = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/popups/popup-slots.js
-function triggerKeydown(internal, event, el, key, props) {
-  if (internal.press?.keydown(event, el, key, props) || internal.focus?.keydown(event)) {
-    return;
-  }
-  internal.popup.triggerKeydown(event);
-}
-function contentKeydown(internal, event, el) {
-  if (ownsEvent(el, event)) {
-    internal.popup.keydown(event);
-  }
-}
-function bindPopupContent(el, internal, key, part) {
-  const {
-    preset,
-    control,
-    contentProps,
-    triggerElement,
-    element,
-    popup,
-    press,
-    rules,
-    presentation
-  } = internal;
-  const { placement } = preset;
-  preset.resetStyles?.bind(el);
-  const inline = !!contentProps(key).inline;
-  return (presentation ?? popup).bind(el, {
-    inline,
-    anchor: () => control.anchor() ?? placement?.anchor(el, contentProps().anchor, triggerElement),
-    position: placement && !inline ? () => placement.options(contentProps(key), { side: preset.side, align: "center" }, element("arrow")) : undefined,
-    rendered: part && ((listener) => onProps(part, listener)),
-    initialFocus: press && (() => press.initialFocus(popup.element(), contentProps().initialFocus, rules?.preferredFocus)),
-    chosenFocus: press && (() => (contentProps().initialFocus ?? "auto") !== "auto"),
-    backdrop: () => element("backdrop"),
-    ...rules?.bind?.()
-  });
-}
-function bindTrigger(store, key, next) {
-  if (store.get().trigger === null) {
-    store.set({ trigger: key });
-  }
-  return () => {
-    if (store.get().trigger === key && !store.get().open) {
-      store.set({ trigger: next?.(key) ?? null });
-    }
-  };
-}
-function popupTrigger(slot) {
-  return slot({
-    props: {
-      id: "id",
-      disabled: "boolean",
-      focusableWhenDisabled: "boolean",
-      payload: "value"
-    },
-    state: (state, { key, props }) => ({
-      open: state.open && (state.trigger === null || state.trigger === key),
-      disabled: !!props.disabled
-    }),
-    attrs: (state, { id, key, props, api }) => {
-      const { press, focus, role } = api.internal;
-      return (press ?? focus)?.triggerAttrs(state, id, key, props, role) ?? {};
-    },
-    on: {
-      pointerenter: (event, { api, key, props }) => !props.disabled && api.internal.hover?.enter(event, key, props.payload),
-      pointerleave: (event, { api }) => api.internal.hover?.leave(event),
-      focusin: (event, { api, key, props }) => !props.disabled && api.internal.focus?.enter(key, props.payload, event),
-      focusout: (event, { api }) => api.internal.focus?.leave(event),
-      keydown: (event, { api, el, key, props }) => el && triggerKeydown(api.internal, event, el, key, props)
-    },
-    press: ({ api, key, props }, event) => api.internal.press?.press(key, props, event),
-    bind(el, { api, key, id, store }) {
-      if (dev) {
-        checkName(el, "The trigger", { component: api.internal.label, id });
-      }
-      const unbind = bindTrigger(store, key, api.internal.nextTrigger);
-      if (store.get().trigger === key && !el.hasAttribute("id")) {
-        el.id = `${id}-trigger`;
-      }
-      return unbind;
-    }
-  });
-}
-function popupContent(slot) {
-  return slot({
-    props: {
-      side: "string",
-      align: "string",
-      sideOffset: "number",
-      alignOffset: "number",
-      collisionPadding: "number",
-      container: "value",
-      arrowPadding: "number",
-      anchor: "string",
-      initialFocus: "string",
-      finalFocus: "string",
-      keepMounted: "boolean"
-    },
-    connect: registerPopupElement,
-    role: (state, { api }) => api.internal.role,
-    roles: ["dialog", "alertdialog", "menu", "tooltip"],
-    keys: ["Tab"],
-    state: (state) => ({
-      open: state.open,
-      modal: state.modal,
-      presentation: state.presentation,
-      payload: state.payload
-    }),
-    present: (state, { props, api }) => state.mounted || !!props.keepMounted || api.internal.role === "tooltip",
-    attrs: (state, { id, api }) => {
-      const { role, press, triggerName } = api.internal;
-      return {
-        ...popupContentAttrs(state, id),
-        tabindex: role === "tooltip" ? undefined : "-1",
-        ...press?.contentAttrs(state, id, role),
-        ...triggerName?.contentAttrs(state, id)
-      };
-    },
-    on: {
-      keydown: (event, { api, el }) => el && contentKeydown(api.internal, event, el),
-      pointerenter: (event, { api }) => api.internal.hover?.enter(event),
-      pointerleave: (event, { api }) => api.internal.hover?.leaveContent(event)
-    },
-    bind(el, part) {
-      settleFlag(part.store, "titled");
-      const name = () => {
-        const named = el.hasAttribute("aria-label");
-        if (named !== !!part.store.get().named) {
-          later(part.store, (draft) => {
-            draft.named = named;
-          });
-        }
-      };
-      name();
-      const observer = new MutationObserver(name);
-      observer.observe(el, { attributeFilter: ["aria-label"] });
-      const unbind = bindPopupContent(el, part.api.internal, part.key, part);
-      return () => {
-        observer.disconnect();
-        unbind?.();
-      };
-    }
-  });
-}
-function popupViewport(slot) {
-  return slot({ present: (state) => state.presentation === "sheet" });
-}
-function popupTitle(slot) {
-  return slot({
-    attrs: (state, { id }) => ({ id: `${id}-title` }),
-    bind: (el, { store }) => flagWhileBound(store, "titled", { now: true })
-  });
-}
-function popupDescription(slot) {
-  return slot({
-    attrs: (state, { id }) => ({ id: `${id}-description` }),
-    bind: (el, { store }) => flagWhileBound(store, "described", { now: true })
-  });
-}
-function popupClose(slot) {
-  return slot({
-    attrs: () => ({ type: "button" }),
-    press: ({ api }, event) => api.internal.control.hide({ reason: "close-press", event })
-  });
-}
-function popupArrow(slot) {
-  return slot({
-    state: (state) => ({ open: state.open }),
-    attrs: (state) => ({ "aria-hidden": "true", ...openAttrs(state.open) }),
-    bind(_, { api }) {
-      api.internal.popup.checkPlacement();
-    }
-  });
-}
-var init_popup_slots = __esm(() => {
-  init_dev();
-  init_name_check();
-  init_bound_keys();
-  init_attrs();
-  init_part();
-  init_popup();
-  init_popup_elements();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/primitive.js
-function definePrimitive(definition) {
-  const slots = definition.slots((slot) => slot);
-  const name = definition.name;
-  const label = definition.label ?? name;
-  const slotNames = {};
-  for (const slot in slots) {
-    slotNames[slot] = slot === "root" ? name : `${name}-${slot}`;
-  }
-  if (dev) {
-    checkRoles(slots, { component: label });
-  }
-  const make = (initialOptions) => {
-    let options = initialOptions;
-    const id = initialOptions.id;
-    const base = definition.state(options);
-    const initialSynced = definition.sync?.(options);
-    const initial = initialSynced ? { ...base, ...initialSynced } : base;
-    const store = createStore(initial, definition.live ?? noLive);
-    let destroys;
-    let optionsListeners;
-    const from = dev ? { component: label, id } : undefined;
-    const controlled = dev ? (definition.controlled ?? ["open", "value", "checked"]).filter((key) => (key in store.get())) : noControlled;
-    if (dev) {
-      checkControlled(from, controlled, options);
-    }
-    const baseSlots = dev ? warnMissing(slots, from) : slots;
-    let used;
-    function use(feature) {
-      if (used?.has(feature)) {
-        return;
-      }
-      if (!used) {
-        used = /* @__PURE__ */ new Set;
-        owner.slots = Object.create(baseSlots);
-      }
-      used.add(feature);
-      Object.assign(owner.slots, feature.slots);
-      wake();
-      feature.extend?.(api);
-    }
-    const owner = {
-      name,
-      label,
-      slots: baseSlots,
-      slotNames,
-      parts: /* @__PURE__ */ new Map,
-      keyed: /* @__PURE__ */ new Map,
-      rank: 0
-    };
-    const { parts } = owner;
-    function keyOf(props = {}) {
-      return props.id ?? (props.value == null ? "" : String(props.value));
-    }
-    let viewedParts;
-    function part(slot, props = {}, rendering = false) {
-      const key = keyOf(props);
-      const entry = owner.keyed.get(slot);
-      let found = entry instanceof Map ? entry.get(key) : entry?.key === key ? entry : undefined;
-      if (!found) {
-        const mapKey = `${slot}:${key}`;
-        found = owner.sleeping ? new AsleepPart(slot, key, mapKey, id, store, props, owner) : {
-          slot,
-          key,
-          mapKey,
-          id,
-          api,
-          store,
-          props,
-          el: undefined,
-          owner,
-          leases: 0
-        };
-        enlist(found);
-        if (rendering) {
-          provisional(found);
-        }
-      } else if (rendering) {
-        return found;
-      }
-      found.props = props;
-      propsRendered(found);
-      return found;
-    }
-    function element(slot, key) {
-      if (key === undefined) {
-        for (const part2 of ordered(owner).values()) {
-          if (part2.slot === slot && part2.el?.isConnected) {
-            return part2.el;
-          }
-        }
-        return;
-      }
-      const el = parts.get(`${slot}:${key}`)?.el;
-      return el?.isConnected ? el : undefined;
-    }
-    const context = {
-      id,
-      label,
-      store,
-      options: () => options,
-      onOptions: (listener) => {
-        (optionsListeners ??= []).push(listener);
-      },
-      onDestroy: (cleanup) => {
-        (destroys ??= []).push(cleanup);
-      },
-      parts: () => ordered(owner).values(),
-      element,
-      props: (slot, key = "") => {
-        const shown = viewedParts?.[slot];
-        return shown && keyOf(shown) === key ? shown : parts.get(`${slot}:${key}`)?.props;
-      }
-    };
-    let api = undefined;
-    function build() {
-      api = definition.api(context);
-      owner.api = api;
-      connectController(context, api);
-      if (dev) {
-        for (const action of definition.agent?.actions ?? []) {
-          if (typeof api[action] !== "function") {
-            warn(`lists \`${action}\` in \`agent.actions\`, but its api has no such method.`, from);
-          }
-        }
-      }
-    }
-    let waking = false;
-    function wake() {
-      const { sleeping } = owner;
-      if (!sleeping || waking) {
-        return;
-      }
-      waking = true;
-      extendLifecycle(instance, build);
-      owner.sleeping = undefined;
-      for (const bind of [...sleeping.binds]) {
-        bind();
-      }
-    }
-    if (definition.asleep?.(options)) {
-      owner.sleeping = { wake, binds: /* @__PURE__ */ new Set };
-    } else {
-      build();
-    }
-    let handing = false;
-    let following = false;
-    let destroyed = false;
-    const syncFrom = (options2, state) => withDerived(store, options2, definition.sync?.(options2), state);
-    const instance = {
-      types: undefined,
-      name,
-      id,
-      get: store.get,
-      subscribe: store.subscribe,
-      get api() {
-        wake();
-        return api;
-      },
-      part,
-      use,
-      preview(next) {
-        const synced = syncFrom({ ...next, id }, store.get());
-        const current = store.get();
-        for (const key in synced) {
-          if (!sameValue(current[key], synced[key])) {
-            return { ...current, ...synced };
-          }
-        }
-      },
-      get derives() {
-        return derives(store);
-      },
-      view(state, read, around) {
-        const outer = viewedParts;
-        viewedParts = around;
-        try {
-          return store.view(state, read);
-        } finally {
-          viewedParts = outer;
-        }
-      },
-      setOptions(next) {
-        const held = heldState(store);
-        const arriving = next.id === id ? next : { ...next, id };
-        const shown = dev && following ? syncFrom(arriving, held) : undefined;
-        options = arriving;
-        if (dev) {
-          checkControlled(from, controlled, options);
-        }
-        if (owner.sleeping && !definition.asleep(options)) {
-          wake();
-        }
-        const synced = syncFrom(options, held);
-        if (dev && shown) {
-          const torn = tornKeys(shown, synced, held);
-          if (torn.length) {
-            emit({ type: "relay", ...from, keys: torn });
-          }
-        }
-        let source;
-        handing = true;
-        try {
-          if (optionsListeners) {
-            for (const listener of optionsListeners) {
-              source = listener(options, synced) ?? source;
-            }
-          }
-          const landing = heldState(store) === held ? synced : syncFrom(options, heldState(store));
-          if (landing) {
-            withSource(source, () => store.set(landing, true));
-          }
-        } finally {
-          handing = false;
-        }
-      },
-      startState: (next) => definition.state({ ...next, id }),
-      follow(current) {
-        following = true;
-        let last;
-        let synced;
-        const read = (state = heldState(store), before) => {
-          if (before) {
-            return syncFrom({ ...before, id }, state);
-          }
-          if (destroyed) {
-            return synced;
-          }
-          const options2 = current();
-          if (last?.options !== options2 || last.state !== state) {
-            last = { options: options2, state };
-            synced = syncFrom({ ...options2, id }, state);
-          }
-          return synced;
-        };
-        store.follow(read);
-        if (dev) {
-          store.subscribe((_, delivered, keys) => {
-            if (handing && !delivered && !isMeasuring()) {
-              emit({ type: "relay", ...from, keys: [...keys] });
-            }
-          });
-        }
-        return read;
-      },
-      destroy() {
-        if (destroyed) {
-          return;
-        }
-        destroyed = true;
-        discard(instance);
-        if (destroys) {
-          whileDestroying(() => {
-            for (let index = 0;index < destroys.length; index++) {
-              destroys[index]();
-            }
-          });
-        }
-        if (dev) {
-          emit({ type: "instance", action: "destroy", ...from, controlled });
-        }
-      }
-    };
-    standFor(instance, store);
-    watchWhileKept(instance, parts, definition, context.options);
-    if (dev) {
-      emit({ type: "instance", action: "create", ...from, controlled });
-    }
-    return instance;
-  };
-  const create = (initialOptions) => withLifecycle(() => make(initialOptions));
-  Object.defineProperty(create, "name", { value: name });
-  return Object.assign(create, {
-    options: definition.options,
-    slots
-  });
-}
-function tornKeys(shown, landed, held) {
-  const before = shown;
-  const after = landed ?? {};
-  const base = held;
-  const keys = /* @__PURE__ */ new Set([...Object.keys(before), ...Object.keys(after)]);
-  return [...keys].filter((key) => !sameValue(key in before ? before[key] : base[key], key in after ? after[key] : base[key]));
-}
-function schemaOf(primitive) {
-  let schema = schemas.get(primitive);
-  if (!schema) {
-    const { options, slots = {} } = primitive;
-    schema = {
-      options: { debug: "boolean", ...options },
-      slots: Object.fromEntries(Object.entries(slots).map(([slot, def]) => [
-        slot,
-        def.props ?? {}
-      ]))
-    };
-    schemas.set(primitive, schema);
-  }
-  return schema;
-}
-var noLive, noControlled, schemas, renderVersion = (instance) => renders(instance);
-var init_primitive = __esm(() => {
-  init_dev();
-  init_controller();
-  init_derive();
-  init_details();
-  init_keep();
-  init_part();
-  init_store();
-  init_watchers();
-  noLive = [];
-  noControlled = [];
-  schemas = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/shortcuts/shortcut-order.js
-function shortcutOrder(layer, find, persistent = () => false, inPopup = () => false) {
-  if (!layer) {
-    return 0;
-  }
-  const el = typeof layer === "function" ? layer() : layer;
-  if (!el || !el.isConnected) {
-    return null;
-  }
-  if (persistent(el)) {
-    return Infinity;
-  }
-  const open = find(el);
-  if (open) {
-    return open.order ?? 0;
-  }
-  return inPopup(el) ? null : 0;
-}
-function isShortcutAllowed(order, blocking) {
-  if (order === null) {
-    return false;
-  }
-  return blocking === undefined || order >= blocking;
-}
-function isTypingIn(target) {
-  if (!target || !target.tagName) {
-    return false;
-  }
-  const el = target;
-  if (el.isContentEditable) {
-    return true;
-  }
-  if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") {
-    return true;
-  }
-  if (el.tagName !== "INPUT") {
-    return false;
-  }
-  const type = el.type;
-  return !/^(button|checkbox|radio|submit|reset|range|color|file|image)$/.test(type);
-}
-var init_shortcut_order = () => {};
-
-// node_modules/@ui-sdk/core/dist/foundation/shortcuts/create-shortcuts.js
-function escapesLayerAbove(order) {
-  const top = activeLayers().filter((layer) => (layer.el?.ownerDocument ?? document) === document).at(-1);
-  return !!top?.onEscape && top.takesEscape?.() !== false && (top.order ?? 0) > order;
-}
-function normalize(keys) {
-  return ariaKeyshortcuts(keys, true).split("+").sort().join("+");
-}
-function createShortcuts() {
-  const entries = [];
-  const scopes = /* @__PURE__ */ new Set;
-  let next = 0;
-  let off;
-  function topBlocking() {
-    return activeLayers().filter((layer) => layer.blocking).at(-1)?.order;
-  }
-  function runnable(entry, blocking) {
-    const { scope, when, layer } = entry.options;
-    if (scope !== undefined && !scopes.has(scope)) {
-      return null;
-    }
-    if (when && !when()) {
-      return null;
-    }
-    const order = shortcutOrder(layer, findLayer, inPersistentLayer, inPopupElement);
-    return isShortcutAllowed(order, blocking) ? order : null;
-  }
-  function onKeydown(event) {
-    if (event.defaultPrevented || isComposing(event)) {
-      return;
-    }
-    let context;
-    let best;
-    const apple = isApple();
-    for (const entry of entries) {
-      const keys = keysOf(entry);
-      if (!keys || !matchesShortcut(event, keys, apple)) {
-        continue;
-      }
-      context ??= {
-        typing: isTypingIn(event.composedPath()[0]),
-        blocking: topBlocking()
-      };
-      if (context.typing && !entry.options.allowInInput && !hasCommandModifier(keys)) {
-        continue;
-      }
-      const order = runnable(entry, context.blocking);
-      if (order === null) {
-        continue;
-      }
-      if (!best || order > best.order || order === best.order && entry.id > best.entry.id) {
-        best = { entry, order };
-      }
-    }
-    if (!best || event.repeat && !best.entry.options.repeat || event.key === "Escape" && escapesLayerAbove(best.order)) {
-      return;
-    }
-    event.preventDefault();
-    best.entry.handler(event);
-  }
-  function listen() {
-    if (off || !isBrowser) {
-      return;
-    }
-    off = on(document, "keydown", onKeydown);
-  }
-  return {
-    register(keys, handler, options = {}) {
-      const key = typeof keys === "string" ? normalize(keys) : undefined;
-      const clash = dev && key !== undefined && !options.when && entries.some((entry2) => typeof entry2.keys === "string" && normalize(entry2.keys) === key && entry2.options.scope === options.scope && entry2.options.layer === options.layer && !entry2.options.when);
-      if (clash) {
-        warn(`The shortcut "${keys}" is registered twice in the same scope. The newest one wins.`);
-      }
-      const entry = { keys, handler, options, id: next++ };
-      entries.push(entry);
-      listen();
-      return () => {
-        const index = entries.indexOf(entry);
-        if (index !== -1) {
-          entries.splice(index, 1);
-        }
-        if (!entries.length) {
-          off?.();
-          off = undefined;
-        }
-      };
-    },
-    list() {
-      const blocking = isBrowser ? topBlocking() : undefined;
-      const apple = isApple();
-      return entries.filter((entry) => !!keysOf(entry) && runnable(entry, blocking) !== null).map((entry) => ({
-        keys: keysOf(entry),
-        hint: formatShortcut(keysOf(entry), apple),
-        ariaKeyshortcuts: ariaKeyshortcuts(keysOf(entry), apple),
-        description: entry.options.description,
-        scope: entry.options.scope
-      }));
-    },
-    setScope(name, active) {
-      if (active) {
-        scopes.add(name);
-      } else {
-        scopes.delete(name);
-      }
-    },
-    isScopeActive: (name) => scopes.has(name),
-    destroy() {
-      entries.length = 0;
-      scopes.clear();
-      off?.();
-      off = undefined;
-    }
-  };
-}
-var keysOf = (entry) => (typeof entry.keys === "function" ? entry.keys() : entry.keys) || undefined;
-var init_create_shortcuts = __esm(() => {
-  init_dev();
-  init_layers();
-  init_env();
-  init_platform();
-  init_popup_elements();
-  init_events();
-  init_shortcut_order();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/shortcuts/shortcuts.js
-var shortcuts;
-var init_shortcuts = __esm(() => {
-  init_dev();
-  init_create_shortcuts();
-  shortcuts = globalThis[/* @__PURE__ */ Symbol.for("ui-sdk.shortcuts@1")] ??= createShortcuts();
-  exposeShortcuts(() => shortcuts.list());
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/shortcuts/shortcut-slot.js
-function shortcutText(shortcut, apple) {
-  return shortcut ? formatShortcut(shortcut, apple) : "";
-}
-function adoptPlatform(store) {
-  queueMicrotask(() => store.get().apple !== isApple() && store.set({ apple: isApple() }));
-}
-function bindPartShortcut(keys, handler, options, onProps, store) {
-  let current;
-  let off;
-  const update = () => {
-    const next = keys() || undefined;
-    if (next === current) {
-      return;
-    }
-    off?.();
-    current = next;
-    if (next) {
-      if (store) {
-        adoptPlatform(store);
-      }
-      off = shortcuts.register(next, handler, options);
-    } else {
-      off = undefined;
-    }
-  };
-  update();
-  const unwatch = onProps(update);
-  return () => {
-    unwatch();
-    off?.();
-  };
-}
-function shortcutOf(context, slot, el, { beside = false } = {}) {
-  const parts = "parts" in context ? context : { parts: () => partsOf(context) };
-  const owner = elements(parts, slot).find((entry) => entry.el.contains(el) || beside && !!el.parentElement?.contains(entry.el));
-  return owner?.props?.shortcut;
-}
-function shortcutSlot(slot, inherited) {
-  return slot({
-    props: { shortcut: "string" },
-    state: (state, part) => ({
-      text: shortcutText(part.props.shortcut ?? inherited(state), state.apple)
-    }),
-    attrs: () => ({ "aria-hidden": "true", translate: "no" }),
-    asleep(el, part) {
-      const { store, props } = part;
-      adoptPlatform(store);
-      if (el.childNodes.length) {
-        return;
-      }
-      const write = () => {
-        const state = store.get();
-        el.textContent = shortcutText(props.shortcut ?? inherited(state, el, part), state.apple);
-      };
-      write();
-      const off = store.subscribe(write);
-      return () => {
-        off();
-        el.textContent = "";
-      };
-    }
-  });
-}
-var init_shortcut_slot = __esm(() => {
-  init_platform();
-  init_elements();
-  init_part();
-  init_shortcuts();
-});
-
-// node_modules/@ui-sdk/core/dist/components/popover/popover.js
-function popoverApiBody(context) {
-  const popup = createPopup(context, { preset: popoverPreset });
-  return {
-    ...popup,
-    internal: Object.assign(popup.internal, {
-      shortcutOf: (el) => shortcutOf(context, "trigger", el, { beside: true })
-    })
-  };
-}
-var popoverApi, popoverPrimitive, popover;
-var init_popover = __esm(() => {
-  init_dev();
-  init_name_check();
-  init_platform();
-  init_popup();
-  init_modal_attribute();
-  init_create_popup();
-  init_position();
-  init_popup_features();
-  init_popup_presets();
-  init_popup_slots();
-  init_primitive();
-  init_shortcut_slot();
-  init_modality();
-  init_part();
-  popoverApi = popoverApiBody;
-  popoverPrimitive = /* @__PURE__ */ definePrimitive({
-    name: "popover",
-    options: {
-      container: "value",
-      open: "boolean",
-      defaultOpen: "boolean",
-      onOpenChange: "callback",
-      onOpenChangeComplete: "callback",
-      onPayloadChange: "callback",
-      modal: modalAttribute,
-      openOnHover: "boolean",
-      delay: "number",
-      closeDelay: "number",
-      presentation: "string",
-      controller: "value",
-      dismissible: "boolean",
-      onDismissAttempt: "callback"
-    },
-    state: (options) => ({
-      ...popupState(options),
-      modal: options.modal ?? false,
-      apple: initialApple()
-    }),
-    asleep: (options) => options.open === undefined && !options.defaultOpen && !options.controller && !options.presentation && !options.openOnHover,
-    sync: (options) => options.open === undefined ? {} : { open: options.open },
-    api: popoverApi,
-    slots: (slot) => {
-      const trigger = popupTrigger(slot);
-      const content = popupContent(slot);
-      return {
-        trigger: slot({
-          props: {
-            id: "id",
-            disabled: "boolean",
-            focusableWhenDisabled: "boolean",
-            payload: "value",
-            shortcut: "string"
-          },
-          state: trigger.state,
-          attrs: (state, part) => ({
-            ...popupTriggerAttrs(state, part.id, "dialog", part.key, state.trigger === null ? firstAsleep(part, "trigger") ?? part.api.internal.firstTrigger() : undefined),
-            "aria-haspopup": "dialog",
-            type: "button",
-            ...disabledTriggerAttrs(part.props),
-            "aria-keyshortcuts": part.props.shortcut ? ariaKeyshortcuts(part.props.shortcut, state.apple) : undefined
-          }),
-          on: {
-            keydown: trigger.on.keydown,
-            pointerenter(event, context) {
-              if (!isAsleep(context)) {
-                trigger.on.pointerenter(event, context);
-              }
-            },
-            pointerleave(event, context) {
-              if (!isAsleep(context)) {
-                trigger.on.pointerleave(event, context);
-              }
-            }
-          },
-          press: trigger.press,
-          asleep(el, part) {
-            const { key, id, store } = part;
-            if (dev) {
-              checkName(el, "The trigger", { component: "popover", id });
-            }
-            styleReset.prepareClient("popover", "content");
-            preparePosition();
-            trackInput();
-            const unbind = bindTrigger(store, key, (leaving) => nextAsleep(part, "trigger", leaving));
-            if (store.get().trigger === key && !el.hasAttribute("id")) {
-              el.id = `${id}-trigger`;
-            }
-            const offShortcut = bindPartShortcut(() => part.props.shortcut, (event) => {
-              if (part.props.disabled) {
-                return;
-              }
-              const api = awake(part);
-              if (api.isOpen()) {
-                api.internal.control.hide({ reason: "shortcut", event });
-              } else {
-                api.internal.control.show({
-                  event,
-                  by: "keyboard",
-                  reason: "shortcut",
-                  trigger: key,
-                  payload: part.props.payload
-                });
-              }
-            }, { layer: el }, (listener) => onProps(part, listener), store);
-            return () => {
-              offShortcut();
-              unbind();
-            };
-          }
-        }),
-        content: slot({
-          ...content,
-          role: "dialog",
-          present: (state, { props }) => state.mounted || !!props.keepMounted,
-          props: { ...content.props, inline: "boolean" },
-          bind(el, part) {
-            if (dev && el.querySelector("form") && el.parentElement?.closest("form")) {
-              warn("The content renders inside a form, which nests forms. Pass `container` to render it elsewhere.", { component: "popover", id: part.id });
-            }
-            return content.bind(el, part);
-          },
-          state: (state) => ({
-            open: state.open,
-            modal: state.modal,
-            presentation: state.presentation,
-            payload: state.payload
-          })
-        }),
-        viewport: popupViewport(slot),
-        title: popupTitle(slot),
-        description: popupDescription(slot),
-        close: popupClose(slot),
-        arrow: popupArrow(slot),
-        shortcut: shortcutSlot(slot, (_state, el, part) => el && part && shortcutOf(part, "trigger", el, { beside: true }))
-      };
-    },
-    agent: { actions: ["setOpen"] }
-  });
-  popover = popoverPrimitive;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/text/locale.js
-function toLocale(tag) {
-  try {
-    return Intl.getCanonicalLocales(tag ? tag.split(/[.@]/)[0].replaceAll("_", "-") : [])[0];
-  } catch {}
-}
-function userLocale() {
-  if (typeof navigator === "undefined") {
-    return;
-  }
-  return toLocale(navigator.languages?.[0] ?? navigator.language);
-}
-function pageLocale(el) {
-  if (typeof document === "undefined") {
-    return;
-  }
-  const lang = (el ?? document.documentElement).closest("[lang]")?.getAttribute("lang");
-  return toLocale(lang) ?? userLocale();
-}
-function bindPageLocale(el, set) {
-  const read = () => set(pageLocale(el) ?? null);
-  if (el.isConnected) {
-    read();
-  } else {
-    queueMicrotask(read);
-  }
-}
-var localeOf = (state) => state.locale ?? state.pageLocale ?? "en-US";
-var init_locale = () => {};
-
-// node_modules/@ui-sdk/core/dist/foundation/text/match.js
-function createFolder(locale) {
-  const collator = new Intl.Collator(locale, {
-    sensitivity: "base",
-    usage: "search"
-  });
-  const lower = specialCase.test(locale ?? "") ? (text) => text.toLocaleLowerCase(locale) : (text) => text.toLowerCase();
-  const chars = /* @__PURE__ */ new Map;
-  const texts = /* @__PURE__ */ new Map;
-  function foldChar(char) {
-    let folded = chars.get(char);
-    if (folded !== undefined) {
-      return folded;
-    }
-    const lowered = lower(char);
-    if (char < "\x80") {
-      chars.set(char, lowered);
-      return lowered;
-    }
-    const stripped = lower(char.normalize("NFD").replace(diacritics, ""));
-    if (stripped.length === char.length && stripped !== lowered && collator.compare(char, stripped) === 0) {
-      folded = stripped;
-    } else if (latin.test(char)) {
-      folded = [...latinLetters].find((letter) => collator.compare(char, letter) === 0);
-    }
-    folded ??= lowered.length === char.length ? lowered : char;
-    chars.set(char, folded);
-    return folded;
-  }
-  function fold(text) {
-    let folded = texts.get(text);
-    if (folded !== undefined) {
-      return folded;
-    }
-    if (ascii.test(text)) {
-      folded = lower(text);
-    } else {
-      folded = "";
-      for (const char of text) {
-        folded += foldChar(char);
-      }
-    }
-    if (texts.size > 50000) {
-      texts.clear();
-    }
-    texts.set(text, folded);
-    return folded;
-  }
-  return { locale, fold };
-}
-function userFolder() {
-  if (folder) {
-    return folder;
-  }
-  if (!watching && typeof window !== "undefined" && typeof window.addEventListener === "function") {
-    watching = true;
-    window.addEventListener("languagechange", () => {
-      folderVersion++;
-      folder = undefined;
-    });
-  }
-  folderVersion++;
-  return folder = createFolder(userLocale());
-}
-function leadingSpaces(text) {
-  let index = 0;
-  while (index < text.length && text.charCodeAt(index) <= 32) {
-    index++;
-  }
-  return index;
-}
-function matchRanges(text, query, mode) {
-  const needle = foldText(query.trim());
-  if (!needle) {
-    return [];
-  }
-  const haystack = foldText(text);
-  const index = haystack.indexOf(needle);
-  if (mode === "startsWith") {
-    const start = leadingSpaces(haystack);
-    return haystack.startsWith(needle, start) ? [{ start, end: start + needle.length }] : [];
-  }
-  if (index !== -1) {
-    const start = mode === "fuzzy" ? wordStart(haystack, needle, index) : index;
-    return [{ start, end: start + needle.length }];
-  }
-  return mode === "fuzzy" ? letterRanges(haystack, needle) : [];
-}
-function wordStart(haystack, needle, first) {
-  for (let index = first;index !== -1; index = haystack.indexOf(needle, index + 1)) {
-    if (startsWord(haystack, index)) {
-      return index;
-    }
-  }
-  return first;
-}
-function letterRanges(haystack, needle) {
-  const ranges = [];
-  let position = 0;
-  for (const char of needle) {
-    if (char === " ") {
-      continue;
-    }
-    const found = haystack.indexOf(char, position);
-    if (found === -1) {
-      return [];
-    }
-    const last = ranges.at(-1);
-    if (last && last.end === found) {
-      last.end = found + 1;
-    } else {
-      ranges.push({ start: found, end: found + 1 });
-    }
-    position = found + 1;
-  }
-  return ranges;
-}
-function matchSegments(text, ranges) {
-  if (!ranges.length) {
-    return [{ text, match: false }];
-  }
-  const segments = [];
-  let position = 0;
-  for (const { start, end } of ranges) {
-    if (start > position) {
-      segments.push({ text: text.slice(position, start), match: false });
-    }
-    segments.push({ text: text.slice(start, end), match: true });
-    position = end;
-  }
-  if (position < text.length) {
-    segments.push({ text: text.slice(position), match: false });
-  }
-  return segments;
-}
-var latinLetters = "abcdefghijklmnopqrstuvwxyz", diacritics, latin, ascii, specialCase, folder, folderVersion = 0, watching = false, foldText = (text) => (folder ?? userFolder()).fold(text), separatorTable, startsWord = (text, index) => index === 0 || separatorTable[text.charCodeAt(index - 1)] === 1;
-var init_match = __esm(() => {
-  init_locale();
-  diacritics = /\p{Diacritic}/gu;
-  latin = /\p{Script=Latin}/u;
-  ascii = /^[\u0000-\u007f]*$/;
-  specialCase = /^(tr|az|lt)\b/i;
-  separatorTable = /* @__PURE__ */ (() => {
-    const table = new Uint8Array(128);
-    for (const char of " -_/.:,()[]@#") {
-      table[char.charCodeAt(0)] = 1;
-    }
-    return table;
-  })();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/text/typeahead.js
-function normalize2(text) {
-  const folded = foldText(text);
-  const length = folded.length;
-  if (!length) {
-    return folded;
-  }
-  const first = folded.charCodeAt(0);
-  const last = folded.charCodeAt(length - 1);
-  if (first > 32 && first < 127 && last > 32 && last < 127) {
-    return folded;
-  }
-  return folded.trim();
-}
-function isTypeaheadKey(event) {
-  return event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
-}
-function collectText(node) {
-  let text = "";
-  for (let child = node.firstChild;child; child = child.nextSibling) {
-    if (child.nodeType === 3) {
-      text += child.nodeValue;
-    } else if (child.nodeType === 1) {
-      const element = child;
-      if (element.hasAttribute("hidden") || element.hasAttribute("aria-hidden") && element.getAttribute("aria-hidden") === "true") {
-        continue;
-      }
-      text += element.firstElementChild ? collectText(element) : element.textContent ?? "";
-    }
-  }
-  return text;
-}
-function textOf(el) {
-  if (el.hasAttribute("aria-hidden") && el.getAttribute("aria-hidden") === "true") {
-    return "";
-  }
-  if (!el.firstElementChild) {
-    return el.textContent ?? "";
-  }
-  return collectText(el);
-}
-function labelOf(el) {
-  const text = textOf(el).replace(/\s+/g, " ").trim();
-  return text || (el.getAttribute("aria-label") ?? "");
-}
-function searchStart(current, query) {
-  return query.length === 1 ? current + 1 : Math.max(current, 0);
-}
-function createTypeahead(timeout = 500) {
-  let query = "";
-  let lastKey = "";
-  let stepping = false;
-  let timer;
-  function reset() {
-    query = "";
-    lastKey = "";
-    stepping = false;
-    clearTimeout(timer);
-  }
-  function scan(labels, prefix, start) {
-    const count = labels.length;
-    for (let step = 0;step < count; step++) {
-      const index = ((start + step) % count + count) % count;
-      if (normalize2(labels[index]).startsWith(prefix)) {
-        return index;
-      }
-    }
-    return -1;
-  }
-  function search(key, labels, current) {
-    if (key.length !== 1 || key === " " && !query) {
-      return -1;
-    }
-    clearTimeout(timer);
-    timer = setTimeout(reset, timeout);
-    const char = normalize2(key) || key;
-    stepping = char === lastKey && (stepping || query.length === 1);
-    lastKey = char;
-    query += char;
-    if (stepping) {
-      const whole = scan(labels, query, Math.max(current, 0));
-      return whole !== -1 ? whole : scan(labels, char, searchStart(current, char));
-    }
-    return scan(labels, query, searchStart(current, query));
-  }
-  return Object.assign(search, { reset, active: () => query.length > 0 });
-}
-var init_typeahead = __esm(() => {
-  init_match();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/lists/listbox-engine.js
-function itemKey(value, itemToValue) {
-  if (value === null || value === undefined) {
-    return "";
-  }
-  if (itemToValue) {
-    return itemToValue(value);
-  }
-  if (typeof value === "string") {
-    return value;
-  }
-  if (typeof value === "object") {
-    const own = value.value ?? value.id;
-    if (own !== undefined && own !== null && typeof own !== "object") {
-      return String(own);
-    }
-  }
-  return String(value);
-}
-function toListItem(entry) {
-  return typeof entry === "string" ? { value: entry, label: entry } : entry;
-}
-function revealInList(el, stop) {
-  for (let node = el.parentElement;node; node = node.parentElement) {
-    const style = getComputedStyle(node);
-    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
-      const box = node.getBoundingClientRect();
-      const layout = node.offsetHeight;
-      const scale = layout > 0 && box.height > 0 && Math.abs(layout - box.height) > 0.5 ? layout / box.height : 1;
-      const top = (el.getBoundingClientRect().top - box.top) * scale - node.clientTop + node.scrollTop;
-      const before = parseFloat(style.scrollPaddingTop) || 0;
-      const after = parseFloat(style.scrollPaddingBottom) || 0;
-      const shown = scrollToShow(node.scrollTop, node.clientHeight, top, el.offsetHeight, before, after);
-      const scrollTop = Math.min(shown, node.scrollHeight - node.clientHeight);
-      if (scrollTop !== node.scrollTop) {
-        node.scrollTop = scrollTop;
-      }
-      return;
-    }
-    if (node === stop) {
-      return;
-    }
-  }
-}
-function createListboxEngine(config, filtering) {
-  const { store } = config;
-  const focusMode = typeof config.focus === "function" ? config.focus : () => config.focus;
-  const registry = createOrder();
-  const known = /* @__PURE__ */ new Map;
-  const typeahead = createTypeahead();
-  const pinned = /* @__PURE__ */ new Set;
-  let dataMemo;
-  let emptyMemo;
-  let visibleMemo;
-  let composedMemo;
-  let labelsVersion = 0;
-  let mountsVersion = 0;
-  const toLiveEntry = (item, group) => {
-    const key = config.toKey(item.value);
-    const baseDisabled = !!item.disabled;
-    return {
-      key,
-      value: item.value,
-      label: item.label,
-      keywords: item.keywords,
-      get disabled() {
-        return baseDisabled || !!registry.get(key)?.meta().disabled;
-      },
-      group
-    };
-  };
-  function flatten(items) {
-    const flat = [];
-    for (let index = 0;index < items.length; index++) {
-      const entry = items[index];
-      if (isSeparator(entry)) {
-        continue;
-      }
-      if (isGroup(entry)) {
-        const group = `group-${index}`;
-        for (let childIndex = 0;childIndex < entry.items.length; childIndex++) {
-          flat.push(toLiveEntry(toListItem(entry.items[childIndex]), group));
-        }
-        continue;
-      }
-      flat.push(toLiveEntry(toListItem(entry)));
-    }
-    return flat;
-  }
-  const memoOf = (items, memo) => {
-    if (memo?.data === items) {
-      return memo;
-    }
-    const flat = flatten(items);
-    const byKey = /* @__PURE__ */ new Map;
-    for (let index = 0;index < flat.length; index++) {
-      byKey.set(flat[index].key, flat[index]);
-    }
-    return {
-      data: items,
-      flat,
-      byKey
-    };
-  };
-  let indexedList;
-  let indexedKeys;
-  function indexOf(list, key) {
-    if (indexedList !== list) {
-      indexedList = list;
-      indexedKeys = /* @__PURE__ */ new Map;
-      for (let index = 0;index < list.length; index++) {
-        const itemKey2 = list[index].key;
-        if (!indexedKeys.has(itemKey2)) {
-          indexedKeys.set(itemKey2, index);
-        }
-      }
-    }
-    return indexedKeys.get(key) ?? -1;
-  }
-  function data() {
-    const items = config.items();
-    if (!items) {
-      return;
-    }
-    return dataMemo = memoOf(items, dataMemo);
-  }
-  function emptySource() {
-    const items = config.emptyItems?.();
-    return items && (emptyMemo = memoOf(items, emptyMemo));
-  }
-  function emptyData() {
-    if (!config.items() || !(config.showEmpty?.() ?? !config.query().trim())) {
-      return;
-    }
-    return emptySource();
-  }
-  function dataEntry(key) {
-    return data()?.byKey.get(key) ?? emptySource()?.byKey.get(key);
-  }
-  function visibleData() {
-    const source = emptyData() ?? data();
-    if (!source) {
-      return;
-    }
-    const query = config.query();
-    const filter = config.filter();
-    const rank = config.rank?.() ?? false;
-    if (visibleMemo?.data !== source.data || visibleMemo.query !== query || visibleMemo.filter !== filter || visibleMemo.rank !== rank) {
-      const list = filtering.data(source.data, query, filter, { rank });
-      visibleMemo = {
-        data: source.data,
-        query,
-        filter,
-        rank,
-        list,
-        flat: list === source.data ? source.flat : flatten(list)
-      };
-    }
-    return visibleMemo;
-  }
-  function matchingKeys() {
-    const visible = config.query().trim() ? visibleData() : undefined;
-    return visible && (visible.keys ??= new Set(visible.flat.map(({ key }) => key)));
-  }
-  const dataShows = (key, keys = matchingKeys()) => !keys || keys.has(key) || !dataEntry(key);
-  function warnIfShared(key, el) {
-    const other = registry.get(key)?.el;
-    if (!other || other === el || !other.isConnected) {
-      return;
-    }
-    const slot = el.getAttribute("data-slot") ?? "";
-    warn(`Two items have the value "${key}". Give each item its own value, or arrow keys skip one and choosing it picks the other.`, { component: slot.replace(/-item$/, "") || "listbox" });
-  }
-  function liveLabel(key, registered) {
-    const meta = registered.meta();
-    const label = meta.label ?? labelOf(registered.el);
-    if (meta.pinned) {
-      return label;
-    }
-    const previous = known.get(key);
-    if (previous?.label !== label) {
-      known.set(key, { ...previous, label, value: meta.value });
-      labelsVersion++;
-    }
-    return label;
-  }
-  function registeredEntry(key, registered) {
-    const meta = registered.meta();
-    return {
-      key,
-      value: meta.value,
-      label: liveLabel(key, registered),
-      keywords: meta.keywords,
-      get disabled() {
-        return !!registered.meta().disabled;
-      },
-      group: meta.group,
-      pinned: meta.pinned
-    };
-  }
-  const asked = /* @__PURE__ */ new Map;
-  const indexed = /* @__PURE__ */ new Set;
-  const hid = /* @__PURE__ */ new Set;
-  const shows = (key, meta) => data() ? dataShows(key) : composedMatches(key, meta);
-  function matches(key, meta) {
-    asked.set(key, meta);
-    if (meta.index !== undefined) {
-      indexed.add(key);
-    } else if (indexed.size) {
-      indexed.delete(key);
-    }
-    const shown2 = shows(key, meta);
-    if (!shown2) {
-      hid.add(key);
-    } else if (hid.size) {
-      hid.delete(key);
-    }
-    return shown2;
-  }
-  function composedMatches(key, meta) {
-    const registered = registry.get(key);
-    const label = meta.label ?? (registered ? liveLabel(key, registered) : known.get(key)?.label) ?? (typeof meta.value === "string" ? meta.value : "");
-    return filtering.matches({ value: meta.value, label, keywords: meta.keywords }, config.query(), config.filter());
-  }
-  function dataEntries(flat) {
-    if (!pinned.size) {
-      return flat;
-    }
-    const first = flat.length ? registry.get(flat[0].key)?.el : undefined;
-    const before = [];
-    const after = [];
-    for (const key of pinned) {
-      const registered = registry.get(key);
-      if (!registered?.el.isConnected) {
-        continue;
-      }
-      const precedes = !!first?.isConnected && isAfter(registered.el, first);
-      (precedes ? before : after).push(registeredEntry(key, registered));
-    }
-    return before.length || after.length ? [...before, ...flat, ...after] : flat;
-  }
-  function composedEntries() {
-    const list = registry.list();
-    const query = config.query();
-    const filter = config.filter();
-    if (composedMemo?.order === list && composedMemo.query === query && composedMemo.filter === filter && composedMemo.version === labelsVersion) {
-      return composedMemo.list;
-    }
-    const activeFilter = filter !== false && filter !== undefined && !!query.trim();
-    const result = [];
-    for (let index = 0;index < list.length; index++) {
-      const registered = list[index];
-      const entry = registeredEntry(registered.key, registered);
-      if (!activeFilter || entry.pinned || filtering.matches({ value: entry.value, label: entry.label, keywords: entry.keywords }, query, filter)) {
-        result.push(entry);
-      }
-    }
-    composedMemo = {
-      order: list,
-      query,
-      filter,
-      version: labelsVersion,
-      list: result
-    };
-    return result;
-  }
-  function entries() {
-    const visible = visibleData();
-    if (visible) {
-      return dataEntries(visible.flat);
-    }
-    return composedEntries();
-  }
-  const disabled = (entry) => entry.disabled || !!config.blocked?.(entry);
-  function find(key) {
-    if (key === null) {
-      return;
-    }
-    const fromData = dataEntry(key);
-    if (fromData) {
-      return fromData;
-    }
-    const registered = registry.get(key);
-    if (registered) {
-      return registeredEntry(key, registered);
-    }
-    const remembered = known.get(key);
-    if (remembered) {
-      return {
-        key,
-        value: remembered.value,
-        label: remembered.label,
-        disabled: false
-      };
-    }
-  }
-  function reveal(el, focus) {
-    if (focusMode() === "real" && focus && config.active()) {
-      el.focus({ preventScroll: true });
-    }
-    if (config.keepInView?.() !== false) {
-      revealInList(el, (config.scrollRoot ?? config.container)?.());
-    }
-  }
-  let shown = null;
-  function highlight(key, { focus = true, event } = {}) {
-    store.set({ highlighted: key });
-    if (config.onHighlight || config.onLastReached) {
-      const list = entries();
-      const index = key === null ? -1 : indexOf(list, key);
-      config.onHighlight?.(key, index, event);
-      if (config.onLastReached && index !== -1) {
-        let last = list.length - 1;
-        if (config.skipDisabled) {
-          while (last > 0 && list[last].disabled) {
-            last--;
-          }
-        }
-        if (index === last) {
-          config.onLastReached();
-        }
-      }
-    }
-    if (key === null) {
-      return;
-    }
-    const el = registry.get(key)?.el;
-    if (el?.isConnected) {
-      shown = key;
-      reveal(el, focus);
-    }
-  }
-  function stepKey(step, { loop = config.loop() && Math.abs(Number(step)) === 1 } = {}) {
-    const all = entries();
-    const count = all.length;
-    if (!count) {
-      return;
-    }
-    const current = store.get().highlighted;
-    if (!config.skipDisabled) {
-      const index2 = current === null ? -1 : indexOf(all, current);
-      if (index2 !== -1 || typeof step !== "number") {
-        return all[moveIndex(index2, step, count, loop)].key;
-      }
-      return all[step > 0 ? 0 : count - 1].key;
-    }
-    if (step === "first") {
-      for (let index2 = 0;index2 < count; index2++) {
-        if (!all[index2].disabled) {
-          return all[index2].key;
-        }
-      }
-      return;
-    }
-    if (step === "last") {
-      for (let index2 = count - 1;index2 >= 0; index2--) {
-        if (!all[index2].disabled) {
-          return all[index2].key;
-        }
-      }
-      return;
-    }
-    const currentIndex = current === null ? -1 : indexOf(all, current);
-    if (currentIndex === -1) {
-      if (step > 0) {
-        for (let index2 = 0;index2 < count; index2++) {
-          if (!all[index2].disabled) {
-            return all[index2].key;
-          }
-        }
-      } else {
-        for (let index2 = count - 1;index2 >= 0; index2--) {
-          if (!all[index2].disabled) {
-            return all[index2].key;
-          }
-        }
-      }
-      return;
-    }
-    if (step === 1) {
-      for (let index2 = currentIndex + 1;index2 < count; index2++) {
-        if (!all[index2].disabled) {
-          return all[index2].key;
-        }
-      }
-      if (loop) {
-        for (let index2 = 0;index2 <= currentIndex; index2++) {
-          if (!all[index2].disabled) {
-            return all[index2].key;
-          }
-        }
-        return;
-      }
-      if (!all[currentIndex].disabled) {
-        return all[currentIndex].key;
-      }
-      for (let index2 = 0;index2 < currentIndex; index2++) {
-        if (!all[index2].disabled) {
-          return all[currentIndex].key;
-        }
-      }
-      return;
-    }
-    if (step === -1) {
-      for (let index2 = currentIndex - 1;index2 >= 0; index2--) {
-        if (!all[index2].disabled) {
-          return all[index2].key;
-        }
-      }
-      if (loop) {
-        for (let index2 = count - 1;index2 >= currentIndex; index2--) {
-          if (!all[index2].disabled) {
-            return all[index2].key;
-          }
-        }
-        return;
-      }
-      if (!all[currentIndex].disabled) {
-        return all[currentIndex].key;
-      }
-      for (let index2 = currentIndex + 1;index2 < count; index2++) {
-        if (!all[index2].disabled) {
-          return all[currentIndex].key;
-        }
-      }
-      return;
-    }
-    const list = [];
-    let index = -1;
-    let before = 0;
-    for (let i = 0;i < count; i++) {
-      if (!all[i].disabled) {
-        if (i === currentIndex) {
-          index = list.length;
-        } else if (i < currentIndex) {
-          before++;
-        }
-        list.push(all[i]);
-      }
-    }
-    if (!list.length) {
-      return;
-    }
-    if (index !== -1) {
-      return list[moveIndex(index, step, list.length, loop)].key;
-    }
-    if (!loop && before === (step > 0 ? list.length : 0)) {
-      return all[currentIndex].key;
-    }
-    return list[moveIndex(step > 0 ? before - 1 : before, step, list.length, loop)].key;
-  }
-  function move(step, event) {
-    const key = stepKey(step);
-    if (key !== undefined) {
-      highlight(key, { event });
-    }
-  }
-  function search(char, from) {
-    const list = entries().filter((entry) => !entry.pinned);
-    const found = typeahead(char, list.map((entry) => disabled(entry) ? "" : entry.label), list.findIndex((entry) => entry.key === from));
-    return found === -1 ? undefined : list[found];
-  }
-  function focusLost(el) {
-    const doc = el.ownerDocument;
-    return !doc.activeElement || doc.activeElement === doc.body;
-  }
-  let moves;
-  let observedParents;
-  function observeParent(parent) {
-    if (typeof MutationObserver === "undefined") {
-      return;
-    }
-    if (!moves) {
-      moves = new MutationObserver(moved);
-    }
-    if (!observedParents) {
-      observedParents = /* @__PURE__ */ new WeakSet;
-    }
-    if (!observedParents.has(parent)) {
-      observedParents.add(parent);
-      moves.observe(parent, { childList: true });
-    }
-  }
-  function moved() {
-    const key = store.get().highlighted;
-    const el = key === null ? undefined : registry.get(key)?.el;
-    if (el?.isConnected && focusLost(el)) {
-      reveal(el, true);
-    }
-  }
-  let pendingMounts;
-  let pendingLeaves;
-  function flushMounts() {
-    const batch = pendingMounts;
-    pendingMounts = undefined;
-    if (!batch) {
-      return;
-    }
-    for (let index = 0;index < batch.length; index++) {
-      const entry = batch[index];
-      if (registry.get(entry.key) !== entry || !entry.el.isConnected) {
-        continue;
-      }
-      liveLabel(entry.key, entry);
-      if (store.get().highlighted === entry.key && shown !== entry.key) {
-        shown = entry.key;
-        reveal(entry.el, false);
-      }
-      if (entry.el.parentNode) {
-        observeParent(entry.el.parentNode);
-      }
-    }
-  }
-  function flushLeaves() {
-    const batch = pendingLeaves;
-    pendingLeaves = undefined;
-    if (!batch) {
-      return;
-    }
-    for (let index = 0;index < batch.length; index++) {
-      left(batch[index][0], batch[index][1]);
-    }
-  }
-  function focusWhenMounted(key, el) {
-    const shouldFocus = () => store.get().highlighted === key && config.active();
-    if (focusMode() !== "real" || !shouldFocus() || el.ownerDocument.activeElement === el) {
-      return;
-    }
-    queueMicrotask(() => {
-      if (shouldFocus() && el.isConnected) {
-        reveal(el, true);
-      }
-    });
-  }
-  function register(key, el, meta) {
-    mountsVersion++;
-    if (dev) {
-      warnIfShared(key, el);
-    }
-    const entry = { key, el, meta };
-    const remove = registry.add(entry);
-    const current = meta();
-    if (current.index !== undefined) {
-      indexed.add(key);
-    }
-    if (current.pinned) {
-      pinned.add(key);
-    } else {
-      const previous = known.get(key);
-      if (current.label !== undefined && previous?.label !== current.label) {
-        labelsVersion++;
-      }
-      known.set(key, {
-        ...previous,
-        label: current.label ?? previous?.label ?? "",
-        value: current.value,
-        keywords: current.keywords,
-        group: current.group
-      });
-    }
-    if (!pendingMounts) {
-      pendingMounts = [entry];
-      queueMicrotask(flushMounts);
-    } else {
-      pendingMounts.push(entry);
-    }
-    config.onRegister?.(key);
-    focusWhenMounted(key, el);
-    return () => {
-      if (registry.get(key) !== entry) {
-        return;
-      }
-      remove();
-      mountsVersion++;
-      pinned.delete(key);
-      if (!registry.size()) {
-        moves?.disconnect();
-        observedParents = undefined;
-      }
-      config.onRegister?.(key);
-      if (!pendingLeaves) {
-        pendingLeaves = [[key, el]];
-        queueMicrotask(flushLeaves);
-      } else {
-        pendingLeaves.push([key, el]);
-      }
-    };
-  }
-  function left(key, el) {
-    if (registry.get(key) || dataEntry(key) || store.get().highlighted !== key) {
-      return;
-    }
-    store.set({ highlighted: null });
-    config.onHighlight?.(null, -1);
-    if (focusMode() === "real" && config.active() && focusLost(el)) {
-      config.container?.()?.focus({ preventScroll: true });
-    }
-  }
-  return {
-    entries,
-    visibleData,
-    dataItems: () => data()?.flat,
-    find,
-    disabled,
-    isItemDisabled: (key) => !!find(key)?.disabled,
-    highlight,
-    move,
-    stepKey,
-    firstEnabled: () => entries().find((entry) => !entry.pinned && !disabled(entry))?.key,
-    search,
-    register,
-    typing: () => typeahead.active(),
-    resetTyping: () => typeahead.reset(),
-    labelOf(key) {
-      const fromData = dataEntry(key);
-      if (fromData) {
-        return fromData.label;
-      }
-      const registered = registry.get(key);
-      if (registered) {
-        return liveLabel(key, registered);
-      }
-      return known.get(key)?.label;
-    },
-    valueOf(key) {
-      const fromData = dataEntry(key);
-      if (fromData) {
-        return fromData.value;
-      }
-      return registry.get(key)?.meta().value ?? known.get(key)?.value;
-    },
-    matches,
-    listing(more, selectedKeys, previous) {
-      const keys = data() ? matchingKeys() : undefined;
-      const filtering2 = !!keys || !data() && !!config.query().trim();
-      if (!filtering2 && (!more || selectedKeys !== undefined)) {
-        if (!indexed.size && (!selectedKeys || !selectedKeys.length)) {
-          return emptyListing;
-        }
-        const listing2 = {};
-        if (indexed.size) {
-          const size2 = String(entries().length);
-          const selected = selectedKeys?.length ? new Set(selectedKeys) : undefined;
-          for (const key of indexed) {
-            const meta = asked.get(key) ?? registry.get(key)?.meta();
-            if (meta?.index !== undefined) {
-              listing2[key] = selected?.has(key) ? `${size2}s` : size2;
-            } else {
-              indexed.delete(key);
-            }
-          }
-        }
-        if (selectedKeys) {
-          for (let index = 0;index < selectedKeys.length; index++) {
-            const key = selectedKeys[index];
-            if (typeof listing2[key] !== "string") {
-              listing2[key] = "s";
-            }
-          }
-        }
-        return listing2;
-      }
-      const listing = {};
-      const seen = /* @__PURE__ */ new Set;
-      let size;
-      const shown2 = filtering2 && !keys ? new Set(composedEntries().map((entry) => entry.key)) : undefined;
-      const add = (key, item, latest) => {
-        if (seen.has(key)) {
-          return;
-        }
-        seen.add(key);
-        const registered = registry.get(key);
-        const meta = latest ? item : registered?.meta() ?? item;
-        const matched = keys ? dataShows(key, keys) : !shown2 || shown2.has(key) || !registered?.el.isConnected && composedMatches(key, meta);
-        let entry = matched ? "" : "-";
-        if (meta.index !== undefined) {
-          entry += size ??= entries().length;
-        }
-        if (more) {
-          entry += more(key, meta.value);
-        }
-        if (entry || hid.size && hid.delete(key) && typeof previous?.[key] !== "string") {
-          listing[key] = entry;
-        }
-      };
-      for (const [key, item] of asked) {
-        add(key, item, true);
-      }
-      for (const [key, item] of known) {
-        add(key, item, false);
-      }
-      const items = data()?.flat;
-      if (items) {
-        for (let index = 0;index < items.length; index++) {
-          const entry = items[index];
-          add(entry.key, entry, false);
-        }
-      }
-      const emptyItems = emptySource()?.flat;
-      if (emptyItems) {
-        for (let index = 0;index < emptyItems.length; index++) {
-          const entry = emptyItems[index];
-          add(entry.key, entry, false);
-        }
-      }
-      return listing;
-    },
-    listingInputs: () => [
-      config.items() ? pinned.size : mountsVersion,
-      config.items() ? 0 : labelsVersion,
-      config.query(),
-      config.filter(),
-      config.items(),
-      config.emptyItems?.(),
-      config.showEmpty?.(),
-      config.rank?.()
-    ],
-    selectable(group) {
-      const keys = [];
-      for (const entry of entries()) {
-        if (entry.pinned || entry.disabled) {
-          continue;
-        }
-        if (group !== undefined && (registry.get(entry.key)?.meta().group ?? entry.group) !== group) {
-          continue;
-        }
-        keys.push(entry.key);
-      }
-      return keys;
-    },
-    count() {
-      let count = 0;
-      for (const entry of entries()) {
-        if (!entry.pinned) {
-          count++;
-        }
-      }
-      return count;
-    },
-    groupMatches(group) {
-      if (data() || !config.query().trim()) {
-        return true;
-      }
-      return registry.list().some((registered) => registered.meta().group === group && composedMatches(registered.key, registered.meta()));
-    },
-    element: (key) => registry.get(key)?.el,
-    labelsVersion: () => labelsVersion,
-    remember(key, label, value, keywords) {
-      const current = known.get(key);
-      const words = current?.keywords;
-      const sameText = current?.label === label && (!keywords || words?.length === keywords.length && keywords.every((word, index) => word === words[index]));
-      if (current && sameText) {
-        if (current.value !== value) {
-          known.set(key, { ...current, value });
-        }
-        return;
-      }
-      known.set(key, {
-        ...current,
-        label,
-        value,
-        ...keywords && { keywords }
-      });
-      labelsVersion++;
-    }
-  };
-}
-var isGroup = (entry) => typeof entry === "object" && ("type" in entry) && entry.type === "group", isSeparator = (entry) => typeof entry === "object" && ("type" in entry) && entry.type === "separator", emptyListing;
-var init_listbox_engine = __esm(() => {
-  init_dev();
-  init_collection();
-  init_order();
-  init_typeahead();
-  emptyListing = Object.freeze({});
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/lists/listbox.js
-function textMatchesNeedle(text, needle, mode) {
-  const haystack = foldText(text);
-  return mode === "startsWith" ? haystack.startsWith(needle, leadingSpaces(haystack)) : haystack.includes(needle);
-}
-function itemMatchesNeedle(item, needle, mode) {
-  if (textMatchesNeedle(item.label, needle, mode)) {
-    return true;
-  }
-  const keywords = item.keywords;
-  if (keywords) {
-    for (let index = 0;index < keywords.length; index++) {
-      if (textMatchesNeedle(keywords[index], needle, mode)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-function itemScore(item, query, filter) {
-  if (filter === false || filter === undefined || !query.trim()) {
-    return 1;
-  }
-  if (typeof filter === "function") {
-    const result = filter(item, query);
-    return typeof result === "number" ? Math.max(0, result) : result ? 1 : 0;
-  }
-  const needle = foldText(query.trim());
-  return !needle || itemMatchesNeedle(item, needle, filter) ? 1 : 0;
-}
-function itemMatches(item, query, filter) {
-  return itemScore(item, query, filter) > 0;
-}
-function filterData(data, query, filter, { rank = false } = {}) {
-  if (filter === false || filter === undefined) {
-    return data;
-  }
-  const trimmed = query.trim();
-  if (!trimmed) {
-    return data;
-  }
-  if (rank) {
-    return rankData(data, query, trimmed, filter);
-  }
-  const needle = typeof filter === "function" ? "" : foldText(trimmed);
-  if (typeof filter !== "function" && !needle) {
-    return data;
-  }
-  const matchesEntry = (entry) => {
-    if (typeof filter === "function") {
-      const result2 = filter(toListItem(entry), query);
-      return typeof result2 === "number" ? result2 > 0 : !!result2;
-    }
-    return typeof entry === "string" ? textMatchesNeedle(entry, needle, filter) : itemMatchesNeedle(entry, needle, filter);
-  };
-  const result = [];
-  let separator;
-  const keep = (entry) => {
-    if (separator && result.length) {
-      result.push(separator);
-    }
-    separator = undefined;
-    result.push(entry);
-  };
-  for (let index = 0;index < data.length; index++) {
-    const entry = data[index];
-    if (isSeparator(entry)) {
-      separator = entry;
-      continue;
-    }
-    if (isGroup(entry)) {
-      const items = [];
-      for (let childIndex = 0;childIndex < entry.items.length; childIndex++) {
-        const child = entry.items[childIndex];
-        if (matchesEntry(child)) {
-          items.push(child);
-        }
-      }
-      if (items.length) {
-        keep({ ...entry, items });
-      }
-      continue;
-    }
-    if (matchesEntry(entry)) {
-      keep(entry);
-    }
-  }
-  return result;
-}
-function rankData(data, query, trimmed, filter) {
-  const needle = typeof filter === "function" ? "" : foldText(trimmed);
-  const scoreEntry = (entry) => {
-    if (typeof filter === "function") {
-      const result2 = filter(toListItem(entry), query);
-      return typeof result2 === "number" ? Math.max(0, result2) : result2 ? 1 : 0;
-    }
-    if (!needle) {
-      return 1;
-    }
-    return (typeof entry === "string" ? textMatchesNeedle(entry, needle, filter) : itemMatchesNeedle(entry, needle, filter)) ? 1 : 0;
-  };
-  const ranked = [];
-  let ordered = true;
-  let previousScore = Infinity;
-  let separator;
-  const keep = (entry, score) => {
-    if (score > previousScore) {
-      ordered = false;
-    }
-    previousScore = score;
-    ranked.push({
-      entry,
-      score,
-      separator: ranked.length ? separator : undefined
-    });
-    separator = undefined;
-  };
-  for (let index = 0;index < data.length; index++) {
-    const entry = data[index];
-    if (isSeparator(entry)) {
-      separator = entry;
-      continue;
-    }
-    if (isGroup(entry)) {
-      const items = [];
-      let groupOrdered = true;
-      let groupPrevious = Infinity;
-      for (let childIndex = 0;childIndex < entry.items.length; childIndex++) {
-        const child = entry.items[childIndex];
-        const score2 = scoreEntry(child);
-        if (score2 > 0) {
-          if (score2 > groupPrevious) {
-            groupOrdered = false;
-          }
-          groupPrevious = score2;
-          items.push({ entry: child, score: score2 });
-        }
-      }
-      if (!items.length) {
-        continue;
-      }
-      if (!groupOrdered) {
-        items.sort(byScore);
-      }
-      const entries = [];
-      for (let itemIndex = 0;itemIndex < items.length; itemIndex++) {
-        entries.push(items[itemIndex].entry);
-      }
-      keep({ ...entry, items: entries }, items[0].score);
-      continue;
-    }
-    const score = scoreEntry(entry);
-    if (score > 0) {
-      keep(entry, score);
-    }
-  }
-  if (!ordered) {
-    ranked.sort(byScore);
-    const result2 = [];
-    for (let index = 0;index < ranked.length; index++) {
-      result2.push(ranked[index].entry);
-    }
-    return result2;
-  }
-  const result = [];
-  for (let index = 0;index < ranked.length; index++) {
-    const item = ranked[index];
-    if (item.separator) {
-      result.push(item.separator);
-    }
-    result.push(item.entry);
-  }
-  return result;
-}
-function createFilteredListbox(config) {
-  return createListboxEngine(config, filtering);
-}
-function filterAttribute(modes, fallback) {
-  return (attribute) => {
-    if (attribute === null) {
-      return;
-    }
-    if (attribute === "false") {
-      return false;
-    }
-    return modes.includes(attribute) ? attribute : fallback;
-  };
-}
-var byScore = (a, b) => b.score - a.score, filtering;
-var init_listbox = __esm(() => {
-  init_listbox_engine();
-  init_match();
-  init_listbox_engine();
-  filtering = { data: filterData, matches: itemMatches };
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/lists/listbox-keyboard.js
-function listStep(event, { apple }) {
-  const { key } = event;
-  if (key === "ArrowDown") {
-    return event.metaKey ? "last" : 1;
-  }
-  if (key === "ArrowUp") {
-    return event.metaKey ? "first" : -1;
-  }
-  if (key === "PageDown") {
-    return PAGE;
-  }
-  if (key === "PageUp") {
-    return -PAGE;
-  }
-  const emacs = apple && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
-  if (emacs && key === "n") {
-    return 1;
-  }
-  if (emacs && key === "p") {
-    return -1;
-  }
-}
-var PAGE = 10;
-var init_listbox_keyboard = () => {};
-
-// node_modules/@ui-sdk/core/dist/foundation/lists/listbox-value.js
-function formatLabels(labels, {
-  maxLabels,
-  getMoreLabel
-} = {}, locale = "en-US") {
-  if (maxLabels === undefined) {
-    return labels.join(", ");
-  }
-  const shown = labels.length > maxLabels ? [
-    ...labels.slice(0, maxLabels),
-    (getMoreLabel ?? ((count) => `${count} more`))(labels.length - maxLabels)
-  ] : labels;
-  if (typeof Intl.ListFormat !== "function") {
-    return shown.join(", ");
-  }
-  const joined = getMoreLabel ? locale : "en-US";
-  let format = listFormats.get(joined);
-  if (!format) {
-    listFormats.set(joined, format = new Intl.ListFormat(joined, { type: "conjunction" }));
-  }
-  return format.format(shown);
-}
-function listOf(value) {
-  return Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
-}
-function createValueSelection(config) {
-  const { store, options, listbox, toKey, onDestroy } = config;
-  let keysMemo;
-  let labelsQueued = false;
-  let learned = false;
-  let lastLabels = [];
-  let restoring;
-  let stopWaiting;
-  let filling = false;
-  onDestroy(stopRestoring);
-  deriveFromOptions({ store }, ["value", "initial"], (synced, state, next) => {
-    if (synced.multiple === undefined || synced.multiple === state.multiple) {
-      return;
-    }
-    const shaped = (value) => synced.multiple ? listOf(value) : Array.isArray(value) ? value[0] ?? null : value;
-    return {
-      initial: shaped(state.initial),
-      ...next.value === undefined && { value: shaped(state.value) }
-    };
-  });
-  function memoFor(value) {
-    const given = options();
-    const { itemToValue } = given;
-    const waiting = restoring?.value === value ? restoring : undefined;
-    const memo = keysMemo?.restoring === waiting ? keysMemo : undefined;
-    if (memo && memo.value === value && memo.options === given) {
-      return memo;
-    }
-    if (memo && memo.itemToValue === itemToValue && holds(memo, value)) {
-      memo.value = value;
-      memo.options = given;
-      return memo;
-    }
-    const values2 = [...listOf(value)];
-    const keys2 = values2.map((item, index) => waiting?.keys.get(index) ?? toKey(item));
-    return keysMemo = {
-      value,
-      options: given,
-      itemToValue,
-      values: values2,
-      keys: keys2,
-      set: new Set(keys2),
-      restoring: waiting
-    };
-  }
-  function stopRestoring() {
-    stopWaiting?.();
-    stopWaiting = restoring = undefined;
-  }
-  function fillArrived() {
-    const current = restoring;
-    if (!current) {
-      return;
-    }
-    if (store.get().value !== current.value) {
-      return stopRestoring();
-    }
-    const values2 = [...listOf(current.value)];
-    const keys2 = new Map(current.keys);
-    for (const [index, key] of current.keys) {
-      const value2 = listbox.valueOf(key);
-      if (value2 === undefined) {
-        continue;
-      }
-      values2[index] = value2;
-      keys2.delete(index);
-    }
-    if (keys2.size === current.keys.size) {
-      return;
-    }
-    const value = Array.isArray(current.value) ? values2 : values2[0];
-    if (keys2.size) {
-      restoring = { value, keys: keys2 };
-    } else {
-      stopRestoring();
-    }
-    filling = true;
-    try {
-      store.set({ value });
-    } finally {
-      filling = false;
-    }
-  }
-  const values = () => memoFor(store.get().value).values;
-  const keys = () => memoFor(store.get().value).keys;
-  function isSelected(key, itemValue) {
-    const equal = options().isItemEqualToValue;
-    if (equal && itemValue !== undefined) {
-      return values().some((value) => equal(itemValue, value));
-    }
-    return memoFor(store.get().value).set.has(key);
-  }
-  function labelOf(value) {
-    const itemToLabel = options().itemToLabel;
-    if (itemToLabel) {
-      return itemToLabel(value);
-    }
-    const label = listbox.labelOf(toKey(value));
-    if (label !== undefined) {
-      return label;
-    }
-    return typeof value === "string" ? value : toKey(value);
-  }
-  function queueLabels() {
-    if (labelsQueued) {
-      return;
-    }
-    labelsQueued = true;
-    queueMicrotask(() => {
-      labelsQueued = false;
-      store.set({ labels: listbox.labelsVersion() });
-    });
-  }
-  const unlabeled = () => keys().filter((key) => listbox.labelOf(key) === undefined);
-  return {
-    values,
-    keys,
-    keysOf: (value) => memoFor(value).keys,
-    isSelected,
-    labelOf,
-    labels() {
-      const next = values().map(labelOf);
-      if (next.length !== lastLabels.length || next.some((label, index) => label !== lastLabels[index])) {
-        lastLabels = next;
-      }
-      return lastLabels;
-    },
-    queueLabels,
-    learn(find) {
-      if (options().itemToLabel) {
-        return false;
-      }
-      const unmounted = new Set(keys().filter((key) => !listbox.element(key)));
-      if (!unmounted.size) {
-        return false;
-      }
-      const version = listbox.labelsVersion();
-      for (const { value, label } of find(unmounted)) {
-        listbox.remember(toKey(value), label, value);
-      }
-      const changed = listbox.labelsVersion() !== version;
-      if (changed && learned) {
-        queueLabels();
-      }
-      learned = true;
-      return changed;
-    },
-    needsItems: (hasValueIcon) => unlabeled().length > 0 || hasValueIcon && keys().length > 0,
-    toggled(key, itemValue) {
-      if (!isSelected(key, itemValue)) {
-        return [...values(), itemValue];
-      }
-      return values().filter((value) => toKey(value) !== key);
-    },
-    without: (key) => values().filter((value) => toKey(value) !== key),
-    empty: () => store.get().multiple ? [] : null,
-    restore(saved, write) {
-      stopRestoring();
-      let keys2 = [];
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          keys2 = parsed;
-        }
-      } catch {}
-      const { multiple } = store.get();
-      if (!multiple) {
-        keys2 = keys2.slice(0, 1);
-      }
-      const waiting = /* @__PURE__ */ new Map;
-      const found = keys2.map((key, index) => {
-        const value2 = listbox.valueOf(key);
-        if (value2 === undefined) {
-          waiting.set(index, key);
-        }
-        return value2 ?? key;
-      });
-      const value = multiple ? found : found[0] ?? null;
-      if (!waiting.size) {
-        return write(value);
-      }
-      const request = { value, keys: waiting };
-      restoring = request;
-      write(value);
-      if (restoring !== request) {
-        return;
-      }
-      const held = store.get().value;
-      if (!sameValue(held, value)) {
-        return stopRestoring();
-      }
-      restoring = { value: held, keys: waiting };
-      stopWaiting = store.subscribe(fillArrived);
-    },
-    stopRestoring,
-    isFilling: () => filling
-  };
-}
-var listFormats, holds = (memo, value) => Array.isArray(value) ? sameValue(memo.values, value) : memo.value === value;
-var init_listbox_value = __esm(() => {
-  init_derive();
-  init_store();
-  listFormats = /* @__PURE__ */ new Map;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/kernel/early-text.js
-function noteEarlyText() {
-  if (early3 || typeof document === "undefined") {
-    return;
-  }
-  early3 = /* @__PURE__ */ new WeakMap;
-  for (const input of Array.from(document.querySelectorAll("input"))) {
-    if (input.value !== input.defaultValue) {
-      early3.set(input, input.value);
-    }
-  }
-}
-var early3;
-var init_early_text = () => {};
-
-// node_modules/@ui-sdk/core/dist/foundation/forms/value.js
-function prototypeValue(el) {
-  return Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value");
-}
-function pageDocument(el) {
-  const doc = el.ownerDocument;
-  return doc.defaultView ? doc : globalThis.document ?? doc;
-}
-function afterReset(event, run) {
-  setTimeout(() => {
-    if (!event.defaultPrevented) {
-      run();
-    }
-  });
-}
-function writingFromScript(el) {
-  for (let node = el;node; node = node.parentElement) {
-    if (scriptWrites.has(node)) {
-      return true;
-    }
-  }
-  return false;
-}
-function writeValue(el, value, options) {
-  if (options?.asUser && !writingFromScript(el)) {
-    prototypeValue(el).set.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-  } else if (el.value !== value) {
-    el.value = value;
-  }
-}
-function notify(el, source) {
-  watchers2.get(el)?.forEach((listener) => listener(source));
-}
-function watchValue(el, listener) {
-  let listeners = watchers2.get(el);
-  if (!listeners) {
-    listeners = /* @__PURE__ */ new Set;
-    watchers2.set(el, listeners);
-    intercept(el);
-  }
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size) {
-      return;
-    }
-    watchers2.delete(el);
-    release3(el);
-  };
-}
-function intercept(el) {
-  let layer = wrapped.get(el);
-  if (!layer || !Object.getOwnPropertyDescriptor(el, "value")) {
-    const own = Object.getOwnPropertyDescriptor(el, "value");
-    const base = own ?? prototypeValue(el);
-    const wrapper2 = {
-      configurable: true,
-      enumerable: base.enumerable,
-      get() {
-        return base.get.call(el);
-      },
-      set(value) {
-        base.set.call(el, value);
-        notify(el, "write");
-      }
-    };
-    Object.defineProperty(el, "value", wrapper2);
-    layer = {
-      wrapper: wrapper2,
-      unwrap: () => {
-        if (own) {
-          Object.defineProperty(el, "value", own);
-        } else {
-          delete el.value;
-        }
-      }
-    };
-    wrapped.set(el, layer);
-  }
-  const { wrapper, unwrap } = layer;
-  const onInput = () => notify(el, "input");
-  const onReset = (event) => {
-    if (event.target === el.form) {
-      afterReset(event, () => notify(el, "reset"));
-    }
-  };
-  const doc = pageDocument(el);
-  el.addEventListener("input", onInput);
-  doc.addEventListener("reset", onReset, true);
-  restores.set(el, () => {
-    el.removeEventListener("input", onInput);
-    doc.removeEventListener("reset", onReset, true);
-    if (Object.getOwnPropertyDescriptor(el, "value")?.set === wrapper.set) {
-      unwrap();
-      wrapped.delete(el);
-    }
-  });
-}
-function release3(el) {
-  restores.get(el)?.();
-  restores.delete(el);
-}
-function keepsValueOnReset(value, defaultValue) {
-  return value !== undefined && defaultValue === undefined;
-}
-var watchers2, scriptWrites, restores, wrapped;
-var init_value = __esm(() => {
-  watchers2 = /* @__PURE__ */ new WeakMap;
-  scriptWrites = /* @__PURE__ */ new Set;
-  restores = /* @__PURE__ */ new WeakMap;
-  wrapped = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/forms/form.js
-function formInternals(el) {
-  return el ? internalsOf.get(el)?.internals : undefined;
-}
-function valueMissingMessage(type) {
-  if (typeof document === "undefined") {
-    return "";
-  }
-  if (!messages.has(type)) {
-    const control = type === "select" ? document.createElement("select") : Object.assign(document.createElement("input"), { type });
-    control.name = "message";
-    control.required = true;
-    messages.set(type, control.validationMessage);
-  }
-  return messages.get(type);
-}
-function submitImplicitly(form) {
-  if (!form) {
-    return;
-  }
-  const button = defaultButton(form);
-  if (button) {
-    if (!button.disabled) {
-      button.click();
-    }
-    return;
-  }
-  if (blocking(Array.from(form.elements)).filter((el) => !segments.has(el)).length <= 1) {
-    form.requestSubmit();
-  }
-}
-function dispatchChange(el, types = ["input", "change"]) {
-  if (!el || writingFromScript(el)) {
-    return;
-  }
-  queueMicrotask(() => {
-    if (!el.isConnected) {
-      return;
-    }
-    if (types.includes("input")) {
-      el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-    }
-    if (types.includes("change")) {
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  });
-}
-function watchDocumentReset(input, run) {
-  const doc = pageDocument(input);
-  let watcher = documentResets.get(doc);
-  if (!watcher) {
-    const entries = /* @__PURE__ */ new Set;
-    const listen = (event) => {
-      for (const entry2 of entries) {
-        if (event.target === entry2.input.form) {
-          afterReset(event, entry2.run);
-        }
-      }
-    };
-    doc.addEventListener("reset", listen, true);
-    watcher = { entries, listen };
-    documentResets.set(doc, watcher);
-  }
-  const entry = { input, run };
-  watcher.entries.add(entry);
-  return () => {
-    watcher.entries.delete(entry);
-    if (!watcher.entries.size) {
-      doc.removeEventListener("reset", watcher.listen, true);
-      documentResets.delete(doc);
-    }
-  };
-}
-function associate(input, options) {
-  const unwatchReset = watchDocumentReset(input, () => {
-    options.reset();
-    options.write();
-  });
-  const onFocus = () => options.focus();
-  input.addEventListener("focus", onFocus);
-  const unwatchFieldsets = watchFieldsets(input, options.disabled);
-  return () => {
-    unwatchReset();
-    input.removeEventListener("focus", onFocus);
-    unwatchFieldsets();
-  };
-}
-function watchFieldsets(el, onChange) {
-  let disabled;
-  let observer;
-  let active = true;
-  const check = () => {
-    let lastFieldset = null;
-    let now = false;
-    for (let node = el.parentElement;node; node = node.parentElement) {
-      if (node instanceof HTMLFieldSetElement) {
-        lastFieldset = node;
-        if (!now && node.disabled) {
-          const legend = node.querySelector(":scope > legend");
-          if (!legend?.contains(el)) {
-            now = true;
-          }
-        }
-      }
-    }
-    if (lastFieldset && typeof MutationObserver !== "undefined") {
-      observer ??= new MutationObserver(check);
-      observer.disconnect();
-      for (let node = el.parentElement;node; node = node.parentElement) {
-        observer.observe(node, {
-          childList: true,
-          attributeFilter: ["disabled"]
-        });
-        if (node === lastFieldset) {
-          break;
-        }
-      }
-    } else {
-      observer?.disconnect();
-    }
-    if (now !== disabled) {
-      onChange(disabled = now);
-    }
-  };
-  const watch = () => {
-    if (!active) {
-      return;
-    }
-    check();
-    moves.set(el, check);
-  };
-  if (el.isConnected) {
-    watch();
-  } else {
-    queueMicrotask(watch);
-  }
-  return () => {
-    active = false;
-    observer?.disconnect();
-    moves.delete(el);
-  };
-}
-function bindHiddenInput(input, options) {
-  const write = () => {
-    const checked = options.checked();
-    if (input.checked !== checked) {
-      input.checked = checked;
-    }
-    const indeterminate = options.indeterminate?.() ?? false;
-    if (input.indeterminate !== indeterminate) {
-      input.indeterminate = indeterminate;
-    }
-  };
-  write();
-  const cleanups = [
-    options.subscribe(write),
-    associate(input, { ...options, write })
-  ];
-  const onClick = (event) => {
-    const control = options.control?.();
-    if (!control || isLabelable(control)) {
-      return;
-    }
-    event.preventDefault();
-    options.focus();
-    options.activate?.(event);
-  };
-  input.addEventListener("click", onClick);
-  cleanups.push(() => input.removeEventListener("click", onClick));
-  queueMicrotask(() => {
-    const control = options.control?.();
-    if (control && !isLabelable(control)) {
-      cleanups.push(labelledBy(control, () => labelsOf2(input)));
-    }
-  });
-  return () => cleanups.forEach((cleanup) => cleanup());
-}
-function bindValueInput(input, options) {
-  const write = () => writeValue(input, options.value());
-  write();
-  const onChange = (event) => {
-    if (!trusted(event) || input.value === options.value()) {
-      return;
-    }
-    options.autofill?.(input.value);
-    write();
-  };
-  input.addEventListener("change", onChange);
-  const cleanups = [
-    options.subscribe(write),
-    associate(input, { ...options, write }),
-    () => input.removeEventListener("change", onChange)
-  ];
-  return () => cleanups.forEach((cleanup) => cleanup());
-}
-function bindInternals(el, options) {
-  const attached = internalsOf.get(el);
-  return attached ? attached.bind(el, attached.internals, options) : () => {};
-}
-function isLabelable(el) {
-  return el instanceof HTMLButtonElement || el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || el instanceof HTMLMeterElement || el instanceof HTMLOutputElement || el instanceof HTMLProgressElement || internalsOf.has(el);
-}
-function nameFromLabels(el, target = el) {
-  return formInternals(el) ? labelledBy(target, () => labelsOf2(el), el) : () => {};
-}
-function nameFromLegend(el) {
-  return labelledBy(el, () => {
-    const labels = formInternals(el) ? labelsOf2(el) : [];
-    const set = el.parentElement?.closest(setSelector);
-    if (labels.length || !set || el instanceof HTMLFieldSetElement) {
-      return labels;
-    }
-    return [
-      ...set.querySelectorAll(':scope > legend, [data-slot="field-legend"]')
-    ].filter((legend) => legend.closest(setSelector) === set && !legend.contains(el));
-  });
-}
-function labelsOf2(el) {
-  const labels = [];
-  const around = el.closest("label");
-  if (around?.control === el) {
-    labels.push(around);
-  }
-  if (el.id) {
-    const root = el.getRootNode();
-    root.querySelectorAll(`label[for="${CSS.escape(el.id)}"]`).forEach((label) => {
-      if (label !== around && label.control === el) {
-        labels.push(label);
-      }
-    });
-  }
-  return labels.sort(documentOrder);
-}
-function labelledBy(el, findLabels, watch = el) {
-  let written;
-  const update = () => {
-    const current = el.getAttribute("aria-labelledby");
-    if (current !== null && current !== written) {
-      return;
-    }
-    if (el.hasAttribute("aria-label")) {
-      if (written !== undefined) {
-        el.removeAttribute("aria-labelledby");
-      }
-      written = undefined;
-      return;
-    }
-    const labels = findLabels();
-    for (const label of labels) {
-      if (!label.id) {
-        label.id = `ui-sdk-native-label-${++labelCount.count}`;
-      }
-    }
-    const ids = labels.map((label) => label.id).join(" ");
-    if (!ids) {
-      if (written !== undefined) {
-        el.removeAttribute("aria-labelledby");
-      }
-      written = undefined;
-      return;
-    }
-    written = ids;
-    if (current !== ids) {
-      el.setAttribute("aria-labelledby", ids);
-    }
-  };
-  queueMicrotask(update);
-  watch.addEventListener("focusin", update);
-  return () => watch.removeEventListener("focusin", update);
-}
-var internalsOf, messages, blocksImplicitSubmission, segments, defaultButton = (form) => Array.from(form.getRootNode().querySelectorAll("button, input[type=submit], input[type=image]")).find((el) => el.form === form && (el.type === "submit" || el.type === "image")), blocking = (elements) => elements.filter((el) => el instanceof HTMLInputElement && blocksImplicitSubmission.has(el.type)), hiddenInputStyle = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;opacity:0;pointer-events:none", documentResets, moves, isDisabled = (state) => state.disabled || state.formDisabled, watchFormDisabled = (el, store) => watchFieldsets(el, (formDisabled) => store.set({ formDisabled })), labelCount, setSelector = 'fieldset, [data-slot="field-set"]';
-var init_form = __esm(() => {
-  init_order();
-  init_trusted();
-  init_value();
-  internalsOf = /* @__PURE__ */ new WeakMap;
-  messages = /* @__PURE__ */ new Map;
-  blocksImplicitSubmission = /* @__PURE__ */ new Set([
-    "text",
-    "search",
-    "url",
-    "tel",
-    "email",
-    "password",
-    "date",
-    "month",
-    "week",
-    "time",
-    "datetime-local",
-    "number"
-  ]);
-  segments = /* @__PURE__ */ new WeakSet;
-  documentResets = /* @__PURE__ */ new WeakMap;
-  moves = /* @__PURE__ */ new WeakMap;
-  labelCount = globalThis[/* @__PURE__ */ Symbol.for("ui-sdk.label-ids@1")] ??= { count: 0 };
 });
 
 // node_modules/@ui-sdk/core/dist/foundation/lists/listbox-listing.js
@@ -54591,7 +54133,7 @@ function warnIfUnnamed(el, message, from, named = () => false) {
     return;
   }
   setTimeout(() => {
-    if (!el.isConnected || named() || el.getAttribute("aria-labelledby") || el.getAttribute("aria-label") || labelsOf2(el).length) {
+    if (!el.isConnected || named() || el.getAttribute("aria-labelledby") || el.getAttribute("aria-label") || labelsOf(el).length) {
       return;
     }
     warn(message, from);
@@ -55012,6 +54554,24 @@ var init_listbox_keys = __esm(() => {
   init_attrs();
 });
 
+// node_modules/@ui-sdk/core/dist/foundation/text/name-check.js
+function checkName(el, part, from) {
+  if (typeof document === "undefined") {
+    return;
+  }
+  setTimeout(() => {
+    if (el.isConnected && !el.closest('[aria-hidden="true"]') && !hasAccessibleName(el) && !namers.get(el)?.()) {
+      warn(`${part} has no accessible name. Add text or an aria-label.`, from);
+    }
+  });
+}
+var namers;
+var init_name_check = __esm(() => {
+  init_dev();
+  init_accessible_name();
+  namers = /* @__PURE__ */ new WeakMap;
+});
+
 // node_modules/@ui-sdk/core/dist/foundation/lists/item-icon.js
 function mark(el, attribute) {
   let counts = marks.get(el);
@@ -55142,7 +54702,7 @@ function endComposition(context, store, key, value, event) {
   if (typeof callback === "function") {
     callback(value, details);
   }
-  watchers.change?.(context.id, key, value, details, value);
+  watchers2.change?.(context.id, key, value, details, value);
 }
 var hangul;
 var init_composition = __esm(() => {
@@ -55498,65 +55058,252 @@ var init_live = __esm(() => {
   found = /* @__PURE__ */ new WeakMap;
 });
 
-// node_modules/@ui-sdk/core/dist/foundation/platform/button.js
-function buttonElement(el) {
-  if (el.tagName === "BUTTON") {
-    return "button";
+// node_modules/@ui-sdk/core/dist/foundation/shortcuts/shortcut-order.js
+function shortcutOrder(layer, find, persistent = () => false, inPopup = () => false) {
+  if (!layer) {
+    return 0;
   }
-  if (el.matches("a[href]")) {
-    return "link";
+  const el = typeof layer === "function" ? layer() : layer;
+  if (!el || !el.isConnected) {
+    return null;
   }
-  return "other";
-}
-function buttonRole(elementOf) {
-  return {
-    role: (state, context) => elementOf(state, context) === "other" ? "button" : undefined,
-    roles: ["button"]
-  };
-}
-function buttonElementAttrs(element, options) {
-  const native = element === "button";
-  const unknown = element === "unknown";
-  const mayBeNative = native || unknown;
-  const unfocusable = options.disabled && !options.focusable;
-  const leavesTabOrder = unfocusable && !mayBeNative;
-  const defaultTabindex = leavesTabOrder ? "-1" : element === "other" ? "0" : undefined;
-  return {
-    type: mayBeNative ? options.type : undefined,
-    disabled: mayBeNative && unfocusable ? "" : undefined,
-    "aria-disabled": options.disabled && (unknown || !(native && unfocusable)) ? "true" : undefined,
-    tabindex: options.tabindex ?? defaultTabindex
-  };
-}
-function keyClick(event, el) {
-  const click = () => typeof el.click === "function" ? el.click() : el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-  if (trusted(event)) {
-    withSource("keyboard", click);
-  } else {
-    click();
+  if (persistent(el)) {
+    return Infinity;
   }
-}
-function buttonKeydown(event, el) {
-  if (event.target !== el || buttonElement(el) !== "other") {
-    return;
+  const open = find(el);
+  if (open) {
+    return open.order ?? 0;
   }
-  if (event.key === "Enter") {
-    event.preventDefault();
-    if (!event.repeat) {
-      keyClick(event, el);
+  return inPopup(el) ? null : 0;
+}
+function isShortcutAllowed(order, blocking) {
+  if (order === null) {
+    return false;
+  }
+  return blocking === undefined || order >= blocking;
+}
+function isTypingIn(target) {
+  if (!target || !target.tagName) {
+    return false;
+  }
+  const el = target;
+  if (el.isContentEditable) {
+    return true;
+  }
+  if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") {
+    return true;
+  }
+  if (el.tagName !== "INPUT") {
+    return false;
+  }
+  const type = el.type;
+  return !/^(button|checkbox|radio|submit|reset|range|color|file|image)$/.test(type);
+}
+var init_shortcut_order = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/shortcuts/create-shortcuts.js
+function escapesLayerAbove(order) {
+  const top = activeLayers().filter((layer) => (layer.el?.ownerDocument ?? document) === document).at(-1);
+  return !!top?.onEscape && top.takesEscape?.() !== false && (top.order ?? 0) > order;
+}
+function normalize2(keys) {
+  return ariaKeyshortcuts(keys, true).split("+").sort().join("+");
+}
+function createShortcuts() {
+  const entries = [];
+  const scopes = /* @__PURE__ */ new Set;
+  let next = 0;
+  let off;
+  function topBlocking() {
+    return activeLayers().filter((layer) => layer.blocking).at(-1)?.order;
+  }
+  function runnable(entry, blocking) {
+    const { scope, when, layer } = entry.options;
+    if (scope !== undefined && !scopes.has(scope)) {
+      return null;
     }
-  } else if (event.key === " ") {
+    if (when && !when()) {
+      return null;
+    }
+    const order = shortcutOrder(layer, findLayer, inPersistentLayer, inPopupElement);
+    return isShortcutAllowed(order, blocking) ? order : null;
+  }
+  function onKeydown(event) {
+    if (event.defaultPrevented || isComposing(event)) {
+      return;
+    }
+    let context;
+    let best;
+    const apple = isApple();
+    for (const entry of entries) {
+      const keys = keysOf(entry);
+      if (!keys || !matchesShortcut(event, keys, apple)) {
+        continue;
+      }
+      context ??= {
+        typing: isTypingIn(event.composedPath()[0]),
+        blocking: topBlocking()
+      };
+      if (context.typing && !entry.options.allowInInput && !hasCommandModifier(keys)) {
+        continue;
+      }
+      const order = runnable(entry, context.blocking);
+      if (order === null) {
+        continue;
+      }
+      if (!best || order > best.order || order === best.order && entry.id > best.entry.id) {
+        best = { entry, order };
+      }
+    }
+    if (!best || event.repeat && !best.entry.options.repeat || event.key === "Escape" && escapesLayerAbove(best.order)) {
+      return;
+    }
     event.preventDefault();
+    best.entry.handler(event);
   }
-}
-function buttonKeyup(event, el) {
-  if (event.target === el && event.key === " " && buttonElement(el) === "other") {
-    keyClick(event, el);
+  function listen() {
+    if (off || !isBrowser) {
+      return;
+    }
+    off = on(document, "keydown", onKeydown);
   }
+  return {
+    register(keys, handler, options = {}) {
+      const key = typeof keys === "string" ? normalize2(keys) : undefined;
+      const clash = dev && key !== undefined && !options.when && entries.some((entry2) => typeof entry2.keys === "string" && normalize2(entry2.keys) === key && entry2.options.scope === options.scope && entry2.options.layer === options.layer && !entry2.options.when);
+      if (clash) {
+        warn(`The shortcut "${keys}" is registered twice in the same scope. The newest one wins.`);
+      }
+      const entry = { keys, handler, options, id: next++ };
+      entries.push(entry);
+      listen();
+      return () => {
+        const index = entries.indexOf(entry);
+        if (index !== -1) {
+          entries.splice(index, 1);
+        }
+        if (!entries.length) {
+          off?.();
+          off = undefined;
+        }
+      };
+    },
+    list() {
+      const blocking = isBrowser ? topBlocking() : undefined;
+      const apple = isApple();
+      return entries.filter((entry) => !!keysOf(entry) && runnable(entry, blocking) !== null).map((entry) => ({
+        keys: keysOf(entry),
+        hint: formatShortcut(keysOf(entry), apple),
+        ariaKeyshortcuts: ariaKeyshortcuts(keysOf(entry), apple),
+        description: entry.options.description,
+        scope: entry.options.scope
+      }));
+    },
+    setScope(name, active) {
+      if (active) {
+        scopes.add(name);
+      } else {
+        scopes.delete(name);
+      }
+    },
+    isScopeActive: (name) => scopes.has(name),
+    destroy() {
+      entries.length = 0;
+      scopes.clear();
+      off?.();
+      off = undefined;
+    }
+  };
 }
-var init_button = __esm(() => {
-  init_details();
-  init_trusted();
+var keysOf = (entry) => (typeof entry.keys === "function" ? entry.keys() : entry.keys) || undefined;
+var init_create_shortcuts = __esm(() => {
+  init_dev();
+  init_layers();
+  init_env();
+  init_platform();
+  init_popup_elements();
+  init_events();
+  init_shortcut_order();
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/shortcuts/shortcuts.js
+var shortcuts;
+var init_shortcuts = __esm(() => {
+  init_dev();
+  init_create_shortcuts();
+  shortcuts = globalThis[/* @__PURE__ */ Symbol.for("ui-sdk.shortcuts@1")] ??= createShortcuts();
+  exposeShortcuts(() => shortcuts.list());
+});
+
+// node_modules/@ui-sdk/core/dist/foundation/shortcuts/shortcut-slot.js
+function shortcutText(shortcut, apple) {
+  return shortcut ? formatShortcut(shortcut, apple) : "";
+}
+function adoptPlatform(store) {
+  queueMicrotask(() => store.get().apple !== isApple() && store.set({ apple: isApple() }));
+}
+function bindPartShortcut(keys, handler, options, onProps, store) {
+  let current;
+  let off;
+  const update = () => {
+    const next = keys() || undefined;
+    if (next === current) {
+      return;
+    }
+    off?.();
+    current = next;
+    if (next) {
+      if (store) {
+        adoptPlatform(store);
+      }
+      off = shortcuts.register(next, handler, options);
+    } else {
+      off = undefined;
+    }
+  };
+  update();
+  const unwatch = onProps(update);
+  return () => {
+    unwatch();
+    off?.();
+  };
+}
+function shortcutOf(context, slot, el, { beside = false } = {}) {
+  const parts = "parts" in context ? context : { parts: () => partsOf(context) };
+  const owner = elements(parts, slot).find((entry) => entry.el.contains(el) || beside && !!el.parentElement?.contains(entry.el));
+  return owner?.props?.shortcut;
+}
+function shortcutSlot(slot, inherited) {
+  return slot({
+    props: { shortcut: "string" },
+    state: (state, part) => ({
+      text: shortcutText(part.props.shortcut ?? inherited(state), state.apple)
+    }),
+    attrs: () => ({ "aria-hidden": "true", translate: "no" }),
+    asleep(el, part) {
+      const { store, props } = part;
+      adoptPlatform(store);
+      if (el.childNodes.length) {
+        return;
+      }
+      const write = () => {
+        const state = store.get();
+        el.textContent = shortcutText(props.shortcut ?? inherited(state, el, part), state.apple);
+      };
+      write();
+      const off = store.subscribe(write);
+      return () => {
+        off();
+        el.textContent = "";
+      };
+    }
+  });
+}
+var init_shortcut_slot = __esm(() => {
+  init_platform();
+  init_elements();
+  init_part();
+  init_shortcuts();
 });
 
 // node_modules/@ui-sdk/core/dist/components/select/select-keyboard.js
@@ -56790,103 +56537,369 @@ var init_renderer = __esm(() => {
   init_platform();
 });
 
-// node_modules/@ui-sdk/core/dist/components/button/button.js
-function buttonApiBody(context) {
-  const { store, options } = context;
-  const changeSource = inputSource();
-  const write = (key, value, source) => {
-    if (sameValue(store.get()[key], value)) {
-      return;
-    }
-    store.set({ [key]: value });
-    log(context, key, value, { reason: "action", source });
-  };
-  announcePending(context, () => store.get().pending);
-  return {
-    internal: {
-      press(event, action = (details) => options().action?.(event, details)) {
-        const state = store.get();
-        if (isDisabled(state) || state.pending) {
-          return event?.preventDefault();
-        }
-        const source = changeSource("action", event);
-        write("error", undefined, source);
-        runAction(action, source, {
-          pending: (pending) => write("pending", pending, source),
-          done: () => {},
-          failed: (error) => write("error", error, source)
-        });
-      }
+// node_modules/@ui-sdk/core/dist/foundation/popups/modal-attribute.js
+function modalAttribute(attribute) {
+  if (attribute === null) {
+    return;
+  }
+  if (attribute === "false") {
+    return false;
+  }
+  if (attribute === "pointer" || attribute === "trap-focus") {
+    return attribute;
+  }
+  return true;
+}
+function pointerModalAttribute(attribute) {
+  if (attribute === null) {
+    return;
+  }
+  if (attribute === "false") {
+    return false;
+  }
+  if (attribute === "pointer") {
+    return "pointer";
+  }
+  return true;
+}
+var init_modal_attribute = () => {};
+
+// node_modules/@ui-sdk/core/dist/foundation/popups/popup-slots.js
+function triggerKeydown(internal, event, el, key, props) {
+  if (internal.press?.keydown(event, el, key, props) || internal.focus?.keydown(event)) {
+    return;
+  }
+  internal.popup.triggerKeydown(event);
+}
+function contentKeydown(internal, event, el) {
+  if (ownsEvent(el, event)) {
+    internal.popup.keydown(event);
+  }
+}
+function bindPopupContent(el, internal, key, part) {
+  const {
+    preset,
+    control,
+    contentProps,
+    triggerElement,
+    element,
+    popup,
+    press,
+    rules,
+    presentation
+  } = internal;
+  const { placement } = preset;
+  preset.resetStyles?.bind(el);
+  const inline = !!contentProps(key).inline;
+  return (presentation ?? popup).bind(el, {
+    inline,
+    anchor: () => control.anchor() ?? placement?.anchor(el, contentProps().anchor, triggerElement),
+    position: placement && !inline ? () => placement.options(contentProps(key), { side: preset.side, align: "center" }, element("arrow")) : undefined,
+    rendered: part && ((listener) => onProps(part, listener)),
+    initialFocus: press && (() => press.initialFocus(popup.element(), contentProps().initialFocus, rules?.preferredFocus)),
+    chosenFocus: press && (() => (contentProps().initialFocus ?? "auto") !== "auto"),
+    backdrop: () => element("backdrop"),
+    ...rules?.bind?.()
+  });
+}
+function bindTrigger(store, key, next) {
+  if (store.get().trigger === null) {
+    store.set({ trigger: key });
+  }
+  return () => {
+    if (store.get().trigger === key && !store.get().open) {
+      store.set({ trigger: next?.(key) ?? null });
     }
   };
 }
-var buttonApi, buttonPrimitive, button;
-var init_button2 = __esm(() => {
-  init_form();
-  init_action();
-  init_button();
-  init_primitive();
-  init_change();
-  init_input_source();
-  init_store();
-  buttonApi = buttonApiBody;
-  buttonPrimitive = /* @__PURE__ */ definePrimitive({
-    name: "button",
-    options: {
+function popupTrigger(slot) {
+  return slot({
+    props: {
+      id: "id",
       disabled: "boolean",
       focusableWhenDisabled: "boolean",
-      type: "string",
-      pendingAnnouncement: "string",
-      action: "action"
+      payload: "value"
+    },
+    state: (state, { key, props }) => ({
+      open: state.open && (state.trigger === null || state.trigger === key),
+      disabled: !!props.disabled
+    }),
+    attrs: (state, { id, key, props, api }) => {
+      const { press, focus, role } = api.internal;
+      return (press ?? focus)?.triggerAttrs(state, id, key, props, role) ?? {};
+    },
+    on: {
+      pointerenter: (event, { api, key, props }) => !props.disabled && api.internal.hover?.enter(event, key, props.payload),
+      pointerleave: (event, { api }) => api.internal.hover?.leave(event),
+      focusin: (event, { api, key, props }) => !props.disabled && api.internal.focus?.enter(key, props.payload, event),
+      focusout: (event, { api }) => api.internal.focus?.leave(event),
+      keydown: (event, { api, el, key, props }) => el && triggerKeydown(api.internal, event, el, key, props)
+    },
+    press: ({ api, key, props }, event) => api.internal.press?.press(key, props, event),
+    bind(el, { api, key, id, store }) {
+      if (dev) {
+        checkName(el, "The trigger", { component: api.internal.label, id });
+      }
+      const unbind = bindTrigger(store, key, api.internal.nextTrigger);
+      if (store.get().trigger === key && !el.hasAttribute("id")) {
+        el.id = `${id}-trigger`;
+      }
+      return unbind;
+    }
+  });
+}
+function popupContent(slot) {
+  return slot({
+    props: {
+      side: "string",
+      align: "string",
+      sideOffset: "number",
+      alignOffset: "number",
+      collisionPadding: "number",
+      container: "value",
+      arrowPadding: "number",
+      anchor: "string",
+      initialFocus: "string",
+      finalFocus: "string",
+      keepMounted: "boolean"
+    },
+    connect: registerPopupElement,
+    role: (state, { api }) => api.internal.role,
+    roles: ["dialog", "alertdialog", "menu", "tooltip"],
+    keys: ["Tab"],
+    state: (state) => ({
+      open: state.open,
+      modal: state.modal,
+      presentation: state.presentation,
+      payload: state.payload
+    }),
+    present: (state, { props, api }) => state.mounted || !!props.keepMounted || api.internal.role === "tooltip",
+    attrs: (state, { id, api }) => {
+      const { role, press, triggerName } = api.internal;
+      return {
+        ...popupContentAttrs(state, id),
+        tabindex: role === "tooltip" ? undefined : "-1",
+        ...press?.contentAttrs(state, id, role),
+        ...triggerName?.contentAttrs(state, id)
+      };
+    },
+    on: {
+      keydown: (event, { api, el }) => el && contentKeydown(api.internal, event, el),
+      pointerenter: (event, { api }) => api.internal.hover?.enter(event),
+      pointerleave: (event, { api }) => api.internal.hover?.leaveContent(event)
+    },
+    bind(el, part) {
+      settleFlag(part.store, "titled");
+      const name = () => {
+        const named = el.hasAttribute("aria-label");
+        if (named !== !!part.store.get().named) {
+          later(part.store, (draft) => {
+            draft.named = named;
+          });
+        }
+      };
+      name();
+      const observer = new MutationObserver(name);
+      observer.observe(el, { attributeFilter: ["aria-label"] });
+      const unbind = bindPopupContent(el, part.api.internal, part.key, part);
+      return () => {
+        observer.disconnect();
+        unbind?.();
+      };
+    }
+  });
+}
+function popupViewport(slot) {
+  return slot({ present: (state) => state.presentation === "sheet" });
+}
+function popupTitle(slot) {
+  return slot({
+    attrs: (state, { id }) => ({ id: `${id}-title` }),
+    bind: (el, { store }) => flagWhileBound(store, "titled", { now: true })
+  });
+}
+function popupDescription(slot) {
+  return slot({
+    attrs: (state, { id }) => ({ id: `${id}-description` }),
+    bind: (el, { store }) => flagWhileBound(store, "described", { now: true })
+  });
+}
+function popupClose(slot) {
+  return slot({
+    attrs: () => ({ type: "button" }),
+    press: ({ api }, event) => api.internal.control.hide({ reason: "close-press", event })
+  });
+}
+function popupArrow(slot) {
+  return slot({
+    state: (state) => ({ open: state.open }),
+    attrs: (state) => ({ "aria-hidden": "true", ...openAttrs(state.open) }),
+    bind(_, { api }) {
+      api.internal.popup.checkPlacement();
+    }
+  });
+}
+var init_popup_slots = __esm(() => {
+  init_dev();
+  init_name_check();
+  init_bound_keys();
+  init_attrs();
+  init_part();
+  init_popup();
+  init_popup_elements();
+});
+
+// node_modules/@ui-sdk/core/dist/components/popover/popover.js
+function popoverApiBody(context) {
+  const popup = createPopup(context, { preset: popoverPreset });
+  return {
+    ...popup,
+    internal: Object.assign(popup.internal, {
+      shortcutOf: (el) => shortcutOf(context, "trigger", el, { beside: true })
+    })
+  };
+}
+var popoverApi, popoverPrimitive, popover;
+var init_popover = __esm(() => {
+  init_dev();
+  init_name_check();
+  init_platform();
+  init_popup();
+  init_modal_attribute();
+  init_create_popup();
+  init_position();
+  init_popup_features();
+  init_popup_presets();
+  init_popup_slots();
+  init_primitive();
+  init_shortcut_slot();
+  init_modality();
+  init_part();
+  popoverApi = popoverApiBody;
+  popoverPrimitive = /* @__PURE__ */ definePrimitive({
+    name: "popover",
+    options: {
+      container: "value",
+      open: "boolean",
+      defaultOpen: "boolean",
+      onOpenChange: "callback",
+      onOpenChangeComplete: "callback",
+      onPayloadChange: "callback",
+      modal: modalAttribute,
+      openOnHover: "boolean",
+      delay: "number",
+      closeDelay: "number",
+      presentation: "string",
+      controller: "value",
+      dismissible: "boolean",
+      onDismissAttempt: "callback"
     },
     state: (options) => ({
-      disabled: !!options.disabled,
-      formDisabled: false,
-      focusableWhenDisabled: !!options.focusableWhenDisabled,
-      type: options.type ?? "button",
-      element: "unknown",
-      pending: false,
-      error: undefined
+      ...popupState(options),
+      modal: options.modal ?? false,
+      apple: initialApple()
     }),
-    sync: (options) => ({
-      disabled: !!options.disabled,
-      focusableWhenDisabled: !!options.focusableWhenDisabled,
-      type: options.type ?? "button"
-    }),
-    api: (context) => buttonApi(context),
-    slots: (slot) => ({
-      root: slot({
-        ...buttonRole((state) => state.element),
-        focus: "tab-stop",
-        state: (state) => ({
-          disabled: isDisabled(state),
-          pending: state.pending,
-          error: state.error
-        }),
-        attrs: (state) => ({
-          ...buttonElementAttrs(state.element, {
-            type: state.type,
-            disabled: isDisabled(state),
-            focusable: state.focusableWhenDisabled
+    asleep: (options) => options.open === undefined && !options.defaultOpen && !options.controller && !options.presentation && !options.openOnHover,
+    sync: (options) => options.open === undefined ? {} : { open: options.open },
+    api: popoverApi,
+    slots: (slot) => {
+      const trigger = popupTrigger(slot);
+      const content = popupContent(slot);
+      return {
+        trigger: slot({
+          props: {
+            id: "id",
+            disabled: "boolean",
+            focusableWhenDisabled: "boolean",
+            payload: "value",
+            shortcut: "string"
+          },
+          state: trigger.state,
+          attrs: (state, part) => ({
+            ...popupTriggerAttrs(state, part.id, "dialog", part.key, state.trigger === null ? firstAsleep(part, "trigger") ?? part.api.internal.firstTrigger() : undefined),
+            "aria-haspopup": "dialog",
+            type: "button",
+            ...disabledTriggerAttrs(part.props),
+            "aria-keyshortcuts": part.props.shortcut ? ariaKeyshortcuts(part.props.shortcut, state.apple) : undefined
           }),
-          ...state.pending && !isDisabled(state) && { "aria-disabled": "true" },
-          "aria-busy": state.pending ? "true" : undefined,
-          "data-disabled": isDisabled(state) ? "" : undefined,
-          "data-pending": state.pending ? "" : undefined
+          on: {
+            keydown: trigger.on.keydown,
+            pointerenter(event, context) {
+              if (!isAsleep(context)) {
+                trigger.on.pointerenter(event, context);
+              }
+            },
+            pointerleave(event, context) {
+              if (!isAsleep(context)) {
+                trigger.on.pointerleave(event, context);
+              }
+            }
+          },
+          press: trigger.press,
+          asleep(el, part) {
+            const { key, id, store } = part;
+            if (dev) {
+              checkName(el, "The trigger", { component: "popover", id });
+            }
+            styleReset.prepareClient("popover", "content");
+            preparePosition();
+            trackInput();
+            const unbind = bindTrigger(store, key, (leaving) => nextAsleep(part, "trigger", leaving));
+            if (store.get().trigger === key && !el.hasAttribute("id")) {
+              el.id = `${id}-trigger`;
+            }
+            const offShortcut = bindPartShortcut(() => part.props.shortcut, (event) => {
+              if (part.props.disabled) {
+                return;
+              }
+              const api = awake(part);
+              if (api.isOpen()) {
+                api.internal.control.hide({ reason: "shortcut", event });
+              } else {
+                api.internal.control.show({
+                  event,
+                  by: "keyboard",
+                  reason: "shortcut",
+                  trigger: key,
+                  payload: part.props.payload
+                });
+              }
+            }, { layer: el }, (listener) => onProps(part, listener), store);
+            return () => {
+              offShortcut();
+              unbind();
+            };
+          }
         }),
-        press: ({ api }, event) => api.internal.press(event),
-        on: {
-          keydown: (event, { el }) => buttonKeydown(event, el),
-          keyup: (event, { el }) => buttonKeyup(event, el)
-        },
-        bind(el, { store }) {
-          store.set({ element: buttonElement(el) });
-          return watchFormDisabled(el, store);
-        }
-      })
-    })
+        content: slot({
+          ...content,
+          role: "dialog",
+          present: (state, { props }) => state.mounted || !!props.keepMounted,
+          props: { ...content.props, inline: "boolean" },
+          bind(el, part) {
+            if (dev && el.querySelector("form") && el.parentElement?.closest("form")) {
+              warn("The content renders inside a form, which nests forms. Pass `container` to render it elsewhere.", { component: "popover", id: part.id });
+            }
+            return content.bind(el, part);
+          },
+          state: (state) => ({
+            open: state.open,
+            modal: state.modal,
+            presentation: state.presentation,
+            payload: state.payload
+          })
+        }),
+        viewport: popupViewport(slot),
+        title: popupTitle(slot),
+        description: popupDescription(slot),
+        close: popupClose(slot),
+        arrow: popupArrow(slot),
+        shortcut: shortcutSlot(slot, (_state, el, part) => el && part && shortcutOf(part, "trigger", el, { beside: true }))
+      };
+    },
+    agent: { actions: ["setOpen"] }
   });
-  button = buttonPrimitive;
+  popover = popoverPrimitive;
 });
 
 // node_modules/@ui-sdk/core/dist/foundation/forms/toggle-control.js
@@ -114011,9 +114024,9 @@ var init_error_404 = __esm(() => {
   init_renderer2();
   init_runtime();
   init_utils2();
-  init_popover();
-  init_renderer();
   init_button2();
+  init_renderer();
+  init_popover();
   init_switch();
   init_collapsible();
   init_pele();
@@ -114109,9 +114122,9 @@ var init_error_500 = __esm(() => {
   init_renderer2();
   init_runtime();
   init_utils2();
-  init_popover();
-  init_renderer();
   init_button2();
+  init_renderer();
+  init_popover();
   init_switch();
   init_collapsible();
   init_pele();
@@ -115374,100 +115387,6 @@ function usePart(handle, slot, slotProps = () => ({}), props, element = "div") {
     enumerable: true
   });
 }
-function controlledRef(controller) {
-  let current = controlled.get(controller);
-  if (!current)
-    controlled.set(controller, current = exports_vue.shallowRef(undefined));
-  return current;
-}
-function useControllerTarget(primitive, controller) {
-  const nearest = useScope(primitive)?.handle;
-  return () => {
-    const current = controller();
-    return (current && controlledRef(current).value) ?? nearest;
-  };
-}
-function connectedKey(primitive) {
-  let key = connectedKeys.get(primitive);
-  if (!key)
-    connectedKeys.set(primitive, key = /* @__PURE__ */ Symbol(`${primitive.name}-connected`));
-  return key;
-}
-function provideConnected(primitive, handle) {
-  exports_vue.provide(connectedKey(primitive), handle);
-}
-function useConnectedHandle(primitive) {
-  const connected = exports_vue.inject(connectedKey(primitive), null);
-  if (connected)
-    return connected;
-  const handle = useHandle(primitive);
-  return () => handle;
-}
-function renderUnbound(tag, props, { slots, state, children }) {
-  return renderElement(props, slots, state, {
-    tag,
-    children
-  });
-}
-function watchedRefs(handle) {
-  let lastRef;
-  const watched = Object.create(handle);
-  watched.slot = (name, props, user) => {
-    const result = handle.slot(name, props, user);
-    lastRef = result.ref;
-    return result;
-  };
-  const fast = partRenders.get(handle);
-  if (fast)
-    partRenders.set(watched, (name, props, user) => {
-      const result = fast(name, props, user);
-      if (result)
-        lastRef = result.ref;
-      return result;
-    });
-  return {
-    handle: watched,
-    release: () => lastRef?.(null)
-  };
-}
-function useConnectedPart(handle, bind, unbound) {
-  let current;
-  let bound;
-  exports_vue.onScopeDispose(() => bound?.scope.stop());
-  return () => {
-    const next = handle();
-    if (next !== current) {
-      current = next;
-      bound?.release();
-      bound?.scope.stop();
-      bound = next && bindTo(next, bind);
-    }
-    return bound ? bound.render() : unbound();
-  };
-}
-function bindTo(handle, bind) {
-  const scope = exports_vue.effectScope(true);
-  const watched = watchedRefs(handle);
-  return {
-    scope,
-    render: scope.run(() => bind(watched.handle)),
-    release: watched.release
-  };
-}
-function usePopupContainer(own) {
-  const inherited = exports_vue.inject(InheritedContainer, () => {
-    return;
-  });
-  return () => own() ?? inherited();
-}
-function renderPopup(element, container) {
-  const target = portalTarget(container);
-  const content = container ? [exports_vue.h(ContainerScope, { container }, () => element)] : [].concat(element);
-  return target ? exports_vue.h(PopupTeleport, { to: target }, () => content) : content.length === 1 ? content[0] : content;
-}
-function sheetViewport(popup, element) {
-  return popup.present("viewport") ? exports_vue.h("div", popup.slot("viewport", {}), [].concat(element)) : element;
-}
 function warnAttributes(name, attrs, read = []) {
   let hasExtra = false;
   for (const key in attrs)
@@ -115655,6 +115574,177 @@ function createParts(primitive, tags) {
   }
   return parts;
 }
+function controlledRef(controller) {
+  let current = controlled.get(controller);
+  if (!current)
+    controlled.set(controller, current = exports_vue.shallowRef(undefined));
+  return current;
+}
+function useControllerTarget(primitive, controller) {
+  const nearest = useScope(primitive)?.handle;
+  return () => {
+    const current = controller();
+    return (current && controlledRef(current).value) ?? nearest;
+  };
+}
+function connectedKey(primitive) {
+  let key = connectedKeys.get(primitive);
+  if (!key)
+    connectedKeys.set(primitive, key = /* @__PURE__ */ Symbol(`${primitive.name}-connected`));
+  return key;
+}
+function provideConnected(primitive, handle) {
+  exports_vue.provide(connectedKey(primitive), handle);
+}
+function useConnectedHandle(primitive) {
+  const connected = exports_vue.inject(connectedKey(primitive), null);
+  if (connected)
+    return connected;
+  const handle = useHandle(primitive);
+  return () => handle;
+}
+function renderUnbound(tag, props, { slots, state, children }) {
+  return renderElement(props, slots, state, {
+    tag,
+    children
+  });
+}
+function watchedRefs(handle) {
+  let lastRef;
+  const watched = Object.create(handle);
+  watched.slot = (name, props, user) => {
+    const result = handle.slot(name, props, user);
+    lastRef = result.ref;
+    return result;
+  };
+  const fast = partRenders.get(handle);
+  if (fast)
+    partRenders.set(watched, (name, props, user) => {
+      const result = fast(name, props, user);
+      if (result)
+        lastRef = result.ref;
+      return result;
+    });
+  return {
+    handle: watched,
+    release: () => lastRef?.(null)
+  };
+}
+function useConnectedPart(handle, bind, unbound) {
+  let current;
+  let bound;
+  exports_vue.onScopeDispose(() => bound?.scope.stop());
+  return () => {
+    const next = handle();
+    if (next !== current) {
+      current = next;
+      bound?.release();
+      bound?.scope.stop();
+      bound = next && bindTo(next, bind);
+    }
+    return bound ? bound.render() : unbound();
+  };
+}
+function bindTo(handle, bind) {
+  const scope = exports_vue.effectScope(true);
+  const watched = watchedRefs(handle);
+  return {
+    scope,
+    render: scope.run(() => bind(watched.handle)),
+    release: watched.release
+  };
+}
+function usePopupContainer(own) {
+  const inherited = exports_vue.inject(InheritedContainer, () => {
+    return;
+  });
+  return () => own() ?? inherited();
+}
+function renderPopup(element, container) {
+  const target = portalTarget(container);
+  const content = container ? [exports_vue.h(ContainerScope, { container }, () => element)] : [].concat(element);
+  return target ? exports_vue.h(PopupTeleport, { to: target }, () => content) : content.length === 1 ? content[0] : content;
+}
+function sheetViewport(popup, element) {
+  return popup.present("viewport") ? exports_vue.h("div", popup.slot("viewport", {}), [].concat(element)) : element;
+}
+function stageWorkName(flow, stage) {
+  if (!stage.ticket || !flow.wayfinder)
+    return stage.label;
+  const id = stage.ticket.replace(/^#/, "");
+  const match = (ticket) => ticket.id.replace(/^#/, "") === id;
+  return flow.wayfinder.tickets.find(match)?.title ?? flow.wayfinder.history.findLast((map) => map.tickets.some(match))?.tickets.find(match)?.title ?? stage.label;
+}
+function latestStatus(rounds) {
+  let latest;
+  for (const round of rounds)
+    if (!latest || round.seq >= latest.seq)
+      latest = round;
+  return latest?.now;
+}
+function blockerClearLabel(blocker) {
+  const count = new Set(blocker.tasks).size;
+  return count ? `unblocks ${count} ${count === 1 ? "task" : "tasks"}` : "clears a blocker";
+}
+function waitingQuestion(q, round) {
+  const timestamp = round?.time ? Date.parse(round.time) : NaN;
+  return {
+    id: q.id,
+    title: q.title,
+    q,
+    timestamp,
+    time: Number.isFinite(timestamp) ? round?.time : undefined
+  };
+}
+function mergeWaiting(items, blockers, rounds) {
+  const covering = /* @__PURE__ */ new Map;
+  for (const item of items)
+    if (item.q.clears && !covering.has(item.q.clears))
+      covering.set(item.q.clears, item);
+  const queue = [...items];
+  const covered = /* @__PURE__ */ new Set;
+  for (const blocker of blockers) {
+    if (blocker.resolved)
+      continue;
+    if (covering.has(blocker.id))
+      covered.add(blocker.id);
+    else
+      queue.push({
+        id: blocker.id,
+        title: blocker.text,
+        blocker,
+        time: blocker.opened,
+        timestamp: Date.parse(blocker.opened)
+      });
+  }
+  const seq = (item) => ("q" in item) ? rounds.get(item.q.round)?.seq ?? Infinity : Infinity;
+  queue.sort((a, b) => waitingOrder(a) - waitingOrder(b) || seq(a) - seq(b));
+  return {
+    queue,
+    covering,
+    covered,
+    oldest: queue[0],
+    count: queue.length
+  };
+}
+function catchUpNext(waitingTitle, agentName, starting = false) {
+  if (waitingTitle !== undefined)
+    return {
+      actor: "You",
+      action: waitingTitle
+    };
+  if (starting)
+    return {
+      actor: "Agent",
+      action: "is starting this Stage"
+    };
+  if (agentName !== undefined)
+    return {
+      actor: "Agent",
+      action: `working on ${agentName}`
+    };
+  return { action: "Nothing is waiting on you" };
+}
 function renderInline(s, links) {
   return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\[([^\]]+)\]\(((?:https?:\/\/|#)[^)\s]+)\)/g, (_, t, u) => links === "label" ? t : `<a href="${u}"${u.startsWith("#") ? "" : ' rel="noreferrer"'}>${t}</a>`);
 }
@@ -115731,15 +115821,12 @@ function flowOf({ next, reading, ...content }) {
     aliases
   };
   const rounds = /* @__PURE__ */ new Map;
-  let latestRound;
   for (const stage of index.stages)
     for (const item of stage.items) {
       if (item.type !== "round")
         continue;
       const { round } = item;
       rounds.set(round.id, round);
-      if (!latestRound || round.seq >= latestRound.seq)
-        latestRound = round;
     }
   const activeStage = index.stages.findLast((stage) => stage.state === "in-progress");
   const waiting = projectWaiting(index, next, rounds);
@@ -115788,7 +115875,7 @@ function flowOf({ next, reading, ...content }) {
     rounds,
     catchUp: {
       goal: index.flow.title,
-      now: latestRound?.now,
+      now: latestStatus(rounds.values()),
       agent: activeStage
     },
     stageless,
@@ -115819,7 +115906,6 @@ function flowOf({ next, reading, ...content }) {
 function projectWaiting(flow, next, rounds) {
   const items = [];
   const byStage = /* @__PURE__ */ new Map;
-  const covering = /* @__PURE__ */ new Map;
   for (const id of next) {
     const q = flow.question.get(id);
     if (!q)
@@ -115838,51 +115924,22 @@ function projectWaiting(flow, next, rounds) {
     const concern = questionHasConcern(flow, q);
     const lead = (q.brief ? round?.now : undefined) ?? sentences.segment(q.description.trim())[Symbol.iterator]().next().value?.segment.trim();
     const status = q.answer.state !== "open" ? foldedQuestionOutcome(q) : concern ? "Concern" : "Open";
-    const timestamp = round?.time ? Date.parse(round.time) : NaN;
     const item = {
-      id,
-      title: q.title,
-      q,
+      ...waitingQuestion(q, round),
       concern,
       lead,
-      status,
-      timestamp,
-      time: Number.isFinite(timestamp) ? round?.time : undefined
+      status
     };
-    if (q.clears && !covering.has(q.clears))
-      covering.set(q.clears, q);
     items.push(item);
     group.items.push(item);
     group.count++;
   }
-  const queue = [...items];
-  const covered = /* @__PURE__ */ new Set;
-  for (const blocker of flow.progress.blockers) {
-    if (blocker.resolved)
-      continue;
-    if (covering.has(blocker.id))
-      covered.add(blocker.id);
-    else
-      queue.push({
-        id: blocker.id,
-        title: blocker.text,
-        blocker,
-        time: blocker.opened,
-        timestamp: Date.parse(blocker.opened)
-      });
-  }
-  const order = (item) => Number.isFinite(item.timestamp) ? item.timestamp : Infinity;
-  const seq = (item) => ("q" in item) ? rounds.get(item.q.round)?.seq ?? Infinity : Infinity;
-  queue.sort((a, b) => order(a) - order(b) || seq(a) - seq(b));
+  const waiting = mergeWaiting(items, flow.progress.blockers, rounds);
   return {
+    ...waiting,
     items,
     byStage,
-    queue,
-    rank: new Map(queue.map((item, i) => [item.id, i])),
-    covering,
-    covered,
-    oldest: queue[0],
-    count: queue.length
+    rank: new Map(waiting.queue.map((item, i) => [item.id, i]))
   };
 }
 function projectDecided(stages) {
@@ -116146,13 +116203,6 @@ function changesSinceVisit(flow, seen) {
 }
 function questionHasConcern(flow, q) {
   return q.answer.reading?.outcome === "concern" || !!q.again && flow.question.get(q.again)?.answer.reading?.outcome === "concern";
-}
-function stageWorkName(flow, stage) {
-  if (!stage.ticket || !flow.wayfinder)
-    return stage.label;
-  const id = stage.ticket.replace(/^#/, "");
-  const match = (t) => t.id.replace(/^#/, "") === id;
-  return flow.wayfinder.tickets.find(match)?.title ?? flow.wayfinder.history.findLast((map) => map.tickets.some(match))?.tickets.find(match)?.title ?? stage.label;
 }
 function sourceText(flow, id) {
   return flow.sources.find((x) => x.id === id)?.text ?? id;
@@ -116516,6 +116566,12 @@ function elementProps(props, field, attrs, tag) {
     readonly: readOnlyOf(props, attrs) || undefined,
     required: props.required,
     ...value
+  };
+}
+function useTaskFeed(url, initial) {
+  return {
+    data: exports_vue.shallowRef(initial),
+    unreachable: exports_vue.shallowRef(false)
   };
 }
 function tryOnScopeDispose(fn, failSilently) {
@@ -123770,7 +123826,7 @@ var _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespace, getContext
 }, plugin$2, manifestDiagnostics, virtual_nuxt__nuxt_2Froute_rules_default = () => ({}), globalMiddleware, LITERAL_PATH_RE, plugin$1, unheadDiagnostics, headSymbol = "usehead", VueResolver, stateDiagnostics, reducers, plugin, virtual_nuxt__nuxt_2Fcomponents_plugin_default, useStateKeyPrefix = "$s", preference = "system", dataValue = "theme", virtual_nuxt__nuxt_2Fplugins_server_default, notLabelKey, placedKey, NotPlaced, optionalBoolean, orModel = (value, model) => value === undefined ? model : value, combined, styles, listenerProps, neverHas = () => false, refOptions, emptyObject, cachedVueHandlers, partRenders, scopes, pascal = (name) => name.replace(/(^|-)(\w)/g, (_, _dash, char) => char.toUpperCase()), memo2 = (compute) => {
   const value = exports_vue.computed(compute);
   return () => value.value;
-}, watchers3, SlotHost, fallbacks, contents2, hooks, hooked, withPartRef, partListeners, controlled, connectedKeys, containerProp, InheritedContainer, ContainerScope, PopupTeleport, withPayload = (part) => part, warned, kindOf = (spec) => typeof spec === "string" ? spec : typeof spec === "object" ? spec.kind : "value", fromOf = (spec, key) => {
+}, watchers3, SlotHost, fallbacks, contents2, hooks, hooked, withPartRef, partListeners, warned, kindOf = (spec) => typeof spec === "string" ? spec : typeof spec === "object" ? spec.kind : "value", fromOf = (spec, key) => {
   if (typeof spec !== "object")
     return;
   const [slot, prop = key] = spec.from.split(".");
@@ -123778,18 +123834,18 @@ var _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespace, getContext
     slot,
     prop
   };
-}, emptyRecord, emptyAround, emptySlotProps = () => emptyRecord, propTypes, models, modelOf = (events) => models.find((key) => events.some(({ update }) => update === `update:${key}`)), emitsOf = (events) => events.flatMap(({ event, update }) => update ? [event, update] : [event]), ContainerKey$1, TriggerKey$1, parts$4, Popover, PopoverTrigger, PopoverContent, ShortcutBinding, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, size = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, PROVENANCE, SHAPE_LABELS, sentences, isDecided = (q) => q.answer.state === "picked" || q.answer.state === "resolved", optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, current, openMenu, singleKeys, tab, stageCards, readerFolds, shown = (el) => el.getClientRects().length > 0, stops2 = () => [...undefined.querySelectorAll("[data-stop]:not(details[open])")].filter((el) => {
+}, emptyRecord, emptyAround, emptySlotProps = () => emptyRecord, propTypes, models, modelOf = (events) => models.find((key) => events.some(({ update }) => update === `update:${key}`)), emitsOf = (events) => events.flatMap(({ event, update }) => update ? [event, update] : [event]), Button, ReaderLink_vue_vue_type_script_setup_true_lang_default, _sfc_setup$67, ReaderLink_default, controlled, connectedKeys, containerProp, InheritedContainer, ContainerScope, PopupTeleport, withPayload = (part) => part, ContainerKey$1, TriggerKey$1, parts$4, Popover, PopoverTrigger, PopoverContent, ShortcutBinding, waitingOrder = (item) => Number.isFinite(item.timestamp) ? item.timestamp : Infinity, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, size = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, PROVENANCE, SHAPE_LABELS, sentences, isDecided = (q) => q.answer.state === "picked" || q.answer.state === "resolved", optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, current, openMenu, singleKeys, tab, stageCards, readerFolds, shown = (el) => el.getClientRects().length > 0, stops2 = () => [...undefined.querySelectorAll("[data-stop]:not(details[open])")].filter((el) => {
   if (!shown(el))
     return false;
   return !(el.matches("details[data-reading-fold] > summary") ? el.parentElement?.parentElement : el.parentElement)?.closest("details[data-reading-fold]:not([open])");
-}), tabOf = (el) => el.closest("[data-tab]")?.dataset.tab, editable = (el) => el instanceof Element && (el.isContentEditable || el.closest("input, textarea, select, video, audio") !== null), typingField = (el) => el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select") !== null), BarMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$64, BarMenu_default, Button, ReaderLink_vue_vue_type_script_setup_true_lang_default, _sfc_setup$63, ReaderLink_default, MAX_VFOR_LENGTH = 1e4, renderList$2 = (source, ...rest) => exports_vue.renderList(bound(source), ...rest), StagesMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$62, StagesMenu_default, ContentsMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$61, ContentsMenu_default, useColorMode = () => {
+}), tabOf = (el) => el.closest("[data-tab]")?.dataset.tab, editable = (el) => el instanceof Element && (el.isContentEditable || el.closest("input, textarea, select, video, audio") !== null), typingField = (el) => el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select") !== null), BarMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$66, BarMenu_default, useColorMode = () => {
   return useState("color-mode").value;
-}, FieldKey, toggleProps, textProps, textEmits, readOnlyOf = (props, attrs) => props.readOnly ?? (attrs.readonly != null && attrs.readonly !== false), parts$3, Switch, ReaderSettings_vue_vue_type_script_setup_true_lang_default, _plugin_vue_export_helper_default = (sfc, props) => {
+}, MAX_VFOR_LENGTH = 1e4, renderList$2 = (source, ...rest) => exports_vue.renderList(bound(source), ...rest), FieldKey, toggleProps, textProps, textEmits, readOnlyOf = (props, attrs) => props.readOnly ?? (attrs.readonly != null && attrs.readonly !== false), parts$3, Switch, ReaderSettings_vue_vue_type_script_setup_true_lang_default, _plugin_vue_export_helper_default = (sfc, props) => {
   const target = sfc.__vccOpts || sfc;
   for (const [key, val] of props)
     target[key] = val;
   return target;
-}, _sfc_setup$60, ReaderSettings_default, FlowBar_vue_vue_type_script_setup_true_lang_default, _sfc_setup$59, FlowBar_default, MattPathStep_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, MattPathStep_default, MattPath_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, MattPath_default, notNullish = (val) => val != null, toString2, isObject = (val) => toString2.call(val) === "[object Object]", noop = () => {}, defaultWindow = undefined, defaultDocument = undefined, UNITS, FlowCatchUp_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, FlowCatchUp_default, parts$2, Collapsible, CollapsibleTrigger, CollapsiblePanel, ReaderFold_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, ReaderFold_default, sharedClock, OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, OverviewNeedsYou_default, ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, ChangedSinceVisit_default, ProgressPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, ProgressPanel_default, settingsByModel, trackedSankey, FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", BASE$1 = "#1e1e2e", TEXT = "#cdd6f4", SURFACE = "#313244", BORDER = "#6c7086", MAUVE = "#cba6f7", ROLES, ACCENTS, CHARTS, PELE_CLASS, SHAPE, PAINT, decode = (s) => s.replace(/&(?:quot|apos|amp|lt|gt|#\d+|#x[\da-f]+);/gi, (s) => ({
+}, _sfc_setup$65, ReaderSettings_default, CatchUpLines_vue_vue_type_script_setup_true_lang_default, _sfc_setup$64, CatchUpLines_default, MattPathStep_vue_vue_type_script_setup_true_lang_default, _sfc_setup$63, MattPathStep_default, MattPath_vue_vue_type_script_setup_true_lang_default, _sfc_setup$62, MattPath_default, parts$2, Collapsible, CollapsibleTrigger, CollapsiblePanel, AllTasksRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$61, AllTasksRow_default, quietPreview = 3, AllTasksPage_vue_vue_type_script_setup_true_lang_default, _sfc_setup$60, AllTasksPage_default, StagesMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$59, StagesMenu_default, ContentsMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, ContentsMenu_default, FlowBar_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, FlowBar_default, notNullish = (val) => val != null, toString2, isObject = (val) => toString2.call(val) === "[object Object]", noop = () => {}, defaultWindow = undefined, defaultDocument = undefined, UNITS, FlowCatchUp_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, FlowCatchUp_default, ReaderFold_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, ReaderFold_default, sharedClock, OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, OverviewNeedsYou_default, ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, ChangedSinceVisit_default, ProgressPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, ProgressPanel_default, settingsByModel, trackedSankey, FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", BASE$1 = "#1e1e2e", TEXT = "#cdd6f4", SURFACE = "#313244", BORDER = "#6c7086", MAUVE = "#cba6f7", ROLES, ACCENTS, CHARTS, PELE_CLASS, SHAPE, PAINT, decode = (s) => s.replace(/&(?:quot|apos|amp|lt|gt|#\d+|#x[\da-f]+);/gi, (s) => ({
   "&quot;": '"',
   "&apos;": "'",
   "&amp;": "&",
@@ -124932,9 +124988,9 @@ var init_entry = __esm(() => {
   init_renderer2();
   init_utils2();
   init_server_renderer();
-  init_popover();
-  init_renderer();
   init_button2();
+  init_renderer();
+  init_popover();
   init_switch();
   init_collapsible();
   init_pele();
@@ -125312,6 +125368,91 @@ var init_entry = __esm(() => {
   hooked = /* @__PURE__ */ new WeakMap;
   withPartRef = /* @__PURE__ */ new WeakSet;
   partListeners = /* @__PURE__ */ new WeakSet;
+  warned = /* @__PURE__ */ new Set;
+  emptyRecord = Object.freeze({});
+  emptyAround = Object.freeze({});
+  propTypes = {
+    string: String,
+    number: Number,
+    boolean: optionalBoolean,
+    list: [Array, String],
+    value: null,
+    id: null,
+    key: null,
+    action: Function
+  };
+  models = [
+    "value",
+    "checked",
+    "pressed",
+    "open",
+    "page",
+    "layout"
+  ];
+  Button = /* @__PURE__ */ withElement("button", exports_vue.defineComponent({
+    name: "Button",
+    inheritAttrs: false,
+    props: {
+      disabled: optionalBoolean,
+      focusableWhenDisabled: optionalBoolean,
+      type: String,
+      pendingAnnouncement: String,
+      debug: optionalBoolean,
+      onClick: [Function, Array]
+    },
+    slots: Object,
+    setup(props) {
+      return usePart(usePrimitive(button, () => ({
+        disabled: props.disabled,
+        focusableWhenDisabled: props.focusableWhenDisabled,
+        type: props.type,
+        pendingAnnouncement: props.pendingAnnouncement,
+        debug: props.debug,
+        action(event, details) {
+          const handlers = [props.onClick ?? []].flat();
+          const results = handlers.filter((fn) => !partListeners.has(fn)).map((fn) => fn(event, details));
+          for (const fn of handlers)
+            if (partListeners.has(fn))
+              fn(event, details);
+          const waits = results.filter(isPromise);
+          if (waits.length < 2)
+            return waits[0] ?? results[0];
+          return Promise.allSettled(waits).then((settled) => {
+            for (const result of settled)
+              if (result.status === "rejected")
+                throw result.reason;
+          });
+        }
+      })), "root", undefined, undefined, "button");
+    }
+  }));
+  ReaderLink_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "ReaderLink",
+    __ssrInlineRender: true,
+    props: { href: {} },
+    setup(__props) {
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), _attrs, {
+          render: exports_vue.withCtx(({ props }, _push, _parent, _scopeId) => {
+            if (_push) {
+              _push(`<a${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps(props, { href: __props.href }))}${_scopeId}>`);
+              exports_server_renderer.ssrRenderSlot(_ctx.$slots, "default", {}, null, _push, _parent, _scopeId);
+              _push(`</a>`);
+            } else
+              return [exports_vue.createVNode("a", exports_vue.mergeProps(props, { href: __props.href }), [exports_vue.renderSlot(_ctx.$slots, "default")], 16, ["href"])];
+          }),
+          _: 3
+        }, _parent));
+      };
+    }
+  });
+  _sfc_setup$67 = ReaderLink_vue_vue_type_script_setup_true_lang_default.setup;
+  ReaderLink_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderLink.vue");
+    return _sfc_setup$67 ? _sfc_setup$67(props, ctx) : undefined;
+  };
+  ReaderLink_default = Object.assign(ReaderLink_vue_vue_type_script_setup_true_lang_default, { __name: "ReaderLink" });
   controlled = /* @__PURE__ */ new WeakMap;
   connectedKeys = /* @__PURE__ */ new WeakMap;
   containerProp = Object;
@@ -125339,27 +125480,6 @@ var init_entry = __esm(() => {
       }, slots.default());
     }
   });
-  warned = /* @__PURE__ */ new Set;
-  emptyRecord = Object.freeze({});
-  emptyAround = Object.freeze({});
-  propTypes = {
-    string: String,
-    number: Number,
-    boolean: optionalBoolean,
-    list: [Array, String],
-    value: null,
-    id: null,
-    key: null,
-    action: Function
-  };
-  models = [
-    "value",
-    "checked",
-    "pressed",
-    "open",
-    "page",
-    "layout"
-  ];
   ContainerKey$1 = /* @__PURE__ */ Symbol("popover-container");
   TriggerKey$1 = /* @__PURE__ */ Symbol("popover-trigger");
   parts$4 = createParts(popover, {
@@ -125775,77 +125895,873 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$64 = BarMenu_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$66 = BarMenu_vue_vue_type_script_setup_true_lang_default.setup;
   BarMenu_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/BarMenu.vue");
-    return _sfc_setup$64 ? _sfc_setup$64(props, ctx) : undefined;
+    return _sfc_setup$66 ? _sfc_setup$66(props, ctx) : undefined;
   };
   BarMenu_default = Object.assign(BarMenu_vue_vue_type_script_setup_true_lang_default, { __name: "BarMenu" });
-  Button = /* @__PURE__ */ withElement("button", exports_vue.defineComponent({
-    name: "Button",
+  FieldKey = /* @__PURE__ */ Symbol("field");
+  toggleProps = {
+    disabled: optionalBoolean,
+    readOnly: optionalBoolean,
+    required: optionalBoolean,
+    name: String,
+    value: String,
+    form: String,
+    debug: optionalBoolean
+  };
+  textProps = {
+    value: {
+      type: String,
+      default: undefined
+    },
+    modelValue: {
+      type: String,
+      default: undefined
+    },
+    defaultValue: {
+      type: String,
+      default: undefined
+    },
+    disabled: optionalBoolean,
+    readOnly: optionalBoolean,
+    required: optionalBoolean,
+    controller: Object,
+    debug: optionalBoolean
+  };
+  textEmits = {
+    "update:value": (_value) => true,
+    "update:modelValue": (_value) => true,
+    valueChange: (_value, _details) => true
+  };
+  parts$3 = createParts(switchPrimitive, { thumb: "span" });
+  Switch = /* @__PURE__ */ withElement("button", exports_vue.defineComponent({
+    name: "Switch",
     inheritAttrs: false,
     props: {
-      disabled: optionalBoolean,
-      focusableWhenDisabled: optionalBoolean,
-      type: String,
-      pendingAnnouncement: String,
-      debug: optionalBoolean,
-      onClick: [Function, Array]
+      checked: optionalBoolean,
+      modelValue: optionalBoolean,
+      defaultChecked: optionalBoolean,
+      controller: Object,
+      ...toggleProps
+    },
+    emits: {
+      "update:checked": (_checked) => true,
+      "update:modelValue": (_checked) => true,
+      checkedChange: (_checked, _details) => true
     },
     slots: Object,
-    setup(props) {
-      return usePart(usePrimitive(button, () => ({
-        disabled: props.disabled,
-        focusableWhenDisabled: props.focusableWhenDisabled,
-        type: props.type,
-        pendingAnnouncement: props.pendingAnnouncement,
+    setup(props, { attrs, emit }) {
+      const field = useFieldControl();
+      const control = usePrimitive(switchPrimitive, () => ({
+        checked: orModel(props.checked, props.modelValue),
+        defaultChecked: props.defaultChecked,
+        disabled: props.disabled || field?.disabled(),
+        readOnly: readOnlyOf(props, attrs),
+        required: props.required,
+        name: props.name ?? field?.name(),
+        value: props.value,
+        form: props.form,
+        controller: props.controller,
         debug: props.debug,
-        action(event, details) {
-          const handlers = [props.onClick ?? []].flat();
-          const results = handlers.filter((fn) => !partListeners.has(fn)).map((fn) => fn(event, details));
-          for (const fn of handlers)
-            if (partListeners.has(fn))
-              fn(event, details);
-          const waits = results.filter(isPromise);
-          if (waits.length < 2)
-            return waits[0] ?? results[0];
-          return Promise.allSettled(waits).then((settled) => {
-            for (const result of settled)
-              if (result.status === "rejected")
-                throw result.reason;
-          });
+        onCheckedChange: (checked, details) => {
+          emit("checkedChange", checked, details);
+          if (details.canceled)
+            return;
+          emit("update:checked", checked);
+          emit("update:modelValue", checked);
         }
-      })), "root", undefined, undefined, "button");
+      }));
+      const root = usePart(control, "root", undefined, undefined, {
+        tag: "button",
+        extend: field?.props
+      });
+      return () => [root(), exports_vue.h("input", control.slot("input"))];
     }
   }));
-  ReaderLink_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "ReaderLink",
+  parts$3.Thumb;
+  ReaderSettings_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "ReaderSettings",
     __ssrInlineRender: true,
-    props: { href: {} },
+    props: { flow: {} },
+    setup(__props) {
+      const colorMode = useColorMode();
+      const themes = [
+        "System",
+        "Light",
+        "Dark"
+      ];
+      const keys = [
+        ["j k", "Next and previous entry"],
+        ["h l", "Previous and next view"],
+        ["n", "Next thing that needs you"],
+        ["m", "Stages"],
+        ["g", "Contents"],
+        ["Esc", "Close a menu or a figure"]
+      ];
+      const last = exports_vue.computed(() => __props.flow?.lifecycle.at(-1));
+      function setKeys(enabled) {
+        singleKeys.value = enabled;
+        try {
+          localStorage.setItem("flow-reader:single-keys", String(enabled));
+        } catch {}
+      }
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<!--[--><h2 class="menu-heading" data-v-3af7eee5>Theme</h2><div role="group" aria-label="Color theme" class="themes" data-v-3af7eee5><!--[-->`);
+        ssrRenderList$2(themes, (theme) => {
+          _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
+            key: theme,
+            "aria-pressed": exports_vue.unref(colorMode).preference === theme.toLowerCase(),
+            onClick: ($event) => exports_vue.unref(colorMode).preference = theme.toLowerCase()
+          }, {
+            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+              if (_push)
+                _push(`${exports_server_renderer.ssrInterpolate(theme)}`);
+              else
+                return [exports_vue.createTextVNode(exports_vue.toDisplayString(theme), 1)];
+            }),
+            _: 2
+          }, _parent));
+        });
+        _push(`<!--]--></div>`);
+        if (__props.flow) {
+          _push(`<!--[--><h2 class="menu-heading" data-v-3af7eee5>Keys</h2><!--[-->`);
+          ssrRenderList$2(keys, ([key, label]) => {
+            _push(`<p class="menu-row" data-v-3af7eee5><span class="menu-number" data-v-3af7eee5>${exports_server_renderer.ssrInterpolate(key)}</span>${exports_server_renderer.ssrInterpolate(label)}</p>`);
+          });
+          _push(`<!--]-->`);
+          _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Switch), {
+            class: "menu-row",
+            "aria-label": "Single-key shortcuts",
+            checked: exports_vue.unref(singleKeys),
+            onCheckedChange: setKeys
+          }, {
+            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+              if (_push)
+                _push(`Single-key shortcuts<small class="menu-hint" data-v-3af7eee5${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(singleKeys) ? "on" : "off")}</small>`);
+              else
+                return [exports_vue.createTextVNode("Single-key shortcuts"), exports_vue.createVNode("small", { class: "menu-hint" }, exports_vue.toDisplayString(exports_vue.unref(singleKeys) ? "on" : "off"), 1)];
+            }),
+            _: 1
+          }, _parent));
+          _push(`<h2 class="menu-heading" data-v-3af7eee5>About</h2><p class="menu-row" data-v-3af7eee5>Revision ${exports_server_renderer.ssrInterpolate(__props.flow.revision)}`);
+          if (exports_vue.unref(last))
+            _push(`<small class="menu-hint" data-v-3af7eee5>${exports_server_renderer.ssrInterpolate(exports_vue.unref(last).event)} ${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(exports_vue.unref(last).time))}</small>`);
+          else
+            _push(`<!---->`);
+          _push(`</p><p class="menu-row" data-v-3af7eee5><span class="menu-label" data-v-3af7eee5>${exports_server_renderer.ssrInterpolate(__props.flow.project)}`);
+          if (__props.flow.flow.crumb)
+            _push(`<!--[--> \xB7 ${exports_server_renderer.ssrInterpolate(__props.flow.flow.crumb)}<!--]-->`);
+          else
+            _push(`<!---->`);
+          _push(`</span></p><!--]-->`);
+        } else
+          _push(`<!---->`);
+        _push(`<!--]-->`);
+      };
+    }
+  });
+  _sfc_setup$65 = ReaderSettings_vue_vue_type_script_setup_true_lang_default.setup;
+  ReaderSettings_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderSettings.vue");
+    return _sfc_setup$65 ? _sfc_setup$65(props, ctx) : undefined;
+  };
+  ReaderSettings_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ReaderSettings_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-3af7eee5"]]), { __name: "ReaderSettings" });
+  CatchUpLines_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "CatchUpLines",
+    __ssrInlineRender: true,
+    props: {
+      goal: {},
+      now: {},
+      closed: {},
+      starting: { type: Boolean },
+      actor: {},
+      action: {},
+      target: {},
+      lastSeen: {},
+      heading: { type: Boolean },
+      embedded: { type: Boolean }
+    },
     setup(__props) {
       return (_ctx, _push, _parent, _attrs) => {
-        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), _attrs, {
-          render: exports_vue.withCtx(({ props }, _push, _parent, _scopeId) => {
+        const _component_ReaderLink = ReaderLink_default;
+        _push(`<dl${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          class: "catch-up",
+          "aria-label": "Catch-up"
+        }, _attrs))} data-v-215c2aac><dt data-v-215c2aac>Goal</dt><dd data-v-215c2aac>`);
+        if (__props.heading)
+          _push(`<h1 data-v-215c2aac>${exports_server_renderer.ssrInterpolate(__props.goal)}</h1>`);
+        else
+          _push(`<strong data-v-215c2aac>${exports_server_renderer.ssrInterpolate(__props.goal)}</strong>`);
+        _push(`</dd>`);
+        if (__props.closed)
+          _push(`<!--[--><dt data-v-215c2aac>Now</dt><dd class="catch-up-now" data-v-215c2aac>Closed on <time${exports_server_renderer.ssrRenderAttr("datetime", __props.closed)} data-v-215c2aac>${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(__props.closed))}</time>.</dd><!--]-->`);
+        else if (__props.starting)
+          _push(`<!--[--><dt data-v-215c2aac>Now</dt><dd class="catch-up-now" data-v-215c2aac>This Stage has just started. Nothing is recorded yet.</dd><!--]-->`);
+        else if (__props.now)
+          _push(`<!--[--><dt data-v-215c2aac>Now</dt><dd class="catch-up-now" data-v-215c2aac>${(__props.embedded ? exports_vue.unref(inlineLinkLabel)(__props.now) : exports_vue.unref(inline)(__props.now)) ?? ""}</dd><!--]-->`);
+        else
+          _push(`<!---->`);
+        _push(`<dt data-v-215c2aac>Next</dt><dd class="catch-up-next"${exports_server_renderer.ssrRenderAttr("data-state", __props.lastSeen ? "unknown" : __props.actor === "You" ? "waiting" : __props.actor ? "in-progress" : "finished")} data-v-215c2aac><span class="state-dot" aria-hidden="true" data-v-215c2aac></span>`);
+        if (__props.lastSeen)
+          _push(`<span data-v-215c2aac>Last seen: ${exports_server_renderer.ssrInterpolate(__props.lastSeen)}</span>`);
+        else {
+          _push(`<!--[-->`);
+          if (__props.actor)
+            _push(`<strong data-v-215c2aac>${exports_server_renderer.ssrInterpolate(__props.actor)}</strong>`);
+          else
+            _push(`<!---->`);
+          if (__props.target)
+            _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, { href: __props.target }, {
+              default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                if (_push)
+                  _push(`${exports_server_renderer.ssrInterpolate(__props.action)} <span aria-hidden="true" data-v-215c2aac${_scopeId}>\u2192</span>`);
+                else
+                  return [exports_vue.createTextVNode(exports_vue.toDisplayString(__props.action) + " ", 1), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")];
+              }),
+              _: 1
+            }, _parent));
+          else
+            _push(`<span data-v-215c2aac>${exports_server_renderer.ssrInterpolate(__props.action)}</span>`);
+          _push(`<!--]-->`);
+        }
+        _push(`</dd>`);
+        if (_ctx.$slots.path) {
+          _push(`<!--[--><dt data-v-215c2aac>Path</dt><dd data-v-215c2aac>`);
+          exports_server_renderer.ssrRenderSlot(_ctx.$slots, "path", {}, null, _push, _parent);
+          _push(`</dd><!--]-->`);
+        } else
+          _push(`<!---->`);
+        _push(`</dl>`);
+      };
+    }
+  });
+  _sfc_setup$64 = CatchUpLines_vue_vue_type_script_setup_true_lang_default.setup;
+  CatchUpLines_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CatchUpLines.vue");
+    return _sfc_setup$64 ? _sfc_setup$64(props, ctx) : undefined;
+  };
+  CatchUpLines_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(CatchUpLines_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-215c2aac"]]), { __name: "CatchUpLines" });
+  MattPathStep_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "MattPathStep",
+    __ssrInlineRender: true,
+    props: {
+      step: {},
+      stageInfo: { type: Function },
+      base: {}
+    },
+    setup(__props) {
+      const names = {
+        grill: "grill",
+        "to-spec": "spec",
+        "to-tickets": "tickets",
+        "implement-spec": "implement",
+        implement: "implement"
+      };
+      const states = {
+        finished: "Finished",
+        "in-progress": "In progress",
+        "to-come": "To come",
+        "not-run": "Not run",
+        "not-started": "Not started"
+      };
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_ReaderLink = ReaderLink_default;
+        _push(`<span${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          class: "path-step",
+          "data-path-step": __props.step.id,
+          "data-state": __props.step.state,
+          "aria-current": __props.step.state === "in-progress" ? "step" : undefined,
+          title: `${__props.step.skills.join(" or ")} \xB7 ${states[__props.step.state]}`
+        }, _attrs))} data-v-bf3d9a38>`);
+        if (__props.step.stages.length) {
+          _push(`<!--[-->`);
+          ssrRenderList$2(__props.step.stages, (stage) => {
+            _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, {
+              key: stage.id,
+              href: `${__props.base}#${stage.id}`,
+              "aria-label": __props.stageInfo(stage.id)?.label,
+              "aria-description": states[stage.state],
+              "data-state": stage.state
+            }, {
+              default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                if (_push)
+                  _push(`<span class="${exports_server_renderer.ssrRenderClass(stage.state === "finished" ? "step-done i-lucide-check" : "state-dot")}"${exports_server_renderer.ssrRenderAttr("data-state", __props.stageInfo(stage.id)?.waiting ? "waiting" : stage.state)} aria-hidden="true" data-v-bf3d9a38${_scopeId}></span>${exports_server_renderer.ssrInterpolate(__props.step.stages.length === 1 ? names[__props.step.id] : __props.stageInfo(stage.id)?.label)}`);
+                else
+                  return [exports_vue.createVNode("span", {
+                    class: stage.state === "finished" ? "step-done i-lucide-check" : "state-dot",
+                    "data-state": __props.stageInfo(stage.id)?.waiting ? "waiting" : stage.state,
+                    "aria-hidden": "true"
+                  }, null, 10, ["data-state"]), exports_vue.createTextVNode(exports_vue.toDisplayString(__props.step.stages.length === 1 ? names[__props.step.id] : __props.stageInfo(stage.id)?.label), 1)];
+              }),
+              _: 2
+            }, _parent));
+          });
+          _push(`<!--]-->`);
+        } else
+          _push(`<!--[--><span class="state-dot" aria-hidden="true" data-v-bf3d9a38></span>${exports_server_renderer.ssrInterpolate(names[__props.step.id])}<span class="sr-only" data-v-bf3d9a38>${exports_server_renderer.ssrInterpolate(states[__props.step.state])}</span><!--]-->`);
+        _push(`</span>`);
+      };
+    }
+  });
+  _sfc_setup$63 = MattPathStep_vue_vue_type_script_setup_true_lang_default.setup;
+  MattPathStep_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MattPathStep.vue");
+    return _sfc_setup$63 ? _sfc_setup$63(props, ctx) : undefined;
+  };
+  MattPathStep_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MattPathStep_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-bf3d9a38"]]), { __name: "MattPathStep" });
+  MattPath_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "MattPath",
+    __ssrInlineRender: true,
+    props: {
+      path: {},
+      stageInfo: { type: Function },
+      base: { default: "" }
+    },
+    setup(__props) {
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_MattPathStep = MattPathStep_default;
+        _push(`<nav${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          "aria-label": "Matt flow path",
+          class: "flex min-h-5 flex-wrap items-center gap-x-2 text-small leading-4"
+        }, _attrs))}>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_MattPathStep, {
+          step: __props.path.grill,
+          "stage-info": __props.stageInfo,
+          base: __props.base
+        }, null, _parent));
+        _push(exports_server_renderer.ssrRenderComponent(_component_MattPathStep, {
+          step: __props.path.spec,
+          "stage-info": __props.stageInfo,
+          base: __props.base
+        }, null, _parent));
+        _push(`<!--[-->`);
+        ssrRenderList$2(__props.path.branches, (branch) => {
+          _push(`<span class="contents"${exports_server_renderer.ssrRenderAttr("aria-label", branch.id)}>`);
+          if (__props.path.branches.length > 1)
+            _push(`<span class="quiet">${exports_server_renderer.ssrInterpolate(branch.id)}:</span>`);
+          else
+            _push(`<!---->`);
+          _push(`<!--[-->`);
+          ssrRenderList$2(branch.steps, (step) => {
+            _push(exports_server_renderer.ssrRenderComponent(_component_MattPathStep, {
+              key: step.id,
+              step,
+              "stage-info": __props.stageInfo,
+              base: __props.base
+            }, null, _parent));
+          });
+          _push(`<!--]--></span>`);
+        });
+        _push(`<!--]--></nav>`);
+      };
+    }
+  });
+  _sfc_setup$62 = MattPath_vue_vue_type_script_setup_true_lang_default.setup;
+  MattPath_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MattPath.vue");
+    return _sfc_setup$62 ? _sfc_setup$62(props, ctx) : undefined;
+  };
+  MattPath_default = Object.assign(MattPath_vue_vue_type_script_setup_true_lang_default, { __name: "MattPath" });
+  parts$2 = createParts(collapsible, {
+    root: "div",
+    trigger: "button",
+    panel: "div"
+  });
+  Collapsible = parts$2.Root;
+  CollapsibleTrigger = parts$2.Trigger;
+  CollapsiblePanel = parts$2.Panel;
+  AllTasksRow_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "AllTasksRow",
+    __ssrInlineRender: true,
+    props: {
+      row: {},
+      group: {},
+      asOf: {}
+    },
+    setup(__props) {
+      const oldest = exports_vue.computed(() => __props.row.waiting.oldest);
+      const oldestLink = exports_vue.computed(() => oldest.value && `${__props.row.url}#${oldest.value.id}`);
+      const next = exports_vue.computed(() => catchUpNext(oldest.value?.title, __props.row.agent?.name));
+      const target = exports_vue.computed(() => !oldest.value && __props.row.agent ? `${__props.row.url}#${__props.row.agent.id}` : undefined);
+      const stageInfo = (id) => __props.row.pathStages[id];
+      const state = exports_vue.computed(() => __props.group === "needsYou" ? oldest.value?.kind === "blocker" ? "blocked" : "waiting" : __props.group === "working" ? "in-progress" : __props.group === "quiet" && (__props.row.reached || !__props.row.closed) ? "finished" : "unknown");
+      const age = (time, compact = false) => {
+        if (!Number.isFinite(time))
+          return;
+        const minutes = Math.max(0, Math.floor((__props.asOf - time) / 60000));
+        if (minutes < 1)
+          return "just now";
+        if (minutes < 60)
+          return `${minutes} min`;
+        if (minutes < 1440)
+          return `${Math.floor(minutes / 60)} h`;
+        if (compact)
+          return `${Math.floor(minutes / 1440)} d`;
+        return minutes < 2880 ? "yesterday" : `${Math.floor(minutes / 1440)} days ago`;
+      };
+      const activityAge = exports_vue.computed(() => age(__props.row.activity.since, true));
+      const stalledAge = exports_vue.computed(() => `${__props.row.activity.exact ? "" : "at least "}${activityAge.value}`);
+      const status = exports_vue.computed(() => {
+        if (oldest.value) {
+          const waiting = age(Date.parse(oldest.value.time ?? ""));
+          return `${state.value}${waiting ? ` ${waiting}` : ""}${__props.row.waiting.count > 1 ? ` \xB7 ${__props.row.waiting.count} open` : ""}${oldest.value.hint ? ` \xB7 ${oldest.value.hint}` : ""}`;
+        }
+        if (__props.group === "stalled")
+          return `no activity for ${stalledAge.value}`;
+        if (__props.group === "working")
+          return "active now";
+        const time = __props.row.reached?.time ?? __props.row.closed;
+        const stateName = __props.row.reached?.value ?? (__props.row.closed ? "closed" : "finished");
+        const since = time ? age(Date.parse(time)) : undefined;
+        return since ? `${stateName} ${since}` : stateName;
+      });
+      const line = exports_vue.computed(() => __props.row.now ?? (__props.row.agent ? `Working on ${__props.row.agent.name}.` : undefined));
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_ReaderLink = ReaderLink_default;
+        const _component_CatchUpLines = CatchUpLines_default;
+        const _component_MattPath = MattPath_default;
+        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Collapsible), exports_vue.mergeProps({ class: "task-row" }, _attrs), {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
             if (_push) {
-              _push(`<a${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps(props, { href: __props.href }))}${_scopeId}>`);
-              exports_server_renderer.ssrRenderSlot(_ctx.$slots, "default", {}, null, _push, _parent, _scopeId);
-              _push(`</a>`);
+              _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(CollapsibleTrigger), {
+                class: "task-toggle",
+                "aria-label": __props.row.title,
+                "aria-description": exports_vue.unref(status)
+              }, {
+                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                  if (_push)
+                    _push(`<span class="task-chevron i-lucide-chevron-right" aria-hidden="true" data-v-388636f2${_scopeId}></span><span class="task-name" dir="auto" data-v-388636f2${_scopeId}>${exports_server_renderer.ssrInterpolate(__props.row.title)}</span><span class="task-state"${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(state))} data-v-388636f2${_scopeId}><span class="state-dot" aria-hidden="true" data-v-388636f2${_scopeId}></span>${exports_server_renderer.ssrInterpolate(exports_vue.unref(status))}</span>`);
+                  else
+                    return [
+                      exports_vue.createVNode("span", {
+                        class: "task-chevron i-lucide-chevron-right",
+                        "aria-hidden": "true"
+                      }),
+                      exports_vue.createVNode("span", {
+                        class: "task-name",
+                        dir: "auto"
+                      }, exports_vue.toDisplayString(__props.row.title), 1),
+                      exports_vue.createVNode("span", {
+                        class: "task-state",
+                        "data-state": exports_vue.unref(state)
+                      }, [exports_vue.createVNode("span", {
+                        class: "state-dot",
+                        "aria-hidden": "true"
+                      }), exports_vue.createTextVNode(exports_vue.toDisplayString(exports_vue.unref(status)), 1)], 8, ["data-state"])
+                    ];
+                }),
+                _: 1
+              }, _parent, _scopeId));
+              if (__props.group !== "quiet") {
+                _push(`<div class="task-line" data-v-388636f2${_scopeId}>`);
+                if (exports_vue.unref(oldest) && exports_vue.unref(oldestLink))
+                  _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, {
+                    href: exports_vue.unref(oldestLink),
+                    "aria-label": exports_vue.unref(oldest).title
+                  }, {
+                    default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                      if (_push)
+                        _push(`${exports_server_renderer.ssrInterpolate(exports_vue.unref(oldest).title)} <span aria-hidden="true" data-v-388636f2${_scopeId}>\u2192</span>`);
+                      else
+                        return [exports_vue.createTextVNode(exports_vue.toDisplayString(exports_vue.unref(oldest).title) + " ", 1), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")];
+                    }),
+                    _: 1
+                  }, _parent, _scopeId));
+                else if (exports_vue.unref(line))
+                  _push(`<span data-v-388636f2${_scopeId}>${exports_vue.unref(inlineLinkLabel)(exports_vue.unref(line)) ?? ""}</span>`);
+                else
+                  _push(`<!---->`);
+                _push(`</div>`);
+              } else
+                _push(`<!---->`);
+              _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(CollapsiblePanel), { class: "task-detail" }, {
+                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                  if (_push) {
+                    if (__props.group === "stalled" && __props.row.agent) {
+                      _push(`<dl class="stalled-details" data-v-388636f2${_scopeId}><dt data-v-388636f2${_scopeId}>Last activity</dt>`);
+                      if (__props.row.activity.exact)
+                        _push(`<dd data-v-388636f2${_scopeId}><time${exports_server_renderer.ssrRenderAttr("datetime", new Date(__props.row.activity.since).toISOString())} data-v-388636f2${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(activityAge))} ago</time></dd>`);
+                      else
+                        _push(`<dd data-v-388636f2${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(stalledAge))} ago. The exact time is unknown.</dd>`);
+                      _push(`<dt data-v-388636f2${_scopeId}>Not waiting</dt><dd data-v-388636f2${_scopeId}>It asked nothing and reported no blocker.</dd><dt data-v-388636f2${_scopeId}>To restart</dt><dd data-v-388636f2${_scopeId}>From this project in an omp session, run <code data-v-388636f2${_scopeId}>bun &quot;$(realpath skill://flow-page/scripts/flow-page.ts)&quot; bind --flow ${exports_server_renderer.ssrInterpolate(__props.row.id)} --stage ${exports_server_renderer.ssrInterpolate(__props.row.agent.id)}</code>, then tell the agent to continue.</dd></dl>`);
+                    } else
+                      _push(`<!---->`);
+                    _push(exports_server_renderer.ssrRenderComponent(_component_CatchUpLines, {
+                      goal: __props.row.title,
+                      now: __props.row.now,
+                      closed: __props.row.closed,
+                      actor: exports_vue.unref(next).actor,
+                      action: exports_vue.unref(next).action,
+                      target: exports_vue.unref(target),
+                      embedded: ""
+                    }, exports_vue.createSlots({ _: 2 }, [__props.row.path ? {
+                      name: "path",
+                      fn: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                        if (_push)
+                          _push(exports_server_renderer.ssrRenderComponent(_component_MattPath, {
+                            path: __props.row.path,
+                            "stage-info": stageInfo,
+                            base: __props.row.url
+                          }, null, _parent, _scopeId));
+                        else
+                          return [exports_vue.createVNode(_component_MattPath, {
+                            path: __props.row.path,
+                            "stage-info": stageInfo,
+                            base: __props.row.url
+                          }, null, 8, ["path", "base"])];
+                      }),
+                      key: "0"
+                    } : undefined]), _parent, _scopeId));
+                    _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, {
+                      href: __props.row.url,
+                      class: "open-task"
+                    }, {
+                      default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                        if (_push)
+                          _push(`Open the task <span aria-hidden="true" data-v-388636f2${_scopeId}>\u2192</span>`);
+                        else
+                          return [exports_vue.createTextVNode("Open the task "), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")];
+                      }),
+                      _: 1
+                    }, _parent, _scopeId));
+                  } else
+                    return [
+                      __props.group === "stalled" && __props.row.agent ? (exports_vue.openBlock(), exports_vue.createBlock("dl", {
+                        key: 0,
+                        class: "stalled-details"
+                      }, [
+                        exports_vue.createVNode("dt", null, "Last activity"),
+                        __props.row.activity.exact ? (exports_vue.openBlock(), exports_vue.createBlock("dd", { key: 0 }, [exports_vue.createVNode("time", { datetime: new Date(__props.row.activity.since).toISOString() }, exports_vue.toDisplayString(exports_vue.unref(activityAge)) + " ago", 9, ["datetime"])])) : (exports_vue.openBlock(), exports_vue.createBlock("dd", { key: 1 }, exports_vue.toDisplayString(exports_vue.unref(stalledAge)) + " ago. The exact time is unknown.", 1)),
+                        exports_vue.createVNode("dt", null, "Not waiting"),
+                        exports_vue.createVNode("dd", null, "It asked nothing and reported no blocker."),
+                        exports_vue.createVNode("dt", null, "To restart"),
+                        exports_vue.createVNode("dd", null, [
+                          exports_vue.createTextVNode("From this project in an omp session, run "),
+                          exports_vue.createVNode("code", null, 'bun "$(realpath skill://flow-page/scripts/flow-page.ts)" bind --flow ' + exports_vue.toDisplayString(__props.row.id) + " --stage " + exports_vue.toDisplayString(__props.row.agent.id), 1),
+                          exports_vue.createTextVNode(", then tell the agent to continue.")
+                        ])
+                      ])) : exports_vue.createCommentVNode("", true),
+                      exports_vue.createVNode(_component_CatchUpLines, {
+                        goal: __props.row.title,
+                        now: __props.row.now,
+                        closed: __props.row.closed,
+                        actor: exports_vue.unref(next).actor,
+                        action: exports_vue.unref(next).action,
+                        target: exports_vue.unref(target),
+                        embedded: ""
+                      }, exports_vue.createSlots({ _: 2 }, [__props.row.path ? {
+                        name: "path",
+                        fn: exports_vue.withCtx(() => [exports_vue.createVNode(_component_MattPath, {
+                          path: __props.row.path,
+                          "stage-info": stageInfo,
+                          base: __props.row.url
+                        }, null, 8, ["path", "base"])]),
+                        key: "0"
+                      } : undefined]), 1032, [
+                        "goal",
+                        "now",
+                        "closed",
+                        "actor",
+                        "action",
+                        "target"
+                      ]),
+                      exports_vue.createVNode(_component_ReaderLink, {
+                        href: __props.row.url,
+                        class: "open-task"
+                      }, {
+                        default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Open the task "), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")]),
+                        _: 1
+                      }, 8, ["href"])
+                    ];
+                }),
+                _: 1
+              }, _parent, _scopeId));
             } else
-              return [exports_vue.createVNode("a", exports_vue.mergeProps(props, { href: __props.href }), [exports_vue.renderSlot(_ctx.$slots, "default")], 16, ["href"])];
+              return [
+                exports_vue.createVNode(exports_vue.unref(CollapsibleTrigger), {
+                  class: "task-toggle",
+                  "aria-label": __props.row.title,
+                  "aria-description": exports_vue.unref(status)
+                }, {
+                  default: exports_vue.withCtx(() => [
+                    exports_vue.createVNode("span", {
+                      class: "task-chevron i-lucide-chevron-right",
+                      "aria-hidden": "true"
+                    }),
+                    exports_vue.createVNode("span", {
+                      class: "task-name",
+                      dir: "auto"
+                    }, exports_vue.toDisplayString(__props.row.title), 1),
+                    exports_vue.createVNode("span", {
+                      class: "task-state",
+                      "data-state": exports_vue.unref(state)
+                    }, [exports_vue.createVNode("span", {
+                      class: "state-dot",
+                      "aria-hidden": "true"
+                    }), exports_vue.createTextVNode(exports_vue.toDisplayString(exports_vue.unref(status)), 1)], 8, ["data-state"])
+                  ]),
+                  _: 1
+                }, 8, ["aria-label", "aria-description"]),
+                __props.group !== "quiet" ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
+                  key: 0,
+                  class: "task-line"
+                }, [exports_vue.unref(oldest) && exports_vue.unref(oldestLink) ? (exports_vue.openBlock(), exports_vue.createBlock(_component_ReaderLink, {
+                  key: 0,
+                  href: exports_vue.unref(oldestLink),
+                  "aria-label": exports_vue.unref(oldest).title
+                }, {
+                  default: exports_vue.withCtx(() => [exports_vue.createTextVNode(exports_vue.toDisplayString(exports_vue.unref(oldest).title) + " ", 1), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")]),
+                  _: 1
+                }, 8, ["href", "aria-label"])) : exports_vue.unref(line) ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
+                  key: 1,
+                  innerHTML: exports_vue.unref(inlineLinkLabel)(exports_vue.unref(line))
+                }, null, 8, ["innerHTML"])) : exports_vue.createCommentVNode("", true)])) : exports_vue.createCommentVNode("", true),
+                exports_vue.createVNode(exports_vue.unref(CollapsiblePanel), { class: "task-detail" }, {
+                  default: exports_vue.withCtx(() => [
+                    __props.group === "stalled" && __props.row.agent ? (exports_vue.openBlock(), exports_vue.createBlock("dl", {
+                      key: 0,
+                      class: "stalled-details"
+                    }, [
+                      exports_vue.createVNode("dt", null, "Last activity"),
+                      __props.row.activity.exact ? (exports_vue.openBlock(), exports_vue.createBlock("dd", { key: 0 }, [exports_vue.createVNode("time", { datetime: new Date(__props.row.activity.since).toISOString() }, exports_vue.toDisplayString(exports_vue.unref(activityAge)) + " ago", 9, ["datetime"])])) : (exports_vue.openBlock(), exports_vue.createBlock("dd", { key: 1 }, exports_vue.toDisplayString(exports_vue.unref(stalledAge)) + " ago. The exact time is unknown.", 1)),
+                      exports_vue.createVNode("dt", null, "Not waiting"),
+                      exports_vue.createVNode("dd", null, "It asked nothing and reported no blocker."),
+                      exports_vue.createVNode("dt", null, "To restart"),
+                      exports_vue.createVNode("dd", null, [
+                        exports_vue.createTextVNode("From this project in an omp session, run "),
+                        exports_vue.createVNode("code", null, 'bun "$(realpath skill://flow-page/scripts/flow-page.ts)" bind --flow ' + exports_vue.toDisplayString(__props.row.id) + " --stage " + exports_vue.toDisplayString(__props.row.agent.id), 1),
+                        exports_vue.createTextVNode(", then tell the agent to continue.")
+                      ])
+                    ])) : exports_vue.createCommentVNode("", true),
+                    exports_vue.createVNode(_component_CatchUpLines, {
+                      goal: __props.row.title,
+                      now: __props.row.now,
+                      closed: __props.row.closed,
+                      actor: exports_vue.unref(next).actor,
+                      action: exports_vue.unref(next).action,
+                      target: exports_vue.unref(target),
+                      embedded: ""
+                    }, exports_vue.createSlots({ _: 2 }, [__props.row.path ? {
+                      name: "path",
+                      fn: exports_vue.withCtx(() => [exports_vue.createVNode(_component_MattPath, {
+                        path: __props.row.path,
+                        "stage-info": stageInfo,
+                        base: __props.row.url
+                      }, null, 8, ["path", "base"])]),
+                      key: "0"
+                    } : undefined]), 1032, [
+                      "goal",
+                      "now",
+                      "closed",
+                      "actor",
+                      "action",
+                      "target"
+                    ]),
+                    exports_vue.createVNode(_component_ReaderLink, {
+                      href: __props.row.url,
+                      class: "open-task"
+                    }, {
+                      default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Open the task "), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")]),
+                      _: 1
+                    }, 8, ["href"])
+                  ]),
+                  _: 1
+                })
+              ];
           }),
-          _: 3
+          _: 1
         }, _parent));
       };
     }
   });
-  _sfc_setup$63 = ReaderLink_vue_vue_type_script_setup_true_lang_default.setup;
-  ReaderLink_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+  _sfc_setup$61 = AllTasksRow_vue_vue_type_script_setup_true_lang_default.setup;
+  AllTasksRow_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderLink.vue");
-    return _sfc_setup$63 ? _sfc_setup$63(props, ctx) : undefined;
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AllTasksRow.vue");
+    return _sfc_setup$61 ? _sfc_setup$61(props, ctx) : undefined;
   };
-  ReaderLink_default = Object.assign(ReaderLink_vue_vue_type_script_setup_true_lang_default, { __name: "ReaderLink" });
+  AllTasksRow_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(AllTasksRow_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-388636f2"]]), { __name: "AllTasksRow" });
+  AllTasksPage_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "AllTasksPage",
+    __ssrInlineRender: true,
+    props: { initial: {} },
+    setup(__props) {
+      const { data, unreachable } = useTaskFeed(() => new URL("content", undefined.href).href, __props.initial);
+      const summary = exports_vue.computed(() => data.value);
+      const groups = exports_vue.computed(() => {
+        const { groups, waitingCount } = summary.value;
+        return [
+          {
+            key: "needsYou",
+            rows: groups.needsYou,
+            label: `Needs you \xB7 ${waitingCount} in ${groups.needsYou.length} ${groups.needsYou.length === 1 ? "task" : "tasks"} \xB7 oldest first`
+          },
+          {
+            key: "working",
+            rows: groups.working,
+            label: `Agents working \xB7 ${groups.working.length}`
+          },
+          {
+            key: "stalled",
+            rows: groups.stalled,
+            label: `Stalled \xB7 ${groups.stalled.length}`
+          },
+          {
+            key: "quiet",
+            rows: groups.quiet,
+            label: `Quiet \xB7 ${groups.quiet.length}`
+          }
+        ];
+      });
+      const more = exports_vue.computed(() => summary.value.groups.quiet.slice(quietPreview));
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_ReaderLink = ReaderLink_default;
+        const _component_BarMenu = BarMenu_default;
+        const _component_ReaderSettings = ReaderSettings_default;
+        const _component_AllTasksRow = AllTasksRow_default;
+        _push(`<!--[--><header class="bar sticky inset-bs-0 z-1 [grid-column:1/-1]!" data-v-29e11aa5><h1 class="tasks-title" data-v-29e11aa5>All tasks</h1><div class="bar-actions" data-v-29e11aa5>`);
+        if (exports_vue.unref(summary).waitingCount)
+          _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, {
+            href: "#needsYou-tasks",
+            "data-state": "waiting",
+            "data-reader-button": "normal",
+            class: "needs-you"
+          }, {
+            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+              if (_push)
+                _push(`<span class="state-dot" aria-hidden="true" data-v-29e11aa5${_scopeId}></span><span data-v-29e11aa5${_scopeId}>Needs you \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(summary).waitingCount)}</span>`);
+              else
+                return [exports_vue.createVNode("span", {
+                  class: "state-dot",
+                  "aria-hidden": "true"
+                }), exports_vue.createVNode("span", null, "Needs you \xB7 " + exports_vue.toDisplayString(exports_vue.unref(summary).waitingCount), 1)];
+            }),
+            _: 1
+          }, _parent));
+        else
+          _push(`<!---->`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_BarMenu, {
+          name: "Reader",
+          icon: "i-lucide-sliders-horizontal"
+        }, {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(exports_server_renderer.ssrRenderComponent(_component_ReaderSettings, null, null, _parent, _scopeId));
+            else
+              return [exports_vue.createVNode(_component_ReaderSettings)];
+          }),
+          _: 1
+        }, _parent));
+        _push(`</div></header><main class="tasks" aria-label="Project tasks" data-v-29e11aa5>`);
+        if (exports_vue.unref(unreachable))
+          _push(`<p class="quiet" role="status" data-v-29e11aa5>The Local Flow host stopped answering. Showing the last task list.</p>`);
+        else
+          _push(`<!---->`);
+        if (!exports_vue.unref(summary).waitingCount && !exports_vue.unref(summary).groups.working.length && !exports_vue.unref(summary).groups.stalled.length)
+          _push(`<p class="quiet" data-v-29e11aa5>Nothing is waiting on you. No agents are working.</p>`);
+        else
+          _push(`<!---->`);
+        _push(`<!--[-->`);
+        ssrRenderList$2(exports_vue.unref(groups), (group) => {
+          _push(`<!--[-->`);
+          if (group.rows.length) {
+            _push(`<section${exports_server_renderer.ssrRenderAttr("aria-labelledby", `${group.key}-tasks`)} class="tasks-group" data-v-29e11aa5><h2${exports_server_renderer.ssrRenderAttr("id", `${group.key}-tasks`)} class="tasks-heading" tabindex="-1" data-v-29e11aa5>${exports_server_renderer.ssrInterpolate(group.label)}</h2><div class="tasks-list" data-v-29e11aa5><!--[-->`);
+            ssrRenderList$2(group.key === "quiet" ? group.rows.slice(0, quietPreview) : group.rows, (row) => {
+              _push(exports_server_renderer.ssrRenderComponent(_component_AllTasksRow, {
+                key: row.id,
+                row,
+                group: group.key,
+                "as-of": exports_vue.unref(summary).asOf
+              }, null, _parent));
+            });
+            _push(`<!--]-->`);
+            if (group.key === "quiet" && exports_vue.unref(more).length)
+              _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Collapsible), null, {
+                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                  if (_push) {
+                    _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(CollapsibleTrigger), { class: "task-toggle tasks-more" }, {
+                      default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                        if (_push)
+                          _push(`<span class="task-chevron i-lucide-chevron-right" aria-hidden="true" data-v-29e11aa5${_scopeId}></span>${exports_server_renderer.ssrInterpolate(exports_vue.unref(more).length)} more `);
+                        else
+                          return [exports_vue.createVNode("span", {
+                            class: "task-chevron i-lucide-chevron-right",
+                            "aria-hidden": "true"
+                          }), exports_vue.createTextVNode(exports_vue.toDisplayString(exports_vue.unref(more).length) + " more ", 1)];
+                      }),
+                      _: 2
+                    }, _parent, _scopeId));
+                    _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(CollapsiblePanel), null, {
+                      default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                        if (_push) {
+                          _push(`<!--[-->`);
+                          ssrRenderList$2(exports_vue.unref(more), (row) => {
+                            _push(exports_server_renderer.ssrRenderComponent(_component_AllTasksRow, {
+                              key: row.id,
+                              row,
+                              group: "quiet",
+                              "as-of": exports_vue.unref(summary).asOf
+                            }, null, _parent, _scopeId));
+                          });
+                          _push(`<!--]-->`);
+                        } else
+                          return [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(exports_vue.unref(more), (row) => {
+                            return exports_vue.openBlock(), exports_vue.createBlock(_component_AllTasksRow, {
+                              key: row.id,
+                              row,
+                              group: "quiet",
+                              "as-of": exports_vue.unref(summary).asOf
+                            }, null, 8, ["row", "as-of"]);
+                          }), 128))];
+                      }),
+                      _: 2
+                    }, _parent, _scopeId));
+                  } else
+                    return [exports_vue.createVNode(exports_vue.unref(CollapsibleTrigger), { class: "task-toggle tasks-more" }, {
+                      default: exports_vue.withCtx(() => [exports_vue.createVNode("span", {
+                        class: "task-chevron i-lucide-chevron-right",
+                        "aria-hidden": "true"
+                      }), exports_vue.createTextVNode(exports_vue.toDisplayString(exports_vue.unref(more).length) + " more ", 1)]),
+                      _: 1
+                    }), exports_vue.createVNode(exports_vue.unref(CollapsiblePanel), null, {
+                      default: exports_vue.withCtx(() => [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(exports_vue.unref(more), (row) => {
+                        return exports_vue.openBlock(), exports_vue.createBlock(_component_AllTasksRow, {
+                          key: row.id,
+                          row,
+                          group: "quiet",
+                          "as-of": exports_vue.unref(summary).asOf
+                        }, null, 8, ["row", "as-of"]);
+                      }), 128))]),
+                      _: 1
+                    })];
+                }),
+                _: 2
+              }, _parent));
+            else
+              _push(`<!---->`);
+            _push(`</div></section>`);
+          } else
+            _push(`<!---->`);
+          _push(`<!--]-->`);
+        });
+        _push(`<!--]--></main><!--]-->`);
+      };
+    }
+  });
+  _sfc_setup$60 = AllTasksPage_vue_vue_type_script_setup_true_lang_default.setup;
+  AllTasksPage_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AllTasksPage.vue");
+    return _sfc_setup$60 ? _sfc_setup$60(props, ctx) : undefined;
+  };
+  AllTasksPage_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(AllTasksPage_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-29e11aa5"]]), { __name: "AllTasksPage" });
   StagesMenu_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "StagesMenu",
     __ssrInlineRender: true,
@@ -125966,11 +126882,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$62 = StagesMenu_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$59 = StagesMenu_vue_vue_type_script_setup_true_lang_default.setup;
   StagesMenu_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StagesMenu.vue");
-    return _sfc_setup$62 ? _sfc_setup$62(props, ctx) : undefined;
+    return _sfc_setup$59 ? _sfc_setup$59(props, ctx) : undefined;
   };
   StagesMenu_default = Object.assign(StagesMenu_vue_vue_type_script_setup_true_lang_default, { __name: "StagesMenu" });
   ContentsMenu_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -126079,182 +126995,21 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$61 = ContentsMenu_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$58 = ContentsMenu_vue_vue_type_script_setup_true_lang_default.setup;
   ContentsMenu_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ContentsMenu.vue");
-    return _sfc_setup$61 ? _sfc_setup$61(props, ctx) : undefined;
+    return _sfc_setup$58 ? _sfc_setup$58(props, ctx) : undefined;
   };
   ContentsMenu_default = Object.assign(ContentsMenu_vue_vue_type_script_setup_true_lang_default, { __name: "ContentsMenu" });
-  FieldKey = /* @__PURE__ */ Symbol("field");
-  toggleProps = {
-    disabled: optionalBoolean,
-    readOnly: optionalBoolean,
-    required: optionalBoolean,
-    name: String,
-    value: String,
-    form: String,
-    debug: optionalBoolean
-  };
-  textProps = {
-    value: {
-      type: String,
-      default: undefined
-    },
-    modelValue: {
-      type: String,
-      default: undefined
-    },
-    defaultValue: {
-      type: String,
-      default: undefined
-    },
-    disabled: optionalBoolean,
-    readOnly: optionalBoolean,
-    required: optionalBoolean,
-    controller: Object,
-    debug: optionalBoolean
-  };
-  textEmits = {
-    "update:value": (_value) => true,
-    "update:modelValue": (_value) => true,
-    valueChange: (_value, _details) => true
-  };
-  parts$3 = createParts(switchPrimitive, { thumb: "span" });
-  Switch = /* @__PURE__ */ withElement("button", exports_vue.defineComponent({
-    name: "Switch",
-    inheritAttrs: false,
-    props: {
-      checked: optionalBoolean,
-      modelValue: optionalBoolean,
-      defaultChecked: optionalBoolean,
-      controller: Object,
-      ...toggleProps
-    },
-    emits: {
-      "update:checked": (_checked) => true,
-      "update:modelValue": (_checked) => true,
-      checkedChange: (_checked, _details) => true
-    },
-    slots: Object,
-    setup(props, { attrs, emit }) {
-      const field = useFieldControl();
-      const control = usePrimitive(switchPrimitive, () => ({
-        checked: orModel(props.checked, props.modelValue),
-        defaultChecked: props.defaultChecked,
-        disabled: props.disabled || field?.disabled(),
-        readOnly: readOnlyOf(props, attrs),
-        required: props.required,
-        name: props.name ?? field?.name(),
-        value: props.value,
-        form: props.form,
-        controller: props.controller,
-        debug: props.debug,
-        onCheckedChange: (checked, details) => {
-          emit("checkedChange", checked, details);
-          if (details.canceled)
-            return;
-          emit("update:checked", checked);
-          emit("update:modelValue", checked);
-        }
-      }));
-      const root = usePart(control, "root", undefined, undefined, {
-        tag: "button",
-        extend: field?.props
-      });
-      return () => [root(), exports_vue.h("input", control.slot("input"))];
-    }
-  }));
-  parts$3.Thumb;
-  ReaderSettings_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "ReaderSettings",
-    __ssrInlineRender: true,
-    props: { flow: {} },
-    setup(__props) {
-      const colorMode = useColorMode();
-      const themes = [
-        "System",
-        "Light",
-        "Dark"
-      ];
-      const keys = [
-        ["j k", "Next and previous entry"],
-        ["h l", "Previous and next view"],
-        ["n", "Next thing that needs you"],
-        ["m", "Stages"],
-        ["g", "Contents"],
-        ["Esc", "Close a menu or a figure"]
-      ];
-      const last = exports_vue.computed(() => __props.flow.lifecycle.at(-1));
-      function setKeys(enabled) {
-        singleKeys.value = enabled;
-        try {
-          localStorage.setItem("flow-reader:single-keys", String(enabled));
-        } catch {}
-      }
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<!--[--><h2 class="menu-heading" data-v-cc156b11>Theme</h2><div role="group" aria-label="Color theme" class="themes" data-v-cc156b11><!--[-->`);
-        ssrRenderList$2(themes, (theme) => {
-          _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
-            key: theme,
-            "aria-pressed": exports_vue.unref(colorMode).preference === theme.toLowerCase(),
-            onClick: ($event) => exports_vue.unref(colorMode).preference = theme.toLowerCase()
-          }, {
-            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-              if (_push)
-                _push(`${exports_server_renderer.ssrInterpolate(theme)}`);
-              else
-                return [exports_vue.createTextVNode(exports_vue.toDisplayString(theme), 1)];
-            }),
-            _: 2
-          }, _parent));
-        });
-        _push(`<!--]--></div><h2 class="menu-heading" data-v-cc156b11>Keys</h2><!--[-->`);
-        ssrRenderList$2(keys, ([key, label]) => {
-          _push(`<p class="menu-row" data-v-cc156b11><span class="menu-number" data-v-cc156b11>${exports_server_renderer.ssrInterpolate(key)}</span>${exports_server_renderer.ssrInterpolate(label)}</p>`);
-        });
-        _push(`<!--]-->`);
-        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Switch), {
-          class: "menu-row",
-          "aria-label": "Single-key shortcuts",
-          checked: exports_vue.unref(singleKeys),
-          onCheckedChange: setKeys
-        }, {
-          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-            if (_push)
-              _push(`Single-key shortcuts<small class="menu-hint" data-v-cc156b11${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(singleKeys) ? "on" : "off")}</small>`);
-            else
-              return [exports_vue.createTextVNode("Single-key shortcuts"), exports_vue.createVNode("small", { class: "menu-hint" }, exports_vue.toDisplayString(exports_vue.unref(singleKeys) ? "on" : "off"), 1)];
-          }),
-          _: 1
-        }, _parent));
-        _push(`<h2 class="menu-heading" data-v-cc156b11>About</h2><p class="menu-row" data-v-cc156b11>Revision ${exports_server_renderer.ssrInterpolate(__props.flow.revision)}`);
-        if (exports_vue.unref(last))
-          _push(`<small class="menu-hint" data-v-cc156b11>${exports_server_renderer.ssrInterpolate(exports_vue.unref(last).event)} ${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(exports_vue.unref(last).time))}</small>`);
-        else
-          _push(`<!---->`);
-        _push(`</p><p class="menu-row" data-v-cc156b11><span class="menu-label" data-v-cc156b11>${exports_server_renderer.ssrInterpolate(__props.flow.project)}`);
-        if (__props.flow.flow.crumb)
-          _push(`<!--[--> \xB7 ${exports_server_renderer.ssrInterpolate(__props.flow.flow.crumb)}<!--]-->`);
-        else
-          _push(`<!---->`);
-        _push(`</span></p><!--]-->`);
-      };
-    }
-  });
-  _sfc_setup$60 = ReaderSettings_vue_vue_type_script_setup_true_lang_default.setup;
-  ReaderSettings_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderSettings.vue");
-    return _sfc_setup$60 ? _sfc_setup$60(props, ctx) : undefined;
-  };
-  ReaderSettings_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ReaderSettings_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-cc156b11"]]), { __name: "ReaderSettings" });
   FlowBar_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "FlowBar",
     __ssrInlineRender: true,
     setup(__props) {
       const { flow } = useReaderState();
       const f = exports_vue.computed(() => flow.value);
+      const { data: other } = useTaskFeed();
+      const otherLabel = exports_vue.computed(() => other.value && `${other.value.waitingCount} waiting in other tasks`);
       const view = exports_vue.computed(() => {
         const stage = f.value.stage.get(tab.value);
         return stage ? stageWorkName(f.value, stage) : tab.value === "topics" ? "Topics" : "Overview";
@@ -126272,6 +127027,7 @@ var init_entry = __esm(() => {
         goTo(id);
       }
       return (_ctx, _push, _parent, _attrs) => {
+        const _component_ReaderLink = ReaderLink_default;
         const _component_BarMenu = BarMenu_default;
         const _component_StagesMenu = StagesMenu_default;
         const _component_ContentsMenu = ContentsMenu_default;
@@ -126279,22 +127035,73 @@ var init_entry = __esm(() => {
         _push(`<nav${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
           class: "bar sticky inset-bs-0 z-1 [grid-column:1/-1]!",
           "aria-label": "Flow navigation"
-        }, _attrs))}><div class="breadcrumbs"><a href="#overview"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(f).flow.title)} dir="auto">${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).flow.title)}</a><span class="breadcrumb-divider" aria-hidden="true">/</span><span class="view-name"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(view))} dir="auto">${exports_server_renderer.ssrInterpolate(exports_vue.unref(view))}</span></div><div class="bar-actions">`);
+        }, _attrs))}><div class="breadcrumbs">`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, {
+          href: exports_vue.unref(f).allTasksUrl,
+          class: "tasks-crumb",
+          "aria-label": "All tasks"
+        }, {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(`<span class="tasks-crumb-name"${_scopeId}>All tasks</span><span class="tasks-crumb-back i-lucide-chevron-left" aria-hidden="true"${_scopeId}></span>`);
+            else
+              return [exports_vue.createVNode("span", { class: "tasks-crumb-name" }, "All tasks"), exports_vue.createVNode("span", {
+                class: "tasks-crumb-back i-lucide-chevron-left",
+                "aria-hidden": "true"
+              })];
+          }),
+          _: 1
+        }, _parent));
+        _push(`<span class="breadcrumb-divider tasks-divider" aria-hidden="true">/</span><a href="#overview"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(f).flow.title)} dir="auto">${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).flow.title)}</a><span class="breadcrumb-divider view-divider" aria-hidden="true">/</span><span class="view-name"${exports_server_renderer.ssrRenderAttr("title", exports_vue.unref(view))} dir="auto">${exports_server_renderer.ssrInterpolate(exports_vue.unref(view))}</span></div><div class="bar-actions">`);
         if (exports_vue.unref(f).waiting.count)
           _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
             "data-state": "waiting",
             "data-reader-button": "normal",
             class: "needs-you",
+            "aria-label": exports_vue.unref(pill),
             onClick: oldest
           }, {
             default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push)
-                _push(`<span class="state-dot" aria-hidden="true"${_scopeId}></span><span${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(pill))}</span>`);
+                _push(`<span class="state-dot" aria-hidden="true"${_scopeId}></span><span class="pill-long"${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(pill))}</span><span class="pill-count" aria-hidden="true"${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(f).waiting.count)}</span>`);
               else
-                return [exports_vue.createVNode("span", {
-                  class: "state-dot",
-                  "aria-hidden": "true"
-                }), exports_vue.createVNode("span", null, exports_vue.toDisplayString(exports_vue.unref(pill)), 1)];
+                return [
+                  exports_vue.createVNode("span", {
+                    class: "state-dot",
+                    "aria-hidden": "true"
+                  }),
+                  exports_vue.createVNode("span", { class: "pill-long" }, exports_vue.toDisplayString(exports_vue.unref(pill)), 1),
+                  exports_vue.createVNode("span", {
+                    class: "pill-count",
+                    "aria-hidden": "true"
+                  }, exports_vue.toDisplayString(exports_vue.unref(f).waiting.count), 1)
+                ];
+            }),
+            _: 1
+          }, _parent));
+        else if (exports_vue.unref(otherLabel))
+          _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, {
+            href: exports_vue.unref(f).allTasksUrl,
+            "data-state": exports_vue.unref(other)?.waitingCount ? "waiting" : "unknown",
+            "data-reader-button": "normal",
+            class: "needs-you",
+            "aria-label": exports_vue.unref(otherLabel)
+          }, {
+            default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+              if (_push)
+                _push(`<span class="state-dot" aria-hidden="true"${_scopeId}></span><span class="pill-long"${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(otherLabel))}</span><span class="pill-count" aria-hidden="true"${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(other)?.waitingCount)}</span>`);
+              else
+                return [
+                  exports_vue.createVNode("span", {
+                    class: "state-dot",
+                    "aria-hidden": "true"
+                  }),
+                  exports_vue.createVNode("span", { class: "pill-long" }, exports_vue.toDisplayString(exports_vue.unref(otherLabel)), 1),
+                  exports_vue.createVNode("span", {
+                    class: "pill-count",
+                    "aria-hidden": "true"
+                  }, exports_vue.toDisplayString(exports_vue.unref(other)?.waitingCount), 1)
+                ];
             }),
             _: 1
           }, _parent));
@@ -126342,131 +127149,13 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$59 = FlowBar_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$57 = FlowBar_vue_vue_type_script_setup_true_lang_default.setup;
   FlowBar_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowBar.vue");
-    return _sfc_setup$59 ? _sfc_setup$59(props, ctx) : undefined;
-  };
-  FlowBar_default = Object.assign(FlowBar_vue_vue_type_script_setup_true_lang_default, { __name: "FlowBar" });
-  MattPathStep_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "MattPathStep",
-    __ssrInlineRender: true,
-    props: {
-      step: {},
-      flow: {}
-    },
-    setup(__props) {
-      const names = {
-        grill: "grill",
-        "to-spec": "spec",
-        "to-tickets": "tickets",
-        "implement-spec": "implement",
-        implement: "implement"
-      };
-      const states = {
-        finished: "Finished",
-        "in-progress": "In progress",
-        "to-come": "To come",
-        "not-run": "Not run",
-        "not-started": "Not started"
-      };
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_ReaderLink = ReaderLink_default;
-        _push(`<span${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          class: "path-step",
-          "data-path-step": __props.step.id,
-          "data-state": __props.step.state,
-          "aria-current": __props.step.state === "in-progress" ? "step" : undefined,
-          title: `${__props.step.skills.join(" or ")} \xB7 ${states[__props.step.state]}`
-        }, _attrs))} data-v-15d63eff>`);
-        if (__props.step.stages.length) {
-          _push(`<!--[-->`);
-          ssrRenderList$2(__props.step.stages, (stage) => {
-            _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, {
-              key: stage.id,
-              href: `#${stage.id}`,
-              "aria-label": __props.flow.stage.get(stage.id)?.label,
-              "aria-description": states[stage.state],
-              "data-state": stage.state
-            }, {
-              default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                if (_push)
-                  _push(`<span class="${exports_server_renderer.ssrRenderClass(stage.state === "finished" ? "step-done i-lucide-check" : "state-dot")}"${exports_server_renderer.ssrRenderAttr("data-state", __props.flow.waiting.byStage.has(stage.id) ? "waiting" : stage.state)} aria-hidden="true" data-v-15d63eff${_scopeId}></span>${exports_server_renderer.ssrInterpolate(__props.step.stages.length === 1 ? names[__props.step.id] : __props.flow.stage.get(stage.id)?.label)}`);
-                else
-                  return [exports_vue.createVNode("span", {
-                    class: stage.state === "finished" ? "step-done i-lucide-check" : "state-dot",
-                    "data-state": __props.flow.waiting.byStage.has(stage.id) ? "waiting" : stage.state,
-                    "aria-hidden": "true"
-                  }, null, 10, ["data-state"]), exports_vue.createTextVNode(exports_vue.toDisplayString(__props.step.stages.length === 1 ? names[__props.step.id] : __props.flow.stage.get(stage.id)?.label), 1)];
-              }),
-              _: 2
-            }, _parent));
-          });
-          _push(`<!--]-->`);
-        } else
-          _push(`<!--[--><span class="state-dot" aria-hidden="true" data-v-15d63eff></span>${exports_server_renderer.ssrInterpolate(names[__props.step.id])}<span class="sr-only" data-v-15d63eff>${exports_server_renderer.ssrInterpolate(states[__props.step.state])}</span><!--]-->`);
-        _push(`</span>`);
-      };
-    }
-  });
-  _sfc_setup$58 = MattPathStep_vue_vue_type_script_setup_true_lang_default.setup;
-  MattPathStep_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MattPathStep.vue");
-    return _sfc_setup$58 ? _sfc_setup$58(props, ctx) : undefined;
-  };
-  MattPathStep_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MattPathStep_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-15d63eff"]]), { __name: "MattPathStep" });
-  MattPath_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "MattPath",
-    __ssrInlineRender: true,
-    props: { flow: {} },
-    setup(__props) {
-      return (_ctx, _push, _parent, _attrs) => {
-        const _component_MattPathStep = MattPathStep_default;
-        if (__props.flow.path) {
-          _push(`<nav${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-            "aria-label": "Matt flow path",
-            class: "flex min-h-5 flex-wrap items-center gap-x-2 text-small leading-4"
-          }, _attrs))}>`);
-          _push(exports_server_renderer.ssrRenderComponent(_component_MattPathStep, {
-            step: __props.flow.path.grill,
-            flow: __props.flow
-          }, null, _parent));
-          _push(exports_server_renderer.ssrRenderComponent(_component_MattPathStep, {
-            step: __props.flow.path.spec,
-            flow: __props.flow
-          }, null, _parent));
-          _push(`<!--[-->`);
-          ssrRenderList$2(__props.flow.path.branches, (branch) => {
-            _push(`<span class="contents"${exports_server_renderer.ssrRenderAttr("aria-label", branch.id)}>`);
-            if (__props.flow.path.branches.length > 1)
-              _push(`<span class="quiet">${exports_server_renderer.ssrInterpolate(branch.id)}:</span>`);
-            else
-              _push(`<!---->`);
-            _push(`<!--[-->`);
-            ssrRenderList$2(branch.steps, (step) => {
-              _push(exports_server_renderer.ssrRenderComponent(_component_MattPathStep, {
-                key: step.id,
-                step,
-                flow: __props.flow
-              }, null, _parent));
-            });
-            _push(`<!--]--></span>`);
-          });
-          _push(`<!--]--></nav>`);
-        } else
-          _push(`<!---->`);
-      };
-    }
-  });
-  _sfc_setup$57 = MattPath_vue_vue_type_script_setup_true_lang_default.setup;
-  MattPath_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MattPath.vue");
     return _sfc_setup$57 ? _sfc_setup$57(props, ctx) : undefined;
   };
-  MattPath_default = Object.assign(MattPath_vue_vue_type_script_setup_true_lang_default, { __name: "MattPath" });
+  FlowBar_default = Object.assign(FlowBar_vue_vue_type_script_setup_true_lang_default, { __name: "FlowBar" });
   typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlobalScope;
   toString2 = Object.prototype.toString;
   UNITS = [
@@ -126532,67 +127221,52 @@ var init_entry = __esm(() => {
           return;
         return item.id;
       });
-      const actor = exports_vue.computed(() => waiting.value ? "You" : __props.flow.catchUp.agent ? "Agent" : undefined);
-      const action = exports_vue.computed(() => waiting.value?.title ?? (starting.value ? "is starting this Stage" : __props.flow.catchUp.agent ? `working on ${stageWorkName(__props.flow, __props.flow.catchUp.agent)}` : "Nothing is waiting on you"));
+      const next = exports_vue.computed(() => catchUpNext(waiting.value?.title, __props.flow.catchUp.agent && stageWorkName(__props.flow, __props.flow.catchUp.agent), starting.value));
+      const stageInfo = (id) => {
+        const label = __props.flow.stage.get(id)?.label;
+        return label && {
+          label,
+          waiting: __props.flow.waiting.byStage.has(id)
+        } || undefined;
+      };
       const lastSeen = exports_vue.computed(() => {
         const item = waiting.value;
         if (item && "q" in item)
           return `Q${item.q.q} was waiting for you`;
         if (item)
           return `You: ${item.title}`;
-        return actor.value ? `${actor.value} ${action.value}` : action.value;
+        const { actor, action } = next.value;
+        return actor ? `${actor} ${action}` : action;
       });
       return (_ctx, _push, _parent, _attrs) => {
-        const _component_ReaderLink = ReaderLink_default;
+        const _component_CatchUpLines = CatchUpLines_default;
         const _component_MattPath = MattPath_default;
-        _push(`<dl${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          class: "catch-up",
-          "aria-label": "Catch-up"
-        }, _attrs))} data-v-dca0cfdd><dt data-v-dca0cfdd>Goal</dt><dd data-v-dca0cfdd>`);
-        if (__props.stage)
-          _push(`<strong data-v-dca0cfdd>${exports_server_renderer.ssrInterpolate(__props.flow.catchUp.goal)}</strong>`);
-        else
-          _push(`<h1 data-v-dca0cfdd>${exports_server_renderer.ssrInterpolate(__props.flow.catchUp.goal)}</h1>`);
-        _push(`</dd>`);
-        if (exports_vue.unref(closed))
-          _push(`<!--[--><dt data-v-dca0cfdd>Now</dt><dd class="catch-up-now" data-v-dca0cfdd>Closed on <time${exports_server_renderer.ssrRenderAttr("datetime", exports_vue.unref(closed).time)} data-v-dca0cfdd>${exports_server_renderer.ssrInterpolate(("formatTime" in _ctx ? _ctx.formatTime : exports_vue.unref(formatTime))(exports_vue.unref(closed).time))}</time>.</dd><!--]-->`);
-        else if (exports_vue.unref(starting))
-          _push(`<!--[--><dt data-v-dca0cfdd>Now</dt><dd class="catch-up-now" data-v-dca0cfdd>This Stage has just started. Nothing is recorded yet.</dd><!--]-->`);
-        else if (__props.flow.catchUp.now)
-          _push(`<!--[--><dt data-v-dca0cfdd>Now</dt><dd class="catch-up-now" data-v-dca0cfdd>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.flow.catchUp.now) ?? ""}</dd><!--]-->`);
-        else
-          _push(`<!---->`);
-        _push(`<dt data-v-dca0cfdd>Next</dt><dd class="catch-up-next"${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(offline) ? "unknown" : exports_vue.unref(waiting) ? "waiting" : exports_vue.unref(actor) ? "in-progress" : "finished")} data-v-dca0cfdd><span class="state-dot" aria-hidden="true" data-v-dca0cfdd></span>`);
-        if (exports_vue.unref(offline))
-          _push(`<span data-v-dca0cfdd>Last seen: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(lastSeen))}</span>`);
-        else {
-          _push(`<!--[-->`);
-          if (exports_vue.unref(actor))
-            _push(`<strong data-v-dca0cfdd>${exports_server_renderer.ssrInterpolate(exports_vue.unref(actor))}</strong>`);
-          else
-            _push(`<!---->`);
-          if (exports_vue.unref(target))
-            _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, { href: `#${exports_vue.unref(target)}` }, {
-              default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                if (_push)
-                  _push(`${exports_server_renderer.ssrInterpolate(exports_vue.unref(action))} <span aria-hidden="true" data-v-dca0cfdd${_scopeId}>\u2192</span>`);
-                else
-                  return [exports_vue.createTextVNode(exports_vue.toDisplayString(exports_vue.unref(action)) + " ", 1), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")];
-              }),
-              _: 1
-            }, _parent));
-          else
-            _push(`<span data-v-dca0cfdd>${exports_server_renderer.ssrInterpolate(exports_vue.unref(action))}</span>`);
-          _push(`<!--]-->`);
-        }
-        _push(`</dd>`);
-        if (!__props.stage && __props.flow.path) {
-          _push(`<!--[--><dt data-v-dca0cfdd>Path</dt><dd data-v-dca0cfdd>`);
-          _push(exports_server_renderer.ssrRenderComponent(_component_MattPath, { flow: __props.flow }, null, _parent));
-          _push(`</dd><!--]-->`);
-        } else
-          _push(`<!---->`);
-        _push(`</dl>`);
+        _push(exports_server_renderer.ssrRenderComponent(_component_CatchUpLines, exports_vue.mergeProps({
+          goal: __props.flow.catchUp.goal,
+          now: __props.flow.catchUp.now,
+          closed: exports_vue.unref(closed)?.time,
+          starting: exports_vue.unref(starting),
+          actor: exports_vue.unref(next).actor,
+          action: exports_vue.unref(next).action,
+          target: exports_vue.unref(target) && `#${exports_vue.unref(target)}`,
+          "last-seen": exports_vue.unref(offline) ? exports_vue.unref(lastSeen) : undefined,
+          heading: !__props.stage
+        }, _attrs), exports_vue.createSlots({ _: 2 }, [!__props.stage && __props.flow.path ? {
+          name: "path",
+          fn: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push)
+              _push(exports_server_renderer.ssrRenderComponent(_component_MattPath, {
+                path: __props.flow.path,
+                "stage-info": stageInfo
+              }, null, _parent, _scopeId));
+            else
+              return [exports_vue.createVNode(_component_MattPath, {
+                path: __props.flow.path,
+                "stage-info": stageInfo
+              }, null, 8, ["path"])];
+          }),
+          key: "0"
+        } : undefined]), _parent));
       };
     }
   });
@@ -126602,15 +127276,7 @@ var init_entry = __esm(() => {
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowCatchUp.vue");
     return _sfc_setup$56 ? _sfc_setup$56(props, ctx) : undefined;
   };
-  FlowCatchUp_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowCatchUp_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-dca0cfdd"]]), { __name: "FlowCatchUp" });
-  parts$2 = createParts(collapsible, {
-    root: "div",
-    trigger: "button",
-    panel: "div"
-  });
-  Collapsible = parts$2.Root;
-  CollapsibleTrigger = parts$2.Trigger;
-  CollapsiblePanel = parts$2.Panel;
+  FlowCatchUp_default = Object.assign(FlowCatchUp_vue_vue_type_script_setup_true_lang_default, { __name: "FlowCatchUp" });
   ReaderFold_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "ReaderFold",
     __ssrInlineRender: true,
@@ -126789,11 +127455,10 @@ var init_entry = __esm(() => {
       const now = useReadingClock();
       const rows = exports_vue.computed(() => __props.flow.waiting.queue.map((item) => {
         const blocker = "blocker" in item ? item.blocker : item.q.clears && __props.flow.waiting.covered.has(item.q.clears) ? __props.flow.progressLists.blockers.get(item.q.clears) : undefined;
-        const tasks = blocker && new Set(blocker.tasks);
         return {
           item,
-          tasks,
-          hint: "q" in item && tasks ? tasks.size ? `unblocks ${tasks.size} ${tasks.size === 1 ? "task" : "tasks"}` : "clears a blocker" : undefined
+          tasks: blocker && new Set(blocker.tasks),
+          hint: "q" in item && blocker ? blockerClearLabel(blocker) : undefined
         };
       }));
       return (_ctx, _push, _parent, _attrs) => {
@@ -126803,9 +127468,9 @@ var init_entry = __esm(() => {
           id: "overview:decisions",
           "data-stop": "",
           "aria-labelledby": "overview:decisions-title"
-        }, _attrs))} data-v-67493996><h2 id="overview:decisions-title" class="overview-label" data-v-67493996>Needs you \xB7 ${exports_server_renderer.ssrInterpolate(__props.flow.waiting.count)}</h2><ol class="list-none" data-v-67493996><!--[-->`);
+        }, _attrs))} data-v-ad77637d><h2 id="overview:decisions-title" class="overview-label" data-v-ad77637d>Needs you \xB7 ${exports_server_renderer.ssrInterpolate(__props.flow.waiting.count)}</h2><ol class="list-none" data-v-ad77637d><!--[-->`);
         ssrRenderList$2(exports_vue.unref(rows), ({ item, tasks, hint }) => {
-          _push(`<li data-v-67493996>`);
+          _push(`<li data-v-ad77637d>`);
           _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
             id: `waiting-${item.id}`,
             "toggle-id": "blocker" in item ? item.id : undefined,
@@ -126815,10 +127480,10 @@ var init_entry = __esm(() => {
             label: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push) {
                 if ("q" in item)
-                  _push(`<span class="row-number" data-v-67493996${_scopeId}>Q${exports_server_renderer.ssrInterpolate(item.q.q)}</span>`);
+                  _push(`<span class="row-number" data-v-ad77637d${_scopeId}>Q${exports_server_renderer.ssrInterpolate(item.q.q)}</span>`);
                 else
                   _push(`<!---->`);
-                _push(`<span data-v-67493996${_scopeId}>${("inlineLinkLabel" in _ctx ? _ctx.inlineLinkLabel : exports_vue.unref(inlineLinkLabel))(item.title) ?? ""}</span>`);
+                _push(`<span data-v-ad77637d${_scopeId}>${("inlineLinkLabel" in _ctx ? _ctx.inlineLinkLabel : exports_vue.unref(inlineLinkLabel))(item.title) ?? ""}</span>`);
               } else
                 return ["q" in item ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
                   key: 0,
@@ -126827,17 +127492,17 @@ var init_entry = __esm(() => {
             }),
             state: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push) {
-                _push(`<span class="fold-count"${exports_server_renderer.ssrRenderAttr("data-state", "q" in item ? "waiting" : "unresolved")} data-v-67493996${_scopeId}><span class="state-dot" data-v-67493996${_scopeId}></span>${exports_server_renderer.ssrInterpolate("q" in item ? "waiting" : "blocked")}`);
+                _push(`<span class="fold-count"${exports_server_renderer.ssrRenderAttr("data-state", "q" in item ? "waiting" : "unresolved")} data-v-ad77637d${_scopeId}><span class="state-dot" data-v-ad77637d${_scopeId}></span>${exports_server_renderer.ssrInterpolate("q" in item ? "waiting" : "blocked")}`);
                 if (item.time)
-                  _push(`<time${exports_server_renderer.ssrRenderAttr("datetime", item.time)}${exports_server_renderer.ssrRenderAttr("title", ("eventTime" in _ctx ? _ctx.eventTime : exports_vue.unref(eventTime))(item.time))} data-v-67493996${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(readingAge)(item.timestamp, exports_vue.unref(now)))}</time>`);
+                  _push(`<time${exports_server_renderer.ssrRenderAttr("datetime", item.time)}${exports_server_renderer.ssrRenderAttr("title", ("eventTime" in _ctx ? _ctx.eventTime : exports_vue.unref(eventTime))(item.time))} data-v-ad77637d${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(readingAge)(item.timestamp, exports_vue.unref(now)))}</time>`);
                 else
                   _push(`<!---->`);
                 if (hint)
-                  _push(`<span data-v-67493996${_scopeId}> \xB7 ${exports_server_renderer.ssrInterpolate(hint)}</span>`);
+                  _push(`<span data-v-ad77637d${_scopeId}> \xB7 ${exports_server_renderer.ssrInterpolate(hint)}</span>`);
                 else
                   _push(`<!---->`);
                 if (__props.marked.has(item.id))
-                  _push(`<span data-v-67493996${_scopeId}> \xB7 new</span>`);
+                  _push(`<span data-v-ad77637d${_scopeId}> \xB7 new</span>`);
                 else
                   _push(`<!---->`);
                 _push(`</span>`);
@@ -126860,21 +127525,21 @@ var init_entry = __esm(() => {
             default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push) {
                 if ("blocker" in item)
-                  _push(`<p data-v-67493996${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(item.blocker.text) ?? ""}</p>`);
+                  _push(`<p data-v-ad77637d${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(item.blocker.text) ?? ""}</p>`);
                 else {
                   _push(`<!--[-->`);
                   if (item.lead)
-                    _push(`<p data-v-67493996${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(item.lead) ?? ""}</p>`);
+                    _push(`<p data-v-ad77637d${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(item.lead) ?? ""}</p>`);
                   else
                     _push(`<!---->`);
                   if (item.status !== "Open")
-                    _push(`<p class="quiet" data-v-67493996${_scopeId}>${exports_server_renderer.ssrInterpolate(item.status)}</p>`);
+                    _push(`<p class="quiet" data-v-ad77637d${_scopeId}>${exports_server_renderer.ssrInterpolate(item.status)}</p>`);
                   else
                     _push(`<!---->`);
                   _push(`<!--]-->`);
                 }
                 if (tasks?.size) {
-                  _push(`<p data-v-67493996${_scopeId}>Blocks: <!--[-->`);
+                  _push(`<p data-v-ad77637d${_scopeId}>Blocks: <!--[-->`);
                   ssrRenderList$2(tasks, (id, i) => {
                     _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? ", " : "")}`);
                     _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, { href: `#${id}` }, {
@@ -126892,7 +127557,7 @@ var init_entry = __esm(() => {
                 } else
                   _push(`<!---->`);
                 if ("blocker" in item)
-                  _push(`<p class="quiet" data-v-67493996${_scopeId}>Reported ${exports_server_renderer.ssrInterpolate(("eventTime" in _ctx ? _ctx.eventTime : exports_vue.unref(eventTime))(item.blocker.opened))}</p>`);
+                  _push(`<p class="quiet" data-v-ad77637d${_scopeId}>Reported ${exports_server_renderer.ssrInterpolate(("eventTime" in _ctx ? _ctx.eventTime : exports_vue.unref(eventTime))(item.blocker.opened))}</p>`);
                 else
                   _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, { href: `#${item.id}` }, {
                     default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
@@ -126947,7 +127612,7 @@ var init_entry = __esm(() => {
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/OverviewNeedsYou.vue");
     return _sfc_setup$54 ? _sfc_setup$54(props, ctx) : undefined;
   };
-  OverviewNeedsYou_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-67493996"]]), { __name: "OverviewNeedsYou" });
+  OverviewNeedsYou_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-ad77637d"]]), { __name: "OverviewNeedsYou" });
   ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "ChangedSinceVisit",
     __ssrInlineRender: true,
@@ -129288,8 +129953,7 @@ ${drawn.css}`;
         const blocker = props.q.clears && f.value.progressLists.blockers.get(props.q.clears);
         if (!blocker || blocker.resolved)
           return;
-        const count = new Set(blocker.tasks).size;
-        return count ? `unblocks ${count} ${count === 1 ? "task" : "tasks"}` : "clears a blocker";
+        return blockerClearLabel(blocker);
       });
       return (_ctx, _push, _parent, _attrs) => {
         const _component_CorrectedContent = CorrectedContent_default;
@@ -129297,44 +129961,44 @@ ${drawn.css}`;
         const _component_QuestionAnswer = QuestionAnswer_default;
         const _component_EarlierAttempt = EarlierAttempt_default;
         const _component_ReaderFold = ReaderFold_default;
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "question-body" }, _attrs))} data-v-86426d77><header class="question-head" data-v-86426d77><section aria-label="Current outcome" class="question-meta"${exports_server_renderer.ssrRenderAttr("data-state", __props.q.open ? "waiting" : __props.q.answer.state)} data-v-86426d77><span class="state-dot" aria-hidden="true" data-v-86426d77></span><span data-v-86426d77>Q${exports_server_renderer.ssrInterpolate(__props.q.q)}</span>`);
+        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "question-body" }, _attrs))} data-v-add2a1a8><header class="question-head" data-v-add2a1a8><section aria-label="Current outcome" class="question-meta"${exports_server_renderer.ssrRenderAttr("data-state", __props.q.open ? "waiting" : __props.q.answer.state)} data-v-add2a1a8><span class="state-dot" aria-hidden="true" data-v-add2a1a8></span><span data-v-add2a1a8>Q${exports_server_renderer.ssrInterpolate(__props.q.q)}</span>`);
         if (__props.q.open)
-          _push(`<!--[--><span aria-hidden="true" data-v-86426d77>\xB7</span><span data-v-86426d77>${exports_server_renderer.ssrInterpolate(exports_vue.unref(wait))}</span><!--]-->`);
+          _push(`<!--[--><span aria-hidden="true" data-v-add2a1a8>\xB7</span><span data-v-add2a1a8>${exports_server_renderer.ssrInterpolate(exports_vue.unref(wait))}</span><!--]-->`);
         else {
-          _push(`<!--[--><span aria-hidden="true" data-v-86426d77>\xB7</span><span data-v-86426d77>${exports_vue.unref(outcome).html ?? ""}</span>`);
+          _push(`<!--[--><span aria-hidden="true" data-v-add2a1a8>\xB7</span><span data-v-add2a1a8>${exports_vue.unref(outcome).html ?? ""}</span>`);
           if (exports_vue.unref(outcome).previous)
-            _push(`<span data-v-86426d77>${exports_vue.unref(outcome).previous.html ?? ""}</span>`);
+            _push(`<span data-v-add2a1a8>${exports_vue.unref(outcome).previous.html ?? ""}</span>`);
           else
             _push(`<!---->`);
           _push(`<!--]-->`);
         }
         if (exports_vue.unref(attempt))
-          _push(`<!--[--><span aria-hidden="true" data-v-86426d77>\xB7</span><span data-v-86426d77>${exports_server_renderer.ssrInterpolate(exports_vue.unref(attempt))}</span><!--]-->`);
+          _push(`<!--[--><span aria-hidden="true" data-v-add2a1a8>\xB7</span><span data-v-add2a1a8>${exports_server_renderer.ssrInterpolate(exports_vue.unref(attempt))}</span><!--]-->`);
         else
           _push(`<!---->`);
         if (__props.q.bigger)
-          _push(`<!--[--><span aria-hidden="true" data-v-86426d77>\xB7</span><span data-v-86426d77>bigger decision, take your time</span><!--]-->`);
+          _push(`<!--[--><span aria-hidden="true" data-v-add2a1a8>\xB7</span><span data-v-add2a1a8>bigger decision, take your time</span><!--]-->`);
         else
           _push(`<!---->`);
         if (exports_vue.unref(latestAttempt)) {
-          _push(`<!--[--><a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(latestAttempt).id}`)} data-v-86426d77>Latest attempt: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(askLabel)(exports_vue.unref(f), exports_vue.unref(latestAttempt).id))}${exports_server_renderer.ssrInterpolate(askedIn(exports_vue.unref(latestAttempt).id))} <span aria-hidden="true" data-v-86426d77>\u2192</span></a>`);
+          _push(`<!--[--><a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(latestAttempt).id}`)} data-v-add2a1a8>Latest attempt: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(askLabel)(exports_vue.unref(f), exports_vue.unref(latestAttempt).id))}${exports_server_renderer.ssrInterpolate(askedIn(exports_vue.unref(latestAttempt).id))} <span aria-hidden="true" data-v-add2a1a8>\u2192</span></a>`);
           if (exports_vue.unref(latestOutcome))
-            _push(`<span data-v-86426d77>${exports_vue.unref(latestOutcome).html ?? ""}</span>`);
+            _push(`<span data-v-add2a1a8>${exports_vue.unref(latestOutcome).html ?? ""}</span>`);
           else
             _push(`<!---->`);
           _push(`<!--]-->`);
         } else
           _push(`<!---->`);
-        _push(`</section><h2 class="question-title" data-v-86426d77>${exports_server_renderer.ssrInterpolate(__props.q.title)}</h2><div${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-context`)} class="grid gap-1" data-v-86426d77>`);
+        _push(`</section><h2 class="question-title" data-v-add2a1a8>${exports_server_renderer.ssrInterpolate(__props.q.title)}</h2><div${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-context`)} class="grid gap-1" data-v-add2a1a8>`);
         _push(exports_server_renderer.ssrRenderComponent(_component_CorrectedContent, {
           id: `${__props.q.id}-context`,
           notice: __props.q.context
         }, {
           default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
             if (_push) {
-              _push(`<div class="grid gap-1" data-v-86426d77${_scopeId}>${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.q.description) ?? ""}</div>`);
+              _push(`<div class="grid gap-1" data-v-add2a1a8${_scopeId}>${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.q.description) ?? ""}</div>`);
               if (__props.q.example)
-                _push(`<p data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.example) ?? ""}</p>`);
+                _push(`<p data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.example) ?? ""}</p>`);
               else
                 _push(`<!---->`);
             } else
@@ -129356,71 +130020,71 @@ ${drawn.css}`;
           }, null, _parent));
         else
           _push(`<!---->`);
-        _push(`<ol${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-choices`)} aria-label="Choices" class="choices" data-v-86426d77><!--[-->`);
+        _push(`<ol${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-choices`)} aria-label="Choices" class="choices" data-v-add2a1a8><!--[-->`);
         ssrRenderList$2(__props.q.options, (o, index) => {
-          _push(`<li class="choice"${exports_server_renderer.ssrRenderAttr("data-recommended", o.recommended ? "" : undefined)}${exports_server_renderer.ssrRenderAttr("data-picked", exports_vue.unref(picks).has(o.label) ? "" : undefined)} data-v-86426d77><span class="choice-key" aria-hidden="true" data-v-86426d77>${exports_server_renderer.ssrInterpolate(optionLetter(index))}</span><div data-v-86426d77><h3 class="choice-label" data-v-86426d77><span data-v-86426d77>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(titleOf(o.label)) ?? ""}</span>`);
+          _push(`<li class="choice"${exports_server_renderer.ssrRenderAttr("data-recommended", o.recommended ? "" : undefined)}${exports_server_renderer.ssrRenderAttr("data-picked", exports_vue.unref(picks).has(o.label) ? "" : undefined)} data-v-add2a1a8><span class="choice-key" aria-hidden="true" data-v-add2a1a8>${exports_server_renderer.ssrInterpolate(optionLetter(index))}</span><div data-v-add2a1a8><h3 class="choice-label" data-v-add2a1a8><span data-v-add2a1a8>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(titleOf(o.label)) ?? ""}</span>`);
           if (exports_vue.unref(picks).has(o.label))
-            _push(`<span class="tag text-flow-yellow" data-v-86426d77>your pick</span>`);
+            _push(`<span class="tag text-flow-yellow" data-v-add2a1a8>your pick</span>`);
           else
             _push(`<!---->`);
           if (o.recommended)
-            _push(`<span class="tag text-flow-mauve" data-v-86426d77>recommended</span>`);
+            _push(`<span class="tag text-flow-mauve" data-v-add2a1a8>recommended</span>`);
           else
             _push(`<!---->`);
           if (exports_vue.unref(todayLetter) === optionLetter(index))
-            _push(`<span class="tag text-flow-toned" data-v-86426d77>as today</span>`);
+            _push(`<span class="tag text-flow-toned" data-v-add2a1a8>as today</span>`);
           else
             _push(`<!---->`);
           _push(`</h3><!--[-->`);
           ssrRenderList$2(o.gains, (gain, i) => {
-            _push(`<p data-v-86426d77>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(gain) ?? ""}</p>`);
+            _push(`<p data-v-add2a1a8>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(gain) ?? ""}</p>`);
           });
           _push(`<!--]--><!--[-->`);
           ssrRenderList$2(o.costs, (cost, i) => {
-            _push(`<p class="choice-cost" data-v-86426d77><span aria-hidden="true" data-v-86426d77>\u2212</span><span data-v-86426d77>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(cost) ?? ""}</span></p>`);
+            _push(`<p class="choice-cost" data-v-add2a1a8><span aria-hidden="true" data-v-add2a1a8>\u2212</span><span data-v-add2a1a8>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(cost) ?? ""}</span></p>`);
           });
           _push(`<!--]--></div></li>`);
         });
         _push(`<!--]--></ol>`);
         if (exports_vue.unref(recommended)?.recommended)
-          _push(`<p class="why-line" data-v-86426d77><span class="why-label text-flow-mauve" data-v-86426d77>Why ${exports_server_renderer.ssrInterpolate(exports_vue.unref(recommended).label.split(".")[0])}</span><span data-v-86426d77>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(recommended).recommended) ?? ""}</span></p>`);
+          _push(`<p class="why-line" data-v-add2a1a8><span class="why-label text-flow-mauve" data-v-add2a1a8>Why ${exports_server_renderer.ssrInterpolate(exports_vue.unref(recommended).label.split(".")[0])}</span><span data-v-add2a1a8>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(recommended).recommended) ?? ""}</span></p>`);
         else if (__props.q.brief?.no_recommendation)
-          _push(`<p class="why-line" data-v-86426d77><span class="why-label text-flow-subtext" data-v-86426d77>No recommendation</span><span data-v-86426d77>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.no_recommendation) ?? ""}</span></p>`);
+          _push(`<p class="why-line" data-v-add2a1a8><span class="why-label text-flow-subtext" data-v-add2a1a8>No recommendation</span><span data-v-add2a1a8>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.no_recommendation) ?? ""}</span></p>`);
         else
           _push(`<!---->`);
         if (__props.q.brief || __props.q.open) {
-          _push(`<p class="question-footer" data-v-86426d77>`);
+          _push(`<p class="question-footer" data-v-add2a1a8>`);
           if (__props.q.brief)
-            _push(`<span class="footer-undo" data-v-86426d77><span class="i-lucide-undo-2 size-[1em]" aria-hidden="true" data-v-86426d77></span><span data-v-86426d77>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.undo) ?? ""}</span></span>`);
+            _push(`<span class="footer-undo" data-v-add2a1a8><span class="i-lucide-undo-2 size-[1em]" aria-hidden="true" data-v-add2a1a8></span><span data-v-add2a1a8>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.undo) ?? ""}</span></span>`);
           else
             _push(`<!---->`);
           if (__props.q.brief)
-            _push(`<span class="footer-next" data-v-86426d77><span aria-hidden="true" data-v-86426d77>\xB7</span> Then <span data-v-86426d77>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.unblocks) ?? ""}</span></span>`);
+            _push(`<span class="footer-next" data-v-add2a1a8><span aria-hidden="true" data-v-add2a1a8>\xB7</span> Then <span data-v-add2a1a8>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.unblocks) ?? ""}</span></span>`);
           else
             _push(`<!---->`);
           if (exports_vue.unref(blockerHint))
-            _push(`<span class="footer-next" data-v-86426d77><span aria-hidden="true" data-v-86426d77>\xB7</span> ${exports_server_renderer.ssrInterpolate(exports_vue.unref(blockerHint))}</span>`);
+            _push(`<span class="footer-next" data-v-add2a1a8><span aria-hidden="true" data-v-add2a1a8>\xB7</span> ${exports_server_renderer.ssrInterpolate(exports_vue.unref(blockerHint))}</span>`);
           else
             _push(`<!---->`);
           if (__props.q.open)
-            _push(`<span class="picker-hint" data-v-86426d77>Answer in the omp picker</span>`);
+            _push(`<span class="picker-hint" data-v-add2a1a8>Answer in the omp picker</span>`);
           else
             _push(`<!---->`);
           _push(`</p>`);
         } else
           _push(`<!---->`);
         if (exports_vue.unref(earlierAttempts).length || exports_vue.unref(reopened) || __props.q.decided_in) {
-          _push(`<p class="meta" data-v-86426d77><!--[-->`);
+          _push(`<p class="meta" data-v-add2a1a8><!--[-->`);
           ssrRenderList$2(exports_vue.unref(earlierAttempts), (id) => {
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)} data-v-86426d77>Q${exports_server_renderer.ssrInterpolate(ask(id)?.q)}${exports_server_renderer.ssrInterpolate(askedIn(id))}, asked again <span aria-hidden="true" data-v-86426d77>\u2192</span></a>`);
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${id}`)} data-v-add2a1a8>Q${exports_server_renderer.ssrInterpolate(ask(id)?.q)}${exports_server_renderer.ssrInterpolate(askedIn(id))}, asked again <span aria-hidden="true" data-v-add2a1a8>\u2192</span></a>`);
           });
           _push(`<!--]-->`);
           if (exports_vue.unref(reopened))
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(reopened).id}`)} data-v-86426d77>Reopens an Assumed pick: <span data-v-86426d77>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(reopened).decision) ?? ""}</span> <span aria-hidden="true" data-v-86426d77>\u2192</span></a>`);
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(reopened).id}`)} data-v-add2a1a8>Reopens an Assumed pick: <span data-v-add2a1a8>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(reopened).decision) ?? ""}</span> <span aria-hidden="true" data-v-add2a1a8>\u2192</span></a>`);
           else
             _push(`<!---->`);
           if (__props.q.decided_in)
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${__props.q.decided_in}`)} data-v-86426d77>Decision in the summary <span aria-hidden="true" data-v-86426d77>\u2192</span></a>`);
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${__props.q.decided_in}`)} data-v-add2a1a8>Decision in the summary <span aria-hidden="true" data-v-add2a1a8>\u2192</span></a>`);
           else
             _push(`<!---->`);
           _push(`</p>`);
@@ -129435,7 +130099,7 @@ ${drawn.css}`;
           }, null, _parent));
         else
           _push(`<!---->`);
-        _push(`<div class="question-folds" data-v-86426d77>`);
+        _push(`<div class="question-folds" data-v-add2a1a8>`);
         _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
           id: `${__props.q.id}-details`,
           label: "Details",
@@ -129443,11 +130107,11 @@ ${drawn.css}`;
         }, {
           default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
             if (_push) {
-              _push(`<div class="fold-copy" data-v-86426d77${_scopeId}>`);
+              _push(`<div class="fold-copy" data-v-add2a1a8${_scopeId}>`);
               if (__props.q.options.length) {
-                _push(`<dl class="grid gap-1" data-v-86426d77${_scopeId}><!--[-->`);
+                _push(`<dl class="grid gap-1" data-v-add2a1a8${_scopeId}><!--[-->`);
                 ssrRenderList$2(__props.q.options, (o) => {
-                  _push(`<div data-v-86426d77${_scopeId}><dt data-v-86426d77${_scopeId}>${exports_server_renderer.ssrInterpolate(o.label)}</dt><dd data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(o.does) ?? ""}</dd></div>`);
+                  _push(`<div data-v-add2a1a8${_scopeId}><dt data-v-add2a1a8${_scopeId}>${exports_server_renderer.ssrInterpolate(o.label)}</dt><dd data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(o.does) ?? ""}</dd></div>`);
                 });
                 _push(`<!--]--></dl>`);
               } else
@@ -129470,13 +130134,13 @@ ${drawn.css}`;
               });
               _push(`<!--]-->`);
               if (__props.q.today?.length || __props.q.terms?.length) {
-                _push(`<dl class="grid gap-1" data-v-86426d77${_scopeId}><!--[-->`);
+                _push(`<dl class="grid gap-1" data-v-add2a1a8${_scopeId}><!--[-->`);
                 ssrRenderList$2(__props.q.today, (fact, i) => {
-                  _push(`<div data-v-86426d77${_scopeId}><dt data-v-86426d77${_scopeId}>Today</dt><dd data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(fact.text) ?? ""}</dd></div>`);
+                  _push(`<div data-v-add2a1a8${_scopeId}><dt data-v-add2a1a8${_scopeId}>Today</dt><dd data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(fact.text) ?? ""}</dd></div>`);
                 });
                 _push(`<!--]--><!--[-->`);
                 ssrRenderList$2(__props.q.terms, (t) => {
-                  _push(`<div data-v-86426d77${_scopeId}><dt data-v-86426d77${_scopeId}>Term</dt><dd data-v-86426d77${_scopeId}><span data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(t.term) ?? ""}</span>: <span data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(t.text) ?? ""}</span></dd></div>`);
+                  _push(`<div data-v-add2a1a8${_scopeId}><dt data-v-add2a1a8${_scopeId}>Term</dt><dd data-v-add2a1a8${_scopeId}><span data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(t.term) ?? ""}</span>: <span data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(t.text) ?? ""}</span></dd></div>`);
                 });
                 _push(`<!--]--></dl>`);
               } else
@@ -129544,17 +130208,17 @@ ${drawn.css}`;
           }, {
             default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push) {
-                _push(`<dl class="fold-copy" data-v-86426d77${_scopeId}>`);
+                _push(`<dl class="fold-copy" data-v-add2a1a8${_scopeId}>`);
                 if (exports_vue.unref(askReason))
-                  _push(`<div data-v-86426d77${_scopeId}><dt data-v-86426d77${_scopeId}>Reason</dt><dd data-v-86426d77${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(askReason))}</dd></div>`);
+                  _push(`<div data-v-add2a1a8${_scopeId}><dt data-v-add2a1a8${_scopeId}>Reason</dt><dd data-v-add2a1a8${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(askReason))}</dd></div>`);
                 else
                   _push(`<!---->`);
                 if (__props.q.brief?.evidence_checked)
-                  _push(`<div data-v-86426d77${_scopeId}><dt data-v-86426d77${_scopeId}>What I checked</dt><dd data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.evidence_checked) ?? ""}</dd></div>`);
+                  _push(`<div data-v-add2a1a8${_scopeId}><dt data-v-add2a1a8${_scopeId}>What I checked</dt><dd data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.evidence_checked) ?? ""}</dd></div>`);
                 else
                   _push(`<!---->`);
                 if (__props.q.brief?.asked_again_because)
-                  _push(`<div data-v-86426d77${_scopeId}><dt data-v-86426d77${_scopeId}>Asked again</dt><dd data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.asked_again_because) ?? ""}</dd></div>`);
+                  _push(`<div data-v-add2a1a8${_scopeId}><dt data-v-add2a1a8${_scopeId}>Asked again</dt><dd data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.asked_again_because) ?? ""}</dd></div>`);
                 else
                   _push(`<!---->`);
                 _push(`</dl>`);
@@ -129578,31 +130242,31 @@ ${drawn.css}`;
         }, {
           default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
             if (_push) {
-              _push(`<div class="fold-copy source-rows" data-v-86426d77${_scopeId}>`);
+              _push(`<div class="fold-copy source-rows" data-v-add2a1a8${_scopeId}>`);
               if (exports_vue.unref(st).background)
-                _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(st).background.id}`)} data-v-86426d77${_scopeId}><span data-v-86426d77${_scopeId}>Background: <span data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(st).background.title) ?? ""}</span></span><span aria-hidden="true" data-v-86426d77${_scopeId}>\u2192</span></a>`);
+                _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(st).background.id}`)} data-v-add2a1a8${_scopeId}><span data-v-add2a1a8${_scopeId}>Background: <span data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(st).background.title) ?? ""}</span></span><span aria-hidden="true" data-v-add2a1a8${_scopeId}>\u2192</span></a>`);
               else
                 _push(`<!---->`);
               _push(`<!--[-->`);
               ssrRenderList$2(exports_vue.unref(topics), (t) => {
-                _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${t.id}`)} data-v-86426d77${_scopeId}><span data-v-86426d77${_scopeId}>Topic: <span data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(t.title) ?? ""}</span></span><span aria-hidden="true" data-v-86426d77${_scopeId}>\u2192</span></a>`);
+                _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${t.id}`)} data-v-add2a1a8${_scopeId}><span data-v-add2a1a8${_scopeId}>Topic: <span data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(t.title) ?? ""}</span></span><span aria-hidden="true" data-v-add2a1a8${_scopeId}>\u2192</span></a>`);
               });
               _push(`<!--]--><!--[-->`);
               ssrRenderList$2(__props.q.result_links, (link) => {
-                _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${link.anchor}`)} data-v-86426d77${_scopeId}><span data-v-86426d77${_scopeId}><span data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(link.title) ?? ""}</span> `);
+                _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${link.anchor}`)} data-v-add2a1a8${_scopeId}><span data-v-add2a1a8${_scopeId}><span data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(link.title) ?? ""}</span> `);
                 if (link.entry)
-                  _push(`<span class="entry-id" data-v-86426d77${_scopeId}>${exports_server_renderer.ssrInterpolate(link.entry)}</span>`);
+                  _push(`<span class="entry-id" data-v-add2a1a8${_scopeId}>${exports_server_renderer.ssrInterpolate(link.entry)}</span>`);
                 else
                   _push(`<!---->`);
-                _push(`</span><span aria-hidden="true" data-v-86426d77${_scopeId}>\u2192</span></a>`);
+                _push(`</span><span aria-hidden="true" data-v-add2a1a8${_scopeId}>\u2192</span></a>`);
               });
               _push(`<!--]--><!--[-->`);
               ssrRenderList$2(exports_vue.unref(sources), (ref) => {
-                _push(`<p data-v-86426d77${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(sourceText)(exports_vue.unref(f), ref)) ?? ""}</p>`);
+                _push(`<p data-v-add2a1a8${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(sourceText)(exports_vue.unref(f), ref)) ?? ""}</p>`);
               });
               _push(`<!--]-->`);
               if (!exports_vue.unref(sourceCount))
-                _push(`<p class="quiet" data-v-86426d77${_scopeId}>No sources were recorded.</p>`);
+                _push(`<p class="quiet" data-v-add2a1a8${_scopeId}>No sources were recorded.</p>`);
               else
                 _push(`<!---->`);
               _push(`</div>`);
@@ -129655,7 +130319,7 @@ ${drawn.css}`;
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionBlock.vue");
     return _sfc_setup$37 ? _sfc_setup$37(props, ctx) : undefined;
   };
-  QuestionBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-86426d77"]]), { __name: "QuestionBlock" });
+  QuestionBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-add2a1a8"]]), { __name: "QuestionBlock" });
   QuestionRecord_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "QuestionRecord",
     __ssrInlineRender: true,
@@ -135666,41 +136330,45 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     __ssrInlineRender: true,
     setup(__props) {
       const { flow, connection, failure, updateFailure } = useReaderState();
-      const initial = useRequestEvent()?.context.flowPage?.content;
-      if (initial)
-        flow.value = flowOf(initial);
-      useHead(() => ({ title: flow.value ? `Flow: ${flow.value.flow.title}` : "Flow" }));
+      const initial = useRequestEvent()?.context.flowPage;
+      if (initial?.content)
+        flow.value = flowOf(initial.content);
+      const tasks = useState("all-tasks", () => initial?.tasks);
+      useHead(() => ({ title: tasks.value ? "All tasks" : flow.value ? `Flow: ${flow.value.flow.title}` : "Flow" }));
       useHead({ meta: [{
         property: "csp-nonce",
         content: "none"
       }] });
       return (_ctx, _push, _parent, _attrs) => {
+        const _component_AllTasksPage = AllTasksPage_default;
         const _component_FlowBar = FlowBar_default;
         const _component_FlowOverview = FlowOverview_default;
         const _component_StagePanel = StagePanel_default;
         const _component_TopicLinks = TopicLinks_default;
         const _component_StageEntryRow = StageEntryRow_default;
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "reader grid [grid-template-columns:minmax(var(--spacing-gutter),1fr)_min(100%_-_var(--spacing-gutter)*2,var(--container-content))_minmax(var(--spacing-gutter),1fr)] gap-y-2 pbe-6 [&>*]:[grid-column:2]" }, _attrs))} data-v-c80bdfeb>`);
-        if (!exports_vue.unref(flow))
-          _push(`<header class="bar [grid-column:1/-1]!" data-v-c80bdfeb><strong data-v-c80bdfeb>Flow</strong></header>`);
+        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "reader grid [grid-template-columns:minmax(var(--spacing-gutter),1fr)_min(100%_-_var(--spacing-gutter)*2,var(--container-content))_minmax(var(--spacing-gutter),1fr)] gap-y-2 pbe-6 [&>*]:[grid-column:2]" }, _attrs))} data-v-1f7a1e07>`);
+        if (exports_vue.unref(tasks))
+          _push(exports_server_renderer.ssrRenderComponent(_component_AllTasksPage, { initial: exports_vue.unref(tasks) }, null, _parent));
+        else if (!exports_vue.unref(flow))
+          _push(`<header class="bar [grid-column:1/-1]!" data-v-1f7a1e07><strong data-v-1f7a1e07>Flow</strong></header>`);
         else
           _push(`<!---->`);
-        if (!exports_vue.unref(flow) && exports_vue.unref(failure))
-          _push(`<div class="reader-notice" role="alert" data-v-c80bdfeb><p class="reader-notice-line" data-state="failed" data-v-c80bdfeb><span class="state-dot" aria-hidden="true" data-v-c80bdfeb></span><span data-v-c80bdfeb>This Flow could not be read: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(failure))}.</span></p><p data-v-c80bdfeb>The reader needs the running Local Flow host. Run any flow-page command, such as flow-page bound, to start it, then reload.</p></div>`);
-        else if (!exports_vue.unref(flow))
-          _push(`<p class="reader-notice" role="status" data-v-c80bdfeb>Loading the Flow from the Local Flow host\u2026</p>`);
-        else {
+        if (!exports_vue.unref(tasks) && !exports_vue.unref(flow) && exports_vue.unref(failure))
+          _push(`<div class="reader-notice" role="alert" data-v-1f7a1e07><p class="reader-notice-line" data-state="failed" data-v-1f7a1e07><span class="state-dot" aria-hidden="true" data-v-1f7a1e07></span><span data-v-1f7a1e07>This Flow could not be read: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(failure))}.</span></p><p data-v-1f7a1e07>The reader needs the running Local Flow host. Run any flow-page command, such as flow-page bound, to start it, then reload.</p></div>`);
+        else if (!exports_vue.unref(tasks) && !exports_vue.unref(flow))
+          _push(`<p class="reader-notice" role="status" data-v-1f7a1e07>Loading the Flow from the Local Flow host\u2026</p>`);
+        else if (exports_vue.unref(flow)) {
           _push(`<!--[-->`);
           _push(exports_server_renderer.ssrRenderComponent(_component_FlowBar, null, null, _parent));
           if (exports_vue.unref(connection) === "reconnecting")
-            _push(`<p class="reader-notice reader-notice-line" data-state="failed" role="status" data-v-c80bdfeb><span class="state-dot" aria-hidden="true" data-v-c80bdfeb></span><span data-v-c80bdfeb>The Local Flow host stopped answering. This page keeps what it showed and reconnects when the host is back.</span></p>`);
+            _push(`<p class="reader-notice reader-notice-line" data-state="failed" role="status" data-v-1f7a1e07><span class="state-dot" aria-hidden="true" data-v-1f7a1e07></span><span data-v-1f7a1e07>The Local Flow host stopped answering. This page keeps what it showed and reconnects when the host is back.</span></p>`);
           else
             _push(`<!---->`);
           if (exports_vue.unref(updateFailure))
-            _push(`<p class="reader-notice reader-notice-line" data-state="in-progress" role="status" data-v-c80bdfeb><span class="state-dot" aria-hidden="true" data-v-c80bdfeb></span><span data-v-c80bdfeb>${exports_server_renderer.ssrInterpolate(exports_vue.unref(updateFailure))}</span></p>`);
+            _push(`<p class="reader-notice reader-notice-line" data-state="in-progress" role="status" data-v-1f7a1e07><span class="state-dot" aria-hidden="true" data-v-1f7a1e07></span><span data-v-1f7a1e07>${exports_server_renderer.ssrInterpolate(exports_vue.unref(updateFailure))}</span></p>`);
           else
             _push(`<!---->`);
-          _push(`<main id="reading" class="grid" aria-label="Flow content" data-v-c80bdfeb>`);
+          _push(`<main id="reading" class="grid" aria-label="Flow content" data-v-1f7a1e07>`);
           _push(exports_server_renderer.ssrRenderComponent(_component_FlowOverview, null, null, _parent));
           _push(`<!--[-->`);
           ssrRenderList$2(exports_vue.unref(flow).stages, (st) => {
@@ -135709,10 +136377,10 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
               stage: st
             }, null, _parent));
           });
-          _push(`<!--]--><section id="topics" class="topics-view" data-tab="topics"${exports_server_renderer.ssrRenderDynamicAttr("hidden", exports_vue.unref(tab) !== "topics")} aria-label="Topic notes" data-v-c80bdfeb>`);
+          _push(`<!--]--><section id="topics" class="topics-view" data-tab="topics"${exports_server_renderer.ssrRenderDynamicAttr("hidden", exports_vue.unref(tab) !== "topics")} aria-label="Topic notes" data-v-1f7a1e07>`);
           _push(exports_server_renderer.ssrRenderComponent(_component_TopicLinks, { flow: exports_vue.unref(flow) }, null, _parent));
           if (exports_vue.unref(flow).stageless.length) {
-            _push(`<section class="topics-history" aria-labelledby="topics-historical" data-v-c80bdfeb><h2 id="topics-historical" class="quiet" data-v-c80bdfeb>Older entries, order not recorded</h2><!--[-->`);
+            _push(`<section class="topics-history" aria-labelledby="topics-historical" data-v-1f7a1e07><h2 id="topics-historical" class="quiet" data-v-1f7a1e07>Older entries, order not recorded</h2><!--[-->`);
             ssrRenderList$2(exports_vue.unref(flow).stageless, (b) => {
               _push(exports_server_renderer.ssrRenderComponent(_component_StageEntryRow, {
                 key: b.id,
@@ -135723,7 +136391,8 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           } else
             _push(`<!---->`);
           _push(`</section></main><!--]-->`);
-        }
+        } else
+          _push(`<!---->`);
         _push(`</div>`);
       };
     }
@@ -135734,7 +136403,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("app.vue");
     return _sfc_setup$2 ? _sfc_setup$2(props, ctx) : undefined;
   };
-  app_default = /* @__PURE__ */ _plugin_vue_export_helper_default(app_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-c80bdfeb"]]);
+  app_default = /* @__PURE__ */ _plugin_vue_export_helper_default(app_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-1f7a1e07"]]);
   _sfc_main$1 = {
     __name: "nuxt-error-page",
     __ssrInlineRender: true,
@@ -135836,7 +136505,7 @@ __export(exports_precomputed, {
 });
 var client_precomputed;
 var init_precomputed = __esm(() => {
-  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cp4sECVC.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/nuxt/dist/app/entry.js", "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", "../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.DWIs_iDy.css"] } }, styles: { "entry.DWIs_iDy.css": x = { file: "entry.DWIs_iDy.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DWIs_iDy.css": x } }, "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { scripts: {}, styles: { "entry.DWIs_iDy.css": x }, preload: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DCLg8v7d.js", name: "sheet-presentation", src: "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DWIs_iDy.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.DWIs_iDy.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BSS5Q8nj.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.DWIs_iDy.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.DWIs_iDy.css": { scripts: {}, styles: {}, preload: { "entry.DWIs_iDy.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_BqD2r2EL.js": { scripts: {}, styles: { "entry.DWIs_iDy.css": x }, preload: { "_BqD2r2EL.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BqD2r2EL.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DWIs_iDy.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.DWIs_iDy.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CCtiKseY.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DWIs_iDy.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.DWIs_iDy.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlzFixm0.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DWIs_iDy.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.DWIs_iDy.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DhmNyNDp.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.DWIs_iDy.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.DWIs_iDy.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "dbiwRz6x.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DWIs_iDy.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.DWIs_iDy.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BFFg4h96.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.DWIs_iDy.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.DWIs_iDy.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CEv1IfTj.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.DWIs_iDy.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.DWIs_iDy.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "oWxdnlBG.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.DWIs_iDy.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.DWIs_iDy.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { file: "DCLg8v7d.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BSS5Q8nj.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "Cp4sECVC.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.DWIs_iDy.css": { file: "entry.DWIs_iDy.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "CCtiKseY.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "BlzFixm0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "DhmNyNDp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "dbiwRz6x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "BFFg4h96.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "CEv1IfTj.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "oWxdnlBG.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BqD2r2EL.js": { file: "BqD2r2EL.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 65 }))();
+  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "B8VcK5v_.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/nuxt/dist/app/entry.js", "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", "../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.BRYYE4TP.css"] } }, styles: { "entry.BRYYE4TP.css": x = { file: "entry.BRYYE4TP.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.BRYYE4TP.css": x } }, "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { scripts: {}, styles: { "entry.BRYYE4TP.css": x }, preload: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DCLg8v7d.js", name: "sheet-presentation", src: "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.BRYYE4TP.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.BRYYE4TP.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BSS5Q8nj.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.BRYYE4TP.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.BRYYE4TP.css": { scripts: {}, styles: {}, preload: { "entry.BRYYE4TP.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_BqD2r2EL.js": { scripts: {}, styles: { "entry.BRYYE4TP.css": x }, preload: { "_BqD2r2EL.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BqD2r2EL.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.BRYYE4TP.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.BRYYE4TP.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CCtiKseY.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.BRYYE4TP.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.BRYYE4TP.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlzFixm0.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.BRYYE4TP.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.BRYYE4TP.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DhmNyNDp.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.BRYYE4TP.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.BRYYE4TP.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "dbiwRz6x.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.BRYYE4TP.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.BRYYE4TP.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BFFg4h96.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.BRYYE4TP.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.BRYYE4TP.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CEv1IfTj.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.BRYYE4TP.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.BRYYE4TP.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "oWxdnlBG.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BRYYE4TP.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.BRYYE4TP.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { file: "DCLg8v7d.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BSS5Q8nj.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "B8VcK5v_.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.BRYYE4TP.css": { file: "entry.BRYYE4TP.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "CCtiKseY.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "BlzFixm0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "DhmNyNDp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "dbiwRz6x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "BFFg4h96.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "CEv1IfTj.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "oWxdnlBG.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BqD2r2EL.js": { file: "BqD2r2EL.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 65 }))();
 });
 
 // reader/.output/server/chunks/build/error-404-styles.CIkI-cSY.mjs
@@ -135864,133 +136533,140 @@ var init_error_500_styles_D3rQecbQ = __esm(() => {
 });
 
 // reader/.output/server/chunks/build/entry-styles-1.mjs.mjs
-var BarMenu_vue_vue_type_style_index_0_inline_used_lang_default = ".menu-trigger{block-size:24px;inline-size:24px;color:var(--color-subtext0);cursor:pointer;border-radius:4px;flex:none;place-items:center;display:grid}.menu-trigger span{block-size:14px;inline-size:14px}.menu-trigger:hover,.menu-trigger[data-open]{color:var(--color-text);background:var(--color-surface0)}.bar-menu{box-sizing:border-box;overscroll-behavior:contain;max-block-size:calc(100dvh - 56px);inline-size:calc(min(600px,100vw - 24px));box-shadow:inset 0 0 0 1px var(--color-surface0);background:var(--color-mantle);color:var(--color-text);white-space:normal;border:0;border-radius:8px;margin:0;padding:8px;scroll-padding-block:2px;position:fixed;overflow-y:auto}.bar-menu[data-menu=Stages]{max-block-size:calc(100dvh - 76px);inline-size:calc(min(640px,100vw - 24px));inset:64px auto auto 50%!important;transform:translate(-50%)!important}.bar-menu[data-menu=Stages]::backdrop{background:oklch(18.3% .02 284.2/.55)}.bar-menu[data-menu=Reader]{inline-size:calc(min(400px,100vw - 24px))}.bar-menu .menu-heading{color:var(--color-subtext1);font:var(--text-small)/var(--leading-small) var(--font-sans);padding:12px 8px 4px}.bar-menu>.menu-heading:first-child,.bar-menu>:first-child>.menu-heading:first-child{padding-block-start:0}.bar-menu .menu-row{text-align:start;min-block-size:28px;inline-size:100%;color:var(--color-subtext1);border-radius:4px;align-items:center;padding-inline:8px;text-decoration:none;display:flex}.bar-menu .menu-row[aria-current],.bar-menu :is(a,button).menu-row:hover{background:var(--color-surface0);color:var(--color-text)}.bar-menu .menu-row[aria-current] .menu-label{font-weight:600}.bar-menu[data-menu=Stages] section:not(.finished-group) .menu-label{color:var(--color-text)}.bar-menu[data-menu=Contents]:has([href=\"#overview:progress-row\"]) .menu-label{color:var(--color-text)}.bar-menu .menu-hint[data-state=in-progress],.bar-menu .menu-hint[data-state=waiting]{color:var(--color-subtext1)}.bar-menu .menu-label{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.bar-menu .menu-hint{align-items:center;gap:6px;margin-inline-start:auto;padding-inline-start:var(--indent);display:inline-flex}.bar-menu .menu-hint,.bar-menu .menu-number{font-size:var(--text-small);color:var(--color-subtext0);flex:none}.bar-menu .menu-number{inline-size:28px}";
+var ReaderSettings_vue_vue_type_style_index_0_scoped_3af7eee5_inline_used_lang_default = ".themes[data-v-3af7eee5]{gap:8px;padding-inline:8px;display:flex}.themes button[data-v-3af7eee5]{min-block-size:28px;color:var(--color-subtext1);border-radius:4px;padding-inline:12px}.themes button[aria-pressed=true][data-v-3af7eee5]{box-shadow:inset 0 0 0 1px var(--color-surface1);color:var(--color-text)}";
 var init_entry_styles_1_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-2.mjs.mjs
-var ReaderSettings_vue_vue_type_style_index_0_scoped_cc156b11_inline_used_lang_default = ".themes[data-v-cc156b11]{gap:8px;padding-inline:8px;display:flex}.themes button[data-v-cc156b11]{min-block-size:28px;color:var(--color-subtext1);border-radius:4px;padding-inline:12px}.themes button[aria-pressed=true][data-v-cc156b11]{box-shadow:inset 0 0 0 1px var(--color-surface1);color:var(--color-text)}";
+var BarMenu_vue_vue_type_style_index_0_inline_used_lang_default = ".menu-trigger{block-size:24px;inline-size:24px;color:var(--color-subtext0);cursor:pointer;border-radius:4px;flex:none;place-items:center;display:grid}.menu-trigger span{block-size:14px;inline-size:14px}.menu-trigger:hover,.menu-trigger[data-open]{color:var(--color-text);background:var(--color-surface0)}.bar-menu{box-sizing:border-box;overscroll-behavior:contain;max-block-size:calc(100dvh - 56px);inline-size:calc(min(600px,100vw - 24px));box-shadow:inset 0 0 0 1px var(--color-surface0);background:var(--color-mantle);color:var(--color-text);white-space:normal;border:0;border-radius:8px;margin:0;padding:8px;scroll-padding-block:2px;position:fixed;overflow-y:auto}.bar-menu[data-menu=Stages]{max-block-size:calc(100dvh - 76px);inline-size:calc(min(640px,100vw - 24px));inset:64px auto auto 50%!important;transform:translate(-50%)!important}.bar-menu[data-menu=Stages]::backdrop{background:oklch(18.3% .02 284.2/.55)}.bar-menu[data-menu=Reader]{inline-size:calc(min(400px,100vw - 24px))}.bar-menu .menu-heading{color:var(--color-subtext1);font:var(--text-small)/var(--leading-small) var(--font-sans);padding:12px 8px 4px}.bar-menu>.menu-heading:first-child,.bar-menu>:first-child>.menu-heading:first-child{padding-block-start:0}.bar-menu .menu-row{text-align:start;min-block-size:28px;inline-size:100%;color:var(--color-subtext1);border-radius:4px;align-items:center;padding-inline:8px;text-decoration:none;display:flex}.bar-menu .menu-row[aria-current],.bar-menu :is(a,button).menu-row:hover{background:var(--color-surface0);color:var(--color-text)}.bar-menu .menu-row[aria-current] .menu-label{font-weight:600}.bar-menu[data-menu=Stages] section:not(.finished-group) .menu-label{color:var(--color-text)}.bar-menu[data-menu=Contents]:has([href=\"#overview:progress-row\"]) .menu-label{color:var(--color-text)}.bar-menu .menu-hint[data-state=in-progress],.bar-menu .menu-hint[data-state=waiting]{color:var(--color-subtext1)}.bar-menu .menu-label{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.bar-menu .menu-hint{align-items:center;gap:6px;margin-inline-start:auto;padding-inline-start:var(--indent);display:inline-flex}.bar-menu .menu-hint,.bar-menu .menu-number{font-size:var(--text-small);color:var(--color-subtext0);flex:none}.bar-menu .menu-number{inline-size:28px}";
 var init_entry_styles_2_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-3.mjs.mjs
-var FlowBar_vue_vue_type_style_index_0_inline_used_lang_default = ".bar{justify-content:space-between;gap:var(--spacing-2);block-size:var(--bar);padding-inline:var(--spacing-gutter) 12px;background:var(--color-base);border-block-end:1px solid var(--color-surface0);white-space:nowrap}.bar,.bar-actions,.breadcrumbs{align-items:center;display:flex}.breadcrumbs{gap:var(--spacing-2);min-inline-size:36px}.breadcrumbs a,.needs-you>span:last-child,.view-name{text-overflow:ellipsis;overflow:hidden}.breadcrumbs a{min-inline-size:24px;font-weight:var(--font-weight-semibold);color:var(--color-text)}.breadcrumb-divider{color:var(--color-overlay0);font-size:var(--text-small)}.view-name{color:var(--color-subtext1)}.bar-actions{max-inline-size:calc(100% - 36px - var(--spacing-2));gap:var(--spacing-1);flex:none}.bar-actions>.needs-you{min-block-size:22px;padding-inline:var(--spacing-2);font-size:var(--text-small);line-height:var(--leading-small);background:var(--color-surface0);border:0;border-radius:11px;gap:6px;margin-inline-end:var(--spacing-1)}.bar-actions>.needs-you:hover{background:var(--color-surface1)}@media (width<520px){.bar{padding-inline:var(--spacing-3)}}";
+var MattPathStep_vue_vue_type_style_index_0_scoped_bf3d9a38_inline_used_lang_default = '.path-step[data-v-bf3d9a38],.path-step a[data-v-bf3d9a38]{color:var(--color-subtext0);align-items:center;gap:6px;display:inline-flex}.path-step a[data-v-bf3d9a38]{color:var(--color-subtext1)}.path-step .state-dot[data-v-bf3d9a38]{width:6px;height:6px}.step-done[data-v-bf3d9a38]{color:var(--color-green);block-size:10px;inline-size:10px}.path-step+.path-step[data-v-bf3d9a38]:before{content:"";border-block-start:1px solid var(--color-surface1);inline-size:12px;margin-inline-end:2px}';
 var init_entry_styles_3_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-4.mjs.mjs
-var MattPathStep_vue_vue_type_style_index_0_scoped_15d63eff_inline_used_lang_default = '.path-step[data-v-15d63eff],.path-step a[data-v-15d63eff]{color:var(--color-subtext0);align-items:center;gap:6px;display:inline-flex}.path-step a[data-v-15d63eff]{color:var(--color-subtext1)}.path-step .state-dot[data-v-15d63eff]{width:6px;height:6px}.step-done[data-v-15d63eff]{color:var(--color-green);block-size:10px;inline-size:10px}.path-step+.path-step[data-v-15d63eff]:before{content:"";border-block-start:1px solid var(--color-surface1);inline-size:12px;margin-inline-end:2px}';
+var CatchUpLines_vue_vue_type_style_index_0_scoped_215c2aac_inline_used_lang_default = ".catch-up h1[data-v-215c2aac]{font:inherit;font-weight:var(--font-weight-semibold)}.catch-up[data-v-215c2aac]{overflow-wrap:anywhere;grid-template-columns:42px minmax(0,1fr);row-gap:2px;display:grid}.catch-up dt[data-v-215c2aac]{font-size:var(--text-small);color:var(--color-subtext0)}.catch-up strong[data-v-215c2aac]{font-weight:var(--font-weight-semibold)}.catch-up-now[data-v-215c2aac]{color:var(--color-subtext1)}.catch-up-now time[data-v-215c2aac]{color:inherit;font:inherit}.catch-up-next[data-state=unknown][data-v-215c2aac]{color:var(--color-subtext0)}.catch-up-next[data-v-215c2aac]{align-items:baseline;gap:var(--spacing-2);display:flex}.catch-up-next>strong[data-v-215c2aac]{flex:none}.catch-up-next>.state-dot[data-v-215c2aac]{align-self:start;margin-block-start:calc(.5 * (-6px + var(--leading-body)))}";
 var init_entry_styles_4_mjs = () => {};
 
-// reader/.output/server/chunks/build/entry-styles-5.mjs.mjs
-var FlowCatchUp_vue_vue_type_style_index_0_scoped_dca0cfdd_inline_used_lang_default = ".catch-up h1[data-v-dca0cfdd]{font:inherit;font-weight:var(--font-weight-semibold)}.catch-up[data-v-dca0cfdd]{overflow-wrap:anywhere;grid-template-columns:42px minmax(0,1fr);row-gap:2px;display:grid}.catch-up dt[data-v-dca0cfdd]{font-size:var(--text-small);color:var(--color-subtext0)}.catch-up strong[data-v-dca0cfdd]{font-weight:var(--font-weight-semibold)}.catch-up-now[data-v-dca0cfdd]{color:var(--color-subtext1)}.catch-up-now time[data-v-dca0cfdd]{color:inherit;font:inherit}.catch-up-next[data-state=unknown][data-v-dca0cfdd]{color:var(--color-subtext0)}.catch-up-next[data-v-dca0cfdd]{align-items:baseline;gap:var(--spacing-2);display:flex}";
-var init_entry_styles_5_mjs = () => {};
-
 // reader/.output/server/chunks/build/entry-styles-6.mjs.mjs
-var ReaderFold_vue_vue_type_style_index_0_scoped_a41da52b_inline_used_lang_default = "[data-slot=collapsible-trigger][data-v-a41da52b]{inline-size:100%;min-block-size:var(--spacing-control);align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);cursor:pointer;text-align:start;border-radius:var(--radius-sm);display:flex}.fold-label[data-v-a41da52b]{text-overflow:ellipsis;white-space:nowrap;flex:1;overflow:hidden}.fold-chevron[data-v-a41da52b]{block-size:10px;inline-size:10px;color:var(--color-overlay0);flex:none}[data-slot=collapsible-trigger][data-open]>.fold-chevron[data-v-a41da52b]{rotate:90deg}[data-slot=collapsible-trigger][data-v-a41da52b]:hover{color:var(--color-text)}[data-slot=collapsible-trigger][aria-current=location][data-v-a41da52b]{background:var(--color-surface0);color:var(--color-text)}.fold-count[data-v-a41da52b]{color:var(--color-subtext0);font-size:var(--text-small);flex:none;align-items:center;gap:6px;margin-inline-start:var(--indent);display:inline-flex}.fold-count[data-state][data-v-a41da52b]{color:var(--color-subtext1)}.fold-panel[data-v-a41da52b]{padding-inline-start:var(--indent)}.quiet-fold [data-slot=collapsible-trigger][data-v-a41da52b]{font-size:var(--text-small);line-height:var(--leading-small);min-block-size:var(--leading-small);inline-size:fit-content}.quiet-fold [data-slot=collapsible-trigger][data-open][data-v-a41da52b]{min-block-size:var(--spacing-control);color:var(--color-text);font-size:var(--text-body);line-height:var(--leading-body);font-weight:var(--font-weight-semibold)}.quiet-fold .fold-count[data-v-a41da52b]{color:inherit;font:inherit;margin-inline-start:0}.quiet-fold .fold-label[data-v-a41da52b]{white-space:normal}";
+var AllTasksRow_vue_vue_type_style_index_0_inline_used_lang_default = ".task-toggle{inline-size:100%;min-block-size:var(--spacing-control);align-items:center;gap:var(--spacing-1);text-align:start;border-radius:var(--radius-sm);cursor:pointer;touch-action:manipulation;display:flex}.task-toggle:active{background:var(--color-surface0)}@media (hover:hover) and (pointer:fine){.task-toggle:hover .task-name{text-underline-offset:2px;text-decoration:underline}}.task-toggle[data-open]>.task-chevron{rotate:90deg}.task-toggle[data-open]>.task-name{font-weight:var(--font-weight-semibold)}.task-chevron{block-size:10px;inline-size:10px;color:var(--color-overlay0);flex:none}", AllTasksRow_vue_vue_type_style_index_1_scoped_388636f2_inline_used_lang_default = ".task-row[data-v-388636f2]{overflow-wrap:anywhere}.task-name[data-v-388636f2]{flex:1}.task-state[data-v-388636f2]{text-align:end;font-size:var(--text-small);line-height:var(--leading-small);justify-content:end;align-items:center;gap:6px;display:inline-flex}.task-line[data-v-388636f2],.task-state[data-v-388636f2]{color:var(--color-subtext1)}.task-line[data-v-388636f2]{min-block-size:24px;padding-inline-start:var(--indent)}.task-line a[data-v-388636f2]{color:var(--color-text)}.task-detail[data-v-388636f2]{gap:var(--spacing-1);padding-inline-start:var(--indent);padding-block:var(--spacing-1) var(--spacing-2);display:grid}.task-detail .open-task[data-v-388636f2]{color:var(--color-subtext1);font-size:var(--text-small);line-height:var(--leading-small);justify-self:start}.task-detail .open-task[data-v-388636f2]:hover,.task-line a[data-v-388636f2]:hover{text-decoration:underline}.stalled-details[data-v-388636f2]{gap:var(--spacing-1);grid-template-columns:min(112px,32%) minmax(0,1fr);display:grid}.stalled-details dt[data-v-388636f2]{font-size:var(--text-small);color:var(--color-subtext0)}.stalled-details time[data-v-388636f2]{color:inherit;font:inherit}";
 var init_entry_styles_6_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-7.mjs.mjs
-var OverviewNeedsYou_vue_vue_type_style_index_0_scoped_67493996_inline_used_lang_default = ".fold-count[data-v-67493996]{font-size:var(--text-small);color:var(--color-subtext1);align-items:center;gap:.5ch;display:inline-flex}.fold-count .state-dot[data-v-67493996]{margin-inline-end:2px}";
+var AllTasksPage_vue_vue_type_style_index_0_scoped_29e11aa5_inline_used_lang_default = ".tasks[data-v-29e11aa5]{padding-block-start:var(--spacing-3)}.tasks-title[data-v-29e11aa5]{font:inherit;font-weight:var(--font-weight-semibold)}.tasks-group+.tasks-group[data-v-29e11aa5],.tasks>p+.tasks-group[data-v-29e11aa5]{margin-block-start:var(--spacing-3)}.tasks-heading[data-v-29e11aa5]{font:var(--text-small)/var(--leading-small) var(--font-sans);color:var(--color-subtext1)}.tasks-list[data-v-29e11aa5]{margin-block-start:var(--spacing-1)}.tasks-more[data-v-29e11aa5]{color:var(--color-subtext1)}";
 var init_entry_styles_7_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-8.mjs.mjs
-var ChangedSinceVisit_vue_vue_type_style_index_0_scoped_6df5ae62_inline_used_lang_default = ".change-row[data-v-6df5ae62]{justify-content:space-between;align-items:center;gap:var(--indent);min-block-size:var(--spacing-control);color:var(--color-subtext1);padding-inline-start:var(--indent);display:flex}.change-row small[data-v-6df5ae62]{font-size:var(--text-small);flex:none}";
+var FlowBar_vue_vue_type_style_index_0_inline_used_lang_default = ".bar{justify-content:space-between;gap:var(--spacing-2);block-size:var(--bar);padding-inline:var(--spacing-gutter) 12px;background:var(--color-base);border-block-end:1px solid var(--color-surface0);white-space:nowrap}.bar,.bar-actions,.breadcrumbs{align-items:center;display:flex}.breadcrumbs{gap:var(--spacing-2);min-inline-size:36px}.breadcrumbs a,.needs-you>.pill-long,.view-name{text-overflow:ellipsis;overflow:hidden}.breadcrumbs a{min-inline-size:24px;font-weight:var(--font-weight-semibold);color:var(--color-text)}.breadcrumbs .tasks-crumb{min-inline-size:0;font-weight:inherit;color:var(--color-subtext1);flex:none}.pill-count,.tasks-crumb-back{display:none}.breadcrumb-divider{color:var(--color-overlay0);font-size:var(--text-small)}.view-name{color:var(--color-subtext1)}.bar-actions{max-inline-size:calc(100% - 36px - var(--spacing-2));gap:var(--spacing-1);flex:none}.bar-actions>.needs-you{min-block-size:22px;padding-inline:var(--spacing-2);font-size:var(--text-small);line-height:var(--leading-small);background:var(--color-surface0);border:0;border-radius:11px;gap:6px;margin-inline-end:var(--spacing-2)}.bar-actions>.needs-you:hover{background:var(--color-surface1)}@media (width<520px){.bar{padding-inline:var(--spacing-3)}.bar .tasks-crumb{place-items:center;min-block-size:24px;inline-size:12px;display:grid;position:relative;overflow:visible}.bar .tasks-crumb:after{content:\"\";position:absolute;inset-block:0;inset-inline:-6px}.bar .breadcrumbs a:not(.tasks-crumb){max-inline-size:16ch}.bar .needs-you{margin-inline-end:1px}.tasks-crumb-back{display:block}.bar .pill-long,.tasks-crumb-name,.tasks-divider,.view-divider,.view-name{display:none}.bar .pill-count{display:inline}}";
 var init_entry_styles_8_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-9.mjs.mjs
-var ProgressPanel_vue_vue_type_style_index_0_scoped_9aceee0b_inline_used_lang_default = ".progress[data-v-9aceee0b]{gap:var(--spacing-1);color:var(--color-subtext1);flex-direction:column;display:flex}.tasks[data-v-9aceee0b]{order:-1}#observations[data-v-9aceee0b]{margin-block:var(--spacing-3) var(--spacing-2)}";
+var ReaderFold_vue_vue_type_style_index_0_scoped_a41da52b_inline_used_lang_default = "[data-slot=collapsible-trigger][data-v-a41da52b]{inline-size:100%;min-block-size:var(--spacing-control);align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);cursor:pointer;text-align:start;border-radius:var(--radius-sm);display:flex}.fold-label[data-v-a41da52b]{text-overflow:ellipsis;white-space:nowrap;flex:1;overflow:hidden}.fold-chevron[data-v-a41da52b]{block-size:10px;inline-size:10px;color:var(--color-overlay0);flex:none}[data-slot=collapsible-trigger][data-open]>.fold-chevron[data-v-a41da52b]{rotate:90deg}[data-slot=collapsible-trigger][data-v-a41da52b]:hover{color:var(--color-text)}[data-slot=collapsible-trigger][aria-current=location][data-v-a41da52b]{background:var(--color-surface0);color:var(--color-text)}.fold-count[data-v-a41da52b]{color:var(--color-subtext0);font-size:var(--text-small);flex:none;align-items:center;gap:6px;margin-inline-start:var(--indent);display:inline-flex}.fold-count[data-state][data-v-a41da52b]{color:var(--color-subtext1)}.fold-panel[data-v-a41da52b]{padding-inline-start:var(--indent)}.quiet-fold [data-slot=collapsible-trigger][data-v-a41da52b]{font-size:var(--text-small);line-height:var(--leading-small);min-block-size:var(--leading-small);inline-size:fit-content}.quiet-fold [data-slot=collapsible-trigger][data-open][data-v-a41da52b]{min-block-size:var(--spacing-control);color:var(--color-text);font-size:var(--text-body);line-height:var(--leading-body);font-weight:var(--font-weight-semibold)}.quiet-fold .fold-count[data-v-a41da52b]{color:inherit;font:inherit;margin-inline-start:0}.quiet-fold .fold-label[data-v-a41da52b]{white-space:normal}";
 var init_entry_styles_9_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-10.mjs.mjs
-var WayfinderMap_vue_vue_type_style_index_0_scoped_136103db_inline_used_lang_default = ".ticket-dialog[data-v-136103db] .diagram,figure[data-v-136103db] .diagram{background:var(--color-base);padding:var(--spacing-2);max-block-size:24rem;font-size:1rem;overflow:auto}figcaption[data-v-136103db]{margin-block-start:var(--spacing-1)}.ticket-dialog[data-v-136103db]{max-block-size:calc(100% - 2rem);max-inline-size:calc(100% - 2rem);padding:var(--spacing-4);background:var(--color-mantle);color:var(--color-text);margin:auto;position:fixed;inset:0;overflow:auto}";
+var OverviewNeedsYou_vue_vue_type_style_index_0_scoped_ad77637d_inline_used_lang_default = ".fold-count[data-v-ad77637d]{font-size:var(--text-small);color:var(--color-subtext1);align-items:center;gap:.5ch;display:inline-flex}.fold-count .state-dot[data-v-ad77637d]{margin-inline-end:2px}";
 var init_entry_styles_10_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-11.mjs.mjs
-var OverviewDecided_vue_vue_type_style_index_0_scoped_85e62590_inline_used_lang_default = ".group-trigger[data-v-85e62590]{align-items:center;gap:var(--spacing-1);inline-size:100%;min-block-size:var(--spacing-control);color:var(--color-subtext1);display:flex}.group-trigger span[data-v-85e62590]{block-size:10px;inline-size:10px}.group-trigger[data-open] span[data-v-85e62590]{rotate:90deg}.group-trigger[data-open][data-v-85e62590]{font-weight:var(--font-weight-semibold)}[id=overview\\:agent-decisions][data-v-85e62590]{--state:var(--color-mauve)}";
+var ChangedSinceVisit_vue_vue_type_style_index_0_scoped_6df5ae62_inline_used_lang_default = ".change-row[data-v-6df5ae62]{justify-content:space-between;align-items:center;gap:var(--indent);min-block-size:var(--spacing-control);color:var(--color-subtext1);padding-inline-start:var(--indent);display:flex}.change-row small[data-v-6df5ae62]{font-size:var(--text-small);flex:none}";
 var init_entry_styles_11_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-12.mjs.mjs
-var FlowOverview_vue_vue_type_style_index_0_scoped_e9d2d7d9_inline_used_lang_default = "#overview[data-v-e9d2d7d9]:not([hidden]){align-content:start;padding-block-start:var(--reader-view-start,var(--spacing-3));display:grid}#overview[data-v-e9d2d7d9] .catch-up-next a{color:var(--color-text)}#overview[data-v-e9d2d7d9] .fold-label:has(.row-number){color:var(--color-text)}#overview>.catch-up[data-v-e9d2d7d9]{margin-block-end:var(--spacing-4)}#overview[data-v-e9d2d7d9]>:is(section,nav,figure)~:is(section,nav,figure){margin-block-start:var(--spacing-3)}#overview[data-v-e9d2d7d9] .overview-label,#overview>section>h2[data-v-e9d2d7d9]{font:var(--text-small)/var(--leading-small) var(--font-sans);color:var(--color-subtext1);margin-block-end:var(--spacing-1)}#overview[data-v-e9d2d7d9] .row-number{min-inline-size:28px;color:var(--color-subtext0);font-size:var(--text-small);display:inline-block}#overview[data-v-e9d2d7d9] .fold-count{text-align:end;max-inline-size:50%}#overview[data-v-e9d2d7d9] .fold-panel{overflow-wrap:anywhere}";
+var ProgressPanel_vue_vue_type_style_index_0_scoped_9aceee0b_inline_used_lang_default = ".progress[data-v-9aceee0b]{gap:var(--spacing-1);color:var(--color-subtext1);flex-direction:column;display:flex}.tasks[data-v-9aceee0b]{order:-1}#observations[data-v-9aceee0b]{margin-block:var(--spacing-3) var(--spacing-2)}";
 var init_entry_styles_12_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-13.mjs.mjs
-var CorrectionNotice_vue_vue_type_style_index_0_scoped_da350efa_inline_used_lang_default = ".correction-warning[data-v-da350efa]{justify-content:space-between;align-items:baseline;gap:var(--spacing-1) var(--indent);color:var(--color-subtext1);overflow-wrap:anywhere;flex-wrap:wrap;display:flex}.correction-warning>a[data-v-da350efa]{color:var(--color-subtext1);font-size:var(--text-small);line-height:var(--leading-small)}.correction-warning>a[data-v-da350efa]:is(:hover,:focus-visible){color:var(--color-text)}.correction-warning .state-dot[data-v-da350efa]{margin-inline-end:var(--spacing-2)}.correction-backlink[data-v-da350efa]{gap:var(--spacing-2);color:var(--color-subtext1);overflow-wrap:anywhere;display:flex}.correction-backlink>.state-dot[data-v-da350efa]{flex:none;margin-block-start:.5em}";
+var WayfinderMap_vue_vue_type_style_index_0_scoped_136103db_inline_used_lang_default = ".ticket-dialog[data-v-136103db] .diagram,figure[data-v-136103db] .diagram{background:var(--color-base);padding:var(--spacing-2);max-block-size:24rem;font-size:1rem;overflow:auto}figcaption[data-v-136103db]{margin-block-start:var(--spacing-1)}.ticket-dialog[data-v-136103db]{max-block-size:calc(100% - 2rem);max-inline-size:calc(100% - 2rem);padding:var(--spacing-4);background:var(--color-mantle);color:var(--color-text);margin:auto;position:fixed;inset:0;overflow:auto}";
 var init_entry_styles_13_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-14.mjs.mjs
-var CorrectedContent_vue_vue_type_style_index_0_scoped_96cc64b4_inline_used_lang_default = ".corrected-content[data-v-96cc64b4]{border-block-start:1px solid var(--color-surface0);padding-block-start:var(--spacing-2)}";
+var OverviewDecided_vue_vue_type_style_index_0_scoped_85e62590_inline_used_lang_default = ".group-trigger[data-v-85e62590]{align-items:center;gap:var(--spacing-1);inline-size:100%;min-block-size:var(--spacing-control);color:var(--color-subtext1);display:flex}.group-trigger span[data-v-85e62590]{block-size:10px;inline-size:10px}.group-trigger[data-open] span[data-v-85e62590]{rotate:90deg}.group-trigger[data-open][data-v-85e62590]{font-weight:var(--font-weight-semibold)}[id=overview\\:agent-decisions][data-v-85e62590]{--state:var(--color-mauve)}";
 var init_entry_styles_14_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-15.mjs.mjs
-var FigureSource_vue_vue_type_style_index_0_scoped_03869ebb_inline_used_lang_default = ".source-trigger[data-v-03869ebb]{align-items:center;gap:var(--spacing-1);min-block-size:var(--spacing-control);cursor:pointer;font-weight:var(--font-weight-semibold);display:flex}.source-trigger>span[data-v-03869ebb]{block-size:10px;inline-size:10px;color:var(--color-overlay0)}.source-trigger[data-open]>span[data-v-03869ebb]{rotate:90deg}.source-content[data-v-03869ebb]{padding-block-end:var(--spacing-2);padding-inline-start:var(--indent)}.source-facts[data-v-03869ebb]{align-items:baseline;row-gap:var(--spacing-1);grid-template-columns:min(8em,40%) minmax(0,1fr);display:grid}.source-facts>dt[data-v-03869ebb]{font-size:var(--text-small);color:var(--color-subtext1)}";
+var FlowOverview_vue_vue_type_style_index_0_scoped_e9d2d7d9_inline_used_lang_default = "#overview[data-v-e9d2d7d9]:not([hidden]){align-content:start;padding-block-start:var(--reader-view-start,var(--spacing-3));display:grid}#overview[data-v-e9d2d7d9] .catch-up-next a{color:var(--color-text)}#overview[data-v-e9d2d7d9] .fold-label:has(.row-number){color:var(--color-text)}#overview>.catch-up[data-v-e9d2d7d9]{margin-block-end:var(--spacing-4)}#overview[data-v-e9d2d7d9]>:is(section,nav,figure)~:is(section,nav,figure){margin-block-start:var(--spacing-3)}#overview[data-v-e9d2d7d9] .overview-label,#overview>section>h2[data-v-e9d2d7d9]{font:var(--text-small)/var(--leading-small) var(--font-sans);color:var(--color-subtext1);margin-block-end:var(--spacing-1)}#overview[data-v-e9d2d7d9] .row-number{min-inline-size:28px;color:var(--color-subtext0);font-size:var(--text-small);display:inline-block}#overview[data-v-e9d2d7d9] .fold-count{text-align:end;max-inline-size:50%}#overview[data-v-e9d2d7d9] .fold-panel{overflow-wrap:anywhere}";
 var init_entry_styles_15_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-16.mjs.mjs
-var QuestionFigure_vue_vue_type_style_index_0_scoped_0902d928_inline_used_lang_default = ".decision-visual[data-v-0902d928]{background:var(--color-base);padding:var(--spacing-2);border-radius:6px}.decision-visual[data-v-0902d928] :is(.visual,.diagram,img){cursor:zoom-in}.decision-visual[data-v-0902d928] .diagram{background:0 0;padding:0}.caption-row[data-v-0902d928]{justify-content:space-between;align-items:baseline;gap:var(--spacing-2);color:var(--color-subtext1);font-size:var(--text-small);line-height:var(--leading-small);display:flex}.caption-row>[data-slot=dialog-trigger][data-v-0902d928]{min-block-size:var(--leading-small);font:inherit;white-space:nowrap;padding:0}.figure-backdrop[data-v-0902d928]{background:linear-gradient(color-mix(in oklch,var(--color-mantle) 65%,transparent) var(--bar),var(--color-mantle) var(--bar));position:fixed;inset:0}.figure-dialog[data-v-0902d928]{inset:calc(20px + var(--bar)) 0 auto;inline-size:min(100% - var(--spacing-6) * 2,80rem);max-block-size:calc(100dvh - 40px - var(--bar));padding:calc(-1px + var(--spacing-4));overscroll-behavior:contain;gap:var(--spacing-2);border:1px solid var(--color-line);border-radius:var(--radius-lg);background:var(--color-mantle);color:var(--color-text);overflow-wrap:anywhere;margin:0 auto;display:grid;position:fixed;overflow:auto}.figure-dialog[data-open][data-v-0902d928]{visibility:visible}.dialog-header[data-v-0902d928],.zoom-row[data-v-0902d928]{align-items:center;gap:var(--spacing-1) var(--spacing-2);flex-wrap:wrap;display:flex}.dialog-header[data-v-0902d928]{min-block-size:var(--spacing-control);justify-content:space-between}.dialog-title[data-v-0902d928]{font:inherit;font-weight:var(--font-weight-semibold)}.dialog-close[data-v-0902d928]{padding-inline:var(--spacing-3);border-radius:var(--radius-sm);cursor:pointer;align-self:stretch}.figure-viewport[data-v-0902d928]{background:var(--color-base);padding:var(--spacing-2);overscroll-behavior:contain;border-radius:6px;max-block-size:55dvh;overflow:auto}.figure-scale[data-v-0902d928]{inline-size:calc(100% * var(--figure-scale))}.figure-scale[data-v-0902d928] img{inline-size:100%}.figure-scale[data-v-0902d928] .diagram{background:0 0;padding:0}.zoom-row[data-v-0902d928]{font-size:var(--text-small)}.zoom-row>button[data-v-0902d928]{min-block-size:var(--spacing-control);padding-inline:var(--spacing-3);border-radius:var(--radius-sm);color:var(--color-subtext1);font-size:var(--text-body);line-height:var(--leading-body);cursor:pointer;border:1px solid #0000}.zoom-row>[data-pressed][data-v-0902d928]{border-color:var(--color-surface1);color:var(--color-text)}";
+var CorrectionNotice_vue_vue_type_style_index_0_scoped_da350efa_inline_used_lang_default = ".correction-warning[data-v-da350efa]{justify-content:space-between;align-items:baseline;gap:var(--spacing-1) var(--indent);color:var(--color-subtext1);overflow-wrap:anywhere;flex-wrap:wrap;display:flex}.correction-warning>a[data-v-da350efa]{color:var(--color-subtext1);font-size:var(--text-small);line-height:var(--leading-small)}.correction-warning>a[data-v-da350efa]:is(:hover,:focus-visible){color:var(--color-text)}.correction-warning .state-dot[data-v-da350efa]{margin-inline-end:var(--spacing-2)}.correction-backlink[data-v-da350efa]{gap:var(--spacing-2);color:var(--color-subtext1);overflow-wrap:anywhere;display:flex}.correction-backlink>.state-dot[data-v-da350efa]{flex:none;margin-block-start:.5em}";
 var init_entry_styles_16_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-17.mjs.mjs
-var QuestionAnswer_vue_vue_type_style_index_0_scoped_ba4aa5b5_inline_used_lang_default = ".answer[data-v-ba4aa5b5]{gap:var(--spacing-1);min-inline-size:0;color:var(--color-subtext1);overflow-wrap:anywhere;display:grid}.answer-lines[data-v-ba4aa5b5]{align-items:baseline;gap:var(--spacing-1) var(--spacing-2);grid-template-columns:min(8em,32%) minmax(0,1fr);display:grid}.answer-lines[data-v-ba4aa5b5]:empty{display:none}.answer-lines>dt[data-v-ba4aa5b5]{font-size:var(--text-small);line-height:var(--leading-small)}.answer-lines>dd[data-v-ba4aa5b5]{color:var(--color-text);margin:0}.verbatim[data-v-ba4aa5b5]{white-space:pre-wrap}";
+var CorrectedContent_vue_vue_type_style_index_0_scoped_96cc64b4_inline_used_lang_default = ".corrected-content[data-v-96cc64b4]{border-block-start:1px solid var(--color-surface0);padding-block-start:var(--spacing-2)}";
 var init_entry_styles_17_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-18.mjs.mjs
-var EarlierAttempt_vue_vue_type_style_index_0_scoped_3b0babdb_inline_used_lang_default = ".earlier-attempt[data-v-3b0babdb]{border-block-start:1px solid var(--color-surface0);padding-block-start:var(--spacing-2)}.earlier-words[data-v-3b0babdb]{white-space:pre-wrap;color:var(--color-subtext1);padding-inline-start:var(--indent)}";
+var FigureSource_vue_vue_type_style_index_0_scoped_03869ebb_inline_used_lang_default = ".source-trigger[data-v-03869ebb]{align-items:center;gap:var(--spacing-1);min-block-size:var(--spacing-control);cursor:pointer;font-weight:var(--font-weight-semibold);display:flex}.source-trigger>span[data-v-03869ebb]{block-size:10px;inline-size:10px;color:var(--color-overlay0)}.source-trigger[data-open]>span[data-v-03869ebb]{rotate:90deg}.source-content[data-v-03869ebb]{padding-block-end:var(--spacing-2);padding-inline-start:var(--indent)}.source-facts[data-v-03869ebb]{align-items:baseline;row-gap:var(--spacing-1);grid-template-columns:min(8em,40%) minmax(0,1fr);display:grid}.source-facts>dt[data-v-03869ebb]{font-size:var(--text-small);color:var(--color-subtext1)}";
 var init_entry_styles_18_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-19.mjs.mjs
-var QuestionBlock_vue_vue_type_style_index_0_scoped_86426d77_inline_used_lang_default = ".question-body[data-v-86426d77],.question-head[data-v-86426d77]{overflow-wrap:anywhere;display:grid}.question-body[data-v-86426d77]>*+*{margin-block-start:var(--spacing-3)}.question-head[data-v-86426d77]{gap:var(--spacing-1)}.question-head[data-v-86426d77]>:not(.question-meta,.question-title){max-inline-size:680px}.question-footer[data-v-86426d77],.question-meta[data-v-86426d77]{gap:var(--spacing-1) var(--spacing-2);color:var(--color-subtext1);font-size:var(--text-small);line-height:var(--leading-small);flex-wrap:wrap;display:flex}.question-meta[data-v-86426d77]{-moz-column-gap:1ch;column-gap:1ch}.question-title[data-v-86426d77]{text-wrap:wrap;max-inline-size:760px}.choices[data-v-86426d77]{padding:0;list-style:none}.choice[data-v-86426d77],.question-footer[data-v-86426d77],.why-line[data-v-86426d77]{box-shadow:inset 0 1px var(--color-surface0)}.choice[data-v-86426d77]{grid-template-columns:var(--indent) minmax(0,1fr);padding-block:var(--spacing-2);gap:7px;display:grid}.choice-key[data-v-86426d77]{border-radius:var(--radius-sm);border:1px solid var(--color-surface1);block-size:14px;inline-size:14px;color:var(--color-subtext1);font-size:10px;line-height:12px;font-weight:var(--font-weight-semibold);place-content:center;margin-block-start:3px;display:grid}[data-recommended]>.choice-key[data-v-86426d77]{color:var(--color-base);background:var(--color-mauve);border-color:#0000}[data-picked]>.choice-key[data-v-86426d77]{color:var(--color-base);background:var(--color-yellow);border-color:#0000}.choice-label[data-v-86426d77]{gap:0 var(--spacing-2);font:inherit;font-weight:var(--font-weight-semibold);flex-wrap:wrap;align-items:center;display:flex}.tag[data-v-86426d77]{font-weight:400;font-size:var(--text-small);line-height:var(--leading-small)}.choice-cost[data-v-86426d77]{gap:7px;display:flex}.choice-cost[data-v-86426d77]>:first-child,.footer-next[data-v-86426d77]{color:var(--color-subtext0)}.choice p[data-v-86426d77]{max-inline-size:720px}.choices+.why-line[data-v-86426d77]{margin-block-start:0}.why-line[data-v-86426d77]{align-items:flex-start;gap:var(--indent);padding-block:var(--spacing-2);display:flex}.why-label[data-v-86426d77]{font-size:var(--text-small);flex:none}.question-footer[data-v-86426d77]{padding-block-start:var(--spacing-2)}.footer-undo[data-v-86426d77]{align-items:center;gap:6px;display:inline-flex}.footer-next>[aria-hidden][data-v-86426d77]{color:var(--color-overlay0)}.picker-hint[data-v-86426d77]{margin-inline-start:auto}.question-folds[data-v-86426d77]{gap:0 var(--indent);flex-wrap:wrap;display:flex}.question-footer+.question-folds[data-v-86426d77]{margin-block-start:var(--spacing-2)}.question-folds[data-v-86426d77]:has([data-slot=collapsible-trigger][data-open]){display:grid}.fold-copy[data-v-86426d77]{gap:var(--spacing-1);padding-block-end:var(--spacing-2);display:grid}.fold-copy dl>div[data-v-86426d77],dl.fold-copy>div[data-v-86426d77]{-moz-column-gap:var(--indent);column-gap:var(--indent);grid-template-columns:min(98px,30%) minmax(0,560px);display:grid}.fold-copy dt[data-v-86426d77]{color:var(--color-subtext0);font-size:var(--text-small)}.source-rows[data-v-86426d77]>*{min-block-size:24px;color:var(--color-subtext1);align-content:center}.source-rows>a[data-v-86426d77]{justify-content:space-between;align-items:center;gap:var(--spacing-2);display:flex}";
+var QuestionFigure_vue_vue_type_style_index_0_scoped_0902d928_inline_used_lang_default = ".decision-visual[data-v-0902d928]{background:var(--color-base);padding:var(--spacing-2);border-radius:6px}.decision-visual[data-v-0902d928] :is(.visual,.diagram,img){cursor:zoom-in}.decision-visual[data-v-0902d928] .diagram{background:0 0;padding:0}.caption-row[data-v-0902d928]{justify-content:space-between;align-items:baseline;gap:var(--spacing-2);color:var(--color-subtext1);font-size:var(--text-small);line-height:var(--leading-small);display:flex}.caption-row>[data-slot=dialog-trigger][data-v-0902d928]{min-block-size:var(--leading-small);font:inherit;white-space:nowrap;padding:0}.figure-backdrop[data-v-0902d928]{background:linear-gradient(color-mix(in oklch,var(--color-mantle) 65%,transparent) var(--bar),var(--color-mantle) var(--bar));position:fixed;inset:0}.figure-dialog[data-v-0902d928]{inset:calc(20px + var(--bar)) 0 auto;inline-size:min(100% - var(--spacing-6) * 2,80rem);max-block-size:calc(100dvh - 40px - var(--bar));padding:calc(-1px + var(--spacing-4));overscroll-behavior:contain;gap:var(--spacing-2);border:1px solid var(--color-line);border-radius:var(--radius-lg);background:var(--color-mantle);color:var(--color-text);overflow-wrap:anywhere;margin:0 auto;display:grid;position:fixed;overflow:auto}.figure-dialog[data-open][data-v-0902d928]{visibility:visible}.dialog-header[data-v-0902d928],.zoom-row[data-v-0902d928]{align-items:center;gap:var(--spacing-1) var(--spacing-2);flex-wrap:wrap;display:flex}.dialog-header[data-v-0902d928]{min-block-size:var(--spacing-control);justify-content:space-between}.dialog-title[data-v-0902d928]{font:inherit;font-weight:var(--font-weight-semibold)}.dialog-close[data-v-0902d928]{padding-inline:var(--spacing-3);border-radius:var(--radius-sm);cursor:pointer;align-self:stretch}.figure-viewport[data-v-0902d928]{background:var(--color-base);padding:var(--spacing-2);overscroll-behavior:contain;border-radius:6px;max-block-size:55dvh;overflow:auto}.figure-scale[data-v-0902d928]{inline-size:calc(100% * var(--figure-scale))}.figure-scale[data-v-0902d928] img{inline-size:100%}.figure-scale[data-v-0902d928] .diagram{background:0 0;padding:0}.zoom-row[data-v-0902d928]{font-size:var(--text-small)}.zoom-row>button[data-v-0902d928]{min-block-size:var(--spacing-control);padding-inline:var(--spacing-3);border-radius:var(--radius-sm);color:var(--color-subtext1);font-size:var(--text-body);line-height:var(--leading-body);cursor:pointer;border:1px solid #0000}.zoom-row>[data-pressed][data-v-0902d928]{border-color:var(--color-surface1);color:var(--color-text)}";
 var init_entry_styles_19_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-20.mjs.mjs
-var QuestionRecord_vue_vue_type_style_index_0_scoped_8fec7319_inline_used_lang_default = ".history-number[data-v-8fec7319]{min-inline-size:calc(1.5 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);display:inline-block}.question-history[data-v-8fec7319] .fold-label{color:var(--color-text)}.question-history[data-v-8fec7319] [data-open]>.fold-label{font-weight:var(--font-weight-semibold)}.question-history[data-v-8fec7319] .fold-count{overflow-wrap:anywhere;max-inline-size:48%}.question-history[data-v-8fec7319] .state-dot{flex:none}.history-answer[data-v-8fec7319]{gap:var(--spacing-1);padding-block-end:var(--spacing-1);display:grid}";
+var QuestionAnswer_vue_vue_type_style_index_0_scoped_ba4aa5b5_inline_used_lang_default = ".answer[data-v-ba4aa5b5]{gap:var(--spacing-1);min-inline-size:0;color:var(--color-subtext1);overflow-wrap:anywhere;display:grid}.answer-lines[data-v-ba4aa5b5]{align-items:baseline;gap:var(--spacing-1) var(--spacing-2);grid-template-columns:min(8em,32%) minmax(0,1fr);display:grid}.answer-lines[data-v-ba4aa5b5]:empty{display:none}.answer-lines>dt[data-v-ba4aa5b5]{font-size:var(--text-small);line-height:var(--leading-small)}.answer-lines>dd[data-v-ba4aa5b5]{color:var(--color-text);margin:0}.verbatim[data-v-ba4aa5b5]{white-space:pre-wrap}";
 var init_entry_styles_20_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-21.mjs.mjs
-var DocumentBody_vue_vue_type_style_index_0_scoped_35876af5_inline_used_lang_default = ".procedure[data-v-35876af5]{container-type:inline-size}@container (inline-size>=32rem){.procedure-content[data-v-35876af5]{-moz-column-gap:var(--spacing-2);column-gap:var(--spacing-2);grid-template-columns:minmax(0,22ch) minmax(0,1fr);align-items:start}}";
+var EarlierAttempt_vue_vue_type_style_index_0_scoped_3b0babdb_inline_used_lang_default = ".earlier-attempt[data-v-3b0babdb]{border-block-start:1px solid var(--color-surface0);padding-block-start:var(--spacing-2)}.earlier-words[data-v-3b0babdb]{white-space:pre-wrap;color:var(--color-subtext1);padding-inline-start:var(--indent)}";
 var init_entry_styles_21_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-22.mjs.mjs
-var DemoBody_vue_vue_type_style_index_0_scoped_35b31161_inline_used_lang_default = ".demo-control[data-v-35b31161]:active{background-color:var(--color-surface1);color:var(--color-lavender)}@media (hover:hover) and (pointer:fine){.demo-control[data-v-35b31161]:hover{color:var(--color-lavender)}}.demo-control[data-disabled][data-v-35b31161]{background-color:var(--color-base);color:var(--color-overlay0);cursor:not-allowed;border-style:dashed}";
+var QuestionBlock_vue_vue_type_style_index_0_scoped_add2a1a8_inline_used_lang_default = ".question-body[data-v-add2a1a8],.question-head[data-v-add2a1a8]{overflow-wrap:anywhere;display:grid}.question-body[data-v-add2a1a8]>*+*{margin-block-start:var(--spacing-3)}.question-head[data-v-add2a1a8]{gap:var(--spacing-1)}.question-head[data-v-add2a1a8]>:not(.question-meta,.question-title){max-inline-size:680px}.question-footer[data-v-add2a1a8],.question-meta[data-v-add2a1a8]{gap:var(--spacing-1) var(--spacing-2);color:var(--color-subtext1);font-size:var(--text-small);line-height:var(--leading-small);flex-wrap:wrap;display:flex}.question-meta[data-v-add2a1a8]{-moz-column-gap:1ch;column-gap:1ch}.question-title[data-v-add2a1a8]{text-wrap:wrap;max-inline-size:760px}.choices[data-v-add2a1a8]{padding:0;list-style:none}.choice[data-v-add2a1a8],.question-footer[data-v-add2a1a8],.why-line[data-v-add2a1a8]{box-shadow:inset 0 1px var(--color-surface0)}.choice[data-v-add2a1a8]{grid-template-columns:var(--indent) minmax(0,1fr);padding-block:var(--spacing-2);gap:7px;display:grid}.choice-key[data-v-add2a1a8]{border-radius:var(--radius-sm);border:1px solid var(--color-surface1);block-size:14px;inline-size:14px;color:var(--color-subtext1);font-size:10px;line-height:12px;font-weight:var(--font-weight-semibold);place-content:center;margin-block-start:3px;display:grid}[data-recommended]>.choice-key[data-v-add2a1a8]{color:var(--color-base);background:var(--color-mauve);border-color:#0000}[data-picked]>.choice-key[data-v-add2a1a8]{color:var(--color-base);background:var(--color-yellow);border-color:#0000}.choice-label[data-v-add2a1a8]{gap:0 var(--spacing-2);font:inherit;font-weight:var(--font-weight-semibold);flex-wrap:wrap;align-items:center;display:flex}.tag[data-v-add2a1a8]{font-weight:400;font-size:var(--text-small);line-height:var(--leading-small)}.choice-cost[data-v-add2a1a8]{gap:7px;display:flex}.choice-cost[data-v-add2a1a8]>:first-child,.footer-next[data-v-add2a1a8]{color:var(--color-subtext0)}.choice p[data-v-add2a1a8]{max-inline-size:720px}.choices+.why-line[data-v-add2a1a8]{margin-block-start:0}.why-line[data-v-add2a1a8]{align-items:flex-start;gap:var(--indent);padding-block:var(--spacing-2);display:flex}.why-label[data-v-add2a1a8]{font-size:var(--text-small);flex:none}.question-footer[data-v-add2a1a8]{padding-block-start:var(--spacing-2)}.footer-undo[data-v-add2a1a8]{align-items:center;gap:6px;display:inline-flex}.footer-next>[aria-hidden][data-v-add2a1a8]{color:var(--color-overlay0)}.picker-hint[data-v-add2a1a8]{margin-inline-start:auto}.question-folds[data-v-add2a1a8]{gap:0 var(--indent);flex-wrap:wrap;display:flex}.question-footer+.question-folds[data-v-add2a1a8]{margin-block-start:var(--spacing-2)}.question-folds[data-v-add2a1a8]:has([data-slot=collapsible-trigger][data-open]){display:grid}.fold-copy[data-v-add2a1a8]{gap:var(--spacing-1);padding-block-end:var(--spacing-2);display:grid}.fold-copy dl>div[data-v-add2a1a8],dl.fold-copy>div[data-v-add2a1a8]{-moz-column-gap:var(--indent);column-gap:var(--indent);grid-template-columns:min(98px,30%) minmax(0,560px);display:grid}.fold-copy dt[data-v-add2a1a8]{color:var(--color-subtext0);font-size:var(--text-small)}.source-rows[data-v-add2a1a8]>*{min-block-size:24px;color:var(--color-subtext1);align-content:center}.source-rows>a[data-v-add2a1a8]{justify-content:space-between;align-items:center;gap:var(--spacing-2);display:flex}";
 var init_entry_styles_22_mjs = () => {};
 
+// reader/.output/server/chunks/build/entry-styles-23.mjs.mjs
+var QuestionRecord_vue_vue_type_style_index_0_scoped_8fec7319_inline_used_lang_default = ".history-number[data-v-8fec7319]{min-inline-size:calc(1.5 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);display:inline-block}.question-history[data-v-8fec7319] .fold-label{color:var(--color-text)}.question-history[data-v-8fec7319] [data-open]>.fold-label{font-weight:var(--font-weight-semibold)}.question-history[data-v-8fec7319] .fold-count{overflow-wrap:anywhere;max-inline-size:48%}.question-history[data-v-8fec7319] .state-dot{flex:none}.history-answer[data-v-8fec7319]{gap:var(--spacing-1);padding-block-end:var(--spacing-1);display:grid}";
+var init_entry_styles_23_mjs = () => {};
+
 // reader/.output/server/chunks/build/entry-styles-24.mjs.mjs
-var MetricsChart_vue_vue_type_style_index_0_scoped_bdc394f9_inline_used_lang_default = ".metrics-plot[data-v-bdc394f9]{min-block-size:calc(260px + 2lh);min-inline-size:0}.chart-data-caption[data-v-bdc394f9],.chart-data-cell[data-v-bdc394f9]{font-size:var(--text-small);text-align:start}.chart-data-caption[data-v-bdc394f9]{caption-side:top;color:var(--color-subtext0)}.chart-data-cell[data-v-bdc394f9]{border-block-end:1px solid var(--color-line);padding-block:var(--spacing-1);padding-inline:var(--spacing-2)}.chart-data-cell[data-v-bdc394f9]:first-child{overflow-wrap:anywhere}.chart-data-cell[data-v-bdc394f9]:not(:first-child){text-align:end}th.chart-data-cell[data-v-bdc394f9]{color:var(--color-subtext0);font-weight:600}";
+var DocumentBody_vue_vue_type_style_index_0_scoped_35876af5_inline_used_lang_default = ".procedure[data-v-35876af5]{container-type:inline-size}@container (inline-size>=32rem){.procedure-content[data-v-35876af5]{-moz-column-gap:var(--spacing-2);column-gap:var(--spacing-2);grid-template-columns:minmax(0,22ch) minmax(0,1fr);align-items:start}}";
 var init_entry_styles_24_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-25.mjs.mjs
-var MetricsBody_vue_vue_type_style_index_0_scoped_fedb4cfc_inline_used_lang_default = ".scalar-bar[data-v-fedb4cfc]{appearance:none;block-size:.5rem;min-inline-size:0;accent-color:var(--color-blue);background:0 0;border:0;border-radius:.25rem;flex:1;overflow:hidden}.scalar-bar[data-v-fedb4cfc]::-webkit-progress-bar{background:0 0}.scalar-bar[data-v-fedb4cfc]::-webkit-progress-value{border-radius:inherit;background:var(--bar-color,var(--color-blue))}.scalar-bar[data-v-fedb4cfc]::-moz-progress-bar{border-radius:inherit;background:var(--bar-color,var(--color-blue))}.scalar-baseline[data-v-fedb4cfc]{--bar-color:var(--color-surface1)}";
+var DemoBody_vue_vue_type_style_index_0_scoped_35b31161_inline_used_lang_default = ".demo-control[data-v-35b31161]:active{background-color:var(--color-surface1);color:var(--color-lavender)}@media (hover:hover) and (pointer:fine){.demo-control[data-v-35b31161]:hover{color:var(--color-lavender)}}.demo-control[data-disabled][data-v-35b31161]{background-color:var(--color-base);color:var(--color-overlay0);cursor:not-allowed;border-style:dashed}";
 var init_entry_styles_25_mjs = () => {};
 
-// reader/.output/server/chunks/build/entry-styles-26.mjs.mjs
-var ResultTable_vue_vue_type_style_index_0_scoped_d623e6fc_inline_used_lang_default = ".filter-toggle[data-v-d623e6fc]{align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);font-size:var(--text-body);font-weight:var(--font-weight-semibold);background:0 0;display:inline-flex}.filter-chevron[data-v-d623e6fc]{block-size:10px;inline-size:10px;color:var(--color-overlay0);flex:none}.filter-toggle[aria-expanded=true] .filter-chevron[data-v-d623e6fc]{rotate:90deg}.table-search[data-v-d623e6fc]{font-size:var(--text-small)}.result-head[data-v-d623e6fc]{border-block-end:1px solid var(--color-overlay0)}.result-row+.result-row[data-v-d623e6fc]{border-block-start:1px solid var(--color-line)}.result-row[data-v-d623e6fc]:has(:target){background:var(--color-surface0)}.result-cell[data-v-d623e6fc]{font-size:var(--text-body);line-height:var(--leading-body);padding-block:var(--spacing-1);padding-inline:var(--spacing-2);vertical-align:top;text-align:start;overflow-wrap:break-word}.result-head .result-cell[data-v-d623e6fc]{font-size:var(--text-small)}.result-number[data-v-d623e6fc]{text-align:end}.result-number .sort-button[data-v-d623e6fc]{margin-inline:0 calc(-1 * var(--spacing-2));text-align:end;flex-direction:row-reverse}.sort-button[data-v-d623e6fc]{justify-content:start;gap:var(--spacing-1);white-space:normal;margin-inline-start:calc(-1 * var(--spacing-2))}";
-var init_entry_styles_26_mjs = () => {};
-
 // reader/.output/server/chunks/build/entry-styles-27.mjs.mjs
-var StageEntryRow_vue_vue_type_style_index_0_scoped_4d546c4b_inline_used_lang_default = ".row-number[data-v-4d546c4b]{color:var(--color-subtext0);margin-inline-end:var(--indent)}.row-state[data-v-4d546c4b]{align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);font-size:var(--text-small);display:flex}";
+var MetricsChart_vue_vue_type_style_index_0_scoped_bdc394f9_inline_used_lang_default = ".metrics-plot[data-v-bdc394f9]{min-block-size:calc(260px + 2lh);min-inline-size:0}.chart-data-caption[data-v-bdc394f9],.chart-data-cell[data-v-bdc394f9]{font-size:var(--text-small);text-align:start}.chart-data-caption[data-v-bdc394f9]{caption-side:top;color:var(--color-subtext0)}.chart-data-cell[data-v-bdc394f9]{border-block-end:1px solid var(--color-line);padding-block:var(--spacing-1);padding-inline:var(--spacing-2)}.chart-data-cell[data-v-bdc394f9]:first-child{overflow-wrap:anywhere}.chart-data-cell[data-v-bdc394f9]:not(:first-child){text-align:end}th.chart-data-cell[data-v-bdc394f9]{color:var(--color-subtext0);font-weight:600}";
 var init_entry_styles_27_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-28.mjs.mjs
-var StageReading_vue_vue_type_style_index_0_scoped_a33da4ae_inline_used_lang_default = ".round-history[data-v-a33da4ae]:not(:first-child){margin-block-start:var(--spacing-3)}.round-history[data-v-a33da4ae] .entry{padding-block:0}.assumed-history[data-v-a33da4ae] [data-reading]{padding-block:var(--spacing-1)}.assumed-history[data-v-a33da4ae] [data-reading]>.meta{display:none}.assumed-history[data-v-a33da4ae] .fold-panel>[data-reading]:last-child{padding-block-end:0}.assumed-history[data-v-a33da4ae] .assumed h2{font:inherit;font-weight:var(--font-weight-semibold)}.assumed-history[data-v-a33da4ae] .assumed{gap:var(--spacing-1)}";
+var MetricsBody_vue_vue_type_style_index_0_scoped_fedb4cfc_inline_used_lang_default = ".scalar-bar[data-v-fedb4cfc]{appearance:none;block-size:.5rem;min-inline-size:0;accent-color:var(--color-blue);background:0 0;border:0;border-radius:.25rem;flex:1;overflow:hidden}.scalar-bar[data-v-fedb4cfc]::-webkit-progress-bar{background:0 0}.scalar-bar[data-v-fedb4cfc]::-webkit-progress-value{border-radius:inherit;background:var(--bar-color,var(--color-blue))}.scalar-bar[data-v-fedb4cfc]::-moz-progress-bar{border-radius:inherit;background:var(--bar-color,var(--color-blue))}.scalar-baseline[data-v-fedb4cfc]{--bar-color:var(--color-surface1)}";
 var init_entry_styles_28_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-29.mjs.mjs
-var StagePanel_vue_vue_type_style_index_0_scoped_8afe201b_inline_used_lang_default = ".stage-view[data-v-8afe201b]:not([hidden]){align-content:start;gap:var(--spacing-4);overflow-anchor:none;padding-block-start:var(--reader-view-start,var(--spacing-3));padding-block-end:var(--stage-scroll-space,0);display:grid}";
+var ResultTable_vue_vue_type_style_index_0_scoped_d623e6fc_inline_used_lang_default = ".filter-toggle[data-v-d623e6fc]{align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);font-size:var(--text-body);font-weight:var(--font-weight-semibold);background:0 0;display:inline-flex}.filter-chevron[data-v-d623e6fc]{block-size:10px;inline-size:10px;color:var(--color-overlay0);flex:none}.filter-toggle[aria-expanded=true] .filter-chevron[data-v-d623e6fc]{rotate:90deg}.table-search[data-v-d623e6fc]{font-size:var(--text-small)}.result-head[data-v-d623e6fc]{border-block-end:1px solid var(--color-overlay0)}.result-row+.result-row[data-v-d623e6fc]{border-block-start:1px solid var(--color-line)}.result-row[data-v-d623e6fc]:has(:target){background:var(--color-surface0)}.result-cell[data-v-d623e6fc]{font-size:var(--text-body);line-height:var(--leading-body);padding-block:var(--spacing-1);padding-inline:var(--spacing-2);vertical-align:top;text-align:start;overflow-wrap:break-word}.result-head .result-cell[data-v-d623e6fc]{font-size:var(--text-small)}.result-number[data-v-d623e6fc]{text-align:end}.result-number .sort-button[data-v-d623e6fc]{margin-inline:0 calc(-1 * var(--spacing-2));text-align:end;flex-direction:row-reverse}.sort-button[data-v-d623e6fc]{justify-content:start;gap:var(--spacing-1);white-space:normal;margin-inline-start:calc(-1 * var(--spacing-2))}";
 var init_entry_styles_29_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-30.mjs.mjs
-var app_vue_vue_type_style_index_0_scoped_c80bdfeb_inline_used_lang_default = ".reader-notice[data-v-c80bdfeb]{gap:var(--spacing-2);padding-block-start:var(--spacing-2);padding-inline:var(--spacing-4);color:var(--color-subtext1);overflow-wrap:anywhere;display:grid}.reader-notice-line[data-v-c80bdfeb]{align-items:start;gap:var(--spacing-2);text-wrap:wrap;display:flex}.reader-notice-line>.state-dot[data-v-c80bdfeb]{align-self:start;margin-block-start:calc(.5 * (-6px + var(--leading-body)))}.reader-notice-line>span[data-v-c80bdfeb]:last-child{max-inline-size:740px}.reader-notice>p[data-v-c80bdfeb]:not(.reader-notice-line){text-wrap:wrap;max-inline-size:680px}.reader-notice+#reading[data-v-c80bdfeb]{--reader-view-start:0px}.topics-view[data-v-c80bdfeb]:not([hidden]){gap:var(--spacing-3);padding:var(--reader-view-start,var(--spacing-2)) var(--spacing-4) 0;display:grid}.topics-history[data-v-c80bdfeb]{gap:var(--spacing-1);display:grid}";
+var StageEntryRow_vue_vue_type_style_index_0_scoped_4d546c4b_inline_used_lang_default = ".row-number[data-v-4d546c4b]{color:var(--color-subtext0);margin-inline-end:var(--indent)}.row-state[data-v-4d546c4b]{align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);font-size:var(--text-small);display:flex}";
 var init_entry_styles_30_mjs = () => {};
 
-// reader/.output/server/chunks/build/entry-styles.8EgdJzD5.mjs
-var exports_entry_styles_8EgdJzD5 = {};
-__export(exports_entry_styles_8EgdJzD5, {
-  default: () => entryStyles_8EgdJzD5
+// reader/.output/server/chunks/build/entry-styles-31.mjs.mjs
+var StageReading_vue_vue_type_style_index_0_scoped_a33da4ae_inline_used_lang_default = ".round-history[data-v-a33da4ae]:not(:first-child){margin-block-start:var(--spacing-3)}.round-history[data-v-a33da4ae] .entry{padding-block:0}.assumed-history[data-v-a33da4ae] [data-reading]{padding-block:var(--spacing-1)}.assumed-history[data-v-a33da4ae] [data-reading]>.meta{display:none}.assumed-history[data-v-a33da4ae] .fold-panel>[data-reading]:last-child{padding-block-end:0}.assumed-history[data-v-a33da4ae] .assumed h2{font:inherit;font-weight:var(--font-weight-semibold)}.assumed-history[data-v-a33da4ae] .assumed{gap:var(--spacing-1)}";
+var init_entry_styles_31_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles-32.mjs.mjs
+var StagePanel_vue_vue_type_style_index_0_scoped_8afe201b_inline_used_lang_default = ".stage-view[data-v-8afe201b]:not([hidden]){align-content:start;gap:var(--spacing-4);overflow-anchor:none;padding-block-start:var(--reader-view-start,var(--spacing-3));padding-block-end:var(--stage-scroll-space,0);display:grid}";
+var init_entry_styles_32_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles-33.mjs.mjs
+var app_vue_vue_type_style_index_0_scoped_1f7a1e07_inline_used_lang_default = ".reader-notice[data-v-1f7a1e07]{gap:var(--spacing-2);padding-block-start:var(--spacing-2);padding-inline:var(--spacing-4);color:var(--color-subtext1);overflow-wrap:anywhere;display:grid}.reader-notice-line[data-v-1f7a1e07]{align-items:start;gap:var(--spacing-2);text-wrap:wrap;display:flex}.reader-notice-line>.state-dot[data-v-1f7a1e07]{align-self:start;margin-block-start:calc(.5 * (-6px + var(--leading-body)))}.reader-notice-line>span[data-v-1f7a1e07]:last-child{max-inline-size:740px}.reader-notice>p[data-v-1f7a1e07]:not(.reader-notice-line){text-wrap:wrap;max-inline-size:680px}.reader-notice+#reading[data-v-1f7a1e07]{--reader-view-start:0px}.topics-view[data-v-1f7a1e07]:not([hidden]){gap:var(--spacing-3);padding:var(--reader-view-start,var(--spacing-2)) var(--spacing-4) 0;display:grid}.topics-history[data-v-1f7a1e07]{gap:var(--spacing-1);display:grid}";
+var init_entry_styles_33_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles.CbNoVp_9.mjs
+var exports_entry_styles_CbNoVp_9 = {};
+__export(exports_entry_styles_CbNoVp_9, {
+  default: () => entryStyles_CbNoVp_9
 });
-var entryStyles_8EgdJzD5;
-var init_entry_styles_8EgdJzD5 = __esm(() => {
+var entryStyles_CbNoVp_9;
+var init_entry_styles_CbNoVp_9 = __esm(() => {
   init_entry_styles_1_mjs();
   init_entry_styles_2_mjs();
   init_entry_styles_3_mjs();
   init_entry_styles_4_mjs();
-  init_entry_styles_5_mjs();
   init_entry_styles_6_mjs();
   init_entry_styles_7_mjs();
   init_entry_styles_8_mjs();
@@ -136008,23 +136684,29 @@ var init_entry_styles_8EgdJzD5 = __esm(() => {
   init_entry_styles_20_mjs();
   init_entry_styles_21_mjs();
   init_entry_styles_22_mjs();
+  init_entry_styles_23_mjs();
   init_entry_styles_24_mjs();
   init_entry_styles_25_mjs();
-  init_entry_styles_26_mjs();
   init_entry_styles_27_mjs();
   init_entry_styles_28_mjs();
   init_entry_styles_29_mjs();
   init_entry_styles_30_mjs();
+  init_entry_styles_31_mjs();
+  init_entry_styles_32_mjs();
+  init_entry_styles_33_mjs();
   init_server_placeholder();
   init_vue();
-  entryStyles_8EgdJzD5 = [
+  entryStyles_CbNoVp_9 = [
+    ReaderSettings_vue_vue_type_style_index_0_scoped_3af7eee5_inline_used_lang_default,
     BarMenu_vue_vue_type_style_index_0_inline_used_lang_default,
-    ReaderSettings_vue_vue_type_style_index_0_scoped_cc156b11_inline_used_lang_default,
+    MattPathStep_vue_vue_type_style_index_0_scoped_bf3d9a38_inline_used_lang_default,
+    CatchUpLines_vue_vue_type_style_index_0_scoped_215c2aac_inline_used_lang_default,
+    AllTasksRow_vue_vue_type_style_index_0_inline_used_lang_default,
+    AllTasksRow_vue_vue_type_style_index_1_scoped_388636f2_inline_used_lang_default,
+    AllTasksPage_vue_vue_type_style_index_0_scoped_29e11aa5_inline_used_lang_default,
     FlowBar_vue_vue_type_style_index_0_inline_used_lang_default,
-    MattPathStep_vue_vue_type_style_index_0_scoped_15d63eff_inline_used_lang_default,
-    FlowCatchUp_vue_vue_type_style_index_0_scoped_dca0cfdd_inline_used_lang_default,
     ReaderFold_vue_vue_type_style_index_0_scoped_a41da52b_inline_used_lang_default,
-    OverviewNeedsYou_vue_vue_type_style_index_0_scoped_67493996_inline_used_lang_default,
+    OverviewNeedsYou_vue_vue_type_style_index_0_scoped_ad77637d_inline_used_lang_default,
     ChangedSinceVisit_vue_vue_type_style_index_0_scoped_6df5ae62_inline_used_lang_default,
     ProgressPanel_vue_vue_type_style_index_0_scoped_9aceee0b_inline_used_lang_default,
     WayfinderMap_vue_vue_type_style_index_0_scoped_136103db_inline_used_lang_default,
@@ -136036,7 +136718,7 @@ var init_entry_styles_8EgdJzD5 = __esm(() => {
     QuestionFigure_vue_vue_type_style_index_0_scoped_0902d928_inline_used_lang_default,
     QuestionAnswer_vue_vue_type_style_index_0_scoped_ba4aa5b5_inline_used_lang_default,
     EarlierAttempt_vue_vue_type_style_index_0_scoped_3b0babdb_inline_used_lang_default,
-    QuestionBlock_vue_vue_type_style_index_0_scoped_86426d77_inline_used_lang_default,
+    QuestionBlock_vue_vue_type_style_index_0_scoped_add2a1a8_inline_used_lang_default,
     QuestionRecord_vue_vue_type_style_index_0_scoped_8fec7319_inline_used_lang_default,
     DocumentBody_vue_vue_type_style_index_0_scoped_35876af5_inline_used_lang_default,
     DemoBody_vue_vue_type_style_index_0_scoped_35b31161_inline_used_lang_default,
@@ -136047,383 +136729,410 @@ var init_entry_styles_8EgdJzD5 = __esm(() => {
     StageEntryRow_vue_vue_type_style_index_0_scoped_4d546c4b_inline_used_lang_default,
     StageReading_vue_vue_type_style_index_0_scoped_a33da4ae_inline_used_lang_default,
     StagePanel_vue_vue_type_style_index_0_scoped_8afe201b_inline_used_lang_default,
-    app_vue_vue_type_style_index_0_scoped_c80bdfeb_inline_used_lang_default
+    app_vue_vue_type_style_index_0_scoped_1f7a1e07_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/app-styles.DSZz_ihG.mjs
-var exports_app_styles_DSZz_ihG = {};
-__export(exports_app_styles_DSZz_ihG, {
-  default: () => appStyles_DSZz_ihG
+// reader/.output/server/chunks/build/app-styles.Ha6k6YXs.mjs
+var exports_app_styles_Ha6k6YXs = {};
+__export(exports_app_styles_Ha6k6YXs, {
+  default: () => appStyles_Ha6k6YXs
 });
-var appStyles_DSZz_ihG;
-var init_app_styles_DSZz_ihG = __esm(() => {
-  init_entry_styles_30_mjs();
-  appStyles_DSZz_ihG = [
-    app_vue_vue_type_style_index_0_scoped_c80bdfeb_inline_used_lang_default
+var appStyles_Ha6k6YXs;
+var init_app_styles_Ha6k6YXs = __esm(() => {
+  init_entry_styles_33_mjs();
+  appStyles_Ha6k6YXs = [
+    app_vue_vue_type_style_index_0_scoped_1f7a1e07_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/BarMenu-styles.Omq-Qowo.mjs
-var exports_BarMenu_styles_Omq_Qowo = {};
-__export(exports_BarMenu_styles_Omq_Qowo, {
-  default: () => BarMenuStyles_OmqQowo
+// reader/.output/server/chunks/build/AllTasksPage-styles.DUKAF3Hk.mjs
+var exports_AllTasksPage_styles_DUKAF3Hk = {};
+__export(exports_AllTasksPage_styles_DUKAF3Hk, {
+  default: () => AllTasksPageStyles_DUKAF3Hk
 });
-var BarMenuStyles_OmqQowo;
-var init_BarMenu_styles_Omq_Qowo = __esm(() => {
-  init_entry_styles_1_mjs();
-  BarMenuStyles_OmqQowo = [
+var AllTasksPageStyles_DUKAF3Hk;
+var init_AllTasksPage_styles_DUKAF3Hk = __esm(() => {
+  init_entry_styles_7_mjs();
+  AllTasksPageStyles_DUKAF3Hk = [
+    AllTasksPage_vue_vue_type_style_index_0_scoped_29e11aa5_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/AllTasksRow-styles.BjvITMLk.mjs
+var exports_AllTasksRow_styles_BjvITMLk = {};
+__export(exports_AllTasksRow_styles_BjvITMLk, {
+  default: () => AllTasksRowStyles_BjvITMLk
+});
+var AllTasksRowStyles_BjvITMLk;
+var init_AllTasksRow_styles_BjvITMLk = __esm(() => {
+  init_entry_styles_6_mjs();
+  AllTasksRowStyles_BjvITMLk = [
+    AllTasksRow_vue_vue_type_style_index_0_inline_used_lang_default,
+    AllTasksRow_vue_vue_type_style_index_1_scoped_388636f2_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/BarMenu-styles.mv9LoS5r.mjs
+var exports_BarMenu_styles_mv9LoS5r = {};
+__export(exports_BarMenu_styles_mv9LoS5r, {
+  default: () => BarMenuStyles_mv9LoS5r
+});
+var BarMenuStyles_mv9LoS5r;
+var init_BarMenu_styles_mv9LoS5r = __esm(() => {
+  init_entry_styles_2_mjs();
+  BarMenuStyles_mv9LoS5r = [
     BarMenu_vue_vue_type_style_index_0_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ChangedSinceVisit-styles.n4SzW3Mz.mjs
-var exports_ChangedSinceVisit_styles_n4SzW3Mz = {};
-__export(exports_ChangedSinceVisit_styles_n4SzW3Mz, {
-  default: () => ChangedSinceVisitStyles_n4SzW3Mz
+// reader/.output/server/chunks/build/CatchUpLines-styles.DNPCBZ5L.mjs
+var exports_CatchUpLines_styles_DNPCBZ5L = {};
+__export(exports_CatchUpLines_styles_DNPCBZ5L, {
+  default: () => CatchUpLinesStyles_DNPCBZ5L
 });
-var ChangedSinceVisitStyles_n4SzW3Mz;
-var init_ChangedSinceVisit_styles_n4SzW3Mz = __esm(() => {
-  init_entry_styles_8_mjs();
-  ChangedSinceVisitStyles_n4SzW3Mz = [
+var CatchUpLinesStyles_DNPCBZ5L;
+var init_CatchUpLines_styles_DNPCBZ5L = __esm(() => {
+  init_entry_styles_4_mjs();
+  CatchUpLinesStyles_DNPCBZ5L = [
+    CatchUpLines_vue_vue_type_style_index_0_scoped_215c2aac_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/ChangedSinceVisit-styles.DKa0I-PY.mjs
+var exports_ChangedSinceVisit_styles_DKa0I_PY = {};
+__export(exports_ChangedSinceVisit_styles_DKa0I_PY, {
+  default: () => ChangedSinceVisitStyles_DKa0IPY
+});
+var ChangedSinceVisitStyles_DKa0IPY;
+var init_ChangedSinceVisit_styles_DKa0I_PY = __esm(() => {
+  init_entry_styles_11_mjs();
+  ChangedSinceVisitStyles_DKa0IPY = [
     ChangedSinceVisit_vue_vue_type_style_index_0_scoped_6df5ae62_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/CorrectedContent-styles.CijkI2qO.mjs
-var exports_CorrectedContent_styles_CijkI2qO = {};
-__export(exports_CorrectedContent_styles_CijkI2qO, {
-  default: () => CorrectedContentStyles_CijkI2qO
+// reader/.output/server/chunks/build/CorrectedContent-styles.Cbezo4r5.mjs
+var exports_CorrectedContent_styles_Cbezo4r5 = {};
+__export(exports_CorrectedContent_styles_Cbezo4r5, {
+  default: () => CorrectedContentStyles_Cbezo4r5
 });
-var CorrectedContentStyles_CijkI2qO;
-var init_CorrectedContent_styles_CijkI2qO = __esm(() => {
-  init_entry_styles_14_mjs();
-  CorrectedContentStyles_CijkI2qO = [
+var CorrectedContentStyles_Cbezo4r5;
+var init_CorrectedContent_styles_Cbezo4r5 = __esm(() => {
+  init_entry_styles_17_mjs();
+  CorrectedContentStyles_Cbezo4r5 = [
     CorrectedContent_vue_vue_type_style_index_0_scoped_96cc64b4_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/CorrectionNotice-styles.ky8NQnw7.mjs
-var exports_CorrectionNotice_styles_ky8NQnw7 = {};
-__export(exports_CorrectionNotice_styles_ky8NQnw7, {
-  default: () => CorrectionNoticeStyles_ky8NQnw7
+// reader/.output/server/chunks/build/CorrectionNotice-styles.BZy5gWMR.mjs
+var exports_CorrectionNotice_styles_BZy5gWMR = {};
+__export(exports_CorrectionNotice_styles_BZy5gWMR, {
+  default: () => CorrectionNoticeStyles_BZy5gWMR
 });
-var CorrectionNoticeStyles_ky8NQnw7;
-var init_CorrectionNotice_styles_ky8NQnw7 = __esm(() => {
-  init_entry_styles_13_mjs();
-  CorrectionNoticeStyles_ky8NQnw7 = [
+var CorrectionNoticeStyles_BZy5gWMR;
+var init_CorrectionNotice_styles_BZy5gWMR = __esm(() => {
+  init_entry_styles_16_mjs();
+  CorrectionNoticeStyles_BZy5gWMR = [
     CorrectionNotice_vue_vue_type_style_index_0_scoped_da350efa_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/DemoBody-styles.B4WCGwrR.mjs
-var exports_DemoBody_styles_B4WCGwrR = {};
-__export(exports_DemoBody_styles_B4WCGwrR, {
-  default: () => DemoBodyStyles_B4WCGwrR
+// reader/.output/server/chunks/build/DemoBody-styles.DsNBV8wC.mjs
+var exports_DemoBody_styles_DsNBV8wC = {};
+__export(exports_DemoBody_styles_DsNBV8wC, {
+  default: () => DemoBodyStyles_DsNBV8wC
 });
-var DemoBodyStyles_B4WCGwrR;
-var init_DemoBody_styles_B4WCGwrR = __esm(() => {
-  init_entry_styles_22_mjs();
-  DemoBodyStyles_B4WCGwrR = [
+var DemoBodyStyles_DsNBV8wC;
+var init_DemoBody_styles_DsNBV8wC = __esm(() => {
+  init_entry_styles_25_mjs();
+  DemoBodyStyles_DsNBV8wC = [
     DemoBody_vue_vue_type_style_index_0_scoped_35b31161_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/DocumentBody-styles.ewmcDXfD.mjs
-var exports_DocumentBody_styles_ewmcDXfD = {};
-__export(exports_DocumentBody_styles_ewmcDXfD, {
-  default: () => DocumentBodyStyles_ewmcDXfD
+// reader/.output/server/chunks/build/DocumentBody-styles.Bdn8jwZe.mjs
+var exports_DocumentBody_styles_Bdn8jwZe = {};
+__export(exports_DocumentBody_styles_Bdn8jwZe, {
+  default: () => DocumentBodyStyles_Bdn8jwZe
 });
-var DocumentBodyStyles_ewmcDXfD;
-var init_DocumentBody_styles_ewmcDXfD = __esm(() => {
-  init_entry_styles_21_mjs();
-  DocumentBodyStyles_ewmcDXfD = [
+var DocumentBodyStyles_Bdn8jwZe;
+var init_DocumentBody_styles_Bdn8jwZe = __esm(() => {
+  init_entry_styles_24_mjs();
+  DocumentBodyStyles_Bdn8jwZe = [
     DocumentBody_vue_vue_type_style_index_0_scoped_35876af5_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/EarlierAttempt-styles.CmaiFPXG.mjs
-var exports_EarlierAttempt_styles_CmaiFPXG = {};
-__export(exports_EarlierAttempt_styles_CmaiFPXG, {
-  default: () => EarlierAttemptStyles_CmaiFPXG
+// reader/.output/server/chunks/build/EarlierAttempt-styles.ewmcDXfD.mjs
+var exports_EarlierAttempt_styles_ewmcDXfD = {};
+__export(exports_EarlierAttempt_styles_ewmcDXfD, {
+  default: () => EarlierAttemptStyles_ewmcDXfD
 });
-var EarlierAttemptStyles_CmaiFPXG;
-var init_EarlierAttempt_styles_CmaiFPXG = __esm(() => {
-  init_entry_styles_18_mjs();
-  EarlierAttemptStyles_CmaiFPXG = [
+var EarlierAttemptStyles_ewmcDXfD;
+var init_EarlierAttempt_styles_ewmcDXfD = __esm(() => {
+  init_entry_styles_21_mjs();
+  EarlierAttemptStyles_ewmcDXfD = [
     EarlierAttempt_vue_vue_type_style_index_0_scoped_3b0babdb_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/FigureSource-styles.K8PUkWPX.mjs
-var exports_FigureSource_styles_K8PUkWPX = {};
-__export(exports_FigureSource_styles_K8PUkWPX, {
-  default: () => FigureSourceStyles_K8PUkWPX
+// reader/.output/server/chunks/build/FigureSource-styles.CmaiFPXG.mjs
+var exports_FigureSource_styles_CmaiFPXG = {};
+__export(exports_FigureSource_styles_CmaiFPXG, {
+  default: () => FigureSourceStyles_CmaiFPXG
 });
-var FigureSourceStyles_K8PUkWPX;
-var init_FigureSource_styles_K8PUkWPX = __esm(() => {
-  init_entry_styles_15_mjs();
-  FigureSourceStyles_K8PUkWPX = [
+var FigureSourceStyles_CmaiFPXG;
+var init_FigureSource_styles_CmaiFPXG = __esm(() => {
+  init_entry_styles_18_mjs();
+  FigureSourceStyles_CmaiFPXG = [
     FigureSource_vue_vue_type_style_index_0_scoped_03869ebb_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/FlowBar-styles.Bg45ANky.mjs
-var exports_FlowBar_styles_Bg45ANky = {};
-__export(exports_FlowBar_styles_Bg45ANky, {
-  default: () => FlowBarStyles_Bg45ANky
+// reader/.output/server/chunks/build/FlowBar-styles.n4SzW3Mz.mjs
+var exports_FlowBar_styles_n4SzW3Mz = {};
+__export(exports_FlowBar_styles_n4SzW3Mz, {
+  default: () => FlowBarStyles_n4SzW3Mz
 });
-var FlowBarStyles_Bg45ANky;
-var init_FlowBar_styles_Bg45ANky = __esm(() => {
-  init_entry_styles_3_mjs();
-  FlowBarStyles_Bg45ANky = [
+var FlowBarStyles_n4SzW3Mz;
+var init_FlowBar_styles_n4SzW3Mz = __esm(() => {
+  init_entry_styles_8_mjs();
+  FlowBarStyles_n4SzW3Mz = [
     FlowBar_vue_vue_type_style_index_0_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/FlowCatchUp-styles.BIlcJbfL.mjs
-var exports_FlowCatchUp_styles_BIlcJbfL = {};
-__export(exports_FlowCatchUp_styles_BIlcJbfL, {
-  default: () => FlowCatchUpStyles_BIlcJbfL
+// reader/.output/server/chunks/build/FlowOverview-styles.K8PUkWPX.mjs
+var exports_FlowOverview_styles_K8PUkWPX = {};
+__export(exports_FlowOverview_styles_K8PUkWPX, {
+  default: () => FlowOverviewStyles_K8PUkWPX
 });
-var FlowCatchUpStyles_BIlcJbfL;
-var init_FlowCatchUp_styles_BIlcJbfL = __esm(() => {
-  init_entry_styles_5_mjs();
-  FlowCatchUpStyles_BIlcJbfL = [
-    FlowCatchUp_vue_vue_type_style_index_0_scoped_dca0cfdd_inline_used_lang_default
-  ];
-});
-
-// reader/.output/server/chunks/build/FlowOverview-styles.DFH6ddwq.mjs
-var exports_FlowOverview_styles_DFH6ddwq = {};
-__export(exports_FlowOverview_styles_DFH6ddwq, {
-  default: () => FlowOverviewStyles_DFH6ddwq
-});
-var FlowOverviewStyles_DFH6ddwq;
-var init_FlowOverview_styles_DFH6ddwq = __esm(() => {
-  init_entry_styles_12_mjs();
-  FlowOverviewStyles_DFH6ddwq = [
+var FlowOverviewStyles_K8PUkWPX;
+var init_FlowOverview_styles_K8PUkWPX = __esm(() => {
+  init_entry_styles_15_mjs();
+  FlowOverviewStyles_K8PUkWPX = [
     FlowOverview_vue_vue_type_style_index_0_scoped_e9d2d7d9_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/MattPathStep-styles.DNPCBZ5L.mjs
-var exports_MattPathStep_styles_DNPCBZ5L = {};
-__export(exports_MattPathStep_styles_DNPCBZ5L, {
-  default: () => MattPathStepStyles_DNPCBZ5L
+// reader/.output/server/chunks/build/MattPathStep-styles.Bg45ANky.mjs
+var exports_MattPathStep_styles_Bg45ANky = {};
+__export(exports_MattPathStep_styles_Bg45ANky, {
+  default: () => MattPathStepStyles_Bg45ANky
 });
-var MattPathStepStyles_DNPCBZ5L;
-var init_MattPathStep_styles_DNPCBZ5L = __esm(() => {
-  init_entry_styles_4_mjs();
-  MattPathStepStyles_DNPCBZ5L = [
-    MattPathStep_vue_vue_type_style_index_0_scoped_15d63eff_inline_used_lang_default
+var MattPathStepStyles_Bg45ANky;
+var init_MattPathStep_styles_Bg45ANky = __esm(() => {
+  init_entry_styles_3_mjs();
+  MattPathStepStyles_Bg45ANky = [
+    MattPathStep_vue_vue_type_style_index_0_scoped_bf3d9a38_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/MetricsBody-styles.DsNBV8wC.mjs
-var exports_MetricsBody_styles_DsNBV8wC = {};
-__export(exports_MetricsBody_styles_DsNBV8wC, {
-  default: () => MetricsBodyStyles_DsNBV8wC
+// reader/.output/server/chunks/build/MetricsBody-styles.BHd_4O5o.mjs
+var exports_MetricsBody_styles_BHd_4O5o = {};
+__export(exports_MetricsBody_styles_BHd_4O5o, {
+  default: () => MetricsBodyStyles_BHd_4O5o
 });
-var MetricsBodyStyles_DsNBV8wC;
-var init_MetricsBody_styles_DsNBV8wC = __esm(() => {
-  init_entry_styles_25_mjs();
-  MetricsBodyStyles_DsNBV8wC = [
+var MetricsBodyStyles_BHd_4O5o;
+var init_MetricsBody_styles_BHd_4O5o = __esm(() => {
+  init_entry_styles_28_mjs();
+  MetricsBodyStyles_BHd_4O5o = [
     MetricsBody_vue_vue_type_style_index_0_scoped_fedb4cfc_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/MetricsChart-styles.Bdn8jwZe.mjs
-var exports_MetricsChart_styles_Bdn8jwZe = {};
-__export(exports_MetricsChart_styles_Bdn8jwZe, {
-  default: () => MetricsChartStyles_Bdn8jwZe
+// reader/.output/server/chunks/build/MetricsChart-styles.DK4FF1Wq.mjs
+var exports_MetricsChart_styles_DK4FF1Wq = {};
+__export(exports_MetricsChart_styles_DK4FF1Wq, {
+  default: () => MetricsChartStyles_DK4FF1Wq
 });
-var MetricsChartStyles_Bdn8jwZe;
-var init_MetricsChart_styles_Bdn8jwZe = __esm(() => {
-  init_entry_styles_24_mjs();
-  MetricsChartStyles_Bdn8jwZe = [
+var MetricsChartStyles_DK4FF1Wq;
+var init_MetricsChart_styles_DK4FF1Wq = __esm(() => {
+  init_entry_styles_27_mjs();
+  MetricsChartStyles_DK4FF1Wq = [
     MetricsChart_vue_vue_type_style_index_0_scoped_bdc394f9_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/OverviewDecided-styles.DKa0I-PY.mjs
-var exports_OverviewDecided_styles_DKa0I_PY = {};
-__export(exports_OverviewDecided_styles_DKa0I_PY, {
-  default: () => OverviewDecidedStyles_DKa0IPY
+// reader/.output/server/chunks/build/OverviewDecided-styles.CijkI2qO.mjs
+var exports_OverviewDecided_styles_CijkI2qO = {};
+__export(exports_OverviewDecided_styles_CijkI2qO, {
+  default: () => OverviewDecidedStyles_CijkI2qO
 });
-var OverviewDecidedStyles_DKa0IPY;
-var init_OverviewDecided_styles_DKa0I_PY = __esm(() => {
-  init_entry_styles_11_mjs();
-  OverviewDecidedStyles_DKa0IPY = [
+var OverviewDecidedStyles_CijkI2qO;
+var init_OverviewDecided_styles_CijkI2qO = __esm(() => {
+  init_entry_styles_14_mjs();
+  OverviewDecidedStyles_CijkI2qO = [
     OverviewDecided_vue_vue_type_style_index_0_scoped_85e62590_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/OverviewNeedsYou-styles.DUKAF3Hk.mjs
-var exports_OverviewNeedsYou_styles_DUKAF3Hk = {};
-__export(exports_OverviewNeedsYou_styles_DUKAF3Hk, {
-  default: () => OverviewNeedsYouStyles_DUKAF3Hk
+// reader/.output/server/chunks/build/OverviewNeedsYou-styles.DRGyqLCq.mjs
+var exports_OverviewNeedsYou_styles_DRGyqLCq = {};
+__export(exports_OverviewNeedsYou_styles_DRGyqLCq, {
+  default: () => OverviewNeedsYouStyles_DRGyqLCq
 });
-var OverviewNeedsYouStyles_DUKAF3Hk;
-var init_OverviewNeedsYou_styles_DUKAF3Hk = __esm(() => {
-  init_entry_styles_7_mjs();
-  OverviewNeedsYouStyles_DUKAF3Hk = [
-    OverviewNeedsYou_vue_vue_type_style_index_0_scoped_67493996_inline_used_lang_default
+var OverviewNeedsYouStyles_DRGyqLCq;
+var init_OverviewNeedsYou_styles_DRGyqLCq = __esm(() => {
+  init_entry_styles_10_mjs();
+  OverviewNeedsYouStyles_DRGyqLCq = [
+    OverviewNeedsYou_vue_vue_type_style_index_0_scoped_ad77637d_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ProgressPanel-styles.BLMqxhf8.mjs
-var exports_ProgressPanel_styles_BLMqxhf8 = {};
-__export(exports_ProgressPanel_styles_BLMqxhf8, {
-  default: () => ProgressPanelStyles_BLMqxhf8
+// reader/.output/server/chunks/build/ProgressPanel-styles.DFH6ddwq.mjs
+var exports_ProgressPanel_styles_DFH6ddwq = {};
+__export(exports_ProgressPanel_styles_DFH6ddwq, {
+  default: () => ProgressPanelStyles_DFH6ddwq
 });
-var ProgressPanelStyles_BLMqxhf8;
-var init_ProgressPanel_styles_BLMqxhf8 = __esm(() => {
-  init_entry_styles_9_mjs();
-  ProgressPanelStyles_BLMqxhf8 = [
+var ProgressPanelStyles_DFH6ddwq;
+var init_ProgressPanel_styles_DFH6ddwq = __esm(() => {
+  init_entry_styles_12_mjs();
+  ProgressPanelStyles_DFH6ddwq = [
     ProgressPanel_vue_vue_type_style_index_0_scoped_9aceee0b_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/QuestionAnswer-styles.Cbezo4r5.mjs
-var exports_QuestionAnswer_styles_Cbezo4r5 = {};
-__export(exports_QuestionAnswer_styles_Cbezo4r5, {
-  default: () => QuestionAnswerStyles_Cbezo4r5
+// reader/.output/server/chunks/build/QuestionAnswer-styles.D5xb-uHl.mjs
+var exports_QuestionAnswer_styles_D5xb_uHl = {};
+__export(exports_QuestionAnswer_styles_D5xb_uHl, {
+  default: () => QuestionAnswerStyles_D5xbUHl
 });
-var QuestionAnswerStyles_Cbezo4r5;
-var init_QuestionAnswer_styles_Cbezo4r5 = __esm(() => {
-  init_entry_styles_17_mjs();
-  QuestionAnswerStyles_Cbezo4r5 = [
+var QuestionAnswerStyles_D5xbUHl;
+var init_QuestionAnswer_styles_D5xb_uHl = __esm(() => {
+  init_entry_styles_20_mjs();
+  QuestionAnswerStyles_D5xbUHl = [
     QuestionAnswer_vue_vue_type_style_index_0_scoped_ba4aa5b5_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/QuestionBlock-styles.CjKJam-G.mjs
-var exports_QuestionBlock_styles_CjKJam_G = {};
-__export(exports_QuestionBlock_styles_CjKJam_G, {
-  default: () => QuestionBlockStyles_CjKJamG
+// reader/.output/server/chunks/build/QuestionBlock-styles.B4WCGwrR.mjs
+var exports_QuestionBlock_styles_B4WCGwrR = {};
+__export(exports_QuestionBlock_styles_B4WCGwrR, {
+  default: () => QuestionBlockStyles_B4WCGwrR
 });
-var QuestionBlockStyles_CjKJamG;
-var init_QuestionBlock_styles_CjKJam_G = __esm(() => {
-  init_entry_styles_19_mjs();
-  QuestionBlockStyles_CjKJamG = [
-    QuestionBlock_vue_vue_type_style_index_0_scoped_86426d77_inline_used_lang_default
+var QuestionBlockStyles_B4WCGwrR;
+var init_QuestionBlock_styles_B4WCGwrR = __esm(() => {
+  init_entry_styles_22_mjs();
+  QuestionBlockStyles_B4WCGwrR = [
+    QuestionBlock_vue_vue_type_style_index_0_scoped_add2a1a8_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/QuestionFigure-styles.BZy5gWMR.mjs
-var exports_QuestionFigure_styles_BZy5gWMR = {};
-__export(exports_QuestionFigure_styles_BZy5gWMR, {
-  default: () => QuestionFigureStyles_BZy5gWMR
+// reader/.output/server/chunks/build/QuestionFigure-styles.CjKJam-G.mjs
+var exports_QuestionFigure_styles_CjKJam_G = {};
+__export(exports_QuestionFigure_styles_CjKJam_G, {
+  default: () => QuestionFigureStyles_CjKJamG
 });
-var QuestionFigureStyles_BZy5gWMR;
-var init_QuestionFigure_styles_BZy5gWMR = __esm(() => {
-  init_entry_styles_16_mjs();
-  QuestionFigureStyles_BZy5gWMR = [
+var QuestionFigureStyles_CjKJamG;
+var init_QuestionFigure_styles_CjKJam_G = __esm(() => {
+  init_entry_styles_19_mjs();
+  QuestionFigureStyles_CjKJamG = [
     QuestionFigure_vue_vue_type_style_index_0_scoped_0902d928_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/QuestionRecord-styles.D5xb-uHl.mjs
-var exports_QuestionRecord_styles_D5xb_uHl = {};
-__export(exports_QuestionRecord_styles_D5xb_uHl, {
-  default: () => QuestionRecordStyles_D5xbUHl
+// reader/.output/server/chunks/build/QuestionRecord-styles._GSsbdwL.mjs
+var exports_QuestionRecord_styles__GSsbdwL = {};
+__export(exports_QuestionRecord_styles__GSsbdwL, {
+  default: () => QuestionRecordStyles__GSsbdwL
 });
-var QuestionRecordStyles_D5xbUHl;
-var init_QuestionRecord_styles_D5xb_uHl = __esm(() => {
-  init_entry_styles_20_mjs();
-  QuestionRecordStyles_D5xbUHl = [
+var QuestionRecordStyles__GSsbdwL;
+var init_QuestionRecord_styles__GSsbdwL = __esm(() => {
+  init_entry_styles_23_mjs();
+  QuestionRecordStyles__GSsbdwL = [
     QuestionRecord_vue_vue_type_style_index_0_scoped_8fec7319_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ReaderFold-styles.CGvpKCw5.mjs
-var exports_ReaderFold_styles_CGvpKCw5 = {};
-__export(exports_ReaderFold_styles_CGvpKCw5, {
-  default: () => ReaderFoldStyles_CGvpKCw5
+// reader/.output/server/chunks/build/ReaderFold-styles.BLMqxhf8.mjs
+var exports_ReaderFold_styles_BLMqxhf8 = {};
+__export(exports_ReaderFold_styles_BLMqxhf8, {
+  default: () => ReaderFoldStyles_BLMqxhf8
 });
-var ReaderFoldStyles_CGvpKCw5;
-var init_ReaderFold_styles_CGvpKCw5 = __esm(() => {
-  init_entry_styles_6_mjs();
-  ReaderFoldStyles_CGvpKCw5 = [
+var ReaderFoldStyles_BLMqxhf8;
+var init_ReaderFold_styles_BLMqxhf8 = __esm(() => {
+  init_entry_styles_9_mjs();
+  ReaderFoldStyles_BLMqxhf8 = [
     ReaderFold_vue_vue_type_style_index_0_scoped_a41da52b_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ReaderSettings-styles.mv9LoS5r.mjs
-var exports_ReaderSettings_styles_mv9LoS5r = {};
-__export(exports_ReaderSettings_styles_mv9LoS5r, {
-  default: () => ReaderSettingsStyles_mv9LoS5r
+// reader/.output/server/chunks/build/ReaderSettings-styles.Omq-Qowo.mjs
+var exports_ReaderSettings_styles_Omq_Qowo = {};
+__export(exports_ReaderSettings_styles_Omq_Qowo, {
+  default: () => ReaderSettingsStyles_OmqQowo
 });
-var ReaderSettingsStyles_mv9LoS5r;
-var init_ReaderSettings_styles_mv9LoS5r = __esm(() => {
-  init_entry_styles_2_mjs();
-  ReaderSettingsStyles_mv9LoS5r = [
-    ReaderSettings_vue_vue_type_style_index_0_scoped_cc156b11_inline_used_lang_default
+var ReaderSettingsStyles_OmqQowo;
+var init_ReaderSettings_styles_Omq_Qowo = __esm(() => {
+  init_entry_styles_1_mjs();
+  ReaderSettingsStyles_OmqQowo = [
+    ReaderSettings_vue_vue_type_style_index_0_scoped_3af7eee5_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ResultTable-styles.C21-WnTi.mjs
-var exports_ResultTable_styles_C21_WnTi = {};
-__export(exports_ResultTable_styles_C21_WnTi, {
-  default: () => ResultTableStyles_C21WnTi
+// reader/.output/server/chunks/build/ResultTable-styles.B4-HIy8s.mjs
+var exports_ResultTable_styles_B4_HIy8s = {};
+__export(exports_ResultTable_styles_B4_HIy8s, {
+  default: () => ResultTableStyles_B4HIy8s
 });
-var ResultTableStyles_C21WnTi;
-var init_ResultTable_styles_C21_WnTi = __esm(() => {
-  init_entry_styles_26_mjs();
-  ResultTableStyles_C21WnTi = [
+var ResultTableStyles_B4HIy8s;
+var init_ResultTable_styles_B4_HIy8s = __esm(() => {
+  init_entry_styles_29_mjs();
+  ResultTableStyles_B4HIy8s = [
     ResultTable_vue_vue_type_style_index_0_scoped_d623e6fc_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/StageEntryRow-styles.DK4FF1Wq.mjs
-var exports_StageEntryRow_styles_DK4FF1Wq = {};
-__export(exports_StageEntryRow_styles_DK4FF1Wq, {
-  default: () => StageEntryRowStyles_DK4FF1Wq
+// reader/.output/server/chunks/build/StageEntryRow-styles.DSZz_ihG.mjs
+var exports_StageEntryRow_styles_DSZz_ihG = {};
+__export(exports_StageEntryRow_styles_DSZz_ihG, {
+  default: () => StageEntryRowStyles_DSZz_ihG
 });
-var StageEntryRowStyles_DK4FF1Wq;
-var init_StageEntryRow_styles_DK4FF1Wq = __esm(() => {
-  init_entry_styles_27_mjs();
-  StageEntryRowStyles_DK4FF1Wq = [
+var StageEntryRowStyles_DSZz_ihG;
+var init_StageEntryRow_styles_DSZz_ihG = __esm(() => {
+  init_entry_styles_30_mjs();
+  StageEntryRowStyles_DSZz_ihG = [
     StageEntryRow_vue_vue_type_style_index_0_scoped_4d546c4b_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/StagePanel-styles.B4-HIy8s.mjs
-var exports_StagePanel_styles_B4_HIy8s = {};
-__export(exports_StagePanel_styles_B4_HIy8s, {
-  default: () => StagePanelStyles_B4HIy8s
+// reader/.output/server/chunks/build/StagePanel-styles.CbEC83-m.mjs
+var exports_StagePanel_styles_CbEC83_m = {};
+__export(exports_StagePanel_styles_CbEC83_m, {
+  default: () => StagePanelStyles_CbEC83M
 });
-var StagePanelStyles_B4HIy8s;
-var init_StagePanel_styles_B4_HIy8s = __esm(() => {
-  init_entry_styles_29_mjs();
-  StagePanelStyles_B4HIy8s = [
+var StagePanelStyles_CbEC83M;
+var init_StagePanel_styles_CbEC83_m = __esm(() => {
+  init_entry_styles_32_mjs();
+  StagePanelStyles_CbEC83M = [
     StagePanel_vue_vue_type_style_index_0_scoped_8afe201b_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/StageReading-styles.BHd_4O5o.mjs
-var exports_StageReading_styles_BHd_4O5o = {};
-__export(exports_StageReading_styles_BHd_4O5o, {
-  default: () => StageReadingStyles_BHd_4O5o
+// reader/.output/server/chunks/build/StageReading-styles.DpFB2WmI.mjs
+var exports_StageReading_styles_DpFB2WmI = {};
+__export(exports_StageReading_styles_DpFB2WmI, {
+  default: () => StageReadingStyles_DpFB2WmI
 });
-var StageReadingStyles_BHd_4O5o;
-var init_StageReading_styles_BHd_4O5o = __esm(() => {
-  init_entry_styles_28_mjs();
-  StageReadingStyles_BHd_4O5o = [
+var StageReadingStyles_DpFB2WmI;
+var init_StageReading_styles_DpFB2WmI = __esm(() => {
+  init_entry_styles_31_mjs();
+  StageReadingStyles_DpFB2WmI = [
     StageReading_vue_vue_type_style_index_0_scoped_a33da4ae_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/WayfinderMap-styles.DRGyqLCq.mjs
-var exports_WayfinderMap_styles_DRGyqLCq = {};
-__export(exports_WayfinderMap_styles_DRGyqLCq, {
-  default: () => WayfinderMapStyles_DRGyqLCq
+// reader/.output/server/chunks/build/WayfinderMap-styles.ky8NQnw7.mjs
+var exports_WayfinderMap_styles_ky8NQnw7 = {};
+__export(exports_WayfinderMap_styles_ky8NQnw7, {
+  default: () => WayfinderMapStyles_ky8NQnw7
 });
-var WayfinderMapStyles_DRGyqLCq;
-var init_WayfinderMap_styles_DRGyqLCq = __esm(() => {
-  init_entry_styles_10_mjs();
-  WayfinderMapStyles_DRGyqLCq = [
+var WayfinderMapStyles_ky8NQnw7;
+var init_WayfinderMap_styles_ky8NQnw7 = __esm(() => {
+  init_entry_styles_13_mjs();
+  WayfinderMapStyles_ky8NQnw7 = [
     WayfinderMap_vue_vue_type_style_index_0_scoped_136103db_inline_used_lang_default
   ];
 });
@@ -136439,36 +137148,38 @@ var init_styles = __esm(() => {
   styles2 = {
     "../../node_modules/nuxt/dist/app/components/error-404.vue": () => Promise.resolve().then(() => (init_error_404_styles_CIkI_cSY(), exports_error_404_styles_CIkI_cSY)).then(interopDefault),
     "../../node_modules/nuxt/dist/app/components/error-500.vue": () => Promise.resolve().then(() => (init_error_500_styles_D3rQecbQ(), exports_error_500_styles_D3rQecbQ)).then(interopDefault),
-    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_8EgdJzD5(), exports_entry_styles_8EgdJzD5)).then(interopDefault),
-    "app.vue": () => Promise.resolve().then(() => (init_app_styles_DSZz_ihG(), exports_app_styles_DSZz_ihG)).then(interopDefault),
-    "components/BarMenu.vue": () => Promise.resolve().then(() => (init_BarMenu_styles_Omq_Qowo(), exports_BarMenu_styles_Omq_Qowo)).then(interopDefault),
-    "components/ChangedSinceVisit.vue": () => Promise.resolve().then(() => (init_ChangedSinceVisit_styles_n4SzW3Mz(), exports_ChangedSinceVisit_styles_n4SzW3Mz)).then(interopDefault),
-    "components/CorrectedContent.vue": () => Promise.resolve().then(() => (init_CorrectedContent_styles_CijkI2qO(), exports_CorrectedContent_styles_CijkI2qO)).then(interopDefault),
-    "components/CorrectionNotice.vue": () => Promise.resolve().then(() => (init_CorrectionNotice_styles_ky8NQnw7(), exports_CorrectionNotice_styles_ky8NQnw7)).then(interopDefault),
-    "components/DemoBody.vue": () => Promise.resolve().then(() => (init_DemoBody_styles_B4WCGwrR(), exports_DemoBody_styles_B4WCGwrR)).then(interopDefault),
-    "components/DocumentBody.vue": () => Promise.resolve().then(() => (init_DocumentBody_styles_ewmcDXfD(), exports_DocumentBody_styles_ewmcDXfD)).then(interopDefault),
-    "components/EarlierAttempt.vue": () => Promise.resolve().then(() => (init_EarlierAttempt_styles_CmaiFPXG(), exports_EarlierAttempt_styles_CmaiFPXG)).then(interopDefault),
-    "components/FigureSource.vue": () => Promise.resolve().then(() => (init_FigureSource_styles_K8PUkWPX(), exports_FigureSource_styles_K8PUkWPX)).then(interopDefault),
-    "components/FlowBar.vue": () => Promise.resolve().then(() => (init_FlowBar_styles_Bg45ANky(), exports_FlowBar_styles_Bg45ANky)).then(interopDefault),
-    "components/FlowCatchUp.vue": () => Promise.resolve().then(() => (init_FlowCatchUp_styles_BIlcJbfL(), exports_FlowCatchUp_styles_BIlcJbfL)).then(interopDefault),
-    "components/FlowOverview.vue": () => Promise.resolve().then(() => (init_FlowOverview_styles_DFH6ddwq(), exports_FlowOverview_styles_DFH6ddwq)).then(interopDefault),
-    "components/MattPathStep.vue": () => Promise.resolve().then(() => (init_MattPathStep_styles_DNPCBZ5L(), exports_MattPathStep_styles_DNPCBZ5L)).then(interopDefault),
-    "components/MetricsBody.vue": () => Promise.resolve().then(() => (init_MetricsBody_styles_DsNBV8wC(), exports_MetricsBody_styles_DsNBV8wC)).then(interopDefault),
-    "components/MetricsChart.vue": () => Promise.resolve().then(() => (init_MetricsChart_styles_Bdn8jwZe(), exports_MetricsChart_styles_Bdn8jwZe)).then(interopDefault),
-    "components/OverviewDecided.vue": () => Promise.resolve().then(() => (init_OverviewDecided_styles_DKa0I_PY(), exports_OverviewDecided_styles_DKa0I_PY)).then(interopDefault),
-    "components/OverviewNeedsYou.vue": () => Promise.resolve().then(() => (init_OverviewNeedsYou_styles_DUKAF3Hk(), exports_OverviewNeedsYou_styles_DUKAF3Hk)).then(interopDefault),
-    "components/ProgressPanel.vue": () => Promise.resolve().then(() => (init_ProgressPanel_styles_BLMqxhf8(), exports_ProgressPanel_styles_BLMqxhf8)).then(interopDefault),
-    "components/QuestionAnswer.vue": () => Promise.resolve().then(() => (init_QuestionAnswer_styles_Cbezo4r5(), exports_QuestionAnswer_styles_Cbezo4r5)).then(interopDefault),
-    "components/QuestionBlock.vue": () => Promise.resolve().then(() => (init_QuestionBlock_styles_CjKJam_G(), exports_QuestionBlock_styles_CjKJam_G)).then(interopDefault),
-    "components/QuestionFigure.vue": () => Promise.resolve().then(() => (init_QuestionFigure_styles_BZy5gWMR(), exports_QuestionFigure_styles_BZy5gWMR)).then(interopDefault),
-    "components/QuestionRecord.vue": () => Promise.resolve().then(() => (init_QuestionRecord_styles_D5xb_uHl(), exports_QuestionRecord_styles_D5xb_uHl)).then(interopDefault),
-    "components/ReaderFold.vue": () => Promise.resolve().then(() => (init_ReaderFold_styles_CGvpKCw5(), exports_ReaderFold_styles_CGvpKCw5)).then(interopDefault),
-    "components/ReaderSettings.vue": () => Promise.resolve().then(() => (init_ReaderSettings_styles_mv9LoS5r(), exports_ReaderSettings_styles_mv9LoS5r)).then(interopDefault),
-    "components/ResultTable.vue": () => Promise.resolve().then(() => (init_ResultTable_styles_C21_WnTi(), exports_ResultTable_styles_C21_WnTi)).then(interopDefault),
-    "components/StageEntryRow.vue": () => Promise.resolve().then(() => (init_StageEntryRow_styles_DK4FF1Wq(), exports_StageEntryRow_styles_DK4FF1Wq)).then(interopDefault),
-    "components/StagePanel.vue": () => Promise.resolve().then(() => (init_StagePanel_styles_B4_HIy8s(), exports_StagePanel_styles_B4_HIy8s)).then(interopDefault),
-    "components/StageReading.vue": () => Promise.resolve().then(() => (init_StageReading_styles_BHd_4O5o(), exports_StageReading_styles_BHd_4O5o)).then(interopDefault),
-    "components/WayfinderMap.vue": () => Promise.resolve().then(() => (init_WayfinderMap_styles_DRGyqLCq(), exports_WayfinderMap_styles_DRGyqLCq)).then(interopDefault)
+    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_CbNoVp_9(), exports_entry_styles_CbNoVp_9)).then(interopDefault),
+    "app.vue": () => Promise.resolve().then(() => (init_app_styles_Ha6k6YXs(), exports_app_styles_Ha6k6YXs)).then(interopDefault),
+    "components/AllTasksPage.vue": () => Promise.resolve().then(() => (init_AllTasksPage_styles_DUKAF3Hk(), exports_AllTasksPage_styles_DUKAF3Hk)).then(interopDefault),
+    "components/AllTasksRow.vue": () => Promise.resolve().then(() => (init_AllTasksRow_styles_BjvITMLk(), exports_AllTasksRow_styles_BjvITMLk)).then(interopDefault),
+    "components/BarMenu.vue": () => Promise.resolve().then(() => (init_BarMenu_styles_mv9LoS5r(), exports_BarMenu_styles_mv9LoS5r)).then(interopDefault),
+    "components/CatchUpLines.vue": () => Promise.resolve().then(() => (init_CatchUpLines_styles_DNPCBZ5L(), exports_CatchUpLines_styles_DNPCBZ5L)).then(interopDefault),
+    "components/ChangedSinceVisit.vue": () => Promise.resolve().then(() => (init_ChangedSinceVisit_styles_DKa0I_PY(), exports_ChangedSinceVisit_styles_DKa0I_PY)).then(interopDefault),
+    "components/CorrectedContent.vue": () => Promise.resolve().then(() => (init_CorrectedContent_styles_Cbezo4r5(), exports_CorrectedContent_styles_Cbezo4r5)).then(interopDefault),
+    "components/CorrectionNotice.vue": () => Promise.resolve().then(() => (init_CorrectionNotice_styles_BZy5gWMR(), exports_CorrectionNotice_styles_BZy5gWMR)).then(interopDefault),
+    "components/DemoBody.vue": () => Promise.resolve().then(() => (init_DemoBody_styles_DsNBV8wC(), exports_DemoBody_styles_DsNBV8wC)).then(interopDefault),
+    "components/DocumentBody.vue": () => Promise.resolve().then(() => (init_DocumentBody_styles_Bdn8jwZe(), exports_DocumentBody_styles_Bdn8jwZe)).then(interopDefault),
+    "components/EarlierAttempt.vue": () => Promise.resolve().then(() => (init_EarlierAttempt_styles_ewmcDXfD(), exports_EarlierAttempt_styles_ewmcDXfD)).then(interopDefault),
+    "components/FigureSource.vue": () => Promise.resolve().then(() => (init_FigureSource_styles_CmaiFPXG(), exports_FigureSource_styles_CmaiFPXG)).then(interopDefault),
+    "components/FlowBar.vue": () => Promise.resolve().then(() => (init_FlowBar_styles_n4SzW3Mz(), exports_FlowBar_styles_n4SzW3Mz)).then(interopDefault),
+    "components/FlowOverview.vue": () => Promise.resolve().then(() => (init_FlowOverview_styles_K8PUkWPX(), exports_FlowOverview_styles_K8PUkWPX)).then(interopDefault),
+    "components/MattPathStep.vue": () => Promise.resolve().then(() => (init_MattPathStep_styles_Bg45ANky(), exports_MattPathStep_styles_Bg45ANky)).then(interopDefault),
+    "components/MetricsBody.vue": () => Promise.resolve().then(() => (init_MetricsBody_styles_BHd_4O5o(), exports_MetricsBody_styles_BHd_4O5o)).then(interopDefault),
+    "components/MetricsChart.vue": () => Promise.resolve().then(() => (init_MetricsChart_styles_DK4FF1Wq(), exports_MetricsChart_styles_DK4FF1Wq)).then(interopDefault),
+    "components/OverviewDecided.vue": () => Promise.resolve().then(() => (init_OverviewDecided_styles_CijkI2qO(), exports_OverviewDecided_styles_CijkI2qO)).then(interopDefault),
+    "components/OverviewNeedsYou.vue": () => Promise.resolve().then(() => (init_OverviewNeedsYou_styles_DRGyqLCq(), exports_OverviewNeedsYou_styles_DRGyqLCq)).then(interopDefault),
+    "components/ProgressPanel.vue": () => Promise.resolve().then(() => (init_ProgressPanel_styles_DFH6ddwq(), exports_ProgressPanel_styles_DFH6ddwq)).then(interopDefault),
+    "components/QuestionAnswer.vue": () => Promise.resolve().then(() => (init_QuestionAnswer_styles_D5xb_uHl(), exports_QuestionAnswer_styles_D5xb_uHl)).then(interopDefault),
+    "components/QuestionBlock.vue": () => Promise.resolve().then(() => (init_QuestionBlock_styles_B4WCGwrR(), exports_QuestionBlock_styles_B4WCGwrR)).then(interopDefault),
+    "components/QuestionFigure.vue": () => Promise.resolve().then(() => (init_QuestionFigure_styles_CjKJam_G(), exports_QuestionFigure_styles_CjKJam_G)).then(interopDefault),
+    "components/QuestionRecord.vue": () => Promise.resolve().then(() => (init_QuestionRecord_styles__GSsbdwL(), exports_QuestionRecord_styles__GSsbdwL)).then(interopDefault),
+    "components/ReaderFold.vue": () => Promise.resolve().then(() => (init_ReaderFold_styles_BLMqxhf8(), exports_ReaderFold_styles_BLMqxhf8)).then(interopDefault),
+    "components/ReaderSettings.vue": () => Promise.resolve().then(() => (init_ReaderSettings_styles_Omq_Qowo(), exports_ReaderSettings_styles_Omq_Qowo)).then(interopDefault),
+    "components/ResultTable.vue": () => Promise.resolve().then(() => (init_ResultTable_styles_B4_HIy8s(), exports_ResultTable_styles_B4_HIy8s)).then(interopDefault),
+    "components/StageEntryRow.vue": () => Promise.resolve().then(() => (init_StageEntryRow_styles_DSZz_ihG(), exports_StageEntryRow_styles_DSZz_ihG)).then(interopDefault),
+    "components/StagePanel.vue": () => Promise.resolve().then(() => (init_StagePanel_styles_CbEC83_m(), exports_StagePanel_styles_CbEC83_m)).then(interopDefault),
+    "components/StageReading.vue": () => Promise.resolve().then(() => (init_StageReading_styles_DpFB2WmI(), exports_StageReading_styles_DpFB2WmI)).then(interopDefault),
+    "components/WayfinderMap.vue": () => Promise.resolve().then(() => (init_WayfinderMap_styles_ky8NQnw7(), exports_WayfinderMap_styles_ky8NQnw7)).then(interopDefault)
   };
   inlinedCSS = { "error-404.0VRc7TZD.css": [["../../node_modules/nuxt/dist/app/components/error-404.vue"]], "error-500.B6KHwBYu.css": [["../../node_modules/nuxt/dist/app/components/error-500.vue"]] };
 });
@@ -137041,7 +137752,7 @@ var NodeRenderResponse = class {
     _to.shift();
   }
   return [..._from.map(() => ".."), ..._to].join("/");
-}, entryIds, entryFileName = "Cp4sECVC.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
+}, entryIds, entryFileName = "B8VcK5v_.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
 var init_renderer2 = __esm(() => {
   init_nitro();
   init_dist2();
@@ -141241,7 +141952,7 @@ var suspectProtoRx, suspectConstructorRx, JsonSigRx, HASH_RE$1, AMPERSAND_RE, SL
   nitro.hooks.hook("render:html", (htmlContext) => {
     htmlContext.head.push(`<script>${script}</script>`);
   });
-}, _flow_generated_2$1, _flow_generated_3$1, plugins, _flow_generated_0, _flow_generated_1 = () => init___path_().then(() => exports___path_), _flow_generated_2 = () => init_hello().then(() => exports_hello), _flow_generated_3 = () => init_hold().then(() => exports_hold), _flow_generated_4 = () => init_picker().then(() => exports_picker), _flow_generated_5 = () => init_stop().then(() => exports_stop), _flow_generated_6 = () => init_storage().then(() => exports_storage), _flow_generated_7 = () => init___path_2().then(() => exports___path_2), _flow_generated_8 = () => init_content().then(() => exports_content), _flow_generated_9 = () => init_learning().then(() => exports_learning), _flow_generated_10 = () => init_observations().then(() => exports_observations), _flow_generated_11 = () => init_presence().then(() => exports_presence), _flow_generated_12 = () => init_versions().then(() => exports_versions), _flow_generated_13 = () => Promise.resolve().then(() => (init_renderer2(), exports_renderer)).then(function(n) {
+}, _flow_generated_2$1, _flow_generated_3$1, plugins, _flow_generated_0, _flow_generated_1 = () => init___path_().then(() => exports___path_), _flow_generated_2 = () => init_hello().then(() => exports_hello), _flow_generated_3 = () => init_hold().then(() => exports_hold), _flow_generated_4 = () => init_picker().then(() => exports_picker), _flow_generated_5 = () => init_stop().then(() => exports_stop), _flow_generated_6 = () => init_storage().then(() => exports_storage), _flow_generated_7 = () => init___path_2().then(() => exports___path_2), _flow_generated_8 = () => init_content().then(() => exports_content), _flow_generated_9 = () => init_learning().then(() => exports_learning), _flow_generated_10 = () => init_observations().then(() => exports_observations), _flow_generated_11 = () => init_presence().then(() => exports_presence), _flow_generated_12 = () => init_versions().then(() => exports_versions), _flow_generated_13 = () => init_content2().then(() => exports_content2), _flow_generated_14 = () => Promise.resolve().then(() => (init_renderer2(), exports_renderer)).then(function(n) {
   return n.r;
 }), handlers2, nitroApp;
 var init_nitro = __esm(() => {
@@ -142225,7 +142936,8 @@ var init_nitro = __esm(() => {
     nitro.hooks.hook("render:before", async (context) => {
       await init_flow_host();
       const request = flowRequest(context.event);
-      const response = await host.flow(request.method === "HEAD" ? new Request(request, { method: "GET" }) : request, "shell");
+      const pageRequest = request.method === "HEAD" ? new Request(request, { method: "GET" }) : request;
+      const response = new URL(request.url).pathname.startsWith("/tasks/") ? host.allTasks(pageRequest, "shell") : await host.flow(pageRequest, "shell");
       if (response.status !== 200) {
         context.response = { body: await response.text(), statusCode: response.status, headers: Object.fromEntries(response.headers) };
         return;
@@ -142272,9 +142984,10 @@ var init_nitro = __esm(() => {
     { route: "/f/:key/:id/:cap/observations", handler: _flow_generated_10, lazy: true, middleware: false, method: undefined },
     { route: "/f/:key/:id/:cap/presence", handler: _flow_generated_11, lazy: true, middleware: false, method: undefined },
     { route: "/f/:key/:id/:cap/versions", handler: _flow_generated_12, lazy: true, middleware: false, method: undefined },
-    { route: "/__nuxt_error", handler: _flow_generated_13, lazy: true, middleware: false, method: undefined },
+    { route: "/tasks/:key/:cap/content", handler: _flow_generated_13, lazy: true, middleware: false, method: undefined },
+    { route: "/__nuxt_error", handler: _flow_generated_14, lazy: true, middleware: false, method: undefined },
     { route: "/__nuxt_island/**", handler: _flow_generated_0, lazy: false, middleware: false, method: undefined },
-    { route: "/**", handler: _flow_generated_13, lazy: true, middleware: false, method: undefined }
+    { route: "/**", handler: _flow_generated_14, lazy: true, middleware: false, method: undefined }
   ];
   nitroApp = createNitroApp();
   runNitroPlugins(nitroApp);

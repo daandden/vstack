@@ -6,7 +6,7 @@ import { repoKey, scratchRoot } from "../../vstack-tmp/scripts/scratch.ts";
 import { addAliases, aliasesOf, closedAt, SLUG, upgrade, type State } from "./model.ts";
 import { Refusal } from "./fields.ts";
 import { measureEntry, removeEntry, writeAtomic } from "./files.ts";
-import { projectDatabase, and, eq, aliases, bindings, flows, identities, learningProgress, migrations, observationContexts, readerComments } from "./database-runtime.js";
+import { projectDatabase, and, eq, aliases, bindings, flowActivity, flows, identities, learningProgress, migrations, observationContexts, readerComments } from "./database-runtime.js";
 import type { Comments } from "./comments.ts";
 import type { Learning } from "./learning.ts";
 import type { ProjectRegistration } from "./observations.ts";
@@ -47,8 +47,11 @@ export class FlowStore {
   private row(id: string) { return this.db.select().from(flows).where(eq(flows.id, id)).get(); }
   private folder(id: string): string | undefined {
     const row = this.db.select({ folder: flows.folder }).from(flows).where(eq(flows.id, id)).get();
-    if (!row || !SLUG.test(row.folder)) return undefined;
-    const folder = join(this.dir, row.folder);
+    return row && this.contentFolder(row.folder);
+  }
+  private contentFolder(name: string): string | undefined {
+    if (!SLUG.test(name)) return undefined;
+    const folder = join(this.dir, name);
     if (!existsSync(folder)) return undefined;
     if (this.confined && (!lstatSync(folder).isDirectory() || realpathSync(folder) !== folder || !realpathSync(folder).startsWith(realpathSync(this.dir) + sep))) return undefined;
     return folder;
@@ -68,6 +71,19 @@ export class FlowStore {
   summary(id: string) {
     const row = this.db.select({ id: flows.id, revision: flows.revision }).from(flows).where(eq(flows.id, id)).get();
     return row && this.folder(id) ? { flow: row.id, revision: row.revision, aliases: this.db.select({ alias: aliases.alias }).from(aliases).where(eq(aliases.flow, id)).orderBy(aliases.position).all().map(a => a.alias) } : undefined;
+  }
+  *activities() {
+    const path = join(this.scratch, "flow.db");
+    if (this.confined && realpathSync(path) !== path) return;
+    const { db, sqlite } = projectDatabase(path, true);
+    try {
+      const { recordedSince } = db.select().from(flowActivity).get()!;
+      for (const { folder, state, revisionAt } of db.select({ folder: flows.folder, state: flows.state, revisionAt: flows.revisionAt }).from(flows).all()) {
+        if (this.contentFolder(folder)) yield { state: upgrade(state), since: revisionAt ?? recordedSince, exact: revisionAt !== null };
+      }
+    } finally {
+      sqlite.close();
+    }
   }
   hasId(id: string): boolean { return this.db.select().from(identities).where(eq(identities.id, id)).get() !== undefined; }
   findIds(alias: string): { flow: { id: string } }[] {
@@ -236,6 +252,7 @@ export class FlowStore {
             };
             addAliases(state, [`folder:${entry.name}`]);
             this.save(folder, state);
+            this.db.update(flows).set({ revisionAt: null }).where(eq(flows.id, state.flow.id)).run();
             const comments = data("data/comments.json"), learning = data("data/learning.json"), context = data("observation-project.json");
             if (comments) this.db.insert(readerComments).values({ flow: state.flow.id, data: comments }).run();
             if (learning) this.db.insert(learningProgress).values({ flow: state.flow.id, data: learning }).run();
