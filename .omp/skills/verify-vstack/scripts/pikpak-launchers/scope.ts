@@ -27,6 +27,9 @@ const id = /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}$/;
 const baselineName = /^[a-f0-9]{64}\.fig$/;
 const runName = /^vstack-621-[a-f0-9]{24}$/;
 const cursor = /^[a-zA-Z0-9_+\/=%.-]{1,1024}$/;
+const removalWaitMs = 60_000;
+const removalPollMs = 2_000;
+const removalUnverified = "run folder still appears in its parent";
 
 type Start = { type: "start"; folder: string; name: string; fixture: string };
 type RecordEntry = Start | { type: "file" | "cursor"; value: string; parent: string } |
@@ -226,14 +229,16 @@ function cleanEnvironment() {
   for (const key of Object.keys(env)) if (key.startsWith("PIKPAK_")) delete env[key];
   return env;
 }
-async function captured(cmd: string[], options: { env?: Record<string, string | undefined>; cwd?: string } = {}): Promise<Result> {
-  const child = spawn(cmd, { ...options, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+async function captured(cmd: string[], options: {
+  env?: Record<string, string | undefined>; cwd?: string; timeout?: number;
+} = {}): Promise<Result> {
+  const child = spawn(cmd, { ...options, killSignal: "SIGKILL", stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const [status, out, err] = await Promise.all([
     child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
   ]);
   return { status, out, err };
 }
-async function callCli(args: string[], home = rwHome): Promise<Result> {
+async function callCli(args: string[], home = rwHome, timeout?: number): Promise<Result> {
   let token: string;
   if (home === failingAuthHome) token = `invalid-${randomBytes(24).toString("hex")}`;
   else try {
@@ -246,7 +251,7 @@ async function callCli(args: string[], home = rwHome): Promise<Result> {
     refuse("token file unavailable");
   }
   if (args.some((arg) => arg.includes(token)) || binary.includes(token)) refuse("credential in CLI arguments");
-  const result = await captured([binary, ...args], { cwd: home, env: {
+  const result = await captured([binary, ...args], { cwd: home, timeout, env: {
     PATH: "/usr/bin:/bin", HOME: home, XDG_CONFIG_HOME: home, TMPDIR: home,
     PIKPAK_DIR: home, PIKPAK_PAT_PATH: join(home, ".pat.json"),
     PIKPAK_CREDENTIALS: join(home, ".credentials.json"), PIKPAK_TOKEN: token,
@@ -357,20 +362,31 @@ async function driverCli(args: string[]) {
     const removed = await callCli(["rm", receipt.id, ...jsonFlags]);
     emit(removed);
     if (removed.status !== 0) refuse("run folder removal did not succeed");
-    if (await findInParent(receipt.id)) refuse("run folder still appears in its parent");
     requireRemovalAccepted(removed.out);
+    await requireAbsentFromParent(receipt.id);
     console.log(JSON.stringify({ removed: receipt.id, absent_from_parent: true }));
     return 0;
   }
   refuse("unsupported driver CLI operation");
 }
-async function findInParent(folder: string, parent = "") {
+async function requireAbsentFromParent(folder: string) {
+  const deadline = performance.now() + removalWaitMs;
+  while (await findInParent(folder, "", deadline)) {
+    const remaining = Math.ceil(deadline - performance.now());
+    if (remaining > 0) await Bun.sleep(Math.min(remaining, removalPollMs));
+    if (remaining <= removalPollMs) refuse(removalUnverified);
+  }
+}
+async function findInParent(folder: string, parent = "", deadline?: number) {
   const args = parent ? ["ls", parent] : ["ls"];
   const operation = parent ? "mkdir" : "cleanup";
   const seen = new Set<string>();
   let next = "";
   do {
-    const p = await callCli([...args, ...(next ? ["-t", next] : []), ...jsonFlags]);
+    const timeout = deadline === undefined ? undefined : Math.ceil(deadline - performance.now());
+    if (timeout !== undefined && timeout <= 0) refuse(removalUnverified);
+    const p = await callCli([...args, ...(next ? ["-t", next] : []), ...jsonFlags], rwHome, timeout);
+    if (deadline !== undefined && performance.now() >= deadline) refuse(removalUnverified);
     if (p.status !== 0) refuse(`parent listing failed during ${operation}`);
     const page = listing(p.out, parent ? "unexpected mkdir parent listing response" : "unexpected parent listing response");
     const item = page.files.find((f) => f.id === folder);

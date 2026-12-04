@@ -39,8 +39,8 @@ function event(name: string, fields: Record<string, unknown> = {}, success = tru
   check(success, name);
 }
 function trace() { return existsSync(cliLog) ? readFileSync(cliLog, "utf8").trimEnd().split("\n") : []; }
-function exec(argv: string[], env?: Record<string, string | undefined>) {
-  const r = spawnSync(argv, { env, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+function exec(argv: string[], env?: Record<string, string | undefined>, cwd?: string) {
+  const r = spawnSync(argv, { env, cwd, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   return { status: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
 }
 function request(label: string, argv: string[], status: number, extra?: (result: ReturnType<typeof exec>) => boolean) {
@@ -372,13 +372,46 @@ function suite() {
     } finally {
       rmSync(archivePath, { recursive: true });
     }
+    writeFileSync(source("rm-mode"), "delayed\n");
+    const beforeDelayed = trace().length;
+    const delayed = exec([driver, "run", fixture, "--", "/usr/bin/true"], env);
+    const delayedCalls = trace().slice(beforeDelayed);
+    const cleanup = ["ls -F json", "ls -t root-page-621 -F json", `rm ${folder} -F json`,
+      "ls -F json", "ls -t root-page-621 -F json", "ls -F json", "ls -t root-page-621 -F json"];
+    event("driver verifies delayed removal without issuing a second rm", { ...delayed, calls: delayedCalls },
+      delayed.status === 0 && delayed.stdout.includes('"removed":"folder_621","absent_from_parent":true') &&
+      delayedCalls.length === cleanup.length + 2 &&
+      cleanup.every((argv, i) => delayedCalls[i + 2].trimEnd().endsWith(`argv=${argv}`)));
+    const waitsLog = source("poll-waits.jsonl");
+    writeFileSync(source("poll-clock.ts"), `import { appendFileSync } from "node:fs";
+if (process.argv[2] === "driver-cli") {
+  let elapsed = 0;
+  performance.now = () => elapsed;
+  Bun.sleep = async (ms) => {
+    elapsed += ms;
+    appendFileSync(${JSON.stringify(waitsLog)}, JSON.stringify(ms) + "\\n");
+  };
+}
+`);
     for (const [mode, diagnostic] of [["nonzero", "removal did not succeed"], ["still-listed", "still appears in its parent"],
       ["wrong-count", "did not accept exactly one item"]]) {
       writeFileSync(source("rm-mode"), mode + "\n");
-      const observed = exec([driver, "run", fixture, "--", "/usr/bin/true"], env);
-      event(`driver leaves cleanup unverified: ${mode}`, observed,
+      const before = trace().length;
+      const useClock = mode === "still-listed";
+      const observed = exec([driver, "run", fixture, "--", "/usr/bin/true"],
+        useClock ? { ...env, BUN_OPTIONS: "--preload=./poll-clock.ts" } : env, useClock ? installation : undefined);
+      const calls = trace().slice(before);
+      const removes = calls.filter((call) => call.startsWith("command=rm "));
+      const afterRemove = calls.slice(calls.indexOf(removes[0]) + 1);
+      const waits: number[] = useClock && existsSync(waitsLog)
+        ? readFileSync(waitsLog, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line)) : [];
+      event(`driver leaves cleanup unverified: ${mode}`, { ...observed, afterRemove, waits },
         observed.status === 1 && observed.stderr.includes(diagnostic) &&
-        observed.stderr.includes('"cleanup_unverified":"folder_621"') && !observed.stdout.includes('"removed":'));
+        observed.stderr.includes('"cleanup_unverified":"folder_621"') && !observed.stdout.includes('"removed":') &&
+        removes.length === 1 && (useClock
+          ? afterRemove.length === 2 * waits.length && waits.every((ms) => ms >= 2_000) &&
+            waits.reduce((elapsed, ms) => elapsed + ms, 0) === 60_000
+          : afterRemove.length === 0));
       rmSync(source("folder-record"), { force: true });
     }
     rmSync(source("rm-mode"));

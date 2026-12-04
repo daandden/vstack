@@ -123,6 +123,9 @@ case "$sub" in
       if [[ -f $mock/folder-record ]]; then
         IFS= read -r run_name < "$mock/folder-record"
         printf '{"files":[{"kind":"folder","id":"%s","name":"%s","parent_id":""}]}\n' "$folder" "$run_name"
+        if [[ -f $mock/rm-pending ]]; then
+          /bin/rm "$mock/rm-pending" "$mock/folder-record"
+        fi
       else printf '{"files":[]}\n'; fi
     else exit 99; fi
     ;;
@@ -160,7 +163,12 @@ case "$sub" in
     if [[ -f $mock/rm-mode ]]; then IFS= read -r mode < "$mock/rm-mode"; fi
     [[ $mode != nonzero ]] || exit 45
     if [[ $mode != still-listed ]]; then
-      /bin/rm -f "$mock/folder-record" "$mock/upload-1" "$mock/upload-2"
+      if [[ $mode == delayed ]]; then
+        : > "$mock/rm-pending"
+      else
+        /bin/rm -f "$mock/folder-record"
+      fi
+      /bin/rm -f "$mock/upload-1" "$mock/upload-2"
       /bin/rm -f "$mock/$vstack" "$mock/$repo" "$mock/repo-upload" "$mock/repo-upload-name"
     fi
     count=1
