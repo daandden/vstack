@@ -60,7 +60,7 @@ test("Results offer no comment controls before or after selecting a passage", as
     const context = await browser.newContext({ colorScheme });
     try {
       const page = await context.newPage();
-      await Promise.all([page.waitForResponse(new URL("versions", opened.live.url).href), page.goto(`${opened.live.url}#${sent.refs.report}`)]);
+      await Promise.all([page.waitForResponse(new URL("versions", opened.live.url).href), page.goto(`${opened.live.url}#${sent.refs.report}-s1`)]);
       const passage = page.getByText("Every saved record survived the import.", { exact: true });
       await passage.waitFor();
       expect(await page.getByRole("region", { name: /Reader comments/ }).count()).toBe(0);

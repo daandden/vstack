@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useEventListener } from "@vueuse/core";
+import { defaultDocument, useEventListener } from "@vueuse/core";
 import Select from "~/components/ui/Select.vue";
 import type { ResultView } from "~/utils/flow";
 import { difference, object, type ObjectValue } from "~/utils/difference";
@@ -9,8 +9,8 @@ const selected = shallowRef<number>();
 const earlier = computed(() => props.r.history.find(h => h.changed === selected.value) ?? props.r.history.at(-1)!);
 const label = (r: ResultView) => `Revision ${r.revision}${r.edit === undefined ? "" : ` · Edit ${r.edit}`}`;
 const anchor = (r: ResultView) => `${props.r.id}-changes-${r.changed}`;
-const snapshots = computed(() => props.r.history.map(h => ({ label: label(h), value: h.changed })));
-useEventListener(document, "flow-reveal", (event: Event) => {
+const snapshots = computed(() => props.r.history.map(h => ({ label: label(h), value: String(h.changed) })));
+useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   const id: unknown = (event as CustomEvent<unknown>).detail;
   const match = props.r.history.find(h => anchor(h) === id);
   if (match) selected.value = match.changed;
@@ -40,20 +40,20 @@ const changes = computed(() => difference(content(earlier.value), content(props.
 
 <template>
   <section :id="`${r.id}-changes`" class="grid min-w-0 gap-1.5 text-small" :aria-label="`Changes to ${r.title}`">
-    <details :id="`${r.anchor}-compare`" class="open:grid open:gap-2.5">
-      <summary>Compare revisions</summary>
+    <ReaderFold :id="`${r.anchor}-compare`" label="Compare revisions" :count="`· ${r.history.length + 1}`" quiet>
       <div :id="anchor(earlier)" class="grid gap-2.5">
-      <div class="grid max-w-full justify-items-start gap-1">
-        <label :for="`${r.id}-earlier`" class="font-medium">Earlier snapshot</label>
+      <div class="flex flex-wrap items-center gap-2">
+        <label :for="`${r.id}-earlier`">Earlier snapshot</label>
         <Select
           :id="`${r.id}-earlier`"
-          :model-value="earlier.changed"
+          label="Earlier snapshot"
+          :model-value="String(earlier.changed)"
           :items="snapshots"
-          @update:model-value="selected = $event"
+          class="w-65 max-w-full"
+          @update:model-value="selected = Number($event)"
         />
+        <ReaderLink :href="`#${earlier.anchor}`">Open revision {{ earlier.revision }}<template v-if="earlier.edit !== undefined"> · Edit {{ earlier.edit }}</template> →</ReaderLink>
       </div>
-      <p class="font-semibold tabular-nums">{{ label(earlier) }} → {{ label(r) }}</p>
-      <p class="flex flex-wrap gap-x-4 gap-y-1"><a :href="`#${earlier.anchor}`">Complete earlier snapshot</a><a :href="`#${r.anchor}`">Complete current Result</a></p>
       <p class="quiet">Only changed fields are shown. Removed content is struck through; additions are underlined. Full snapshots keep their citations, attachments, and interactions.</p>
       <ul v-if="changes.length" class="grid list-none gap-2.5 ps-0">
         <li v-for="(c, i) in changes" :key="i" class="grid min-w-0 gap-1 border-s-2 border-flow-border ps-3 [overflow-wrap:anywhere]">
@@ -63,6 +63,6 @@ const changes = computed(() => difference(content(earlier.value), content(props.
       </ul>
       <p v-else class="quiet">No content changes between these snapshots.</p>
       </div>
-    </details>
+    </ReaderFold>
   </section>
 </template>

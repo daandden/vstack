@@ -54,7 +54,7 @@ test("corrected Results and every entry shape show warnings before original text
     for (const [i, target] of targets.entries()) {
       const anchor = first.refs[target].replace("/", "-");
       await page.goto(`${opened.live.url}#${anchor}`);
-      const original = page.locator(`#${anchor}`);
+      const original = page.locator(`[id="${anchor}-row"], [id="${anchor}"]:not([data-reader-fold-toggle])`);
       await original.waitFor();
       const warning = original.getByRole("complementary", { name: "Correction notice", exact: true }).first();
       expect(await warning.isVisible()).toBe(true);

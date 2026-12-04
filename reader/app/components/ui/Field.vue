@@ -24,6 +24,7 @@ const control = computed(() => ({
     <div class="min-w-0" :class="horizontal ? 'flex flex-wrap items-center gap-2' : 'grid gap-1'">
       <label v-if="label" :for="id">{{ label }}<span v-if="required" class="text-flow-red" aria-hidden="true">*</span></label>
       <slot :control="control" />
+      <slot name="action" />
     </div>
     <p v-if="description" :id="`${id}-description`" class="text-flow-subtext">{{ description }}</p>
     <div v-if="messages.length" class="flex flex-wrap items-start gap-x-2 gap-y-1 text-small text-flow-red">

@@ -119,7 +119,8 @@ test("generation swaps refresh unchanged content and restore the reading positio
     await page.goto(`${url}#${seed.refs.evidence}`);
     cli(["submit"], { version: 1, items: [{ ...table, revises: seed.refs.evidence, summary: "A later captured revision." }] });
     await page.getByRole("paragraph").filter({ hasText: /^A later captured revision\.$/ }).waitFor();
-    await page.getByText("Earlier revisions (1)", { exact: true }).click();
+    await page.getByRole("button", { name: /^Compare revisions/ }).click();
+    await page.getByRole("link", { name: "Open revision 1 →" }).click();
     const historical = page.locator(`#${seed.refs.evidence}-r1`).getByRole("heading", { name: "Restart evidence" });
     await historical.waitFor();
     await page.evaluate(() => scrollTo(0, 1200));

@@ -9,11 +9,8 @@ defineProps<{ topic: Flow["topics"][number] }>();
     <CorrectionNotice :notice="topic" />
     <h2 v-html="inline(topic.title)" />
     <p class="text-flow-toned" v-html="inline(topic.summary)" />
+    <EntryAsks :questions="topic.questions" :stage="topic.stage" />
     <div class="grid gap-1.5" v-html="prose(topic.body)" />
-    <EntryAsks :questions="topic.questions" />
-    <details v-if="topic.sourceTexts.length" :id="`${topic.id}-sources`" class="text-small open:grid open:gap-1.5 [&>:not(summary)]:text-body">
-      <summary>Sources ({{ topic.sourceTexts.length }})</summary>
-      <ul class="grid list-disc gap-0.5 ps-5 marker:text-flow-dimmed"><li v-for="(x, i) in topic.sourceTexts" :key="i" v-html="inline(x)" /></ul>
-    </details>
+    <ReaderSources :id="`${topic.id}-sources`" :sources="topic.sourceTexts" />
   </article>
 </template>

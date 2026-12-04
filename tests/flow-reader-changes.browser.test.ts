@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { repoKey } from "../plugin/skills/vstack-tmp/scripts/scratch.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -136,7 +137,7 @@ test("returning readers find new and revised blocks in place without authoring o
   const f = await fixture();
   const context = await f.browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
-    const historical = join(f.home, ".vstack", "tmp", "_global", "visit-history");
+    const historical = join(f.home, ".vstack", "tmp", repoKey(f.root), "visit-history");
     mkdirSync(historical, { recursive: true });
     writeFileSync(join(historical, "page.jsonl"), [
       { type: "page", id: "page", title: "Returning reader" },
@@ -201,7 +202,9 @@ test("returning readers find new and revised blocks in place without authoring o
       expect(await page.evaluate(() => location.hash)).toBe(href!);
     }
     await page.goto(`${opened.live.url}#${seed.refs.report}`);
-    await page.locator(`#${seed.refs.report}`).getByText("Earlier revisions (1)", { exact: true }).click();
+    const revisions = page.locator(`#${seed.refs.report}`);
+    if (!await revisions.getByRole("link", { name: "Open revision 1 →" }).isVisible()) await revisions.getByRole("button", { name: /^Compare revisions/ }).click();
+    await revisions.getByRole("link", { name: "Open revision 1 →" }).click();
     expect(await page.locator(`#${seed.refs.report}-r1`).getByRole("heading", { name: "Recovery evidence", exact: true }).isVisible()).toBe(true);
     await page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "Returning reader", exact: true }).click();
     for (const theme of ["Light", "Dark"]) {

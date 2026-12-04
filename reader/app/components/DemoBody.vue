@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Condition, Demo, DemoLiteral, Effect, Transition } from "#flow/model.ts";
-import Button from "~/components/ui/Button.vue";
+import { Button } from "@ui-sdk/vue/button";
 import { useReaderState } from "~/composables/reader";
 const { flow } = useReaderState();
 import type { ResultView } from "~/utils/flow";
@@ -75,7 +75,8 @@ function rule(t: Transition): string {
 </script>
 
 <template>
-  <div :id="id" class="demo grid justify-items-start gap-1 rounded-md border border-flow-line bg-flow-muted p-2">
+  <div :id="id" class="demo grid gap-2">
+    <p class="text-flow-toned">Runs in this browser only. It answers no question and records no work.</p>
     <div class="grid gap-1" aria-live="polite">
       <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1"><span class="font-semibold text-flow-subtext">State</span> <strong :id="`${id}-state`" class="text-title text-flow-mauve">{{ stateLabel }}</strong></p>
       <template v-for="s in demo.states" :key="s.name">
@@ -86,12 +87,10 @@ function rule(t: Transition): string {
       </dl>
     </div>
     <div class="flex flex-wrap gap-2" role="group" aria-label="Actions">
-      <Button v-for="a in demo.actions" :key="a.name" variant="bare" :data-action="a.name" :aria-disabled="!next(a, now)" :class="demoControl" @click="run(a)">{{ a.label }}</Button>
-      <Button variant="bare" :class="demoControl" data-reset @click="reset">Reset</Button>
+      <Button v-for="a in demo.actions" :key="a.name" :data-action="a.name" :disabled="!next(a, now)" data-reader-button="normal" :class="demoControl" @click="run(a)">{{ a.label }}</Button>
+      <Button data-reader-button="normal" :class="demoControl" data-reset @click="reset">Reset</Button>
     </div>
-    <p class="text-small text-flow-subtext">Runs in this browser only. What you do here stays here: it answers no question and records no work.</p>
-    <details :id="`${id}-instructions`" class="text-small open:grid open:gap-1 [&>:not(summary)]:text-body">
-      <summary>How it works</summary>
+    <ReaderFold :id="`${id}-instructions`" label="How it works" class="border-bs border-flow-line pbs-1">
       <dl class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-3 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0">
         <template v-for="a in demo.actions" :key="a.name">
           <dt>{{ a.label }}</dt>
@@ -99,7 +98,7 @@ function rule(t: Transition): string {
         </template>
       </dl>
       <p class="text-small text-flow-subtext">The first line that applies runs; with none, the action is unavailable. Reset returns to {{ label.get(demo.start) }} with every starting value.</p>
-    </details>
+    </ReaderFold>
   </div>
 </template>
 
@@ -115,7 +114,7 @@ function rule(t: Transition): string {
   }
 }
 
-.demo-control[aria-disabled="true"] {
+.demo-control[data-disabled] {
   background-color: var(--color-base);
   border-style: dashed;
   color: var(--color-overlay0);

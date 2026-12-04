@@ -5,5 +5,7 @@ declare global {
 }
 
 export default defineNuxtPlugin(() => {
-  window.flowReaderAgent = createAgent();
+  window.flowReaderAgent = createAgent({
+    allow: (step, { signal }) => !signal.aborted && (!step.confirm || window.confirm(step.confirm)),
+  });
 });

@@ -76,19 +76,19 @@ export function flowOf({ next, reading, ...content }: Content) {
       else if (kind === "historical") stageless.push(block);
     }
   }
-  const stageEntries = new Map<string, ReturnType<typeof projectStageEntries>>();
+  const stageEntries = new Map<string, ReturnType<typeof projectStageEntries> & { draft: boolean }>();
   const summaries = new Map<string, { assumed: StageView["assumed"]; decidedCount: number }>();
   for (const stage of index.stages) {
     const blocks = entries.get(stage.id)!;
     const nextQuestion = waiting.byStage.get(stage.id)?.items[0]?.q;
     const openEntry = (nextQuestion && byId.get(nextQuestion.id))
       ?? blocks.publications.findLast(b => b.kind === "result") ?? blocks.historical.findLast(b => b.kind === "result");
-    stageEntries.set(stage.id, projectStageEntries(index, blocks, openEntry));
+    stageEntries.set(stage.id, { ...projectStageEntries(index, blocks, openEntry), draft: stage.state === "in-progress" });
     for (const item of stage.items) {
       if (item.type !== "close") continue;
       summaries.set(item.close.id, {
         assumed: stage.assumed.filter(a => item.close.assumed.includes(a.id)),
-        decidedCount: item.close.decisions.length,
+        decidedCount: item.close.decisions.filter(d => d.current_answer === "picked" || d.current_answer === "resolved").length,
       });
     }
   }

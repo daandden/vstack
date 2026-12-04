@@ -61,11 +61,12 @@
 @layer base {
   [data-state="picked"], [data-state="written"] { --state: var(--color-yellow); }
   [data-state="resolved"] { --state: var(--color-teal); }
-  [data-state="unresolved"] { --state: var(--color-red); }
-  [data-state="waiting"] { --state: var(--color-peach); }
-  [data-state="open"], [data-state="retired"], [data-state="not-started"] { --state: var(--color-overlay0); }
-  [data-state="finished"], [data-state="closed"] { --state: var(--color-green); }
-  [data-state="in-progress"], [data-state="reopened"] { --state: var(--color-blue); }
+  [data-state="failed"], [data-state="blocked"], [data-state="unresolved"] { --state: var(--color-red); }
+  [data-state="unproven"], [data-state="waiting"] { --state: var(--color-peach); }
+  [data-state="skipped"], [data-state="unknown"], [data-state="suggested"], [data-state="open"], [data-state="retired"], [data-state="not-started"] { --state: var(--color-overlay0); }
+  [data-state="confirmed"], [data-state="cleared"], [data-state="succeeded"], [data-state="finished"], [data-state="closed"] { --state: var(--color-green); }
+  [data-state="agent-decided"] { --state: var(--color-mauve); }
+  [data-state="noted"], [data-state="in-progress"], [data-state="reopened"] { --state: var(--color-blue); }
   [data-task="done"], [data-check="passed"], [data-pr="merged"] { --state: var(--color-green); }
   [data-task="active"], [data-check="pending"], [data-pr="open"] { --state: var(--color-peach); }
   [data-task="pending"], [data-task="skipped"], [data-task="inapplicable"], [data-pr="closed"] { --state: var(--color-overlay0); }

@@ -74,10 +74,10 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     expect(await result.innerText()).toContain("-2 ms");
     const scalar = result.getByRole("region", { name: "Scalar latency (ms)" });
     const branchValue = scalar.getByRole("row", { name: /Branch/ }).getByRole("cell", { name: "8 ms" });
-    const scalarBar = branchValue.locator("progress");
+    expect(await branchValue.isVisible()).toBe(true);
+    const scalarBar = scalar.locator("progress").nth(1);
     expect(await scalarBar.count()).toBe(1);
-    expect(await scalarBar.evaluate((bar: HTMLProgressElement) => ({ position: bar.position, width: bar.getBoundingClientRect().width })))
-      .toEqual({ position: 0.8, width: 96 });
+    expect(await scalarBar.evaluate((bar: HTMLProgressElement) => bar.position)).toBe(0.8);
     expect(await scalar.getByRole("progressbar").count()).toBe(0);
     const baselinePaint = (chart: number) => charts.nth(chart).evaluate(el => {
       const base = getComputedStyle(document.body).backgroundColor;

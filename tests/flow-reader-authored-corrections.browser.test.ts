@@ -50,7 +50,7 @@ test("authored corrections show current non-consent, retained raw words, histori
     for (const [i, target] of targets.entries()) {
       const anchor = target.replace("/", "-");
       await page.goto(`${opened.live.url}#${anchor}`);
-      const original = page.locator(`#${anchor}`);
+      const original = page.locator(`#${anchor}${i === 4 ? "-row" : ""}`);
       await original.waitFor();
       const warning = original.getByRole("complementary", { name: "Correction notice", exact: true }).first();
       expect(await warning.isVisible()).toBe(true);
@@ -62,7 +62,7 @@ test("authored corrections show current non-consent, retained raw words, histori
       await forward.press("Enter");
       const replacement = (i === 4 ? `${sent.refs["new-summary"]}/${q}` : sent.refs[replacements[i]]!).replace("/", "-");
       expect(new URL(page.url()).hash).toBe(`#${replacement}`);
-      const back = page.locator(`#${replacement}`).getByRole("complementary", { name: "Corrects earlier content", exact: true }).locator(`a[href="#${anchor}"]`);
+      const back = page.locator(`#${replacement}${i === 2 || i === 4 ? "-row" : ""}`).getByRole("complementary", { name: "Corrects earlier content", exact: true }).locator(`a[href="#${anchor}"]`);
       if (i === 3) {
         expect(await back.innerText()).not.toContain("`");
         expect(await back.locator("code").allInnerTexts()).toEqual(["captured evidence"]);

@@ -17,13 +17,16 @@ const numberSchema = type({
 import { revalidateLogic, useForm, type StandardSchemaV1 } from "@tanstack/vue-form";
 import type { Quiz } from "#flow/model.ts";
 import { grade, type Attempt } from "~/composables/learning";
-import Button from "./ui/Button.vue";
+import { Button } from "@ui-sdk/vue/button";
+import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/vue/radio";
 import Field from "./ui/Field.vue";
 import Input from "./ui/Input.vue";
 
 const { q, attempts } = defineProps<{ q: Quiz["questions"][number]; attempts: readonly Attempt[] }>();
 const emit = defineEmits<{ answer: [answer: string] }>();
 const id = useId();
+const checkLabel = computed(() => `Check answer: ${q.prompt}`);
+const confirmSave = computed(() => `Save your quiz progress for “${q.prompt}” with this Flow?`);
 const isNumber = computed(() => "number" in q.answer);
 const schema = computed(() => q.choices ? choiceSchema : isNumber.value ? numberSchema : textSchema);
 const validator = computed<StandardSchemaV1<{ answer: string }, { answer: string | number }>>(() => schema.value);
@@ -44,33 +47,26 @@ const correct = computed(() => {
 </script>
 
 <template>
-  <form :data-question="q.ref" class="grid gap-2 border-be border-flow-line py-2" novalidate @submit.prevent="form.handleSubmit()">
+  <form :data-question="q.ref" class="quiz-form flex flex-wrap items-center gap-2" novalidate @submit.prevent="form.handleSubmit()">
     <component :is="form.Field" v-slot="{ field }" name="answer">
-      <fieldset class="m-0 min-w-0 border-0 p-0">
+      <fieldset class="m-0 min-w-0 basis-full border-0 p-0">
         <legend class="mbe-1 font-semibold" v-html="inline(q.prompt)" />
         <Field :id="id" :label="q.choices ? undefined : 'Answer'" :horizontal="!q.choices" :errors="field.state.meta.errors">
           <template #default="{ control }">
-            <div v-if="q.choices" class="grid gap-2">
+            <RadioGroup v-if="q.choices" :name="id" :aria-label="q.prompt" :value="field.state.value" class="grid" @value-change="field.handleChange($event ?? '')">
               <label v-for="c in q.choices" :key="c.ref" class="flex [min-block-size:var(--spacing-control)] flex-wrap items-center gap-2">
-                <input
-                  type="radio"
-                  :name="id"
-                  :value="c.ref"
-                  :checked="field.state.value === c.ref"
-                  :aria-invalid="control['aria-invalid']"
-                  :aria-describedby="control['aria-describedby']"
-                  class="accent-[var(--color-blue)]"
-                  @change="field.handleChange(c.ref)"
-                  @blur="field.handleBlur()"
-                  @keydown.enter.prevent="form.handleSubmit()"
-                > {{ c.label }}
+                <Radio :value="c.ref" :aria-label="c.label" :aria-invalid="control['aria-invalid']" :aria-describedby="control['aria-describedby']"
+                  class="grid size-3 place-items-center rounded-full border border-flow-dimmed" @blur="field.handleBlur()" @keydown.enter.prevent="form.handleSubmit()">
+                  <RadioIndicator class="size-1.5 rounded-full bg-flow-blue" />
+                </Radio> {{ c.label }}
               </label>
-            </div>
-            <Input v-else v-bind="control" :model-value="field.state.value" :inputmode="isNumber ? 'decimal' : undefined" type="text" class="max-w-80 text-small" @update:model-value="field.handleChange(String($event ?? ''))" @blur="field.handleBlur()" />
+            </RadioGroup>
+            <Input v-else v-bind="control" :model-value="field.state.value" :inputmode="isNumber ? 'decimal' : undefined" type="text" class="max-w-30 text-small" @update:model-value="field.handleChange(String($event ?? ''))" @blur="field.handleBlur()" />
           </template>
+          <template v-if="!q.choices" #action><Button type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal">Check answer</Button></template>
         </Field>
       </fieldset>
-      <Button type="submit" class="quiz-check justify-self-start">Check answer</Button>
+      <Button v-if="q.choices" type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal" class="quiz-check">Check answer</Button>
       <p class="quiz-feedback text-small empty:absolute data-[correct=true]:text-[color:var(--color-green)] data-[correct=false]:text-[color:var(--color-peach)]" role="status" :data-correct="correct">
         <template v-if="correct !== undefined && !field.state.meta.errors.length">{{ correct ? "Correct." : "Not yet." }} {{ q.explanation }} Attempts: {{ attempts.length }}.</template>
       </p>

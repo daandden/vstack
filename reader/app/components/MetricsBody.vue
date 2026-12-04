@@ -20,16 +20,22 @@ const change = (v: ValueView, unit: string) => {
 
 <template>
   <div class="grid gap-2">
-    <dl class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-4 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0"><template v-for="[k, v] in facts" :key="k"><dt>{{ k }}</dt><dd v-html="inline(v)" /></template></dl>
+    <dl class="grid grid-cols-[minmax(5rem,6rem)_1fr] items-baseline gap-x-4 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0"><template v-for="[k, v] in facts" :key="k"><dt>{{ k }}</dt><dd v-html="inline(v)" /></template></dl>
     <section v-for="me in m.measurements" :id="me.anchor" :key="me.anchor" class="grid gap-2" :aria-labelledby="`${me.anchor}-title`">
       <h3 :id="`${me.anchor}-title`" class="flex flex-wrap items-baseline gap-2">
         <span v-html="inline(me.name)" /> <span class="text-small text-flow-subtext">({{ me.unit }})</span>
         <span v-if="me.better" class="text-small text-flow-subtext">{{ me.better === "lower" ? "Lower is better" : "Higher is better" }}</span>
-        <span v-if="me.verdict" class="text-small font-semibold data-[verdict=better]:text-flow-green data-[verdict=worse]:text-flow-red data-[verdict=no-difference]:text-flow-peach data-[verdict=inconclusive]:text-flow-peach" :data-verdict="me.verdict">{{ MEASURE_LABELS[me.verdict] }}</span>
+        <span v-if="me.verdict" class="meta" :data-state="me.verdict === 'better' ? 'finished' : me.verdict === 'worse' ? 'failed' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ MEASURE_LABELS[me.verdict] }}</span>
       </h3>
       <MetricsChart v-if="typeof me.chart === 'string'" :measurement="me" />
+      <dl v-if="me.chart && typeof me.chart === 'object'" class="grid grid-cols-[minmax(6rem,10rem)_minmax(0,19rem)] items-center gap-x-2 gap-y-1" aria-hidden="true">
+        <template v-for="v in me.values" :key="v.anchor"><template v-if="v.value !== undefined">
+          <dt>{{ v.label }}{{ v.baseline ? ' (baseline)' : '' }}</dt>
+          <dd class="flex items-center gap-2 text-small text-flow-subtext"><progress class="scalar-bar" :class="{ 'scalar-baseline': v.baseline }" :value="v.value" :max="me.chart.max" />{{ v.value }} {{ me.unit }}</dd>
+        </template></template>
+      </dl>
       <div class="relative overflow-x-auto">
-        <table class="border-collapse tabular-nums [&_th]:text-small [&_th]:font-semibold [&_th]:text-flow-subtext [&_th]:px-2 [&_th]:py-1 [&_th]:border-be [&_th]:border-flow-line [&_th]:text-start [&_th]:align-top [&_td]:px-2 [&_td]:py-1 [&_td]:border-be [&_td]:border-flow-line [&_td]:text-start [&_td]:align-top [&_td]:whitespace-nowrap [&_tr:target]:bg-flow-accented">
+        <table class="w-full border-collapse tabular-nums [&_th]:text-small [&_th]:font-semibold [&_th]:text-flow-subtext [&_th]:px-2 [&_th]:py-1 [&_th]:border-be [&_th]:border-flow-line [&_th]:text-start [&_th]:align-top [&_td]:px-2 [&_td]:py-1 [&_td]:border-be [&_td]:border-flow-line [&_td]:text-start [&_td]:align-top [&_td]:whitespace-nowrap [&_tr:target]:bg-flow-accented">
           <thead>
             <tr><th scope="col">Series</th><th scope="col">Value</th><th scope="col">Samples</th><th scope="col">Uncertainty</th><th v-if="hasBaseline" scope="col">Change from baseline</th></tr>
           </thead>
@@ -44,7 +50,6 @@ const change = (v: ValueView, unit: string) => {
                 <td class="value">
                   <span v-if="v.value !== undefined" class="inline-flex items-center gap-2">
                     <span class="min-w-[7ch] text-end">{{ v.value }} {{ me.unit }}</span>
-                    <progress v-if="me.chart && typeof me.chart === 'object'" class="scalar-bar" :value="v.value" :max="me.chart.max" aria-hidden="true" />
                   </span><span v-else class="text-small text-flow-subtext">No scalar reported</span>
                 </td>
                 <td><template v-if="v.samples !== undefined">{{ Array.isArray(v.samples) ? v.samples.length : v.samples }}</template><span v-else class="font-semibold text-flow-dimmed">Not reported</span></td>
@@ -62,12 +67,13 @@ const change = (v: ValueView, unit: string) => {
 <style scoped>
 .scalar-bar {
   appearance: none;
-  inline-size: 6rem;
+  flex: 1;
+  min-inline-size: 0;
   block-size: 0.5rem;
   overflow: hidden;
   border: 0;
   border-radius: 0.25rem;
-  background: var(--color-surface0);
+  background: transparent;
   accent-color: var(--color-blue);
 }
 
@@ -77,11 +83,12 @@ const change = (v: ValueView, unit: string) => {
 
 .scalar-bar::-webkit-progress-value {
   border-radius: inherit;
-  background: var(--color-blue);
+  background: var(--bar-color, var(--color-blue));
 }
 
 .scalar-bar::-moz-progress-bar {
   border-radius: inherit;
-  background: var(--color-blue);
+  background: var(--bar-color, var(--color-blue));
 }
+.scalar-baseline { --bar-color: var(--color-surface1); }
 </style>

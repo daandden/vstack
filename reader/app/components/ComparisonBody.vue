@@ -10,13 +10,15 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
 
 <template>
   <div class="grid gap-2">
-    <section :id="c.verdict.anchor" class="grid gap-1 rounded-md border border-flow-line bg-flow-muted p-2" :class="c.verdict.outcome === 'chosen' ? '[--state:var(--color-green)]' : c.verdict.outcome === 'tie' ? '[--state:var(--color-lavender)]' : '[--state:var(--color-peach)]'" :data-outcome="c.verdict.outcome">
-      <p class="font-semibold text-flow-subtext">Verdict</p>
-      <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span class="text-small font-semibold text-flow-state">{{ VERDICT_LABELS[c.verdict.outcome] }}</span> <a v-if="chosen" class="font-bold no-underline" :href="`#${chosen.anchor}`" v-html="inline(chosen.name)" /></p>
-      <div class="grid gap-1.5" v-html="prose(c.verdict.reason)" />
+    <section :id="c.verdict.anchor" class="grid grid-cols-[minmax(4rem,6rem)_minmax(0,1fr)] items-baseline gap-x-4" :data-outcome="c.verdict.outcome">
+      <p class="text-small text-flow-subtext">Verdict</p>
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
+        <p class="inline-flex flex-wrap items-baseline gap-1"><span class="meta" :data-state="c.verdict.outcome === 'chosen' ? 'finished' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ VERDICT_LABELS[c.verdict.outcome] }}</span><a v-if="chosen" class="no-underline" :href="`#${chosen.anchor}`" v-html="inline(chosen.name)" /></p>
+        <div class="grid gap-1.5" v-html="prose(c.verdict.reason)" />
+      </div>
     </section>
     <div class="relative overflow-x-auto">
-      <table class="border-collapse tabular-nums [&_th]:min-w-40 [&_th]:text-small [&_th]:font-semibold [&_th]:text-flow-subtext [&_th]:px-2 [&_th]:py-1 [&_th]:border-be [&_th]:border-flow-line [&_th]:text-start [&_th]:align-top [&_td]:min-w-40 [&_td]:px-2 [&_td]:py-1 [&_td]:border-be [&_td]:border-flow-line [&_td]:text-start [&_td]:align-top [&_tr:target]:bg-flow-accented">
+      <table class="w-full border-collapse tabular-nums [&_th]:min-w-40 [&_th]:text-small [&_th]:font-semibold [&_th]:text-flow-subtext [&_th]:px-2 [&_th]:py-1 [&_th]:border-be [&_th]:border-flow-line [&_th]:text-start [&_th]:align-top [&_td]:min-w-40 [&_td]:px-2 [&_td]:py-1 [&_td]:border-be [&_td]:border-flow-line [&_td]:text-start [&_td]:align-top [&_tr:target]:bg-flow-accented">
         <thead>
           <tr>
             <th scope="col">Criterion</th>
@@ -40,11 +42,10 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
         </tbody>
       </table>
     </div>
-    <div v-for="a in sides" :key="a.anchor" class="grid gap-2.5">
-      <p class="font-semibold text-flow-subtext">Evidence for <a :href="`#${a.anchor}`" v-html="inline(a.name)" /></p>
+    <ReaderFold v-for="a in sides" :key="a.anchor" :id="`${a.anchor}-evidence`" :label="`Evidence for ${a.name}`">
       <template v-for="id in a.attachments" :key="id">
         <AttachmentFigure v-if="shown.get(id)" :a="shown.get(id)!" :anchor="`${a.anchor}-${id}`" />
       </template>
-    </div>
+    </ReaderFold>
   </div>
 </template>

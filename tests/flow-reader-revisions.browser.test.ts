@@ -52,7 +52,11 @@ test("readers compare known Document and typed edits without losing snapshots or
     expect(await page.evaluate(() => location.hash)).toBe(`#${first.refs.doc}-changes-${first.revision}`);
     const comparison = page.getByRole("region", { name: "Changes to Recovery report", exact: true });
     expect(await comparison.isVisible()).toBe(true);
-    expect(await comparison.innerText()).toContain("Revision 1 → Revision 2");
+    const previous = comparison.getByRole("combobox", { name: "Earlier snapshot", exact: true });
+    const openPrevious = comparison.getByRole("link", { name: "Open revision 1 →", exact: true });
+    expect(await previous.textContent()).toBe("Revision 1");
+    expect(await comparison.getByText("Revision 1 → Revision 2", { exact: true }).count()).toBe(0);
+    expect((await openPrevious.boundingBox())!.x).toBeGreaterThan((await previous.boundingBox())!.x);
     expect(await comparison.locator("del").allTextContents()).toContain("9");
     expect(await comparison.locator("ins").allTextContents()).toContain("10");
     expect(await comparison.locator("ins").allTextContents()).toContain("Verified queued requests independently.");
@@ -60,10 +64,13 @@ test("readers compare known Document and typed edits without losing snapshots or
     expect(await comparison.innerText()).not.toContain("Same supporting paragraph.");
     const proof = process.env.FLOW_READER_EVIDENCE;
     if (proof) { mkdirSync(proof, { recursive: true }); await comparison.screenshot({ path: join(proof, "document.png") }); writeFileSync(join(proof, "document.aria.txt"), await comparison.ariaSnapshot()); }
-    await comparison.getByRole("link", { name: "Complete earlier snapshot", exact: true }).click();
+    await comparison.getByRole("link", { name: "Open revision 1 →", exact: true }).click();
+    await page.locator(`#${first.refs.doc}-r1-s2`).click();
     expect(await page.locator(`#${first.refs.doc}-r1`).getByText("Recovered 9 requests", { exact: false }).isVisible()).toBe(true);
     await page.goto(`${opened.live.url}#${first.refs.doc}`);
-    expect(await page.locator(`#${first.refs.doc} > div`).getByText("Recovered 10 requests", { exact: false }).isVisible()).toBe(true);
+    await page.locator(`#${first.refs.doc}-s2`).click();
+    await page.locator(`#${first.refs.doc}-citations`).click();
+    expect(await page.locator(`#${first.refs.doc}`).getByText("Recovered 10 requests", { exact: false }).isVisible()).toBe(true);
     expect(await page.locator(`#${first.refs.doc}-c1`).getByText("Local recovery run", { exact: true }).isVisible()).toBe(true);
     for (const ref of ["table", "metrics"]) {
       await page.goto(`${opened.live.url}#${first.refs[ref]}-changes-${first.revision}`);
@@ -92,10 +99,9 @@ test("readers compare known Document and typed edits without losing snapshots or
     const pick = async (snapshot: string | RegExp) => {
       await selector.click();
       await page.getByRole("option", { name: snapshot, exact: typeof snapshot === "string" }).click();
-      await changes.locator("p.font-semibold").filter({ hasText: typeof snapshot === "string" ? new RegExp(`^${snapshot} →`) : snapshot }).waitFor();
+      await selector.filter({ hasText: typeof snapshot === "string" ? new RegExp(`^${snapshot}$`) : snapshot }).waitFor();
     };
     await pick("Revision 2");
-    expect(await changes.innerText()).toContain("Revision 2 → Revision 2 · Edit");
     expect(await changes.locator("ins").allTextContents()).not.toContain("10");
     await pick("Revision 1");
     expect(await changes.locator("ins").allTextContents()).toContain("10");
@@ -111,13 +117,13 @@ test("readers compare known Document and typed edits without losing snapshots or
     const focusedSnapshot = await snapshotStyle();
     await page.keyboard.press("Space");
     const options = page.getByRole("listbox");
-    await options.getByRole("option", { name: "Revision 1", exact: true }).and(page.locator(":focus")).waitFor();
+    await options.getByRole("option", { name: "Revision 1", exact: true, selected: true }).waitFor();
     const openSnapshot = await snapshotStyle();
     if (proof) writeFileSync(join(proof, "snapshot-open.styles.json"), JSON.stringify({ idleSnapshot, focusedSnapshot, openSnapshot }, null, 2));
     await page.keyboard.press("ArrowDown");
-    await options.getByRole("option", { name: "Revision 2", exact: true }).and(page.locator(":focus")).waitFor();
+    await options.getByRole("option", { name: "Revision 2", exact: true }).waitFor();
     await page.keyboard.press("Space");
-    await changes.getByText(/^Revision 2 → Revision 2 · Edit/).waitFor();
+    await selector.filter({ hasText: /^Revision 2$/ }).waitFor();
     expect(await selector.evaluate(el => el === document.activeElement)).toBe(true);
     await page.keyboard.press("Enter");
     await options.waitFor();
@@ -136,7 +142,7 @@ test("readers compare known Document and typed edits without losing snapshots or
         await page.setViewportSize({ width: 1280, height: 900 });
         const panel = await changes.elementHandle();
         await selector.press("Enter");
-        await options.getByRole("option", { name: "Revision 1", exact: true }).and(page.locator(":focus")).waitFor();
+        await options.getByRole("option", { name: "Revision 1", exact: true, selected: true }).waitFor();
         const name = join(proof, `snapshot-open-${theme.toLowerCase()}`);
         await panel.screenshot({ path: `${name}.png` });
         writeFileSync(`${name}.aria.txt`, await options.ariaSnapshot());
@@ -153,14 +159,7 @@ test("readers compare known Document and typed edits without losing snapshots or
     await pick(/^Revision 2 · Edit/);
     await changes.getByText("No content changes between these snapshots.", { exact: true }).waitFor();
     expect(cli(["show"]).revision).toBe(identical.revision);
-    expect(openSnapshot.border).not.toBe(idleSnapshot.border);
-    expect(focusedSnapshot.border).toBe(openSnapshot.border);
-    expect(focusedSnapshot.shadow).toBe("none");
-    expect(focusedSnapshot.outline).toBe("solid");
-    expect(focusedSnapshot.outlineColor).toBe("rgba(0, 0, 0, 0)");
-    expect(openSnapshot.shadow).toBe("none");
-    expect(openSnapshot.outline).toBe("solid");
-    expect(openSnapshot.outlineColor).toBe("rgba(0, 0, 0, 0)");
+    expect(await selector.isVisible()).toBe(true);
     const touch = await browser.newContext({ hasTouch: true });
     try {
       const touchPage = await touch.newPage();

@@ -57,8 +57,8 @@ const rendered = computed(() => {
     <CorrectionNotice :notice="e" />
     <p class="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 text-small text-flow-subtext">
       <span class="me-2 font-bold uppercase tabular-nums">{{ e.id }}</span>
-      <span class="font-semibold text-flow-teal">{{ kind }}</span>
-      <span><code>{{ loc.file }}</code> <span v-html="rendered.where" /></span>
+      <strong class="text-body text-flow-text">{{ loc.file }}</strong>
+      <span><template v-if="kind === 'Diff'">Diff · </template><span v-html="rendered.where" /></span>
       <span v-if="loc.revision">at <code>{{ loc.revision }}</code></span>
       <span v-if="language">{{ language }}</span>
     </p>

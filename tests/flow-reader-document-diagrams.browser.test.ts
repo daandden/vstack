@@ -53,10 +53,10 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
   const context = await browser.newContext({ colorScheme: "light", viewport: { width: 320, height: 800 } });
   try {
     const page = await context.newPage();
-    await page.goto(`${opened.live.url}#${submitted.refs.doc}`);
+    await page.goto(`${opened.live.url}#${submitted.refs.doc}-s1`);
     const diagram = page.getByRole("img", { name: "Checkout decision diagram 1", exact: true });
     await diagram.locator("svg").waitFor();
-    const figure = page.locator('[data-shape="document"] .doc-section > figure').first();
+    const figure = page.locator('[data-shape="document"] .doc-section figure').first();
     expect(await figure.locator("figcaption").count()).toBe(0);
     expect(await figure.locator(".figure-title").count()).toBe(0);
     const disclosure = figure.locator("details.source");
@@ -69,7 +69,7 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.keyboard.press("Enter");
     expect(await disclosure.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
-    expect(await page.locator('[data-shape="document"] .doc-section > figure.code[data-language="text"] pre code').textContent()).toBe(plain);
+    expect(await page.locator('[data-shape="document"] .doc-section figure.code[data-language="text"] pre code').textContent()).toBe(plain);
     expect(await page.locator("figure.code figcaption").innerText()).toBe("text · docs/example.txt:1");
     const paints = () => diagram.evaluate((host) => {
       const root = host.shadowRoot!;
@@ -127,7 +127,7 @@ test("Document Sankey keeps authored node paints when the shared role pass refus
   const context = await browser.newContext({ colorScheme: "light" });
   try {
     const page = await context.newPage();
-    await page.goto(`${opened.live.url}#${submitted.refs.doc}`);
+    await page.goto(`${opened.live.url}#${submitted.refs.doc}-s1`);
     const diagram = page.getByRole("img", { name: "Authored endpoints diagram 1", exact: true });
     await diagram.locator("svg").waitFor();
     for (const theme of ["Light", "Dark"] as const) {
