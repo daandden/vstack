@@ -79,7 +79,7 @@ test("question context, choices, answers and figures keep their compact themed l
     }
     const question = page.locator(`#${published.refs.first}`);
     await question.getByRole("heading", { name: "Keep the reading path?", exact: true }).waitFor();
-    const catchUp = page.getByLabel("Catch-up");
+    const catchUp = page.getByRole("region", { name: "Grill me", exact: true }).getByLabel("Catch-up", { exact: true });
     expect(await catchUp.getByText(now, { exact: true }).isVisible()).toBe(true);
     const why = question.getByRole("button", { name: "Why I am asking you", exact: true });
     await why.click();
