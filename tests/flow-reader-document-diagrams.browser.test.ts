@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -103,7 +104,7 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
     expect(light.strokes.some((color) => near(color, [254, 100, 11]))).toBe(true);
     expect(light.focus).not.toContain("[data-id=");
     await diagram.evaluate((host) => { (window as any).documentDiagram = host.shadowRoot!.querySelector("svg"); });
-    await page.getByRole("button", { name: "Dark", exact: true }).click();
+    await setReaderTheme(page, "Dark");
     const dark = await paints();
     expect(dark.mapped).toBe("rgb(166, 227, 161)");
     expect(dark.border).toBe("rgb(203, 166, 247)");
@@ -131,7 +132,7 @@ test("Document Sankey keeps authored node paints when the shared role pass refus
     const diagram = page.getByRole("img", { name: "Authored endpoints diagram 1", exact: true });
     await diagram.locator("svg").waitFor();
     for (const theme of ["Light", "Dark"] as const) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       const seen = await diagram.evaluate((host) => {
         const svg = host.shadowRoot!.querySelector("svg")!;
         const fill = (selector: string) => getComputedStyle(svg.querySelector(selector)!).fill;

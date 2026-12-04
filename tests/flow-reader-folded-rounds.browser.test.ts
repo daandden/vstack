@@ -73,7 +73,6 @@ test("a Stage reads like one block per round with the intervening Result and dec
     expect(await stage.locator(`[id="${round1.id}"], [id="${second.refs.report}"], [id="${round2.id}"]`).evaluateAll(els => els.map(el => el.id))).toEqual([round1.id, second.refs.report, round2.id]);
     const questionIds = [first.refs.retention, first.refs.audit, second.refs.owner, second.refs.retry];
     expect(await stage.locator(questionIds.map(id => `[id="${id}"]`).join(", ")).evaluateAll(els => els.map(el => el.id))).toEqual(questionIds);
-    expect(await stage.locator('[title^="First published at position"]').allTextContents()).toEqual(["03", "06"]);
     expect(new URL(page.url()).hash).toBe(`#${round2.id}`);
   } finally { await f.close(); }
 }, 120_000);

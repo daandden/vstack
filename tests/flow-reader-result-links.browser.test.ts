@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,7 +75,7 @@ test("whole Results link to question headers both ways while entries and earlier
     await page.goto(`${opened.live.url}#${sent.refs.cards}`);
     await page.locator(`#${sent.refs.cards}`).getByRole("button", { name: /^E1\s/ }).waitFor();
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await asked.getByRole("link", { name: "Q1 (attempt 1) →", exact: true }).click();

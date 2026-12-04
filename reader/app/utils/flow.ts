@@ -11,7 +11,7 @@ export type ReadingSection =
   | { type: "round"; id: string; round: Round; blocks: Entry[]; numbers: number[] }
   | { type: "assumed"; id: string; blocks: Entry[]; count: number }
   | { type: "entry"; id: string; block: Entry };
-type Jump = { id: string; label: string; state?: string };
+export type ContentsRow = { id: string; label: string; number?: number; hint?: string; waiting?: boolean };
 type StageEntries = { historical: Entry[]; publications: Entry[] };
 type WaitingItem = { id: string; title: string; q: QuestionView; concern: boolean; lead?: string; status: string; timestamp: number; time?: string };
 type Blocker = Content["progress"]["blockers"][number];
@@ -104,11 +104,6 @@ export function flowOf({ next, reading, ...content }: Content) {
     stageGroups: projectStageGroups(index.stages, waiting.byStage),
     visit: projectVisit(index, reading),
     progressLists: projectProgress(index.progress),
-    contextLists: {
-      backgrounds: index.stages.flatMap(stage => stage.background ? [{ stage, bg: stage.background }] : []),
-      terms: index.questions.flatMap(q => (q.terms ?? []).map(t => ({ q, t }))),
-      backlinks: index.questions.flatMap(q => q.result_links.map(link => ({ q, link }))),
-    },
   };
 }
 
@@ -168,25 +163,21 @@ function projectDecided(stages: StageView[]) {
 }
 
 function projectStageEntries(flow: FlowIndex, blocks: StageEntries, openEntry?: Entry) {
-  const jump: Jump[] = [];
-  let includedAssumed = false;
+  const contents: ContentsRow[] = [];
   for (const group of [blocks.historical, blocks.publications]) {
-    for (const block of group) {
-      if (block.kind === "assumed" && !includedAssumed) {
-        jump.push({ id: `${block.id}-batch`, label: "Assumed picks" });
-        includedAssumed = true;
-      } else if (block.kind === "background" || block.kind === "result") {
-        jump.push({ id: block.id, label: blockLabel(flow, block) });
+    for (let i = 0; i < group.length; i++) {
+      const block = group[i]!;
+      if (block.kind === "assumed") {
+        let count = 1;
+        while (group[i + 1]?.kind === "assumed") { i++; count++; }
+        contents.push({ id: block.id, label: `${count} ${count === 1 ? "decision" : "decisions"} the agent made` });
       } else if (block.kind === "question") {
-        const q = flow.question.get(block.id);
-        if (!q?.latest || flow.latestAttempt.has(q.id)) continue;
-        const state = q.open && questionHasConcern(flow, q) ? "Concern"
-          : q.answer.state === "open" && q.open ? "Open" : foldedQuestionOutcome(q);
-        jump.push({ id: q.id, label: `Q${q.q}. ${q.title}`, state });
-      }
+        const q = flow.question.get(block.id)!;
+        if (q.latest && !flow.latestAttempt.has(q.id)) contents.push({ id: q.id, number: q.q, label: q.title, waiting: q.open });
+      } else contents.push({ id: block.id, label: blockLabel(flow, block) });
     }
   }
-  return { ...blocks, openEntry, jump };
+  return { ...blocks, openEntry, contents };
 }
 
 function readingSections(flow: Flow, entries: Entry[]): ReadingSection[] {
@@ -239,35 +230,23 @@ export function stageView(flow: Flow, stage: string, selected?: string) {
 
 function projectStageGroups(stages: StageView[], byStage: ReadonlyMap<string, WaitingStage>) {
   const waiting: WaitingStage[] = [];
-  const other: StageView[] = [];
-  const finished = new Map<string, { stages: StageView[]; count: number }>();
+  const working: StageView[] = [], pending: StageView[] = [];
+  const finished = new Map<string, StageView[]>();
   for (const stage of stages) {
     const queue = byStage.get(stage.id);
     if (queue) waiting.push(queue);
-    else if (stage.state !== "finished") other.push(stage);
+    else if (stage.state === "in-progress") working.push(stage);
+    else if (stage.state === "not-started") pending.push(stage);
     else {
       const ticket = stage.ticket?.replace(/^#/, "") ?? "";
       const group = finished.get(ticket);
-      if (group) {
-        group.stages.push(stage);
-        group.count++;
-      } else finished.set(ticket, { stages: [stage], count: 1 });
+      if (group) group.push(stage);
+      else finished.set(ticket, [stage]);
     }
   }
-  return { waiting, other, finished };
+  return { waiting, working, pending, finished };
 }
 
-export function jumpEntries(flow: Flow, view: string): readonly Jump[] {
-  if (view === "overview") return [
-    ...(flow.waiting.count ? [{ id: "overview:decisions", label: "Needs you" }] : []),
-    { id: "overview:progress-row", label: "Progress" },
-    { id: "observations", label: "Observations" },
-    ...(flow.wayfinder ? [{ id: "overview:tickets", label: "Tickets" }] : []),
-    { id: "overview:decided", label: "Decided" },
-  ];
-  if (view === "topics") return flow.topics.map(t => ({ id: t.id, label: t.title }));
-  return flow.stageEntries.get(view)?.jump ?? [];
-}
 
 function projectProgress(progress: Content["progress"]) {
   const tasks = new Map(progress.tasks.map(task => [task.id, task]));

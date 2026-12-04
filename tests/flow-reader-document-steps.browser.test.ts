@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import { stagesButton } from "./support/reader-layout.ts";
+import { setReaderTheme, stagesButton } from "./support/reader-layout.ts";
 
 const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 
@@ -62,13 +62,13 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     expect(await legacy.locator("ol").evaluate(el => getComputedStyle(el).listStyleType)).toBe("decimal");
     expect(await page.locator(`#${seeded.refs.runbook}-citations-row`).locator("ol").evaluate(el => getComputedStyle(el).listStyleType)).toBe("decimal");
     await stagesButton(page).click();
-    const stages = page.getByRole("tabpanel", { name: "Stages", exact: true });
-    expect(await stages.getByText("In progress · 0 open", { exact: true }).isVisible()).toBe(true);
+    const stages = page.getByRole("dialog", { name: "Stages", exact: true });
+    expect(await stages.getByText("active now", { exact: true }).isVisible()).toBe(true);
     await page.keyboard.press("Escape");
     await stages.waitFor({ state: "hidden" });
     const proof = process.env.FLOW_READER_EVIDENCE;
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

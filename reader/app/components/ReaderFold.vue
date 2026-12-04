@@ -15,10 +15,9 @@ async function change(open: boolean) {
     await nextTick();
     if (stage) {
       stage.style.removeProperty("--stage-scroll-space");
-      const wanted = scrollY + el.getBoundingClientRect().top - top;
-      const available = document.documentElement.scrollHeight - innerHeight;
-      if (open && wanted > available) {
-        stage.style.setProperty("--stage-scroll-space", `${Math.ceil(wanted - available)}px`);
+      const missing = innerHeight - top - (stage.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
+      if (open && missing > 0) {
+        stage.style.setProperty("--stage-scroll-space", `${Math.ceil(missing)}px`);
       }
     }
     restoreReadingAnchor({ el, top });

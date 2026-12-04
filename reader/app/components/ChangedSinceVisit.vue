@@ -26,6 +26,8 @@ function readVisit(value: string | null, revision: number): Visit | undefined {
 const changes = computed(() => flow.value && previous.value && !storageUnavailable.value
   ? changesSinceVisit(flow.value, previous.value) : { entries: [], marked: new Set<string>() });
 const visibleChanges = computed(() => changes.value.entries);
+const visitCount = useState<number | null>("overview-visit-count");
+watchEffect(() => { visitCount.value = storageUnavailable.value || !previous.value || visibleChanges.value.length ? visibleChanges.value.length : null; });
 onReaderReload("visit", () => previous.value ?? null);
 
 onMounted(() => {

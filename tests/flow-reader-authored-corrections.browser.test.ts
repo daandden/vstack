@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -83,7 +84,7 @@ test("authored corrections show current non-consent, retained raw words, histori
     expect(await summary.innerText()).toContain("The uncertain source did not authorize work");
     expect(await summary.innerText()).toContain("Work is authorized");
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       for (const width of [320, 1280, 2560]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(`${opened.live.url}#${q}`);

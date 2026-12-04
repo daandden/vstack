@@ -16,7 +16,7 @@ const progress = computed(() => {
     <ChangedSinceVisit />
     <section aria-labelledby="overview:status">
       <h2 id="overview:status">Status</h2>
-      <ReaderFold id="overview:progress" toggle-id="overview:progress-row" label="Progress" :count="progress" :state="flow.progressLists.blocked ? 'unresolved' : flow.progress.complete ? 'finished' : undefined"><ProgressPanel /></ReaderFold>
+      <ReaderFold id="overview:progress" toggle-id="overview:progress-row" reveal-on-link label="Progress" :count="progress" :state="flow.progressLists.blocked ? 'unresolved' : flow.progress.complete ? 'finished' : undefined"><ProgressPanel /></ReaderFold>
     </section>
     <WayfinderMap v-if="flow.wayfinder" :tickets="flow.wayfinder.tickets" />
     <OverviewDecided :flow="flow" />

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { Button } from "@ui-sdk/vue/button";
-import { goTo, jumpOpen, mapOpen, mapTab, stageCards, tab } from "~/composables/navigation";
+import { goTo, singleKeys, stageCards, tab } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
 import { stageWorkName } from "~/utils/flow";
 
 const { flow } = useReaderState();
+onMounted(() => {
+  try { singleKeys.value = localStorage.getItem("flow-reader:single-keys") !== "false"; } catch {}
+});
 const f = computed(() => flow.value!);
 const view = computed(() => {
   const stage = f.value.stage.get(tab.value);
@@ -21,10 +24,6 @@ function oldest() {
   history.pushState(null, "", `#${id}`);
   void goTo(id, true);
 }
-function openMap() {
-  mapTab.value = "stages";
-  mapOpen.value = true;
-}
 </script>
 
 <template>
@@ -38,17 +37,14 @@ function openMap() {
       <Button v-if="f.waiting.count" data-state="waiting" data-reader-button="normal" class="needs-you" @click="oldest">
         <span class="state-dot" aria-hidden="true" /><span>{{ pill }}</span>
       </Button>
-      <Button id="flow-stages" data-reader-button="quiet" aria-label="Stages" title="Stages (m)" aria-haspopup="dialog" aria-keyshortcuts="m" @click="openMap">
-        <span class="i-lucide-layers size-[1em]" aria-hidden="true" />
-      </Button>
-      <Button id="flow-jump" data-reader-button="quiet" aria-label="Jump" title="Jump (g)" aria-haspopup="dialog" aria-keyshortcuts="g" @click="jumpOpen = true">
-        <span class="i-lucide-list size-[1em]" aria-hidden="true" />
-      </Button>
+      <BarMenu name="Stages" icon="i-lucide-layers" hotkey="m"><StagesMenu :flow="f" /></BarMenu>
+      <BarMenu name="Contents" icon="i-lucide-list" hotkey="g"><ContentsMenu :flow="f" /></BarMenu>
+      <BarMenu name="Reader" icon="i-lucide-sliders-horizontal"><ReaderSettings :flow="f" /></BarMenu>
     </div>
   </nav>
 </template>
 
-<style scoped>
+<style>
 .bar {
   display: flex;
   align-items: center;
@@ -66,8 +62,8 @@ function openMap() {
 .breadcrumbs a { min-inline-size: 24px; font-weight: var(--font-weight-semibold); color: var(--color-text); }
 .breadcrumb-divider { color: var(--color-overlay0); font-size: var(--text-small); }
 .view-name { color: var(--color-subtext1); }
-.bar-actions { flex: none; gap: var(--spacing-1); }
-.bar-actions > [data-reader-button="quiet"] { inline-size: 24px; min-block-size: 24px; padding-inline: 0; }
+.bar-actions { flex: none; max-inline-size: calc(100% - 36px - var(--spacing-2)); gap: var(--spacing-1); }
+.needs-you > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .bar-actions > .needs-you {
   min-block-size: 22px;
   margin-inline-end: var(--spacing-1);

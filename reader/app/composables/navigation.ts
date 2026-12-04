@@ -2,9 +2,8 @@ import { useReaderState } from "~/composables/reader";
 import { savedState } from "~/composables/reload";
 
 export const current = ref<string>();
-export const mapOpen = ref(false);
-export const mapTab = ref("stages");
-export const jumpOpen = ref(false);
+export const openMenu = ref<"Stages" | "Contents" | "Reader">();
+export const singleKeys = ref(true);
 export const tab = ref("overview");
 export const stageCards = shallowReactive(new Map<string, string>());
 export const readerFolds = shallowReactive(new Set<string>());
@@ -75,7 +74,7 @@ function bringIntoView(el: HTMLElement) {
   if (!isWholeTab || startHiddenUnderHeader) place(el);
 }
 
-export async function goTo(id: string, focus: boolean, replaceFragment = false): Promise<boolean> {
+export async function goTo(id: string, focus: boolean, replaceFragment = false, keepCard = false): Promise<boolean> {
   if (typingField(document.activeElement)) {
     heldMove = { id, focus, replaceFragment };
     return true;
@@ -84,7 +83,7 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false):
   if (f?.stage.has(id)) stageCards.delete(id);
   const existing = findTarget(id);
   const question = f?.question.get(id) ?? f?.question.get(existing?.closest<HTMLElement>("[data-reading]")?.dataset.reading ?? "");
-  if (question?.open) stageCards.set(question.stage, question.id);
+  if (question?.open && !keepCard) stageCards.set(question.stage, question.id);
   document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
   await nextTick();
   openReaderFolds(findTarget(id), true);
@@ -349,32 +348,29 @@ export function onHashChange() {
     restoreTypingPositionAfterFragmentNavigation();
     return;
   }
-  mapOpen.value = false;
-  jumpOpen.value = false;
+  openMenu.value = undefined;
   void goTo(id, true);
 }
 
 export function onKey(e: KeyboardEvent) {
   const { flow } = useReaderState();
   if (!shortcutEligible(e)) return;
-  if (e.key === "m" && !jumpOpen.value) {
+  if (!singleKeys.value && e.key.length === 1) return;
+  if (e.key === "m" || e.key === "g") {
     e.preventDefault();
-    if (!mapOpen.value) mapTab.value = "stages";
-    mapOpen.value = !mapOpen.value;
+    const name = e.key === "m" ? "Stages" : "Contents";
+    openMenu.value = openMenu.value === name ? undefined : name;
     return;
   }
-  if (e.key === "g" && !mapOpen.value) {
-    e.preventDefault();
-    jumpOpen.value = !jumpOpen.value;
-    return;
-  }
-  if (mapOpen.value || jumpOpen.value) return;
+  if (openMenu.value) return;
   if (e.key === "n") {
     const f = flow.value;
     const items = f?.stage.has(tab.value) ? f.waiting.byStage.get(tab.value)?.items : f?.waiting.items;
     if (!items?.length) return;
     e.preventDefault();
-    const at = items.findIndex(({ q }) => q.id === stageCards.get(tab.value) || q.id === current.value);
+    const selected = items.findIndex(({ id }) => id === current.value);
+    const card = stageCards.get(tab.value);
+    const at = selected >= 0 || !card ? selected : items.findIndex(({ id }) => id === card);
     const id = items[(at + 1) % items.length]!.q.id;
     history.replaceState(null, "", `#${id}`);
     void goTo(id, true);
@@ -399,7 +395,6 @@ export function onClick(e: MouseEvent) {
   const id = decodeURIComponent(a.getAttribute("href")!.slice(1));
   e.preventDefault();
   if (location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);
-  mapOpen.value = false;
-  jumpOpen.value = false;
-  void goTo(id, true);
+  openMenu.value = undefined;
+  void goTo(id, true, false, !!a.closest('[data-menu="Contents"]'));
 }

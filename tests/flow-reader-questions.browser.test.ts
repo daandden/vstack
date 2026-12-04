@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -70,7 +71,7 @@ test("question context, choices, answers and figures keep their compact themed l
     await page.locator(`#${published.refs.first}`).getByRole("button", { name: "Details", exact: true }).click();
     await page.goto(`${opened.live.url}#${published.refs.first}`);
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       await page.evaluate(async () => { await Promise.all(document.getAnimations().map((a) => a.finished)); });
       if (proof) {
         await page.screenshot({ path: join(proof, `${theme.toLowerCase()}.png`), fullPage: true });

@@ -49,11 +49,10 @@ let arrived = false;
         The Local Flow host stopped answering. This page keeps what it showed and reconnects when the host is back.
       </p>
       <p v-if="updateFailure" class="notice" role="status">{{ updateFailure }}</p>
-      <ContextNotes v-if="tab === 'topics'" />
       <main id="reading" class="grid" aria-label="Flow content">
         <FlowOverview />
         <StagePanel v-for="st in flow.stages" :key="st.id" :stage="st" />
-        <section v-if="flow.topics.length" id="topics" class="panel grid gap-2 py-entry border-bs border-flow-line" data-tab="topics" :hidden="tab !== 'topics'" aria-labelledby="topics-title">
+        <section id="topics" class="panel grid gap-2 py-entry border-bs border-flow-line" data-tab="topics" :hidden="tab !== 'topics'" aria-labelledby="topics-title">
           <h2 id="topics-title">Topic notes</h2>
           <TopicLinks />
           <section v-if="flow.stageless.length" class="grid gap-1 py-2 border-bs border-flow-line" aria-labelledby="topics-historical">
@@ -63,9 +62,6 @@ let arrived = false;
           </section>
         </section>
       </main>
-      <FlowFooter />
-      <MapPanel />
-      <JumpPanel />
     </template>
   </div>
 </template>

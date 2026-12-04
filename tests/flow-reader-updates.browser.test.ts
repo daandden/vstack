@@ -63,6 +63,7 @@ test("eight parked readers release HTTP/1.1 capacity and retain their place thro
       await Bun.sleep(750);
       await route.fulfill({ response });
     });
+    await selected.getByRole("region", { name: "Earlier evidence", exact: true }).getByRole("button", { name: "Context", exact: true }).click();
     const endViewport = await selected.locator(`#${seed.refs.selected}`).evaluate((el) => Math.ceil(
       document.documentElement.scrollHeight - (el.getBoundingClientRect().top + scrollY)
       + parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart) + 6,
@@ -190,7 +191,7 @@ const pagePosition = (page: Page) => page.evaluate(() => ({
 }));
 async function indexedStop(page: Page) {
   await page.keyboard.press("g");
-  const jump = page.getByRole("dialog", { name: "Jump", exact: true });
+  const jump = page.getByRole("dialog", { name: "Contents", exact: true });
   const target = await jump.locator('a[aria-current="location"]').getAttribute("href");
   await page.keyboard.press("Escape");
   await jump.waitFor({ state: "hidden" });
@@ -238,9 +239,9 @@ test("typing holds new questions and outside fragment navigation, then applies o
   try {
     const parallel = submit(other.stage, [documentResult("parallel-target")]).refs["parallel-target"];
     await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-    await page.getByRole("textbox").fill("My draft");
+    const input = page.locator(`#${seed.refs.lesson}`).getByRole("textbox", { name: "Answer", exact: true, includeHidden: true });
+    await input.fill("My draft");
     const before = await pagePosition(page);
-    const input = page.getByRole("textbox", { includeHidden: true });
     const fresh = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("held", "Held while typing")] }]).refs.held;
     await renderedUpdate(page, opened.stage, "Held while typing");
     expect(await pagePosition(page)).toEqual(before);

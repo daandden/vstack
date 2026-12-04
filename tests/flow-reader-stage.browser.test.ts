@@ -77,14 +77,52 @@ const capture = async (page: Page, frame: string, theme: "light" | "dark", heigh
   } finally { await cdp.detach(); }
 };
 
-const bridge = (page: Page, label: string, action: "press" | "setOpen") => page.evaluate(async ({ label, action }) => {
+const bridge = (page: Page, label: string, action: "press" | "setOpen" | "setChecked", value = true) => page.evaluate(async ({ label, action, value }) => {
   const agent = (window as unknown as { flowReaderAgent: ReaderAgent }).flowReaderAgent;
   const entry = agent.snapshot().find(entry => entry.label === label || entry.label?.startsWith(`${label} `));
   if (!entry) throw new Error(`Agent cannot find ${label}: ${JSON.stringify(agent.snapshot())}`);
-  return agent.act({ steps: [{ ref: entry.ref, action, ...(action === "setOpen" ? { args: [true] } : {}) }] });
-}, { label, action });
+  return agent.act({ steps: [{ ref: entry.ref, action, ...(action !== "press" ? { args: [value] } : {}) }] });
+}, { label, action, value });
 
 const title = "Where should the review start?";
+test("the agent can open menu destinations and change reader preferences without answering", async () => {
+  const flow = cli(["open", "--skill", "research", "--title", "Read the decision"]);
+  const { refs } = cli(["submit"], [
+    { kind: "background", ref: "context", title: "Why the report changed", summary: "The policy changed.", sections: [{ heading: "Policy", body: "Use the new policy." }], sources: ["Policy"] },
+    { kind: "round", now: "The choice is ready.", questions: [{ ref: "ask", title, description: "Pick a starting point.", needs: [{ kind: "prose", need: "Know where review starts." }], options: [{ label: "Draft", does: "Read the draft.", gains: ["Catch gaps."], costs: ["Wait for review."] }], brief: decisionBrief("the draft") }] },
+  ]);
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  try {
+    await page.goto(flow.live.url);
+    await page.waitForFunction(() => "flowReaderAgent" in window);
+    expect((await bridge(page, "Stages", "setOpen")).ok).toBe(true);
+    expect((await bridge(page, "Research", "press")).ok).toBe(true);
+    await page.getByRole("region", { name: "Research", exact: true }).waitFor();
+    expect((await bridge(page, "Contents", "setOpen")).ok).toBe(true);
+    expect((await bridge(page, "Why the report changed", "press")).ok).toBe(true);
+    await page.getByRole("heading", { name: "Why the report changed", exact: true }).waitFor();
+    expect(await page.getByRole("button", { name: /^Earlier in this Stage/ }).getAttribute("aria-expanded")).toBe("true");
+    expect((await bridge(page, "Reader", "setOpen")).ok).toBe(true);
+    expect((await bridge(page, "Dark", "press")).ok).toBe(true);
+    expect(await page.locator("html").getAttribute("data-theme")).toBe("dark");
+    expect((await bridge(page, "Single-key shortcuts", "setChecked", false)).ok).toBe(true);
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await page.getByRole("heading", { name: "Why the report changed", exact: true }).waitFor();
+    await page.keyboard.press("g");
+    expect(await page.getByRole("dialog", { name: "Contents" }).count()).toBe(0);
+    await page.getByRole("button", { name: "Reader", exact: true }).click();
+    const shortcuts = page.getByRole("switch", { name: "Single-key shortcuts" });
+    expect(await shortcuts.getAttribute("aria-checked")).toBe("false");
+    await shortcuts.click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("g");
+    await page.getByRole("dialog", { name: "Contents" }).waitFor();
+    expect(cli(["show", "--flow", flow.flow]).next).toEqual([refs.ask]);
+  } finally { await page.close(); }
+});
+
 test("a Stage opens on a Catch-up and one question, with other entries in rows", async () => {
   const flow = cli(["open", "--skill", "implement", "--title", "Plan the review"]);
   const { refs } = cli(["submit"], [
@@ -136,9 +174,9 @@ test("a Stage opens on a Catch-up and one question, with other entries in rows",
     expect((await bridge(page, "Later in this Stage", "setOpen")).ok).toBe(true);
     await stage.getByRole("button", { name: /Who reads next/ }).waitFor();
     expect(await stage.getByRole("heading", { name: "Who reads next?" }).isVisible()).toBe(false);
-    for (const [control, dialog] of [["Stages", "Map"], ["Jump", "Jump"]] as const) {
-      expect((await bridge(page, control, "press")).ok).toBe(true);
-      await page.getByRole("dialog", { name: dialog, exact: true }).waitFor();
+    for (const control of ["Stages", "Contents", "Reader"]) {
+      expect((await bridge(page, control, "setOpen")).ok).toBe(true);
+      await page.getByRole("dialog", { name: control, exact: true }).waitFor();
       await page.keyboard.press("Escape");
     }
     for (const fold of ["Details", "Why I am asking you", "Sources"]) {
@@ -157,6 +195,13 @@ test("a Stage opens on a Catch-up and one question, with other entries in rows",
     await page.waitForFunction(id => document.activeElement?.id === id, laterStop);
     await page.keyboard.press("k");
     await page.waitForFunction(id => document.activeElement?.id === id, refs.first);
+    await page.keyboard.press("g");
+    await page.getByRole("dialog", { name: "Contents" }).getByRole("link", { name: /Who reads next/ }).click();
+    await stage.getByRole("heading", { name: "Who reads next?", exact: true }).waitFor();
+    expect(await later.getAttribute("aria-expanded")).toBe("true");
+    expect(await card.isVisible()).toBe(true);
+    await page.keyboard.press("n");
+    expect(new URL(page.url()).hash).toBe(`#${refs.first}`);
   } catch (error) {
     console.error(browserErrors.join("\n"));
     console.error(await page.locator("body").ariaSnapshot({ timeout: 2000 }).catch(() => "No body"));

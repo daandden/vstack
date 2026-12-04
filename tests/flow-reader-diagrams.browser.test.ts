@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 
 import { decisionBrief } from "./support/decision-brief.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
@@ -112,8 +113,9 @@ test("stored flowcharts redraw with export step routes, boxed edge labels, and t
   try {
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#${opened.stage}`);
+    await page.getByRole("button", { name: "Drawings", exact: true }).click();
     for (const [theme, background] of [["Light", [239, 241, 245]], ["Dark", [30, 30, 46]]] satisfies [string, [number, number, number]][]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       for (const name of Object.keys(sources)) {
         const figure = page.getByRole("img", { name, exact: true });
         await figure.locator("svg").waitFor();
@@ -216,7 +218,7 @@ test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader'
   for (const name of ["hostile", "reading", "captured", "styled"]) {
     await page.locator(`#${submitted.refs[`${name}-question`]}`).getByRole("button", { name: "Details", exact: true }).click();
   }
-  await page.getByRole("button", { name: "Light" }).click();
+  await setReaderTheme(page, "Light");
 
   const hostile = page.getByRole("img", { name: "Hostile labels" });
   await hostile.getByText("Plain text").waitFor();
@@ -246,11 +248,11 @@ test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader'
   await reading.scrollIntoViewIfNeeded();
   await drawnIn(reading, decoder, "latte");
   await page.evaluate(() => { (window as any).sameDocument = true; });
-  await page.getByRole("button", { name: "Dark" }).click();
+  await setReaderTheme(page, "Dark");
   await drawnIn(reading, decoder, "mocha");
   expect(await page.evaluate(() => (window as any).sameDocument)).toBe(true);
 
-  await page.getByRole("button", { name: "Light" }).click();
+  await setReaderTheme(page, "Light");
   const old = page.getByRole("img", { name: "Captured design review" });
   await old.scrollIntoViewIfNeeded();
   await drawnIn(old, decoder, "latte");
@@ -260,7 +262,7 @@ test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader'
   const authored = (f: Locator) => f.evaluate((host) => getComputedStyle(host.shadowRoot!.querySelector('[data-id="a4"] rect')!).fill);
   expect(await authored(reading)).toBe("rgb(18, 52, 86)");
   expect(await authored(styled)).toBe("rgb(18, 52, 86)");
-  await page.getByRole("button", { name: "Dark" }).click();
+  await setReaderTheme(page, "Dark");
   await drawnIn(styled, decoder, "mocha");
   expect(await authored(reading)).toBe("rgb(18, 52, 86)");
   expect(await authored(styled)).toBe("rgb(18, 52, 86)");
@@ -307,7 +309,7 @@ test.each(["mermaid", "svg"] as const)("narrow readers preserve %s label size an
     await figure.locator("svg").waitFor();
     for (const width of [1280, 360]) for (const theme of ["Light", "Dark"]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       const geometry = await figure.evaluate((host) => ({
         fonts: [...host.shadowRoot!.querySelectorAll("text")].filter((t) => t.textContent?.trim()).map((t) => {
           const matrix = t.getScreenCTM()!;

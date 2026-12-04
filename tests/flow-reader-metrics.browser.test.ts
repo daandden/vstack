@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -127,7 +128,7 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     }
     let previousColor = "";
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       const paint = await Promise.all([baselinePaint(0), baselinePaint(1)]);
       const current = paint[1].seriesColor;
       if (previousColor) expect(current).not.toBe(previousColor);
@@ -178,7 +179,7 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     expect(await result.getByRole("status").allTextContents()).toContainEqual(expect.stringMatching(/, 1 sample$/));
     expect(await result.locator("script").count()).toBe(0);
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

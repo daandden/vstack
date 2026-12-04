@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,7 +64,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     await page.goto(`${opened.live.url}#${seeded.refs.cards}`);
     await page.locator(`#${seeded.refs.artifact} iframe`).waitFor();
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       const confirmed = page.getByRole("region", { name: "Ledger", exact: true }).getByRole("button", { name: /Drafts remain during polling.*Confirmed/i });
       expect(await confirmed.isVisible()).toBe(true);
       for (const width of [360, 1280]) {
@@ -161,7 +162,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await quiz.getByText(/Attempts:/).count()).toBe(0);
     if (proof) {
       for (const theme of ["Dark", "Light"]) {
-        await page.getByRole("button", { name: theme, exact: true }).click();
+        await setReaderTheme(page, theme);
         await numberAnswer.focus();
         const name = `quiz-invalid-${theme.toLowerCase()}`;
         await quiz.screenshot({ path: join(proof, `${name}.png`) });

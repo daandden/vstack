@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { repoKey } from "../plugin/skills/vstack-tmp/scripts/scratch.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
@@ -68,6 +69,12 @@ test("an uncovered blocker is the oldest Needs you item until an open question c
     expect(new URL(page.url()).hash).toBe(`#${refs.route}`);
     const overview = page.getByRole("region", { name: "Overview", exact: true });
     await overview.getByRole("link", { name: "Restart the service" }).waitFor();
+    await overview.getByRole("button", { name: /^Choose a recovery route first/ }).click();
+    await page.keyboard.press("g");
+    const contents = page.getByRole("dialog", { name: "Contents", exact: true });
+    expect(await contents.getByText("waiting", { exact: true }).count()).toBe(1);
+    await contents.getByRole("link", { name: /Choose a recovery route first.*waiting/ }).click();
+    await overview.getByRole("link", { name: "Restart the service" }).waitFor();
     expect(await act("Progress", "setOpen")).toBe(true);
     await overview.getByRole("region", { name: "Authored progress" }).getByText("Restart the service", { exact: true }).waitFor();
     const asked = f.cli(["submit"], [{ kind: "round", now: "Recovery waits for the route.", questions: [
@@ -76,6 +83,11 @@ test("an uncovered blocker is the oldest Needs you item until an open question c
     const queue = overview.getByRole("region", { name: "Needs you · 1", exact: true });
     await queue.getByText("unblocks 1 task", { exact: false }).waitFor();
     expect(await queue.getByText("Choose a recovery route first.").count()).toBe(0);
+    await page.keyboard.press("g");
+    expect(await contents.getByText("waiting", { exact: true }).count()).toBe(1);
+    expect(await contents.getByRole("link", { name: /Choose a recovery route first/ }).count()).toBe(0);
+    await contents.getByRole("link", { name: /Choose the recovery route.*waiting/ }).waitFor();
+    await page.keyboard.press("Escape");
     expect(await act("Q1 Choose the recovery route", "setOpen")).toBe(true);
     await queue.getByRole("link", { name: /Open Q1/ }).waitFor();
     expect(await queue.getByRole("link", { name: "Restart the service" }).getAttribute("href")).toBe(`#${refs.recover}`);
@@ -208,7 +220,7 @@ test("returning readers find new and revised blocks in place without authoring o
     expect(await page.locator(`#${seed.refs.report}-r1`).getByRole("heading", { name: "Recovery evidence", exact: true }).isVisible()).toBe(true);
     await page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "Returning reader", exact: true }).click();
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       for (const width of [320, 1280, 2560]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

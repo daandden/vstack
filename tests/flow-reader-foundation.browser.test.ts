@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import { stagesButton } from "./support/reader-layout.ts";
+import { setReaderTheme, openReader, stagesButton } from "./support/reader-layout.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-foundation-")));
@@ -127,27 +127,17 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
     try {
       const page = await context.newPage();
       await page.goto(`${opened.live.url}#overview`);
-      const status = page.getByRole("contentinfo").getByText(/^Closed /);
+      await (await openReader(page)).getByText(/^closed /).waitFor();
+      await page.keyboard.press("Escape");
       await page.locator('[id="overview:progress-row"]').click();
-      await status.waitFor();
       await page.getByRole("region", { name: "Read-only observations" }).getByText("Git", { exact: true }).waitFor();
       await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
       await capture(page, `closed/${theme}`);
       await page.goto(`${opened.live.url}#topics`);
-      const notes = page.getByText("Context and related notes", { exact: true });
-      await notes.focus();
-      await page.keyboard.press("Enter");
-      const backgrounds = page.getByRole("region", { name: "Backgrounds" });
-      await backgrounds.getByRole("link", { name: "Where the checkout cap applies" }).waitFor();
-      expect(await page.getByRole("region", { name: "Term notes" }).getByText("Cap", { exact: true }).isVisible()).toBe(true);
-      expect(await page.getByRole("region", { name: "Backlinks" }).getByRole("link", { name: "Boundary checks" }).isVisible()).toBe(true);
-      expect(await notes.evaluate(el => getComputedStyle(el.parentElement!).paddingBlockEnd)).toBe("8px");
-      expect(await backgrounds.getByRole("list").evaluate(el => getComputedStyle(el).paddingInlineStart)).toBe("12px");
-      await capture(page, `context/${theme}`);
-      await notes.click();
+      expect(await page.getByText("Context and related notes", { exact: true }).count()).toBe(0);
       await stagesButton(page).click();
-      await page.getByRole("tabpanel", { name: "Stages", exact: true }).getByRole("link", { name: "Topics", exact: true }).click();
+      await page.getByRole("dialog", { name: "Stages", exact: true }).getByRole("link", { name: /^Topics\b/ }).click();
       const topics = page.getByRole("region", { name: "Topic notes", exact: true });
       const topic = topics.getByRole("link", { name: "Per-cart cap", exact: true });
       await topic.waitFor();
@@ -163,12 +153,13 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
     try {
       const page = await context.newPage();
       await page.goto(`${reopened.live.url}#overview`);
-      await page.getByRole("contentinfo").getByText(/^Reopened /).waitFor();
+      await (await openReader(page)).getByText(/^reopened /).waitFor();
+      await page.keyboard.press("Escape");
       await page.locator('[id="overview:progress-row"]').click();
       await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
       await stagesButton(page).click();
-      expect(await page.getByRole("tabpanel", { name: "Stages" }).getByRole("link", { name: "Implement", exact: true }).getAttribute("href")).toBe(`#${reopened.stage}`);
+      expect(await page.getByRole("dialog", { name: "Stages" }).getByRole("region", { name: "Agent working" }).getByRole("link", { name: /^Implement\b/ }).getAttribute("href")).toBe(`#${reopened.stage}`);
       await capture(page, `reopened/${theme}`);
     } finally { await context.close(); }
   }
@@ -207,19 +198,20 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     const progressRow = overview.getByRole("button", { name: /^Progress/ });
     expect(await progressRow.getAttribute("aria-expanded")).toBe("false");
     expect(await overview.getByRole("region", { name: "Needs you · 1" }).isVisible()).toBe(true);
-    const footer = page.getByRole("contentinfo");
-    expect(await footer.getByText(`Revision ${submitted.revision}`, { exact: true }).isVisible()).toBe(true);
-    await footer.getByRole("group", { name: "Color theme" }).waitFor();
+    expect(await page.getByRole("contentinfo").count()).toBe(0);
+    const settings = await openReader(page);
+    expect(await settings.getByText(`Revision ${submitted.revision}`, { exact: true }).isVisible()).toBe(true);
+    await settings.getByRole("group", { name: "Color theme" }).waitFor();
+    await page.keyboard.press("Escape");
     expect(await page.getByRole("heading", { level: 1, name: "Reader foundation", exact: true }).innerText()).toBe("Reader foundation");
-    await capture(page, "overview-closed-and-footer");
     await progressRow.click();
     await overview.getByRole("button", { name: /^Wanted end:/ }).click();
     await overview.getByRole("region", { name: "Authored progress", exact: true }).getByText("1 active", { exact: false }).waitFor();
     expect(await overview.getByRole("region", { name: "Read-only observations", exact: true }).isVisible()).toBe(true);
     await overview.getByText("First visit in this browser", { exact: false }).waitFor();
     await stagesButton(page).click();
-    const stageList = page.getByRole("tabpanel", { name: "Stages" });
-    expect(await stageList.getByRole("link", { name: "Implement", exact: true }).getAttribute("href")).toBe(`#${opened.stage}`);
+    const stageList = page.getByRole("dialog", { name: "Stages" });
+    expect(await stageList.getByRole("link", { name: /^Implement\b/ }).getAttribute("href")).toBe(`#${opened.stage}`);
     await stageList.getByRole("link", { name: "Topics" }).click();
     const topic = page.locator("#topics").getByRole("link", { name: "Compact spacing", exact: true });
     expect(await topic.getAttribute("href")).toBe(`#${submitted.refs.spacing}`);
@@ -236,13 +228,12 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     const drawing = await page.getByRole("img", { name: "Read then choose" }).locator("svg").elementHandle();
     const colors: Record<string, string> = {};
     for (const [label, expected] of [["Light", "#eff1f5"], ["Dark", "#1e1e2e"]]) {
-      await page.getByRole("button", { name: label, exact: true }).click();
+      const settings = await openReader(page);
+      const choice = settings.getByRole("button", { name: label, exact: true });
+      await choice.click();
       expect(await bodyColor(page)).toBe(expected);
-      expect(await page.getByRole("button", { name: label, exact: true }).getAttribute("aria-pressed")).toBe("true");
-      expect(await page.getByRole("button", { name: label, exact: true }).evaluate(el => {
-        const css = getComputedStyle(el);
-        return [css.minBlockSize, css.paddingInlineStart, css.borderRadius, css.borderTopColor];
-      })).toEqual(["28px", "8px", "4px", label === "Light" ? "oklch(0.559 0.226 262.1)" : "oklch(0.766 0.111 259.9)"]);
+      expect(await choice.getAttribute("aria-pressed")).toBe("true");
+      await page.keyboard.press("Escape");
       expect(await page.getByRole("heading", { name: "Keep the compact reader?", exact: false }).evaluate(el => {
         const css = getComputedStyle(el);
         const entry = getComputedStyle(el.closest("[data-reading]")!);
@@ -250,7 +241,6 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
       })).toEqual(["18px", "24px", "16px", "16px"]);
       await page.mouse.move(0, 0);
       await page.evaluate(async () => { await Promise.all(document.getAnimations().map((animation) => animation.finished)); });
-      expect(await colorOf(page, ".theme button:first-child", "color")).toBe(label === "Light" ? "#5c5f77" : "#bac2de");
       colors[label!] = await drawing!.evaluate((el) => getComputedStyle(el.querySelector("text")!).fill);
       await capture(page, `${label!.toLowerCase()}-stage`);
       await page.getByRole("navigation", { name: "Flow navigation", exact: true }).locator('a[href="#overview"]').click();
@@ -261,15 +251,15 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
       expect(await overview.getByRole("heading", { name: /Decided ·/ }).isVisible()).toBe(true);
       await capture(page, `${label!.toLowerCase()}-overview`);
       await stagesButton(page).click();
-      await page.getByRole("tabpanel", { name: "Stages", exact: true }).getByRole("link", { name: "Implement", exact: true }).click();
+      await page.getByRole("dialog", { name: "Stages", exact: true }).getByRole("link", { name: /^Implement\b/ }).click();
       await page.getByRole("img", { name: "Read then choose" }).waitFor();
     }
     expect(colors.Light).not.toBe(colors.Dark);
     expect(await drawing!.evaluate((el) => el.isConnected)).toBe(true);
     await page.reload();
-    await page.getByRole("button", { name: "Dark", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Reader", exact: true }).waitFor();
     expect(await bodyColor(page)).toBe("#1e1e2e");
-    await page.getByRole("button", { name: "System", exact: true }).click();
+    await setReaderTheme(page, "System");
     expect(await bodyColor(page)).toBe("#eff1f5");
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === "dark");
@@ -303,12 +293,12 @@ test("Flow lifecycle notices remain outside the Overview goal", async () => {
   const page = await browser.newPage();
   try {
     await page.goto(closed.live.url);
-    const footer = page.getByRole("contentinfo");
-    await footer.getByText(/^Closed\b/).waitFor();
+    const settings = await openReader(page);
+    await settings.getByText(/^closed\b/i).waitFor();
     expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Lifecycle notices");
     const reopened = cli(["reopen", "--flow", opened.flow, "--skill", "explain"]);
-    await footer.getByText(/^Reopened\b/).waitFor();
-    expect(await footer.getByText(`Revision ${reopened.revision}`, { exact: true }).isVisible()).toBe(true);
+    await settings.getByText(/^reopened\b/i).waitFor();
+    expect(await settings.getByText(`Revision ${reopened.revision}`, { exact: false }).isVisible()).toBe(true);
     expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Lifecycle notices");
   } finally {
     await page.close();
@@ -325,8 +315,9 @@ test("the footer theme follows the system on first load and preserves an explici
     try {
       const page = await context.newPage();
       await page.goto(opened.live.url);
-      const system = page.getByRole("contentinfo").getByRole("button", { name: "System", exact: true });
-      const theme = page.getByRole("contentinfo").getByRole("button", { name: new RegExp(`^${picked}$`, "i") });
+      const settings = await openReader(page);
+      const system = settings.getByRole("button", { name: "System", exact: true });
+      const theme = settings.getByRole("button", { name: new RegExp(`^${picked}$`, "i") });
       await system.waitFor();
       expect(await system.getAttribute("aria-pressed")).toBe("true");
       expect(await page.locator("html").getAttribute("data-theme")).toBe(colorScheme);
@@ -335,6 +326,7 @@ test("the footer theme follows the system on first load and preserves an explici
       expect(await bodyColor(page)).toBe(pickedColor);
       expect(await page.evaluate(() => localStorage.getItem("flow-reader:theme"))).toBe(picked);
       await page.reload();
+      await openReader(page);
       await theme.waitFor();
       expect(await theme.getAttribute("aria-pressed")).toBe("true");
       expect(await page.locator("html").getAttribute("data-theme")).toBe(picked);

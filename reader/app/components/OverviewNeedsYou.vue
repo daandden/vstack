@@ -19,7 +19,7 @@ const rows = computed(() => flow.waiting.queue.map(item => {
     <h2 id="overview:decisions-title" class="overview-label">Needs you · {{ flow.waiting.count }}</h2>
     <ol class="list-none">
       <li v-for="{ item, tasks, hint } in rows" :key="item.id">
-        <ReaderFold :id="`waiting-${item.id}`" :toggle-id="'blocker' in item ? item.id : undefined" :reveal-on-link="'blocker' in item" :label="item.title">
+        <ReaderFold :id="`waiting-${item.id}`" :toggle-id="'blocker' in item ? item.id : undefined" reveal-on-link :label="item.title">
           <template #label><span v-if="'q' in item" class="row-number">Q{{ item.q.q }}</span><span v-html="inlineLinkLabel(item.title)" /></template>
           <template #state><span class="fold-count" :data-state="'q' in item ? 'waiting' : 'unresolved'"><span class="state-dot" />{{ 'q' in item ? 'waiting' : 'blocked' }}<time v-if="item.time" :datetime="item.time" :title="eventTime(item.time)">{{ readingAge(item.timestamp, now) }}</time><span v-if="hint"> · {{ hint }}</span><span v-if="marked.has(item.id)"> · new</span></span></template>
           <p v-if="'blocker' in item" v-html="inline(item.blocker.text)" />
