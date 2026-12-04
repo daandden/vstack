@@ -27,7 +27,7 @@ export default defineNuxtConfig({
   colorMode: { preference: "system", fallback: "light", classSuffix: "", dataValue: "theme", storageKey: "flow-reader:theme", disableTransition: true },
   css: ["~/assets/main.css"],
   // Bun resolves omptype's TypeScript export. Bundle it before Nitro's Rollup pass.
-  build: { transpile: ["@oh-my-pi/omptype", "reka-ui"] },
+  build: { transpile: ["@oh-my-pi/omptype"] },
   alias: {
     "#flow": join(sourceRoot, "plugin/skills/flow-page/scripts"),
     "#figures": join(sourceRoot, "plugin/skills/vstack-figures/scripts"),

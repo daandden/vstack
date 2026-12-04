@@ -37,25 +37,24 @@
 [data-slot="button"][data-reader-button="off"], [data-slot="button"][data-reader-button][data-disabled] { opacity: 0.45; cursor: default; }
 [data-slot="button"][data-reader-button]:hover:not([data-disabled], [data-reader-button="off"]) { background: var(--color-surface0); }
 
-.reader-field:focus {
-  border-color: var(--color-blue);
+:is([data-slot="input"], [data-slot="select-trigger"]) {
+  min-block-size: var(--spacing-control);
+  padding-inline: var(--spacing-2);
+  border: 1px solid var(--color-overlay0);
+  border-radius: var(--radius-sm);
+  background: var(--color-base);
 }
 
-.reader-field:is(:focus, [data-state="open"]) {
-  outline: 2px solid transparent;
-  outline-offset: -2px;
+[data-slot="input"] {
+  inline-size: 100%;
+  padding-block: 2px;
+  font-size: var(--text-body);
 }
-
-.reader-field[aria-invalid="true"] {
-  border-color: var(--color-red);
-}
-
-.reader-field[aria-invalid="true"]:is(:focus, [data-state="open"]) {
-  border-width: 2px;
-  border-color: var(--color-red);
-  padding-block: calc(var(--spacing-1) / 2 - 1px);
-  padding-inline: calc(var(--spacing-2) - 1px);
-}
+[data-slot="input"]::placeholder { color: var(--color-overlay0); }
+:is([data-slot="input"], [data-slot="select-trigger"]):is(:focus, [data-open]) { border-color: var(--color-blue); }
+[data-slot="input"][data-invalid] { border-color: var(--color-red); }
+[data-slot="input"][data-invalid]:focus { box-shadow: inset 0 0 0 1px var(--color-red); }
+[data-slot="input"][data-disabled] { cursor: not-allowed; opacity: 0.75; }
 
 @layer base {
   *, *::before, *::after { min-inline-size: 0; }
@@ -92,19 +91,9 @@
   pre { white-space: pre-wrap; font-size: var(--text-small); }
   img, svg, video { display: block; max-inline-size: 100%; block-size: auto; }
   time { color: var(--color-subtext0); font-size: var(--text-small); }
-  details > summary {
-    inline-size: fit-content;
-    color: var(--color-subtext1);
-    font-weight: 600;
-    cursor: pointer;
-    touch-action: manipulation;
-  }
-  :is(a, details > summary):active { color: var(--color-lavender); }
+  a:active { color: var(--color-lavender); }
   @media (hover: hover) and (pointer: fine) {
-    :is(a, details > summary):hover { color: var(--color-lavender); }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    details > summary { transition: color 130ms ease-out, background-color 130ms ease-out; }
+    a:hover { color: var(--color-lavender); }
   }
   li:target { background-color: var(--color-surface0); }
 
@@ -116,7 +105,4 @@
   .bullets { display: grid; gap: 0.125rem; padding-inline-start: 1.25rem; list-style: disc; }
   .bullets ::marker { color: var(--color-overlay0); }
   .entry-id { margin-inline-end: var(--spacing-2); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; text-transform: uppercase; }
-  .disclosure { font-size: var(--text-small); }
-  .disclosure[open] { display: grid; gap: 0.375rem; }
-  .disclosure > :not(summary) { font-size: var(--text-body); }
 }

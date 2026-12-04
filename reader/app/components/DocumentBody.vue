@@ -38,11 +38,10 @@ const code = (text: string, language?: string) => {
         </ol>
         <figure v-else-if="'code' in b && b.language === 'mermaid'" class="figure grid grid-cols-[minmax(0,1fr)] gap-1.5 justify-items-start">
           <DiagramFigure :source="b.code" :name="`${sec.heading} diagram ${i + 1}`" />
-          <details :data-reload-key="b.code" class="disclosure source code grid-cols-[minmax(0,1fr)] justify-self-stretch">
-            <summary>Source</summary>
+          <ReaderFold :id="`${sec.anchor}-source-${i + 1}`" label="Source" quiet class="justify-self-stretch">
             <CodeFrame :html="esc(b.code)" language="mermaid" />
             <p v-if="b.source" class="quiet">{{ b.source }}</p>
-          </details>
+          </ReaderFold>
         </figure>
         <CodeFrame v-else-if="'code' in b" :html="code(b.code, b.language)" :language="b.language">
           <template v-if="b.language || b.source" #caption>{{ [b.language, b.source].filter(Boolean).join(" · ") }}</template>

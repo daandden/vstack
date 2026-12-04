@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { getCoreRowModel, useVueTable, type ColumnDef } from "@tanstack/vue-table";
 import type { MetricsView } from "#flow/model.ts";
-import Table from "~/components/ui/Table.vue";
 
 const props = defineProps<{ measurement: MetricsView["measurements"][number] }>();
 const palette = ["var(--color-blue)", "var(--color-mauve)", "var(--color-teal)", "var(--color-peach)", "var(--color-pink)", "var(--color-green)", "var(--color-lavender)", "var(--color-yellow)"];
@@ -35,7 +34,8 @@ const table = useVueTable({
       <div class="metrics-plot">
         <MetricsPlot :measurement="measurement" :series="series" />
       </div>
-      <Table class="border-collapse tabular-nums">
+      <div class="w-full overflow-auto">
+      <table class="w-full border-collapse tabular-nums">
         <caption data-slot="table-caption" class="chart-data-caption">{{ measurement.name }} chart data</caption>
         <thead data-slot="table-header">
           <tr v-for="group in table.getHeaderGroups()" :key="group.id" data-slot="table-row">
@@ -49,7 +49,8 @@ const table = useVueTable({
             <td v-for="cell in row.getVisibleCells()" :key="cell.id" data-slot="table-cell" class="chart-data-cell">{{ cell.getValue() }}</td>
           </tr>
         </tbody>
-      </Table>
+      </table>
+      </div>
     </div>
   </div>
 </template>

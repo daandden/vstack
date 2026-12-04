@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { defaultDocument, useEventListener } from "@vueuse/core";
-import Select from "~/components/ui/Select.vue";
 import type { ResultView } from "~/utils/flow";
 import { difference, object, type ObjectValue } from "~/utils/difference";
 
@@ -44,7 +43,7 @@ const changes = computed(() => difference(content(earlier.value), content(props.
       <div :id="anchor(earlier)" class="grid gap-2.5">
       <div class="flex flex-wrap items-center gap-2">
         <label :for="`${r.id}-earlier`">Earlier snapshot</label>
-        <Select
+        <ReaderSelect
           :id="`${r.id}-earlier`"
           label="Earlier snapshot"
           :model-value="String(earlier.changed)"

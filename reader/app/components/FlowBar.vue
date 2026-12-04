@@ -39,7 +39,7 @@ function oldest() {
         <span class="tasks-crumb-name">All tasks</span><span class="tasks-crumb-back i-lucide-chevron-left" aria-hidden="true" />
       </ReaderLink>
       <span class="breadcrumb-divider tasks-divider" aria-hidden="true">/</span>
-      <a href="#overview" :title="f.flow.title" dir="auto">{{ f.flow.title }}</a>
+      <ReaderLink href="#overview" :title="f.flow.title" dir="auto">{{ f.flow.title }}</ReaderLink>
       <span class="breadcrumb-divider view-divider" aria-hidden="true">/</span>
       <span class="view-name" :title="view" dir="auto">{{ view }}</span>
     </div>

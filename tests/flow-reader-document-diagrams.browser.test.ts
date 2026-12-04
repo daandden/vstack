@@ -60,16 +60,16 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
     const figure = page.locator('[data-shape="document"] .doc-section figure').first();
     expect(await figure.locator("figcaption").count()).toBe(0);
     expect(await figure.locator(".figure-title").count()).toBe(0);
-    const disclosure = figure.locator("details.source");
-    expect(await disclosure.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
-    expect(await disclosure.locator("pre").isVisible()).toBe(false);
-    await disclosure.locator("summary").focus();
-    await page.keyboard.press("Enter");
-    expect(await disclosure.locator("pre code").textContent()).toBe(source);
-    expect(await disclosure.innerText()).toContain("docs/spec.md:12");
+    const disclosure = figure.getByRole("button", { name: "Source", exact: true });
+    expect(await disclosure.getAttribute("aria-expanded")).toBe("false");
+    expect(await figure.locator("pre").isVisible()).toBe(false);
+    await disclosure.press("Enter");
+    await figure.locator("pre").waitFor();
+    expect(await figure.locator("pre code").textContent()).toBe(source);
+    expect(await figure.innerText()).toContain("docs/spec.md:12");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.keyboard.press("Enter");
-    expect(await disclosure.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
+    await disclosure.press("Enter");
+    expect(await disclosure.getAttribute("aria-expanded")).toBe("false");
     expect(await page.locator('[data-shape="document"] .doc-section figure.code[data-language="text"] pre code').textContent()).toBe(plain);
     expect(await page.locator("figure.code figcaption").innerText()).toBe("text · docs/example.txt:1");
     const paints = () => diagram.evaluate((host) => {

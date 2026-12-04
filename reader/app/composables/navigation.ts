@@ -26,11 +26,7 @@ function openReaderFolds(el: HTMLElement | null | undefined, includeTarget: bool
 }
 
 const shown = (el: Element) => el.getClientRects().length > 0;
-export const stops = () => [...document.querySelectorAll<HTMLElement>("[data-stop]:not(details[open])")].filter(el => {
-  if (!shown(el)) return false;
-  const parent = el.matches("details[data-reading-fold] > summary") ? el.parentElement?.parentElement : el.parentElement;
-  return !parent?.closest("details[data-reading-fold]:not([open])");
-});
+const stops = () => [...document.querySelectorAll<HTMLElement>("[data-stop]")].filter(shown);
 const tabs = () => [...document.querySelectorAll<HTMLElement>("[data-tab]")].map((el) => el.dataset.tab!);
 export const tabOf = (el: Element) => el.closest<HTMLElement>("[data-tab]")?.dataset.tab;
 
@@ -46,14 +42,6 @@ function findTarget(id: string): HTMLElement | null {
   return el;
 }
 
-export function resolve(id: string): HTMLElement | null {
-  const el = findTarget(id);
-  const fold = el?.dataset.foldTarget ? document.getElementById(el.dataset.foldTarget) : el;
-  if (fold instanceof HTMLDetailsElement && fold.hasAttribute("data-reading-fold")) fold.open = true;
-  for (let parent = el?.parentElement; parent; parent = parent.parentElement) if (parent instanceof HTMLDetailsElement) parent.open = true;
-  return el;
-}
-
 async function reveal(el: HTMLElement) {
   const owner = tabOf(el);
   if (owner && owner !== tab.value) {
@@ -63,7 +51,7 @@ async function reveal(el: HTMLElement) {
 }
 
 function focusOn(el: HTMLElement) {
-  if (!el.matches("a[href], button, input, select, summary, textarea, [tabindex]")) el.tabIndex = -1;
+  if (!el.matches("a[href], button, input, select, textarea, [tabindex]")) el.tabIndex = -1;
   el.focus({ preventScroll: true });
 }
 
@@ -93,7 +81,7 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false, 
   await nextTick();
   openReaderFolds(findTarget(id), true);
   await nextTick();
-  const el = resolve(id);
+  const el = findTarget(id);
   if (!el) return false;
   const entering = tabOf(el) !== tab.value;
   await reveal(el);
@@ -185,17 +173,10 @@ export function onScroll() {
   markFromScroll();
 }
 
-function hidingDisclosure(el: Element): HTMLDetailsElement | undefined {
-  for (let child = el; child.parentElement; child = child.parentElement) {
-    const parent = child.parentElement;
-    if (parent instanceof HTMLDetailsElement && !parent.open && child !== parent.querySelector(":scope > summary")) return parent;
-  }
-}
-
 export function readingAnchor(): { el: HTMLElement; top: number } | undefined {
   const visible = (el: Element | null) => {
     const box = el?.getBoundingClientRect();
-    return !!el && !!box && box.top < innerHeight && box.bottom > 0 && !hidingDisclosure(el);
+    return !!el && !!box && box.top < innerHeight && box.bottom > 0;
   };
   const target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
   const selected = current.value ? document.getElementById(current.value) : null;
@@ -212,32 +193,21 @@ export function restoreReadingAnchor(anchor: ReturnType<typeof readingAnchor>) {
   keepSelectionAtCurrentScroll();
 }
 
-const readingDetail = "details:is([id], [data-reload-key]):not([data-navigation-fold])";
-const readingDetails = () => document.querySelectorAll<HTMLDetailsElement>(readingDetail);
-const detailKey = (el: HTMLDetailsElement) => el.id || JSON.stringify([el.parentElement?.closest("[id]")?.id, el.dataset.reloadKey]);
 const generatedId = /^v-\d/;
 
 function focusKey(el: Element): string | undefined {
   if (!(el instanceof HTMLElement)) return;
   if (el.dataset.reloadFocus) return `control:${el.dataset.reloadFocus}`;
   if (el.id && !generatedId.test(el.id)) return `id:${el.id}`;
-  if (el.matches("summary") && el.parentElement instanceof HTMLDetailsElement && el.parentElement.matches(readingDetail)) {
-    return `summary:${detailKey(el.parentElement)}`;
-  }
   if (el instanceof HTMLAnchorElement && el.hasAttribute("href")) {
-    const scope = el.closest("[id], details[data-reload-key]");
-    return `link:${JSON.stringify([scope instanceof HTMLDetailsElement ? detailKey(scope) : scope?.id, el.getAttribute("href")])}`;
+    return `link:${JSON.stringify([el.closest("[id]")?.id, el.getAttribute("href")])}`;
   }
 }
 
 function findFocus(key: string) {
   if (key.startsWith("id:")) return document.getElementById(key.slice(3));
-  const matches = [...document.querySelectorAll<HTMLElement>("summary, [data-reload-focus], a[href]")].filter(el => focusKey(el) === key);
+  const matches = [...document.querySelectorAll<HTMLElement>("[data-reload-focus], a[href]")].filter(el => focusKey(el) === key);
   return matches.length === 1 ? matches[0] : undefined;
-}
-
-function revealAncestors(el: HTMLElement | null | undefined) {
-  for (let fold = el && hidingDisclosure(el); fold; fold = hidingDisclosure(fold)) fold.open = true;
 }
 
 export function captureReadingPlace() {
@@ -249,7 +219,6 @@ export function captureReadingPlace() {
     resultRevisions: Array.from(document.querySelectorAll("[data-result-revision]"), el => el.id),
     hash: location.hash, tab: tab.value, current: current.value, y: scrollY,
     anchor: anchor?.el.id, top: anchor?.top,
-    openDetails: [...readingDetails()].filter(el => el.open).map(detailKey),
     focusKey: focused ? focusKey(focused) : undefined,
     selection: focused instanceof HTMLTextAreaElement ? [focused.selectionStart, focused.selectionEnd] : undefined,
   };
@@ -261,7 +230,7 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
   if (!tabs().includes(saved.tab)) return false;
   tab.value = saved.tab;
   if (saved.stageCard) stageCards.set(saved.tab, saved.stageCard);
-  for (const fold of saved.readerFolds ?? []) if (typeof fold === "string") setReaderFold(fold, true);
+  for (const fold of saved.readerFolds ?? saved.openDetails ?? saved.folds ?? []) if (typeof fold === "string") setReaderFold(fold, true);
   if (saved.current !== undefined) current.value = saved.current;
   await nextTick();
   const fragment = saved.hash.length > 1 ? decodeURIComponent(saved.hash.slice(1)) : "";
@@ -272,29 +241,9 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
     if (typeof revision === "string" && revision) document.dispatchEvent(new CustomEvent("flow-reveal", { detail: revision }));
   }
   await nextTick();
-  if (saved.openDetails) {
-    const open = new Set(saved.openDetails);
-    for (const el of readingDetails()) {
-      if (el.open !== open.has(detailKey(el))) el.open = !el.open;
-      if (!saved.readerFolds && el.open) openReaderFolds(el, false);
-    }
-    if (!saved.readerFolds) {
-      for (const panel of document.querySelectorAll<HTMLElement>("[data-reader-fold-panel]")) {
-        if (open.has(panel.dataset.readerFoldPanel)) openReaderFolds(panel, false);
-      }
-    }
-  } else {
-    // Before this format, `details` held ordinals in a layout that no longer exists.
-    // Restore only the old ID-based folds, anchor, and focus.
-    for (const id of saved.folds ?? []) {
-      const el = typeof id === "string" && document.getElementById(id);
-      if (el instanceof HTMLDetailsElement && el.hasAttribute("data-reading-fold")) el.open = true;
-    }
-  }
-  const anchor = saved.openDetails ? findTarget(id) : resolve(id);
+  const anchor = findTarget(id);
   const field = saved.focusKey ? findFocus(saved.focusKey)
     : saved.focus && !generatedId.test(saved.focus) ? document.getElementById(saved.focus) : null;
-  if (!saved.openDetails) revealAncestors(field);
   if (!saved.readerFolds) {
     openReaderFolds(anchor, !saved.openDetails);
     openReaderFolds(field, false);
@@ -305,7 +254,7 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
   field?.focus({ preventScroll: true });
   if (field instanceof HTMLTextAreaElement && saved.selection) field.setSelectionRange(saved.selection[0], saved.selection[1]);
   scrollTo({ top: saved.y, behavior: "instant" });
-  if (anchor && saved.top !== undefined && !hidingDisclosure(anchor)) restoreReadingAnchor({ el: anchor, top: saved.top });
+  if (anchor && saved.top !== undefined && shown(anchor)) restoreReadingAnchor({ el: anchor, top: saved.top });
   keepSelectionAtCurrentScroll();
   return true;
 }

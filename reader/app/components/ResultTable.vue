@@ -5,9 +5,7 @@ import {
 } from "@tanstack/vue-table";
 import { defaultDocument, useEventListener } from "@vueuse/core";
 import { Button } from "@ui-sdk/vue/button";
-import Input from "~/components/ui/Input.vue";
-import Select from "~/components/ui/Select.vue";
-import Table from "~/components/ui/Table.vue";
+import { Input } from "@ui-sdk/vue/input";
 import type { ResultView } from "~/utils/flow";
 
 type Entry = ResultView["entries"][number];
@@ -78,8 +76,8 @@ function statusValue(id: string) {
   const value: unknown = table.getColumn(id)?.getFilterValue();
   return typeof value === "string" ? value : allStatuses;
 }
-function setStatus(id: string, value: string | undefined) {
-  table.getColumn(id)?.setFilterValue(value === allStatuses ? undefined : value);
+function setStatus(id: string, value: string | null) {
+  table.getColumn(id)?.setFilterValue(value === allStatuses ? undefined : value ?? undefined);
 }
 
 const filename = /^(?:[^\s/\\`]+[/\\])*[^\s/\\`]+\.[a-z][a-z\d]*$/i;
@@ -122,16 +120,15 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
       <div class="w-75 max-w-full">
         <Input
           :id="`${r.anchor}-search`"
-          :model-value="search"
+          v-model="search"
           type="text"
           placeholder="Search this table"
           class="table-search"
-          @update:model-value="search = String($event ?? '')"
           aria-label="Filter rows"
         />
       </div>
       <div v-for="c in statuses" :key="c.id" class="w-50 max-w-full">
-        <Select
+        <ReaderSelect
           :id="`${r.anchor}-${c.id}`"
           :label="c.label"
           :prefix="`${c.title}: `"
@@ -143,7 +140,8 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
       </div>
       <Button v-if="search || statuses.some(c => statusValue(c.id) !== allStatuses)" data-reader-button="quiet" @click="search = ''; table.resetColumnFilters()">Clear</Button>
     </div>
-    <Table class="border-collapse tabular-nums">
+    <div class="w-full overflow-auto">
+    <table class="w-full border-collapse tabular-nums">
       <caption data-slot="table-caption" class="sr-only">{{ r.title }}</caption>
       <thead data-slot="table-header" class="result-head">
         <tr v-for="group in table.getHeaderGroups()" :key="group.id" data-slot="table-row">
@@ -198,7 +196,8 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
           <td :colspan="columns.length" data-slot="table-cell" class="py-1 px-2 text-center text-body leading-body text-flow-subtext">No matching rows.</td>
         </tr>
       </tbody>
-    </Table>
+    </table>
+    </div>
   </div>
 </template>
 

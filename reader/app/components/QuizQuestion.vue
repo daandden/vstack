@@ -19,14 +19,21 @@ import type { Quiz } from "#flow/model.ts";
 import { grade, type Attempt } from "~/composables/learning";
 import { Button } from "@ui-sdk/vue/button";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/vue/radio";
-import Field from "./ui/Field.vue";
-import Input from "./ui/Input.vue";
+import { Field, FieldError, FieldLabel } from "@ui-sdk/vue/field";
+import { Input } from "@ui-sdk/vue/input";
 
 const { q, attempts } = defineProps<{ q: Quiz["questions"][number]; attempts: readonly Attempt[] }>();
 const emit = defineEmits<{ answer: [answer: string] }>();
 const id = useId();
 const checkLabel = computed(() => `Check answer: ${q.prompt}`);
 const confirmSave = computed(() => `Save your quiz progress for “${q.prompt}” with this Flow?`);
+const errorId = `${id}-error`;
+function messages(errors: readonly (string | { message: string } | undefined)[]) {
+  return [...new Set(errors.flatMap(error => {
+    const message = typeof error === "string" ? error : error?.message;
+    return message ? [message] : [];
+  }))];
+}
 const isNumber = computed(() => "number" in q.answer);
 const schema = computed(() => q.choices ? choiceSchema : isNumber.value ? numberSchema : textSchema);
 const validator = computed<StandardSchemaV1<{ answer: string }, { answer: string | number }>>(() => schema.value);
@@ -51,19 +58,28 @@ const correct = computed(() => {
     <component :is="form.Field" v-slot="{ field }" name="answer">
       <fieldset class="m-0 min-w-0 basis-full border-0 p-0">
         <legend class="mbe-1 font-semibold" v-html="inline(q.prompt)" />
-        <Field :id="id" :label="q.choices ? undefined : 'Answer'" :horizontal="!q.choices" :errors="field.state.meta.errors">
-          <template #default="{ control }">
-            <RadioGroup v-if="q.choices" :name="id" :aria-label="q.prompt" :value="field.state.value" class="grid" @value-change="field.handleChange($event ?? '')">
+        <Field :invalid="field.state.meta.errors.length ? true : undefined" class="grid min-w-0 gap-1">
+          <div v-if="q.choices" class="grid gap-1">
+            <RadioGroup :name="id" :aria-label="q.prompt" :value="field.state.value" class="grid" @value-change="field.handleChange($event ?? '')">
               <label v-for="c in q.choices" :key="c.ref" class="flex [min-block-size:var(--spacing-control)] flex-wrap items-center gap-2">
-                <Radio :value="c.ref" :aria-label="c.label" :aria-invalid="control['aria-invalid']" :aria-describedby="control['aria-describedby']"
+                <Radio :value="c.ref" :aria-label="c.label" :aria-invalid="field.state.meta.errors.length ? true : undefined" :aria-describedby="field.state.meta.errors.length ? errorId : undefined"
                   class="grid size-3 place-items-center rounded-full border border-flow-dimmed" @blur="field.handleBlur()" @keydown.enter.prevent="form.handleSubmit()">
                   <RadioIndicator class="size-1.5 rounded-full bg-flow-blue" />
                 </Radio> {{ c.label }}
               </label>
             </RadioGroup>
-            <Input v-else v-bind="control" :model-value="field.state.value" :inputmode="isNumber ? 'decimal' : undefined" type="text" class="max-w-30 text-small" @update:model-value="field.handleChange(String($event ?? ''))" @blur="field.handleBlur()" />
-          </template>
-          <template v-if="!q.choices" #action><Button type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal">Check answer</Button></template>
+          </div>
+          <div v-else class="flex flex-wrap items-center gap-2">
+            <FieldLabel>Answer</FieldLabel>
+            <Input :value="field.state.value" :aria-label="`Answer: ${q.prompt}`" :inputmode="isNumber ? 'decimal' : undefined" type="text" class="max-w-30" @value-change="field.handleChange" @blur="field.handleBlur()" />
+            <Button type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal">Check answer</Button>
+          </div>
+          <FieldError v-if="field.state.meta.errors.length" :id="errorId" match role="alert" class="grid gap-1 text-small text-flow-red">
+            <span v-for="message in messages(field.state.meta.errors)" :key="message" class="flex items-start gap-1">
+              <span class="i-lucide-circle-alert mbs-0.5 shrink-0 text-[length:1.1667em]" aria-hidden="true" />
+              <span>{{ message }}</span>
+            </span>
+          </FieldError>
         </Field>
       </fieldset>
       <Button v-if="q.choices" type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal" class="quiz-check">Check answer</Button>
