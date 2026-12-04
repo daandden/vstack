@@ -56,7 +56,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
     const table = { kind: "result", ref: "evidence", shape: "table", title: "Restart evidence", columns: ["Check"], rows: [{ ref: "restart", cells: ["Host restart"] }] };
     const seed = cli(["submit"], { version: 1, items: [
       table,
-      { kind: "result", shape: "document", title: "Long reading context", sections: [{ heading: "Evidence", blocks: [{ prose: "Keep reading the captured evidence. ".repeat(1000) }] }] },
+      { kind: "result", ref: "context", shape: "document", title: "Long reading context", sections: [{ heading: "Evidence", blocks: [{ prose: "Keep reading the captured evidence. ".repeat(1000) }] }] },
       { kind: "round", now: "The saved draft is ready for review.", questions: [{
         title: "Retain the draft after replacement?",
         ref: "prior",
@@ -123,8 +123,17 @@ test("generation swaps refresh unchanged content and restore the reading positio
     await page.getByRole("link", { name: "Open revision 1 →" }).click();
     const historical = page.locator(`#${seed.refs.evidence}-r1`).getByRole("heading", { name: "Restart evidence" });
     await historical.waitFor();
+    const earlier = page.getByRole("button", { name: /^Earlier in this Stage/ });
+    if (await earlier.getAttribute("aria-expanded") === "false") await earlier.click();
+    const context = page.getByRole("button", { name: /^Long reading context/ });
+    await context.click();
+    const longResult = page.locator(`#${seed.refs.context}`);
+    const evidenceSection = longResult.getByRole("button", { name: "Evidence", exact: true });
+    await evidenceSection.click();
     await page.evaluate(() => scrollTo(0, 1200));
     const position = await page.evaluate(() => ({ hash: location.hash, y: scrollY }));
+    expect(position.y).toBe(1200);
+    expect(await longResult.getByText(/^Keep reading the captured evidence/).isVisible()).toBe(true);
     const before = await versions(), loads = contentLoads;
     appendFileSync(join(skills, "flow-page/scripts/fields.ts"), "\n;\n");
     seal();
@@ -160,6 +169,25 @@ test("generation swaps refresh unchanged content and restore the reading positio
     expect(await legacyQuestion(evidence, { openDetails: [questionFold, `${linkedQuestion}-sources-context`], focusKey: `id:${evidence}` })).toEqual([true, true, true]);
     await attempts.evaluate(() => document.fonts.ready.then(() => undefined));
     const attemptPosition = await attempts.evaluate(() => ({ hash: location.hash, y: scrollY }));
+    const waitingPages = await Promise.all((["dark", "light"] as const).map(async colorScheme => {
+      const waiting = await browser.newPage({ colorScheme, viewport: { width: 880, height: 720 } });
+      await waiting.goto(`${url}#${retry}`);
+      await waiting.getByRole("heading", { name: "Keep the original draft?", exact: true }).waitFor({ timeout: 5000 });
+      await waiting.evaluate(() => {
+        let accepted = 0, rejected = 6 * 1024 * 1024;
+        while (accepted + 1 < rejected) {
+          const length = Math.floor((accepted + rejected) / 2);
+          try {
+            sessionStorage.setItem("reader-fixture-quota", "x".repeat(length));
+            accepted = length;
+          } catch (error) {
+            if (!(error instanceof DOMException) || error.name !== "QuotaExceededError") throw error;
+            rejected = length;
+          }
+        }
+      });
+      return { waiting, colorScheme };
+    }));
     const stable = await versions();
     const reader = join(skills, "flow-page/reader/index.html"), good = readFileSync(reader, "utf8");
     writeFileSync(reader, good + "\n<!-- incomplete update -->\n");
@@ -172,7 +200,22 @@ test("generation swaps refresh unchanged content and restore the reading positio
       const loaded = document.querySelector<HTMLMetaElement>('meta[name="flow-reader-generation"]')?.content;
       return loaded && loaded !== old;
     };
-    await Promise.all([page, bare, attempts, closedEvidence, closedChoices].map(async tab => {
+    const proof = process.env.FLOW_READER_EVIDENCE;
+    await Promise.all(waitingPages.map(async ({ waiting, colorScheme }) => {
+      await waiting.getByRole("status").filter({ hasText: "A reader update is waiting until this page can save where you were." }).waitFor({ timeout: 10_000 });
+      expect(await waiting.locator('meta[name="flow-reader-generation"]').getAttribute("content")).toBe(before.readerGeneration);
+      expect(new URL(waiting.url()).hash).toBe(`#${retry}`);
+      expect(await waiting.getByRole("heading", { name: "Keep the original draft?", exact: true }).isVisible()).toBe(true);
+      if (proof) {
+        mkdirSync(proof, { recursive: true });
+        await waiting.evaluate(() => scrollTo(0, 0));
+        const png = await waiting.screenshot();
+        await Bun.write(join(proof, `update-waiting-${colorScheme}.webp`), await new Bun.Image(png).webp({ lossless: true }).bytes());
+        writeFileSync(join(proof, `update-waiting-${colorScheme}.aria.txt`), await waiting.locator("body").ariaSnapshot());
+      }
+      await waiting.evaluate(() => sessionStorage.removeItem("reader-fixture-quota"));
+    }));
+    await Promise.all([page, bare, attempts, closedEvidence, closedChoices, ...waitingPages.map(({ waiting }) => waiting)].map(async tab => {
       await tab.waitForFunction(generationChanged, before.readerGeneration, { timeout: 20_000 });
       await tab.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
     }));
@@ -191,7 +234,6 @@ test("generation swaps refresh unchanged content and restore the reading positio
     expect(new URL(bare.url()).hash).toBe("");
     expect(await bare.getByRole("region", { name: /^Needs you ·/ }).isVisible()).toBe(true);
     await bare.waitForFunction(() => document.activeElement?.id === "overview:progress-row", undefined, { timeout: 4000 });
-    const proof = process.env.FLOW_READER_EVIDENCE;
     if (proof) {
       mkdirSync(proof, { recursive: true });
       writeFileSync(join(proof, "overview-generation-restored.aria.txt"), await bare.locator("body").ariaSnapshot());
@@ -202,6 +244,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
     expect((await versions()).readerGeneration).not.toBe(before.readerGeneration);
     expect(errors).toEqual([]);
     expect(await historical.isVisible()).toBe(true);
+    expect(await longResult.getByText(/^Keep reading the captured evidence/).isVisible()).toBe(true);
     expect(await page.evaluate(() => location.hash)).toBe(position.hash);
     expect(Math.abs(await page.evaluate(() => scrollY) - position.y)).toBeLessThan(4);
     expect(readerWrites).toBe(0);

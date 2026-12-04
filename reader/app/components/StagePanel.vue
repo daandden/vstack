@@ -10,6 +10,7 @@ const entries = computed(() => stageView(f.value, stage.id, stageCards.get(stage
 const earlier = computed(() => `${stage.id}-earlier`);
 const later = computed(() => `${stage.id}-later`);
 const openCount = computed(() => f.value.waiting.byStage.get(stage.id)?.count ?? 0);
+const empty = computed(() => !entries.value.card && !entries.value.earlierCount && !entries.value.later.length);
 const earlierCount = computed(() => {
   const { earlierCount, decidedCount, earlierHistorical, earlierPublished } = entries.value;
   const assumedExtras = (parts: typeof earlierHistorical) => parts.reduce((sum, part) => sum + (part.type === 'assumed' ? part.count - 1 : 0), 0);
@@ -20,11 +21,13 @@ const earlierCount = computed(() => {
 
 <template>
   <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
-    <FlowCatchUp :flow="f" :stage="stage.id" :card="entries.card?.id" :earlier-open="readerFolds.has(earlier)" />
+    <FlowCatchUp :flow="f" :stage="stage.id" :card="entries.card?.id" :earlier-open="readerFolds.has(earlier)" :empty="empty" />
     <ReaderFold v-if="entries.earlierCount" :id="earlier" label="Earlier in this Stage" :count="earlierCount" :keep-card="entries.card?.id">
-      <p v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="quiet pbs-3">Historical content in retained order. Exact publication order is unknown.</p>
+      <h3 v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="quiet pbs-3">
+        Older entries, order not recorded
+      </h3>
       <StageReading :sections="entries.earlierHistorical" />
-      <div v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="border-bs border-flow-line" />
+      <h3 v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="quiet pbs-2">In order of publication</h3>
       <StageReading :sections="entries.earlierPublished" />
     </ReaderFold>
     <ReadingEntry v-if="entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
@@ -34,7 +37,7 @@ const earlierCount = computed(() => {
       <StageEntryRow v-for="{ block, title } in entries.later" :key="block.id" :block="block" :title="title" />
     </ReaderFold>
     <p v-if="openCount === 0" class="quiet" role="status">This Stage has no open questions.</p>
-    <p v-if="!entries.card && !entries.earlierCount" class="quiet">Nothing recorded yet.</p>
+    <p v-if="empty && stage.state !== 'in-progress'" class="quiet">Nothing recorded yet.</p>
   </section>
 </template>
 
@@ -43,7 +46,7 @@ const earlierCount = computed(() => {
   display: grid;
   align-content: start;
   gap: var(--spacing-4);
-  padding-block-start: 12px;
+  padding-block-start: var(--reader-view-start, var(--spacing-3));
   padding-block-end: var(--stage-scroll-space, 0px);
   overflow-anchor: none;
 }

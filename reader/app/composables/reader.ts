@@ -16,7 +16,7 @@ const here = (path: string) => new URL(path, location.href);
 
 async function fetchJson<T>(path: string): Promise<T> {
   const r = await fetch(here(path), { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(5000) });
-  if (!r.ok) throw new Error(`the Local Flow host answered ${r.status} for ${path}`);
+  if (!r.ok) throw new Error(`the Local Flow host answered ${r.status}`);
   return (await r.json()) as T;
 }
 
@@ -34,9 +34,11 @@ export function startReader(applyUpdate: (change: () => void) => Promise<void>) 
           reloadReader();
           return;
         } catch {
-          updateFailure.value = "The reader update is waiting until this browser can save your reading position.";
+          if (!updateFailure.value) await applyUpdate(() => {
+            updateFailure.value = "A reader update is waiting until this page can save where you were.";
+          });
         }
-      } else updateFailure.value = undefined;
+      } else if (updateFailure.value) await applyUpdate(() => { updateFailure.value = undefined; });
       seenReader ??= versions.readerGeneration;
       const replaced = seenHost !== undefined && versions.hostGeneration !== seenHost;
       if (!flow.value || replaced || versions.revision > flow.value.revision) {

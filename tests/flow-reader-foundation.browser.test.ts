@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
 import { setReaderTheme, openReader, stagesButton } from "./support/reader-layout.ts";
+import { actThroughReader } from "./support/reader-agent.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-foundation-")));
@@ -74,36 +75,75 @@ test("Results offer no comment controls before or after selecting a passage", as
   }
 });
 
-test("the reader shows a compact reconnecting notice without dropping the rendered Flow", async () => {
+test("the compatibility reader shows loading, an unreadable Flow, and the retried Overview", async () => {
+  const { live } = cli(["open", "--skill", "implement", "--title", "Recover the reader"]);
+  const versions = new URL("versions", live.url).href;
+  const assets = process.env.FLOW_READER_ASSETS ?? join(import.meta.dir, "../plugin/skills/flow-page/reader");
+  for (const colorScheme of ["dark", "light"] as const) {
+    const page = await browser.newPage({ colorScheme, viewport: { width: 880, height: 720 } });
+    try {
+      const response = Promise.withResolvers<void>();
+      await page.route(live.url, route => route.fulfill({ path: join(assets, "index.html"), contentType: "text/html" }));
+      await page.route(versions, async route => {
+        await response.promise;
+        await route.fulfill({ status: 503, body: "Unavailable" });
+      });
+      await page.goto(live.url);
+      await page.getByRole("status").filter({ hasText: "Loading the Flow from the Local Flow host" }).waitFor({ timeout: 5000 });
+      await capture(page, `loading-${colorScheme}`);
+      response.resolve();
+      await page.getByRole("alert").getByText(/This Flow could not be read:.*503/).waitFor({ timeout: 5000 });
+      await capture(page, `unreadable-${colorScheme}`);
+      await page.unroute(versions);
+      await page.getByRole("heading", { name: "Recover the reader", exact: true }).waitFor({ timeout: 5000 });
+      expect(new URL(page.url()).hash).toBe("");
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+test("a host outage leaves the Flow in place and makes Next a last-seen line until it reconnects", async () => {
   const { live } = cli(["open", "--skill", "implement", "--title", "Reader connection states"]);
   const versions = new URL("versions", live.url).href;
   for (const theme of ["light", "dark"] as const) {
-    const context = await browser.newContext({ colorScheme: theme, viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ colorScheme: theme, viewport: { width: 880, height: 720 } });
     try {
       const page = await context.newPage();
       await Promise.all([page.waitForResponse(versions, { timeout: 5_000 }), page.goto(live.url)]);
       const title = page.getByRole("heading", { name: "Reader connection states" });
+      const catchUp = page.getByLabel("Catch-up").filter({ visible: true }).getByText(/^Last seen:/);
       await title.waitFor({ timeout: 5_000 });
       await page.route(versions, route => route.abort());
       const notice = page.getByRole("status").filter({ hasText: "The Local Flow host stopped answering" });
       await notice.waitFor({ timeout: 5_000 });
-      expect(await notice.evaluate(el => {
-        const css = getComputedStyle(el);
-        return [
-          el.getBoundingClientRect().width, css.paddingInlineStart, css.borderRadius,
-          css.borderInlineStartWidth, css.borderBlockStartWidth, css.borderInlineStartColor, css.backgroundColor,
-        ];
-      })).toEqual([
-        816, "8px", "4px", "2px", "0px",
-        theme === "light" ? "oklch(0.692 0.204 42.4)" : "oklch(0.824 0.101 52.6)",
-        theme === "light" ? "oklch(0.933 0.009 264.5)" : "oklch(0.216 0.025 284.1)",
-      ]);
+      await catchUp.waitFor({ timeout: 5000 });
+      expect(await page.getByRole("definition").filter({ hasText: "Last seen:" }).getByRole("link").count()).toBe(0);
       expect(await title.isVisible()).toBe(true);
       await capture(page, `reconnecting/${theme}`);
       await page.unroute(versions);
       await notice.waitFor({ state: "hidden", timeout: 5_000 });
+      await catchUp.waitFor({ state: "hidden" });
       expect(await title.isVisible()).toBe(true);
     } finally { await context.close(); }
+  }
+});
+
+test("an empty Stage says what the agent is doing, and empty Topics have no Catch-up", async () => {
+  const opened = cli(["open", "--skill", "prototype", "--title", "Choose a layout"]);
+  const page = await browser.newPage({ viewport: { width: 880, height: 720 } });
+  try {
+    await page.goto(`${opened.live.url}#${opened.stage}`);
+    await page.getByRole("region", { name: "Prototype", exact: true }).waitFor({ timeout: 5000 });
+    await page.getByText("This Stage has just started. Nothing is recorded yet.", { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByText("is starting this Stage", { exact: true }).waitFor();
+    await capture(page, "empty-stage");
+    await page.goto(`${opened.live.url}#topics`);
+    await page.getByText("No Topic notes yet.", { exact: true }).waitFor();
+    await capture(page, "empty-topics");
+    expect(await page.getByLabel("Catch-up").filter({ visible: true }).count()).toBe(0);
+  } finally {
+    await page.close();
   }
 });
 
@@ -123,28 +163,33 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
   ]);
   cli(["close", "--flow", opened.flow]);
   for (const theme of ["light", "dark"] as const) {
-    const context = await browser.newContext({ colorScheme: theme, viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ colorScheme: theme, viewport: { width: 880, height: 720 } });
     try {
       const page = await context.newPage();
       await page.goto(`${opened.live.url}#overview`);
+      const overview = page.getByRole("region", { name: "Overview", exact: true });
+      await overview.getByText(/^Closed on \d{2}/).waitFor({ timeout: 5000 });
+      await overview.getByText("Nothing is waiting on you", { exact: true }).waitFor();
+      await capture(page, `closed/${theme}`);
       await (await openReader(page)).getByText(/^closed /).waitFor();
       await page.keyboard.press("Escape");
       await page.locator('[id="overview:progress-row"]').click();
       await page.getByRole("region", { name: "Read-only observations" }).getByText("Git", { exact: true }).waitFor();
       await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
-      await capture(page, `closed/${theme}`);
       await page.goto(`${opened.live.url}#topics`);
       expect(await page.getByText("Context and related notes", { exact: true }).count()).toBe(0);
       await stagesButton(page).click();
       await page.getByRole("dialog", { name: "Stages", exact: true }).getByRole("link", { name: /^Topics\b/ }).click();
       const topics = page.getByRole("region", { name: "Topic notes", exact: true });
-      const topic = topics.getByRole("link", { name: "Per-cart cap", exact: true });
+      await topics.getByRole("heading", { name: "Notes · 1", exact: true }).waitFor();
+      expect(await page.getByLabel("Catch-up").filter({ visible: true }).count()).toBe(0);
+      const topic = topics.getByRole("button", { name: /^Per-cart cap\b/ });
       await topic.waitFor();
-      expect(await topics.getByRole("list").evaluate(el => getComputedStyle(el).paddingInlineStart)).toBe("12px");
       await capture(page, `topics/${theme}`);
-      await topic.click();
-      await page.getByRole("heading", { name: "Per-cart cap", exact: true }).waitFor();
+      await actThroughReader(page, "Per-cart cap", "setOpen", true);
+      await topics.getByRole("heading", { name: "Per-cart cap", exact: true }).waitFor();
+      expect(new URL(page.url()).hash).toBe("#topics");
     } finally { await context.close(); }
   }
   const reopened = cli(["reopen", "--flow", opened.flow, "--skill", "implement", "--parent", opened.stage]);
@@ -213,11 +258,10 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     const stageList = page.getByRole("dialog", { name: "Stages" });
     expect(await stageList.getByRole("link", { name: /^Implement\b/ }).getAttribute("href")).toBe(`#${opened.stage}`);
     await stageList.getByRole("link", { name: "Topics" }).click();
-    const topic = page.locator("#topics").getByRole("link", { name: "Compact spacing", exact: true });
-    expect(await topic.getAttribute("href")).toBe(`#${submitted.refs.spacing}`);
+    const topic = page.getByRole("region", { name: "Topic notes" }).getByRole("button", { name: /^Compact spacing\b/ });
     await capture(page, "overview-opened-disclosures");
     await topic.click();
-    await page.locator(`#${submitted.refs.spacing}`).waitFor();
+    await page.getByRole("region", { name: "Topic notes" }).getByRole("heading", { name: "Compact spacing", exact: true }).waitFor();
     const authored = cli(["show"]);
     expect(authored.revision).toBe(submitted.revision);
     expect(authored.next).toEqual([submitted.refs.choice]);

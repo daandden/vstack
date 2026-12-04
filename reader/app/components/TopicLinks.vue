@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { useReaderState } from "~/composables/reader";
+import type { Flow } from "~/utils/flow";
 
-const { flow } = useReaderState();
+const { flow } = defineProps<{ flow: Flow }>();
 </script>
 
 <template>
-  <ul v-if="flow?.topics.length" class="bullets gap-1 ps-3 wrap-anywhere">
-    <li v-for="t in flow.topics" :key="t.id"><a :href="`#${t.id}`" v-html="inline(t.title)" /> <span class="quiet" v-html="inline(t.summary)" /></li>
-  </ul>
+  <section v-if="flow.topicNotes.length" aria-labelledby="topics-notes-heading">
+    <h2 id="topics-notes-heading" class="quiet mbe-1">Notes · {{ flow.topicNotes.length }}</h2>
+    <ReaderFold v-for="{ topic, anchor, askedIn } in flow.topicNotes" :key="topic.id"
+      :id="anchor" :label="topic.title" :count="askedIn" reveal-on-link>
+      <TopicBlock :topic="topic" :anchor="`${anchor}-note`" class="reader-card" />
+    </ReaderFold>
+  </section>
   <p v-else class="quiet">No Topic notes yet.</p>
 </template>

@@ -24,7 +24,7 @@ const progress = computed(() => {
 </template>
 
 <style scoped>
-#overview:not([hidden]) { display: grid; align-content: start; padding-block-start: var(--spacing-3); }
+#overview:not([hidden]) { display: grid; align-content: start; padding-block-start: var(--reader-view-start, var(--spacing-3)); }
 #overview :deep(.catch-up-next a), #overview :deep(.fold-label:has(.row-number)) { color: var(--color-text); }
 #overview > .catch-up { margin-block-end: var(--spacing-4); }
 #overview > :is(section, nav, figure) ~ :is(section, nav, figure) { margin-block-start: var(--spacing-3); }

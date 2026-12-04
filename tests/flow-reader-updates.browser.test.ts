@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { ENV, git } from "./support/fixture.ts";
+import { actThroughReader } from "./support/reader-agent.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 
@@ -175,7 +176,7 @@ async function liveReader() {
   await page.goto(`${opened.live.url}#${seed.refs.reading}`);
   await page.locator(`#${seed.refs.reading}`).waitFor();
   return {
-    page, opened, other, seed, submit,
+    page, browser, opened, other, seed, submit,
     async close() {
       await browser.close();
       cli(["host", "stop"]);
@@ -207,6 +208,7 @@ test("live questions select and reveal only the Focused Stage, even from another
     submit(other.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("parallel", "Parallel ticket question")] }]);
     await renderedUpdate(page, other.stage, "Parallel ticket question");
     expect(await pagePosition(page)).toEqual(before);
+    await page.getByRole("button", { name: /^Needs you · [12] of 2$/ }).waitFor({ timeout: 5000 });
 
     const fresh = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("new", "New focused question")] }]);
     await renderedUpdate(page, opened.stage, "New focused question");
@@ -365,3 +367,50 @@ test("answers, superseded asks, and retirement updates leave the reading place u
     await f.close();
   }
 }, 60_000);
+
+test("an answer keeps its card in place while Next and the pill go to a blocker and n goes to the remaining question", async () => {
+  const f = await liveReader();
+  const { browser, opened, seed, submit } = f;
+  try {
+    const waiting = submit(opened.stage, [{ kind: "blocker", ref: "release", text: "Supply the release window." }]);
+    // Flow timestamps have one-second precision, so publish the other wait in a later second.
+    await Bun.sleep(1000);
+    const remaining = submit(opened.stage, [{
+      kind: "round", now: "One question and the release window still need you.",
+      questions: [question("follow-up", "Keep the second release?")],
+    }]);
+    const page = await browser.newPage({ viewport: { width: 880, height: 720 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(`${opened.live.url}#${seed.refs.existing}`);
+    const heading = page.getByRole("heading", { name: "existing", exact: true });
+    await heading.waitFor();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    const top = (await heading.boundingBox())!.y;
+    const next = page.getByLabel("Catch-up").filter({ visible: true }).getByRole("link", { name: "Supply the release window.", exact: true });
+    submit(opened.stage, [{ kind: "answer", question: seed.refs.existing, response: { status: "answered", picks: ["A"] } }]);
+    await page.locator(`#${seed.refs.existing}`).getByText("Your pick: A", { exact: false }).filter({ visible: true }).waitFor({ timeout: 5000 });
+    expect((await heading.boundingBox())!.y).toBeCloseTo(top, 0);
+    expect(new URL(page.url()).hash).toBe(`#${seed.refs.existing}`);
+    await next.waitFor({ timeout: 5000 });
+    expect(await next.getAttribute("href")).toBe(`#${waiting.refs.release}`);
+    await actThroughReader(page, "Supply the release window.", "press");
+    await page.getByRole("region", { name: "Overview", exact: true }).waitFor();
+    expect(new URL(page.url()).hash).toBe(`#${waiting.refs.release}`);
+    await page.goBack();
+    await heading.waitFor();
+    await actThroughReader(page, "Needs you · 2", "press");
+    await page.getByRole("region", { name: "Overview", exact: true }).waitFor();
+    expect(new URL(page.url()).hash).toBe(`#${waiting.refs.release}`);
+    for (const view of [opened.stage, "overview", "topics"]) {
+      await page.goto(`${opened.live.url}#${view}`);
+      await page.locator(`#${view}`).waitFor();
+      await page.keyboard.press("n");
+      await page.waitForURL(`**/#${remaining.refs["follow-up"]}`, { timeout: 5000 });
+    }
+  } finally {
+    await f.close();
+  }
+});

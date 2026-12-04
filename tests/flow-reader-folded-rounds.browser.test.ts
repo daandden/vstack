@@ -286,8 +286,8 @@ test("a migrated Stage keeps retained order, one boundary notice, and old round 
     await page.goto(`${migrated.live.url}#round-legacy-round`);
     const stage = page.getByRole("region", { name: "Research", exact: true });
     await stage.waitFor();
-    expect(await stage.getByText(/exact publication order/i).allTextContents()).toEqual(["Historical content in retained order. Exact publication order is unknown."]);
-    expect(await stage.getByText("First-publication order starts here").count()).toBe(0);
+    expect(await stage.getByRole("heading", { name: "Older entries, order not recorded" }).count()).toBe(1);
+    expect(await stage.getByRole("heading", { name: "In order of publication" }).count()).toBe(0);
     expect(await stage.locator(`#legacy-background, #legacy-round, #legacy-q, #${modern.refs.modern}`).evaluateAll(els => els.map(el => el.id))).toEqual(["legacy-background", "legacy-round", "legacy-q", modern.refs.modern]);
     const round = stage.locator("#legacy-round");
     expect(await round.getByRole("heading", { name: "Round 1" }).isVisible()).toBe(true);

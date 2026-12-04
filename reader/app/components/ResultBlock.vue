@@ -44,7 +44,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 </script>
 
 <template>
-  <component :is="historical ? 'article' : 'section'" :id="r.anchor" class="result grid gap-3" :class="{ 'border-s-2 border-flow-border ps-2': historical }" :data-shape="r.shape" :aria-labelledby="`${r.anchor}-title`" :data-stop="historical ? undefined : ''">
+  <component :is="historical ? 'article' : 'section'" :id="r.anchor" class="result grid gap-3" :class="{ 'border-s-2 border-flow-border ps-2': historical }" :data-shape="r.shape" :aria-labelledby="`${r.anchor}-title`" :data-stop="historical ? undefined : ''" :data-result-revision="historical ? '' : undefined">
     <span v-if="r.review && !historical" :id="`${r.stage}-review`" class="absolute" />
     <header class="grid gap-1">
       <p class="meta" :data-state="r.correction ? 'failed' : draft || quizState === 'in progress' ? 'in-progress' : 'finished'"><span class="state-dot" aria-hidden="true" />{{ latest ? 'Latest result' : 'Result' }} · {{ SHAPE_LABELS[r.demo ? 'demo' : r.shape] }} · {{ draft ? 'draft, ' : '' }}revision {{ r.revision }}<template v-if="r.correction || r.corrects.length"> · {{ r.correction ? 'corrected' : 'correction' }}</template><template v-if="r.edit !== undefined"> · Edit {{ r.edit }}</template><span v-if="quizState" role="status"> · Lesson {{ quizState }}.</span><template v-else-if="r.captured"> · <time :datetime="r.captured">{{ latest ? readingAge(Date.parse(r.captured), now) : formatTime(r.captured) }}</time></template></p>

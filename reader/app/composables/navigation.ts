@@ -246,6 +246,7 @@ export function captureReadingPlace() {
   return {
     stageCard: stageCards.get(tab.value),
     readerFolds: [...readerFolds],
+    resultRevisions: Array.from(document.querySelectorAll("[data-result-revision]"), el => el.id),
     hash: location.hash, tab: tab.value, current: current.value, y: scrollY,
     anchor: anchor?.el.id, top: anchor?.top,
     openDetails: [...readingDetails()].filter(el => el.open).map(detailKey),
@@ -255,13 +256,21 @@ export function captureReadingPlace() {
 }
 
 export async function restoreReadingPlace(value: unknown): Promise<boolean> {
-  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", readerFolds: "list", stageCard: "string", focusKey: "string", focus: "string", selection: "number pair", anchor: "string", top: "number" });
+  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", readerFolds: "list", resultRevisions: "list", stageCard: "string", focusKey: "string", focus: "string", selection: "number pair", anchor: "string", top: "number" });
   if (!saved || saved.hash !== location.hash) return false;
   if (!tabs().includes(saved.tab)) return false;
   tab.value = saved.tab;
   if (saved.stageCard) stageCards.set(saved.tab, saved.stageCard);
   for (const fold of saved.readerFolds ?? []) if (typeof fold === "string") setReaderFold(fold, true);
   if (saved.current !== undefined) current.value = saved.current;
+  await nextTick();
+  const fragment = saved.hash.length > 1 ? decodeURIComponent(saved.hash.slice(1)) : "";
+  const id = saved.anchor || fragment;
+  if (id) document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
+  const revisions = saved.resultRevisions ?? (fragment !== id ? [fragment] : []);
+  for (const revision of revisions) {
+    if (typeof revision === "string" && revision) document.dispatchEvent(new CustomEvent("flow-reveal", { detail: revision }));
+  }
   await nextTick();
   if (saved.openDetails) {
     const open = new Set(saved.openDetails);
@@ -281,11 +290,6 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
       const el = typeof id === "string" && document.getElementById(id);
       if (el instanceof HTMLDetailsElement && el.hasAttribute("data-reading-fold")) el.open = true;
     }
-  }
-  const id = saved.anchor || (saved.hash.length > 1 ? decodeURIComponent(saved.hash.slice(1)) : "");
-  if (id) {
-    document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
-    await nextTick();
   }
   const anchor = saved.openDetails ? findTarget(id) : resolve(id);
   const field = saved.focusKey ? findFocus(saved.focusKey)

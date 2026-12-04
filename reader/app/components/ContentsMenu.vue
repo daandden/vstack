@@ -4,7 +4,10 @@ import type { Flow, ContentsRow } from '~/utils/flow';
 const { flow } = defineProps<{ flow: Flow }>();
 const visit = useState<number | null>('overview-visit-count');
 const entries = computed((): ContentsRow[] => {
-  if (tab.value === 'topics') return flow.topics.map(t => ({ id: t.id, label: t.title }));
+  if (tab.value === 'topics') return [
+    ...flow.topicNotes.map(({ topic, anchor }) => ({ id: `${anchor}-toggle`, label: topic.title })),
+    ...flow.topicHistory,
+  ];
   if (tab.value !== 'overview') return flow.stageEntries.get(tab.value)?.contents ?? [];
   return [
     ...(flow.waiting.count ? [{ id: 'overview:decisions', label: 'Needs you', hint: String(flow.waiting.count) }] : []),

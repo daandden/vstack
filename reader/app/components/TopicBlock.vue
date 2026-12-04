@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import type { Flow } from "~/utils/flow";
 
-defineProps<{ topic: Flow["topics"][number] }>();
+const { topic, anchor } = defineProps<{ topic: Flow["topics"][number]; anchor?: string }>();
+const id = computed(() => anchor ?? topic.id);
 </script>
 
 <template>
-  <article :id="topic.id" class="topic grid gap-2.5" data-stop>
+  <article :id="id" class="topic grid gap-2.5" data-stop>
     <h2 v-html="inline(topic.title)" />
-    <CorrectedContent :id="topic.id" :notice="topic">
+    <CorrectedContent :id="id" :notice="topic">
     <p class="text-flow-toned" v-html="inline(topic.summary)" />
     <EntryAsks :questions="topic.questions" :stage="topic.stage" />
     <div class="grid gap-1.5" v-html="prose(topic.body)" />
-    <ReaderSources :id="`${topic.id}-sources`" :sources="topic.sourceTexts" />
+    <ReaderSources :id="`${id}-sources`" :sources="topic.sourceTexts" />
     </CorrectedContent>
   </article>
 </template>

@@ -100,6 +100,20 @@ export function flowOf({ next, reading, ...content }: Content) {
     rounds,
     catchUp: { goal: index.flow.title, now: latestRound?.now, agent: activeStage },
     stageless,
+    topicNotes: index.topics.filter(topic => {
+      const entry = byId.get(topic.id);
+      return !entry || entry.stage || entry.publication !== undefined;
+    }).map(topic => {
+      const numbers = topic.questions.flatMap(id => {
+        const q = question.get(id);
+        return q ? [`Q${q.q}`] : [];
+      });
+      return {
+        topic, anchor: `topics:${topic.id}`,
+        askedIn: numbers.length ? `asked in ${numbers.join(", ")}` : undefined,
+      };
+    }),
+    topicHistory: stageless.map(block => ({ id: block.id, label: blockLabel(index, block) })),
     summaries,
     stageGroups: projectStageGroups(index.stages, waiting.byStage),
     visit: projectVisit(index, reading),
