@@ -1,0 +1,149 @@
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { chromium, type Page } from 'playwright-core';
+import { stages, results, states } from './flow-reader-cases.ts';
+
+export type Receipt = { flow: string; stage: string; revision: number; live: { url: string }; refs: Record<string, string> };
+export const themes = ['dark', 'light'] as const;
+export const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
+export const unfold = async (page: Page, name: string | RegExp) => {
+	const control = button(page, name).first();
+	if (await control.getAttribute('aria-expanded') !== 'true') await control.click();
+};
+
+const [output, session, agent, group] = process.argv.slice(2);
+const groups = ['questions', 'history', 'overview', 'menus', 'results', 'states', 'tasks'];
+if (!output || !session || !agent || !group || !groups.includes(group)) {
+	throw Error(`Usage: flow-reader-capture.ts <new evidence directory> <session> <agent> <${groups.join('|')}>`);
+}
+if (process.env.FLOW_READER_ASSETS || process.env.FLOW_READER_SERVER) throw Error('Unset candidate reader overrides');
+const out = resolve(output);
+const root = process.cwd();
+if (out === root || out.startsWith(`${root}/`)) throw Error('Keep capture evidence outside the checkout');
+mkdirSync(out);
+const home = join(out, 'home');
+let project = join(out, 'project');
+mkdirSync(project);
+const socket = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } });
+const port = socket.port;
+socket.stop(true);
+const env = { PATH: process.env.PATH!, HOME: join(out, 'default-home'), VSTACK_FLOW_PORT: String(port), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+const log = (file: string, value: unknown) => appendFileSync(join(out, `${file}.jsonl`), `${JSON.stringify(value)}\n`);
+const save = (file: string, value: unknown) => writeFileSync(join(out, `${file}.json`), JSON.stringify(value, null, 2));
+function cli(args: string[], items?: object[]): Receipt {
+	const command = [process.execPath, join(root, 'plugin/skills/flow-page/scripts/flow-page.ts'), ...args, '--home', home, '--session', session!, '--agent', agent!];
+	const r = Bun.spawnSync(command, { cwd: project, env, stdin: items ? Buffer.from(JSON.stringify({ version: 1, items })) : 'ignore', stdout: 'pipe', stderr: 'pipe' });
+	log('commands', { command, items, exit: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() });
+	if (r.exitCode) throw Error(`${args[0]}: ${r.stderr}`);
+	const receipt = JSON.parse(r.stdout.toString());
+	if (receipt.live && !receipt.live.url) throw Error(`${args[0]}: ${JSON.stringify(receipt.live)}`);
+	return receipt;
+}
+const open = (title: string, skill = 'grill-with-docs') => cli(['open', '--skill', skill, '--title', title]);
+const stage = (flow: Receipt, skill: string, ...args: string[]) => cli(['open', '--flow', flow.flow, '--skill', skill, ...args]);
+const send = (flow: Receipt, ...items: object[]) => cli(['submit', '--flow', flow.flow, '--stage', flow.stage], items).refs;
+const finish = (flow: Receipt) => send(flow, { kind: 'stage', state: 'finished' });
+const close = (flow: Receipt) => cli(['close', '--flow', flow.flow]);
+const tasksURL = async (flow: Receipt) => {
+	const response = await fetch(new URL('content', flow.live.url));
+	if (!response.ok) throw Error(`Flow content: HTTP ${response.status}`);
+	return new URL((await response.json()).allTasksUrl, flow.live.url).href;
+};
+const migrate = (name: string, records: object[], stage = 'grill') => {
+	const r = Bun.spawnSync([process.execPath, join(root, 'plugin/skills/vstack-tmp/scripts/path.ts'), '--home', home], { cwd: project, env, stdout: 'pipe', stderr: 'pipe' });
+	if (r.exitCode) throw Error(r.stderr.toString());
+	const folder = join(r.stdout.toString().trim(), 'grilling', name);
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, 'page.jsonl'), records.map(record => JSON.stringify(record)).join('\n') + '\n');
+	return { ...cli(['migrate', folder]), stage };
+};
+const newProject = (name: string) => {
+	project = join(out, name);
+	mkdirSync(project);
+	const r = Bun.spawnSync(['git', 'init', '-q', '-b', 'fixture'], { cwd: project, env, stdout: 'pipe', stderr: 'pipe' });
+	if (r.exitCode) throw Error(r.stderr.toString());
+	return project;
+};
+const file = (name: string, text: string | Uint8Array) => writeFileSync(join(project, name), text);
+const browser = await chromium.launch({ headless: true });
+const failures: string[] = [];
+const openPage = async (theme: typeof themes[number], height: number, opts: { width?: number; engine?: typeof browser } = {}) => {
+	const context = await (opts.engine ?? browser).newContext({ viewport: { width: opts.width ?? 880, height }, colorScheme: theme, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+	const page = await context.newPage();
+	page.setDefaultTimeout(4000);
+	const errors: string[] = [];
+	page.on('pageerror', error => errors.push(error.message));
+	return { page, errors };
+};
+const go = async (page: Page, target: string, selector = 'main') => {
+	const response = await page.goto(target);
+	if (!response?.ok()) throw Error(`Navigation HTTP ${response?.status()}`);
+	await page.locator(selector).first().waitFor();
+	await page.waitForFunction(() => 'flowReaderAgent' in window);
+};
+const shot = async (name: string, page: Page, theme: typeof themes[number], { keepScroll = false, errors = [] }: { keepScroll?: boolean; errors?: string[] } = {}) => {
+	await page.evaluate(async keep => {
+		await document.fonts.ready;
+		if (!keep) scrollTo(0, 0);
+		await new Promise(requestAnimationFrame);
+	}, keepScroll);
+	const geometry = await page.evaluate(() => {
+		const selectors = 'header nav, main, .catch-up, [data-stage-card], h1, h2, h3, summary, button, [role="dialog"], figure, table, .task-row';
+		return {
+			viewport: [innerWidth, innerHeight], scrollY, dark: document.documentElement.classList.contains('dark'),
+			overflow: document.documentElement.scrollWidth - innerWidth, fragment: location.hash,
+			parts: Array.from(document.querySelectorAll(selectors)).filter(el => el.getClientRects().length).map(el => {
+				const s = getComputedStyle(el);
+				return { text: el.textContent?.trim().replace(/\s+/g, ' ').slice(0, 110), rect: el.getBoundingClientRect().toJSON(), active: document.activeElement === el,
+					font: s.font, color: s.color, background: s.backgroundColor, borderRadius: s.borderRadius, padding: s.padding, outline: s.outline, outlineOffset: s.outlineOffset };
+			}),
+		};
+	});
+	const cdp = await page.context().newCDPSession(page);
+	const fonts: Record<string, unknown> = {};
+	try {
+		await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+		const { root: dom } = await cdp.send('DOM.getDocument');
+		for (const selector of ['[data-stage-card] h2', 'main h1', 'main h2', '.catch-up-line', '[data-stage-card] p', '.task-name', '.pill-long']) {
+			const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: dom.nodeId, selector });
+			if (nodeId) fonts[selector] = (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts;
+		}
+	} finally { await cdp.detach(); }
+	const file = `${name}-${theme === 'dark' ? 'mocha' : 'latte'}`;
+	const png = await page.screenshot({ animations: 'disabled' });
+	await Bun.write(join(out, `${file}.webp`), await new Bun.Image(png).webp({ lossless: true }).bytes());
+	const full = await page.screenshot({ animations: 'disabled', fullPage: true });
+	await Bun.write(join(out, `${file}.full.webp`), await new Bun.Image(full).webp({ lossless: true }).bytes());
+	writeFileSync(join(out, `${file}.aria.txt`), await page.locator('body').ariaSnapshot());
+	save(file, { name, theme, fonts, errors, ...geometry });
+	if ((theme === 'dark') !== geometry.dark || geometry.overflow > 0 || errors.length) {
+		throw Error(`${file}: wrong theme, overflow, or browser error; see capture JSON`);
+	}
+	log('captures', { name, theme, file });
+};
+const report = (name: string, error: unknown) => {
+	failures.push(`${name}: ${String(error)}`); log('failures', failures.at(-1));
+};
+const view = async (name: string, height: number, target: string, action?: (page: Page) => Promise<unknown>, opts?: { keepScroll?: boolean; width?: number; engine?: typeof browser }) => {
+	for (const theme of themes) {
+		const { page, errors } = await openPage(theme, height, opts);
+		try {
+			await go(page, target);
+			await action?.(page);
+			await shot(name, page, theme, { ...opts, errors });
+		} catch (error) { report(`${name}/${theme}`, error); }
+		finally { await page.context().close(); }
+	}
+};
+const fixture = { root, out, home, browser, cli, open, stage, send, finish, close, tasksURL, migrate, newProject, file, openPage, go, shot, report, view };
+export type Fixture = typeof fixture;
+try {
+	save('browser', { backend: 'Playwright headless Chromium', version: browser.version(), executable: chromium.executablePath(), hostPort: port, main: `${root}/plugin/skills/flow-page/reader/server/index.mjs` });
+	if (group === 'results') await results(fixture, process.env.FLOW_READER_CASE);
+	else if (group === 'states') await states(fixture);
+	else await stages(fixture, group);
+} finally {
+	await browser.close();
+	cli(['host', 'stop']);
+}
+if (failures.length) throw Error(failures.join('\n'));
