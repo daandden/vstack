@@ -70,12 +70,13 @@ test("repeated Matt path Stages have distinct labels and nonoverlapping compact 
   const second = cli(["open", "--skill", "implement", "--flow", first.flow]);
   cli(["submit", "--flow", second.flow, "--stage", second.stage], [{ kind: "stage", state: "finished" }]);
   const third = cli(["open", "--skill", "implement", "--flow", first.flow]);
-  for (const width of [320, 1280]) {
+  for (const [width, showStageCrumb] of [[320, false], [1280, true]] as const) {
     const context = await browser.newContext({ viewport: { width, height: 900 } });
     try {
       const page = await context.newPage();
       await page.goto(first.live.url);
-      await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
+      const navigation = page.getByRole("navigation", { name: "Flow navigation", exact: true });
+      await navigation.waitFor();
       const step = page.locator('[data-path-step="implement"]');
       const links = step.getByRole("link");
       expect(await links.allTextContents()).toEqual(["Implement", "Implement 2", "Implement 3"]);
@@ -86,12 +87,13 @@ test("repeated Matt path Stages have distinct labels and nonoverlapping compact 
       })).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       for (const [index, stage] of [[2, second], [3, third]] as const) {
-        await step.getByRole("link", { name: `Implement ${index}`, exact: true }).click();
+        const label = `Implement ${index}`;
+        await step.getByRole("link", { name: label, exact: true }).click();
         expect(new URL(page.url()).hash).toBe(`#${stage.stage}`);
-        await page.locator(`#${stage.stage}`).waitFor();
-        expect(await page.getByRole("navigation", { name: "Flow navigation", exact: true }).getByText(`Implement ${index}`, { exact: true }).isVisible()).toBe(true);
+        await page.getByRole("region", { name: label, exact: true }).and(page.locator(`#${stage.stage}`)).waitFor();
+        expect(await navigation.getByText(label, { exact: true }).isVisible()).toBe(showStageCrumb);
         if (index === 2) {
-          await page.getByRole("navigation", { name: "Flow navigation" }).locator('a[href="#overview"]').click();
+          await navigation.locator('a[href="#overview"]').click();
           await step.waitFor();
         }
       }
