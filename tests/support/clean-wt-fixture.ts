@@ -55,6 +55,8 @@ export function cleanWtFixture() {
   beforeAll(() => {
     seed = mkdtempSync(join(tmpdir(), "clean-wt-seed-"));
     git(seed, "init", "-q", "-b", "main");
+    // Keep automatic maintenance from changing the seed while copyTree reads it.
+    git(seed, "config", "--local", "maintenance.auto", "false");
     writeFileSync(join(seed, "README.md"), "hello\n");
     writeFileSync(join(seed, ".gitignore"), ".env\nnode_modules/\nbuild/\n*.tsbuildinfo\nlocal-cache/\n");
     git(seed, "add", ".");
