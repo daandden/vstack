@@ -35,7 +35,9 @@
 }
 [data-slot="button"]:is([data-reader-button="normal"], [data-reader-button="off"]) { border: 1px solid var(--color-surface1); color: var(--color-text); }
 [data-slot="button"][data-reader-button="off"], [data-slot="button"][data-reader-button][data-disabled] { opacity: 0.45; cursor: default; }
-[data-slot="button"][data-reader-button]:hover:not([data-disabled], [data-reader-button="off"]) { background: var(--color-surface0); }
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="button"][data-reader-button]:hover:not([data-disabled], [data-reader-button="off"]) { background: var(--color-surface0); }
+}
 
 :is([data-slot="input"], [data-slot="select-trigger"]) {
   min-block-size: var(--spacing-control);
