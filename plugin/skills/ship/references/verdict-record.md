@@ -33,7 +33,7 @@ Before each attempt, save a `plan.json` beside `expected.json`. It lists every p
 - `executable`: a bare program `name` found on the caller's PATH outside the Shared checkout's working tree, such as `bun` or `git`.
 - `helper`: an absolute `path` to a Verify skill or vstack helper outside the Shared checkout's working tree, such as a Private-mode Verify skill or a ship script.
 
-`target.paths` lists the checkout-relative paths of the work under proof that this run owns in the Shared checkout. implement lists the paths it committed for the head. ship lists the paths of its own authorized repair, or `[]` when it owns no work in the Shared checkout.
+`target.paths` lists the checkout-relative paths of the work under proof that this run owns in the Shared checkout. Take them from the run record, not from a listing of committed files: list every path the run changed, committed or not, so admission catches work the run left uncommitted. implement lists every path it changed for the head. ship lists every path of its own authorized repair, or `[]` when it owns no work in the Shared checkout.
 
 ```json
 {

@@ -17,8 +17,7 @@ The Verifier writes progress outside its Isolated clone. The delivery coordinato
 
 ### Readiness
 
-- Resolve `scripts/verifier-journal.ts` and `scripts/drive.ts` in the Verify skill and `plugin/skills/ship/scripts/verifier-journal.ts` and `verifier-progress.ts` in `CHECKOUT`. Require readable sources. The ready-to-run controller needs no Restore.
-- Run the [checkout and omp RPC probes](../READINESS.md) in a separate marked run. Keep the correct checkout and controller observations, the wrong checkout and controller refusals, the submitted `form` response frame, and cleanup evidence. The probes use only localhost and no real credential.
+Step `verifier-journal-readiness`: Resolve `scripts/verifier-journal.ts` and `scripts/drive.ts` in the Verify skill and `plugin/skills/ship/scripts/verifier-journal.ts` and `verifier-progress.ts` in `CHECKOUT`. Require readable sources. The ready-to-run controller needs no Restore. Run the [checkout and omp RPC probes](../READINESS.md) in a separate marked run. Keep the correct checkout and controller observations, the wrong checkout and controller refusals, the submitted `form` response frame, and cleanup evidence. The probes use only localhost and no real credential.
 
 ### Journey
 

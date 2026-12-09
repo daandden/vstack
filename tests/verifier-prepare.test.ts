@@ -337,7 +337,7 @@ const accountUse = (overrides: Partial<ProofUse> = {}) => proofUse(5, {
   effect: { operation: "read records", service: "fixture API", route: "fixture/A", resource: "fixture project", quota: "fixture read quota" },
   triggers: ["service", "account", "paid-quota"], ...overrides,
 });
-const allowance = (use: ProofUse, attempts: number) => ({ use, attempts });
+const allowance = (use: ProofUse, starts: number) => ({ use, starts });
 const answer = (allowances: ReturnType<typeof allowance>[], source = "fixture-flow/answer-1") =>
   ({ channel: "flow", decision: "approved", answer: source, allowances });
 const initial = (use: ProofUse, attempt: string, execution: string) => ({ use, attempt, execution, phase: "initial" });
@@ -451,7 +451,7 @@ test("approval covers a corrected command on a later attempt and holds expanded 
   const approval = answer([allowance(use, 2)]);
   expect(f.action("approve", approval)).toMatchObject({ code: 0, record: { recorded: true } });
   expect(f.action("preview", [use]).record).toMatchObject({
-    ready: true, decisions: [{ approval: { channel: "flow", answer: approval.answer, attempts: 2, remaining: 2 } }],
+    ready: true, decisions: [{ approval: { channel: "flow", answer: approval.answer, starts: 2, remaining: 2 } }],
   });
   const first = initial(use, "verifier/1", "original");
   const claimed = f.action("claim", first);

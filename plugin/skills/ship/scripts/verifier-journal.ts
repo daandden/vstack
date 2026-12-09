@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { processIdentity } from "../../vstack-fan-out/scripts/worker-processes.ts";
+import { SCHEMA_VERSION } from "../../tdd/scripts/costly-use.ts";
 
 const START_GRACE_MS = 360_000;
 const STALE_MS = 180_000;
@@ -155,16 +156,17 @@ function append(db: Database, input: Record<string, unknown>) {
     const pid = integer(input.kernel_pid, "eval kernel PID", 1);
     requireState(attempt.kernel_pid === null, "already-started", "Keep the original eval kernel identity.");
     let started: string | null = null;
+    let identityError: string | undefined;
     try {
       const identity = processIdentity(pid);
       if (identity && !identity.zombie) started = identity.started;
-    } catch {
-      // Without native identity, only heartbeat silence can establish loss.
+    } catch (error) {
+      identityError = (error as Error).message;
     }
     db.run("UPDATE journal_attempts SET kernel_pid = ?, kernel_start = ?, heartbeat = ? WHERE id = ?",
       [pid, started, time, attempt.id]);
     const kernel = { pid, started };
-    return { kernel, cursor: event(db, attempt.id, type, { kernel }, time) };
+    return { kernel, cursor: event(db, attempt.id, type, { kernel, identity_error: identityError }, time) };
   }
   if (type === "heartbeat") {
     requireState(attempt.kernel_pid !== null && input.kernel_pid === attempt.kernel_pid, "not-kernel",
@@ -332,8 +334,11 @@ function status(db: Database) {
 function connect(ledger: string) {
   requireState(isAbsolute(ledger), "input", "Use the absolute delivery ledger path.");
   const db = new Database(ledger, { readwrite: true, create: false, strict: true });
-  try { db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;"); }
-  catch (error) { db.close(); throw error; }
+  try {
+    db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
+    requireState(db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version === SCHEMA_VERSION,
+      "ledger-version", "Use the Costly use CLI version that initialized this ledger. Do not reinitialize a running delivery.");
+  } catch (error) { db.close(); throw error; }
   return db;
 }
 

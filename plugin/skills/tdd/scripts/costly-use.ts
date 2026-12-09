@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { chmodSync, linkSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
-const NON_TIME_TRIGGERS = ["service", "credential", "account", "paid-quota"] as const;
-type Trigger = (typeof NON_TIME_TRIGGERS)[number];
+const TRIGGERS = ["service", "credential", "account", "paid-quota"] as const;
+type Trigger = (typeof TRIGGERS)[number];
 type Effect = {
   operation: string;
   service: string | null;
@@ -49,7 +49,7 @@ function authorize(db: Database, input: Record<string, unknown>, verifier = fals
   }
   const owner = journal ? db.query<{ lease: string }, []>("SELECT lease FROM journal_owners ORDER BY generation DESC LIMIT 1").get() : null;
   if (owner && owner.lease === input.lease) return;
-  throw new CostlyRefusal("not-coordinator", "Use the current delivery coordinator lease.");
+  throw new CostlyRefusal("not-coordinator", "Use the current delivery coordinator lease, which the coordinator passes to the workers it starts.");
 }
 
 function text(value: unknown, field: string): string {
@@ -65,8 +65,8 @@ function elapsed(value: unknown): number {
 function use(value: unknown): Use {
   const { crew, step, activity, command, effect: rawEffect, triggers, seconds } =
     object(value, "crew", "step", "activity", "command", "effect", "triggers", "seconds");
-  if (!Array.isArray(triggers) || new Set(triggers).size !== triggers.length || !triggers.every(t => NON_TIME_TRIGGERS.includes(t))) {
-    throw new Error(`Supply unique triggers from ${NON_TIME_TRIGGERS.join(", ")}. Use [] for none.`);
+  if (!Array.isArray(triggers) || new Set(triggers).size !== triggers.length || !triggers.every(t => TRIGGERS.includes(t))) {
+    throw new Error(`Supply unique triggers from ${TRIGGERS.join(", ")}. Use [] for none.`);
   }
   const { operation, service, route, resource, quota } =
     object(rawEffect, "operation", "service", "route", "resource", "quota");
@@ -82,7 +82,7 @@ function use(value: unknown): Use {
   }
   return {
     crew: text(crew, "crew"), step: text(step, "step"), activity: text(activity, "activity"),
-    command: text(command, "command"), effect, triggers: NON_TIME_TRIGGERS.filter(t => triggers.includes(t)),
+    command: text(command, "command"), effect, triggers: TRIGGERS.filter(t => triggers.includes(t)),
     seconds: seconds === null ? null : elapsed(seconds),
   };
 }
@@ -99,12 +99,12 @@ function parseUses(value: unknown): Use[] {
 const scope = (u: Use) => JSON.stringify([u.effect, u.triggers]);
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 1;
 const schema = `
   PRAGMA user_version = ${SCHEMA_VERSION};
   CREATE TABLE approvals(source TEXT PRIMARY KEY, body TEXT NOT NULL);
   CREATE TABLE allowances(
-    source TEXT NOT NULL, scope TEXT NOT NULL, attempts INTEGER NOT NULL,
+    source TEXT NOT NULL, scope TEXT NOT NULL, starts INTEGER NOT NULL,
     PRIMARY KEY (scope, source)
   );
   CREATE TABLE claims(
@@ -173,10 +173,10 @@ function decision(db: Database, u: Use, key: string, reserved = 0) {
   ).get(key)?.measured ?? null;
   let approval = null;
   if (u.triggers.length) {
-    const grants = db.query<{ source: string; channel: string; answer: string; attempts: number; remaining: number }, [string]>(`
+    const grants = db.query<{ source: string; channel: string; answer: string; starts: number; remaining: number }, [string]>(`
       SELECT a.source,
         json_extract(p.body, '$.channel') AS channel, json_extract(p.body, '$.answer') AS answer,
-        a.attempts, a.attempts - (SELECT COUNT(*) FROM claims c WHERE c.source = a.source AND c.scope = a.scope) AS remaining
+        a.starts, a.starts - (SELECT COUNT(*) FROM claims c WHERE c.source = a.source AND c.scope = a.scope) AS remaining
       FROM allowances a JOIN approvals p USING (source)
       WHERE a.scope = ?
       ORDER BY p.rowid
@@ -216,13 +216,13 @@ function approve(path: string, value: unknown) {
   const source = text(answer, "immutable answer reference");
   if (!Array.isArray(allowances) || !allowances.length) throw new Error("Name each approved use and its limits.");
   const grants = allowances.map(value => {
-    const grant = object(value, "use", "attempts");
-    if (typeof grant.attempts !== "number" || !Number.isSafeInteger(grant.attempts) || grant.attempts < 1) {
+    const grant = object(value, "use", "starts");
+    if (typeof grant.starts !== "number" || !Number.isSafeInteger(grant.starts) || grant.starts < 1) {
       throw new Error("Name the positive number of approved starts for each use.");
     }
     const approved = use(grant.use);
     if (!approved.triggers.length) throw new Error("Ordinary uses do not need approval.");
-    return { scope: scope(approved), attempts: grant.attempts };
+    return { scope: scope(approved), starts: grant.starts };
   });
   if (new Set(grants.map(g => g.scope)).size !== grants.length) throw new Error("List each approved effective use once in the answer.");
   grants.sort((a, b) => a.scope < b.scope ? -1 : a.scope > b.scope ? 1 : 0);
@@ -236,7 +236,7 @@ function approve(path: string, value: unknown) {
     }
     db.run("INSERT INTO approvals VALUES (?, ?)", [source, body]);
     for (const g of grants) {
-      db.run("INSERT INTO allowances VALUES (?, ?, ?)", [source, g.scope, g.attempts]);
+      db.run("INSERT INTO allowances VALUES (?, ?, ?)", [source, g.scope, g.starts]);
     }
     return { ok: true, source, recorded: true };
   });

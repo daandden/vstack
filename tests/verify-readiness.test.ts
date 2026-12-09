@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -60,11 +60,10 @@ test("RPC readiness rejects a valid plugin that does not supply the vstack comma
   expect(rows(join(wrong.out, "ui-responses.jsonl"))).toEqual([]);
 });
 
-test("an uncovered readiness account route refuses before even its local stand-in starts", () => {
+test("an uncovered readiness account route is held at its claim", () => {
   const dir = workspace();
   const ledger = join(dir, "uses.sqlite");
   const execution = join(dir, "execution.json");
-  const marker = join(dir, "account-route-started");
   const cli = join(checkout, "plugin/skills/tdd/scripts/costly-use.ts");
   expect(Bun.spawnSync([process.execPath, cli, "init", ledger]).exitCode).toBe(0);
   writeFileSync(execution, JSON.stringify({
@@ -79,9 +78,6 @@ test("an uncovered readiness account route refuses before even its local stand-i
     },
   }));
   const prep = Bun.spawnSync([process.execPath, cli, "claim", ledger, execution]);
-  const receipt = JSON.parse(prep.stdout.toString());
-  if (prep.exitCode === 0 && receipt.ok) writeFileSync(marker, "started\n");
   expect(prep.exitCode).toBe(2);
-  expect(receipt).toMatchObject({ ok: false, code: "approval-needed" });
-  expect(existsSync(marker)).toBe(false);
+  expect(JSON.parse(prep.stdout.toString())).toMatchObject({ ok: false, code: "approval-needed" });
 });

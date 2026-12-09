@@ -69,7 +69,7 @@ Draft every Update and Hand edit in one isolated `vstack-worker`. The installed 
 
 The parent tracks each drafting and review-fix-wave worker through skill://vstack-fan-out/WORKER-LIFECYCLE.md. After its accepted patch lands and no question, conflict, or follow-up needs it, release the settled worker and record the observed outcome. On gate failure, a changed plan, an unavailable notice, a failed apply, or any early return, preserve useful unapplied drafts and diagnostics outside the clone before deciding release. Keep exact held and retry patches in stable Scratch copies. Running or still-needed workers stay retained with concrete reasons. Each fresh fix wave or retry has its own lifecycle entry; the drafting worker never releases itself.
 
-Record a stable proof context for the draft or review-fix wave. Pass its `crew` and the delivery run's absolute Costly use ledger path in every drafting brief, including retries and after resume. The coordinator alone records approvals.
+Record a stable proof context for the draft or review-fix wave. Pass its `crew` and the delivery run's absolute Costly use ledger path in every drafting brief, including retries and after resume. While the delivery's run journal is open, also pass the current coordinator lease. The coordinator alone records approvals.
 
 Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`: the drafting brief below, the confirmed hand-off, the shared ledger path and stable proof context, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: report the Update or Hand edit as not done, and point at `/skill:setup-vstack` when `task.isolation.enabled` is off.
 

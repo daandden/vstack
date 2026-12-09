@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -138,7 +139,7 @@ test("a superseded coordinator loses write authority without stopping the active
     const use = { crew: "fixture", step: "doctor", activity: "check", command: "local fixture",
       effect: { operation: "run", service: null, route: null, resource: null, quota: null }, triggers: [], seconds: 1 };
     const approved = { ...use, effect: { ...use.effect, route: "disposable fixture account" }, triggers: ["account"] };
-    const decision = { decision: "approved", channel: "chat", answer: "fixture-only", allowances: [{ use: approved, attempts: 1 }] };
+    const decision = { decision: "approved", channel: "chat", answer: "fixture-only", allowances: [{ use: approved, starts: 1 }] };
     const claim = { execution: "start-one", use };
     expect(write("claim", { ...claim, lease: prior.lease })).toMatchObject({ code: "not-coordinator" });
     expect(write("claim", claim)).toMatchObject({ code: "not-coordinator" });
@@ -157,6 +158,37 @@ test("a superseded coordinator loses write authority without stopping the active
     expect(write("approve", { ...decision, lease }).ok).toBe(true);
     expect(write("claim", { ...worker, verifier })).toMatchObject({ ok: true, remaining: 0 });
     expect(write("claim", { ...claim, lease })).toMatchObject({ ok: true, status: "ordinary" });
+  } finally { f.dispose(); }
+});
+
+test("a worker started after the journal opens claims development checks only with the coordinator's current lease", () => {
+  const f = fixture();
+  try {
+    const prior = f.run("open", { owner: "old" });
+    const { lease } = f.run("open", { owner: "new", replace: prior.generation });
+    const request = join(f.dir, "claim.json");
+    const claim = (execution: string, credential: object) => {
+      writeFileSync(request, JSON.stringify({ execution, ...credential, use: {
+        crew: "ticket/1", step: "tests", activity: "scoped test", command: "bun test tests/x.test.ts",
+        effect: { operation: "run local tests", service: null, route: null, resource: null, quota: null }, triggers: [], seconds: null,
+      } }));
+      return f.call(costly, "claim", request).reply;
+    };
+    expect(claim("worker-current", { lease })).toMatchObject({ ok: true, status: "ordinary" });
+    expect(claim("worker-superseded", { lease: prior.lease })).toMatchObject({ ok: false, code: "not-coordinator" });
+    expect(claim("worker-without-lease", {})).toMatchObject({ ok: false, code: "not-coordinator" });
+  } finally { f.dispose(); }
+});
+
+test("journal open refuses a ledger from another Costly use CLI version and leaves it unchanged", () => {
+  const f = fixture();
+  try {
+    const db = new Database(f.ledger);
+    db.exec("PRAGMA user_version = 0");
+    db.close();
+    const before = readFileSync(f.ledger);
+    expect(f.run("open", { owner: "coordinator" })).toMatchObject({ ok: false, code: "ledger-version" });
+    expect(readFileSync(f.ledger).equals(before)).toBe(true);
   } finally { f.dispose(); }
 });
 

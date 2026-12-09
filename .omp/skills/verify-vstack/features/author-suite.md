@@ -15,6 +15,12 @@ The author runs the full suite before review. The Verifier proves the committed 
 
 ## Driving it with a fresh real-model session
 
+### Readiness
+
+Step `author-suite-readiness`: Run [checkout readiness](../READINESS.md#checkout-and-fixture). Resolve `scripts/author-suite-fixture.ts` and `scripts/clean-adr-isolation.ts` in `SKILL_DIR`, and `check-verdict.ts` and `suite-receipt.ts` in `$CHECKOUT/plugin/skills/ship/scripts/`. The fixture needs no Restore. Seed a new fixture with `bun "$SKILL_DIR/scripts/author-suite-fixture.ts" "$CHECKOUT" "$VERIFY_RUN_DIR/data/readiness-probe"`. In its `fixture`, run `bun label.ts probe` and require exit 0 and `Label: probe`. Use [native discovery](../READINESS.md#native-omp-discovery) for `implement` and `verify-author-suite-fixture` with the probe's `fixture.json` overlay and fixture `cwd`; require the checkout path and the missing-skill refusal. Keep the readbacks and remove the probe fixture. This preflight starts no model and runs no suite.
+
+### Journey
+
 Preconditions:
 
 - Follow the [baseline](README.md#baseline-preconditions) and [native plugin isolation](clean-adr.md#pin-the-parent-and-scouts-to-the-checkout). Use the actual Session model and thinking level, with no model substitution.

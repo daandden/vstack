@@ -321,16 +321,17 @@ if (uiFailed) ok = false;
 const ask = readiness ? frames.find(f => f.type === "tool_execution_end" && f.toolName === "ask" && !f.isError) : undefined;
 const text = ask?.result?.content?.find((item: { type: string }) => item.type === "text")?.text;
 let formAnswer = false;
+let formAnswerError: string | undefined;
 const header = "User answers:\n";
 if (typeof text === "string" && text.startsWith(header) && readinessDialogs.length === 1 && readinessDialogs[0] === "form") {
   try {
     const result = JSON.parse(text.slice(header.length).split("\n\n", 1)[0]!);
     formAnswer = result.readiness === READINESS_ANSWER;
-  } catch {
-    // The raw tool result remains in rpc.jsonl.
+  } catch (error) {
+    formAnswerError = (error as Error).message;
   }
 }
-const readinessResult = readiness ? { command_discovered: commandDiscovered, tool_discovered: readinessToolDiscovered, form_answer: formAnswer } : undefined;
+const readinessResult = readiness ? { command_discovered: commandDiscovered, tool_discovered: readinessToolDiscovered, form_answer: formAnswer, ...(formAnswerError ? { form_answer_error: formAnswerError } : {}) } : undefined;
 if (readiness && !(commandDiscovered && readinessToolDiscovered && formAnswer)) ok = false;
 const summary = { ok, drive: out, plugin, stub_port: stubPort, model_requests: next, ui_requests: uiNext, ...(uiFailed ? { ui_error: "a UI reply could not answer its request, see ui-responses.jsonl" } : {}), ...(readinessResult ? { readiness: readinessResult } : {}), results };
 writeFileSync(join(out, "summary.json"), JSON.stringify(summary, null, 2) + "\n");

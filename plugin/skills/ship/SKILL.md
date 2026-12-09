@@ -20,7 +20,7 @@ Follow `skill://flow-page`'s "Stage entry/exit line" and "Every ask in a Flow" f
 
 For a fresh standalone ship run, [initialize one ledger](../tdd/references/costly-use.md#initialize-once) for the stack in this run's Scratch entry. On resume use the recorded path. In a chained run, use the delivery caller's recorded ledger instead. Hold affected proof if the original is unavailable.
 
-Open or resume [one run journal and coordinator lease](references/verifier-journal.md) for the entire stack. Keep distinct attempt IDs and proof lanes per PR. The lease holder alone starts attempts, publishes questions, asks, and records answers and approvals.
+Open or resume [one run journal and coordinator lease](references/verifier-journal.md) for the entire stack. Keep distinct attempt IDs and proof lanes per PR. The lease holder alone starts attempts, publishes questions, asks, and records answers and approvals. It passes the current lease to each worker it starts while the journal is open, so the worker's development-check claims succeed.
 
 Take the PR or bottom-to-top stack from the caller. Resolve the default branch through `default-branch`. Read each PR's base, head, state, checks, review state, and merge state through `read-pr`. Freeze the bottom-to-top PR numbers for this pass. Confirm that each descendant depends on the previous PR. Keep independent work outside this chain.
 
@@ -34,7 +34,7 @@ Fetch each exact base and head commit. Read the base and head SHAs from `read-pr
 
 Before starting a Verifier or accepting a reused Verdict, follow [suite receipt admission](references/suite-receipt.md#check-a-pr-before-proof) on this PR's observed head. Record the receipt and its tested tree. A missing or unusable receipt requires the author-side fallback. If it cannot pass through existing authorized repair, keep the PR unverified. Reusing a Verdict does not bypass the receipt check.
 
-For each new verification or reverification, save an `expected.json` and a `plan.json` for that PR using [the expected-record and proof plan contract](references/verdict-record.md). Put the receipt and tested tree in caller-owned `author_suite`. List ship's own authorized repair paths in `target.paths`, or `[]` when ship owns no work in the Shared checkout. For a reused Verdict record the current receipt and tree without changing the original Verifier record.
+For each new verification or reverification, save an `expected.json` and a `plan.json` for that PR using [the expected-record and proof plan contract](references/verdict-record.md). Put the receipt and tested tree in caller-owned `author_suite`. List every path ship's own authorized repair changed, committed or not, in `target.paths`, or `[]` when ship owns no work in the Shared checkout. For a reused Verdict record the current receipt and tree without changing the original Verifier record.
 
 Prepare END-STATE step 6b's Verifier brief for each PR that needs a new Verdict, with a distinct Scratch entry per PR. Use the SHAs and PR number from `read-pr`. Resolve ship's own `git rev-parse --show-toplevel` to an absolute path for the Shared checkout. Choose the Verify skill through END-STATE step 4. Count changed files and diff lines for each PR.
 
