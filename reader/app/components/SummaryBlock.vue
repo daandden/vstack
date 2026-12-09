@@ -32,6 +32,6 @@ const isCorrection = computed(() => props.close.decisions.some(d => d.corrects.l
 </template>
 
 <style scoped>
-.summary-correction { display: flex; align-items: baseline; gap: var(--spacing-2); }
+.summary-correction { display: flex; align-items: baseline; gap: var(--spacing-2); margin-block-start: var(--spacing-3); }
 .summary-correction > .state-dot { flex: none; }
 </style>

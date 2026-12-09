@@ -308,7 +308,7 @@ test("question context, choices, answers and figures keep their compact themed l
       await page.goto(`${shown.live.url}#${record.id}`);
       const question = page.locator(`#${record.id}`);
       expect(await question.getByText(record.description, { exact: true }).isVisible()).toBe(true);
-      expect(await question.getByRole("heading", { level: 3, name: new RegExp(record.choice.slice(3)) }).isVisible()).toBe(true);
+      expect(await question.getByRole("heading", { level: 3 }).getByText(record.choice, { exact: true }).isVisible()).toBe(true);
       expect(await question.getByText("as today", { exact: true }).count()).toBe(0);
       if (record.reason) expect(await question.getByText(record.reason, { exact: true }).isVisible()).toBe(true);
       expect(shown.next).toContain(record.id);
@@ -319,7 +319,7 @@ test("question context, choices, answers and figures keep their compact themed l
       cli(["submit", "--flow", record.flow, "--stage", record.stage], [
         { kind: "answer", question: record.id, response: { status: "answered", picks: ["A"] } },
       ]);
-      await question.getByText(`You: ${record.choice.slice(3)}`, { exact: true }).waitFor();
+      await question.getByText(`You: ${record.choice}`, { exact: true }).waitFor();
     }
   } finally {
     await browser.close();

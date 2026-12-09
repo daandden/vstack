@@ -8,7 +8,7 @@ const { path, stageInfo, base = "" } = defineProps<{
 </script>
 
 <template>
-  <nav aria-label="Matt flow path" class="flex min-h-5 flex-wrap items-center gap-x-2 text-small leading-4">
+  <nav aria-label="Matt flow path" class="flex min-h-5 flex-wrap items-center gap-x-[9px] text-small leading-4">
     <MattPathStep :step="path.grill" :stage-info="stageInfo" :base="base" />
     <MattPathStep :step="path.spec" :stage-info="stageInfo" :base="base" />
     <span v-for="branch in path.branches" :key="branch.id" class="contents" :aria-label="branch.id">

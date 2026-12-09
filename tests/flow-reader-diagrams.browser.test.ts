@@ -472,7 +472,7 @@ test("figures retain caption, formatted description and Source when a question s
     const source = await largerImage.locator(".source-facts").innerText();
     for (const field of ["Image", "Captured", "revision", "Origin", "Grilling page"]) expect(source).toContain(field);
     expect(await largerImage.locator("time").getAttribute("datetime")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(await largerImage.locator(".source-facts code").first().innerText()).toMatch(/^[a-f0-9]{12}$/);
+    expect(source).toMatch(/revision [a-f0-9]{12}\b/);
     await page.keyboard.press("Escape");
     await old.getByRole("button", { name: "Details", exact: true }).click();
     await old.locator('[data-reader-fold-panel$="-details"]').getByRole("button", { name: /^Enlarge figure:/ }).click();

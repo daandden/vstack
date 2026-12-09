@@ -50,7 +50,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export function formatTime(iso: string): string {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  return m ? `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]}` : iso;
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]}` : iso;
 }
 
 export function shortReadingTime(iso: string): string {
@@ -63,7 +63,7 @@ const eventClock = /^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$
 export function eventTime(iso: string, previous?: string): string {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
   if (!m) return iso;
-  const date = `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
+  const date = `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
   const t = m[4]!.match(eventClock);
   if (!t) return date;
   const clock = `${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""}`;

@@ -41,7 +41,7 @@ onMounted(() => {
 
 <template>
   <ArtifactView v-if="a.type === 'artifact'" :a="a" :runtime="f.runtimes[a.id]" :anchor="anchor" />
-  <figure v-else :id="anchor" class="figure attachment grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5" :data-type="a.type" :data-availability="a.availability">
+  <figure v-else :id="anchor" class="figure attachment grid grid-cols-[minmax(0,1fr)] gap-1.5" :data-type="a.type" :data-availability="a.availability">
     <template v-if="a.availability === 'captured' && (a.type === 'image' || a.type === 'svg' || a.type === 'mermaid')">
       <QuestionFigure :figure="{ id: `${anchor}-visual`, attachment: a.id }" :caption-in-row="captionInRow" />
     </template>
@@ -55,7 +55,7 @@ onMounted(() => {
     </div>
     <template v-else-if="a.type === 'video'">
       <span v-if="captionInRow && duration" class="video-duration meta">{{ duration }}</span>
-      <video ref="video" class="max-w-full rounded bg-flow-accented" :src="src" controls preload="metadata" :aria-label="a.caption" @loadedmetadata="updateDuration($event.currentTarget as HTMLVideoElement)" />
+      <video ref="video" class="max-w-full justify-self-start rounded bg-flow-accented" :src="src" controls preload="metadata" :aria-label="a.caption" @loadedmetadata="updateDuration($event.currentTarget as HTMLVideoElement)" />
       <div v-if="captionInRow && a.description" class="grid gap-1.5 text-flow-toned" v-html="prose(a.description)" />
       <FigureSource v-if="captionInRow" :id="`${anchor}-source`" :a="a" />
     </template>

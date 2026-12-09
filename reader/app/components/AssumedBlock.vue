@@ -11,7 +11,7 @@ const ask = (id: string) => flow.value!.question.get(id);
   <section :id="a.id" class="assumed grid gap-2.5 [overflow-wrap:anywhere]" data-stop>
     <h2 :id="first ? `${stage}-assumed` : undefined" v-html="inline(a.decision)" />
     <CorrectedContent :id="a.id" :notice="a">
-    <dl class="grid grid-cols-[min(8em,32%)_minmax(0,1fr)] items-baseline gap-y-1 [&_dt]:text-small [&_dt]:text-flow-toned">
+    <dl class="grid grid-cols-[min(7rem,32%)_minmax(0,1fr)] items-start gap-y-1 [&_dt]:text-small [&_dt]:leading-body [&_dt]:text-flow-toned">
       <dt>Pick</dt><dd class="ms-0" v-html="inline(a.pick)" />
       <dt>Why</dt><dd class="ms-0" v-html="inline(a.why)" />
       <template v-if="a.reopened_by"><dt>Reopened</dt><dd class="ms-0"><a class="text-flow-text" :href="`#${a.reopened_by}`" :aria-label="`Reopened in Q${ask(a.reopened_by)?.q}`">In Q{{ ask(a.reopened_by)?.q }}<template v-if="a.stage === ask(a.reopened_by)?.stage">, below</template></a></dd></template>

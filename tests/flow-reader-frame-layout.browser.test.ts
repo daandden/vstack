@@ -39,6 +39,22 @@ const viewport = { width: 880, height: 1100 };
 const id = (value: string) => `[id="${value}"]`;
 
 for (const colorScheme of ["dark", "light"] as const) {
+  test(`The question footer aligns its next action with the frame in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const flow = f.cli(["open", "--skill", "grill-me", "--title", "Publish the release notes"]);
+      const asked = f.cli(["submit"], [{ kind: "round", now: "The draft is ready.", questions: [question("draft")] }]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      await page.goto(`${flow.live.url}#${asked.refs.draft}`);
+      const next = page.getByText(/^· Then /).filter({ visible: true });
+      await next.waitFor();
+      expect(await next.evaluate(el => {
+        const undo = el.previousElementSibling!.getBoundingClientRect();
+        return Math.round(el.getBoundingClientRect().left - undo.right);
+      })).toBe(12);
+    } finally { await f.close(); }
+  });
+
   test(`Changed rows disclose in Overview in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
@@ -230,6 +246,8 @@ for (const colorScheme of ["dark", "light"] as const) {
       await page.getByRole("button", { name: /^Later in this Stage/ }).click();
       const later = page.getByRole("button", { name: /Q2 How should we publish the notes\?/ });
       expect(await later.innerText()).toContain("waiting just now");
+      const laterTitle = page.getByRole("button", { name: /^Later in this Stage/ }).getByText("Later in this Stage", { exact: true });
+      expect(Number(await laterTitle.evaluate(el => getComputedStyle(el).fontWeight))).toBeGreaterThan(400);
     } finally { await f.close(); }
   });
 
@@ -269,6 +287,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       const lines = (await edit.locator("p").allInnerTexts()).map(line => line.replace(/\s+/g, " ").trim());
       expect(lines).toEqual(["Delivery", "− Publish the older draft.", "+ Publish the approved copy."]);
       const select = comparison.getByRole("combobox", { name: "Earlier snapshot" });
+      expect(await select.evaluate(el => getComputedStyle(el).fontSize)).toBe("14px");
       const note = comparison.getByText(/^Only changed parts/);
       const open = comparison.getByRole("link", { name: /^Open revision 1/ });
       const ordinaryInk = await heading.evaluate(el => getComputedStyle(el.closest("main") ?? document.body).color);

@@ -86,7 +86,7 @@ const line = computed(() => row.now ?? (row.agent ? `Working on ${row.agent.name
 @media (hover: hover) and (pointer: fine) {
   .task-line a:hover, .task-detail .open-task:hover { text-decoration: underline; }
 }
-.stalled-details { display: grid; grid-template-columns: min(112px, 32%) minmax(0, 1fr); gap: var(--spacing-1); }
+.stalled-details { display: grid; grid-template-columns: min(7rem, 32%) minmax(0, 1fr); row-gap: var(--spacing-1); }
 .stalled-details dt { font-size: var(--text-small); color: var(--color-subtext0); }
 .stalled-details time { color: inherit; font: inherit; }
 </style>

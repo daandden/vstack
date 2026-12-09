@@ -13,7 +13,7 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
     <section :id="c.verdict.anchor" class="grid grid-cols-[minmax(4rem,6rem)_minmax(0,1fr)] items-baseline gap-x-4" :data-outcome="c.verdict.outcome">
       <p class="text-small text-flow-subtext">Verdict</p>
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
-        <p class="inline-flex flex-wrap items-baseline gap-1"><span class="meta" :data-state="c.verdict.outcome === 'chosen' ? 'finished' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ VERDICT_LABELS[c.verdict.outcome] }}<template v-if="chosen">:</template></span><a v-if="chosen" class="text-flow-text no-underline" :href="`#${chosen.anchor}`" v-html="inline(chosen.name)" /></p>
+        <p class="verdict-value"><span class="meta" :data-state="c.verdict.outcome === 'chosen' ? 'finished' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ VERDICT_LABELS[c.verdict.outcome] }}<template v-if="chosen">:</template></span><a v-if="chosen" class="text-flow-text no-underline" :href="`#${chosen.anchor}`" v-html="inline(chosen.name)" /></p>
         <div class="grid gap-1.5" v-html="prose(c.verdict.reason)" />
       </div>
     </section>
@@ -30,7 +30,7 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
         </thead>
         <tbody>
           <tr v-for="k in c.criteria" :id="k.anchor" :key="k.anchor">
-            <th scope="row" class="text-body! text-flow-text!"><span v-html="inline(k.name)" /><p v-if="k.description" class="text-small text-flow-subtext" v-html="inline(k.description)" /></th>
+            <th scope="row" class="text-body! font-normal! text-flow-text!"><span v-html="inline(k.name)" /><p v-if="k.description" class="text-small text-flow-subtext" v-html="inline(k.description)" /></th>
             <td v-for="x in cells(k.ref)" :id="x.anchor" :key="x.anchor" :data-gap="x.assessment ? undefined : ''">
               <span v-if="!x.assessment">not assessed</span>
               <template v-else>
@@ -53,7 +53,10 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
 </template>
 
 <style scoped>
+.verdict-value { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 1ch; font-size: var(--text-small); }
 .comparison-grid { overflow-wrap: anywhere; }
 .comparison-grid th:first-child { inline-size: 27.5%; }
+.comparison-grid:has(th:nth-child(3):last-child) { table-layout: fixed; min-inline-size: 34rem; }
+.comparison-grid th:nth-child(2):nth-last-child(2) { inline-size: 37.75%; }
 .comparison-grid :is(td, th) { padding-inline-end: var(--spacing-2); }
 </style>

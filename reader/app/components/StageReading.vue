@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { ReadingSection } from "~/utils/flow";
 
-defineProps<{ sections: ReadingSection[]; finished?: boolean }>();
+withDefaults(defineProps<{ sections: ReadingSection[]; finished?: boolean; showRounds?: boolean }>(), { showRounds: true });
 </script>
 
 <template>
   <template v-for="part in sections" :key="part.id">
-    <section v-if="part.type === 'round'" :aria-labelledby="`${part.id}-title`" class="round-history">
-      <RoundHeader :round="part.round" :through="part.through" />
+    <section v-if="part.type === 'round'" :aria-labelledby="showRounds ? `${part.id}-title` : undefined" class="round-history">
+      <RoundHeader v-if="showRounds" :round="part.round" :through="part.through" />
       <template v-for="b in part.blocks" :key="b.id">
         <FinishedAttemptsRow v-if="part.attempts?.has(b.id)" :attempts="part.attempts.get(b.id)!" />
         <StageEntryRow v-else-if="b.kind !== 'question'" :block="b" :finished="finished" />
@@ -25,6 +25,7 @@ defineProps<{ sections: ReadingSection[]; finished?: boolean }>();
 
 <style scoped>
 .round-history:not(:first-child) { margin-block-start: var(--spacing-3); }
+.assumed-history:has(> [data-open]) + .round-history { margin-block-start: calc(var(--spacing-3) + var(--spacing-2)); }
 .round-history > header { margin-block-end: var(--spacing-1); }
 .round-history :deep(.entry) { padding-block: 0; }
 .assumed-history :deep([data-reading]) { padding-block: var(--spacing-1); }

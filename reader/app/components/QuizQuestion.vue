@@ -84,8 +84,12 @@ const correct = computed(() => {
       </fieldset>
       <Button v-if="q.choices" type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal" class="quiz-check">Check answer</Button>
       <p class="quiz-feedback meta empty:absolute" role="status" :data-correct="correct" :data-state="correct === undefined ? undefined : correct ? 'finished' : 'waiting'">
-        <template v-if="correct !== undefined && !field.state.meta.errors.length"><span class="state-dot" aria-hidden="true" /><span><span class="lowercase">{{ correct ? "Correct." : "Not yet." }}</span> {{ q.explanation }} Attempts: {{ attempts.length }}.</span></template>
+        <template v-if="correct !== undefined && !field.state.meta.errors.length"><span class="state-dot" aria-hidden="true" /><span><span class="lowercase">{{ correct ? "Correct" : "Not yet." }}</span> {{ q.explanation }} Attempts: {{ attempts.length }}.</span></template>
       </p>
     </component>
   </form>
 </template>
+
+<style scoped>
+.quiz-check[data-reader-button] { padding-inline: calc(var(--spacing-3) - 1px); }
+</style>

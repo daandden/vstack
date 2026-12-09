@@ -109,7 +109,7 @@ const blockerHint = computed(() => {
         <span class="choice-key" aria-hidden="true">{{ optionLetter(index) }}</span>
         <div>
           <h3 class="choice-label">
-            <span v-html="inline(titleOf(o.label))" />
+            <span v-html="inline(q.needs ? titleOf(o.label) : o.label)" />
             <span v-if="picks.has(o.label)" class="tag text-flow-yellow">your pick</span>
             <span v-if="o.recommended" class="tag text-flow-mauve">recommended</span>
             <span v-if="todayLetter === optionLetter(index)" class="tag text-flow-toned">as today</span>
@@ -135,7 +135,7 @@ const blockerHint = computed(() => {
     <QuestionAnswer :q="q" />
     <EarlierAttempt v-if="earlier && !q.open" :id="`${q.id}-earlier-attempt`" :question="earlier" :label="`Q${earlier.q}${askedIn(earlier.id)}`" />
     <div v-if="linkedResults.length">
-      <ReaderFold v-for="link in linkedResults" :id="`${q.id}-reply-${link.anchor}`" :key="link.id" :label="link.title" quiet>
+      <ReaderFold v-for="link in linkedResults" :id="`${q.id}-reply-${link.anchor}`" :key="link.id" :label="link.title">
         <p v-if="link.summary" v-html="inline(link.summary)" />
         <ReaderLink class="reply-link" :href="`#${link.anchor}`">Open Result <span aria-hidden="true">→</span></ReaderLink>
       </ReaderFold>
@@ -199,11 +199,11 @@ const blockerHint = computed(() => {
 .tag { font-weight: normal; font-size: var(--text-small); line-height: var(--leading-small); }
 .choice-cost { display: flex; gap: 7px; }
 .choice-cost > :first-child { color: var(--color-subtext0); }
-.choice p { max-inline-size: 720px; }
+.choice p { max-inline-size: 720px; text-wrap: wrap; }
 .choices + .why-line { margin-block-start: 0; }
 .why-line { display: flex; align-items: flex-start; gap: var(--indent); padding-block: var(--spacing-2); }
 .why-label { flex: none; font-size: var(--text-small); }
-.question-footer { padding-block-start: var(--spacing-2); }
+.question-footer { padding-block-start: var(--spacing-2); column-gap: var(--spacing-3); }
 .footer-undo { display: inline-flex; align-items: center; gap: 6px; }
 .footer-next { color: var(--color-subtext0); }
 .footer-next > [aria-hidden] { color: var(--color-overlay0); }

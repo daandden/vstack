@@ -107,9 +107,9 @@ const changes = computed(() => {
           <p class="quiet">{{ group.name }}</p>
           <div>
             <template v-for="(c, i) in group.changes" :key="i">
-              <p v-if="c.before === ''" class="quiet">(previously empty)</p>
+              <p v-if="c.before === ''" class="empty-snapshot">(previously empty)</p>
               <p v-else-if="c.removed" class="change-line removed"><span>−</span><span>{{ c.prefix }}<del>{{ c.removed }}</del>{{ c.suffix }}</span></p>
-              <p v-if="c.after === ''" class="quiet">(now empty)</p>
+              <p v-if="c.after === ''" class="empty-snapshot">(now empty)</p>
               <p v-else-if="c.added" class="change-line added"><span>+</span><span>{{ c.prefix }}<ins>{{ c.added }}</ins>{{ c.suffix }}</span></p>
             </template>
           </div>
@@ -128,6 +128,8 @@ const changes = computed(() => {
   padding-block-start: var(--spacing-2);
 }
 .revision-compare :deep(.compare-select:not(:focus, [data-open])) { border-color: var(--color-surface1); }
+.revision-compare :deep(.compare-select) { font-size: var(--text-body); }
+.empty-snapshot { color: var(--color-subtext1); font-size: var(--text-body); line-height: var(--leading-body); }
 .open-revision { color: var(--color-text); }
 .change-list { display: grid; gap: var(--spacing-1); }
 .change-list > li { display: grid; grid-template-columns: min(7rem, 30%) minmax(0, 1fr); overflow-wrap: anywhere; }

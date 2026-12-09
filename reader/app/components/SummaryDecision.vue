@@ -9,6 +9,7 @@ const outcome = computed(() => q.value ? foldedQuestionOutcome(q.value) : PROVEN
 
 <template>
   <ReaderFold :id="`${closeId}-${d.question}-row`" :toggle-id="`${closeId}-${d.question}`" :label="`Q${q?.q} ${d.correction ? q?.title ?? 'Corrected decision' : d.text}`" :count="outcome" :state="d.current_answer" reveal-on-link>
+    <template #label><span class="decision-number">Q{{ q?.q }}</span>{{ d.correction ? q?.title ?? 'Corrected decision' : d.text }}</template>
     <CorrectedContent :id="`${closeId}-${d.question}`" :notice="d">
       <p><a :href="`#${d.question}`">Q{{ q?.q }}</a> <span class="quiet">({{ PROVENANCE[d.answer] }}{{ d.affected ? ", historical summary affected by Correction" : "" }})</span>: <span v-html="inline(d.text)" /></p>
     </CorrectedContent>
@@ -19,3 +20,7 @@ const outcome = computed(() => q.value ? foldedQuestionOutcome(q.value) : PROVEN
     </template>
   </ReaderFold>
 </template>
+
+<style scoped>
+.decision-number { display: inline-block; min-inline-size: calc(2 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); }
+</style>

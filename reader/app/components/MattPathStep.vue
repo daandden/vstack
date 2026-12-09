@@ -24,6 +24,6 @@ const states = { finished: "Finished", "in-progress": "In progress", "to-come": 
 .path-step, .path-step a { display: inline-flex; align-items: center; gap: 6px; color: var(--color-subtext0); }
 .path-step a { color: var(--color-subtext1); }
 .path-step .state-dot { width: 6px; height: 6px; }
-.step-done { color: var(--color-green); inline-size: 10px; block-size: 10px; }
+.step-done { color: var(--color-green); inline-size: 12px; block-size: 12px; }
 .path-step + .path-step::before, .path-step.branch-connector::before { content: ""; inline-size: 12px; border-block-start: 1px solid var(--color-surface1); margin-inline-end: 2px; }
 </style>

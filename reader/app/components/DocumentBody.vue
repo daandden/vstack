@@ -23,12 +23,12 @@ const code = (text: string, language?: string) => {
 </script>
 
 <template>
-  <div class="document-body grid border-bs border-flow-line pbs-2 [&_.cite]:text-small [&_.cite]:text-flow-text [&_.cite]:tabular-nums [&_.cite]:no-underline [&_.bullets]:grid [&_.bullets]:list-disc [&_.bullets]:gap-0.5 [&_.bullets]:ps-5 [&_.bullets]:marker:text-flow-dimmed">
+  <div class="document-body grid border-bs border-flow-line pbs-2 [&_.cite]:text-small [&_.cite]:text-flow-text [&_.cite]:tabular-nums [&_.cite]:no-underline">
     <ReaderFold v-for="sec in doc.sections" :key="sec.anchor" :id="`${sec.anchor}-row`" :toggle-id="sec.anchor" :label="sec.heading" :count="listCount(sec.blocks)" reveal-on-link class="doc-section">
       <div class="grid gap-2">
       <template v-for="(b, i) in sec.blocks" :key="i">
         <div v-if="'prose' in b" class="doc-prose grid gap-1.5" v-html="prose(b.prose, cites)" />
-        <component :is="b.ordered ? 'ol' : 'ul'" v-else-if="'list' in b" class="grid gap-0.5 ps-5 marker:text-flow-dimmed" :class="b.ordered ? 'list-decimal' : 'list-disc'">
+        <component :is="b.ordered ? 'ol' : 'ul'" v-else-if="'list' in b" class="bullets" :class="{ 'list-decimal': b.ordered }">
           <li v-for="(t, j) in b.list" :key="j" v-html="inline(t, cites)" />
         </component>
         <ol v-else-if="'steps' in b" aria-label="Procedure steps" role="list" class="procedure grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-2 tabular-nums">
@@ -61,7 +61,7 @@ const code = (text: string, language?: string) => {
       </div>
     </ReaderFold>
     <ReaderFold v-if="doc.limitations.length" :id="`${doc.limitationsAnchor}-row`" :toggle-id="doc.limitationsAnchor" label="Limits" reveal-on-link>
-      <ul class="grid list-disc gap-0.5 ps-5 marker:text-flow-dimmed"><li v-for="(l, i) in doc.limitations" :key="i" v-html="inline(l)" /></ul>
+      <ul class="bullets"><li v-for="(l, i) in doc.limitations" :key="i" v-html="inline(l)" /></ul>
     </ReaderFold>
     <ReaderFold v-if="doc.citations.length" :id="`${doc.citationsAnchor}-row`" :toggle-id="doc.citationsAnchor" label="Citations" reveal-on-link>
       <ol class="citation-list grid list-none gap-0.5">
@@ -77,12 +77,11 @@ const code = (text: string, language?: string) => {
 <style scoped>
 .procedure { container-type: inline-size; }
 .document-body:has(.doc-section:first-child > [data-open]) { border-block-start-color: transparent; }
-.document-body :deep([data-slot="collapsible-trigger"][data-open] > .fold-label) { font-weight: var(--font-weight-semibold); }
 .doc-prose { max-inline-size: 680px; }
 
 @container (inline-size >= 32rem) {
   .procedure-content {
-    grid-template-columns: minmax(0, 22ch) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
     column-gap: var(--spacing-2);
     align-items: start;
   }

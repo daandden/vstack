@@ -32,7 +32,7 @@ const label = computed(() => {
 <template>
   <ReaderFold :id="`${block.id}-row`" :label="label" :count="result && !finished ? `${SHAPE_LABELS[result.shape]} · revision ${result.revision}` : undefined"
     :class="{ 'finished-row': finished }">
-    <template v-if="question" #label><span class="row-number">Q{{ question.q }}</span> {{ title }}</template>
+    <template v-if="question" #label><span class="row-number">Q{{ question.q }}</span>{{ title }}</template>
     <template v-if="question" #state>
       <span class="row-state" :data-state="question.open ? 'waiting' : question.answer.state">
         <span class="state-dot" aria-hidden="true" />{{ questionStatus }}
@@ -44,6 +44,6 @@ const label = computed(() => {
 
 <style scoped>
 .finished-row > :deep(.fold-panel) { padding-inline-start: 0; }
-.row-number { margin-inline-end: var(--indent); color: var(--color-subtext0); }
+.row-number { display: inline-block; min-inline-size: calc(2 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); }
 .row-state { display: flex; align-items: center; gap: var(--spacing-1); color: var(--color-subtext1); font-size: var(--text-small); }
 </style>

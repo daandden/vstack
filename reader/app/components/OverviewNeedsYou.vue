@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Flow } from "~/utils/flow";
 import { blockerClearLabel } from "#flow/reader-attention.ts";
-import { readingAge, useReadingClock } from "~/composables/reading-clock";
+import { questionWait, readingAge, useReadingClock } from "~/composables/reading-clock";
 const { flow, marked } = defineProps<{ flow: Flow; marked: Set<string> }>();
 const now = useReadingClock();
 const rows = computed(() => flow.waiting.queue.map(item => {
@@ -22,7 +22,15 @@ const rows = computed(() => flow.waiting.queue.map(item => {
       <li v-for="{ item, tasks, hint, title } in rows" :key="item.id">
         <ReaderFold :id="`waiting-${item.id}`" :toggle-id="'blocker' in item ? item.id : undefined" reveal-on-link :label="title">
           <template #label><span v-if="'q' in item" class="row-number">Q{{ item.q.q }}</span><span v-html="inlineLinkLabel(title)" /></template>
-          <template #state><span class="fold-count" :data-state="'q' in item ? 'waiting' : 'unresolved'"><span class="state-dot" />{{ 'q' in item ? 'waiting' : 'blocked' }}<time v-if="item.time" :datetime="item.time" :title="eventTime(item.time)">{{ readingAge(item.timestamp, now) }}</time><span v-if="hint"> · {{ hint }}</span><span v-if="marked.has(item.id)"> · new</span></span></template>
+          <template #state>
+            <span class="fold-count" :data-state="'q' in item ? 'waiting' : 'unresolved'">
+              <span class="state-dot" aria-hidden="true" />
+              <time v-if="'q' in item && item.time" :datetime="item.time" :title="eventTime(item.time)">{{ questionWait(item.time, now) }}</time>
+              <span v-else-if="'q' in item">waiting</span>
+              <span v-else>blocked<template v-if="item.time"> {{ readingAge(item.timestamp, now) }}</template></span>
+              <span v-if="hint"> · {{ hint }}</span><span v-if="marked.has(item.id)"> · new</span>
+            </span>
+          </template>
           <dl v-if="'blocker' in item" class="blocker-details">
             <dt>Waiting for</dt><dd v-html="inline(item.blocker.text)" />
             <template v-if="tasks?.size">
@@ -45,7 +53,9 @@ const rows = computed(() => flow.waiting.queue.map(item => {
 <style scoped>
 .fold-count { display: inline-flex; align-items: center; gap: 0.5ch; font-size: var(--text-small); color: var(--color-subtext1); }
 .fold-count .state-dot { margin-inline-end: 2px; }
+.fold-count time { color: inherit; font: inherit; }
 .blocker-details { display: grid; grid-template-columns: min(7rem, 32%) minmax(0, 1fr); row-gap: var(--spacing-1); align-items: baseline; overflow-wrap: anywhere; }
 .blocker-details > dt { color: var(--color-subtext0); font-size: var(--text-small); }
+.blocker-details time { color: inherit; font: inherit; }
 .blocker-task { color: inherit; }
 </style>

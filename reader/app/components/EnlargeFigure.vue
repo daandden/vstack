@@ -119,6 +119,6 @@ watch(tab, () => { opened.value = false; });
 .figure-scale :deep(img) { inline-size: 100%; }
 .figure-scale :deep(.diagram) { padding: 0; background: transparent; }
 .zoom-row { font-size: var(--text-small); }
-.zoom-row > button { min-block-size: var(--spacing-control); padding-inline: var(--spacing-3); border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--color-subtext1); font-size: var(--text-body); line-height: var(--leading-body); cursor: pointer; }
+.zoom-row > button { min-block-size: var(--spacing-control); padding-inline: calc(var(--spacing-3) - 1px); border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--color-subtext1); font-size: var(--text-body); line-height: var(--leading-body); cursor: pointer; }
 .zoom-row > [data-pressed] { border-color: var(--color-surface1); color: var(--color-text); }
 </style>

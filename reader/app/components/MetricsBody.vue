@@ -12,22 +12,22 @@ function addsUnit({ name, unit }: MetricsView["measurements"][number]) {
 const uncertainty = (v: ValueView) => {
   const u = v.uncertainty;
   if (!u) return '<span class="font-semibold text-flow-dimmed">not reported</span>';
-  return "low" in u ? `${u.low} to ${u.high} <span class="text-small text-flow-subtext">(${inline(u.of)})</span>` : `±${u.plusminus} <span class="text-small text-flow-subtext">(${inline(u.of)})</span>`;
+  return "low" in u ? `${u.low} to ${u.high} (${inline(u.of)})` : `±${u.plusminus} (${inline(u.of)})`;
 };
 const change = (v: ValueView, unit: string) => {
-  if (v.baseline) return '<span class="text-small text-flow-subtext">baseline</span>';
+  if (v.baseline) return "baseline";
   if (v.delta_unavailable) return '<span class="font-semibold text-flow-dimmed">Outside numeric range</span>';
   if (v.delta === undefined) return '<span class="font-semibold text-flow-dimmed">No baseline value</span>';
   const relative = v.relative === undefined ? undefined : Math.abs(v.relative) >= 1
     ? Math.sign(v.relative) * Math.round(Math.abs(v.relative))
     : Number(v.relative.toFixed(1));
-  return `${signed(v.delta)}${unit === "%" ? " pp" : ""}${relative !== undefined ? ` <span class="text-small text-flow-subtext">(${signed(relative)}%)</span>` : ""}`;
+  return `${signed(v.delta)}${unit === "%" ? " pp" : ""}${relative !== undefined ? ` (${signed(relative)}%)` : ""}`;
 };
 </script>
 
 <template>
   <div class="grid gap-2">
-    <dl class="grid grid-cols-[minmax(5rem,6rem)_1fr] items-baseline gap-x-4 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0"><template v-for="[k, v] in facts" :key="k"><dt>{{ k }}</dt><dd v-html="inline(v)" /></template></dl>
+    <dl class="grid grid-cols-[min(7rem,32%)_minmax(0,1fr)] gap-y-1 [&_dt]:text-small [&_dt]:leading-body [&_dt]:text-flow-toned [&_dd]:ms-0"><template v-for="[k, v] in facts" :key="k"><dt>{{ k }}</dt><dd v-html="inline(v)" /></template></dl>
     <section v-for="me in m.measurements" :id="me.anchor" :key="me.anchor" class="grid gap-2" :aria-labelledby="`${me.anchor}-title`">
       <h3 :id="`${me.anchor}-title`" class="flex flex-wrap items-baseline gap-2">
         <span v-html="inline(me.name)" /> <span v-if="addsUnit(me)" class="text-small text-flow-subtext">({{ me.unit }})</span>
@@ -51,10 +51,10 @@ const change = (v: ValueView, unit: string) => {
           </thead>
           <tbody>
             <tr v-for="v in me.values" :id="v.anchor" :key="v.anchor" :data-missing="v.missing ? '' : undefined">
-              <th scope="row" class="whitespace-nowrap text-body! font-normal! text-flow-text!"><span v-html="inline(v.label)" /><span v-if="v.baseline" class="text-small text-flow-subtext"> (baseline)</span></th>
+              <th scope="row" class="whitespace-nowrap text-body! font-normal! text-flow-text!"><span v-html="inline(v.label)" />{{ v.baseline ? ' (baseline)' : '' }}</th>
               <template v-if="v.missing">
-                <td class="value"><span class="font-semibold text-flow-dimmed">missing</span><span v-if="!hasBaseline && v.missing.reason" class="ms-1 text-small text-flow-subtext" v-html="inline(v.missing.reason)" /></td>
-                <td /><td /><td v-if="hasBaseline" class="text-flow-subtext" v-html="inline(v.missing.reason ?? 'not reported')" />
+                <td class="value">missing<span v-if="!hasBaseline && v.missing.reason" class="ms-1" v-html="inline(v.missing.reason)" /></td>
+                <td /><td /><td v-if="hasBaseline" v-html="inline(v.missing.reason ?? 'not reported')" />
               </template>
               <template v-else>
                 <td class="value">

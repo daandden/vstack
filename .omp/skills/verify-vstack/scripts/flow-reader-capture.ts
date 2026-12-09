@@ -93,10 +93,29 @@ const shot = async (name: string, page: Page, theme: typeof themes[number], { ke
 	await check(page);
 	log('actions', { name, theme, state: 'verified before capture', url: page.url() });
 	const geometry = await page.evaluate(() => {
-		const selectors = '.bar, main, .catch-up, [data-stage-card], h1, h2, h3, summary, button, [role="dialog"], figure, table, .task-row, .state-dot, .observation-row';
+		const selectors = '.bar, main, .catch-up, [data-stage-card], [data-reading], h1, h2, h3, summary, button, [role="dialog"], figure, table, .task-row, .state-dot, .observation-row, .step-done, .progress-separator, pre, dl, dt, dd, time, b, strong, a, code, hr';
+		const text = [];
+		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+		const range = document.createRange();
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const value = node.nodeValue!;
+			const parent = node.parentElement!;
+			if (!value.trim() || !parent.getClientRects().length || parent.closest('script,style,svg,.sr-only')) continue;
+			const style = getComputedStyle(parent);
+			if (style.visibility !== 'visible') continue;
+			const words = [];
+			for (const match of value.matchAll(/\S+/gu)) {
+				range.setStart(node, match.index);
+				range.setEnd(node, match.index + match[0].length);
+				const rects = Array.from(range.getClientRects(), r => [r.x, r.y, r.width, r.height]);
+				if (rects.length) words.push({ text: match[0], rects });
+			}
+			if (words.length) text.push({ value, words, size: style.fontSize, weight: style.fontWeight, color: style.color });
+		}
 		return {
 			viewport: [innerWidth, innerHeight], scrollY, dark: document.documentElement.classList.contains('dark'),
 			overflow: document.documentElement.scrollWidth - innerWidth, fragment: location.hash,
+			text,
 			parts: Array.from(document.querySelectorAll(selectors)).filter(el => el.getClientRects().length).map(el => {
 				const s = getComputedStyle(el);
 				return { text: el.textContent?.trim().replace(/\s+/g, ' ').slice(0, 110), rect: el.getBoundingClientRect().toJSON(), active: document.activeElement === el,

@@ -120,7 +120,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await page.getByRole("table", { name: "Review summary" }).innerText()).toMatch(/Standards\s+findings[\s\S]*blocking[\s\S]*Spec\s+clean[\s\S]*does not apply\s+does not apply/);
     expect(await page.locator(`#${seeded.refs.review}`).innerText()).toMatch(/F1\s+Keep saved answers/);
     const code = await page.locator(`#${seeded.refs.code}`).innerText();
-    expect(code).toMatch(/C1\s+answers\.ts\s+line 10\s+ts/);
+    expect(code).toMatch(/C1\s+answers\.ts\s+line 10\s+· ts/);
     expect(code).toMatch(/C2\s+answers\.ts\s+diff · 1 change at line 1\s+--- a\/answers\.ts/);
     for (const ref of ["comparison", "metrics", "review"] as const) {
       const card = page.locator(`[data-reading="${seeded.refs[ref]}"]`);
@@ -162,7 +162,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
         const question = quizPage.getByRole("radio", { name: "A real ask" }).locator("xpath=ancestor::form");
         for (const [option, feedback, color] of [
           ["A quiz click", /^Not yet\./, incorrect],
-          ["A real ask", /^Correct\./, correct],
+          ["A real ask", /^Correct\b/, correct],
         ] as const) {
           await question.getByRole("radio", { name: option }).click();
           await question.getByRole("button", { name: "Check answer" }).click();
@@ -214,17 +214,17 @@ test("all Results retain compact themed rendering, learning progress and isolate
     await choice.getByText("Choose an answer.", { exact: true }).waitFor({ state: "hidden" });
     expect(await radio.getAttribute("aria-invalid")).not.toBe("true");
     await radio.press("Enter");
-    await choice.getByRole("status").filter({ hasText: "Correct." }).waitFor();
+    await choice.getByRole("status").getByText("Correct", { exact: true }).waitFor();
     await numberAnswer.fill("05.0");
     await numeric.getByText("Enter a number, such as 5 or 2.5.", { exact: true }).waitFor({ state: "hidden" });
     expect(await numberAnswer.getAttribute("aria-describedby")).toBeNull();
     await numberAnswer.press("Enter");
-    await numeric.getByRole("status").filter({ hasText: "Correct." }).waitFor();
+    await numeric.getByRole("status").getByText("Correct", { exact: true }).waitFor();
     await textAnswer.fill("Flow");
     await written.getByText("Enter an answer.", { exact: true }).waitFor({ state: "hidden" });
     expect(await textAnswer.getAttribute("aria-invalid")).not.toBe("true");
     await textAnswer.press("Enter");
-    await written.getByRole("status").filter({ hasText: "Correct." }).waitFor();
+    await written.getByRole("status").getByText("Correct", { exact: true }).waitFor();
     await page.waitForFunction((id) => document.getElementById(id)!.textContent!.includes("3 attempt(s) saved"), seeded.refs.quiz);
     expect(await quiz.innerText()).toContain("Lesson complete.");
     await page.goto(`${opened.live.url}#${seeded.refs.quiz}`);

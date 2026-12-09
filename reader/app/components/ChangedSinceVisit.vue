@@ -64,10 +64,6 @@ onMounted(() => {
           <li v-for="change in visibleChanges.slice(3)" :key="change.id"><VisitChangeRow :change="change" /></li>
         </ul>
       </ReaderFold>
-      <div v-if="visibleChanges.length > 3 && flow?.waiting.covered.size" class="quiet">
-        <p>What already shows under Needs you is not repeated here. This list is hidden when nothing changed. The reader marks first visits or says when this browser cannot remember them.</p>
-        <p>When a question covers a blocker, Needs you shows the question and counts them once.</p>
-      </div>
     </template>
   </nav>
 </template>

@@ -23,7 +23,7 @@ const status = computed(() => q.answer.correction ? "unresolved" : q.retired || 
       :state="status" :active-stop="q.id" class="question-history" reveal-on-link>
       <template #label><span class="history-number">Q{{ q.q }}</span> {{ q.title }}</template>
       <div v-if="!readerFolds.has(full)" class="history-answer">
-        <QuestionAnswer :q="q" :anchor="`${q.id}-history-answer`" show-pick />
+        <QuestionAnswer :q="q" :anchor="`${q.id}-history-answer`" show-pick compact />
         <ReaderLink v-if="latest" :href="`#${latest.id}`">Latest attempt: {{ askLabel(flow!, latest.id) }}<template v-if="latest.stage !== q.stage"> in {{ flow!.stage.get(latest.stage)?.label }}</template></ReaderLink>
       </div>
       <ReaderFold :id="full" label="Full question" quiet>
@@ -36,7 +36,6 @@ const status = computed(() => q.answer.correction ? "unresolved" : q.retired || 
 <style scoped>
 .history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); }
 .question-history :deep(.fold-label) { color: var(--color-text); }
-.question-history :deep([data-open] > .fold-label) { font-weight: var(--font-weight-semibold); }
 .question-history :deep(.fold-count) { max-inline-size: 48%; overflow-wrap: anywhere; }
 .question-history :deep(.state-dot) { flex: none; }
 .history-answer { display: grid; gap: var(--spacing-1); padding-block-end: var(--spacing-1); }

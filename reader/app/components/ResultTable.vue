@@ -192,7 +192,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
           </tr>
         </template>
         <tr v-if="!rows.length" data-slot="table-row">
-          <td :colspan="columns.length" data-slot="table-cell" class="py-1 px-2 text-center text-body leading-body text-flow-subtext">No matching rows.</td>
+          <td :colspan="columns.length" data-slot="table-cell" class="py-1 text-start text-small leading-small text-flow-subtext">No matching rows.</td>
         </tr>
       </tbody>
     </table>
@@ -252,8 +252,9 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 .result-status {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--spacing-1);
+  gap: 6px;
   color: var(--color-subtext1);
+  font-size: var(--text-small);
 }
 
 .result-head .result-cell {

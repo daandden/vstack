@@ -6,8 +6,9 @@ const progress = computed(() => {
   const p = f.progressLists;
   return [p.blocked && `${p.blocked} blocked`, p.tasks.size ? `${p.done} of ${p.work} tasks` : "no tasks yet",
     p.skipped && `${p.skipped} skipped or not applicable`, f.progress.prs.some(pr => pr.state === "merged") && "PR merged",
-    f.progress.reached && END_LABELS[f.progress.reached.value]?.toLowerCase()].filter(Boolean).join(" · ");
+    f.progress.reached && END_LABELS[f.progress.reached.value]?.toLowerCase()].filter((part): part is string => typeof part === "string");
 });
+const progressState = computed(() => flow.value!.progressLists.blocked ? 'unresolved' : flow.value!.progress.complete ? 'finished' : undefined);
 </script>
 
 <template>
@@ -16,7 +17,15 @@ const progress = computed(() => {
     <ChangedSinceVisit />
     <section aria-labelledby="overview:status">
       <h2 id="overview:status">Status</h2>
-      <ReaderFold id="overview:progress" toggle-id="overview:progress-row" reveal-on-link label="Progress" :count="progress" :state="flow.progressLists.blocked ? 'unresolved' : flow.progress.complete ? 'finished' : undefined" class="overview-progress"><ProgressPanel /></ReaderFold>
+      <ReaderFold id="overview:progress" toggle-id="overview:progress-row" reveal-on-link label="Progress" class="overview-progress">
+        <template #state>
+          <span class="progress-state" :data-state="progressState">
+            <span v-if="progressState" class="state-dot" aria-hidden="true" />
+            <span class="progress-count"><template v-for="(part, i) in progress" :key="part"><span v-if="i" class="progress-separator">·</span><span>{{ part }}</span></template></span>
+          </span>
+        </template>
+        <ProgressPanel />
+      </ReaderFold>
     </section>
     <WayfinderMap v-if="flow.wayfinder" :tickets="flow.wayfinder.tickets" />
     <OverviewDecided :flow="flow" />
@@ -33,5 +42,9 @@ const progress = computed(() => {
 #overview :deep(.fold-count) { max-inline-size: 50%; text-align: end; }
 #overview :deep(.fold-panel) { overflow-wrap: anywhere; }
 .overview-progress > :deep(.fold-panel) { padding-inline-start: 0; }
-.overview-progress :deep(#overview\:progress-row[data-open] .fold-label) { font-weight: var(--font-weight-semibold); color: var(--color-text); }
+.overview-progress :deep(#overview\:progress-row[data-open] .fold-label) { color: var(--color-text); }
+.progress-state, .progress-count { display: inline-flex; align-items: center; gap: 9px; }
+.progress-state { min-inline-size: 0; font-size: var(--text-small); color: var(--color-subtext1); }
+.progress-count { flex-wrap: wrap; justify-content: end; }
+.progress-separator { color: var(--color-overlay0); }
 </style>

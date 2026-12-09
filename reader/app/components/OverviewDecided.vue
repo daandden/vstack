@@ -21,10 +21,10 @@ const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`;
       <DecidedRows v-else :questions="group" />
     </template>
     <ReaderFold v-if="d.assumed.length" id="overview:agent-decisions" :label="`${d.assumed.length} ${d.assumed.length === 1 ? 'decision' : 'decisions'} the agent made for you`" count="Agent decided" state="agent-decided">
-      <p v-for="{ stage, pick } in d.assumed" :key="pick.id" class="flex min-h-6 justify-between gap-2">
+      <p v-for="{ stage, pick } in d.assumed" :key="pick.id" class="flex min-h-[var(--spacing-control)] items-baseline justify-between gap-2">
         <ReaderLink class="assumed-link" :href="`#${pick.id}`">{{ pick.decision }}</ReaderLink>
-        <small v-if="pick.reopened_by" class="inline-flex items-baseline gap-1" data-state="unknown"><span class="state-dot" aria-hidden="true" />reopened in Q{{ flow.question.get(pick.reopened_by)?.q }}</small>
-        <small v-else>{{ stage.label }}</small>
+        <small v-if="pick.reopened_by" class="inline-flex items-baseline gap-1 text-small leading-small" data-state="unknown"><span class="state-dot" aria-hidden="true" />reopened in Q{{ flow.question.get(pick.reopened_by)?.q }}</small>
+        <small v-else class="text-small leading-small">{{ stage.label }}</small>
       </p>
     </ReaderFold>
   </section>

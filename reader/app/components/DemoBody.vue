@@ -99,6 +99,8 @@ function rule(t: Transition): string {
 </template>
 
 <style scoped>
+.demo-control[data-reader-button] { padding-inline: calc(var(--spacing-3) - 1px); }
+
 .demo-control:active {
   background-color: var(--color-surface1);
   color: var(--color-lavender);

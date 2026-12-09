@@ -14,7 +14,7 @@ const facts = computed(() => a && sourceFacts(a));
       <template v-if="a && facts">
         <dt>Kind</dt><dd>{{ TYPE_LABELS[a.type] }}<template v-if="a.type === 'mermaid'">, drawn by Pele</template></dd>
         <dt>{{ facts.state }}</dt><dd><time :datetime="a.time">{{ formatTime(a.time) }}</time><template v-if="facts.revision"> · revision {{ facts.revision }}</template></dd>
-        <template v-if="facts.from"><dt>From</dt><dd><code>{{ facts.from }}</code></dd></template>
+        <template v-if="facts.from"><dt>From</dt><dd>{{ facts.from }}</dd></template>
       </template>
       <dt>Origin</dt><dd v-html="inline(a?.origin ?? 'unknown')" />
     </dl>
@@ -28,6 +28,7 @@ const facts = computed(() => a && sourceFacts(a));
 .source-trigger > span { inline-size: 10px; block-size: 10px; color: var(--color-overlay0); }
 .source-trigger[data-open] > span { rotate: 90deg; }
 .source-content { padding-inline-start: var(--indent); padding-block-end: var(--spacing-2); }
-.source-facts { display: grid; align-items: baseline; grid-template-columns: min(8em, 40%) minmax(0, 1fr); row-gap: var(--spacing-1); }
+.source-facts { display: grid; grid-template-columns: min(7rem, 40%) minmax(0, 1fr); row-gap: var(--spacing-1); }
 .source-facts > dt { font-size: var(--text-small); color: var(--color-subtext1); }
+.source-facts time { font: inherit; color: inherit; }
 </style>

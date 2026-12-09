@@ -2,7 +2,7 @@
 import { useReaderState } from "~/composables/reader";
 import { optionLabel, type QuestionView } from "~/utils/flow";
 
-const { q, anchor: anchorProp, showPick } = defineProps<{ q: QuestionView; anchor?: string; showPick?: boolean }>();
+const { q, anchor: anchorProp, showPick, compact } = defineProps<{ q: QuestionView; anchor?: string; showPick?: boolean; compact?: boolean }>();
 const anchor = computed(() => anchorProp ?? `${q.id}-reading`);
 const { flow } = useReaderState();
 const reopened = computed(() => showPick && q.reopens
@@ -56,7 +56,7 @@ const askedAgain = computed(() => !answer.value.legacy && !q.open && q.asked_aga
     <CorrectionNotice v-else :notice="answer" />
     <p v-if="nonAnswer">{{ nonAnswer }}</p>
     <p v-if="askedAgain">This attempt was asked again before an answer was recorded.</p>
-    <dl class="answer-lines">
+    <dl v-if="!compact || !priorReading || !answer.correction" class="answer-lines">
       <template v-if="pick && showPick && !reopened"><dt>Your pick</dt><dd>{{ pick }}</dd></template>
       <template v-if="response?.status === 'answered' && response.text !== undefined">
         <dt>{{ pick ? 'Your note' : 'Your words' }}<template v-if="response.note_on"> on {{ response.note_on }}</template></dt>
@@ -90,9 +90,9 @@ const askedAgain = computed(() => !answer.value.legacy && !q.open && q.asked_aga
 
 <style scoped>
 .answer { display: grid; gap: var(--spacing-1); min-inline-size: 0; color: var(--color-subtext1); overflow-wrap: anywhere; }
-.answer-lines { display: grid; grid-template-columns: min(8em, 32%) minmax(0, 1fr); align-items: baseline; gap: var(--spacing-1) var(--spacing-2); }
+.answer-lines { display: grid; grid-template-columns: min(7rem, 32%) minmax(0, 1fr); align-items: start; row-gap: var(--spacing-1); }
 .answer-lines:empty { display: none; }
-.answer-lines > dt { font-size: var(--text-small); line-height: var(--leading-small); }
+.answer-lines > dt { font-size: var(--text-small); line-height: var(--leading-body); }
 .answer-lines > dd { margin: 0; color: var(--color-text); }
 .correction-link { color: inherit; }
 .verbatim { white-space: pre-wrap; }

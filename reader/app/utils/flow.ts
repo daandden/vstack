@@ -408,10 +408,12 @@ const ROW_NON_CONSENT = {
   empty: "not answered: empty",
 };
 
-const pickText = (picks: readonly string[]) => picks.map(label => label.replace(/^[A-Z]\.\s+/, "")).join(", ");
+const pickText = (q: QuestionView, picks: readonly string[]) =>
+  (q.needs ? picks.map(label => label.replace(/^[A-Z]\.\s+/, "")) : picks).join(", ");
 
-function creditedAnswer(a: QuestionView["answer"]) {
-  if (a.picks) return { kind: "pick", text: pickText(a.picks) } as const;
+function creditedAnswer(q: QuestionView) {
+  const a = q.answer;
+  if (a.picks) return { kind: "pick", text: pickText(q, a.picks) } as const;
   if (a.legacy?.other !== undefined) return { kind: "legacy", text: a.legacy.other } as const;
   if (a.reading?.outcome === "resolved") return { kind: "reading", text: a.reading.decision } as const;
 }
@@ -421,7 +423,7 @@ export function foldedQuestionOutcome(q: QuestionView): string {
   const { answer: a } = q;
   const status = a.response?.status;
   const reading = a.reading;
-  const outcome = a.picks ? `You: ${pickText(a.picks)}`
+  const outcome = a.picks ? `You: ${pickText(q, a.picks)}`
     : a.legacy?.other !== undefined ? `You: ${a.legacy.other}`
     : reading?.outcome === "resolved" ? `Agent read your words: ${reading.decision}`
     : status && status !== "answered" ? ROW_NON_CONSENT[status]
@@ -435,7 +437,7 @@ export function foldedQuestionOutcome(q: QuestionView): string {
 
 function answerOutcome(q: QuestionView): QuestionOutcome {
   const a = q.answer;
-  const credited = creditedAnswer(a);
+  const credited = creditedAnswer(q);
   if (credited?.kind === "pick") return { cls: "text-flow-yellow", html: `You: ${inline(credited.text)}` };
   if (credited?.kind === "legacy") return { cls: "text-flow-yellow", html: `Recorded answer: ${inline(credited.text)}` };
   if (credited?.kind === "reading" && a.state === "resolved") return { cls: "text-flow-teal", html: `${inline(credited.text)} <span class="quiet">(read from your words)</span>` };

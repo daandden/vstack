@@ -111,7 +111,7 @@ export async function results(f: Fixture, filter?: string) {
 					await entry.getByRole('button', { name: 'Sources · 1', exact: true }).waitFor();
 				} else if (family === 'quiz') {
 					const outcome = c.state === 'host-offline' ? /host is unavailable/i : c.state === 'no-storage' ? /Browser storage is unavailable/ :
-						c.state === 'pending' ? /waiting to sync/ : c.state === 'empty' ? /Enter an answer/ : c.state === 'wrong' ? /^Not yet\./ : /^Correct\./;
+						c.state === 'pending' ? /waiting to sync/ : c.state === 'empty' ? /Enter an answer/ : c.state === 'wrong' ? /^Not yet\./ : /^Correct$/;
 					await entry.getByText(outcome).waitFor();
 				} else if (family === 'demo') {
 					await entry.getByText(c.state === 'open' ? 'Open' : 'Folded', { exact: true }).first().waitFor();
