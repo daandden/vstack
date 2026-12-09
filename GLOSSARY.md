@@ -313,7 +313,7 @@ A Visual kind that runs one concrete case through each option, step by step, to 
 _Avoid_: example (when a run through the options is meant)
 
 **Costly seam**:
-A test seam whose test reaches a real service beyond localhost, needs a real credential, account, or paid quota, or runs a test command for more than 300 seconds. It is the only kind of test seam that needs the user's approval before use.
+A test seam whose test reaches a real service beyond localhost, or needs a real credential, account, or paid quota. It is the only kind of test seam that needs the user's approval before use. A test's duration alone never makes it costly.
 _Avoid_: expensive test, heavy seam
 
 **Bookkeeping list**:
