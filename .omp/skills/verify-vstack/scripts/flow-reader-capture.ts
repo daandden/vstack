@@ -67,6 +67,9 @@ const newProject = (name: string) => {
 const file = (name: string, text: string | Uint8Array) => writeFileSync(join(project, name), text);
 const browser = await chromium.launch({ headless: true });
 const failures: string[] = [];
+type Check = (page: Page) => Promise<unknown>;
+type ViewOptions = { keepScroll?: boolean; width?: number; engine?: typeof browser; check?: Check; afterShot?: Check };
+const visibleView = (page: Page) => page.locator('main [data-tab]:visible');
 const openPage = async (theme: typeof themes[number], height: number, opts: { width?: number; engine?: typeof browser } = {}) => {
 	const context = await (opts.engine ?? browser).newContext({ viewport: { width: opts.width ?? 880, height }, colorScheme: theme, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 	const page = await context.newPage();
@@ -77,18 +80,20 @@ const openPage = async (theme: typeof themes[number], height: number, opts: { wi
 };
 const go = async (page: Page, target: string, selector = 'main') => {
 	const response = await page.goto(target);
-	if (!response?.ok()) throw Error(`Navigation HTTP ${response?.status()}`);
+	if (response && !response.ok()) throw Error(`Navigation HTTP ${response.status()}`);
 	await page.locator(selector).first().waitFor();
 	await page.waitForFunction(() => 'flowReaderAgent' in window);
 };
-const shot = async (name: string, page: Page, theme: typeof themes[number], { keepScroll = false, errors = [] }: { keepScroll?: boolean; errors?: string[] } = {}) => {
+const shot = async (name: string, page: Page, theme: typeof themes[number], { keepScroll = false, errors = [], check }: { keepScroll?: boolean; errors?: string[]; check: Check }) => {
 	await page.evaluate(async keep => {
 		await document.fonts.ready;
 		if (!keep) scrollTo(0, 0);
 		await new Promise(requestAnimationFrame);
 	}, keepScroll);
+	await check(page);
+	log('actions', { name, theme, state: 'verified before capture', url: page.url() });
 	const geometry = await page.evaluate(() => {
-		const selectors = 'header nav, main, .catch-up, [data-stage-card], h1, h2, h3, summary, button, [role="dialog"], figure, table, .task-row';
+		const selectors = '.bar, main, .catch-up, [data-stage-card], h1, h2, h3, summary, button, [role="dialog"], figure, table, .task-row, .state-dot, .observation-row';
 		return {
 			viewport: [innerWidth, innerHeight], scrollY, dark: document.documentElement.classList.contains('dark'),
 			overflow: document.documentElement.scrollWidth - innerWidth, fragment: location.hash,
@@ -124,13 +129,26 @@ const shot = async (name: string, page: Page, theme: typeof themes[number], { ke
 const report = (name: string, error: unknown) => {
 	failures.push(`${name}: ${String(error)}`); log('failures', failures.at(-1));
 };
-const view = async (name: string, height: number, target: string, action?: (page: Page) => Promise<unknown>, opts?: { keepScroll?: boolean; width?: number; engine?: typeof browser }) => {
+const view = async (name: string, height: number, target: string, action: Check, opts?: ViewOptions) => {
 	for (const theme of themes) {
 		const { page, errors } = await openPage(theme, height, opts);
 		try {
 			await go(page, target);
-			await action?.(page);
-			await shot(name, page, theme, { ...opts, errors });
+			const onFlow = new URL(target).pathname.startsWith('/f/');
+			const active = visibleView(page);
+			if (onFlow) await active.waitFor();
+			const initialView = onFlow ? await active.getAttribute('data-tab') : undefined;
+			await action(page);
+			await shot(name, page, theme, { ...opts, errors, check: async () => {
+				if (onFlow) {
+					if (!await active.isVisible() || await active.getAttribute('data-tab') !== initialView) throw Error(`Expected view ${initialView}`);
+				} else await page.getByRole('heading', { name: 'All tasks', exact: true }).waitFor();
+				await opts?.check?.(page);
+			} });
+			if (opts?.afterShot) {
+				await opts.afterShot(page);
+				log('actions', { name, theme, state: 'verified after capture', url: page.url() });
+			}
 		} catch (error) { report(`${name}/${theme}`, error); }
 		finally { await page.context().close(); }
 	}

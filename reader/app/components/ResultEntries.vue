@@ -28,7 +28,7 @@ const attachments = (v: unknown) => ((v as string[] | undefined) ?? []).map((id)
     </ReaderFold>
   </div>
   <div v-else-if="r.shape === 'ledger'">
-    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${e.id.toUpperCase()}  ${str(e.claim)}`" :count="CLAIM_LABELS[str(e.status)]" :state="str(e.status)" reveal-on-link>
+    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${entryTag(r.shape, e.id)}  ${str(e.claim)}`" :count="CLAIM_LABELS[str(e.status)]" :state="str(e.status)" reveal-on-link>
       <CorrectedContent :id="e.anchor" :notice="e">
       <dl class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-4 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0">
         <dt>Evidence</dt><dd v-html="inline(str(e.evidence))" />
@@ -40,7 +40,7 @@ const attachments = (v: unknown) => ((v as string[] | undefined) ?? []).map((id)
     </ReaderFold>
   </div>
   <div v-else>
-    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${e.id.toUpperCase()}  ${str(e.title)}`" :count="e.blocking ? 'blocking' : 'suggested'" :state="e.blocking ? 'blocked' : 'suggested'" reveal-on-link>
+    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${entryTag(r.shape, e.id)}  ${str(e.title)}`" :count="e.blocking ? 'blocking' : 'suggested'" :state="e.blocking ? 'blocked' : 'suggested'" reveal-on-link>
       <CorrectedContent :id="e.anchor" :notice="e">
       <p class="text-small font-semibold" :class="e.blocking ? 'text-flow-red' : 'text-flow-subtext'"><span v-html="inline(str(e.label))" /> ({{ e.blocking ? "blocking" : "non-blocking" }})</p>
       <dl class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-4 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0">

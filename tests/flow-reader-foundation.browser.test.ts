@@ -18,9 +18,9 @@ socket.stop(true);
 const proof = process.env.FLOW_READER_EVIDENCE;
 if (proof) mkdirSync(proof, { recursive: true });
 
-function cli(args: string[], items?: object[]) {
+function cli(args: string[], items?: object[], cwd = root) {
   const p = Bun.spawnSync([process.execPath, SCRIPT, ...args, "--home", home, "--session", "01a1c20b-3147-74c5-9dfb-082a101dd15e", "--agent", "impl-431"], {
-    cwd: root, env: { ...ENV, VSTACK_FLOW_PORT: String(port), HOME: join(root, "default-home") },
+    cwd, env: { ...ENV, VSTACK_FLOW_PORT: String(port), HOME: join(root, "default-home") },
     stdin: items ? new TextEncoder().encode(JSON.stringify({ version: 1, items })) : "ignore", stdout: "pipe", stderr: "pipe",
   });
   if (p.exitCode !== 0) throw new Error(`flow-page ${args.join(" ")} exited ${p.exitCode}: ${p.stderr.toString()}`);
@@ -77,6 +77,7 @@ test("Results offer no comment controls before or after selecting a passage", as
 
 test("the compatibility reader shows loading, an unreadable Flow, and the retried Overview", async () => {
   const { live } = cli(["open", "--skill", "implement", "--title", "Recover the reader"]);
+  const { allTasksUrl } = await fetch(new URL("content", live.url)).then(response => response.json());
   const versions = new URL("versions", live.url).href;
   const assets = process.env.FLOW_READER_ASSETS ?? join(import.meta.dir, "../plugin/skills/flow-page/reader");
   for (const colorScheme of ["dark", "light"] as const) {
@@ -90,9 +91,17 @@ test("the compatibility reader shows loading, an unreadable Flow, and the retrie
       });
       await page.goto(live.url);
       await page.getByRole("status").filter({ hasText: "Loading the Flow from the Local Flow host" }).waitFor({ timeout: 5000 });
+      const bar = page.getByRole("navigation", { name: "Flow navigation" });
+      const back = bar.getByRole("link", { name: "All tasks", exact: true });
+      expect(await back.getAttribute("href", { timeout: 2000 })).toBe(allTasksUrl);
+      expect(await bar.getByText("Flow", { exact: true }).isVisible()).toBe(true);
+      expect(await bar.getByText("loading", { exact: true }).isVisible()).toBe(true);
       await capture(page, `loading-${colorScheme}`);
       response.resolve();
       await page.getByRole("alert").getByText(/This Flow could not be read:.*503/).waitFor({ timeout: 5000 });
+      expect(await back.getAttribute("href")).toBe(allTasksUrl);
+      expect(await bar.getByText("cannot be read", { exact: true }).isVisible()).toBe(true);
+      expect(await bar.getByText("loading", { exact: true }).count()).toBe(0);
       await capture(page, `unreadable-${colorScheme}`);
       await page.unroute(versions);
       await page.getByRole("heading", { name: "Recover the reader", exact: true }).waitFor({ timeout: 5000 });
@@ -174,7 +183,7 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
       await (await openReader(page)).getByText(/^closed /).waitFor();
       await page.keyboard.press("Escape");
       await page.locator('[id="overview:progress-row"]').click();
-      await page.getByRole("region", { name: "Read-only observations" }).getByText("Git", { exact: true }).waitFor();
+      await page.getByRole("region", { name: "Delivery observations and reports" }).getByText(/^Git(?: ·|$)/).waitFor();
       await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
       await page.goto(`${opened.live.url}#topics`);
@@ -252,7 +261,7 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     await progressRow.click();
     await overview.getByRole("button", { name: /^Wanted end:/ }).click();
     await overview.getByRole("region", { name: "Authored progress", exact: true }).getByText("1 active", { exact: false }).waitFor();
-    expect(await overview.getByRole("region", { name: "Read-only observations", exact: true }).isVisible()).toBe(true);
+    expect(await overview.getByRole("region", { name: "Delivery observations and reports", exact: true }).isVisible()).toBe(true);
     await overview.getByText("First visit in this browser", { exact: false }).waitFor();
     await stagesButton(page).click();
     const stageList = page.getByRole("dialog", { name: "Stages" });
@@ -347,10 +356,11 @@ test("Overview distinguishes active work from Needs you in both themes", async (
       const overview = page.getByRole("region", { name: "Overview", exact: true });
       await overview.getByRole("button", { name: /^Progress/ }).click();
       const progress = overview.getByRole("region", { name: "Authored progress" });
+      const reports = overview.getByRole("list", { name: "Pull requests and checks", exact: true });
       const rows = {
         active: progress.getByRole("button", { name: /^Build reader assets\b/ }),
-        pending: progress.getByRole("button", { name: /^Run reader browser tests\b/ }),
-        open: progress.getByRole("button", { name: /^Ship reader assets\b/ }),
+        pending: reports.getByRole("listitem").filter({ hasText: "Run reader browser tests" }),
+        open: reports.getByRole("button", { name: /^Ship reader assets\b/ }),
         waiting: page.getByRole("navigation", { name: "Flow navigation" })
           .getByRole("button", { name: /^Needs you\b/ }),
       };
@@ -368,6 +378,60 @@ test("Overview distinguishes active work from Needs you in both themes", async (
     light: { active: "oklch(0.559 0.226 262.1)", pending: "oklch(0.708 0.024 274.6)", open: "oklch(0.559 0.226 262.1)", waiting: "oklch(0.692 0.204 42.4)" },
     dark: { active: "oklch(0.766 0.111 259.9)", pending: "oklch(0.55 0.034 277.1)", open: "oklch(0.766 0.111 259.9)", waiting: "oklch(0.824 0.101 52.6)" },
   });
+});
+
+test("observed Progress gives open pull requests and passed and failed checks the authored state colors", async () => {
+  const { live } = cli(["open", "--skill", "implement", "--title", "Check the shipped reader"]);
+  cli(["submit"], [
+    { kind: "pr", title: "Reported PR", url: "https://example.invalid/pull/42", state: "open" },
+    { kind: "check", name: "Reported tests", outcome: "passed", evidence: ["Reader tests exited 0."] },
+    { kind: "check", name: "Reported lint", outcome: "failed", evidence: ["Lint exited 1."] },
+  ]);
+  for (const colorScheme of ["dark", "light"] as const) {
+    const page = await browser.newPage({ colorScheme });
+    try {
+      const observations = {
+        "code-host": { name: "Observed PR", state: "open", url: "https://example.invalid/pull/42" },
+        ci: [{ name: "Observed tests", state: "passed" }, { name: "Observed lint", state: "failed" }],
+      };
+      await page.route(new URL("observations", live.url).href, route => route.fulfill({
+        json: Object.fromEntries(Object.entries(observations).map(([kind, records]) => [kind, {
+          status: "observed", provenance: { adapter: "http-json", source: "fixture" }, records: [records].flat(),
+        }])),
+      }));
+      await page.goto(live.url);
+      await page.getByRole("button", { name: /^Progress/ }).click();
+      const reports = page.getByRole("list", { name: "Pull requests and checks", exact: true });
+      for (const [suffix, state] of [["PR", "open"], ["tests", "passed"], ["lint", "failed"]]) {
+        const button = reports.getByRole("button", { name: `Reported ${suffix} ${state} · reported by the agent`, exact: true });
+        const paint = await button.locator(".state-dot").evaluate(dot => getComputedStyle(dot).backgroundColor);
+        const row = reports.getByRole("listitem").filter({ hasText: new RegExp(`^Observed ${suffix}.*${state}$`) });
+        await row.waitFor();
+        const dot = row.locator(".state-dot");
+        expect(await dot.count(), `${colorScheme} observed ${state} dot`).toBe(1);
+        expect(await dot.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(paint);
+      }
+    } finally { await page.close(); }
+  }
+});
+
+test("a finished Stage has no waiting pill when nothing waits in other tasks", async () => {
+  const project = join(root, "only-finished");
+  mkdirSync(project);
+  expect(Bun.spawnSync(["git", "init", "-q", project]).exitCode).toBe(0);
+  const { live, stage } = cli(["open", "--skill", "prototype", "--title", "Standalone finished Stage"], undefined, project);
+  cli(["submit"], [{ kind: "stage", state: "finished" }], project);
+  const page = await browser.newPage();
+  try {
+    const emptyCount = page.waitForResponse(res => new URL(res.url()).searchParams.has("except"));
+    await page.goto(`${live.url}#${stage}`);
+    const count = await (await emptyCount).json();
+    expect(count.waitingCount).toBe(0);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const bar = page.getByRole("navigation", { name: "Flow navigation" });
+    expect(await bar.getByRole("link", { name: "All tasks", exact: true }).isVisible()).toBe(true);
+    expect(await bar.getByRole("link", { name: /waiting in other tasks/ }).count()).toBe(0);
+  } finally { await page.close(); }
 });
 
 test("Flow lifecycle notices remain outside the Overview goal", async () => {

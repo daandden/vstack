@@ -224,6 +224,9 @@ async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
     return response(JSON.stringify(result.body), result.status, { "Content-Type": "application/json" });
   }
   if (req.method !== "GET" && req.method !== "HEAD") return response("Read-only host.", 405, { Allow: "GET, HEAD" });
+  if (endpoint === "content" && req.method === "HEAD") return response(null, 200, {
+    "Content-Type": "application/json", Link: `<${allTasksPath(secret.read, key)}>; rel="up"`,
+  });
   if (endpoint === "shell" || endpoint === "content") {
     const content = view(s);
     const project = key === "_global" ? "Global" : key.replace(/-[0-9a-f]{6}$/, "");

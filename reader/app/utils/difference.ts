@@ -1,6 +1,6 @@
 export type ObjectValue = Record<string, unknown>;
 /** One changed leaf: the unchanged `prefix` and `suffix` around the `removed` and `added` runs of whole tokens. */
-export type Change = { path: string; before?: string; after?: string; prefix: string; suffix: string; removed?: string; added?: string };
+export type Change = { path: string[]; before?: string; after?: string; prefix: string; suffix: string; removed?: string; added?: string };
 export const object = (v: unknown): v is ObjectValue => v !== null && typeof v === "object" && !Array.isArray(v);
 const title = (s: string) => s.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, c => c.toUpperCase());
 /** Words, numbers with their decimal and digit-group separators, runs of space, and single other characters. */
@@ -26,7 +26,7 @@ export function difference(before: ObjectValue, after: ObjectValue): Change[] {
       prefix = old.slice(0, start).join(""); suffix = end ? old.slice(-end).join("") : "";
       removed = old.slice(start, old.length - end).join(""); added = next.slice(start, next.length - end).join("");
     }
-    changes.push({ path: path.join(" / "), before, after, prefix, suffix, removed, added });
+    changes.push({ path, before, after, prefix, suffix, removed, added });
   }
   function visit(a: unknown, b: unknown, path: string[]) {
     if (equal(a, b)) return;

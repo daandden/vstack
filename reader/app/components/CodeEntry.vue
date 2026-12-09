@@ -26,7 +26,7 @@ const rendered = computed(() => {
       const n = first === undefined ? undefined : first + i;
       return line(n === undefined ? [] : [`${e.anchor}-L${n}`], "plain", { old: n }, tokens(hl.line(l)), i < ls.length - 1 || code.endsWith("\n") ? "\n" : "");
     }).join("");
-    const where = loc.value.lines ? (loc.value.lines.first === loc.value.lines.last ? `line ${loc.value.lines.first}` : `lines ${loc.value.lines.first}–${loc.value.lines.last}`) : "";
+    const where = loc.value.lines ? (loc.value.lines.first === loc.value.lines.last ? `line ${loc.value.lines.first}` : `lines ${loc.value.lines.first} to ${loc.value.lines.last}`) : "";
     return { html, where: esc(where) };
   }
   const diff = e.diff as string;
@@ -47,7 +47,8 @@ const rendered = computed(() => {
     oldHl.line(body);
     return line([`${e.anchor}-L${l.old}`, `${e.anchor}-R${l.new}`], "ctx", { old: l.old, new: l.new }, mark + tokens(hl.line(body)), nl);
   }).join("");
-  const where = loc.value.hunks!.map((h) => `<a href="#${h.anchor}">${h.new.count === 0 ? `removed at line ${h.old.start}` : h.new.count === 1 ? `line ${h.new.start}` : `lines ${h.new.start}–${h.new.start + h.new.count - 1}`}</a>`).join(", ");
+  const hunks = loc.value.hunks!;
+  const where = `${hunks.length} ${hunks.length === 1 ? "change" : "changes"} at ${hunks.map((h) => `<a href="#${h.anchor}">${h.new.count === 0 ? `removed at line ${h.old.start}` : h.new.count === 1 ? `line ${h.new.start}` : `lines ${h.new.start} to ${h.new.start + h.new.count - 1}`}</a>`).join(", ")}`;
   return { html, where };
 });
 </script>
@@ -56,9 +57,9 @@ const rendered = computed(() => {
   <li :id="e.anchor" class="grid gap-2">
     <CorrectedContent :id="e.anchor" :notice="e">
     <p class="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 text-small text-flow-subtext">
-      <span class="me-2 font-bold uppercase tabular-nums">{{ e.id }}</span>
+      <span class="me-2 font-bold tabular-nums">{{ entryTag("code", e.id) }}</span>
       <strong class="text-body text-flow-text">{{ loc.file }}</strong>
-      <span><template v-if="kind === 'Diff'">Diff · </template><span v-html="rendered.where" /></span>
+      <span><template v-if="kind === 'Diff'">diff · </template><span v-html="rendered.where" /></span>
       <span v-if="loc.revision">at <code>{{ loc.revision }}</code></span>
       <span v-if="language">{{ language }}</span>
     </p>

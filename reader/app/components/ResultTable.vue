@@ -81,20 +81,16 @@ function setStatus(id: string, value: string | null) {
 }
 
 const filename = /^(?:[^\s/\\`]+[/\\])*[^\s/\\`]+\.[a-z][a-z\d]*$/i;
-function valueClass(value: string | undefined, type: string | undefined) {
-  if (!value) return;
-  if (type !== "status") {
-    const plain = value.startsWith("`") && value.endsWith("`") ? value.slice(1, -1) : value;
-    return filename.test(plain) ? "whitespace-nowrap" : undefined;
-  }
-  switch (value.trim().toLowerCase()) {
-    case "finished": case "passed": case "closed": case "merged": return "text-flow-green";
-    case "active": case "pending": case "reopened": return "text-flow-peach";
-    case "failed": case "blocked": case "unresolved": return "text-flow-red";
-    case "picked": return "text-flow-yellow";
-    case "interpreted": return "text-flow-teal";
-    case "open": case "retired": case "not started": return "text-flow-dimmed";
-  }
+const valueClass = (value = "") => filename.test(value.startsWith("`") && value.endsWith("`") ? value.slice(1, -1) : value) ? "whitespace-nowrap" : undefined;
+const STATUS_STATES: Readonly<Record<string, string>> = {
+  works: "succeeded", finished: "finished", passed: "succeeded", closed: "closed", merged: "finished",
+  active: "in-progress", open: "in-progress", reopened: "reopened", waiting: "waiting", pending: "unknown",
+  failed: "failed", blocked: "blocked", unresolved: "unresolved", picked: "picked", interpreted: "resolved",
+  retired: "retired", "not started": "not-started", skipped: "skipped", unknown: "unknown",
+};
+function statusState(value = "") {
+  const key = value.trim().toLowerCase();
+  if (Object.hasOwn(STATUS_STATES, key)) return STATUS_STATES[key];
 }
 
 useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
@@ -184,11 +180,14 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
               <template v-if="cell.column.id === 'questions'">
                 <EntryAsks :questions="row.original.questions" :stage="r.stage" in-table />
               </template>
-              <div v-else-if="i === 0" :id="row.id" class="min-h-[1lh]">
-                <CorrectionNotice :notice="row.original" />
-                <span :class="valueClass(cell.getValue<string>(), labels[i]?.type)" v-html="inline(cell.getValue<string>() ?? '')" />
+              <div v-else :id="i === 0 ? row.id : undefined" :class="{ 'min-h-[1lh]': i === 0 }">
+                <CorrectionNotice v-if="i === 0" :notice="row.original" />
+                <span v-if="labels[i]?.type === 'status'" class="result-status" :data-state="statusState(cell.getValue<string>())">
+                  <span v-if="statusState(cell.getValue<string>())" class="state-dot" aria-hidden="true" />
+                  <span v-html="inline(cell.getValue<string>() ?? '')" />
+                </span>
+                <span v-else :class="valueClass(cell.getValue<string>())" v-html="inline(cell.getValue<string>() ?? '')" />
               </div>
-              <span v-else :class="valueClass(cell.getValue<string>(), labels[i]?.type)" v-html="inline(cell.getValue<string>() ?? '')" />
             </td>
           </tr>
         </template>
@@ -245,6 +244,13 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   vertical-align: top;
   text-align: start;
   overflow-wrap: break-word;
+}
+
+.result-status {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--spacing-1);
+  color: var(--color-subtext1);
 }
 
 .result-head .result-cell {

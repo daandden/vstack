@@ -375,14 +375,14 @@ test("the pill opens the oldest question in another Stage, while n stays in a St
     ]);
     await page.getByRole("region", { name: "Grill me", exact: true }).getByText("Nothing is waiting on you", { exact: true }).waitFor();
     await page.goto(`${flow.live.url}#${flow.stage}`);
-    await page.getByRole("heading", { name: "Legacy decision archived", exact: true }).waitFor();
-    const earlier = page.getByRole("button", { name: /Earlier in this Stage/ });
-    await earlier.click();
+    await page.getByRole("button", { name: /^Legacy decision archived/ }).waitFor();
+    expect(await page.getByRole("button", { name: /Earlier in this Stage/ }).count()).toBe(0);
     const row = page.getByRole("button", { name: new RegExp(oldTitle.replace(/\?$/, "\\?")) });
     await row.waitFor();
     const rowBox = (await row.boundingBox())!;
-    await earlier.focus();
+    await row.focus();
     await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
     expect(await row.locator(".fold-label").evaluate(title =>
       title.scrollWidth > title.clientWidth && getComputedStyle(title).whiteSpace === "nowrap")).toBe(true);
     expect(await row.evaluate(el => {

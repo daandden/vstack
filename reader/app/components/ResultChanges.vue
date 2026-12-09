@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { defaultDocument, useEventListener } from "@vueuse/core";
+import { readerFolds } from "~/composables/navigation";
 import type { ResultView } from "~/utils/flow";
-import { difference, object, type ObjectValue } from "~/utils/difference";
+import { difference, object, type Change, type ObjectValue } from "~/utils/difference";
 
 const props = defineProps<{ r: ResultView }>();
 const selected = shallowRef<number>();
+const open = computed(() => readerFolds.has(`${props.r.anchor}-compare`));
 const earlier = computed(() => props.r.history.find(h => h.changed === selected.value) ?? props.r.history.at(-1)!);
-const label = (r: ResultView) => `Revision ${r.revision}${r.edit === undefined ? "" : ` · Edit ${r.edit}`}`;
+const label = (r: ResultView) => `Revision ${r.revision}${r.edit === undefined ? "" : ` · Edit ${r.edit}`}${r.captured ? ` · ${shortReadingTime(r.captured)}` : ""}`;
 const anchor = (r: ResultView) => `${props.r.id}-changes-${r.changed}`;
 const snapshots = computed(() => props.r.history.map(h => ({ label: label(h), value: String(h.changed) })));
 useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
@@ -34,15 +36,47 @@ function content(r: ResultView): ObjectValue {
     attachments: r.shown.map(({ id, type, caption, description, origin, availability, revision, reason, url }) => ({ id, type, caption, description, origin, availability, revision, reason, url })),
   }) as ObjectValue;
 }
-const changes = computed(() => difference(content(earlier.value), content(props.r)));
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+function lineContext(change: Change) {
+  if (change.path[0] !== "Document" || change.path.at(-1) !== "Prose" || !change.before) return change;
+  const start = change.prefix.length;
+  const end = start + (change.removed?.length ?? 0);
+  const parts = sentences.segment(change.before);
+  const first = parts.containing(start)?.index ?? start;
+  const last = parts.containing(Math.max(start, end - 1));
+  return {
+    ...change,
+    prefix: change.before.slice(first, start),
+    suffix: last ? change.before.slice(end, last.index + last.segment.length) : "",
+  };
+}
+
+function changeLabel(path: string[]) {
+  if (path[0] !== "Document") return path.join(" / ");
+  if (path[1] === "Sections") return path[2] ?? "Sections";
+  if (path[1] === "Limitations") return "Limits";
+  return path[1] ?? "Document";
+}
+
+const changes = computed(() => {
+  if (!open.value) return [];
+  const groups = new Map<string, Change[]>();
+  for (const change of difference(content(earlier.value), content(props.r))) {
+    const name = changeLabel(change.path);
+    const row = lineContext(change);
+    const group = groups.get(name);
+    if (group) group.push(row); else groups.set(name, [row]);
+  }
+  return [...groups].map(([name, changes]) => ({ name, changes }));
+});
 </script>
 
 <template>
-  <section :id="`${r.id}-changes`" class="grid min-w-0 gap-1.5 text-small" :aria-label="`Changes to ${r.title}`">
+  <section :id="`${r.id}-changes`" class="revision-compare grid min-w-0 gap-1.5 text-small" :aria-label="`Changes to ${r.title}`" :data-expanded="open ? '' : undefined">
     <ReaderFold :id="`${r.anchor}-compare`" label="Compare revisions" :count="`· ${r.history.length + 1}`" quiet>
       <div :id="anchor(earlier)" class="grid gap-2.5">
       <div class="flex flex-wrap items-center gap-2">
-        <label :for="`${r.id}-earlier`">Earlier snapshot</label>
+        <label class="quiet" :for="`${r.id}-earlier`">Compare with</label>
         <ReaderSelect
           :id="`${r.id}-earlier`"
           label="Earlier snapshot"
@@ -53,11 +87,18 @@ const changes = computed(() => difference(content(earlier.value), content(props.
         />
         <ReaderLink :href="`#${earlier.anchor}`">Open revision {{ earlier.revision }}<template v-if="earlier.edit !== undefined"> · Edit {{ earlier.edit }}</template> →</ReaderLink>
       </div>
-      <p class="quiet">Only changed fields are shown. Removed content is struck through; additions are underlined. Full snapshots keep their citations, attachments, and interactions.</p>
-      <ul v-if="changes.length" class="grid list-none gap-2.5 ps-0">
-        <li v-for="(c, i) in changes" :key="i" class="grid min-w-0 gap-1 border-s-2 border-flow-border ps-3 [overflow-wrap:anywhere]">
-          <p class="font-semibold">{{ c.path }}</p>
-          <p class="whitespace-pre-wrap tabular-nums">{{ c.prefix }}<del v-if="c.removed !== undefined && c.removed !== ''" class="bg-[var(--color-red)]/10 text-flow-red">{{ c.removed }}</del><ins v-if="c.added !== undefined && c.added !== ''" class="bg-[var(--color-green)]/10 text-flow-green">{{ c.added }}</ins>{{ c.suffix }}<span v-if="c.before === '' || c.after === ''" class="text-flow-subtext"> {{ c.before === '' ? '(previously empty)' : '(now empty)' }}</span></p>
+      <p class="quiet">Only changed parts are shown: what was removed, then what was added.</p>
+      <ul v-if="changes.length" class="change-list list-none">
+        <li v-for="group in changes" :key="group.name">
+          <p class="quiet">{{ group.name }}</p>
+          <div>
+            <template v-for="(c, i) in group.changes" :key="i">
+              <p v-if="c.before === ''" class="quiet">(previously empty)</p>
+              <p v-else-if="c.removed" class="change-line removed"><span>−</span><span>{{ c.prefix }}<del>{{ c.removed }}</del>{{ c.suffix }}</span></p>
+              <p v-if="c.after === ''" class="quiet">(now empty)</p>
+              <p v-else-if="c.added" class="change-line added"><span>+</span><span>{{ c.prefix }}<ins>{{ c.added }}</ins>{{ c.suffix }}</span></p>
+            </template>
+          </div>
         </li>
       </ul>
       <p v-else class="quiet">No content changes between these snapshots.</p>
@@ -65,3 +106,17 @@ const changes = computed(() => difference(content(earlier.value), content(props.
     </ReaderFold>
   </section>
 </template>
+
+<style scoped>
+.revision-compare[data-expanded] {
+  flex-basis: 100%;
+  border-block-start: 1px solid var(--color-surface0);
+  padding-block-start: var(--spacing-2);
+}
+.change-list { display: grid; gap: var(--spacing-1); }
+.change-list > li { display: grid; grid-template-columns: min(18ch, 30%) minmax(0, 1fr); gap: var(--spacing-1); overflow-wrap: anywhere; }
+.change-line { display: grid; grid-template-columns: 1ch minmax(0, 1fr); gap: var(--spacing-1); white-space: pre-wrap; font-size: var(--text-body); line-height: var(--leading-body); }
+.removed { color: var(--color-red); }
+.added { color: var(--color-green); }
+.change-line :is(del, ins) { text-decoration: none; }
+</style>

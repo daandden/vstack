@@ -86,8 +86,19 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await quizRegion.getByRole("radio", { name: "A real ask" }).isVisible()).toBe(true);
     for (const ref of ["cards", "review", "ledger", "table", "document", "code", "timeline", "comparison", "metrics", "quiz", "demo", "artifact"]) expect(await page.locator(`#${seeded.refs[ref]}`).isVisible()).toBe(true);
     expect(await page.getByRole("table", { name: "Review summary" }).innerText()).toContain("Keep saved answers");
-    expect(await page.locator(`#${seeded.refs.comparison}`).innerText()).toContain("Not assessed");
+    const comparison = page.locator(`#${seeded.refs.comparison}`);
+    expect(await comparison.innerText()).toContain("not assessed");
+    expect(await comparison.innerText()).toMatch(/chosen:\s*Keep/);
+    expect(await comparison.getByRole("columnheader", { name: "Keep · chosen", exact: true }).count()).toBe(1);
     expect(await page.locator(`#${seeded.refs.metrics}`).innerText()).toContain("-2 ms");
+    expect(await page.locator(`#${seeded.refs.metrics}`).innerText()).toMatch(/reported better[\s\S]*missing\s+Not measured/);
+    expect(await page.locator(`#${seeded.refs.ledger}`).innerText()).toMatch(/L1\s+Reconnect keeps answers\.\s+unproven/);
+    expect(await page.locator(`#${seeded.refs.timeline}`).innerText()).toMatch(/Missing persistence · 10 Nov 2026, 10:00 UTC\s+failed/);
+    expect(await page.getByRole("table", { name: "Review summary" }).innerText()).toMatch(/Standards\s+findings[\s\S]*blocking[\s\S]*Spec\s+clean[\s\S]*does not apply\s+does not apply/);
+    expect(await page.locator(`#${seeded.refs.review}`).innerText()).toMatch(/F1\s+Keep saved answers/);
+    const code = await page.locator(`#${seeded.refs.code}`).innerText();
+    expect(code).toMatch(/C1\s+answers\.ts\s+line 10\s+ts/);
+    expect(code).toMatch(/C2\s+answers\.ts\s+diff · 1 change at line 1\s+ts/);
     for (const ref of ["comparison", "metrics", "review"] as const) {
       const card = page.locator(`[data-reading="${seeded.refs[ref]}"]`);
       const table = card.getByRole("table");

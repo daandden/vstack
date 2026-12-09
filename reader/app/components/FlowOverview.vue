@@ -16,7 +16,7 @@ const progress = computed(() => {
     <ChangedSinceVisit />
     <section aria-labelledby="overview:status">
       <h2 id="overview:status">Status</h2>
-      <ReaderFold id="overview:progress" toggle-id="overview:progress-row" reveal-on-link label="Progress" :count="progress" :state="flow.progressLists.blocked ? 'unresolved' : flow.progress.complete ? 'finished' : undefined"><ProgressPanel /></ReaderFold>
+      <ReaderFold id="overview:progress" toggle-id="overview:progress-row" reveal-on-link label="Progress" :count="progress" :state="flow.progressLists.blocked ? 'unresolved' : flow.progress.complete ? 'finished' : undefined" class="overview-progress"><ProgressPanel /></ReaderFold>
     </section>
     <WayfinderMap v-if="flow.wayfinder" :tickets="flow.wayfinder.tickets" />
     <OverviewDecided :flow="flow" />
@@ -32,4 +32,5 @@ const progress = computed(() => {
 #overview :deep(.row-number) { display: inline-block; min-inline-size: 28px; color: var(--color-subtext0); font-size: var(--text-small); }
 #overview :deep(.fold-count) { max-inline-size: 50%; text-align: end; }
 #overview :deep(.fold-panel) { overflow-wrap: anywhere; }
+.overview-progress > :deep(.fold-panel) { padding-inline-start: 0; }
 </style>

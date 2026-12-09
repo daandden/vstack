@@ -88,7 +88,11 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
     await action("Sources", "setOpen", true);
     expect(await page.getByText("Build manifest", { exact: true }).isVisible()).toBe(true);
     await action("Compare revisions", "setOpen", true);
-    await action("Earlier snapshot", "setValue", "Revision 1");
+    const snapshot = page.getByRole("combobox", { name: "Earlier snapshot" });
+    await snapshot.click();
+    const firstRevision = await page.getByRole("option", { name: /^Revision 1 · / }).innerText();
+    await page.keyboard.press("Escape");
+    await action("Earlier snapshot", "setValue", firstRevision);
     await action("Open revision 1 →", "press");
     await page.locator(`#${first.refs.notes}-r1`).waitFor();
     await open("demo");

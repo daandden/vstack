@@ -15,8 +15,8 @@ defineProps<{ rows: NonNullable<ResultView["review"]> }>();
           <th scope="row">{{ AXIS_LABELS[row.axis] }}</th>
           <td><span class="meta" :data-state="row.status === 'findings' ? 'failed' : row.status === 'clean' ? 'finished' : row.status === 'blocked' ? 'blocked' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ REVIEW_LABELS[row.status] }}</span><p v-if="row.reason" v-html="inline(row.reason)" /></td>
           <td><a v-if="row.target" :href="`#${row.target}`" v-html="inline(row.finding ?? '')" /><template v-else>No finding recorded</template></td>
-          <td><span v-if="row.location" v-html="inline(row.location)" /><template v-else>Not applicable</template></td>
-          <td>{{ row.blocking === undefined ? "Not applicable" : row.blocking ? "Blocking" : "Suggested" }}</td>
+          <td><span v-if="row.location" v-html="inline(row.location)" /><template v-else>does not apply</template></td>
+          <td>{{ row.blocking === undefined ? "does not apply" : row.blocking ? "blocking" : "suggested" }}</td>
         </tr>
       </tbody>
     </table>

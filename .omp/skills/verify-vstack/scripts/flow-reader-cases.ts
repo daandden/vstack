@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import type { Page } from 'playwright-core';
 import { button, themes, unfold, type Fixture } from './flow-reader-capture.ts';
 import { option, pick, q, round, topic } from './flow-reader-stage-cases.ts';
 import variants from './flow-reader-results.json';
@@ -12,7 +13,7 @@ const now = 'The saved design is ready to review.';
 export async function results(f: Fixture, filter?: string) {
 	const cases = variants.filter(c => !filter || filter.split(',').includes(c.kind));
 	if (!cases.length) throw Error(`No Result fixture matches ${filter}`);
-	f.file('handoff.mmd', 'flowchart LR\n a[OpenPencil] --> b[One skill] --> c[(Approved copy)] --> d[Later steps]\n');
+	f.file('handoff.mmd', 'flowchart LR\n a[OpenPencil]:::external --> b["one skill"]:::changed --> c[("approved copy")]:::store --> d["later steps"]\n');
 	f.file('proto.html', '<!doctype html><title>Card draft</title><details><summary>Earlier in this Stage</summary>One earlier item</details>');
 	f.file('trace.json', '{"fixture":"reader","event":"opened"}\n');
 	if (cases.some(c => c.kind === 'attachments')) {
@@ -24,23 +25,104 @@ export async function results(f: Fixture, filter?: string) {
 	for (const c of cases) {
 		try {
 			const flow = f.open(title, 'to-spec');
+			const family = c.family ?? c.kind;
 			const items = c.items;
+			let writtenIn = flow;
 			let target: string;
 			if (c.kind === 'summary') {
-				const fixtures = Array.from({ length: 10 }, (_, i) => q(`summary-choice-${i + 1}`, `Keep the recorded approach for item ${i + 1}?`));
-				const refs = f.send(flow, round(now, ...fixtures), ...fixtures.map(item => pick(item.ref)), ...fixtures.map((_, i) => ({ kind: 'assumed', decision: `Apply the settled setting for item ${i + 1}`, pick: `Use setting ${i + 1}.`, why: 'The saved design names it.' })));
-				target = f.send(flow, { kind: 'close', ref: 'example', decisions: fixtures.map((item, i) => ({ question: refs[item.ref], text: `Keep approach ${i + 1}.` })) }).example;
+				const titles = ['Move the reader to UI SDK now?', 'Style UI SDK with our own colours only?', 'Keep local edits to the interface guide?', 'Call the new source the interface guide?',
+					'Should agents build from an approved OpenPencil copy or the live editor?', 'Where is the agreed design kept?', "Should vstack's UI guide keep agent access on every new screen?",
+					'Should designs use our theme colours?', 'Call the saved file a Design baseline?', 'How do agents reach PikPak?'];
+				const texts = ['The reader keeps its controls for now. Its move is a later spec.', 'UI SDK uses our own colours only.', 'vstack keeps its local edits to the guide.', 'The new source is called the interface guide.',
+					'Later steps build from the approved copy of the design.', 'The agreed design is the saved file, kept in PikPak.', 'Every new screen built with the UI guide gets agent access.',
+					'Designs use our theme colours.', 'The saved file is called a Design baseline.', 'Agents reach PikPak with the official tool.'];
+				const fixtures = titles.map((title, i) => q(`summary-choice-${i + 1}`, title, i === 6 ? { options: [option('Only when the spec asks', 'Screens stay simpler.', 'Specs must opt in.'), option('every new screen', 'Agents can test every screen.', 'Each screen keeps one more step.', { as_today: true })] } : {}));
+				const refs = f.send(flow, round(now, ...fixtures), ...fixtures.map((item, i) => i === 5
+					? { kind: 'answer', question: item.ref, response: { status: 'answered', text: 'Only PikPak.' }, reading: { outcome: 'resolved', decision: 'PikPak', basis: 'You named only PikPak.', maps_to: 'B' } }
+					: pick(item.ref, i === 6 ? 'B' : 'A')));
+				const order = [0, 4, 5, 6, 1, 2, 3, 7, 8, 9];
+				const decisions = order.map(i => ({ question: refs[fixtures[i]!.ref]!, text: texts[i]! }));
+				const storage = refs[fixtures[5]!.ref];
+				const original = f.send(flow, { kind: 'close', ref: 'old-summary', decisions: decisions.map(item => item.question === storage
+					? { ...item, text: 'The agreed design is kept in Git.' } : item) });
+				f.finish(flow);
+				writtenIn = f.stage(flow, 'implement', '--parent', flow.stage);
+				target = f.send(writtenIn,
+					...fixtures.map((_, i) => ({ kind: 'assumed', decision: `Apply the settled setting for item ${i + 1}`, pick: `Use setting ${i + 1}.`, why: 'The saved design names it.' })),
+					{ kind: 'close', ref: 'example', decisions, extra: ['Corrects the earlier summary, which said Q6 kept the design in Git.'] },
+					...decisions.map(({ question }) => ({ kind: 'corrects', target: `${original['old-summary']}/${question}`, replacement: `example/${question}`,
+						reason: question === storage ? 'The answer names PikPak.' : 'The replacement Summary keeps this decision unchanged.' }))).example;
 			} else {
-				const published = f.send(flow, ...items);
+				const last = items.at(-1)!;
+				const revision = family === 'document' || family === 'table' || family === 'metrics';
+				const sections = family === 'document' && 'sections' in last ? last.sections as { heading: string; blocks: object[] }[] : undefined;
+				const published = f.send(flow, ...items.slice(0, -1), sections ? {
+					...last, limitations: undefined, sections: sections.map(section => ({
+						...section, blocks: section.blocks.map(block => 'prose' in block
+							? { prose: 'New web work uses UI SDK controls. A design is agreed as images.' } : block),
+					})),
+				} : last);
 				target = published.example;
-				if (c.kind === 'document') {
-					const previous = items.at(-1)!;
-					f.send(flow, { ...previous, ref: 'revision', revises: target, attachments: [published.drawing], summary: 'New web work uses UI SDK. Agree a saved file before building starts.' });
+				if (revision) f.send(flow, {
+					...last, ref: 'revision', revises: target,
+					...(family === 'document' ? { attachments: [published.drawing] } : {}),
+				});
+				if (family === 'document' || family === 'topic' || family === 'table' || family === 'code') {
+					const lastQuestion = family === 'table' ? 10 : family === 'code' ? 2 : 7;
+					const decisions = [
+						'Move the reader to UI SDK now?', 'Style UI SDK with our own colours only?',
+						'Keep local edits to the interface guide?', 'Call the new source the interface guide?',
+						'Should agents build from an approved OpenPencil copy or the live editor?', 'Where is the agreed design kept?',
+						"Should vstack's UI guide keep agent access on every new screen?", 'Should designs use our theme colours?',
+						'Call the saved file a Design baseline?', 'How do agents reach PikPak?',
+					];
+					const questions = decisions.slice(0, lastQuestion).map((title, i) => q(`decision-${i + 1}`, title, {
+						...(family === 'document' && i >= 4 ? { results: [target] } : {}),
+						...(family === 'topic' && i === 6 ? { topics: [target] } : {}),
+						...(family === 'code' && i === 1 ? { results: [`${target}/e1`, `${target}/e2`] } : {}),
+						...(family === 'table' && i === 9 ? { results: [`${target}/e1`, `${target}/e2`] } : {}),
+					}));
+					f.send(flow, round(now, ...questions), ...questions.map(item => pick(item.ref)));
 				}
 			}
-			f.finish(flow);
-			const family = c.family ?? c.kind;
+			f.finish(writtenIn);
 			const alternate = c.state === 'no-storage' ? await chromium.launch({ headless: true, args: ['--disable-local-storage'] }) : undefined;
+			const final = async (page: Page) => {
+				const entry = page.locator(`[data-reading="${target}"]:visible`);
+				await entry.waitFor();
+				const fold = (name: string | RegExp) => entry.getByRole('button', { name, exact: typeof name === 'string' }).and(entry.locator('[aria-expanded=true]')).waitFor();
+				if (family === 'document') {
+					for (const label of [/^What changes/, /^Limits/, /^Citations/, /^Compare revisions/, /^Sources/]) await fold(label);
+					const changes = entry.getByRole('region', { name: /^Changes to Spec/ });
+					await changes.locator('del').getByText('images', { exact: true }).waitFor();
+					await changes.locator('ins').getByText(/^one saved file/).waitFor();
+					if (await page.evaluate(() => !!getSelection()?.toString())) throw Error('Document text is still selected');
+				} else if (family === 'table') {
+					await fold('Filters');
+					await entry.getByRole('status').getByText(c.state === 'empty' ? '0 of 4 rows' : '3 of 4 rows', { exact: true }).waitFor();
+				} else if (family === 'comparison') {
+					await entry.getByText(c.state === 'tie' ? 'tie' : c.state === 'inconclusive' ? 'inconclusive' : /^chosen:$/, { exact: true }).first().waitFor();
+					if (!c.state) await fold(/^Evidence for Official tool/);
+				} else if (family === 'metrics') {
+					await entry.getByRole('heading', { name: new RegExp(`reported ${c.state === 'no-difference' ? 'no measurable difference' : c.state ?? 'worse'}`) }).waitFor();
+				} else if (family === 'quiz') {
+					const outcome = c.state === 'host-offline' ? /host is unavailable/i : c.state === 'no-storage' ? /Browser storage is unavailable/ :
+						c.state === 'pending' ? /waiting to sync/ : c.state === 'empty' ? /Enter an answer/ : c.state === 'wrong' ? /^Not yet\./ : /^Correct\./;
+					await entry.getByText(outcome).waitFor();
+				} else if (family === 'demo') {
+					await entry.getByText(c.state === 'open' ? 'Open' : 'Folded', { exact: true }).first().waitFor();
+					await fold('How it works');
+				} else if (family === 'topic') await fold(/^Sources/);
+				else if (family === 'summary') {
+					await entry.getByRole('button', { name: /^10 decisions the agent made/ }).and(entry.locator('[aria-expanded=false]')).waitFor();
+					await entry.getByText('Corrects the earlier summary, which said Q6 kept the design in Git.', { exact: true }).waitFor();
+				}
+				else if (family === 'timeline') await fold(/Upload with the read-only/);
+				else if (family === 'ledger') { await fold(/cannot upload/i); await fold(/cannot delete/i); }
+				else if (family === 'review' || family === 'cards') await fold(/Fold state kept in two places/);
+				else if (family.startsWith('prototype')) await fold('How to run it');
+				else if (family === 'attachments') { await fold(/the card at 880 px/i); await fold(/walking through one question/i); }
+			};
 			try {
 				await f.view(c.kind, c.height, `${flow.live.url}#${target}`, async page => {
 					const entry = page.locator(`[data-reading="${target}"]`).first();
@@ -54,16 +136,17 @@ export async function results(f: Fixture, filter?: string) {
 						const theme = await page.evaluate(() => document.documentElement.classList.contains('dark') ? 'mocha' : 'latte');
 						writeFileSync(join(f.out, `document-selection-${theme}.json`), JSON.stringify({ selection, commentControls: controls }, null, 2));
 						if (controls) throw Error('Selecting Result text exposed a comment control');
-						await page.keyboard.press('ArrowLeft');
+						await entry.getByRole('heading', { name: /Spec: UI SDK controls/ }).first().click();
 					}
 					if (family === 'background') for (const label of ['What exists today', 'What this work decides']) await entry.getByText(label, { exact: true }).waitFor();
 					if (family === 'topic') await unfold(page, /^Sources/);
-					if (family === 'summary') await unfold(page, /^10 decisions the agent made/);
+					if (family === 'summary') await entry.getByRole('heading', { name: '10 questions decided in this Stage' }).waitFor();
 					if (family === 'table') {
 						await unfold(page, 'Filters');
 						await button(page, 'Sort by Way').click();
 						await page.getByRole('textbox', { name: 'Filter rows' }).fill(c.state === 'empty' ? 'no matching path' : 'r');
 					}
+					if (family === 'comparison' && !c.state) await unfold(page, /^Evidence for Official tool/);
 					if (family === 'quiz') {
 						if (c.state === 'host-offline') {
 							await page.route(new URL('learning', flow.live.url).href, route => route.abort());
@@ -91,7 +174,8 @@ export async function results(f: Fixture, filter?: string) {
 						await unfold(page, /the card at 880 px/i); await unfold(page, /walking through one question/i);
 						await page.getByText(/trace.json/).first().waitFor();
 					}
-				}, { engine: alternate });
+					await entry.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+				}, { engine: alternate, check: final, keepScroll: true });
 			} finally { await alternate?.close(); }
 		} catch (error) { f.report(c.kind, error); }
 	}
@@ -104,6 +188,11 @@ export async function states(f: Fixture) {
 	const base = flow.live.url;
 	const versions = new URL('versions', base).href;
 	const height = 2124;
+	const boot = (label: string) => async (page: Page) => {
+		const bar = page.getByRole('navigation', { name: 'Flow navigation' });
+		await bar.getByRole('link', { name: 'All tasks', exact: true }).waitFor();
+		await bar.getByText(label, { exact: true }).waitFor();
+	};
 	for (const theme of themes) {
 		const { page, errors } = await f.openPage(theme, height);
 		const gate = Promise.withResolvers<void>();
@@ -112,10 +201,10 @@ export async function states(f: Fixture) {
 			await page.route(versions, async route => { await gate.promise; await route.fulfill({ status: 503, body: 'Fixture unavailable' }); });
 			await page.goto(base);
 			await page.getByRole('status').filter({ hasText: 'Loading the Flow' }).waitFor();
-			await f.shot('loading', page, theme, { errors });
+			await f.shot('loading', page, theme, { errors, check: boot('loading') });
 			gate.resolve();
 			await page.getByRole('alert').getByText(/This Flow could not be read:.*503/).waitFor();
-			await f.shot('unreadable', page, theme, { errors });
+			await f.shot('unreadable', page, theme, { errors, check: boot('cannot be read') });
 		} catch (error) { f.report(`boot/${theme}`, error); }
 		finally { gate.resolve(); await page.context().close(); }
 	}
@@ -124,19 +213,6 @@ export async function states(f: Fixture) {
 		await page.getByText(/Last seen:.*was waiting for you/).filter({ visible: true }).waitFor();
 	});
 	await f.view('topics', height, `${base}#topics`, page => page.getByRole('region', { name: 'Topic notes' }).getByRole('heading', { name: 'Notes · 3' }).waitFor());
-	const closed = f.open('Closed design'); f.finish(closed); f.close(closed);
-	await f.view('closed', height, closed.live.url, page => page.getByRole('region', { name: 'Overview' }).getByText(/^Closed on /).waitFor());
-	const empty = f.open('A new Stage', 'prototype');
-	await f.view('empty-stage', height, `${empty.live.url}#${empty.stage}`, page => page.getByText('This Stage has just started. Nothing is recorded yet.').waitFor());
-	const blocked = f.open('Blocked design');
-	const blocker = f.send(blocked, { kind: 'task', ref: 'trial', title: 'Run the real PikPak test' }, { kind: 'blocker', ref: 'waiting', text: 'Supply two PikPak tokens.', tasks: ['trial'] }).waiting;
-	await f.view('blocker', height, `${blocked.live.url}#${blocker}`, page => page.getByRole('link', { name: 'Run the real PikPak test' }).waitFor());
-	const retained = f.migrate('old-notes', [{ type: 'page', id: 'page', title: 'Older notes' }, { type: 'stage', id: 'grill', skill: 'grill-with-docs', state: 'in-progress', order: 1 }, { type: 'background', id: 'earlier', stage: 'grill', title: 'Early notes', summary: 'Historical notes.', sections: [{ heading: 'Notes', body: 'The rationale was recorded before ordering.' }], sources: ['Historical notes'] }]);
-	f.send(retained, round(now, q('current', 'Move the reader to UI SDK now?')), pick('current'));
-	await f.view('retained', height, `${retained.live.url}#${retained.stage}`, async page => {
-		await unfold(page, /^Earlier in this Stage/);
-		await page.getByRole('heading', { name: 'Older entries, order not recorded' }).waitFor();
-	});
 	const pages = await Promise.all(themes.map(theme => f.openPage(theme, height)));
 	try {
 		const reading = async (i: number) => pages[i]!.page.locator('[data-stage-card]').evaluate(el => ({ y: el.getBoundingClientRect().y, hash: location.hash, timeOrigin: performance.timeOrigin }));
@@ -147,7 +223,7 @@ export async function states(f: Fixture) {
 			await page.getByText('Your pick: B. Every new screen', { exact: true }).filter({ visible: true }).waitFor();
 			if (JSON.stringify(before[i]) !== JSON.stringify(await reading(i))) throw Error('An arriving answer moved the reading stop');
 			await unfold(page, /^Later in this Stage/);
-			await f.shot('answer', page, themes[i]!, { errors });
+			await f.shot('answer', page, themes[i]!, { errors, check: page => page.locator(`[data-stage-card][data-reading="${refs.current}"]`).getByText('Your pick: B. Every new screen', { exact: true }).waitFor() });
 		}
 	} catch (error) { f.report('answer', error); }
 	finally { await Promise.all(pages.map(({ page }) => page.context().close())); }
@@ -168,5 +244,19 @@ export async function states(f: Fixture) {
 		});
 		await page.route(versions, route => route.fulfill({ json: { ...previous, readerGeneration: 'verification-replacement' } }));
 		await page.getByRole('status').filter({ hasText: 'A reader update is waiting' }).waitFor();
+	});
+	f.newProject('quiet-states');
+	const closed = f.open('Closed design'); f.finish(closed); f.close(closed);
+	await f.view('closed', height, closed.live.url, page => page.getByRole('region', { name: 'Overview' }).getByText(/^Closed on /).waitFor());
+	const empty = f.open('A new Stage', 'prototype');
+	await f.view('empty-stage', height, `${empty.live.url}#${empty.stage}`, page => page.getByText('This Stage has just started. Nothing is recorded yet.').waitFor());
+	const blocked = f.open('Blocked design');
+	const blocker = f.send(blocked, { kind: 'task', ref: 'trial', title: 'Run the real PikPak test' }, { kind: 'blocker', ref: 'waiting', text: 'Supply two PikPak tokens.', tasks: ['trial'] }).waiting;
+	await f.view('blocker', height, `${blocked.live.url}#${blocker}`, page => page.getByRole('link', { name: 'Run the real PikPak test' }).waitFor());
+	const retained = f.migrate('old-notes', [{ type: 'page', id: 'page', title: 'Older notes' }, { type: 'stage', id: 'grill', skill: 'grill-with-docs', state: 'in-progress', order: 1 }, { type: 'background', id: 'earlier', stage: 'grill', title: 'Early notes', summary: 'Historical notes.', sections: [{ heading: 'Notes', body: 'The rationale was recorded before ordering.' }], sources: ['Historical notes'] }]);
+	f.send(retained, round(now, q('current', 'Move the reader to UI SDK now?')), pick('current'));
+	await f.view('retained', height, `${retained.live.url}#${retained.stage}`, async page => {
+		await unfold(page, /^Earlier in this Stage/);
+		await page.getByRole('heading', { name: 'Older entries, order not recorded' }).waitFor();
 	});
 }

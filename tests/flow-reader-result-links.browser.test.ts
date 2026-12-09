@@ -73,7 +73,7 @@ test("whole Results link to question headers both ways while entries and earlier
     await page.goto(`${opened.live.url}#${again.refs.retry}`);
     await page.locator(`#${again.refs.retry}`).getByRole("heading", { name: "Keep saved responses after reconnecting?", exact: true }).waitFor();
     await page.goto(`${opened.live.url}#${sent.refs.cards}`);
-    await page.locator(`#${sent.refs.cards}`).getByRole("button", { name: /^E1\s/ }).waitFor();
+    await page.locator(`#${sent.refs.cards}`).getByRole("button", { name: /^F1\s/ }).waitFor();
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
       for (const width of [320, 1280]) {

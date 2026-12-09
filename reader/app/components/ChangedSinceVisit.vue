@@ -57,20 +57,13 @@ onMounted(() => {
     <p v-else-if="!previous" class="quiet">First visit in this browser. This revision is remembered locally for your next visit.</p>
     <template v-else>
       <ul class="list-none">
-        <li v-for="b in visibleChanges.slice(0, 3)" :key="b.id">
-          <ReaderLink :href="`#${b.destination}`" class="change-row"><span class="truncate">{{ b.label }}</span><small>{{ b.status.toLowerCase() }}<template v-if="b.historical"> · Historical</template> →</small></ReaderLink>
-        </li>
+        <li v-for="change in visibleChanges.slice(0, 3)" :key="change.id"><VisitChangeRow :change="change" /></li>
       </ul>
       <ReaderFold v-if="visibleChanges.length > 3" id="overview:more-changes" :label="`${visibleChanges.length - 3} more`">
-        <template v-if="readerFolds.has('overview:more-changes')">
-          <ReaderLink v-for="b in visibleChanges.slice(3)" :key="b.id" :href="`#${b.destination}`" class="change-row"><span class="truncate">{{ b.label }}</span><small>{{ b.status.toLowerCase() }} →</small></ReaderLink>
-        </template>
+        <ul v-if="readerFolds.has('overview:more-changes')" class="list-none">
+          <li v-for="change in visibleChanges.slice(3)" :key="change.id"><VisitChangeRow :change="change" /></li>
+        </ul>
       </ReaderFold>
     </template>
   </nav>
 </template>
-
-<style scoped>
-.change-row { display: flex; justify-content: space-between; align-items: center; gap: var(--indent); min-block-size: var(--spacing-control); padding-inline-start: var(--indent); color: var(--color-subtext1); }
-.change-row small { flex: none; font-size: var(--text-small); }
-</style>

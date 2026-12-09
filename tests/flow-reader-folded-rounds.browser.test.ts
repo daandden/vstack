@@ -49,8 +49,8 @@ test("a Stage reads like one block per round with the intervening Result and dec
     const split = await f.browser.newPage();
     await split.goto(`${opened.live.url}#${round2.id}`);
     const activeStage = split.getByRole("region", { name: "Research", exact: true });
-    await activeStage.getByRole("heading", { name: "Round 2", exact: true }).waitFor();
-    expect(await activeStage.locator(`#${round2.id}`).getByText("Q3", { exact: true }).isVisible()).toBe(true);
+    await activeStage.getByRole("heading", { name: /^Round 2 · / }).waitFor();
+    expect(await activeStage.getByRole("button", { name: /^Q3 Wait for the owner/ }).isVisible()).toBe(true);
     const card = activeStage.locator(`#${second.refs.retry}`);
     expect(await card.getByRole("heading", { name: "Retain the signed source this time?" }).isVisible()).toBe(true);
     expect(await card.getByRole("region", { name: "Current outcome" }).getByText("Q1", { exact: true }).isVisible()).toBe(true);
@@ -65,11 +65,10 @@ test("a Stage reads like one block per round with the intervening Result and dec
     await stage.waitFor();
     await stage.getByRole("heading", { name: "Retention review complete" }).waitFor();
     expect(await stage.getByRole("button", { name: /^Earlier in this Stage/ }).getAttribute("aria-expanded")).toBe("true");
-    const headers = stage.getByRole("heading", { name: /^Round [12]$/ });
-    expect(await headers.allTextContents()).toEqual(["Round 1", "Round 2"]);
+    const headers = stage.getByRole("heading", { name: /^Round [12] · / });
+    expect((await headers.allTextContents()).map(text => text.trim().split(" · ")[0])).toEqual(["Round 1", "Round 2"]);
     const round = page.locator(`#${round2.id}`);
-    expect(await round.innerText()).toMatch(/Round 2.*Q3, Q1/s);
-    expect(await round.innerText()).toMatch(/ago|just now/);
+    expect((await round.innerText()).trim()).toMatch(/^Round 2 · \d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/);
     expect(await round.locator("time").getAttribute("datetime")).toBe(round2.time);
     expect(await stage.locator(`[id="${round1.id}"], [id="${second.refs.report}"], [id="${round2.id}"]`).evaluateAll(els => els.map(el => el.id))).toEqual([round1.id, second.refs.report, round2.id]);
     const questionIds = [first.refs.retention, first.refs.audit, second.refs.owner, second.refs.retry];
@@ -113,11 +112,10 @@ test("folded questions show their own decision provenance and earlier attempts p
     await page.goto(`${opened.live.url}#${opened.stage}`);
     const stage = page.getByRole("region", { name: "Research", exact: true });
     await stage.waitFor();
-    await stage.getByRole("button", { name: /^Earlier in this Stage/ }).click();
     for (const [ref, status] of Object.entries({
-      picked: "Your pick: A. Keep the record", words: "Agent read your words: Retain every audit entry",
-      concern: "concern · asked again", timed: "retired · Timed out, not your answer", cancelled: "retired · Cancelled, not your answer",
-      empty: "retired · Empty response, not your answer", headless: "retired · Headless, not your answer", retired: "retired", unsettled: "not settled",
+      picked: "You: Keep the record", words: "Agent read your words: Retain every audit entry",
+      concern: "Your words, still open · asked again", timed: "retired · not answered: timed out", cancelled: "retired · not answered: cancelled",
+      empty: "retired · not answered: empty", headless: "retired · not answered: nobody was asked", retired: "retired", unsettled: "not settled",
     })) {
       const row = stage.locator(`#${q[ref]}`);
       const summary = row.getByRole("button", { name: /^Q\d/ }).first();
@@ -186,15 +184,13 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await page.goto(`${opened.live.url}#${opened.stage}`);
     const stage = page.getByRole("region", { name: "Research", exact: true });
     await stage.waitFor();
-    await stage.getByRole("button", { name: /^Earlier in this Stage/ }).click();
-    await stage.getByRole("button", { name: /^Later in this Stage/ }).click();
     const batches = stage.getByRole("button", { name: /^\d+ decisions? the agent made/ });
-    expect(await batches.count()).toBe(1);
+    expect(await batches.count()).toBe(2);
     expect(await batches.first().innerText()).toContain("2 decisions the agent made");
-    const separate = stage.getByRole("button", { name: "Assumed: Use a second review", exact: true });
+    const separate = stage.getByRole("button", { name: /^1 decision the agent made/ });
     expect(await separate.isVisible()).toBe(true);
-    expect(await stage.getByText("Not your answers. To reopen one, name it in a picker note.").isVisible()).toBe(false);
-    const report = stage.getByRole("heading", { name: "Evidence between the agent decisions" });
+    expect(await stage.getByText("Not your answers. To reopen one, name it in a picker note.").filter({ visible: true }).count()).toBe(0);
+    const report = stage.getByRole("button", { name: /^Evidence between the agent decisions/ });
     const reportTop = () => report.evaluate(el => el.getBoundingClientRect().top + scrollY);
     const before = await reportTop();
     expect(await batches.first().evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeLessThan(before);
@@ -292,9 +288,9 @@ test("a migrated Stage keeps retained order, one boundary notice, and old round 
     const round = stage.locator("#legacy-round");
     expect(await round.getByRole("heading", { name: "Round 1" }).isVisible()).toBe(true);
     expect(await round.locator("time").getAttribute("datetime")).toBe(time);
-    expect(await round.innerText()).toMatch(/ago/);
+    expect((await round.innerText()).trim()).toBe("Round 1 · 28 Oct 20:09");
     const question = page.locator("#legacy-q");
-    expect(await question.getByRole("button", { name: /^Q1 Keep the previous source/ }).innerText()).toContain("recorded answer: Keep the archive under its old name.");
+    expect(await question.getByRole("button", { name: /^Q1 Keep the previous source/ }).innerText()).toContain("You: Keep the archive under its old name.");
     expect(await question.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
     await page.goto(`${migrated.live.url}#q-legacy-q`);
     await question.getByRole("list", { name: "Choices" }).waitFor();

@@ -7,11 +7,11 @@ const facts = computed(() => [["Workload", props.m.workload], ...(props.m.enviro
 const changeUnit = (unit: string) => (unit === "%" ? "pp" : unit);
 const uncertainty = (v: ValueView) => {
   const u = v.uncertainty;
-  if (!u) return '<span class="font-semibold text-flow-dimmed">Not reported</span>';
+  if (!u) return '<span class="font-semibold text-flow-dimmed">not reported</span>';
   return "low" in u ? `${u.low} to ${u.high} <span class="text-small text-flow-subtext">(${inline(u.of)})</span>` : `±${u.plusminus} <span class="text-small text-flow-subtext">(${inline(u.of)})</span>`;
 };
 const change = (v: ValueView, unit: string) => {
-  if (v.baseline) return '<span class="text-small text-flow-subtext">Baseline</span>';
+  if (v.baseline) return '<span class="text-small text-flow-subtext">baseline</span>';
   if (v.delta_unavailable) return '<span class="font-semibold text-flow-dimmed">Outside numeric range</span>';
   if (v.delta === undefined) return '<span class="font-semibold text-flow-dimmed">No baseline value</span>';
   return `${signed(v.delta)} ${inline(changeUnit(unit))}${v.relative !== undefined ? ` <span class="text-small text-flow-subtext">(${signed(Number(v.relative.toFixed(1)))}%)</span>` : ""}`;
@@ -43,7 +43,7 @@ const change = (v: ValueView, unit: string) => {
             <tr v-for="v in me.values" :id="v.anchor" :key="v.anchor" :data-missing="v.missing ? '' : undefined">
               <th scope="row" class="whitespace-nowrap text-body! font-normal! text-flow-text!"><span v-html="inline(v.label)" /><span v-if="v.baseline" class="text-small text-flow-subtext"> (baseline)</span></th>
               <template v-if="v.missing">
-                <td class="value"><span class="font-semibold text-flow-dimmed">Missing</span> <span class="text-small text-flow-subtext" v-html="inline(v.missing.reason ?? 'Not reported')" /></td>
+                <td class="value"><span class="font-semibold text-flow-dimmed">missing</span> <span class="text-small text-flow-subtext" v-html="inline(v.missing.reason ?? 'not reported')" /></td>
                 <td /><td /><td v-if="hasBaseline" />
               </template>
               <template v-else>
@@ -52,7 +52,7 @@ const change = (v: ValueView, unit: string) => {
                     <span class="min-w-[7ch] text-end">{{ v.value }} {{ me.unit }}</span>
                   </span><span v-else class="text-small text-flow-subtext">No scalar reported</span>
                 </td>
-                <td><template v-if="v.samples !== undefined">{{ Array.isArray(v.samples) ? v.samples.length : v.samples }}</template><span v-else class="font-semibold text-flow-dimmed">Not reported</span></td>
+                <td><template v-if="v.samples !== undefined">{{ Array.isArray(v.samples) ? v.samples.length : v.samples }}</template><span v-else class="font-semibold text-flow-dimmed">not reported</span></td>
                 <td v-html="uncertainty(v)" />
                 <td v-if="hasBaseline" v-html="change(v, me.unit)" />
               </template>

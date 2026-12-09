@@ -89,7 +89,7 @@ test("authored corrections show current non-consent, retained raw words, histori
         await page.goto(`${opened.live.url}#${q}`);
         expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
         const status = page.locator(`#${q}-fold-toggle .fold-count`);
-        expect((await status.innerText()).replace(/\s+/gu, " ").trim()).toBe("unresolved after correction · corrected");
+        expect((await status.innerText()).replace(/\s+/gu, " ").trim()).toBe("reading corrected, still open · corrected");
         expect(await status.evaluate(el => {
           const range = document.createRange();
           range.selectNodeContents(el);

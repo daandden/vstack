@@ -10,7 +10,7 @@ export type ReadingBlock = View["reading"]["historical"][number];
 type Entry = ReadingBlock & Partial<Pick<View["reading"]["publications"][number], "position" | "publication">>;
 type Round = Extract<StageView["items"][number], { type: "round" }>["round"];
 export type ReadingSection =
-  | { type: "round"; id: string; round: Round; blocks: Entry[]; numbers: number[] }
+  | { type: "round"; id: string; round: Round; blocks: Entry[]; through?: Round[]; attempts?: Map<string, Entry[]> }
   | { type: "assumed"; id: string; blocks: Entry[]; count: number }
   | { type: "entry"; id: string; block: Entry };
 export type ContentsRow = { id: string; label: string; number?: number; hint?: string; waiting?: boolean };
@@ -200,18 +200,61 @@ function readingSections(flow: Flow, entries: Entry[]): ReadingSection[] {
     const q = block.kind === "question" ? flow.question.get(block.id) : undefined;
     const round = q && flow.rounds.get(q.round);
     if (q && round) {
-      if (previous?.type === "round" && previous.id === round.id) {
-        previous.blocks.push(block);
-        previous.numbers.push(q.q);
-      } else ordered.push({ type: "round", id: round.id, round, blocks: [block], numbers: [q.q] });
+      if (previous?.type === "round" && previous.id === round.id) previous.blocks.push(block);
+      else ordered.push({ type: "round", id: round.id, round, blocks: [block] });
     } else ordered.push({ type: "entry", id: block.id, block });
   }
   return ordered;
 }
 
+function finishedSections(flow: Flow, sections: ReadingSection[]) {
+  const output: ReadingSection[] = [];
+  for (let i = 0; i < sections.length; i++) {
+    const first = sections[i]!;
+    output.push(first);
+    if (first.type !== "round" || first.blocks.length !== 1) continue;
+    let prior = flow.question.get(first.blocks[0]!.id)!;
+    let last = i;
+    let run: Entry[] = [first.blocks[0]!];
+    const blocks: Entry[] = [];
+    const rounds: Round[] = [];
+    const attempts = new Map<string, Entry[]>();
+    const flush = () => {
+      if (run.length > 1) attempts.set(run[0]!.id, run);
+      blocks.push(run[0]!);
+    };
+    for (let j = i + 1; j < sections.length; j++) {
+      const next = sections[j]!;
+      if (next.type === "entry") continue;
+      if (next.type !== "round" || next.blocks.length !== 1 || next.round.n !== first.round.n + rounds.length + 1) break;
+      const current = flow.question.get(next.blocks[0]!.id)!;
+      if (current.again !== prior.id || current.title !== prior.title) break;
+      if (last + 1 < j) {
+        flush();
+        for (let k = last + 1; k < j; k++) {
+          const entry = sections[k]!;
+          if (entry.type === "entry") blocks.push(entry.block);
+        }
+        run = [];
+      }
+      run.push(next.blocks[0]!);
+      rounds.push(next.round);
+      last = j;
+      prior = current;
+    }
+    if (last !== i) {
+      flush();
+      output[output.length - 1] = { ...first, blocks, through: rounds, attempts };
+      i = last;
+    }
+  }
+  return output;
+}
+
 export function stageView(flow: Flow, stage: string, selected?: string) {
   const blocks = flow.stageEntries.get(stage)!;
-  const id = selected ?? blocks.openEntry?.id;
+  const finished = flow.stage.get(stage)?.state === "finished";
+  const id = finished ? undefined : selected ?? blocks.openEntry?.id;
   const publishedAt = id ? blocks.publications.findIndex(block => block.id === id) : -1;
   const historicalAt = id && publishedAt < 0 ? blocks.historical.findIndex(block => block.id === id) : -1;
   const card = blocks.publications[publishedAt] ?? blocks.historical[historicalAt];
@@ -230,8 +273,8 @@ export function stageView(flow: Flow, stage: string, selected?: string) {
     card,
     earlierCount: countRows(earlierHistorical) + countRows(earlierPublished),
     decidedCount: decided(earlierHistory) + decided(earlierPublications),
-    earlierHistorical,
-    earlierPublished,
+    earlierHistorical: finished ? finishedSections(flow, earlierHistorical) : earlierHistorical,
+    earlierPublished: finished ? finishedSections(flow, earlierPublished) : earlierPublished,
     later: later.map(block => ({ block, title: blockLabel(flow, block) })),
     laterWaiting: later.reduce((count, block) => count + (flow.question.get(block.id)?.open ? 1 : 0), 0),
   };
@@ -321,9 +364,9 @@ export function changesSinceVisit(flow: Flow, seen: Visit) {
     const prior = Number(seen.blocks[id]);
     const version = !isNew && (result?.history.find(h => h.changed === prior) ?? result?.history.at(-1));
     const destination = version ? `${id}-changes-${version.changed}` : id;
-    const label = blockLabel(flow, block);
-    const stageLabel = block.stage ? flow.stage.get(block.stage)?.label : "Topic notes";
-    return [{ id, label, stageLabel, destination, status: isNew ? "New" : "Revised", historical: publication === undefined }];
+    const label = `${block.kind === "topic" ? "Topic note · " : ""}${blockLabel(flow, block)}`;
+    const stageLabel = block.stage ? flow.stage.get(block.stage)?.label : undefined;
+    return [{ id, label, stageLabel, destination, block, result, status: isNew ? "new" : "revised", historical: publication === undefined }];
   });
   return { marked, entries };
 }
@@ -358,27 +401,34 @@ const NON_CONSENT = {
   empty: "Empty response, not your answer",
 };
 
+const ROW_NON_CONSENT = {
+  headless: "not answered: nobody was asked",
+  cancelled: "not answered: cancelled",
+  "timed-out": "not answered: timed out",
+  empty: "not answered: empty",
+};
+
 function creditedAnswer(a: QuestionView["answer"]) {
   if (a.picks) return { kind: "pick", text: a.picks.join(", ") } as const;
   if (a.legacy?.other !== undefined) return { kind: "legacy", text: a.legacy.other } as const;
   if (a.reading?.outcome === "resolved") return { kind: "reading", text: a.reading.decision } as const;
 }
 
+/** A question's state as one row reads it: "You: later", "Agent read your words: PikPak", "not answered: cancelled". */
 export function foldedQuestionOutcome(q: QuestionView): string {
   const { answer: a } = q;
   const status = a.response?.status;
   const reading = a.reading;
-  const credited = creditedAnswer(a);
-  const outcome = credited?.kind === "pick" ? `Your pick: ${credited.text}`
-    : credited?.kind === "legacy" ? `Recorded answer: ${credited.text}`
-    : credited?.kind === "reading" ? `Agent read your words: ${credited.text}`
-    : status && status !== "answered" ? NON_CONSENT[status]
-    : reading?.outcome === "concern" ? "Concern"
-    : reading?.outcome === "question" ? "Question, not settled"
-    : a.correction ? "Unresolved after correction"
-    : "Not settled";
+  const outcome = a.picks ? `You: ${a.picks.map(p => optionLabel(q, p).replace(/^[A-Z]\.\s+/, "")).join(", ")}`
+    : a.legacy?.other !== undefined ? `You: ${a.legacy.other}`
+    : reading?.outcome === "resolved" ? `Agent read your words: ${reading.decision}`
+    : status && status !== "answered" ? ROW_NON_CONSENT[status]
+    : a.correction ? "reading corrected, still open"
+    : reading?.outcome === "question" && q.asked_again_by.length ? "You asked a question"
+    : reading ? "Your words, still open"
+    : "not settled";
   if (!q.retired) return outcome;
-  return outcome === "Not settled" ? "Retired" : `Retired · ${outcome}`;
+  return outcome === "not settled" ? "retired" : `retired · ${outcome}`;
 }
 
 function answerOutcome(q: QuestionView): QuestionOutcome {

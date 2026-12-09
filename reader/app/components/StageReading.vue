@@ -1,26 +1,31 @@
 <script setup lang="ts">
 import type { ReadingSection } from "~/utils/flow";
 
-defineProps<{ sections: ReadingSection[] }>();
+defineProps<{ sections: ReadingSection[]; finished?: boolean }>();
 </script>
 
 <template>
   <template v-for="part in sections" :key="part.id">
     <section v-if="part.type === 'round'" :aria-labelledby="`${part.id}-title`" class="round-history">
-      <RoundHeader :round="part.round" :numbers="part.numbers" />
-      <ReadingEntry v-for="b in part.blocks" :key="b.id" :block="b" :position="b.position" />
+      <RoundHeader :round="part.round" :through="part.through" />
+      <template v-for="b in part.blocks" :key="b.id">
+        <FinishedAttemptsRow v-if="part.attempts?.has(b.id)" :attempts="part.attempts.get(b.id)!" />
+        <StageEntryRow v-else-if="b.kind !== 'question'" :block="b" :finished="finished" />
+        <ReadingEntry v-else :block="b" :position="b.position" />
+      </template>
     </section>
     <ReaderFold v-else-if="part.type === 'assumed'" :id="`${part.id}-batch`" :label="`${part.count} ${part.count === 1 ? 'decision' : 'decisions'} the agent made`" count="Agent decided" state="agent-decided" class="assumed-history">
       <p class="quiet text-small">Not your answers. To reopen one, name it in a picker note.</p>
       <ReadingEntry v-for="b in part.blocks" :key="b.id" :block="b" :position="b.position" />
     </ReaderFold>
-    <StageEntryRow v-else-if="part.block.kind !== 'question'" :block="part.block" />
+    <StageEntryRow v-else-if="part.block.kind !== 'question'" :block="part.block" :finished="finished" />
     <ReadingEntry v-else :block="part.block" :position="part.block.position" />
   </template>
 </template>
 
 <style scoped>
 .round-history:not(:first-child) { margin-block-start: var(--spacing-3); }
+.round-history > header { margin-block-end: var(--spacing-1); }
 .round-history :deep(.entry) { padding-block: 0; }
 .assumed-history :deep([data-reading]) { padding-block: var(--spacing-1); }
 .assumed-history :deep([data-reading] > .meta) { display: none; }

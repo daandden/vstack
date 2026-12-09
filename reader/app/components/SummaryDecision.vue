@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { CloseView } from "#flow/model.ts";
-import { foldedQuestionOutcome, optionLabel } from "~/utils/flow";
+import { foldedQuestionOutcome } from "~/utils/flow";
 const { closeId, decision: d } = defineProps<{ closeId: string; decision: CloseView["decisions"][number] }>();
 const { flow } = useReaderState();
 const q = computed(() => flow.value!.question.get(d.question));
-const outcome = computed(() => q.value?.answer.picks ? `You: ${q.value.answer.picks.map(p => optionLabel(q.value!, p).replace(/^[A-Z]\.\s+/, "")).join(", ")}` : q.value ? foldedQuestionOutcome(q.value) : PROVENANCE[d.current_answer]);
+const outcome = computed(() => q.value ? foldedQuestionOutcome(q.value) : PROVENANCE[d.current_answer]);
 </script>
 
 <template>

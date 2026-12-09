@@ -37,6 +37,7 @@ async function fixture() {
 
 const index = (page: Page) => page.getByRole("navigation", { name: "Changed since you last looked", exact: true });
 const links = (page: Page) => index(page).getByRole("link").evaluateAll(elements => elements.map(el => el.getAttribute("href")));
+const changeButtons = (page: Page) => index(page).getByRole("listitem").getByRole("button", { name: / (new|revised)( · Historical)?$/ });
 const order = (page: Page) => page.locator("[data-reading]").evaluateAll(elements => elements.map(el => ({ id: el.getAttribute("data-reading"), position: el.getAttribute("data-position"), historical: el.hasAttribute("data-historical") })));
 async function capture(page: Page, name: string) {
   const proof = process.env.FLOW_READER_EVIDENCE;
@@ -193,25 +194,30 @@ test("returning readers find new and revised blocks in place without authoring o
     const authored = f.cli(["show", "--flow", opened.flow]);
     page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    await index(page).getByRole("link", { name: /Recovery evidence, revised/ }).waitFor();
-    expect(await links(page)).toHaveLength(3);
+    await index(page).getByRole("button", { name: /Recovery evidence, revised/ }).waitFor();
+    expect(await changeButtons(page).count()).toBe(3);
+    expect(await links(page)).toEqual([]);
     await index(page).getByRole("button", { name: "1 more" }).click();
-    expect(await links(page)).toEqual(["#old-question", `#${seed.refs.report}-changes-${seed.revision}`, `#${seed.refs.route}`, `#${changed.refs.new}`]);
-    expect(await index(page).getByRole("listitem").first().innerText()).toContain("Historical");
-    expect(await index(page).getByRole("listitem").first().innerText()).not.toContain("New");
-    expect(await index(page).getByRole("link").last().innerText()).toContain("new");
+    expect(await changeButtons(page).count()).toBe(4);
+    expect(await changeButtons(page).first().innerText()).toContain("Historical");
+    expect(await changeButtons(page).first().innerText()).not.toContain("new");
+    expect(await changeButtons(page).last().innerText()).toContain("new");
     const afterOrder = await order(page);
     expect(afterOrder.slice(0, firstOrder.length)).toEqual(firstOrder);
     expect(afterOrder[0]).toMatchObject({ id: "old-question", historical: true, position: null });
-    for (const href of await links(page)) {
-      await page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "Returning reader", exact: true }).click();
-      const link = index(page).locator(`a[href="${href}"]`);
-      await link.focus();
-      await page.keyboard.press("Enter");
-      const target = page.locator(href!);
-      expect(await target.isVisible()).toBe(true);
+    const destinations = ["#old-question", `#${seed.refs.report}-changes-${seed.revision}`, `#${seed.refs.route}`, `#${changed.refs.new}`];
+    for (const [i, href] of destinations.entries()) {
+      const row = changeButtons(page).nth(i);
+      const before = page.url();
+      await row.press("Enter");
+      expect(page.url()).toBe(before);
+      await index(page).locator(`a[href="${href}"]`).press("Enter");
+      const target = page.locator(href);
+      await target.waitFor();
       expect(await target.count()).toBe(1);
-      expect(await page.evaluate(() => location.hash)).toBe(href!);
+      expect(new URL(page.url()).hash).toBe(href);
+      await page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "Returning reader", exact: true }).click();
+      await row.press("Enter");
     }
     await page.goto(`${opened.live.url}#${seed.refs.report}`);
     const revisions = page.locator(`#${seed.refs.report}`);
@@ -256,14 +262,17 @@ test("the live visit index handles one and a thousand new blocks without duplica
     await page.reload();
     await index(page).waitFor({ state: "hidden" });
     const first = f.cli(["submit"], [doc("single", "One new finding")]);
-    await index(page).getByRole("link", { name: /One new finding/ }).waitFor();
+    await changeButtons(page).getByText("One new finding", { exact: true }).waitFor();
+    await changeButtons(page).press("Enter");
     expect(await links(page)).toEqual([`#${first.refs.single}`]);
+    await changeButtons(page).press("Enter");
     const rest = f.cli(["submit"], Array.from({ length: 999 }, (_, i) => doc(`finding-${i}`, `Finding ${i + 2}`)));
     await index(page).getByRole("button", { name: "997 more" }).click();
-    await index(page).getByRole("link", { name: /Finding 1000 / }).waitFor();
-    expect(await links(page)).toHaveLength(1000);
-    expect(await links(page)).toEqual([`#${first.refs.single}`, ...Object.values(rest.refs).map(id => `#${id}`)]);
-    await index(page).getByRole("link").last().click();
+    const last = index(page).getByRole("button", { name: /^Finding 1000 new$/ });
+    await last.waitFor();
+    expect(await changeButtons(page).count()).toBe(1000);
+    await last.click();
+    await index(page).getByRole("link", { name: /^Open entry/ }).click();
     expect(await page.locator(`#${rest.refs["finding-998"]}`).isVisible()).toBe(true);
     expect(await page.locator(`[data-reading="${rest.refs["finding-998"]}"]`).count()).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

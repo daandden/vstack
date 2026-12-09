@@ -279,7 +279,7 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     const reopened = await openJump(page);
     await reopened.getByRole("link", { name: "Progress", exact: true }).click();
     await reopened.waitFor({ state: "hidden" });
-    await page.getByRole("region", { name: "Read-only observations", exact: true }).waitFor();
+    await page.getByRole("region", { name: "Delivery observations and reports", exact: true }).waitFor();
 
     const clearance = () => barOf(page).evaluate((bar, id) =>
       document.getElementById(id)!.getBoundingClientRect().top - bar.getBoundingClientRect().bottom, research.refs.doc);
@@ -426,7 +426,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     expect(await retention!.getByText("The retention review needs an owner.", { exact: true }).isVisible()).toBe(true);
     expect(await retry!.getByText("Replica lag crossed the failover threshold.", { exact: true }).isVisible()).toBe(true);
     expect(await retry!.getByText("Concern", { exact: true }).isVisible()).toBe(true);
-    expect(await reply!.getByText("Question, not settled", { exact: true }).isVisible()).toBe(true);
+    expect(await reply!.getByText("Your words, still open", { exact: true }).isVisible()).toBe(true);
     const report = fresh!.getByRole("link");
     expect(await report.getAttribute("href")).toBe(`#${next.fresh}`);
     expect(await fresh!.getByRole("button").locator("code").textContent()).toBe("AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion");

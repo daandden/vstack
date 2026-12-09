@@ -66,6 +66,20 @@ test("table readers sort, filter, and follow stable row links without persisting
     const latency = table.getByRole("button", { name: "Sort by Latency", exact: true });
     await latency.waitFor();
     expect(await cells()).toEqual(["Zebra", "Alpha", "Beta", "Gamma"]);
+    const statePaint = async (label: string) => table.getByRole("cell", { name: label, exact: true }).first().evaluate(el => {
+      const dot = el.querySelector(".state-dot");
+      return {
+        ink: getComputedStyle(el.querySelector(":scope span:last-child") ?? el).color,
+        dot: dot ? getComputedStyle(dot).backgroundColor : null,
+      };
+    });
+    const light = {
+      Passed: { ink: "oklch(0.492 0.038 279.3)", dot: "oklch(0.625 0.177 140.4)" },
+      Failed: { ink: "oklch(0.492 0.038 279.3)", dot: "oklch(0.55 0.216 19.8)" },
+    };
+    expect(await statePaint("Passed")).toEqual(light.Passed);
+    expect(await statePaint("Failed")).toEqual(light.Failed);
+    expect((await statePaint("Not failed")).dot).toBeNull();
     await latency.focus();
     await page.keyboard.press("Enter");
     await page.waitForFunction(id => document.querySelector(`#${id} th[aria-sort="ascending"]`) !== null, seeded.refs.table);

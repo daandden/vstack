@@ -2,7 +2,7 @@
 import { useReaderState } from "~/composables/reader";
 import { foldedQuestionOutcome, type ReadingBlock } from "~/utils/flow";
 
-const { block, title } = defineProps<{ block: ReadingBlock & { position?: number }; title?: string }>();
+const { block, title, finished } = defineProps<{ block: ReadingBlock & { position?: number }; title?: string; finished?: boolean }>();
 const { flow } = useReaderState();
 const question = computed(() => flow.value!.question.get(block.id));
 const stage = computed(() => block.stage ? flow.value!.stage.get(block.stage) : undefined);
@@ -23,7 +23,8 @@ const label = computed(() => {
 </script>
 
 <template>
-  <ReaderFold :id="`${block.id}-row`" :label="label" :count="result ? `${SHAPE_LABELS[result.shape]} · revision ${result.revision}` : undefined">
+  <ReaderFold :id="`${block.id}-row`" :label="label" :count="result && !finished ? `${SHAPE_LABELS[result.shape]} · revision ${result.revision}` : undefined"
+    :class="{ 'finished-row': finished }">
     <template v-if="question" #label><span class="row-number">Q{{ question.q }}</span> {{ title }}</template>
     <template v-if="question" #state>
       <span class="row-state" :data-state="question.open ? 'waiting' : question.answer.state">
@@ -35,6 +36,7 @@ const label = computed(() => {
 </template>
 
 <style scoped>
+.finished-row > :deep(.fold-panel) { padding-inline-start: 0; }
 .row-number { margin-inline-end: var(--indent); color: var(--color-subtext0); }
 .row-state { display: flex; align-items: center; gap: var(--spacing-1); color: var(--color-subtext1); font-size: var(--text-small); }
 </style>

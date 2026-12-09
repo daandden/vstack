@@ -8,11 +8,7 @@ const { flow } = useReaderState();
 const rank = computed(() => flow.value!.waiting.rank.get(q.id));
 const fold = computed(() => `${q.id}-fold`);
 const full = computed(() => `${q.id}-full`);
-const outcome = computed(() => {
-  if (q.open && q.answer.state === "open") return "waiting for you";
-  const status = foldedQuestionOutcome(q);
-  return /^(You|Agent)/.test(status) ? status : status.charAt(0).toLowerCase() + status.slice(1);
-});
+const outcome = computed(() => q.open && q.answer.state === "open" ? "waiting for you" : foldedQuestionOutcome(q));
 const latest = computed(() => flow.value!.latestAttempt.get(q.id));
 const status = computed(() => q.answer.correction ? "unresolved" : q.retired || q.asked_again_by.length || (q.answer.response && q.answer.response.status !== "answered") ? "open" : q.answer.state);
 </script>

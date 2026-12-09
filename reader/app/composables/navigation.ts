@@ -102,19 +102,38 @@ export async function applyReaderUpdate(change: () => void) {
   const previous = flow.value;
   const anchor = readingAnchor();
   const focused = document.activeElement;
+  const stage = tab.value;
+  const wasActive = previous?.stage.get(stage)?.state === "in-progress";
+  const oldCard = previous?.stageEntries.get(stage)?.openEntry;
+  const openEntry = wasActive ? stageCards.get(stage) ?? oldCard?.id : undefined;
   change();
   const updated = flow.value;
-  const oldCard = previous?.stageEntries.get(tab.value)?.openEntry;
-  if (oldCard?.kind === "question" && !stageCards.has(tab.value)
+  const finished = wasActive && updated?.stage.get(stage)?.state === "finished";
+  if (!finished && oldCard?.kind === "question" && !stageCards.has(stage)
     && previous?.question.get(oldCard.id)?.open && updated?.question.get(oldCard.id)?.open === false) {
-    stageCards.set(tab.value, oldCard.id);
+    stageCards.set(stage, oldCard.id);
   }
   const question = previous && updated !== previous
     ? updated?.waiting.byStage.get(tab.value)?.items.findLast(({ q }) => !previous.question.has(q.id))?.q
     : undefined;
   await nextTick();
-  if (focused instanceof HTMLElement && focused !== document.body && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
-  restoreReadingAnchor(anchor);
+  let target = anchor?.el;
+  let focus = focused instanceof HTMLElement ? focused : undefined;
+  if (finished) {
+    stageCards.delete(stage);
+    for (const id of new Set([openEntry, anchor?.el.id])) if (id) {
+      document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
+      openReaderFolds(findTarget(id), true);
+    }
+    await nextTick();
+    if (anchor && !anchor.el.isConnected) target = findTarget(anchor.el.id) ?? undefined;
+    if (focus && !focus.isConnected) {
+      const key = focusKey(focus);
+      focus = key ? findFocus(key) ?? undefined : undefined;
+    }
+  }
+  if (focus && focus !== document.body && focus.isConnected && shown(focus) && document.activeElement !== focus) focus.focus({ preventScroll: true });
+  restoreReadingAnchor(target && anchor ? { el: target, top: anchor.top } : undefined);
   if (question) await goTo(question.id, true, true);
 }
 

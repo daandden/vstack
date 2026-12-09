@@ -13,7 +13,7 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
     <section :id="c.verdict.anchor" class="grid grid-cols-[minmax(4rem,6rem)_minmax(0,1fr)] items-baseline gap-x-4" :data-outcome="c.verdict.outcome">
       <p class="text-small text-flow-subtext">Verdict</p>
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
-        <p class="inline-flex flex-wrap items-baseline gap-1"><span class="meta" :data-state="c.verdict.outcome === 'chosen' ? 'finished' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ VERDICT_LABELS[c.verdict.outcome] }}</span><a v-if="chosen" class="no-underline" :href="`#${chosen.anchor}`" v-html="inline(chosen.name)" /></p>
+        <p class="inline-flex flex-wrap items-baseline gap-1"><span class="meta" :data-state="c.verdict.outcome === 'chosen' ? 'finished' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ VERDICT_LABELS[c.verdict.outcome] }}<template v-if="chosen">:</template></span><a v-if="chosen" class="no-underline" :href="`#${chosen.anchor}`" v-html="inline(chosen.name)" /></p>
         <div class="grid gap-1.5" v-html="prose(c.verdict.reason)" />
       </div>
     </section>
@@ -23,7 +23,7 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
           <tr>
             <th scope="col">Criterion</th>
             <th v-for="a in c.alternatives" :id="a.anchor" :key="a.anchor" scope="col" :class="a.ref === c.verdict.alternative ? 'text-flow-green!' : undefined" :data-chosen="a.ref === c.verdict.alternative ? '' : undefined">
-              <span v-html="inline(a.name)" /><span v-if="a.ref === c.verdict.alternative" class="sr-only"> (chosen)</span>
+              <span v-html="inline(a.name)" /><span v-if="a.ref === c.verdict.alternative"> · chosen</span>
               <p v-if="a.summary" class="text-small text-flow-subtext" v-html="inline(a.summary)" />
             </th>
           </tr>
@@ -32,7 +32,7 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
           <tr v-for="k in c.criteria" :id="k.anchor" :key="k.anchor">
             <th scope="row" class="text-body! text-flow-text!"><span v-html="inline(k.name)" /><p v-if="k.description" class="text-small text-flow-subtext" v-html="inline(k.description)" /></th>
             <td v-for="x in cells(k.ref)" :id="x.anchor" :key="x.anchor" :data-gap="x.assessment ? undefined : ''">
-              <span v-if="!x.assessment" class="font-semibold text-flow-dimmed">Not assessed</span>
+              <span v-if="!x.assessment" class="font-semibold text-flow-dimmed">not assessed</span>
               <template v-else>
                 <div class="grid gap-1.5" v-html="prose(x.assessment.finding)" />
                 <p v-if="x.assessment.evidence" class="text-small text-flow-subtext"><span class="font-semibold">Evidence</span> <span v-html="inline(x.assessment.evidence)" /></p>

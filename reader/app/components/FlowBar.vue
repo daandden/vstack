@@ -14,7 +14,7 @@ const { data: other } = useTaskFeed<{ waitingCount: number }>(() => {
   if (f.value.waiting.count || !f.value.allTasksUrl) return;
   return `${f.value.allTasksUrl}content?except=${encodeURIComponent(f.value.flow.id)}`;
 });
-const otherLabel = computed(() => other.value && `${other.value.waitingCount} waiting in other tasks`);
+const otherLabel = computed(() => other.value?.waitingCount ? `${other.value.waitingCount} waiting in other tasks` : undefined);
 const view = computed(() => {
   const stage = f.value.stage.get(tab.value);
   return stage ? stageWorkName(f.value, stage) : tab.value === "topics" ? "Topics" : "Overview";
@@ -47,7 +47,7 @@ function oldest() {
       <Button v-if="f.waiting.count" data-state="waiting" data-reader-button="normal" class="needs-you" :aria-label="pill" @click="oldest">
         <span class="state-dot" aria-hidden="true" /><span class="pill-long">{{ pill }}</span><span class="pill-count" aria-hidden="true">{{ f.waiting.count }}</span>
       </Button>
-      <ReaderLink v-else-if="otherLabel" :href="f.allTasksUrl" :data-state="other?.waitingCount ? 'waiting' : 'unknown'" data-reader-button="normal" class="needs-you" :aria-label="otherLabel">
+      <ReaderLink v-else-if="otherLabel" :href="f.allTasksUrl" data-state="waiting" data-reader-button="normal" class="needs-you" :aria-label="otherLabel">
         <span class="state-dot" aria-hidden="true" /><span class="pill-long">{{ otherLabel }}</span><span class="pill-count" aria-hidden="true">{{ other?.waitingCount }}</span>
       </ReaderLink>
       <BarMenu name="Stages" icon="i-lucide-layers" hotkey="m"><StagesMenu :flow="f" /></BarMenu>

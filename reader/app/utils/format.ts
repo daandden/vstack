@@ -53,6 +53,11 @@ export function formatTime(iso: string): string {
   return m ? `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]}` : iso;
 }
 
+export function shortReadingTime(iso: string): string {
+  const match = iso.match(/^\d{4}-(\d{2})-0?(\d{1,2})T(\d{2}:\d{2})/);
+  return match ? `${match[2]} ${MONTHS[Number(match[1]) - 1]} ${match[3]}` : iso;
+}
+
 export function eventTime(iso: string): string {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
   if (!m) return iso;
@@ -67,16 +72,18 @@ export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 export const demoValue = (v: number | boolean | string) => (typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
 
 export const STATE_LABELS: Record<string, string> = { "not-started": "Not started", "in-progress": "In progress", finished: "Finished" };
-export const CLAIM_LABELS: Record<string, string> = { confirmed: "Confirmed", cleared: "Cleared", unproven: "Unproven" };
+export const CLAIM_LABELS: Record<string, string> = { confirmed: "confirmed", cleared: "cleared", unproven: "unproven" };
 export const TYPE_LABELS: Record<string, string> = { image: "Image", video: "Video", svg: "SVG figure", mermaid: "Mermaid diagram", file: "File", trace: "Trace", evidence: "Captured evidence", artifact: "Runnable artifact" };
 export const TASK_LABELS: Record<string, string> = { pending: "To do", active: "Active", done: "Done", skipped: "Skipped", inapplicable: "Does not apply" };
 export const END_LABELS: Record<string, string> = { commit: "Commit", "merge-ready": "Merge-ready", shipped: "Shipped" };
 export const PR_LABELS: Record<string, string> = { open: "Open", merged: "Merged", closed: "Closed" };
 export const CHECK_LABELS: Record<string, string> = { passed: "Passed", failed: "Failed", pending: "Pending" };
-export const OUTCOME_LABELS: Record<string, string> = { succeeded: "Succeeded", failed: "Failed", blocked: "Blocked", skipped: "Skipped", unknown: "Outcome unknown", noted: "Noted" };
+export const OUTCOME_LABELS: Record<string, string> = { succeeded: "succeeded", failed: "failed", blocked: "blocked", skipped: "skipped", unknown: "outcome unknown", noted: "noted" };
 export const AXIS_LABELS: Record<string, string> = { standards: "Standards", spec: "Spec", "blast-radius": "Blast radius" };
-export const REVIEW_LABELS: Record<string, string> = { findings: "Findings", clean: "Clean", skipped: "Skipped", unavailable: "Unavailable", blocked: "Blocked" };
-export const VERDICT_LABELS: Record<string, string> = { chosen: "Chosen", tie: "Tie", inconclusive: "Inconclusive" };
-export const MEASURE_LABELS: Record<string, string> = { better: "Reported better", worse: "Reported worse", "no-difference": "Reported no measurable difference", inconclusive: "Reported inconclusive" };
+export const REVIEW_LABELS: Record<string, string> = { findings: "findings", clean: "clean", skipped: "skipped", unavailable: "unavailable", blocked: "blocked" };
+export const VERDICT_LABELS: Record<string, string> = { chosen: "chosen", tie: "tie", inconclusive: "inconclusive" };
+export const MEASURE_LABELS: Record<string, string> = { better: "reported better", worse: "reported worse", "no-difference": "reported no measurable difference", inconclusive: "reported inconclusive" };
+const ENTRY_LETTERS: Record<string, string> = { code: "C", ledger: "L", review: "F", cards: "F" };
+export const entryTag = (shape: string, id: string) => `${ENTRY_LETTERS[shape] ?? "E"}${id.slice(1)}`;
 export const PROVENANCE: Record<string, string> = { picked: "your pick", written: "your recorded words", resolved: "read from your words", unresolved: "not your answer", open: "not answered" };
 export const SHAPE_LABELS: Record<string, string> = { cards: "Cards", review: "Review", ledger: "Ledger", table: "Table", document: "Document", code: "Code", timeline: "Timeline", prototype: "Prototype", comparison: "Comparison", metrics: "Metrics", quiz: "Quiz", demo: "Demo" };

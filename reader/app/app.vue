@@ -8,6 +8,7 @@ const { flow, connection, failure, updateFailure } = useReaderState();
 const initial = useRequestEvent()?.context.flowPage;
 if (initial?.content) flow.value = flowOf(initial.content);
 const tasks = useState<AllTasks | undefined>("all-tasks", () => initial?.tasks);
+const allTasksUrl = shallowRef<string>();
 if (import.meta.client) history.scrollRestoration = "manual";
 
 onReaderReload("place", captureReadingPlace);
@@ -27,6 +28,13 @@ onMounted(() => {
     try { finishReaderRestore(); } catch {}
   }, { immediate: true });
   startReader(applyReaderUpdate);
+  if (!flow.value) {
+    // The compatibility shell has no project capability until the host supplies it.
+    void fetch(new URL("content", location.href), { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(5000) })
+      .then(response => {
+        allTasksUrl.value = response.headers.get("Link")?.match(/^<(\/tasks\/[^/]+\/[a-f0-9]{64}\/)>; rel="up"$/)?.[1];
+      }).catch(() => {});
+  }
   addEventListener("keydown", onKey);
   addEventListener("click", onClick);
   addEventListener("scroll", onScroll, { passive: true });
@@ -41,7 +49,17 @@ let arrived = false;
 <template>
   <div class="reader grid [grid-template-columns:minmax(var(--spacing-gutter),1fr)_min(100%_-_var(--spacing-gutter)*2,var(--container-content))_minmax(var(--spacing-gutter),1fr)] gap-y-2 pbe-6 [&>*]:[grid-column:2]">
     <AllTasksPage v-if="tasks" :initial="tasks" />
-    <header v-else-if="!flow" class="bar [grid-column:1/-1]!"><strong>Flow</strong></header>
+    <nav v-else-if="!flow" class="bar [grid-column:1/-1]!" aria-label="Flow navigation">
+      <div class="breadcrumbs">
+        <ReaderLink v-if="allTasksUrl" :href="allTasksUrl" class="tasks-crumb" aria-label="All tasks">
+          <span class="tasks-crumb-name">All tasks</span><span class="tasks-crumb-back i-lucide-chevron-left" aria-hidden="true" />
+        </ReaderLink>
+        <span v-else class="tasks-crumb-name quiet">All tasks</span>
+        <span class="breadcrumb-divider tasks-divider" aria-hidden="true">/</span>
+        <strong>Flow</strong>
+      </div>
+      <span class="quiet text-small">{{ failure ? "cannot be read" : "loading" }}</span>
+    </nav>
     <div v-if="!tasks && !flow && failure" class="reader-notice" role="alert">
       <p class="reader-notice-line" data-state="failed">
         <span class="state-dot" aria-hidden="true" />
