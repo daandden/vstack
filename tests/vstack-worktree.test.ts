@@ -1,7 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { removeUndeclared } from "../plugin/skills/vstack-worktree/scripts/inputs.ts";
 import { writeExecutable } from "./support/executable.ts";
 
 const script = resolve(import.meta.dir, "../plugin/skills/vstack-worktree/scripts/worktree.ts");
@@ -366,4 +368,51 @@ test("open reports a missing runtime input and rolls back the head checkout", ()
   expect(result.record.error).not.toContain("worktree.clone");
   expect(result.record.error).not.toContain("/skill:setup-vstack");
   expect(existsSync(f.record)).toBe(false);
+});
+
+test("removing undeclared files tries rmdir once per directory, deepest first", () => {
+  const root = mkdtempSync(join(tmpdir(), "vstack-worktree-clean-")); temps.push(root);
+  mkdirSync(join(root, "node_modules/big/nested"), { recursive: true });
+  mkdirSync(join(root, "cache/a/b"), { recursive: true });
+  mkdirSync(join(root, "a-long-top-level-cache-name"));
+  const paths = ["node_modules/big/nested/deep", "cache/a/b/x", "a-long-top-level-cache-name/x"];
+  for (let i = 0; i < 5000; i++) paths.push(`node_modules/big/f${i}`);
+  for (const path of paths) writeFileSync(join(root, path), "x");
+  writeFileSync(join(root, "node_modules/keep"), "declared");
+  const rmdir = spyOn(fs, "rmdirSync");
+  let calls: string[];
+  try {
+    removeUndeclared(root, paths);
+    calls = rmdir.mock.calls.map(([path]) => relative(root, String(path)));
+  } finally { rmdir.mockRestore(); }
+  expect([...calls].sort()).toEqual(["a-long-top-level-cache-name", "cache", "cache/a", "cache/a/b", "node_modules", "node_modules/big", "node_modules/big/nested"]);
+  const depths = calls.map(call => call.split("/").length);
+  expect(depths).toEqual([...depths].sort((a, b) => b - a));
+  expect(readFileSync(join(root, "node_modules/keep"), "utf8")).toBe("declared");
+  expect(existsSync(join(root, "node_modules/big"))).toBe(false);
+  expect(existsSync(join(root, "cache"))).toBe(false);
+  expect(existsSync(root)).toBe(true);
+});
+
+test("removing undeclared files stops on an unexpected rmdir error", () => {
+  const root = mkdtempSync(join(tmpdir(), "vstack-worktree-clean-")); temps.push(root);
+  mkdirSync(join(root, "cache"));
+  writeFileSync(join(root, "cache/x"), "x");
+  const rmdir = spyOn(fs, "rmdirSync").mockImplementation(() => { throw Object.assign(new Error("denied"), { code: "EACCES" }); });
+  try { expect(() => removeUndeclared(root, ["cache/x"])).toThrow("denied"); } finally { rmdir.mockRestore(); }
+  expect(existsSync(join(root, "cache"))).toBe(true);
+});
+
+test("removing undeclared files leaves ancestors of a kept directory untouched", () => {
+  const root = mkdtempSync(join(tmpdir(), "vstack-worktree-clean-")); temps.push(root);
+  const locked = join(root, "locked");
+  mkdirSync(join(locked, "outer/inner"), { recursive: true });
+  writeFileSync(join(locked, "outer/inner/keep"), "declared");
+  writeFileSync(join(locked, "outer/inner/drop"), "x");
+  chmodSync(locked, 0o555);
+  try {
+    removeUndeclared(root, ["locked/outer/inner/drop"]);
+  } finally { chmodSync(locked, 0o755); }
+  expect(readFileSync(join(locked, "outer/inner/keep"), "utf8")).toBe("declared");
+  expect(existsSync(join(locked, "outer/inner/drop"))).toBe(false);
 });
