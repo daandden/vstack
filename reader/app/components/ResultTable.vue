@@ -48,7 +48,7 @@ const statuses = computed(() => labels.value.filter(c => c.type === "status").ma
   label: `Filter ${c.label}`,
   title: c.label,
   items: [
-    { label: "All values", value: allStatuses },
+    { label: "all values", value: allStatuses },
     ...[...new Set(props.r.entries.map(e => cells(e)[c.index]!))].sort()
       .map(value => ({ label: value || "(empty)", value: `:${value}` })),
   ],
@@ -128,7 +128,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
           :id="`${r.anchor}-${c.id}`"
           :label="c.label"
           :prefix="`${c.title}: `"
-          class="w-full"
+          class="table-status w-full"
           :model-value="statusValue(c.id)"
           :items="c.items"
           @update:model-value="setStatus(c.id, $event)"
@@ -148,11 +148,11 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
             scope="col"
             :aria-sort="column.getCanSort() ? sortState(column) : undefined"
             class="result-cell text-flow-subtext"
-            :class="{ 'result-number': labels[i]?.type === 'number', 'asked-column': column.id === 'questions' }"
+            :class="{ 'result-number': labels[i]?.type === 'number', 'status-column': labels[i]?.type === 'status', 'asked-column': column.id === 'questions' }"
           >
             <Button v-if="column.getCanSort()" class="sort-button" :aria-label="`Sort by ${column.columnDef.header}`" @click="column.toggleSorting()">
               <span v-html="inline(String(column.columnDef.header))" />
-              <span v-if="column.getIsSorted()" aria-hidden="true">{{ column.getIsSorted() === 'asc' ? '↑' : '↓' }}</span>
+              <span v-if="column.getIsSorted()" class="sort-mark" aria-hidden="true">{{ column.getIsSorted() === 'asc' ? '↑' : '↓' }}</span>
             </Button>
             <template v-else>{{ column.columnDef.header }}</template>
           </th>
@@ -223,9 +223,11 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 .table-search {
   font-size: var(--text-small);
 }
+.table-search:not(:focus), :deep(.table-status:not(:focus, [data-open])) { border-color: var(--color-surface1); }
+:deep(.table-status) { font-size: var(--text-body); }
 
 .result-head {
-  border-block-end: 1px solid var(--color-overlay0);
+  border-block-end: 1px solid var(--color-surface0);
 }
 
 .result-row:has(:target) {
@@ -241,8 +243,11 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   text-align: start;
   overflow-wrap: break-word;
 }
+.result-cell:not(.result-number) { padding-inline-start: 0; }
 
 .asked-column { width: 30%; }
+.status-column { width: 20%; }
+.result-head tr:has(.asked-column, .status-column) > :first-child:not(.status-column) { width: 27.5%; }
 
 .result-status {
   display: inline-flex;
@@ -267,8 +272,8 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 
 .sort-button {
   justify-content: start;
-  margin-inline-start: calc(-1 * var(--spacing-2));
   gap: var(--spacing-1);
   white-space: normal;
 }
+.sort-mark { margin-inline-start: 1ch; }
 </style>

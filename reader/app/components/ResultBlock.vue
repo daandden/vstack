@@ -65,7 +65,6 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     <QuizBody v-else-if="r.quiz" :r="r" />
     <ResultEntries v-else :r="r" />
     <div v-if="remaining.length">
-      <p class="font-semibold text-flow-subtext">Attachments</p>
       <div v-for="a in remaining" :key="a.id" class="result-attachment" :class="{ 'download-row': a.type === 'file' && a.availability === 'captured', 'inline-caption': inlineCaption(a) }">
         <ReaderFold :id="`${r.anchor}-${a.id}-row`" :label="`${a.type === 'mermaid' || a.type === 'svg' ? 'Diagram' : TYPE_LABELS[a.type]} · ${a.caption}`"
           :count="a.availability === 'unavailable' ? `${a.type === 'video' ? 'not captured' : 'unavailable'}: ${a.reason}` : a.type === 'file' && a.size !== undefined ? size(a.size) : undefined"

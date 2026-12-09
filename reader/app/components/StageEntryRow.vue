@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import { questionWait, useReadingClock } from "~/composables/reading-clock";
 import { useReaderState } from "~/composables/reader";
 import { foldedQuestionOutcome, type ReadingBlock } from "~/utils/flow";
 
 const { block, title, finished } = defineProps<{ block: ReadingBlock & { position?: number }; title?: string; finished?: boolean }>();
 const { flow } = useReaderState();
 const question = computed(() => flow.value!.question.get(block.id));
+const clock = useReadingClock();
+const questionStatus = computed(() => {
+  const q = question.value;
+  if (!q) return;
+  return q.open ? questionWait(flow.value!.rounds.get(q.round)?.time, clock.value) : foldedQuestionOutcome(q);
+});
 const stage = computed(() => block.stage ? flow.value!.stage.get(block.stage) : undefined);
 const result = computed(() => stage.value?.results.find(r => r.id === block.id));
 const label = computed(() => {
@@ -28,7 +35,7 @@ const label = computed(() => {
     <template v-if="question" #label><span class="row-number">Q{{ question.q }}</span> {{ title }}</template>
     <template v-if="question" #state>
       <span class="row-state" :data-state="question.open ? 'waiting' : question.answer.state">
-        <span class="state-dot" aria-hidden="true" />{{ question.open ? 'waiting for you' : foldedQuestionOutcome(question) }}
+        <span class="state-dot" aria-hidden="true" />{{ questionStatus }}
       </span>
     </template>
     <ReadingEntry :block="block" :position="block.position" row-content />

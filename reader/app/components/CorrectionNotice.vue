@@ -33,5 +33,6 @@ const replacements = computed(() => notice.corrects.map(relation => ({ relation,
 }
 .correction-warning .state-dot { margin-inline-end: var(--spacing-2); }
 .correction-backlink { display: flex; gap: var(--spacing-2); color: var(--color-subtext1); overflow-wrap: anywhere; }
-.correction-backlink > .state-dot { flex: none; margin-block-start: 0.5em; }
+.correction-backlink > .state-dot { flex: none; align-self: start; margin-block-start: 0.5em; }
+.correction-backlink > p { max-inline-size: 100ch; text-wrap: wrap; }
 </style>

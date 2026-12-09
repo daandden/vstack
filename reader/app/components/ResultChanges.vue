@@ -96,7 +96,7 @@ const changes = computed(() => {
           label="Earlier snapshot"
           :model-value="String(earlier.changed)"
           :items="snapshots"
-          class="w-65 max-w-full"
+          class="compare-select w-65 max-w-full"
           @update:model-value="selected = Number($event)"
         />
         <ReaderLink class="open-revision" :href="`#${earlier.anchor}`">Open revision {{ earlier.revision }}<template v-if="earlier.edit !== undefined"> · Edit {{ earlier.edit }}</template> →</ReaderLink>
@@ -127,6 +127,7 @@ const changes = computed(() => {
   border-block-start: 1px solid var(--color-surface0);
   padding-block-start: var(--spacing-2);
 }
+.revision-compare :deep(.compare-select:not(:focus, [data-open])) { border-color: var(--color-surface1); }
 .open-revision { color: var(--color-text); }
 .change-list { display: grid; gap: var(--spacing-1); }
 .change-list > li { display: grid; grid-template-columns: min(7rem, 30%) minmax(0, 1fr); overflow-wrap: anywhere; }

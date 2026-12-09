@@ -1,8 +1,22 @@
 <script setup lang="ts">
+import { useReaderState } from "~/composables/reader";
 import { optionLabel, type QuestionView } from "~/utils/flow";
 
 const { q, anchor: anchorProp, showPick } = defineProps<{ q: QuestionView; anchor?: string; showPick?: boolean }>();
 const anchor = computed(() => anchorProp ?? `${q.id}-reading`);
+const { flow } = useReaderState();
+const reopened = computed(() => showPick && q.reopens
+  ? flow.value?.stages.flatMap(stage => stage.assumed).find(pick => pick.id === q.reopens)
+  : undefined);
+const summaryDecision = computed(() => {
+  if (!reopened.value || !q.decided_in) return;
+  for (const stage of flow.value?.stages ?? []) {
+    for (const item of stage.items) {
+      if (item.type === "close" && item.close.id === q.decided_in)
+        return item.close.decisions.find(decision => decision.question === q.id);
+    }
+  }
+});
 const answer = computed(() => q.answer);
 const response = computed(() => answer.value.response);
 const reading = computed(() => answer.value.reading);
@@ -26,7 +40,8 @@ const nonAnswer = computed(() => {
   const ignored = automatic.value ? ` The automatic selection, ${automatic.value}, is ignored.` : "";
   return `${notAsked[status]}${ignored}`;
 });
-const askedAgain = computed(() => !response.value && !answer.value.legacy && !q.open && q.asked_again_by.length > 0);
+const askedAgain = computed(() => !answer.value.legacy && !q.open && q.asked_again_by.length > 0
+  && (!response.value || reading.value?.outcome === "question"));
 </script>
 
 <template>
@@ -42,7 +57,7 @@ const askedAgain = computed(() => !response.value && !answer.value.legacy && !q.
     <p v-if="nonAnswer">{{ nonAnswer }}</p>
     <p v-if="askedAgain">This attempt was asked again before an answer was recorded.</p>
     <dl class="answer-lines">
-      <template v-if="pick && showPick"><dt>Your pick</dt><dd>{{ pick }}</dd></template>
+      <template v-if="pick && showPick && !reopened"><dt>Your pick</dt><dd>{{ pick }}</dd></template>
       <template v-if="response?.status === 'answered' && response.text !== undefined">
         <dt>{{ pick ? 'Your note' : 'Your words' }}<template v-if="response.note_on"> on {{ response.note_on }}</template></dt>
         <dd class="verbatim">{{ response.text }}</dd>
@@ -57,11 +72,17 @@ const askedAgain = computed(() => !response.value && !answer.value.legacy && !q.
         <dt>Because</dt><dd v-html="inline(reading.basis)" />
         <template v-if="reading.maps_to"><dt>Matches</dt><dd><span v-html="inline(optionLabel(q, reading.maps_to))" />, which you did not pick</dd></template>
       </template>
-      <template v-else-if="reading">
+      <template v-else-if="reading && !askedAgain">
         <dt>{{ reading.outcome === 'concern' ? 'Concern' : 'Not a decision' }}</dt>
         <dd><template v-if="!q.asked_again_by.length">Still to ask: </template><span v-html="inline(reading.unresolved)" /></dd>
       </template>
-      <template v-if="q.retired"><dt>Why retired</dt><dd v-html="inline(q.retired.reason)" /></template>
+      <template v-if="q.retired"><dt>Why</dt><dd v-html="inline(q.retired.reason)" /></template>
+      <template v-if="reopened">
+        <dt>Reopens</dt><dd>An agent decision: <ReaderLink class="correction-link" :href="`#${reopened.id}`"><span v-html="inline(reopened.decision)" /></ReaderLink></dd>
+      </template>
+      <template v-if="summaryDecision">
+        <dt>In the summary</dt><dd><ReaderLink class="correction-link" :href="`#${q.decided_in}`"><span v-html="inline(summaryDecision.current_text)" /></ReaderLink></dd>
+      </template>
     </dl>
     <p v-if="!q.open && !response && !answer.legacy && !pick && !q.retired && !askedAgain">No answer was recorded.</p>
   </div>

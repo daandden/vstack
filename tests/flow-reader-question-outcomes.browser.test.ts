@@ -125,7 +125,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
       empty: "The ask came back empty. This is not your answer.",
       "timed-out": "The ask timed out. This is not your answer. The automatic selection, A, is ignored.",
     };
-    for (const [ref, text] of Object.entries({ picked: "Your pick: A. Keep the recorded evidence", written: "Retain the audit trail", headless: "Headless, not your answer", cancelled: "Cancelled, not your answer", empty: "Empty response, not your answer", "timed-out": "Timed out, not your answer", open: "Retired" })) {
+    for (const [ref, text] of Object.entries({ picked: "You: Keep the recorded evidence", written: "Retain the audit trail", headless: "Headless, not your answer", cancelled: "Cancelled, not your answer", empty: "Empty response, not your answer", "timed-out": "Timed out, not your answer", open: "Retired" })) {
       await page.goto(`${opened.live.url}#${q[ref]}`);
       await summary(q[ref]).waitFor();
       expect(await summary(q[ref]).innerText()).toContain(text);
@@ -141,7 +141,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     expect(await earlier.innerText()).toContain("Re-asked");
     expect(await earlier.innerText()).not.toContain("Open");
     expect(await earlier.getByRole("link", { name: "Latest attempt: Q9 (attempt 3)", exact: true }).getAttribute("href")).toBe(`#${branch}`);
-    expect(await earlier.innerText()).toContain("Your pick: A. Keep the recorded evidence");
+    expect(await earlier.innerText()).toContain("You: Keep the recorded evidence");
     expect(await page.locator(`#${q.reasked} .answer`).filter({ visible: true }).innerText()).toContain("asked again before an answer was recorded");
     expect(await page.locator(`#${q.reasked} .answer`).innerText()).not.toContain("Not answered");
     const shown = cli(["show", "--flow", opened.flow]) as unknown as { stages: { questions: { id: string; open: boolean }[] }[] };
@@ -152,7 +152,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     expect(await branchLink.count()).toBe(1);
     await branchLink.click();
     expect(new URL(page.url()).hash).toBe(`#${branch}`);
-    await summary(branch).getByText("Your pick: A. Keep the recorded evidence", { exact: true }).waitFor();
+    await summary(branch).getByText("You: Keep the recorded evidence", { exact: true }).waitFor();
     await page.goto(`${opened.live.url}#overview`);
     const decided = page.locator('[id="overview:decided"]');
     await decided.getByText("Agent read your words: Retain the audit trail", { exact: true }).first().waitFor();
@@ -164,7 +164,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     await page.goto(`${opened.live.url}#${q.corrected}`);
     await page.reload();
     const correctedOutcome = summary(q.corrected);
-    await correctedOutcome.filter({ hasText: "Your pick: B. Ask before deployment" }).waitFor();
+    await correctedOutcome.filter({ hasText: "You: Ask before deployment" }).waitFor();
     const proof = process.env.FLOW_READER_EVIDENCE;
     if (proof) {
       mkdirSync(proof, { recursive: true });
@@ -176,14 +176,14 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     expect(await article.innerText()).not.toMatch(/\bOpen\b(?! revision)|Not answered|Still to ask/);
     await correctedOutcome.getByRole("link", { name: /Latest attempt/ }).click();
     expect(new URL(page.url()).hash).toBe(`#${corrected.refs.retry}`);
-    expect(await summary(corrected.refs.retry).innerText()).toContain("Your pick: B. Ask before deployment");
+    expect(await summary(corrected.refs.retry).innerText()).toContain("You: Ask before deployment");
     expect(await summary(corrected.refs.retry).innerText()).not.toContain("Re-asked");
     await page.goto(`${opened.live.url}#${q["timed-out"]}`);
     const timedOutOutcome = summary(q["timed-out"]);
     await timedOutOutcome.getByRole("link", { name: "Latest attempt: Q2 in Implement", exact: true }).waitFor();
     expect(await timedOutOutcome.getByText("Re-asked", { exact: true }).isVisible()).toBe(true);
     expect(await timedOutOutcome.innerText()).toContain("Timed out, not your answer");
-    expect(await timedOutOutcome.innerText()).toContain("Your pick: A. Keep the recorded evidence");
+    expect(await timedOutOutcome.innerText()).toContain("You: Keep the recorded evidence");
     expect(await timedOutOutcome.getByRole("link", { name: "Latest attempt: Q2 in Implement", exact: true }).getAttribute("href")).toBe(`#${timedOutRetry}`);
     expect(await page.locator(`#${q["timed-out"]}`).innerText()).not.toMatch(/\bOpen\b|Not answered|Still to ask/);
     cli(["open", "--flow", opened.flow, "--skill", "code-review", "--parent", opened.stage]);

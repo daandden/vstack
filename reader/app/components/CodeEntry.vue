@@ -61,7 +61,7 @@ const rendered = computed(() => {
       <strong class="text-body text-flow-text">{{ loc.file }}</strong>
       <span><template v-if="kind === 'Diff'">diff · </template><span v-html="rendered.where" /></span>
       <span v-if="loc.revision">at <code>{{ loc.revision }}</code></span>
-      <span v-if="language">{{ language }}</span>
+      <span v-if="kind === 'Code' && language">{{ language }}</span>
     </p>
     <div v-if="e.note" class="grid gap-1.5" v-html="prose(e.note as string)" />
     <CodeFrame :html="rendered.html" :kind="kind.toLowerCase()" :language="language" />

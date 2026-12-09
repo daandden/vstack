@@ -146,6 +146,112 @@ for (const colorScheme of ["dark", "light"] as const) {
     } finally { await f.close(); }
   });
 
+  test(`An expanded blocker keeps its labels aligned and names the reporting agent in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      f.cli(["submit"], [{
+        kind: "task", ref: "release", title: "Publish release notes",
+      }, {
+        kind: "blocker", ref: "approval", text: "confirm the release window", tasks: ["release"],
+      }]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      await page.goto(opened.live.url);
+      const needs = page.getByRole("region", { name: "Needs you · 1" });
+      await needs.getByRole("button", { name: /^Publish release notes.*blocked/ }).click();
+      const waiting = needs.getByText("Waiting for", { exact: true });
+      const action = needs.getByText("confirm the release window", { exact: true });
+      expect(Math.abs((await action.boundingBox())!.x - (await waiting.boundingBox())!.x - 112)).toBeLessThanOrEqual(2);
+      const task = needs.getByRole("link", { name: "Publish release notes", exact: true });
+      expect(Math.abs((await task.boundingBox())!.x - (await action.boundingBox())!.x)).toBeLessThanOrEqual(2);
+      expect(await needs.getByText("By the agent,", { exact: false }).first().isVisible()).toBe(true);
+    } finally { await f.close(); }
+  });
+
+  test(`Scalar labels follow their bars and tabular values share the heading unit in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const result = f.cli(["submit"], [{
+        kind: "result", shape: "metrics", title: "Test run metrics", ref: "metrics", workload: "Three test runs", outcome: "Serial is slower.",
+        series: [{ ref: "parallel", label: "Parallel", baseline: true }, { ref: "serial", label: "Serial" }],
+        measurements: [{ ref: "wall", name: "Wall time, seconds", unit: "s", values: [{ series: "parallel", value: 42 }, { series: "serial", value: 70 }] }],
+      }]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      await page.goto(`${opened.live.url}#${result.refs.metrics}`);
+      const title = page.getByRole("heading", { name: "Wall time, seconds", exact: true });
+      expect(await title.isVisible()).toBe(true);
+      const sample = page.getByRole("row", { name: /^Serial/ });
+      expect(await sample.getByRole("cell", { name: "70", exact: true }).isVisible()).toBe(true);
+      expect(await sample.getByRole("cell", { name: "+28 (+67%)", exact: true }).isVisible()).toBe(true);
+      const early = page.getByText("42 s", { exact: true });
+      const later = page.getByText("70 s", { exact: true });
+      const separation = (await later.boundingBox())!.x - (await early.boundingBox())!.x;
+      expect(Math.abs(separation - 120)).toBeLessThanOrEqual(2);
+    } finally { await f.close(); }
+  });
+
+  test(`Status table headers and visible filter share the frame layout in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const asked = f.cli(["submit"], [{ kind: "round", now: "Three ways are ready to compare.", questions: [question("draft")] }]);
+      const result = f.cli(["submit"], [{
+        kind: "result", shape: "table", ref: "table", title: "Ways to publish", columns: ["Way", { label: "Status", type: "status" }, "Token scope"],
+        rows: [{ ref: "cli", cells: ["Official CLI", "works", "read or read-write"] }, { cells: ["rclone", "works", "full account"] }, { cells: ["WebDAV", "blocked", "not reported"] }],
+      }]);
+      f.cli(["submit"], [{ kind: "answer", question: asked.refs.draft, response: { status: "answered", picks: ["A"] } }]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      await page.goto(`${opened.live.url}#${result.refs.table}`);
+      const table = page.getByRole("table", { name: "Ways to publish" });
+      await page.getByRole("button", { name: "Filters" }).click();
+      const first = table.getByRole("button", { name: "Sort by Way" });
+      await first.click();
+      const left = (await first.boundingBox())!.x;
+      for (const [column, offset] of [["Status", 216], ["Token scope", 372]] as const) {
+        const header = table.getByRole("button", { name: `Sort by ${column}` });
+        expect(Math.abs((await header.boundingBox())!.x - left - offset)).toBeLessThanOrEqual(2);
+      }
+      expect(await page.getByRole("combobox", { name: "Filter Status" }).textContent()).toBe("Status: all values");
+    } finally { await f.close(); }
+  });
+
+  test(`Answered and waiting questions keep their record times in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const opened = f.cli(["open", "--skill", "grill-me", "--title", "Publish the release notes"]);
+      const asked = f.cli(["submit"], [{ kind: "round", now: "The draft is ready.", questions: [question("draft")] }]);
+      f.cli(["submit"], [{ kind: "round", now: "The final version is ready.", questions: [question("final")] }]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      await page.goto(`${opened.live.url}#${asked.refs.draft}`);
+      f.cli(["submit"], [{ kind: "answer", question: asked.refs.draft, response: { status: "answered", picks: ["A"] } }]);
+      const outcome = page.getByRole("region", { name: "Current outcome" }).filter({ hasText: "You: draft publication route" });
+      await outcome.getByText("just now", { exact: true }).waitFor({ timeout: 4000 });
+      await page.getByRole("button", { name: /^Later in this Stage/ }).click();
+      const later = page.getByRole("button", { name: /Q2 How should we publish the notes\?/ });
+      expect(await later.innerText()).toContain("waiting just now");
+    } finally { await f.close(); }
+  });
+
+  test(`Timeline names each date and offset only when it changes in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const times = ["2026-11-23T06:10:00Z", "2026-11-23T06:12:00Z", "2026-11-23T06:14:00+02:00", "2026-11-24T06:16:00+02:00"];
+      const result = f.cli(["submit"], [{
+        kind: "result", shape: "timeline", ref: "timeline", title: "Publication timeline",
+        entries: times.map((time, index) => ({ title: `Check ${index + 1}`, time, outcome: "noted" })),
+      }]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      await page.goto(`${opened.live.url}#${result.refs.timeline}`);
+      const timeline = page.getByRole("region", { name: "Publication timeline" });
+      expect(await timeline.getByRole("button", { name: /Check 1 · 23 Nov 2026, 06:10 UTC/ }).isVisible()).toBe(true);
+      expect(await timeline.getByRole("button", { name: /Check 2 · 06:12/ }).isVisible()).toBe(true);
+      expect(await timeline.getByRole("button", { name: /Check 3 · 23 Nov 2026, 06:14 \+02:00/ }).isVisible()).toBe(true);
+      expect(await timeline.getByRole("button", { name: /Check 4 · 24 Nov 2026, 06:16 \+02:00/ }).isVisible()).toBe(true);
+    } finally { await f.close(); }
+  });
+
   test(`Revision comparison puts removed and added lines under the section in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
@@ -168,6 +274,16 @@ for (const colorScheme of ["dark", "light"] as const) {
       const ordinaryInk = await heading.evaluate(el => getComputedStyle(el.closest("main") ?? document.body).color);
       expect(await open.evaluate(el => getComputedStyle(el).color)).toBe(ordinaryInk);
       const selectBox = (await select.boundingBox())!;
+      const paint = await select.evaluate(el => getComputedStyle(el).borderTopColor);
+      const reference = await select.evaluate(el => {
+        const sample = document.createElement("span");
+        sample.style.color = "var(--color-surface1)";
+        el.append(sample);
+        const color = getComputedStyle(sample).color;
+        sample.remove();
+        return color;
+      });
+      expect(paint).toBe(reference);
       expect((await note.boundingBox())!.y - selectBox.y - selectBox.height).toBeLessThanOrEqual(4);
       const sign = edit.getByText("−", { exact: true });
       expect(Math.round((await sign.boundingBox())!.x - (await heading.boundingBox())!.x)).toBe(112);

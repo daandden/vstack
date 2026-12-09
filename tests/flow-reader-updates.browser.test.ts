@@ -398,8 +398,8 @@ test("an answer keeps its card in place while Next and the pill go to a blocker 
     const top = (await heading.boundingBox())!.y;
     const next = page.getByLabel("Catch-up").filter({ visible: true }).getByRole("link", { name: "Supply the release window.", exact: true });
     submit(opened.stage, [{ kind: "answer", question: seed.refs.existing, response: { status: "answered", picks: ["A"] } }]);
-    await page.locator(`#${seed.refs.existing}`).getByText("Your pick: A", { exact: false }).filter({ visible: true }).waitFor({ timeout: 5000 });
-    await dark.locator(`#${seed.refs.existing}`).getByText("Your pick: A", { exact: false }).filter({ visible: true }).waitFor();
+    await page.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).waitFor({ timeout: 5000 });
+    await dark.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).waitFor();
     const arrived = await Promise.all([page, dark].map(p => p.getByRole("navigation", { name: "Flow navigation" }).getByText("your answer just arrived", { exact: true }).isVisible()));
     expect(arrived).toEqual([true, true]);
     await dark.route("**/versions", route => route.abort());

@@ -2,7 +2,7 @@
 import { ASK_REASONS } from "#flow/fields.ts";
 import { blockerClearLabel } from "#flow/reader-attention.ts";
 import { useReaderState } from "~/composables/reader";
-import { readingAge, useReadingClock } from "~/composables/reading-clock";
+import { questionWait, readingAge, useReadingClock } from "~/composables/reading-clock";
 import { askLabel, optionLabel, questionOutcome, sourceText, type QuestionView } from "~/utils/flow";
 
 const { flow } = useReaderState();
@@ -11,14 +11,11 @@ const props = defineProps<{ q: QuestionView }>();
 const f = computed(() => flow.value!);
 const st = computed(() => f.value.stage.get(props.q.stage)!);
 const clock = useReadingClock();
-const wait = computed(() => {
-  if (!props.q.open) return;
-  const round = f.value.rounds.get(props.q.round);
-  if (!round) return "waiting";
-  const age = readingAge(Date.parse(round.time), clock.value);
-  if (!age) return "waiting";
-  if (age === "just now") return "waiting just now";
-  return `waiting ${age.replace(/ ago$/, "").replace(/ minutes?$/, " min").replace(/ hours?$/, " h").replace(/ days?$/, " d")}`;
+const wait = computed(() => props.q.open && questionWait(f.value.rounds.get(props.q.round)?.time, clock.value));
+const pickedAt = computed(() => {
+  const { picks, time } = props.q.answer;
+  if (!picks || !time || props.q.asked_again_by.length) return;
+  return readingAge(Date.parse(time), clock.value) === "just now" ? "just now" : shortReadingTime(time);
 });
 const recommended = computed(() => props.q.options.find(option => option.recommended !== undefined));
 const askReason = computed(() => {
@@ -65,6 +62,11 @@ const visuals = computed(() => {
 });
 const sources = computed(() => [...new Set(props.q.today?.map(fact => fact.source))]);
 const sourceCount = computed(() => Number(!!st.value.background) + topics.value.length + props.q.result_links.length + sources.value.length);
+const sourceRows = computed(() => sources.value.map(id => {
+  const text = sourceText(f.value, id);
+  const separator = text.lastIndexOf(" · ");
+  return separator < 0 ? { id, title: text } : { id, title: text.slice(0, separator), location: text.slice(separator + 3) };
+}));
 const hasWhy = computed(() => askReason.value || props.q.brief?.evidence_checked || props.q.brief?.asked_again_because);
 
 const blockerHint = computed(() => {
@@ -81,7 +83,10 @@ const blockerHint = computed(() => {
         <span class="state-dot" aria-hidden="true" />
         <span>Q{{ q.q }}</span>
         <template v-if="q.open"><span aria-hidden="true">·</span><span>{{ wait }}</span></template>
-        <template v-else><span aria-hidden="true">·</span><span v-html="outcome.html" /><span v-if="outcome.previous" v-html="outcome.previous.html" /></template>
+        <template v-else>
+          <span aria-hidden="true">·</span><span v-html="outcome.html" /><span v-if="outcome.previous" v-html="outcome.previous.html" />
+          <template v-if="pickedAt"><span aria-hidden="true">·</span><time :datetime="q.answer.time">{{ pickedAt }}</time></template>
+        </template>
         <template v-if="attempt"><span aria-hidden="true">·</span><span>{{ attempt }}</span></template>
         <template v-if="q.bigger"><span aria-hidden="true">·</span><span>bigger decision, take your time</span></template>
         <template v-if="latestAttempt">
@@ -159,12 +164,12 @@ const blockerHint = computed(() => {
       </ReaderFold>
       <ReaderFold :id="`${q.id}-sources-context`" :toggle-id="`${q.id}-evidence`" label="Sources" :count="sourceCount ? `· ${sourceCount}` : undefined" quiet>
         <div class="fold-copy source-rows">
-          <a v-if="st.background" :href="`#${st.background.id}`"><span>Background: <span v-html="inline(st.background.title)" /></span><span aria-hidden="true">→</span></a>
-          <a v-for="t in topics" :key="t.id" :href="`#${t.id}`"><span>Topic: <span v-html="inline(t.title)" /></span><span aria-hidden="true">→</span></a>
+          <a v-if="st.background" :href="`#${st.background.id}`"><span>Background · <span v-html="inline(st.background.title)" /></span><span class="quiet source-action">Open <span aria-hidden="true">→</span></span></a>
+          <a v-for="t in topics" :key="t.id" :href="`#${t.id}`"><span>Topic · <span v-html="inline(t.title)" /></span><span class="quiet source-action">Open <span aria-hidden="true">→</span></span></a>
           <a v-for="link in q.result_links" :key="link.id" :href="`#${link.anchor}`">
-            <span><span v-html="inline(link.title)" /> <span v-if="link.entry" class="entry-id">{{ link.entry }}</span></span><span aria-hidden="true">→</span>
+            <span><span v-html="inline(link.title)" /> <span v-if="link.entry" class="entry-id">{{ link.entry }}</span></span><span class="quiet source-action">Open <span aria-hidden="true">→</span></span>
           </a>
-          <p v-for="ref in sources" :key="ref" v-html="inline(sourceText(f, ref))" />
+          <p v-for="{ id, title, location } in sourceRows" :key="id"><span v-html="inline(title)" /><span v-if="location" class="quiet source-location" v-html="inline(location)" /></p>
           <p v-if="!sourceCount" class="quiet">No sources were recorded.</p>
         </div>
       </ReaderFold>
@@ -211,5 +216,7 @@ const blockerHint = computed(() => {
 .reply-link { color: inherit; }
 .fold-copy dt { color: var(--color-subtext0); font-size: var(--text-small); }
 .source-rows > * { min-block-size: 24px; align-content: center; color: var(--color-subtext1); }
-.source-rows > a { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-2); }
+.source-rows > :is(a, p) { display: flex; justify-content: space-between; align-items: baseline; gap: var(--spacing-2); overflow-wrap: anywhere; }
+.source-action { flex: none; }
+.source-location { text-align: end; }
 </style>

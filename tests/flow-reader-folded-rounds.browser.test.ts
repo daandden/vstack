@@ -122,7 +122,7 @@ test("folded questions show their own decision provenance and earlier attempts p
       expect(await summary.isVisible()).toBe(true);
       expect(await summary.innerText()).toContain(status);
       expect(await row.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
-      if (ref !== "picked") expect(await summary.innerText()).not.toContain("Your pick:");
+      if (ref !== "picked") expect(await summary.innerText()).not.toContain("You:");
     }
     await capture(page, "question-outcomes-folded");
     const picked = stage.locator(`#${q.picked}`);

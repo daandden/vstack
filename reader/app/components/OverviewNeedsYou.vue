@@ -23,14 +23,19 @@ const rows = computed(() => flow.waiting.queue.map(item => {
         <ReaderFold :id="`waiting-${item.id}`" :toggle-id="'blocker' in item ? item.id : undefined" reveal-on-link :label="title">
           <template #label><span v-if="'q' in item" class="row-number">Q{{ item.q.q }}</span><span v-html="inlineLinkLabel(title)" /></template>
           <template #state><span class="fold-count" :data-state="'q' in item ? 'waiting' : 'unresolved'"><span class="state-dot" />{{ 'q' in item ? 'waiting' : 'blocked' }}<time v-if="item.time" :datetime="item.time" :title="eventTime(item.time)">{{ readingAge(item.timestamp, now) }}</time><span v-if="hint"> · {{ hint }}</span><span v-if="marked.has(item.id)"> · new</span></span></template>
-          <p v-if="'blocker' in item"><span class="quiet">Waiting for </span><span v-html="inline(item.blocker.text)" /></p>
+          <dl v-if="'blocker' in item" class="blocker-details">
+            <dt>Waiting for</dt><dd v-html="inline(item.blocker.text)" />
+            <template v-if="tasks?.size">
+              <dt>Holds up</dt><dd><template v-for="(id, i) in tasks" :key="id">{{ i ? ", " : "" }}<ReaderLink class="blocker-task" :href="`#${id}`">{{ flow.progressLists.tasks.get(id)?.title }}</ReaderLink></template></dd>
+            </template>
+            <dt>Reported</dt><dd>By the agent, <time :datetime="item.blocker.opened" :title="eventTime(item.blocker.opened)">{{ readingAge(item.timestamp, now) }}</time></dd>
+          </dl>
           <template v-else>
             <p v-if="item.lead" v-html="inline(item.lead)" />
             <p v-if="item.status !== 'Open'" class="quiet">{{ item.status }}</p>
+            <p v-if="tasks?.size">Blocks: <template v-for="(id, i) in tasks" :key="id">{{ i ? ", " : "" }}<ReaderLink :href="`#${id}`">{{ flow.progressLists.tasks.get(id)?.title }}</ReaderLink></template></p>
+            <ReaderLink :href="`#${item.id}`">Open Q{{ item.q.q }} in {{ flow.stage.get(item.q.stage)?.label }} →</ReaderLink>
           </template>
-          <p v-if="tasks?.size"><span v-if="'blocker' in item" class="quiet">Holds up </span><template v-else>Blocks: </template><template v-for="(id, i) in tasks" :key="id">{{ i ? ", " : "" }}<ReaderLink :href="`#${id}`">{{ flow.progressLists.tasks.get(id)?.title }}</ReaderLink></template></p>
-          <p v-if="'blocker' in item" class="quiet">Reported {{ eventTime(item.blocker.opened) }}</p>
-          <ReaderLink v-else :href="`#${item.id}`">Open Q{{ item.q.q }} in {{ flow.stage.get(item.q.stage)?.label }} →</ReaderLink>
         </ReaderFold>
       </li>
     </ol>
@@ -40,4 +45,7 @@ const rows = computed(() => flow.waiting.queue.map(item => {
 <style scoped>
 .fold-count { display: inline-flex; align-items: center; gap: 0.5ch; font-size: var(--text-small); color: var(--color-subtext1); }
 .fold-count .state-dot { margin-inline-end: 2px; }
+.blocker-details { display: grid; grid-template-columns: min(7rem, 32%) minmax(0, 1fr); row-gap: var(--spacing-1); align-items: baseline; overflow-wrap: anywhere; }
+.blocker-details > dt { color: var(--color-subtext0); font-size: var(--text-small); }
+.blocker-task { color: inherit; }
 </style>

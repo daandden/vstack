@@ -15,7 +15,7 @@ const attachments = (v: unknown) => ((v as string[] | undefined) ?? []).map((id)
     <CodeEntry v-for="e in r.entries" :key="e.anchor" :e="e" />
   </ol>
   <div v-else-if="r.shape === 'timeline'">
-    <ReaderFold v-for="(e,i) in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${i + 1}  ${str(e.title)} · ${e.time ? eventTime(str(e.time)) : 'time not recorded'}`" :count="OUTCOME_LABELS[str(e.outcome)]" :state="str(e.outcome)" reveal-on-link>
+    <ReaderFold v-for="(e,i) in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${i + 1}  ${str(e.title)} · ${e.time ? eventTime(str(e.time), r.entries[i - 1]?.time as string | undefined) : 'time not recorded'}`" :count="OUTCOME_LABELS[str(e.outcome)]" :state="str(e.outcome)" reveal-on-link>
       <CorrectedContent :id="e.anchor" :notice="e">
       <div v-if="e.detail" class="grid gap-1.5" v-html="prose(str(e.detail))" />
       <dl v-if="e.evidence" class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-4 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0"><dt>Evidence</dt><dd v-html="inline(str(e.evidence))" /></dl>

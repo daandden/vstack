@@ -71,14 +71,14 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     expect(captionPositions).toEqual([["Latency trend", true], ["Memory relation", true], ["Latency distribution", true]]);
     expect(await result.innerText()).toContain("Main (baseline)");
     expect(await result.innerText()).toContain("95% CI");
-    expect(await result.innerText()).toContain("-3 ms");
-    expect(await result.innerText()).toContain("-2 ms");
+    expect(await result.getByRole("cell", { name: /^-3 \(/ }).first().isVisible()).toBe(true);
+    expect(await result.getByRole("cell", { name: /^-2 \(/ }).first().isVisible()).toBe(true);
     const scalar = result.getByRole("region", { name: "Scalar latency (ms)" });
-    const branchValue = scalar.getByRole("row", { name: /Branch/ }).getByRole("cell", { name: "8 ms" });
+    const branchValue = scalar.getByRole("row", { name: /Branch/ }).getByRole("cell", { name: "8", exact: true });
     expect(await branchValue.isVisible()).toBe(true);
-    const scalarBar = scalar.locator("progress").nth(1);
-    expect(await scalarBar.count()).toBe(1);
-    expect(await scalarBar.evaluate((bar: HTMLProgressElement) => bar.position)).toBe(0.8);
+    const baseline = (await scalar.getByText("10 ms", { exact: true }).boundingBox())!.x;
+    const branch = (await scalar.getByText("8 ms", { exact: true }).boundingBox())!.x;
+    expect(branch).toBeLessThan(baseline);
     expect(await scalar.getByRole("progressbar").count()).toBe(0);
     const baselinePaint = (chart: number) => charts.nth(chart).evaluate(el => {
       const base = getComputedStyle(document.body).backgroundColor;

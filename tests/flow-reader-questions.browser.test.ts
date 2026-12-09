@@ -91,7 +91,7 @@ test("question context, choices, answers and figures keep their compact themed l
     expect(await question.getByText("Choose the reading order for the reader release.").isVisible()).toBe(true);
     expect(await question.getByText("Restore the current order in the next release.").isVisible()).toBe(true);
     expect(await question.getByText(/^Reader needs/).count()).toBe(0);
-    expect(await question.getByRole("region", { name: "Current outcome" }).getByText("Your pick: A. Keep", { exact: true }).isVisible()).toBe(true);
+    expect(await question.getByRole("region", { name: "Current outcome" }).getByText("You: Keep", { exact: true }).isVisible()).toBe(true);
     expect(await question.getByRole("heading", { name: /Keep.*your pick/ }).isVisible()).toBe(true);
     await page.goto(`${opened.live.url}#${published.refs.second}`);
     const open = page.locator(`#${published.refs.second}`);
@@ -116,16 +116,16 @@ test("question context, choices, answers and figures keep their compact themed l
     expect(await question.getByText("Read the context and compare both routes.").isVisible()).toBe(true);
     expect(await question.getByText("Read → compare → answer").isVisible()).toBe(true);
     expect(await question.getByText("The host serves the built reader.").isVisible()).toBe(false);
-    expect(await question.getByRole("link", { name: "Topic: Shared context" }).isVisible()).toBe(false);
+    expect(await question.getByRole("link", { name: "Topic · Shared context Open" }).isVisible()).toBe(false);
     await sources.press("Enter");
     expect(await question.getByText("reader/ship.ts", { exact: true }).isVisible()).toBe(true);
-    expect(await question.getByRole("link", { name: "Topic: Shared context" }).isVisible()).toBe(true);
+    expect(await question.getByRole("link", { name: "Topic · Shared context Open" }).isVisible()).toBe(true);
     expect(await question.getByText("The host serves the built reader.").isVisible()).toBe(false);
     await question.getByRole("button", { name: "Details", exact: true }).click();
     expect(await question.getByText("The host serves the built reader.").isVisible()).toBe(true);
     expect(await question.getByText("Related work across Stages.").isVisible()).toBe(true);
     await sources.press("Space");
-    expect(await question.getByRole("link", { name: "Topic: Shared context" }).isVisible()).toBe(false);
+    expect(await question.getByRole("link", { name: "Topic · Shared context Open" }).isVisible()).toBe(false);
     await page.keyboard.press("n");
     await open.getByRole("heading", { name: "Read the next question?", exact: true }).waitFor();
     expect(new URL(page.url()).hash).toBe(`#${published.refs.second}`);
@@ -253,10 +253,11 @@ test("question context, choices, answers and figures keep their compact themed l
     cli(["submit"], [{ kind: "answer", question: retry.refs.retry, response: { status: "answered", picks: ["A"] } }]);
     await page.goto(retryUrl);
     await retryQuestion.getByText("your pick", { exact: true }).waitFor();
+    await retryQuestion.getByRole("button", { name: "Reply · audit coverage", exact: true }).click();
     const replies = [];
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
-      const reply = retryQuestion.getByRole("link", { name: /^Reply · audit coverage/ });
+      const reply = retryQuestion.getByRole("link", { name: "Open Result", exact: true });
       replies.push(await reply.isVisible() ? await reply.getAttribute("href") : null);
     }
     expect(replies).toEqual([`#${retry.refs.reply}`, `#${retry.refs.reply}`]);
@@ -318,7 +319,7 @@ test("question context, choices, answers and figures keep their compact themed l
       cli(["submit", "--flow", record.flow, "--stage", record.stage], [
         { kind: "answer", question: record.id, response: { status: "answered", picks: ["A"] } },
       ]);
-      await question.getByText(`Your pick: ${record.choice}`, { exact: true }).waitFor();
+      await question.getByText(`You: ${record.choice.slice(3)}`, { exact: true }).waitFor();
     }
   } finally {
     await browser.close();

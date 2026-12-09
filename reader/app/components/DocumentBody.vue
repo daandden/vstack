@@ -67,7 +67,7 @@ const code = (text: string, language?: string) => {
       <ol class="citation-list grid list-none gap-0.5">
         <li v-for="c in doc.citations" :id="c.anchor" :key="c.anchor">
           <span>[{{ c.n }}] <span v-html="inline(c.text)" /></span><template v-if="c.cited_in.length">, </template>
-          <a v-for="(s, n) in c.cited_in" :key="s" class="text-flow-text no-underline" :href="`#${s}`"><template v-if="n"> · </template><template v-else>Cited in </template><span v-html="inline(heading(s))" /></a>
+          <a v-for="(s, n) in c.cited_in" :key="s" class="text-flow-text no-underline" :href="`#${s}`"><template v-if="n"> · </template><template v-else>cited in </template><span v-html="inline(heading(s))" /></a>
         </li>
       </ol>
     </ReaderFold>

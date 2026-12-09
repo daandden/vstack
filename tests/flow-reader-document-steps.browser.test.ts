@@ -53,7 +53,7 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     expect((await description.boundingBox())!.y).toBeCloseTo((await heading.boundingBox())!.y);
     expect(await steps.nth(1).getByRole("link", { name: "Citation 1" }).count()).toBe(1);
     await page.locator(`#${seeded.refs.runbook}-citations`).click();
-    expect(await page.locator(`#${seeded.refs.runbook}`).getByRole("link", { name: "Cited in Restore service" }).count()).toBe(1);
+    expect(await page.locator(`#${seeded.refs.runbook}`).getByRole("link", { name: "cited in Restore service" }).count()).toBe(1);
     await page.locator(`#${seeded.refs.legacy}-s1`).click();
     const legacy = page.locator(`#${seeded.refs.legacy}`);
     expect(await legacy.locator("p code").textContent()).toBe("text");

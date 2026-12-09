@@ -96,7 +96,7 @@ test("an uncovered blocker is the oldest Needs you item until an open question c
     f.cli(["submit"], [{ kind: "answer", question: asked.refs.choice, response: { status: "answered", picks: ["A"] } }]);
     const remaining = page.getByRole("button", { name: "Needs you · 1 of 1", exact: true });
     await remaining.waitFor();
-    await page.getByText("Your pick: A", { exact: false }).first().waitFor({ state: "attached" });
+    await page.getByText("You: Keep", { exact: true }).first().waitFor({ state: "attached" });
     await remaining.click();
     await queue.getByText("Choose a recovery route first.").first().waitFor();
     expect(new URL(page.url()).hash).toBe(`#${refs.route}`);

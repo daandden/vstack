@@ -98,7 +98,7 @@ test("table readers sort, filter, and follow stable row links without persisting
     expect(await search.isVisible()).toBe(true);
     await search.fill("a");
     const status = table.getByRole("combobox", { name: "Filter Status", exact: true });
-    expect(await status.textContent()).toBe("Status: All values");
+    expect(await status.textContent()).toBe("Status: all values");
     const idleStatus = await fieldStyle(status);
     await status.focus();
     await page.keyboard.press("Enter");
@@ -120,7 +120,7 @@ test("table readers sort, filter, and follow stable row links without persisting
     await page.getByRole("button", { name: "Follow a row", exact: true }).click();
     await page.getByRole("link", { name: "Find Alpha", exact: true }).click();
     await page.locator(`#${rowAnchor}`).waitFor({ state: "visible" });
-    expect(await status.textContent()).toBe("Status: All values");
+    expect(await status.textContent()).toBe("Status: all values");
     expect(await search.inputValue()).toBe("");
     expect(await cells()).toEqual(["Alpha", "Beta", "Gamma", "Zebra"]);
     expect(await page.evaluate(id => document.activeElement?.id === id, rowAnchor)).toBe(true);
@@ -147,7 +147,7 @@ test("table readers sort, filter, and follow stable row links without persisting
     await page.locator(`#${emptyAnchor}`).waitFor({ state: "visible" });
     expect(await exact.getByRole("status").textContent()).toBe("3 of 3 rows");
     await exact.getByRole("button", { name: "Filters", exact: true }).click();
-    expect(await exact.getByRole("combobox", { name: "Filter State", exact: true }).textContent()).toBe("State: All values");
+    expect(await exact.getByRole("combobox", { name: "Filter State", exact: true }).textContent()).toBe("State: all values");
     expect(await legacy.locator("tbody tr td:first-child").allTextContents()).toEqual(["10", "9"]);
     await page.getByRole("button", { name: /^Worker checkpoints/ }).click();
     const wide = page.getByRole("table", { name: "Worker checkpoints" });
@@ -212,7 +212,7 @@ test("table readers sort, filter, and follow stable row links without persisting
           await status.press("Enter");
           const popup = page.getByRole("listbox");
           await popup.waitFor();
-          const selected = popup.getByRole("option", { name: "All values", exact: true });
+          const selected = popup.getByRole("option", { name: "all values", exact: true });
           const highlighted = popup.getByRole("option", { name: "Failed", exact: true });
           expect(await selected.getAttribute("aria-selected")).toBe("true");
           await page.keyboard.press("ArrowDown");

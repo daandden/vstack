@@ -10,7 +10,7 @@ const agentTitle = "Should vstack's UI guide keep agent access on every new scre
 const handoff = 'Should agents build from an approved OpenPencil copy or the live editor?';
 const themeTitle = 'Should designs use our theme colours?';
 const firstWords = 'give me the beneficial of UI SDK agent ready, what does this even means?';
-const background = { kind: 'background', ref: 'background', title: 'Three linked changes to how vstack builds web UI', summary: 'vstack would recommend UI SDK for controls, agree designs in OpenPencil, and ship a ui-sdk skill.',
+const background = { kind: 'background', ref: 'background', title: 'three linked changes to how vstack builds web UI', summary: 'vstack would recommend UI SDK for controls, agree designs in OpenPencil, and ship a ui-sdk skill.',
 	sections: [{ heading: 'What exists today', body: 'The reader uses Reka controls and hand-written styles. Designs are described in words.' }, { heading: 'What this work decides', body: 'Which library, which design tool, and how an agreed design reaches the people who build it.' }],
 	sources: ['spec.md at 1a2b3c4d5e6f, where this result was captured from', 'docs/adr/20261126-design-baseline.md'] };
 export const topic = (ref: string, title: string) => ({ kind: 'topic', ref, title, summary: 'How users and agents read the page.', body: 'The reader uses the approved design.', sources: ['Local reader review'] });
@@ -352,16 +352,23 @@ async function historyCases(f: Fixture) {
 		await focused(page);
 		if ((await row.boundingBox())?.height !== before?.height) throw Error('Keyboard focus changed the row height');
 	}, { check: focused });
-	const currentRow = (page: Page) => page.locator('.question-history [aria-current="location"]').waitFor();
-	await f.view('current', 1072, url(long, 'old-5'), async page => {
-		await unfold(page, /^Earlier in this Stage/);
-		const current = page.locator('.question-history [aria-current="location"]');
-		for (const key of ['k', 'j']) {
-			for (let i = 0; i < 16 && !(await current.count()); i++) await page.keyboard.press(key);
-			if (await current.count()) break;
-		}
-		await current.waitFor();
-	}, { keepScroll: true, check: currentRow });
+	const currentFlow = f.open(title);
+	const currentTitles = ['Move the reader to UI SDK now?', 'Style UI SDK with our own colours only?', handoff];
+	const currentIds = f.send(currentFlow, round(now, ...currentTitles.map((text, i) => q(`row-${i}`, text))));
+	f.send(currentFlow, ...currentTitles.map((_, i) => pick(currentIds[`row-${i}`]!)));
+	f.finish(currentFlow);
+	const currentId = currentIds['row-2']!;
+	const currentRow = (page: Page) => page.locator(`#${currentId}-fold-toggle`);
+	const currentReady = async (page: Page) => {
+		const row = currentRow(page).and(page.getByRole('button', { name: /approved OpenPencil copy.*You: approved copy/ }));
+		await row.and(page.locator('[aria-current="location"][aria-expanded="false"]')).waitFor();
+	};
+	await f.view('current', 1072, url(currentFlow, currentId), async page => {
+		const row = currentRow(page);
+		await row.waitFor();
+		if (await row.getAttribute('aria-expanded') === 'true') await row.click();
+		await currentReady(page);
+	}, { check: currentReady });
 
 	// One small Flow per answer state, so each example keeps the frame's question number and title.
 	const openedRow = async (page: Page, id: string) => {
@@ -406,7 +413,7 @@ async function historyCases(f: Fixture) {
 	f.send(retired.flow, { kind: 'stage', state: 'finished', retire: [{ question: retired.id, reason: 'The skill was dropped from this work, so the name no longer matters.' }] });
 	await show('retired', retired.flow, retired.id);
 	const corrected = example(9, 'Call the agreed design a Design baseline?');
-	const prev = f.send(corrected.flow, { ...doc('old', 'Reply: where design files can live', 'Git stores the design beside its spec.'), summary: 'The agreed design lives in Git.' });
+	const prev = f.send(corrected.flow, { ...doc('old', 'Reply: where design files can live', 'Git stores the design beside its spec.'), summary: 'the agreed design lives in Git.' });
 	f.send(corrected.flow, words(corrected.id, 'Do we need a distinct name?', { outcome: 'resolved', decision: 'Yes, use Design baseline.', basis: 'The agent read the words as yes.', maps_to: 'A' }), { kind: 'stage', state: 'finished' });
 	const author = f.stage(corrected.flow, 'implement');
 	const replaced = f.send(author, { ...doc('new', 'Reply: where design files can live', 'Later steps download the approved file using its id.'), summary: 'The agreed design is one saved file, kept in PikPak.' }, { kind: 'corrects', target: prev.old, replacement: 'new', reason: 'the agent read your note as PikPak.' },
@@ -419,7 +426,7 @@ async function historyCases(f: Fixture) {
 		['corrected', prev.old!, notice('Correction notice', /Do not rely on this one/)],
 		['replacement', replaced.new!, async (page: Page) => {
 			await page.getByText('The agreed design is one saved file, kept in PikPak.', { exact: true }).waitFor();
-			await page.getByRole('complementary', { name: 'Corrects earlier content' }).getByRole('link', { name: 'The agreed design lives in Git.', exact: true }).waitFor();
+			await page.getByRole('complementary', { name: 'Corrects earlier content' }).getByRole('link', { name: 'the agreed design lives in Git.', exact: true }).waitFor();
 		}],
 	] as const) {
 		await f.view(name, 384, url(corrected.flow, id), async page => {
@@ -448,8 +455,9 @@ async function laterFlow(f: Fixture) {
 		...titles.map((title, i) => ({ kind: 'task', ref: `work-item-${i}`, title, ...(i < 3 ? { state: 'done', evidence: ['The fixture marks this task checked.'] } : {}) })),
 		{ kind: 'blocker', ref: 'wait', text: 'waiting for your answer to Q11', tasks: ['work-item-3'] }, { kind: 'end-state', requested: 'shipped' }, { kind: 'check', name: 'e2e', outcome: 'pending' }, doc('reply', 'Reply · what agent access means'),
 		{ kind: 'wayfinder', tickets: tickets.map((title, i) => ({ id: `${i + 1}`, title, url: `https://example.test/tickets/${i + 1}`, blockers: [[], ['1'], [], ['2', '3'], ['4']][i], state: i < 3 ? 'resolved' : i === 3 ? 'blocked' : 'frontier' })) });
-	const change = () => f.send(late, round(status, q('test', 'Run the real PikPak test? It needs two tokens from you.', { clears: proof.wait })), { ...doc('reply2', 'Reply · what agent access means'), revises: proof.reply },
-		topic('bridge', 'Agent bridge'), doc('result', 'Result · ways to reach PikPak, compared'), doc('fourth', 'Reply · next steps'));
+	f.send(late, round(status, q('test', 'Run the real PikPak test? It needs two tokens from you.', { clears: proof.wait })));
+	const change = () => f.send(late, { ...doc('reply2', 'Reply · what agent access means'), revises: proof.reply },
+		topic('bridge', 'agent bridge'), doc('result', 'Result · ways to reach PikPak, compared'), doc('fourth', 'Reply · next steps'));
 	return { late, change };
 }
 
@@ -466,7 +474,7 @@ async function overview(f: Fixture) {
 	const pages = await Promise.all(themes.map(theme => f.openPage(theme, 1100)));
 	try {
 		await firstVisit(f, pages, url(general));
-		f.send(general, round(now, q('eight', themeTitle)), { ...doc('reply2', 'Reply · what agent access means', 'The agent can read and operate the controls.'), revises: first.reply }, topic('bridge', 'Agent bridge'));
+		f.send(general, round(now, q('eight', themeTitle)), { ...doc('reply2', 'Reply · what agent access means', 'The agent can read and operate the controls.'), revises: first.reply }, topic('bridge', 'agent bridge'));
 		for (const [i, { page, errors }] of pages.entries()) {
 			await f.go(page, url(general));
 			const changed = page.getByRole('heading', { name: 'Changed since you last looked · 2' });
@@ -474,7 +482,7 @@ async function overview(f: Fixture) {
 			await f.shot('return', page, themes[i]!, { errors, check: async () => {
 				await changed.waitFor();
 				await button(page, /^Reply · what agent access means.*revised/).and(page.locator('[aria-expanded=false]')).waitFor();
-				await button(page, /^Topic note · Agent bridge.*new/).and(page.locator('[aria-expanded=false]')).waitFor();
+				await button(page, /^Topic note · agent bridge.*new/).and(page.locator('[aria-expanded=false]')).waitFor();
 			} });
 		}
 	} finally { await Promise.all(pages.map(({ page }) => page.context().close())); }
@@ -518,7 +526,9 @@ async function overview(f: Fixture) {
 					await list.getByText(/Git · flow-page-ui at /).waitFor();
 					if (await list.getByText('stale', { exact: true }).count()) throw Error('Current Progress capture has stale observations');
 					await page.getByRole('figure').getByRole('img').locator('svg').waitFor();
-					await button(page, /^Topic note · Agent bridge.*new/).waitFor();
+					await button(page, /^Topic note · agent bridge.*new/).waitFor();
+					const wait = button(page, /^Q11.*Run the real PikPak test/);
+					if (/\bnew\b/.test(await wait.innerText())) throw Error('The already seen question is marked new');
 					await expanded(page, /^Progress /); await expanded(page, /^3 decisions the agent made/);
 				};
 				await ready(page);

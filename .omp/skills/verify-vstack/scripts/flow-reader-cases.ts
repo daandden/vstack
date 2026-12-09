@@ -105,7 +105,7 @@ export async function results(f: Fixture, filter?: string) {
 					await entry.getByRole('status').getByText(c.state === 'empty' ? '0 of 4 rows' : '3 of 4 rows', { exact: true }).waitFor();
 				} else if (family === 'comparison') {
 					await entry.getByText(c.state === 'tie' ? 'tie' : c.state === 'inconclusive' ? 'inconclusive' : /^chosen:$/, { exact: true }).first().waitFor();
-					if (!c.state) await fold(/^Evidence for Official tool/);
+					if (!c.state) await fold(/^Evidence for the official tool/);
 				} else if (family === 'metrics') {
 					await entry.getByRole('heading', { name: new RegExp(`reported ${c.state === 'no-difference' ? 'no measurable difference' : c.state ?? 'worse'}`) }).waitFor();
 					await entry.getByRole('button', { name: 'Sources · 1', exact: true }).waitFor();
@@ -158,7 +158,7 @@ export async function results(f: Fixture, filter?: string) {
 						await page.getByRole('textbox', { name: 'Filter rows' }).fill(c.state === 'empty' ? 'no matching path' : 'r');
 						await entry.getByRole('heading', { name: 'Ways to reach PikPak', exact: true }).click();
 					}
-					if (family === 'comparison' && !c.state) await unfold(page, /^Evidence for Official tool/);
+					if (family === 'comparison' && !c.state) await unfold(page, /^Evidence for the official tool/);
 					if (family === 'quiz') {
 						if (c.state === 'host-offline') {
 							await page.route(new URL('learning', flow.live.url).href, route => route.abort());
@@ -240,11 +240,13 @@ export async function states(f: Fixture) {
 		const before = await Promise.all(pages.map((_, i) => reading(i)));
 		f.send(flow, pick(refs.current, 'B'));
 		for (const [i, { page, errors }] of pages.entries()) {
-			await page.getByText('Your pick: B. Every new screen', { exact: true }).filter({ visible: true }).waitFor();
+			await page.getByText('You: Every new screen', { exact: true }).filter({ visible: true }).waitFor();
 			if (JSON.stringify(before[i]) !== JSON.stringify(await reading(i))) throw Error('An arriving answer moved the reading stop');
 			await unfold(page, /^Later in this Stage/);
 			await f.shot('answer', page, themes[i]!, { errors, check: async page => {
-				await page.locator(`[data-stage-card][data-reading="${refs.current}"]`).getByText('Your pick: B. Every new screen', { exact: true }).waitFor();
+				const card = page.locator(`[data-stage-card][data-reading="${refs.current}"]`);
+				await card.getByText('You: Every new screen', { exact: true }).waitFor();
+				await card.getByText('just now', { exact: true }).waitFor();
 				await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('your answer just arrived', { exact: true }).waitFor();
 				await page.getByRole('navigation', { name: 'Flow navigation' }).getByRole('button', { name: 'Needs you · 1 of 1', exact: true }).waitFor();
 				await page.getByRole('button', { name: /^Q8 Should designs use our theme colours/ }).waitFor();
@@ -284,12 +286,19 @@ export async function states(f: Fixture) {
 	const empty = f.open('A new Stage', 'prototype');
 	await f.view('empty-stage', height, `${empty.live.url}#${empty.stage}`, page => page.getByText('This Stage has just started. Nothing is recorded yet.').waitFor());
 	const blocked = f.open('Blocked design');
-	const blocker = f.send(blocked, { kind: 'task', ref: 'trial', title: 'Run the real PikPak test' }, { kind: 'blocker', ref: 'waiting', text: 'Supply two PikPak tokens. Create the tokens, then tell the agent in the terminal.', tasks: ['trial'] }).waiting;
+	const blockerNow = 'The spec is written and cut into five tickets. Three are built.';
+	const blocker = f.send(blocked, round(blockerNow, q('plan', 'Keep the test plan?')), pick('plan'),
+		{ kind: 'task', ref: 'trial', title: 'Run the real PikPak test' },
+		{ kind: 'blocker', ref: 'waiting', text: 'supply two PikPak tokens: one that can only read, one that can also write. Create the tokens, then tell the agent in the terminal.', tasks: ['trial'] }).waiting;
 	const openedBlocker = async (page: Page) => {
 		await page.locator(`[id="${blocker}"][aria-expanded="true"]`).waitFor();
 		await page.getByRole('link', { name: 'Run the real PikPak test' }).waitFor();
+		await page.getByRole('region', { name: 'Overview', exact: true }).getByText(blockerNow, { exact: true }).waitFor();
 	};
 	await f.view('blocker', height, blocked.live.url, async page => {
+		await page.getByText(/^First visit in this browser/).waitFor();
+		await page.reload();
+		await page.getByText(/^First visit in this browser/).waitFor({ state: 'hidden' });
 		await button(page, /^Run the real PikPak test.*blocked/).click();
 		await openedBlocker(page);
 	}, { check: openedBlocker });

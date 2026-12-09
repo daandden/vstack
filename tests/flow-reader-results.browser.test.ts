@@ -113,7 +113,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await comparison.innerText()).toContain("not assessed");
     expect(await comparison.innerText()).toMatch(/chosen:\s*Keep/);
     expect(await comparison.getByRole("columnheader", { name: "Keep · chosen", exact: true }).count()).toBe(1);
-    expect(await page.locator(`#${seeded.refs.metrics}`).innerText()).toContain("-2 ms");
+    expect(await page.locator(`#${seeded.refs.metrics}`).getByRole("cell", { name: /^-2 \(/ }).isVisible()).toBe(true);
     expect(await page.locator(`#${seeded.refs.metrics}`).innerText()).toMatch(/reported better[\s\S]*missing\s+Not measured/);
     expect(await page.locator(`#${seeded.refs.ledger}`).innerText()).toMatch(/L1\s+Reconnect keeps answers\.\s+unproven/);
     expect(await page.locator(`#${seeded.refs.timeline}`).innerText()).toMatch(/Missing persistence · 10 Nov 2026, 10:00 UTC\s+failed/);
@@ -121,7 +121,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await page.locator(`#${seeded.refs.review}`).innerText()).toMatch(/F1\s+Keep saved answers/);
     const code = await page.locator(`#${seeded.refs.code}`).innerText();
     expect(code).toMatch(/C1\s+answers\.ts\s+line 10\s+ts/);
-    expect(code).toMatch(/C2\s+answers\.ts\s+diff · 1 change at line 1\s+ts/);
+    expect(code).toMatch(/C2\s+answers\.ts\s+diff · 1 change at line 1\s+--- a\/answers\.ts/);
     for (const ref of ["comparison", "metrics", "review"] as const) {
       const card = page.locator(`[data-reading="${seeded.refs[ref]}"]`);
       const table = card.getByRole("table");
@@ -274,7 +274,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await largeRows.count()).toBe(1000);
     await stressStage.getByRole("button", { name: /^Earlier in this Stage/ }).click();
     await openEarlierResult(/^No findings\b/);
-    expect(await page.locator(`#${adverse.refs.empty}`).innerText()).toContain("No finding recorded");
+    expect(await page.locator(`#${adverse.refs.empty}`).getByRole("cell", { name: "none", exact: true }).count()).toBe(3);
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

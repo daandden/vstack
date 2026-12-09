@@ -13,7 +13,7 @@ const facts = computed(() => a && sourceFacts(a));
     <dl class="source-facts">
       <template v-if="a && facts">
         <dt>Kind</dt><dd>{{ TYPE_LABELS[a.type] }}<template v-if="a.type === 'mermaid'">, drawn by Pele</template></dd>
-        <dt>{{ facts.state }}</dt><dd><time :datetime="a.time">{{ formatTime(a.time) }}</time><template v-if="facts.revision"> · revision <code>{{ facts.revision }}</code></template></dd>
+        <dt>{{ facts.state }}</dt><dd><time :datetime="a.time">{{ formatTime(a.time) }}</time><template v-if="facts.revision"> · revision {{ facts.revision }}</template></dd>
         <template v-if="facts.from"><dt>From</dt><dd><code>{{ facts.from }}</code></dd></template>
       </template>
       <dt>Origin</dt><dd v-html="inline(a?.origin ?? 'unknown')" />
