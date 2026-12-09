@@ -17,6 +17,12 @@ The independent Verifier checks runtime inputs before opening a head checkout. A
 
 ## Driving it with the CLI and a native Verifier
 
+### Readiness
+
+Step `verifier-preparation-readiness`: Run [checkout readiness](../READINESS.md#checkout-and-fixture) and resolve the checkout's `prepare-verifier.ts` and `worktree.ts`, plus `uv` for Python. For the Python route use a new `pinned` seed fixture below. Require the named `uv sync --locked` to pin `UV_PROJECT_ENVIRONMENT` to the fixture, then run the declared interpreter's prefix probe. Compare the resolved prefix to the fixture toplevel and a different disposable toplevel; the latter must not pass. Do not run an unpinned Restore for the negative. Use [native discovery](../READINESS.md#native-omp-discovery) for the native parent. The CLI uses exit and JSON, not forms. Preserve Restore and prefix output and remove only the seed fixture environments. A failed required Restore is a refusal.
+
+### Journey
+
 Preconditions:
 
 - Follow the baseline and Doctor steps in `README.md`. The CLI cases do not need a native model.

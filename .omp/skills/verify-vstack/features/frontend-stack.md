@@ -29,6 +29,12 @@ The visible `web-fullstack` Utility recommends task-specific Vue and Nuxt librar
 
 ## Driving it with native omp, the browser, and public CLIs
 
+### Readiness
+
+Step `frontend-stack-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `web-fullstack` and [browser controls](../READINESS.md#browser-controls) on the local-only route. Resolve the fixture's package manager from its `packageManager` declaration and its lockfile from the fixture. Require both in the intended fixture and refuse a decoy without its lockfile before running a Restore. The browser transport needs no project dependencies. Keep lookup and cleanup evidence. Local discovery grants no consent for model sessions, an external registry, or Cloudflare deployment.
+
+### Journey
+
 Preconditions:
 
 - Follow `../SKILL.md`, this feature map, and `frontend-guidance.md`'s native real-model isolation procedure. Run Doctor.

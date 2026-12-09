@@ -55,6 +55,12 @@ The flow-page script takes typed contributions for one bound Stage, assigns ids,
 
 ## Driving it with bash and the omp browser
 
+### Readiness
+
+Step `flow-page-readiness`: Resolve the checkout `plugin/skills/flow-page/scripts/flow-page.ts`, `scripts/drive.ts`, and the controller for the selected route. The shipped reader and stub routes need no Restore. Run [RPC readiness](../READINESS.md#omp-rpc) for RPC forms or [browser controls](../READINESS.md#browser-controls) for the reader. For a native form, use the actual [stock native controller](#stock-native-ask-baseline) with `--case native --deadline-seconds 25` on a fresh local fixture. Require startup and the first form's result. A second invocation with `--checkout` set to the wrong fixture from [checkout readiness](../READINESS.md#checkout-and-fixture) must refuse before any process starts. Keep separate native, RPC, and browser evidence. Tear down only the selected probe's host, process, and tabs. A passing local form does not authorize real-model enrollment.
+
+### Journey
+
 Preconditions:
 
 - Follow the baseline in `README.md` and run Doctor.

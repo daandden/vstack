@@ -18,6 +18,12 @@ Existing audit and planning owners survey motion read-only, present vetted choic
 
 ## Driving it with native omp, the browser, and public CLIs
 
+### Readiness
+
+Step `frontend-motion-audit-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `improve-animations` and `remove-animations`. In the recipe's disposable app, resolve its manifest and launch command, and use [browser controls](../READINESS.md#browser-controls) to read back the audit fixture's title. An empty decoy page must not match. The title probe needs no Restore. Before an app build, look up its committed lockfile and restore only with that project's locked command. Preserve the target readback, remove the probe fixture, and leave source unchanged.
+
+### Journey
+
 Preconditions:
 
 - Follow [frontend guidance](frontend-guidance.md) for Doctor, fresh native sessions, caller Session model and thinking, complete-plugin loading, isolated discovery, actual transcript capture, public maintenance commands, packaging, and final gates.

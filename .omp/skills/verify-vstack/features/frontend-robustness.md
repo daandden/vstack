@@ -17,6 +17,12 @@ Break-ui's visible Utility description supplies realistic adverse-content guidan
 
 ## Driving it with native omp and the browser
 
+### Readiness
+
+Step `frontend-robustness-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `break-ui` and [browser controls](../READINESS.md#browser-controls). Require the labeled control in the intended fixture and no match in its empty decoy. Resolve the fixture's launcher and any locked Restore before app proof. The transport probe needs no Restore. Preserve both target readbacks and close the probe tabs and server.
+
+### Journey
+
 Preconditions:
 
 - Follow `frontend-guidance.md` for Doctor, native real-HOME isolation, caller Session model, full-package loading, provenance, and recording. Keep each process fresh and capture saved native histories, not stub echoes.

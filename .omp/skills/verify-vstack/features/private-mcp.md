@@ -20,6 +20,12 @@ Private mode reconciles native project MCP JSON into one private shared file, li
 
 ## Driving it with isolated CLI fixtures
 
+### Readiness
+
+Step `private-mcp-readiness`: Run [checkout readiness](../READINESS.md#checkout-and-fixture) and resolve the recipe's `scripts/private-mcp.ts` and production reconciliation CLI. In two disposable homes, read the valid fixture's named MCP config and require the missing config in its decoy before the CLI gets any writable path. The CLI route has no forms and needs no Restore. Preserve the two file inventories, then remove the cases. Use fixture credentials only.
+
+### Journey
+
 Preconditions: `bun`, `omp`, and configuration-hook-capable Git 2.54 or later are on the creator's PATH. Use a supplied checkout and a new evidence directory. No credentials or network are needed. The tests check successful Git prerequisites explicitly and use a deterministic unsupported executable boundary. They initialize repositories with an empty Git template instead of depending on installation-template files.
 
 1. Step `private-mcp-tests`: Run the production-process tests from `CHECKOUT`:

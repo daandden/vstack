@@ -25,6 +25,12 @@ The twelve Emil-derived Utility skills expose UI guidance through their visible 
 
 ## Driving it with native omp, the browser, and public CLIs
 
+### Readiness
+
+Step `frontend-guidance-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc) and [native discovery](../READINESS.md#native-omp-discovery) for one of the selected Utilities. Resolve `scripts/frontend-maintenance.ts`, `scripts/check-register.ts`, and the declared Pins. For the cache route require the pinned commit with `git -C "$CACHE/emil" rev-parse --verify "$PIN^{commit}"`, and refuse the same lookup in a fresh empty Git decoy. Keep the source readbacks and remove the decoy. The packaged discovery probe needs no Restore. Hold missing remote cache inputs and native model use for their own Costly claims.
+
+### Journey
+
 Preconditions:
 
 - Obtain explicit approval before any remote native-model or judge evaluation. Without approval, skip those cases and report selection and instruction following as unproven. Mechanical checks remain available.

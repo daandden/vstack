@@ -15,6 +15,12 @@ Invoke `/skill:interrogate` on a local change with staged, unstaged, and named u
 
 ## Driving it with fresh native omp
 
+### Readiness
+
+Step `interrogate-readiness`: Resolve `scripts/interrogate-drive.ts` and the installed `omp`; no dependency Restore is needed. Run [native discovery](../READINESS.md#native-omp-discovery) for `interrogate` and [RPC readiness](../READINESS.md#omp-rpc) for the real omp transport. Keep the Interrogate controller's own startup command and `available_commands_update` capture before sending its prompt. In a separate plain fixture omit the checkout plugin and require the unavailable command rather than sending the prompt. Remove the fixture and retain discovery and refusal. The local form transport is not replay or model proof.
+
+### Journey
+
 Preconditions:
 
 - Follow [Verify setup](README.md). Use the checkout under test and two new fixture directories. Use real omp with the real local ovnfs daemon and `isolation.backend: auto`. Do not restart or reconfigure the daemon. Neither case uses a clone or daemon owned by another run.
