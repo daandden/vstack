@@ -49,9 +49,18 @@ Put the only inventory of expected screens, states, widths, and themes in the Co
 
 ## Try in-frame controls in Preview
 
-Preview and other OpenPencil desktop actions act on the front tab. Before using the desktop app, bring the named document and page to the front with the live MCP activation tool (`activate_document` with the resolved `document_id` and `page_id`). Confirm the named document in the front window's title or accessibility tree before opening Preview and again before each desktop operation. Operate only the named frame. Never open Preview or click in another document, and never capture another document.
+Activate the named document and page with the live MCP `activate_document` tool and the resolved `document_id` and `page_id`. Use the exact, unique OpenPencil tab name for that document, without the **Unsaved changes** marker.
 
-If you cannot activate the named document and page or confirm the named document at any check, stop. If you opened Preview, leave it without operating a control or capturing anything. Do not retry in another tab. Record the blocked trial as an open gap in the Coverage register and report the tool limit.
+Load the [Preview guard](../scripts/preview-guard.ts) in JavaScript eval. Set `skillDir` to the absolute directory of the loaded `open-pencil/SKILL.md` and `documentTitle` to the named tab:
+
+```js
+const { guardPreview } = await import(`${skillDir}/scripts/preview-guard.ts`);
+const preview = guardPreview(computer, documentTitle);
+```
+
+Use only `preview` for OpenPencil desktop operations, including opening and leaving Preview. Await one guarded call per operation: `ax`, `screenshot`, `click`, `press`, `type`, or the AX-ref calls `clickRef`, `focusRef`, `pressRef`, and `typeRef`. Operate only the named frame.
+
+If activation fails or a guarded call throws, end the trial without another control action or capture. Dismiss Preview only through the guard. If the guard cannot confirm the named document, leave dismissal to the user. Record the blocked trial as an open gap in the Coverage register.
 
 Give every control a user can operate inside a frame a Behaviour. Open Preview, operate the control yourself, and record each trial and the observed outcome in the Coverage register. A saved Behaviour alone is not a trial. If OpenPencil cannot run a required control such as Select, write the requirement and leave an open gap. Navigation between frames is not a Preview criterion. Preview does not prove browser or assistive-technology behavior.
 
