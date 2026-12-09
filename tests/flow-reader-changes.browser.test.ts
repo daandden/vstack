@@ -94,9 +94,10 @@ test("an uncovered blocker is the oldest Needs you item until an open question c
     expect(await act("Open Q1 in Implement", "press")).toBe(true);
     expect(new URL(page.url()).hash).toBe(`#${asked.refs.choice}`);
     f.cli(["submit"], [{ kind: "answer", question: asked.refs.choice, response: { status: "answered", picks: ["A"] } }]);
-    await pill.waitFor();
+    const remaining = page.getByRole("button", { name: "Needs you · 1 of 1", exact: true });
+    await remaining.waitFor();
     await page.getByText("Your pick: A", { exact: false }).first().waitFor({ state: "attached" });
-    await pill.click();
+    await remaining.click();
     await queue.getByText("Choose a recovery route first.").first().waitFor();
     expect(new URL(page.url()).hash).toBe(`#${refs.route}`);
     expect(await overview.getByRole("heading", { name: /Decided · 1 question/ }).isVisible()).toBe(true);

@@ -69,7 +69,7 @@ const line = computed(() => row.now ?? (row.agent ? `Working on ${row.agent.name
 <style>
 .task-toggle { display: flex; align-items: center; inline-size: 100%; min-block-size: var(--spacing-control); gap: var(--spacing-1); text-align: start; border-radius: var(--radius-sm); cursor: pointer; touch-action: manipulation; }
 .task-toggle:active { background: var(--color-surface0); }
-@media (hover: hover) and (pointer: fine) { .task-toggle:hover .task-name { text-decoration: underline; text-underline-offset: 2px; } }
+@media (hover: hover) and (pointer: fine) { .task-toggle:not([data-open]):hover .task-name { text-decoration: underline; text-underline-offset: 2px; } }
 .task-toggle[data-open] > .task-chevron { rotate: 90deg; }
 .task-toggle[data-open] > .task-name { font-weight: var(--font-weight-semibold); }
 .task-chevron { flex: none; inline-size: 10px; block-size: 10px; color: var(--color-overlay0); }

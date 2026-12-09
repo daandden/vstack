@@ -54,10 +54,13 @@ test("authored corrections show current non-consent, retained raw words, histori
       await original.waitFor();
       const warning = original.getByRole("complementary", { name: "Correction notice", exact: true }).first();
       expect(await warning.isVisible()).toBe(true);
-      expect(await warning.getByText("Corrected by revision 1. Do not rely on this one.", { exact: true }).isVisible()).toBe(true);
-      const old = original.getByRole("button", { name: "Show what revision 1 said", exact: true }).first();
-      expect(await old.getAttribute("aria-expanded")).toBe("false");
-      const forward = warning.getByRole("link", { name: /^Open revision 1, the current one/ });
+      if (i === 5) await warning.getByText("Proceed with work. No longer current.", { exact: true }).waitFor({ timeout: 2000 });
+      else {
+        expect(await warning.getByText("Corrected by revision 1. Do not rely on this one.", { exact: true }).isVisible()).toBe(true);
+        const old = original.getByRole("button", { name: "Show what revision 1 said", exact: true }).first();
+        expect(await old.getAttribute("aria-expanded")).toBe("false");
+      }
+      const forward = warning.getByRole("link", { name: i === 5 ? /^Answer reading for Q1/ : /^Open revision 1, the current one/ });
       await forward.press("Enter");
       const replacement = (i === 4 ? `${sent.refs["new-summary"]}/${q}` : sent.refs[replacements[i]]!).replace("/", "-");
       expect(new URL(page.url()).hash).toBe(`#${replacement}`);
@@ -74,8 +77,7 @@ test("authored corrections show current non-consent, retained raw words, histori
     expect(await page.locator(`#${q} .answer`).innerText()).toContain("possibly a technical shaft, not sure <script>alert(1)</script> &amp;");
     expect(await page.locator(`#${q} .answer`).innerText()).toContain("Still to ask");
     expect(await page.locator(`#${q} [data-picked]`).count()).toBe(0);
-    await page.locator(`#${q}-reading`).getByRole("button", { name: "Show what revision 1 said", exact: true }).click();
-    expect(await page.locator(`#${q}-reading`).innerText()).toContain("Proceed with work");
+    await page.locator(`#${q}-reading`).getByText("Proceed with work. No longer current.", { exact: true }).waitFor();
     await page.goto(`${opened.live.url}#${close.refs["original-summary"]}`);
     const summary = page.locator(`#${close.refs["original-summary"]}`);
     await summary.getByRole("button", { name: "Show what revision 1 said", exact: true }).click();

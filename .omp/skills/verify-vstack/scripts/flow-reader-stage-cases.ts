@@ -41,7 +41,7 @@ export const q = (ref: string, title: string, extra: { brief?: object; options?:
 export const round = (now: string, ...questions: object[]) => ({ kind: 'round', now, questions });
 export const pick = (question: string, k = 'A', text?: string) => ({ kind: 'answer', question, response: { status: 'answered', picks: [k], ...(text ? { text } : {}) } });
 const words = (question: string, text: string, reading: object) => ({ kind: 'answer', question, response: { status: 'answered', text }, reading });
-const nonAnswer = (question: string, status: string) => ({ kind: 'answer', question, response: { status, ...(status === 'headless' ? { picks: ['A'] } : {}) } });
+const nonAnswer = (question: string, status: string) => ({ kind: 'answer', question, response: { status, ...(['headless', 'timed-out'].includes(status) ? { picks: ['A'] } : {}) } });
 const ASSUMED = [
 	['Compare the two design tools by drawing the same screen in each', 'Draw the checkout screen in both, then compare.', 'A test settles it, and both drawings can be thrown away.'],
 	['Screens get agent access only when asked', 'Leave the agent step out unless a spec asks for it.', 'It kept the first draft small.'],
@@ -76,7 +76,7 @@ const accessLead = "In a checkout test, an agent could fill in the address and p
 const accessCaption = 'When a new screen gets agent access under A and under B';
 const accessGraphs = (f: Fixture) => [
 	graph(f, 'access', accessCaption, 'flowchart LR\n n["A new screen"] -->|A| s{"Its spec asks?"}\n n -->|B| t["Agent access and its test"]\n s -->|yes| t\n s -->|no| x["No agent access"]\n class t changed\n'),
-	graph(f, 'bridge', 'How an agent reaches a screen', 'flowchart LR\n a["AI agent"] --> b["UI SDK bridge"] --> s[Screen]\n y([You]):::actor --> s\n'),
+	graph(f, 'bridge', 'How an agent reaches a screen', 'flowchart LR\n a["AI agent"] --> b["UI SDK bridge"]:::changed --> s[Screen]\n y([You]):::actor --> s\n'),
 ];
 const currentAccess = (reply: string, again: string, extra: object = {}) => q('current', agentTitle, {
 	description: accessLead, options: access, again, results: [reply], ...visual('access', 'bridge'),
@@ -225,10 +225,14 @@ async function questions(f: Fixture) {
 				option('Live editor', 'Planning, building, and checking each open the design themselves.', 'The editor must stay open for checks, and four skills must know the design tool.')],
 			bigger: true, ...visual('design'), results: [0, 1, 2, 3].map(i => evidence[`comparison-${i}`]!), today: [{ text: 'No handoff exists yet.', source: 'The design worksheet' }],
 			brief: { undo: 'A can grow into B later. B is hard to take back.' } }), q('six', numbered[5]!), q('seven', agentTitle),
-		q('no-recommendation', themeTitle, { description: 'OpenPencil has its own colours. Our pages use Catppuccin.', options: [option('Our theme', 'A design looks like the finished page.', 'Each design file needs our colours set up once.'), option("The tool's own colours", 'Nothing to set up.', 'Designs and pages look different.', { as_today: true })], brief: { undo: 'Easy to change later' } })));
+		q('no-recommendation', themeTitle, { description: 'OpenPencil has its own colours. Our pages use Catppuccin.', options: [option('Our theme', 'A design looks like the finished page.', 'Each design file needs our colours set up once.'), option("The tool's own colours", 'Nothing to set up.', 'Designs and pages look different.', { as_today: true })], brief: { undo: 'Easy to change later' },
+			today: [{ text: "OpenPencil has its own colours.", source: "OpenPencil design worksheet" }, { text: "Our pages use Catppuccin.", source: "Catppuccin reader theme" }] })));
 	const designFigure = (page: Page) => page.getByRole('img', { name: designCaption }).locator('svg').waitFor();
 	await f.view('old-open', 1100, url(old, o['old-open']), designFigure, { check: designFigure });
-	const noRecommendation = (page: Page) => page.getByText('Both work. It is your taste.', { exact: false }).waitFor();
+	const noRecommendation = async (page: Page) => {
+		await page.getByText('Both work. It is your taste.', { exact: false }).waitFor();
+		await button(page, /^Sources · 2$/).waitFor();
+	};
 	await f.view('no-recommendation', 1072, url(old, o['no-recommendation']), noRecommendation, { check: noRecommendation });
 	await f.view('enlarged', 720, url(old, o['old-open']), async page => {
 		await designFigure(page);
@@ -259,7 +263,7 @@ async function questions(f: Fixture) {
 		const answered = async (page: Page) => {
 			const card = page.locator(`[data-stage-card][data-reading="${q7}"]`);
 			await card.getByText('your pick', { exact: true }).waitFor();
-			await card.getByRole('link', { name: /^Reply · what agent access means/ }).waitFor();
+			await card.getByRole('button', { name: /^Reply · what agent access means/ }).waitFor();
 			await button(page, /^Earlier in this Stage.*16 entries/).waitFor();
 			await button(page, /^Later in this Stage.*6 entries/).waitFor();
 			await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('your answer just arrived', { exact: true }).waitFor({ state: 'hidden', timeout: 10000 });
@@ -300,10 +304,10 @@ async function historyCases(f: Fixture) {
 	const long = f.migrate('long-title', [...legacy, { type: 'answer', question: 'old-5', picks: ['A'] }]);
 	const longCard = f.open(title);
 	const recorded = f.send(longCard, round(now, ...history(4), q('long-title', legacyTitle, {
-		description: 'Both shapes keep the web guide choosing UI SDK and a library guide explaining its use. They differ in who talks to the design tool.',
+		description: 'Both shapes keep the web guide choosing UI SDK and the UI SDK Utility owning library usage. They differ in who talks to OpenPencil.',
 		options: [
-			option('Shape C', 'Adds the OpenPencil Utility and the UI SDK guide, while existing steps keep their text.', 'Each change names its design document and frames.', { recommended: 'All three attempts and the cross-judge chose it.' }),
-			option('Shape B', 'Adds shared design setup and live design reads to each later step.', 'Editor details spread into four steps and setup.'),
+			option('Shape C', 'Adds the OpenPencil Utility skill and the ui-sdk Utility; Matt skills and setup-vstack keep their text.', 'Each change names its design document and frames; there is no project default to find them.', { recommended: 'All three attempts and the cross-judge chose it.' }),
+			option('Shape B', 'Adds a Design tool section to setup-vstack and live design reads to grill, to-spec, implement, and Verify.', 'MCP and editor details spread into four Matt skills plus setup-vstack.'),
 		],
 		brief: { undo: 'Shape C can grow into B later', evidence_checked: 'The three sketches and the cross-judge prefer the same ownership.' },
 		today: ['Design worksheet', 'Interface guide', 'OpenPencil guide', 'Comparison sketches', 'Review record']
@@ -407,7 +411,7 @@ async function historyCases(f: Fixture) {
 	const author = f.stage(corrected.flow, 'implement');
 	const replaced = f.send(author, { ...doc('new', 'Reply: where design files can live', 'Later steps download the approved file using its id.'), summary: 'The agreed design is one saved file, kept in PikPak.' }, { kind: 'corrects', target: prev.old, replacement: 'new', reason: 'the agent read your note as PikPak.' },
 		{ kind: 'reading', ref: 'new-reading', question: corrected.id, reading: { outcome: 'ambiguous', unresolved: 'A later correction withdrew that reading.' } },
-		{ kind: 'corrects', target: `${corrected.id}/reading`, replacement: 'new-reading', reason: 'The words did not settle the name.' });
+		{ kind: 'corrects', target: `${corrected.id}/reading`, replacement: 'new-reading', reason: 'The agent read your words as yes. A later correction withdrew that reading.' });
 	f.finish(author);
 	await show('reading-corrected', corrected.flow, corrected.id);
 	const notice = (name: string, text: RegExp) => (page: Page) => page.getByRole('complementary', { name }).getByText(text).first().waitFor();
@@ -489,10 +493,17 @@ async function overview(f: Fixture) {
 	};
 	f.file('README.md', 'Reader fixture\n'); git('checkout', '-q', '-b', 'flow-page-ui'); git('add', 'README.md'); git('commit', '-q', '-m', 'Fixture commit');
 	f.file('README.md', 'Reader fixture, edited\n');
-	const provider = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: req => Response.json({ observed_at: new Date().toISOString(), records: new URL(req.url).pathname === '/prs' ? [{ name: '#612 UI SDK recipe', state: 'open' }] : [{ name: 'reader tests', state: 'passed' }, { name: 'lint', state: 'failed' }] }) });
+	const seenAt = new Date(Date.now() - 120_000).toISOString();
+	const pending = Promise.withResolvers<void>();
+	const provider = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async req => {
+		const path = new URL(req.url).pathname;
+		if (path === '/pending') await pending.promise;
+		if (path === '/unreadable') return new Response('Adapter unavailable', { status: 503 });
+		return Response.json({ observed_at: seenAt, records: path === '/prs' ? [{ name: '#612 UI SDK recipe', state: 'open' }] : [{ name: 'reader tests', state: 'passed' }, { name: 'lint', state: 'failed' }] });
+	} });
 	try {
 		const config = join(project, 'docs/vstack'); mkdirSync(config, { recursive: true });
-		for (const [kind, path] of [['code-host', 'prs'], ['ci', 'ci']]) writeFileSync(join(config, `${kind}.md`), `- Flow observation: ${JSON.stringify({ adapter: 'http-json', url: `${provider.url.origin}/${path}`, poll_seconds: 1 })}\n`);
+		for (const [kind, path] of [['code-host', 'prs'], ['ci', 'ci']]) writeFileSync(join(config, `${kind}.md`), `- Flow observation: ${JSON.stringify({ adapter: 'http-json', url: `${provider.url.origin}/${path}`, poll_seconds: 1, stale_after_seconds: 600 })}\n`);
 		const { late, change } = await laterFlow(f);
 		const pages = await Promise.all(themes.map(theme => f.openPage(theme, 1320)));
 		try {
@@ -504,6 +515,8 @@ async function overview(f: Fixture) {
 					const list = page.getByRole('list', { name: 'Pull requests and checks', exact: true });
 					await list.getByRole('listitem').filter({ hasText: /reader tests.*passed/ }).waitFor();
 					await list.getByRole('listitem').filter({ hasText: /e2e.*pending · reported by the agent/ }).waitFor();
+					await list.getByText(/Git · flow-page-ui at /).waitFor();
+					if (await list.getByText('stale', { exact: true }).count()) throw Error('Current Progress capture has stale observations');
 					await page.getByRole('figure').getByRole('img').locator('svg').waitFor();
 					await button(page, /^Topic note · Agent bridge.*new/).waitFor();
 					await expanded(page, /^Progress /); await expanded(page, /^3 decisions the agent made/);
@@ -517,8 +530,34 @@ async function overview(f: Fixture) {
 				}
 			}
 		} finally { await Promise.all(pages.map(({ page }) => page.context().close())); }
-	} finally { provider.stop(true); }
+		for (const [key, path, status] of [['not-seen', 'pending', 'not seen yet'], ['not-set-up', '', 'not set up'], ['unreadable', 'unreadable', 'could not be read']] as const) {
+			const source = f.newProject(`observation-${key}`);
+			if (path) {
+				const config = join(source, 'docs/vstack'); mkdirSync(config, { recursive: true });
+				writeFileSync(join(config, 'ci.md'), `- Flow observation: ${JSON.stringify({ adapter: 'http-json', url: `${provider.url.origin}/${path}`, poll_seconds: 0.1 })}\n`);
+			}
+			const flow = f.open(title, 'implement-spec');
+			f.send(flow, { kind: 'task', title: 'Update the docs' });
+			const check = progressState('Delivery observations and reports', `CI ${status}`);
+			await f.view(`progress-${key}`, 1320, url(flow), page => unfold(page, /^Progress /), { check });
+		}
+		f.newProject('progress-thread');
+		for (const [value, label] of [['active', 'active'], ['skipped', 'skipped'], ['inapplicable', 'does not apply']] as const) {
+			const flow = f.open(`Update docs: ${label}`, 'implement-spec');
+			f.send(flow, { kind: 'task', title: 'Update the docs', state: value, ...(value === 'active' ? {} : { reason: 'The fixture does not need a docs update.' }) });
+			const check = progressState('Authored progress', `Update the docs ${label}`);
+			await f.view(`progress-task-${value}`, 1320, url(flow), page => unfold(page, /^Progress /), { check });
+		}
+	} finally { pending.resolve(); provider.stop(true); }
 }
+
+const progressState = (region: string, name: string) => async (page: Page) => {
+	const row = page.getByRole('region', { name: region, exact: true }).getByRole('button', { name, exact: true });
+	await row.locator('.state-dot').waitFor();
+	if (!await row.locator('.fold-count').evaluate(el => Math.abs(el.getBoundingClientRect().right - el.closest('button')!.getBoundingClientRect().right) <= 1)) {
+		throw Error(`Progress state is not at the right edge: ${name}`);
+	}
+};
 
 const openMenu = (name: string, key?: string) => async (page: Page) => {
 	if (key) await page.keyboard.press(key); else await button(page, name).click();
@@ -540,7 +579,7 @@ async function menus(f: Fixture) {
 	const protoIds = f.send(prototype, round('The prototype answered its three questions.', ...[1, 2, 3].map(n => q(`proto-${n}`, `Keep prototype choice ${n}?`))));
 	f.send(prototype, ...[1, 2, 3].map(n => pick(protoIds[`proto-${n}`]!))); f.finish(prototype);
 	const domain = f.stage(flow, 'domain-modeling');
-	const term = f.send(domain, round('Two terms are recorded.', q('terms', 'Name the agreed design and its saved copy?', { terms: [{ term: 'Design baseline', text: 'The agreed design, saved as one file.' }, { term: 'Approved copy', text: 'The saved file that later steps read.' }] }))).terms!;
+	const term = f.send(domain, round(now, q('terms', 'Name the agreed design and its saved copy?', { terms: [{ term: 'Design baseline', text: 'The agreed design, saved as one file.' }, { term: 'Approved copy', text: 'The saved file that later steps read.' }] }))).terms!;
 	f.send(domain, { kind: 'stage', state: 'finished', retire: [{ question: term, reason: 'The glossary records both terms.' }] });
 	for (const skill of ['to-spec', 'to-tickets', 'implement-spec', 'verify', 'explain', 'diagnosing-bugs', 'tdd', 'research', 'code-review']) {
 		const done = f.stage(flow, skill); f.send(done, doc('output', `Output of ${skill}`)); f.finish(done);
@@ -551,6 +590,8 @@ async function menus(f: Fixture) {
 		const selected = page.getByRole('dialog', { name, exact: true }).locator('[aria-current="location"], [aria-current="page"]');
 		await selected.waitFor();
 		if (await selected.evaluate(el => el.matches(':focus-visible'))) throw Error(`${name} pointer capture has a keyboard focus ring`);
+		await page.getByText(now, { exact: true }).filter({ visible: true }).waitFor();
+		if (name === 'Contents') await page.getByRole('dialog', { name }).getByRole('link', { name: 'Background', exact: true }).waitFor();
 	};
 	await f.view('contents', 1100, current, async page => { await accessFigure(page); await openMenu('Contents')(page); }, { check: page => filledMenu(page, 'Contents') });
 	await f.view('stages', 1100, current, async page => { await accessFigure(page); await openMenu('Stages')(page); }, { check: async page => {
@@ -662,9 +703,12 @@ async function tasks(f: Fixture) {
 	await f.view('list', 1100, list, needs, { check: needs });
 	const openTask = (page: Page) => page.getByRole('link', { name: 'Open the task' }).first().waitFor();
 	const quietRemainder = (page: Page) => button(page, '3 more').waitFor();
-	await f.view('open-wait', 860, list, async page => { await button(page, title).click(); await openTask(page); }, { check: async page => { await openTask(page); await quietRemainder(page); } });
+	await f.view('open-wait', 860, list, async page => { await button(page, title).click(); await page.mouse.move(0, 0); await openTask(page); }, { check: async page => { await openTask(page); await quietRemainder(page); } });
 	const lastSeen = (page: Page) => page.getByText('Last activity', { exact: true }).waitFor();
-	await f.view('stalled', 860, list, async page => { await button(page, 'Update upstreams').press('Enter'); await lastSeen(page); }, { check: async page => { await lastSeen(page); await quietRemainder(page); } });
+	await f.view('stalled', 860, list, async page => { await button(page, 'Update upstreams').click(); await page.mouse.move(0, 0); await lastSeen(page); }, { check: async page => {
+		await lastSeen(page); await quietRemainder(page);
+		if (await button(page, 'Update upstreams').evaluate(el => el.matches(':focus-visible'))) throw Error('Pointer-opened stalled row has a keyboard focus ring');
+	} });
 	const opened = (page: Page) => button(page, 'Old workspace report').waitFor();
 	await f.view('more', 860, list, async page => { await button(page, title).click(); await button(page, '3 more').click(); await opened(page); }, { check: opened });
 	f.newProject('draft');

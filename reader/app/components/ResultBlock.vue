@@ -13,6 +13,7 @@ const embedded = computed(() => new Set([...(props.r.doc?.figures ?? []), ...(pr
 const listed = computed(() => props.r.shown.filter((a) => props.r.attachments?.includes(a.id) && !embedded.value.has(a.id) && a.id !== props.r.artifact));
 const lead = computed(() => props.r.doc && listed.value.find(a => a.availability === "captured" && ["image", "svg", "mermaid"].includes(a.type)));
 const remaining = computed(() => lead.value ? listed.value.filter(a => a !== lead.value) : listed.value);
+const inlineCaption = (a: Attachment) => a.availability === "captured" && a.type !== "file" && a.type !== "artifact";
 const canonical = computed(() => {
   const c = props.r.canonical;
   if (!c) return "";
@@ -58,16 +59,21 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     <ReviewSummary v-if="r.review" :rows="r.review" />
     <DocumentBody v-if="r.doc" :r="r" :doc="r.doc" />
     <DemoBody v-else-if="r.demo" :r="r" :demo="r.demo" />
-    <ArtifactView v-else-if="r.artifact && shown.get(r.artifact)" :a="shown.get(r.artifact)!" :runtime="f.runtimes[r.artifact]" :anchor="r.anchor" />
+    <ArtifactView v-else-if="r.artifact && shown.get(r.artifact)" :a="shown.get(r.artifact)!" :runtime="f.runtimes[r.artifact]" :anchor="r.anchor" :heading="r.title" />
     <ComparisonBody v-else-if="r.comparison" :c="r.comparison" :shown="shown" />
     <MetricsBody v-else-if="r.metrics" :m="r.metrics" />
     <QuizBody v-else-if="r.quiz" :r="r" />
     <ResultEntries v-else :r="r" />
-    <div v-if="remaining.length" class="grid gap-2">
+    <div v-if="remaining.length">
       <p class="font-semibold text-flow-subtext">Attachments</p>
-      <ReaderFold v-for="a in remaining" :key="a.id" :id="`${r.anchor}-${a.id}-row`" :label="`${TYPE_LABELS[a.type]} · ${a.caption}`" :count="a.availability === 'unavailable' ? `not captured: ${a.reason}` : a.type === 'file' && a.size !== undefined ? size(a.size) : undefined">
-        <AttachmentFigure :a="a" :anchor="`${r.anchor}-${a.id}`" />
-      </ReaderFold>
+      <div v-for="a in remaining" :key="a.id" class="result-attachment" :class="{ 'download-row': a.type === 'file' && a.availability === 'captured', 'inline-caption': inlineCaption(a) }">
+        <ReaderFold :id="`${r.anchor}-${a.id}-row`" :label="`${a.type === 'mermaid' || a.type === 'svg' ? 'Diagram' : TYPE_LABELS[a.type]} · ${a.caption}`"
+          :count="a.availability === 'unavailable' ? `${a.type === 'video' ? 'not captured' : 'unavailable'}: ${a.reason}` : a.type === 'file' && a.size !== undefined ? size(a.size) : undefined"
+          :state="a.availability === 'unavailable' ? 'unknown' : undefined" class="attachment-fold">
+          <AttachmentFigure :a="a" :anchor="`${r.anchor}-${a.id}`" :caption-in-row="inlineCaption(a)" />
+        </ReaderFold>
+        <a v-if="a.type === 'file' && a.availability === 'captured'" class="download" :href="`assets/${a.file}`" :download="a.name"><span aria-hidden="true">· </span>Download <span aria-hidden="true">→</span></a>
+      </div>
     </div>
     </CorrectedContent>
     <footer v-if="r.history.length || canonical || sources.length" class="result-extras flex flex-wrap items-start gap-x-[var(--indent)] gap-y-2">
@@ -79,3 +85,12 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     <ResultBlock v-if="opened" :key="opened.anchor" :r="opened" historical />
   </component>
 </template>
+
+<style scoped>
+.result-attachment { position: relative; }
+.inline-caption > :deep(.reader-fold > [data-slot="collapsible-trigger"][data-open]) { padding-inline-end: 10ch; }
+.download-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--spacing-2); }
+.attachment-fold :deep(.fold-count) { flex: 0 1 auto; text-align: end; overflow-wrap: anywhere; }
+.result[data-shape="metrics"] > .result-extras:not(:has([data-expanded])) { border-block-start: 1px solid var(--color-surface0); padding-block-start: var(--spacing-2); }
+.download { display: flex; align-items: center; gap: var(--spacing-1); min-block-size: var(--spacing-control); color: var(--color-text); font-size: var(--text-small); }
+</style>

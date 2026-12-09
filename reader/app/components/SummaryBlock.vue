@@ -5,6 +5,7 @@ const { flow } = useReaderState();
 
 const props = defineProps<{ close: CloseView }>();
 const summary = computed(() => flow.value!.summaries.get(props.close.id)!);
+const isCorrection = computed(() => props.close.decisions.some(d => d.corrects.length));
 </script>
 
 <template>
@@ -22,7 +23,15 @@ const summary = computed(() => flow.value!.summaries.get(props.close.id)!);
           </CorrectedContent>
         </div>
       </ReaderFold>
-      <p v-for="(e, i) in close.extra" :key="i" v-html="inline(e)" />
+      <div v-if="close.extra?.length" :class="{ 'summary-correction': isCorrection }" :data-state="isCorrection ? 'finished' : undefined">
+        <span v-if="isCorrection" class="state-dot" aria-hidden="true" />
+        <div><p v-for="(e, i) in close.extra" :key="i" v-html="inline(e)" /></div>
+      </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+.summary-correction { display: flex; align-items: baseline; gap: var(--spacing-2); }
+.summary-correction > .state-dot { flex: none; }
+</style>

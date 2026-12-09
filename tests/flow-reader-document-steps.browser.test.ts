@@ -60,7 +60,7 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     expect(await legacy.locator("li").allTextContents()).toEqual(["Keep the worker", "Read the log"]);
     expect(await legacy.locator("pre").textContent()).toBe("const saved = true;");
     expect(await legacy.locator("ol").evaluate(el => getComputedStyle(el).listStyleType)).toBe("decimal");
-    expect(await page.locator(`#${seeded.refs.runbook}-citations-row`).locator("ol").evaluate(el => getComputedStyle(el).listStyleType)).toBe("decimal");
+    expect(await page.locator(`#${seeded.refs.runbook}-citations-row`).getByText("[1]", { exact: false }).count()).toBeGreaterThan(0);
     await stagesButton(page).click();
     const stages = page.getByRole("dialog", { name: "Stages", exact: true });
     expect(await stages.getByText("active now", { exact: true }).isVisible()).toBe(true);

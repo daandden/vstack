@@ -43,6 +43,13 @@ const attempt = computed(() => {
 });
 const earlierAttempts = computed(() => props.q.asked_again_by.filter(id => id !== latestAttempt.value?.id));
 const earlier = computed(() => props.q.again ? ask(props.q.again) : undefined);
+const linkedResults = computed(() => {
+  if (!earlier.value || props.q.open) return [];
+  return props.q.result_links.map(link => ({
+    ...link,
+    summary: link.entry ? undefined : f.value.stages.find(s => s.results.some(r => r.id === link.result))?.results.find(r => r.id === link.result)?.summary,
+  }));
+});
 const optionLetter = (index: number) => String.fromCharCode(65 + index);
 const titleOf = (label: string) => label.replace(/^[A-Z]\.\s+/, "");
 const todayLetter = computed(() => {
@@ -122,9 +129,12 @@ const blockerHint = computed(() => {
     </p>
     <QuestionAnswer :q="q" />
     <EarlierAttempt v-if="earlier && !q.open" :id="`${q.id}-earlier-attempt`" :question="earlier" :label="`Q${earlier.q}${askedIn(earlier.id)}`" />
-    <ul v-if="earlier && !q.open && q.result_links.length" class="list-none">
-      <li v-for="link in q.result_links" :key="link.id"><ReaderLink :href="`#${link.anchor}`"><span v-html="inline(link.title)" /> <span aria-hidden="true">→</span></ReaderLink></li>
-    </ul>
+    <div v-if="linkedResults.length">
+      <ReaderFold v-for="link in linkedResults" :id="`${q.id}-reply-${link.anchor}`" :key="link.id" :label="link.title" quiet>
+        <p v-if="link.summary" v-html="inline(link.summary)" />
+        <ReaderLink class="reply-link" :href="`#${link.anchor}`">Open Result <span aria-hidden="true">→</span></ReaderLink>
+      </ReaderFold>
+    </div>
     <div class="question-folds">
       <ReaderFold :id="`${q.id}-details`" label="Details" quiet>
         <div class="fold-copy">
@@ -198,6 +208,7 @@ const blockerHint = computed(() => {
 .question-folds:has([data-slot="collapsible-trigger"][data-open]) { display: grid; }
 .fold-copy { display: grid; gap: var(--spacing-1); padding-block-end: var(--spacing-2); }
 .fold-copy dl > div, dl.fold-copy > div { display: grid; grid-template-columns: min(98px, 30%) minmax(0, 560px); column-gap: var(--indent); }
+.reply-link { color: inherit; }
 .fold-copy dt { color: var(--color-subtext0); font-size: var(--text-small); }
 .source-rows > * { min-block-size: 24px; align-content: center; color: var(--color-subtext1); }
 .source-rows > a { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-2); }

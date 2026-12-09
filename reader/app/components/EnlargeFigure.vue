@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, 
 import { Toggle } from "@ui-sdk/vue/toggle";
 import { tab } from "~/composables/navigation";
 
-const { title } = defineProps<{ title: string }>();
+const { title, captionInRow } = defineProps<{ title: string; captionInRow?: boolean }>();
 const trigger = useTemplateRef<{ $el: HTMLButtonElement }>("trigger");
 const viewport = useTemplateRef<HTMLElement>("viewport");
 const opened = shallowRef(false);
@@ -55,8 +55,8 @@ watch(tab, () => { opened.value = false; });
     <Dialog v-model:open="opened">
       <div class="grid min-w-0 gap-1">
         <div class="decision-visual grid" @click="openFromMedia"><slot name="media" :enlarged="false" /></div>
-        <div class="caption-row">
-          <span>{{ title }}</span>
+        <div class="caption-row" :class="{ 'inline-action': captionInRow }">
+          <span v-if="!captionInRow">{{ title }}</span>
           <DialogTrigger ref="trigger" data-reader-button="quiet" :aria-label="`Enlarge figure: ${title}`">
             Enlarge <span aria-hidden="true">→</span>
           </DialogTrigger>
@@ -90,6 +90,7 @@ watch(tab, () => { opened.value = false; });
 .decision-visual :deep(.diagram) { background: transparent; padding: 0; }
 .caption-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--spacing-2); color: var(--color-subtext1); font-size: var(--text-small); line-height: var(--leading-small); }
 .caption-row > [data-slot="dialog-trigger"] { padding: 0; min-block-size: var(--leading-small); font: inherit; white-space: nowrap; }
+.inline-action { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-block-size: var(--spacing-control); align-items: center; }
 .figure-backdrop { position: fixed; inset: 0; background: linear-gradient(color-mix(in oklch, var(--color-mantle) 65%, transparent) var(--bar), var(--color-mantle) var(--bar)); }
 .figure-dialog {
   position: fixed;

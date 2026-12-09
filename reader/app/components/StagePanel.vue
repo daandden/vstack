@@ -14,7 +14,8 @@ const empty = computed(() => !entries.value.card && !entries.value.earlierCount 
 const stageLabel = (id: string) => f.value.stage.get(id)?.label ?? id;
 const earlierCount = computed(() => {
   const { earlierCount: count, decidedCount } = entries.value;
-  return `${count} ${count === 1 ? "entry" : "entries"}${decidedCount ? ` · ${decidedCount} decided` : ""}`;
+  const hasWaitingCard = entries.value.card && f.value.question.get(entries.value.card.id)?.open;
+  return `${count} ${count === 1 ? "entry" : "entries"}${decidedCount && (hasWaitingCard || readerFolds.has(earlier.value)) ? ` · ${decidedCount} decided` : ""}`;
 });
 </script>
 

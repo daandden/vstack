@@ -415,7 +415,7 @@ test("an answer keeps its card in place while Next and the pill go to a blocker 
     expect(new URL(page.url()).hash).toBe(`#${waiting.refs.release}`);
     await page.goBack();
     await heading.waitFor();
-    await actThroughReader(page, "Needs you · 2", "press");
+    await actThroughReader(page, "Needs you · 1 of 2", "press");
     await page.getByRole("region", { name: "Overview", exact: true }).waitFor();
     expect(new URL(page.url()).hash).toBe(`#${waiting.refs.release}`);
     for (const view of [opened.stage, "overview", "topics"]) {

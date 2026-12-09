@@ -110,7 +110,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     })).toEqual(["18px", "24px"]);
     await actThroughReader(page, "Earlier attempt", "setOpen", true);
     expect(await earlierRow.getAttribute("aria-expanded")).toBe("true");
-    expect(await retry.getByRole("complementary", { name: "Correction notice" }).innerText()).toContain("Do not rely on this one.");
+    expect(await retry.getByRole("complementary", { name: "Correction notice" }).innerText()).toContain("Proceed with deployment. No longer current.");
     expect(await retry.getByText("Not a decision", { exact: true }).isVisible()).toBe(true);
     expect(await retry.getByText("Uncertainty is not permission. Ask again before deployment.", { exact: true }).isVisible()).toBe(true);
     await retry.getByRole("link", { name: /asked earlier/ }).click();
@@ -120,10 +120,10 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     await page.keyboard.press("n");
     expect(new URL(page.url()).hash).not.toBe(`#${corrected.refs.retry}`);
     const nonAnswers: Record<string, string> = {
-      headless: "No one was asked. A. Keep the recorded evidence stands in as the recommended answer. This is not your answer.",
-      cancelled: "The ask was cancelled. This is not your answer. The automatic selection, A. Keep the recorded evidence, is ignored.",
+      headless: "No one was asked. A stands in as the recommended answer. This is not your answer.",
+      cancelled: "The ask was cancelled. This is not your answer. The automatic selection, A, is ignored.",
       empty: "The ask came back empty. This is not your answer.",
-      "timed-out": "The ask timed out. This is not your answer. The automatic selection, A. Keep the recorded evidence, is ignored.",
+      "timed-out": "The ask timed out. This is not your answer. The automatic selection, A, is ignored.",
     };
     for (const [ref, text] of Object.entries({ picked: "Your pick: A. Keep the recorded evidence", written: "Retain the audit trail", headless: "Headless, not your answer", cancelled: "Cancelled, not your answer", empty: "Empty response, not your answer", "timed-out": "Timed out, not your answer", open: "Retired" })) {
       await page.goto(`${opened.live.url}#${q[ref]}`);

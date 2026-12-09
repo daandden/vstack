@@ -32,12 +32,20 @@ const git = computed(() => observations.value?.git);
 const gitBranch = computed(() => git.value?.records[0]);
 const gitTree = computed(() => git.value?.records[1]);
 const observedAt = computed(() => {
-  const dates = Object.values(observations.value ?? {}).map(o => o.observed_at).filter((at): at is string => !!at);
+  const dates = checksAndPRs.map(kind => observations.value?.[kind]?.observed_at).filter((at): at is string => !!at);
   return dates.sort().at(-1);
 });
-const observedAge = computed(() => readingAge(Date.parse(observedAt.value ?? ""), now.value));
+const observedAge = computed(() => readingAge(Date.parse(observedAt.value ?? ""), now.value)?.replace(/ minutes? ago$/, " min ago"));
 const sourceStatusRows = computed(() => (Object.keys(kinds) as (keyof Observations)[])
   .filter(kind => observations.value?.[kind] && (observations.value[kind].status !== "current" || !observations.value[kind].records.length)));
+function observationState(source: Observations[keyof Observations]) {
+  if (source.status === "unavailable") return "could not be read";
+  if (source.status === "unknown") {
+    if (source.provenance.adapter === "none") return "not set up";
+    return source.observed_at ? "none observed" : "not seen yet";
+  }
+  return source.status === "current" ? "none observed" : source.status;
+}
 function provenance(kind: keyof Observations) {
   const source = observations.value?.[kind];
   if (!source) return;
@@ -106,7 +114,7 @@ function provenance(kind: keyof Observations) {
       <li v-for="kind in sourceStatusRows" :key="kind" :data-observation="observations?.[kind]?.status">
         <ReaderFold :id="gitBranch && kind === 'git' ? 'observation-git-status' : `observation-${kind}-details`"
           :toggle-id="gitBranch && kind === 'git' ? undefined : `observation-${kind}`" reveal-on-link :label="kinds[kind]"
-          :count="observations?.[kind]?.status === 'current' ? 'none observed' : observations?.[kind]?.status">
+          :count="observationState(observations![kind])" :state="observations![kind].status === 'unavailable' ? 'failed' : 'unknown'" class="progress-detail">
           <p class="quiet">{{ provenance(kind) }}<template v-if="observations?.[kind]?.attempted_at"> · attempted {{ observations[kind].attempted_at }}</template></p>
           <p v-if="observations?.[kind]?.reason">{{ observations[kind].reason }}</p>
         </ReaderFold>

@@ -92,6 +92,9 @@ for (const colorScheme of ["dark", "light"] as const) {
       expect(await reported.innerText()).toMatch(/End to end\s+pending · reported by the agent$/i);
       expect(await observed.locator(".state-dot").isVisible()).toBe(true);
       expect(await reported.locator(".state-dot").isVisible()).toBe(true);
+      const notSetUp = list.getByRole("button", { name: "Code host not set up", exact: true });
+      await notSetUp.waitFor({ timeout: 2000 });
+      expect(await notSetUp.locator(".state-dot").isVisible()).toBe(true);
       await page.getByRole("button", { name: /Publish notes.*blocked: Wait for the publish window/ }).waitFor();
       await page.goto(`${flow.live.url}#${refs.e2e}-evidence`);
       await page.locator(id(`${refs.e2e}-evidence`)).waitFor();
@@ -159,6 +162,15 @@ for (const colorScheme of ["dark", "light"] as const) {
       const edit = comparison.getByRole("listitem").filter({ has: page.getByText("Delivery", { exact: true }) });
       const lines = (await edit.locator("p").allInnerTexts()).map(line => line.replace(/\s+/g, " ").trim());
       expect(lines).toEqual(["Delivery", "− Publish the older draft.", "+ Publish the approved copy."]);
+      const select = comparison.getByRole("combobox", { name: "Earlier snapshot" });
+      const note = comparison.getByText(/^Only changed parts/);
+      const open = comparison.getByRole("link", { name: /^Open revision 1/ });
+      const ordinaryInk = await heading.evaluate(el => getComputedStyle(el.closest("main") ?? document.body).color);
+      expect(await open.evaluate(el => getComputedStyle(el).color)).toBe(ordinaryInk);
+      const selectBox = (await select.boundingBox())!;
+      expect((await note.boundingBox())!.y - selectBox.y - selectBox.height).toBeLessThanOrEqual(4);
+      const sign = edit.getByText("−", { exact: true });
+      expect(Math.round((await sign.boundingBox())!.x - (await heading.boundingBox())!.x)).toBe(112);
       await comparison.getByRole("link", { name: "Open revision 1 →" }).click();
       await page.locator(id(`${first.refs.doc}-r1-s1`)).click();
       await page.locator(id(`${first.refs.doc}-r1`)).getByText("Publish the older draft.", { exact: true }).waitFor();

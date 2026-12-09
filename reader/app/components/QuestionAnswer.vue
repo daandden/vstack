@@ -6,8 +6,14 @@ const anchor = computed(() => anchorProp ?? `${q.id}-reading`);
 const answer = computed(() => q.answer);
 const response = computed(() => answer.value.response);
 const reading = computed(() => answer.value.reading);
+const priorReading = computed(() => {
+  const prior = answer.value.recorded_reading;
+  if (!prior) return;
+  const text = prior.outcome === "resolved" ? prior.decision : prior.unresolved;
+  return `${text}${/[.!?]$/.test(text) ? "" : "."}`;
+});
 const pick = computed(() => answer.value.picks?.join(", "));
-const automatic = computed(() => response.value?.picks?.map(letter => optionLabel(q, letter)).join(", "));
+const automatic = computed(() => response.value?.picks?.join(", "));
 const notAsked = {
   "timed-out": "The ask timed out. This is not your answer.",
   cancelled: "The ask was cancelled. This is not your answer.",
@@ -25,13 +31,13 @@ const askedAgain = computed(() => !response.value && !answer.value.legacy && !q.
 
 <template>
   <div v-if="nonAnswer || pick && showPick || response?.text !== undefined || answer.legacy || reading || q.retired || askedAgain || !q.open && !pick" class="answer" :id="anchor">
-    <CorrectedContent v-if="answer.recorded_reading" :id="anchor" :notice="answer">
-      <template v-if="answer.recorded_reading.outcome === 'resolved'">
-        <p v-html="inline(answer.recorded_reading.decision)" />
-        <p v-html="inline(answer.recorded_reading.basis)" />
-      </template>
-      <p v-else v-html="inline(answer.recorded_reading.unresolved)" />
-    </CorrectedContent>
+    <aside v-if="priorReading && answer.correction" aria-label="Correction notice">
+      <dl class="answer-lines">
+        <dt>Corrected</dt><dd v-html="inline(answer.correction.reason)" />
+        <dt>Old reading</dt><dd><span v-html="inline(priorReading)" /> No longer current.</dd>
+        <dt>Corrected by</dt><dd><ReaderLink class="correction-link" :href="`#${answer.correction.head.anchor}`">{{ answer.correction.head.title }} <span aria-hidden="true">→</span></ReaderLink></dd>
+      </dl>
+    </aside>
     <CorrectionNotice v-else :notice="answer" />
     <p v-if="nonAnswer">{{ nonAnswer }}</p>
     <p v-if="askedAgain">This attempt was asked again before an answer was recorded.</p>
@@ -67,5 +73,6 @@ const askedAgain = computed(() => !response.value && !answer.value.legacy && !q.
 .answer-lines:empty { display: none; }
 .answer-lines > dt { font-size: var(--text-small); line-height: var(--leading-small); }
 .answer-lines > dd { margin: 0; color: var(--color-text); }
+.correction-link { color: inherit; }
 .verbatim { white-space: pre-wrap; }
 </style>

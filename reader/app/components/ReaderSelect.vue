@@ -15,7 +15,7 @@ const value = defineModel<string | null>({ required: true });
   <Select v-model="value" :items="items" :aria-label="label">
     <SelectTrigger v-bind="$attrs" :aria-label="label">
       <span><span v-if="prefix" aria-hidden="true">{{ prefix }}</span><SelectValue /></span>
-      <span class="i-lucide-chevron-down flex-none" aria-hidden="true" />
+      <span class="i-lucide-chevrons-up-down flex-none" aria-hidden="true" />
     </SelectTrigger>
     <SelectContent>
       <SelectItem v-for="item in items" :key="item.value" :value="item.value" class="reader-control">

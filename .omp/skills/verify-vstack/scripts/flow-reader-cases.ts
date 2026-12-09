@@ -14,11 +14,12 @@ export async function results(f: Fixture, filter?: string) {
 	const cases = variants.filter(c => !filter || filter.split(',').includes(c.kind));
 	if (!cases.length) throw Error(`No Result fixture matches ${filter}`);
 	f.file('handoff.mmd', 'flowchart LR\n a[OpenPencil]:::external --> b["one skill"]:::changed --> c[("approved copy")]:::store --> d["later steps"]\n');
-	f.file('proto.html', '<!doctype html><title>Card draft</title><details><summary>Earlier in this Stage</summary>One earlier item</details>');
-	f.file('trace.json', '{"fixture":"reader","event":"opened"}\n');
+	f.file('proto.html', '<!doctype html><meta name="color-scheme" content="light dark"><title>Card draft</title><style>body{font:14px monospace}details{margin:1em}</style><details><summary>Earlier in this Stage</summary>One earlier item</details>');
+	const trace = '{"fixture":"reader","event":"opened"}\n';
+	f.file('trace.json', cases.some(c => c.kind === 'attachments') ? trace.padEnd(48 * 1024) : trace);
 	if (cases.some(c => c.kind === 'attachments')) {
-		for (const [duration, args] of [['0.1', ['-frames:v', '1', 'card.png']], ['1', ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', 'walk.mp4']]] as const) {
-			const media = Bun.spawnSync(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=0x313244:s=320x180:d=${duration}`, ...args], { cwd: join(f.out, 'project'), stdout: 'pipe', stderr: 'pipe' });
+		for (const [duration, args] of [['0.1', ['-frames:v', '1', 'card.png']], ['42', ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', 'walk.mp4']]] as const) {
+			const media = Bun.spawnSync(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=0x313244:s=240x72:r=10:d=${duration}`, ...args], { cwd: join(f.out, 'project'), stdout: 'pipe', stderr: 'pipe' });
 			if (media.exitCode) throw Error(`ffmpeg fixture: ${media.stderr}`);
 		}
 	}
@@ -53,7 +54,8 @@ export async function results(f: Fixture, filter?: string) {
 					...decisions.map(({ question }) => ({ kind: 'corrects', target: `${original['old-summary']}/${question}`, replacement: `example/${question}`,
 						reason: question === storage ? 'The answer names PikPak.' : 'The replacement Summary keeps this decision unchanged.' }))).example;
 			} else {
-				const last = items.at(-1)!;
+				const item = items.at(-1)!;
+				const last = family === 'metrics' ? { ...item, canonical: { file: 'trace.json' } } : item;
 				const revision = family === 'document' || family === 'table' || family === 'metrics';
 				const sections = family === 'document' && 'sections' in last ? last.sections as { heading: string; blocks: object[] }[] : undefined;
 				const published = f.send(flow, ...items.slice(0, -1), sections ? {
@@ -106,6 +108,7 @@ export async function results(f: Fixture, filter?: string) {
 					if (!c.state) await fold(/^Evidence for Official tool/);
 				} else if (family === 'metrics') {
 					await entry.getByRole('heading', { name: new RegExp(`reported ${c.state === 'no-difference' ? 'no measurable difference' : c.state ?? 'worse'}`) }).waitFor();
+					await entry.getByRole('button', { name: 'Sources · 1', exact: true }).waitFor();
 				} else if (family === 'quiz') {
 					const outcome = c.state === 'host-offline' ? /host is unavailable/i : c.state === 'no-storage' ? /Browser storage is unavailable/ :
 						c.state === 'pending' ? /waiting to sync/ : c.state === 'empty' ? /Enter an answer/ : c.state === 'wrong' ? /^Not yet\./ : /^Correct\./;
@@ -113,6 +116,7 @@ export async function results(f: Fixture, filter?: string) {
 				} else if (family === 'demo') {
 					await entry.getByText(c.state === 'open' ? 'Open' : 'Folded', { exact: true }).first().waitFor();
 					await fold('How it works');
+					await entry.getByText(/when Has content is yes/).waitFor();
 				} else if (family === 'topic') await fold(/^Sources/);
 				else if (family === 'summary') {
 					await entry.getByRole('button', { name: /^10 decisions the agent made/ }).and(entry.locator('[aria-expanded=false]')).waitFor();
@@ -121,8 +125,14 @@ export async function results(f: Fixture, filter?: string) {
 				else if (family === 'timeline') await fold(/Upload with the read-only/);
 				else if (family === 'ledger') { await fold(/cannot upload/i); await fold(/cannot delete/i); }
 				else if (family === 'review' || family === 'cards') await fold(/Fold state kept in two places/);
-				else if (family.startsWith('prototype')) await fold('How to run it');
-				else if (family === 'attachments') { await fold(/the card at 880 px/i); await fold(/walking through one question/i); }
+				else if (family.startsWith('prototype')) {
+					await fold('How to run it');
+					await entry.getByText('cd .scratch/card-draft && bun run dev', { exact: true }).waitFor();
+				} else if (family === 'attachments') {
+					await fold(/the card at 880 px/i); await fold(/walking through one question/i);
+					await entry.getByRole('link', { name: 'Download', exact: true }).waitFor();
+					await entry.getByText('0:42', { exact: true }).waitFor();
+				}
 			};
 			try {
 				await f.view(c.kind, c.height, `${flow.live.url}#${target}`, async page => {
@@ -161,6 +171,7 @@ export async function results(f: Fixture, filter?: string) {
 						await entry.getByRole('button', { name: /Check answer: 1/ }).click();
 						await entry.getByRole('textbox').fill(c.state === 'empty' ? '' : 'two');
 						await entry.getByRole('button', { name: /Check answer: 2/ }).click();
+						await page.mouse.move(0, 0);
 						if (c.state === 'no-storage') await entry.getByText(/Browser storage is unavailable/).waitFor();
 						if (c.state === 'pending') await entry.getByText(/waiting to sync/).waitFor();
 					}
@@ -185,8 +196,15 @@ export async function results(f: Fixture, filter?: string) {
 
 export async function states(f: Fixture) {
 	const flow = f.open('UI SDK and OpenPencil');
-	f.send(flow, topic('access', 'What agent access means'), topic('bridge', 'Agent bridge'), topic('design', 'Design baseline'));
-	const refs = f.send(flow, round(now, q('current', "Should vstack's UI guide keep agent access on every new screen?", { options: [option('Only when the spec asks', 'Keeps screens simpler.', 'Screen specs must opt in.'), option('Every new screen', 'Agents can test every screen.', 'Each screen keeps one more step.', { as_today: true })] }), q('next', 'Should designs use our theme colours?')));
+	const status = 'UI SDK for controls and OpenPencil for design are settled.';
+	const topics = f.send(flow, topic('access', 'What agent access means'), topic('bridge', 'Agent bridge'), topic('design', 'Design baseline'));
+	const earlier = ['Move the reader to UI SDK now?', 'Style UI SDK with our own colours only?', 'Keep local edits to the interface guide?', 'Call the new source the interface guide?', 'Should agents build from an approved OpenPencil copy or the live editor?', 'Where is the agreed design kept?']
+		.map((title, i) => q(`earlier-${i + 1}`, title, i === 5 ? { topics: [topics.design] } : {}));
+	const refs = f.send(flow, round(status, ...earlier,
+		q('current', "Should vstack's UI guide keep agent access on every new screen?", {
+			description: "In a checkout test, an agent could fill in the address and press Pay. Today vstack's guide, like UI SDK's own, requires agent access and a test on every new screen.",
+			options: [option('Only when the spec asks', 'Keeps screens simpler.', 'Screen specs must opt in.'), option('Every new screen', 'Agents can test every screen.', 'Each screen keeps one more step.', { as_today: true })], topics: [topics.access, topics.bridge],
+		}), q('next', 'Should designs use our theme colours?')), ...earlier.map(item => pick(item.ref)));
 	const base = flow.live.url;
 	const versions = new URL('versions', base).href;
 	const height = 2124;
@@ -215,7 +233,6 @@ export async function states(f: Fixture) {
 		await page.getByText(/Last seen:.*was waiting for you/).filter({ visible: true }).waitFor();
 		await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('host stopped answering', { exact: true }).waitFor();
 	});
-	await f.view('topics', height, `${base}#topics`, page => page.getByRole('region', { name: 'Topic notes' }).getByRole('heading', { name: 'Notes · 3' }).waitFor());
 	const pages = await Promise.all(themes.map(theme => f.openPage(theme, height)));
 	try {
 		const reading = async (i: number) => pages[i]!.page.locator('[data-stage-card]').evaluate(el => ({ y: el.getBoundingClientRect().y, hash: location.hash, timeOrigin: performance.timeOrigin }));
@@ -229,10 +246,20 @@ export async function states(f: Fixture) {
 			await f.shot('answer', page, themes[i]!, { errors, check: async page => {
 				await page.locator(`[data-stage-card][data-reading="${refs.current}"]`).getByText('Your pick: B. Every new screen', { exact: true }).waitFor();
 				await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('your answer just arrived', { exact: true }).waitFor();
+				await page.getByRole('navigation', { name: 'Flow navigation' }).getByRole('button', { name: 'Needs you · 1 of 1', exact: true }).waitFor();
+				await page.getByRole('button', { name: /^Q8 Should designs use our theme colours/ }).waitFor();
 			} });
 		}
 	} catch (error) { f.report('answer', error); }
 	finally { await Promise.all(pages.map(({ page }) => page.context().close())); }
+	f.send(flow, round(status, q('ninth', 'Call the saved file a Design baseline?', { topics: [topics.design] })), pick('ninth'));
+	await f.view('topics', height, `${base}#topics`, async page => {
+		const notes = page.getByRole('region', { name: 'Topic notes' });
+		await notes.getByRole('heading', { name: 'Notes · 3' }).waitFor();
+		for (const name of ['What agent access means asked in Q7', 'Agent bridge asked in Q7', 'Design baseline asked in Q6, Q9']) {
+			await notes.getByRole('button', { name, exact: true }).waitFor();
+		}
+	});
 	const response = await fetch(versions);
 	if (!response.ok) throw Error(`Reader versions: HTTP ${response.status}`);
 	const previous = await response.json();

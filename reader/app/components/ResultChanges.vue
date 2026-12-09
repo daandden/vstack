@@ -86,9 +86,9 @@ const changes = computed(() => {
 </script>
 
 <template>
-  <section :id="`${r.id}-changes`" class="revision-compare grid min-w-0 gap-1.5 text-small" :aria-label="`Changes to ${r.title}`" :data-expanded="open ? '' : undefined">
+  <section :id="`${r.id}-changes`" class="revision-compare grid min-w-0 gap-1.5 text-small" :class="{ 'revision-compare-table': r.shape === 'table' }" :aria-label="`Changes to ${r.title}`" :data-expanded="open ? '' : undefined">
     <ReaderFold :id="`${r.anchor}-compare`" label="Compare revisions" :count="`· ${r.history.length + 1}`" quiet>
-      <div :id="anchor(earlier)" class="grid gap-2.5">
+      <div :id="anchor(earlier)" class="grid gap-1">
       <div class="flex flex-wrap items-center gap-2">
         <label class="quiet" :for="`${r.id}-earlier`">Compare with</label>
         <ReaderSelect
@@ -99,7 +99,7 @@ const changes = computed(() => {
           class="w-65 max-w-full"
           @update:model-value="selected = Number($event)"
         />
-        <ReaderLink :href="`#${earlier.anchor}`">Open revision {{ earlier.revision }}<template v-if="earlier.edit !== undefined"> · Edit {{ earlier.edit }}</template> →</ReaderLink>
+        <ReaderLink class="open-revision" :href="`#${earlier.anchor}`">Open revision {{ earlier.revision }}<template v-if="earlier.edit !== undefined"> · Edit {{ earlier.edit }}</template> →</ReaderLink>
       </div>
       <p class="quiet">Only changed parts are shown: what was removed, then what was added.</p>
       <ul v-if="changes.length" class="change-list list-none">
@@ -122,14 +122,15 @@ const changes = computed(() => {
 </template>
 
 <style scoped>
-.revision-compare[data-expanded] {
+.revision-compare[data-expanded], .revision-compare-table {
   flex-basis: 100%;
   border-block-start: 1px solid var(--color-surface0);
   padding-block-start: var(--spacing-2);
 }
+.open-revision { color: var(--color-text); }
 .change-list { display: grid; gap: var(--spacing-1); }
-.change-list > li { display: grid; grid-template-columns: min(18ch, 30%) minmax(0, 1fr); gap: var(--spacing-1); overflow-wrap: anywhere; }
-.change-line { display: grid; grid-template-columns: 1ch minmax(0, 1fr); gap: var(--spacing-1); white-space: pre-wrap; font-size: var(--text-body); line-height: var(--leading-body); }
+.change-list > li { display: grid; grid-template-columns: min(7rem, 30%) minmax(0, 1fr); overflow-wrap: anywhere; }
+.change-line { display: grid; grid-template-columns: var(--indent) minmax(0, 1fr); white-space: pre-wrap; font-size: var(--text-body); line-height: var(--leading-body); }
 .removed { color: var(--color-red); }
 .added { color: var(--color-green); }
 .change-line :is(del, ins) { text-decoration: none; }

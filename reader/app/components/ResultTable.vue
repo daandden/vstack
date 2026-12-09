@@ -148,7 +148,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
             scope="col"
             :aria-sort="column.getCanSort() ? sortState(column) : undefined"
             class="result-cell text-flow-subtext"
-            :class="{ 'result-number': labels[i]?.type === 'number' }"
+            :class="{ 'result-number': labels[i]?.type === 'number', 'asked-column': column.id === 'questions' }"
           >
             <Button v-if="column.getCanSort()" class="sort-button" :aria-label="`Sort by ${column.columnDef.header}`" @click="column.toggleSorting()">
               <span v-html="inline(String(column.columnDef.header))" />
@@ -241,6 +241,8 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   text-align: start;
   overflow-wrap: break-word;
 }
+
+.asked-column { width: 30%; }
 
 .result-status {
   display: inline-flex;

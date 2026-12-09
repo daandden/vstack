@@ -11,6 +11,10 @@ const ask = (id: string) => flow.value!.question.get(id);
 <template>
   <p v-if="questions.length" class="flex flex-wrap items-baseline gap-x-2 text-small text-flow-subtext">
     <span v-if="!inTable">Asked in</span>
-    <template v-for="(id, i) in questions" :key="id"><span v-if="i" aria-hidden="true">·</span><ReaderLink :href="`#${id}`">{{ askName(id) }}<template v-if="stage && ask(id)?.stage !== stage"> in {{ flow?.stage.get(ask(id)!.stage)?.label }}</template> →</ReaderLink></template>
+    <template v-for="(id, i) in questions" :key="id"><span v-if="i" aria-hidden="true">·</span><ReaderLink class="asked-link" :href="`#${id}`">{{ askName(id) }}<template v-if="stage && ask(id)?.stage !== stage"> in {{ flow?.stage.get(ask(id)!.stage)?.label }}</template><template v-if="!inTable"> →</template></ReaderLink></template>
   </p>
 </template>
+
+<style scoped>
+.asked-link { color: var(--color-text); }
+</style>

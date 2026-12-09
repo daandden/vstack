@@ -14,16 +14,20 @@ const listCount = (blocks: DocView['sections'][number]['blocks']) => {
 const heading = (id: string) => props.doc.sections.find((s) => s.anchor === id)?.heading ?? id;
 const code = (text: string, language?: string) => {
   const hl = highlighter(language);
-  return text.split("\n").map((l) => markTrailing(hl.line(l)).map((t) => (t.kind ? `<span class="tok-${t.kind}">${esc(t.text)}</span>` : esc(t.text))).join("")).join("\n");
+  const lines = text.split("\n");
+  return lines.map((line, i) => {
+    const painted = markTrailing(hl.line(line)).map(t => t.kind ? `<span class="tok-${t.kind}">${esc(t.text)}</span>` : esc(t.text)).join("");
+    return `<span class="line" data-old="${i + 1}">${painted}${i < lines.length - 1 ? "\n" : ""}</span>`;
+  }).join("");
 };
 </script>
 
 <template>
-  <div class="grid border-bs border-flow-line pbs-2 [&_.cite]:text-small [&_.cite]:font-semibold [&_.cite]:tabular-nums [&_.cite]:no-underline [&_.bullets]:grid [&_.bullets]:list-disc [&_.bullets]:gap-0.5 [&_.bullets]:ps-5 [&_.bullets]:marker:text-flow-dimmed">
+  <div class="document-body grid border-bs border-flow-line pbs-2 [&_.cite]:text-small [&_.cite]:text-flow-text [&_.cite]:tabular-nums [&_.cite]:no-underline [&_.bullets]:grid [&_.bullets]:list-disc [&_.bullets]:gap-0.5 [&_.bullets]:ps-5 [&_.bullets]:marker:text-flow-dimmed">
     <ReaderFold v-for="sec in doc.sections" :key="sec.anchor" :id="`${sec.anchor}-row`" :toggle-id="sec.anchor" :label="sec.heading" :count="listCount(sec.blocks)" reveal-on-link class="doc-section">
       <div class="grid gap-2">
       <template v-for="(b, i) in sec.blocks" :key="i">
-        <div v-if="'prose' in b" class="grid gap-1.5" v-html="prose(b.prose, cites)" />
+        <div v-if="'prose' in b" class="doc-prose grid gap-1.5" v-html="prose(b.prose, cites)" />
         <component :is="b.ordered ? 'ol' : 'ul'" v-else-if="'list' in b" class="grid gap-0.5 ps-5 marker:text-flow-dimmed" :class="b.ordered ? 'list-decimal' : 'list-disc'">
           <li v-for="(t, j) in b.list" :key="j" v-html="inline(t, cites)" />
         </component>
@@ -49,7 +53,7 @@ const code = (text: string, language?: string) => {
             </template>
           </EnlargeFigure>
         </figure>
-        <CodeFrame v-else-if="'code' in b" :html="code(b.code, b.language)" :language="b.language">
+        <CodeFrame v-else-if="'code' in b" :html="code(b.code, b.language)" kind="code" :language="b.language">
           <template v-if="b.language || b.source" #caption>{{ [b.language, b.source].filter(Boolean).join(" · ") }}</template>
         </CodeFrame>
         <AttachmentFigure v-else-if="shown.get(b.figure)" :a="shown.get(b.figure)!" :anchor="`${sec.anchor}-f${i + 1}`" />
@@ -60,10 +64,10 @@ const code = (text: string, language?: string) => {
       <ul class="grid list-disc gap-0.5 ps-5 marker:text-flow-dimmed"><li v-for="(l, i) in doc.limitations" :key="i" v-html="inline(l)" /></ul>
     </ReaderFold>
     <ReaderFold v-if="doc.citations.length" :id="`${doc.citationsAnchor}-row`" :toggle-id="doc.citationsAnchor" label="Citations" reveal-on-link>
-      <ol class="grid list-decimal gap-0.5 ps-5 marker:text-flow-dimmed">
+      <ol class="citation-list grid list-none gap-0.5">
         <li v-for="c in doc.citations" :id="c.anchor" :key="c.anchor">
-          <span v-html="inline(c.text)" />
-          <a v-for="s in c.cited_in" :key="s" class="text-small font-semibold tabular-nums no-underline" :href="`#${s}`"> Cited in <span v-html="inline(heading(s))" /></a>
+          <span>[{{ c.n }}] <span v-html="inline(c.text)" /></span><template v-if="c.cited_in.length">, </template>
+          <a v-for="(s, n) in c.cited_in" :key="s" class="text-flow-text no-underline" :href="`#${s}`"><template v-if="n"> · </template><template v-else>Cited in </template><span v-html="inline(heading(s))" /></a>
         </li>
       </ol>
     </ReaderFold>
@@ -72,6 +76,9 @@ const code = (text: string, language?: string) => {
 
 <style scoped>
 .procedure { container-type: inline-size; }
+.document-body:has(.doc-section:first-child > [data-open]) { border-block-start-color: transparent; }
+.document-body :deep([data-slot="collapsible-trigger"][data-open] > .fold-label) { font-weight: var(--font-weight-semibold); }
+.doc-prose { max-inline-size: 680px; }
 
 @container (inline-size >= 32rem) {
   .procedure-content {

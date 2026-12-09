@@ -100,7 +100,7 @@ test("the agent can open menu destinations and change reader preferences without
     expect((await bridge(page, "Research", "press")).ok).toBe(true);
     await page.getByRole("region", { name: "Research", exact: true }).waitFor();
     expect((await bridge(page, "Contents", "setOpen")).ok).toBe(true);
-    expect((await bridge(page, "Why the report changed", "press")).ok).toBe(true);
+    expect((await bridge(page, "Background", "press")).ok).toBe(true);
     await page.getByRole("heading", { name: "Why the report changed", exact: true }).waitFor();
     expect(await page.getByRole("button", { name: /^Earlier in this Stage/ }).getAttribute("aria-expanded")).toBe("true");
     expect((await bridge(page, "Reader", "setOpen")).ok).toBe(true);
@@ -113,7 +113,7 @@ test("the agent can open menu destinations and change reader preferences without
     await page.keyboard.press("g");
     expect(await page.getByRole("dialog", { name: "Contents" }).count()).toBe(0);
     await page.getByRole("button", { name: "Reader", exact: true }).click();
-    expect(await page.getByRole("dialog", { name: "Reader" }).getByText("Next open question", { exact: false }).isVisible()).toBe(true);
+    expect(await page.getByRole("dialog", { name: "Reader" }).getByText("Next thing that needs you", { exact: false }).isVisible()).toBe(true);
     const shortcuts = page.getByRole("switch", { name: "Single-key shortcuts" });
     expect(await shortcuts.getAttribute("aria-checked")).toBe("false");
     await shortcuts.click();

@@ -66,11 +66,11 @@ function cond(c: Condition): string {
 const effect = (name: string, e: Effect) =>
   "add" in e ? `${label.value.get(name)} ${e.add < 0 ? "−" : "+"} ${Math.abs(e.add)}` : "toggle" in e ? `${label.value.get(name)} flips` : `${label.value.get(name)} becomes ${demoValue(e.set)}`;
 function rule(t: Transition): string {
-  const from = t.from ? `From ${t.from.map((s) => label.value.get(s)).join(" or ")}` : "From any state";
+  const from = t.from ? `from ${t.from.map((s) => label.value.get(s)).join(" or ")}` : "from any state";
   const when = t.when ? `, when ${cond(t.when)}` : "";
   const to = t.to ? `go to ${label.value.get(t.to)}` : "stay";
   const set = t.set ? `; ${Object.entries(t.set).map(([k, e]) => effect(k, e)).join(", ")}` : "";
-  return `${from}${when}: ${to}${set}`;
+  return `${from}${when}, ${to}${set}.`;
 }
 </script>
 
@@ -89,13 +89,11 @@ function rule(t: Transition): string {
       <Button data-reader-button="quiet" data-reset @click="reset">Reset</Button>
     </div>
     <ReaderFold :id="`${id}-instructions`" label="How it works" class="border-bs border-flow-line pbs-1">
-      <dl class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-3 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0">
-        <template v-for="a in demo.actions" :key="a.name">
-          <dt>{{ a.label }}</dt>
-          <dd><ul class="grid list-disc gap-0.5 ps-5 marker:text-flow-dimmed"><li v-for="(t, i) in a.transitions" :key="i">{{ rule(t) }}</li></ul></dd>
+      <ul class="bullets">
+        <template v-for="(a, actionIndex) in demo.actions" :key="a.name">
+          <li v-for="(t, i) in a.transitions" :key="i">{{ a.label }}: {{ rule(t) }}<template v-if="actionIndex === demo.actions.length - 1 && i === a.transitions.length - 1"> Otherwise unavailable.</template></li>
         </template>
-      </dl>
-      <p class="text-small text-flow-subtext">The first line that applies runs; with none, the action is unavailable. Reset returns to {{ label.get(demo.start) }} with every starting value.</p>
+      </ul>
     </ReaderFold>
   </div>
 </template>

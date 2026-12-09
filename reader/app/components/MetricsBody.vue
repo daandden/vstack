@@ -35,7 +35,7 @@ const change = (v: ValueView, unit: string) => {
         </template></template>
       </dl>
       <div class="relative overflow-x-auto">
-        <table class="w-full border-collapse tabular-nums [&_th]:text-small [&_th]:font-semibold [&_th]:text-flow-subtext [&_th]:px-2 [&_th]:py-1 [&_th]:border-be [&_th]:border-flow-line [&_th]:text-start [&_th]:align-top [&_td]:px-2 [&_td]:py-1 [&_td]:border-be [&_td]:border-flow-line [&_td]:text-start [&_td]:align-top [&_td]:whitespace-nowrap [&_tr:target]:bg-flow-accented">
+        <table class="w-full border-collapse tabular-nums [&_th]:text-small [&_th]:font-semibold [&_th]:text-flow-subtext [&_th]:px-2 [&_th]:py-1 [&_thead_th]:border-be [&_thead_th]:border-flow-line [&_th]:text-start [&_th]:align-top [&_td]:px-2 [&_td]:py-1 [&_td]:text-start [&_td]:align-top [&_td]:whitespace-nowrap [&_tr:target]:bg-flow-accented">
           <thead>
             <tr><th scope="col">Series</th><th scope="col">Value</th><th scope="col">Samples</th><th scope="col">Uncertainty</th><th v-if="hasBaseline" scope="col">Change from baseline</th></tr>
           </thead>
@@ -43,8 +43,8 @@ const change = (v: ValueView, unit: string) => {
             <tr v-for="v in me.values" :id="v.anchor" :key="v.anchor" :data-missing="v.missing ? '' : undefined">
               <th scope="row" class="whitespace-nowrap text-body! font-normal! text-flow-text!"><span v-html="inline(v.label)" /><span v-if="v.baseline" class="text-small text-flow-subtext"> (baseline)</span></th>
               <template v-if="v.missing">
-                <td class="value"><span class="font-semibold text-flow-dimmed">missing</span> <span class="text-small text-flow-subtext" v-html="inline(v.missing.reason ?? 'not reported')" /></td>
-                <td /><td /><td v-if="hasBaseline" />
+                <td class="value"><span class="font-semibold text-flow-dimmed">missing</span><span v-if="!hasBaseline && v.missing.reason" class="ms-1 text-small text-flow-subtext" v-html="inline(v.missing.reason)" /></td>
+                <td /><td /><td v-if="hasBaseline" class="text-flow-subtext" v-html="inline(v.missing.reason ?? 'not reported')" />
               </template>
               <template v-else>
                 <td class="value">

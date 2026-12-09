@@ -15,6 +15,7 @@ onMounted(() => void syncLearning());
 
 <template>
   <div class="quiz grid gap-2" @keydown.stop>
+    <p>Practice only. These answers settle no real question and approve no work.</p>
     <QuizQuestion v-for="q in quiz.questions" :key="q.ref" :q="q" :attempts="tries(q.ref)" @answer="recordAnswer(q.ref, $event)" />
     <p class="text-small text-flow-subtext" role="status">
       <template v-if="!durableLocal">Browser storage is unavailable. Unsynced attempts may be lost when this page closes.</template>
@@ -22,6 +23,5 @@ onMounted(() => void syncLearning());
       <template v-else-if="syncError">The Local Flow host is unavailable. Saved progress remains in this browser.</template>
       <template v-else>Progress saved with the Flow.</template>
     </p>
-    <p class="text-small text-flow-subtext">Learning progress only. These answers do not settle real asks or authorize work.</p>
   </div>
 </template>

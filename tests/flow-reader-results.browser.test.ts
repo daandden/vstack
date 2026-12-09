@@ -149,9 +149,9 @@ test("all Results retain compact themed rendering, learning progress and isolate
     await page.frameLocator(`#${seeded.refs.artifact} iframe`).getByRole("button", { name: "Try prototype" }).click();
     expect(await page.frameLocator(`#${seeded.refs.artifact} iframe`).getByRole("button", { name: "Prototype works" }).isVisible()).toBe(true);
     const quiz = page.locator(`#${seeded.refs.quiz}`);
-    for (const [colorScheme, correct, incorrect] of [
-      ["light", "oklch(0.625 0.177 140.4)", "oklch(0.692 0.204 42.4)"],
-      ["dark", "oklch(0.858 0.109 142.7)", "oklch(0.824 0.101 52.6)"],
+    for (const [colorScheme, text, correct, incorrect] of [
+      ["light", "oklch(0.492 0.038 279.3)", "oklch(0.625 0.177 140.4)", "oklch(0.692 0.204 42.4)"],
+      ["dark", "oklch(0.817 0.04 272.9)", "oklch(0.858 0.109 142.7)", "oklch(0.824 0.101 52.6)"],
     ] as const) {
       const themed = await browser.newContext({ colorScheme });
       try {
@@ -166,7 +166,9 @@ test("all Results retain compact themed rendering, learning progress and isolate
         ] as const) {
           await question.getByRole("radio", { name: option }).click();
           await question.getByRole("button", { name: "Check answer" }).click();
-          expect(await question.getByRole("status").filter({ hasText: feedback }).evaluate(el => getComputedStyle(el).color)).toBe(color);
+          const status = question.getByRole("status").filter({ hasText: feedback });
+          expect(await status.evaluate(el => getComputedStyle(el).color)).toBe(text);
+          expect(await status.locator(".state-dot").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(color);
         }
         expect(await quizPage.getByRole("status").filter({ hasText: "Lesson in progress." }).isVisible()).toBe(true);
       } finally { await themed.close(); }

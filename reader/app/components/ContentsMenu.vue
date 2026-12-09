@@ -8,7 +8,10 @@ const entries = computed((): ContentsRow[] => {
     ...flow.topicNotes.map(({ topic, anchor }) => ({ id: `${anchor}-toggle`, label: topic.title })),
     ...flow.topicHistory,
   ];
-  if (tab.value !== 'overview') return flow.stageEntries.get(tab.value)?.contents ?? [];
+  if (tab.value !== 'overview') {
+    const background = flow.stage.get(tab.value)?.background?.id;
+    return flow.stageEntries.get(tab.value)?.contents.map(entry => entry.id === background ? { ...entry, label: 'Background' } : entry) ?? [];
+  }
   return [
     ...(flow.waiting.count ? [{ id: 'overview:decisions', label: 'Needs you', hint: String(flow.waiting.count) }] : []),
     ...(visit.value != null ? [{ id: 'overview:visit-row', label: 'Changed since you last looked', hint: visit.value ? String(visit.value) : undefined }] : []),

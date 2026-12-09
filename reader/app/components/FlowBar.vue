@@ -19,12 +19,12 @@ const view = computed(() => {
   const stage = f.value.stage.get(tab.value);
   return stage ? stageWorkName(f.value, stage) : tab.value === "topics" ? "Topics" : "Overview";
 });
+const recentAnswer = shallowRef<string>();
 const pill = computed(() => {
   const id = stageCards.get(tab.value) ?? f.value.stageEntries.get(tab.value)?.openEntry?.id;
-  const rank = id ? f.value.waiting.rank.get(id) : undefined;
+  const rank = id ? f.value.waiting.rank.get(id) ?? (id === recentAnswer.value ? 0 : undefined) : undefined;
   return `Needs you · ${rank === undefined ? f.value.waiting.count : `${rank + 1} of ${f.value.waiting.count}`}`;
 });
-const recentAnswer = shallowRef<string>();
 const cardId = (view: NonNullable<typeof flow.value>) => stageCards.get(tab.value) ?? view.stageEntries.get(tab.value)?.openEntry?.id;
 watch(flow, (updated, previous, onCleanup) => {
   if (!previous || !updated) return;
