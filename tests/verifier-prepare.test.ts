@@ -54,16 +54,36 @@ function fixture() {
 
 function preSpawnFixture() {
   const f = fixture();
+  mkdirSync(join(f.shared, "scripts"));
+  writeFileSync(join(f.shared, "package.json"), JSON.stringify({ scripts: { check: "bun scripts/drive.ts" } }));
+  writeFileSync(join(f.shared, "scripts/drive.ts"), "console.log('drive');\n");
+  writeFileSync(join(f.shared, "notes.txt"), "unrelated\n");
+  git(f.shared, "add", "."); git(f.shared, "commit", "-qm", "proof commands");
+  const head = git(f.shared, "rev-parse", "HEAD");
   const scratch = join(f.dir, "scratch"); mkdirSync(scratch);
+  const helper = join(f.dir, "verify-skill", "scripts", "controller.ts");
+  mkdirSync(join(f.dir, "verify-skill", "scripts"), { recursive: true }); writeFileSync(helper, "export {};\n");
   const expectedPath = join(scratch, "expected.json");
   const expected = {
-    head_sha: f.head, base_sha: f.base, patch_id: "a".repeat(40),
+    head_sha: head, base_sha: f.base, patch_id: "a".repeat(40),
     required_steps: ["tests", "picker"], human_needed_steps: [],
   };
   writeFileSync(expectedPath, JSON.stringify(expected));
+  const planPath = join(scratch, "plan.json");
+  const plan = {
+    target: { paths: ["app.ts", "scripts/drive.ts"] },
+    commands: [
+      { step: "tests", kind: "script", manifest: "package.json", name: "check" },
+      { step: "picker", kind: "path", path: "scripts/drive.ts" },
+      { step: "picker", kind: "executable", name: "git" },
+      { step: "picker", kind: "helper", path: helper },
+    ],
+  };
+  const writePlan = (value: unknown) => writeFileSync(planPath, JSON.stringify(value));
+  writePlan(plan);
   const args = [
     "--shared", f.shared, "--scratch-dir", scratch,
-    "--session-id", "01a2176c-a619-73a3-bad2-ebd3cd9c7aed", "--expected", expectedPath,
+    "--session-id", "01a2176c-a619-73a3-bad2-ebd3cd9c7aed", "--expected", expectedPath, "--plan", planPath,
   ];
   const snapshot = () => [f.shared, f.clone].map(repo =>
     readdirSync(repo, { encoding: "utf8", recursive: true }).sort().map(name => {
@@ -72,8 +92,115 @@ function preSpawnFixture() {
       return [name, stat.mode, stat.isFile() ? readFileSync(path) : null];
     })
   );
-  return { ...f, expectedPath, expected, args, snapshot };
+  return { ...f, head, helper, expectedPath, expected, planPath, plan, writePlan, args, snapshot };
 }
+
+test("pre-spawn resolves every planned command at the head while unrelated Shared edits survive", () => {
+  const f = preSpawnFixture();
+  writeFileSync(join(f.shared, "notes.txt"), "staged unrelated\n"); git(f.shared, "add", "notes.txt");
+  writeFileSync(join(f.shared, "notes.txt"), "unstaged on top\n");
+  writeFileSync(join(f.shared, "scratch.log"), "untracked unrelated\n");
+  const before = f.snapshot();
+  const result = f.run("pre-spawn", f.args);
+  expect(result).toMatchObject({ code: 0, record: {
+    ok: true, head_sha: f.head, base_sha: f.base, target: { paths: ["app.ts", "scripts/drive.ts"] },
+    commands: [
+      { step: "tests", kind: "script", manifest: "package.json", name: "check", resolved: expect.stringContaining(`${f.head}:package.json`) },
+      { step: "picker", kind: "path", path: "scripts/drive.ts", resolved: expect.stringContaining(`${f.head}:scripts/drive.ts`) },
+      { step: "picker", kind: "executable", name: "git", resolved: realpathSync(Bun.which("git")!) },
+      { step: "picker", kind: "helper", path: f.helper, resolved: realpathSync(f.helper) },
+    ],
+  } });
+  expect(f.snapshot()).toEqual(before);
+  expect(git(f.shared, "diff", "--cached", "--name-only")).toBe("notes.txt");
+  expect(readFileSync(join(f.shared, "notes.txt"), "utf8")).toBe("unstaged on top\n");
+});
+
+test.each([
+  ["unstaged", (f: ReturnType<typeof preSpawnFixture>) => writeFileSync(join(f.shared, "app.ts"), "uncommitted work\n")],
+  ["staged", (f: ReturnType<typeof preSpawnFixture>) => {
+    writeFileSync(join(f.shared, "app.ts"), "staged work\n"); git(f.shared, "add", "app.ts");
+  }],
+  ["untracked", (f: ReturnType<typeof preSpawnFixture>) => {
+    f.writePlan({ ...f.plan, target: { paths: ["app.ts", "src/new.ts"] } });
+    mkdirSync(join(f.shared, "src")); writeFileSync(join(f.shared, "src/new.ts"), "new work\n");
+  }],
+] as const)("pre-spawn refuses %s work in the proof target before any Verifier starts", (_case, dirty) => {
+  const f = preSpawnFixture();
+  dirty(f);
+  const before = f.snapshot();
+  const result = f.run("pre-spawn", f.args);
+  expect(result.code).toBe(2);
+  expect(result.record.error).toContain("Commit the proof target");
+  expect(result.record).toMatchObject({ ok: false, error: expect.stringContaining("uncommitted work in the proof target") });
+  expect(f.snapshot()).toEqual(before);
+});
+
+test.each([
+  ["short head", { head_sha: "abc1234" }],
+  ["missing base", { base_sha: undefined }],
+] as const)("pre-spawn refuses a %s SHA before any Verifier starts", (_case, change) => {
+  const f = preSpawnFixture();
+  writeFileSync(f.expectedPath, JSON.stringify({ ...f.expected, ...change }));
+  const result = f.run("pre-spawn", f.args);
+  expect(result).toMatchObject({ code: 2, record: { ok: false, error: expect.stringContaining("Set full head_sha and base_sha") } });
+});
+
+test("pre-spawn refuses a script present only in the Shared working files", () => {
+  const f = preSpawnFixture();
+  writeFileSync(join(f.shared, "package.json"), JSON.stringify({ scripts: { check: "bun scripts/drive.ts", readiness: "bun scripts/drive.ts" } }));
+  writeFileSync(join(f.shared, "scripts/probe.ts"), "export {};\n");
+  for (const [command, fix] of [
+    [{ step: "tests", kind: "script", manifest: "package.json", name: "readiness" }, 'script "readiness" is missing from package.json'],
+    [{ step: "tests", kind: "path", path: "scripts/probe.ts" }, '"scripts/probe.ts" is not a file'],
+  ] as const) {
+    f.writePlan({ ...f.plan, commands: [...f.plan.commands, command] });
+    const result = f.run("pre-spawn", f.args);
+    expect(result.code).toBe(2);
+    expect(result.record.error).toContain(f.head);
+    expect(result.record).toMatchObject({ ok: false, error: expect.stringContaining(fix) });
+  }
+});
+
+test("pre-spawn accepts a script that exists only at the requested head", () => {
+  const f = preSpawnFixture();
+  git(f.shared, "checkout", "-q", "--detach", f.base);
+  expect(existsSync(join(f.shared, "package.json"))).toBe(false);
+  const result = f.run("pre-spawn", f.args);
+  expect(result).toMatchObject({ code: 0, record: { ok: true, head_sha: f.head } });
+});
+
+test.each([
+  ["unknown kind", (f: ReturnType<typeof preSpawnFixture>) => [...f.plan.commands, { step: "tests", kind: "shell", command: "make proof" }], "kind"],
+  ["step outside the required set", (f: ReturnType<typeof preSpawnFixture>) => [...f.plan.commands, { step: "extra", kind: "executable", name: "git" }], '"extra" is not in required_steps'],
+  ["required step without a command", (f: ReturnType<typeof preSpawnFixture>) => f.plan.commands.filter(c => c.step !== "tests"), 'required step "tests"'],
+  ["missing executable", (f: ReturnType<typeof preSpawnFixture>) => [...f.plan.commands, { step: "tests", kind: "executable", name: "no-such-verify-tool" }], '"no-such-verify-tool" is not on PATH'],
+  ["helper inside the checkout", (f: ReturnType<typeof preSpawnFixture>) => [...f.plan.commands, { step: "tests", kind: "helper", path: join(f.shared, "scripts/drive.ts") }], "kind path"],
+  ["directory path", (f: ReturnType<typeof preSpawnFixture>) => [...f.plan.commands, { step: "tests", kind: "path", path: "scripts" }], '"scripts" is not a file'],
+] as const)("pre-spawn refuses a plan with %s", (_case, commands, fix) => {
+  const f = preSpawnFixture();
+  f.writePlan({ ...f.plan, commands: commands(f) });
+  const result = f.run("pre-spawn", f.args);
+  expect(result.code).toBe(2);
+  expect(result.record).toMatchObject({ ok: false, error: expect.stringContaining(fix) });
+});
+
+test("pre-spawn refuses an executable that resolves only inside the Shared checkout", () => {
+  const f = preSpawnFixture();
+  const bin = join(f.shared, "node_modules", ".bin"); mkdirSync(bin, { recursive: true });
+  writeExecutable(join(bin, "shared-tool"), "sh", "exit 0");
+  f.writePlan({ ...f.plan, commands: [...f.plan.commands, { step: "tests", kind: "executable", name: "shared-tool" }] });
+  const p = Bun.spawnSync([process.execPath, script, "pre-spawn", ...f.args], { cwd: f.clone, env: { ...f.env, PATH: `${bin}:${f.env.PATH}` } });
+  expect(p.exitCode).toBe(2);
+  expect(JSON.parse(p.stdout.toString())).toMatchObject({ ok: false, error: expect.stringContaining("resolves inside the Shared checkout") });
+});
+
+test("pre-spawn requires an explicit proof plan", () => {
+  const f = preSpawnFixture();
+  const i = f.args.indexOf("--plan");
+  const result = f.run("pre-spawn", f.args.toSpliced(i, 2));
+  expect(result).toMatchObject({ code: 2, record: { ok: false, error: expect.stringContaining("--plan") } });
+});
 
 test.each([
   ["--scratch-dir", "Pass the absolute project Scratch dir"],

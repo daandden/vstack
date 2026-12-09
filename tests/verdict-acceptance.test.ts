@@ -455,6 +455,91 @@ test("an empty patch identity remains valid and optional nonpassing proof does n
   expect(check({ ...record, patch_id: "" }, { ...expected, patch_id: "" }).code).toBe(0);
 });
 
+type Step = { id: string; outcome: string; evidence: string[]; blocked_by?: string; recovery?: unknown };
+function conclusive(verdict: string) {
+  const proof_steps: Step[] = [
+    { id: "tests", outcome: "failed", evidence: ["verify/run/readiness.log: the probe exited 3 on the selected workspace"] },
+    { id: "branch-race-negative", outcome: "not-run", blocked_by: "tests", evidence: ["Depends on readiness; not started"] },
+    { id: "native-journey", outcome: "not-run", blocked_by: "branch-race-negative", evidence: ["Depends on the negative probe; not started"] },
+  ];
+  return { ...passing(verdict), proof_steps } as Omit<ReturnType<typeof passing>, "proof_steps"> & { proof_steps: Step[]; cleanup_error?: string };
+}
+
+test("a conclusive FAIL or DRIFT with dependent not-run steps keeps its Verdict and never passes", () => {
+  const { check } = fixture();
+  for (const verdict of ["FAIL", "DRIFT"]) {
+    const record = conclusive(verdict);
+    const kept = check(record);
+    expect(kept.code).toBe(2);
+    expect(kept.result).toMatchObject({ ok: false, valid: true, proof: "failed", record });
+    expect(kept.result.problems).toEqual([
+      "Required proof tests failed",
+      "Required proof branch-race-negative not-run",
+      "Required proof native-journey not-run",
+      `Verdict ${verdict} does not pass`,
+    ]);
+  }
+  for (const verdict of ["PASS", "PASS+NOTES"]) {
+    const record = conclusive(verdict);
+    record.proof_steps[0] = { id: "tests", outcome: "passed", evidence: ["verify/run/tests.log"] };
+    record.proof_steps.push({ id: "probe", outcome: "unavailable", evidence: ["Optional probe runtime missing"] });
+    record.proof_steps[1] = { ...record.proof_steps[1]!, blocked_by: "probe" };
+    const rejected = check(record);
+    expect(rejected.code).toBe(2);
+    expect(rejected.result.ok).toBe(false);
+    expect(rejected.result.problems).toContain("Required proof branch-race-negative not-run");
+  }
+});
+
+test("a not-run step needs a nonpassing blocking step and no recovery run", () => {
+  const { check } = fixture();
+  const variants: Array<(record: ReturnType<typeof conclusive>) => void> = [
+    record => { delete record.proof_steps[1]!.blocked_by; },
+    record => { record.proof_steps[1]!.blocked_by = "missing-step"; },
+    record => { record.proof_steps[1]!.blocked_by = "branch-race-negative"; },
+    record => { record.proof_steps[1]!.blocked_by = "native-journey"; },
+    record => { record.proof_steps[0]!.outcome = "passed"; },
+    record => { record.proof_steps[0]!.blocked_by = "native-journey"; },
+    record => {
+      record.proof_steps[1]!.recovery = {
+        cause: "Tool deadline", repair: "Restarted the owned server",
+        earlier_runs: [{ outcome: "stopped", stop_kind: "tool_deadline", evidence: ["verify/run/stop.log"] }],
+        run: { outcome: "passed", evidence: ["verify/run/rerun.log"] },
+      };
+    },
+  ];
+  for (const change of variants) {
+    const record = conclusive("FAIL");
+    change(record);
+    const rejected = check(record);
+    expect(rejected.code).toBe(2);
+    expect(rejected.result).toMatchObject({ valid: false, proof: "malformed" });
+  }
+});
+
+test("an independent unavailable required step still outranks a conclusive failure with not-run dependents", () => {
+  const { check } = fixture();
+  const record = conclusive("FAIL");
+  record.proof_steps[2] = { id: "native-journey", outcome: "unavailable", evidence: ["verify/run/native.log: native runtime missing"] };
+  const mislabeled = check(record);
+  expect(mislabeled.result.valid).toBe(false);
+  expect(mislabeled.result.problems).toContain("Required proof native-journey unavailable; use an UNAVAILABLE Verdict");
+  record.verdict = "UNAVAILABLE";
+  expect(check(record).result).toMatchObject({ valid: true, ok: false, proof: "unavailable", record });
+});
+
+test("a cleanup error keeps the actual Verdict and evidence but leaves proof unavailable", () => {
+  const { check } = fixture();
+  const cleanup_error = "worktree.ts remove failed; record kept at verify/run/checkout.json";
+  for (const record of [{ ...conclusive("DRIFT"), cleanup_error }, { ...passing(), cleanup_error }]) {
+    const result = check(record).result;
+    expect(result).toMatchObject({ ok: false, valid: true, proof: "unavailable", record });
+    expect(result.problems).toContain(`Cleanup failed: ${cleanup_error}`);
+  }
+  expect(check(passing()).result.proof).toBe("passed");
+  expect(check({ ...passing(), cleanup_error: 7 }).result).toMatchObject({ valid: false, proof: "malformed" });
+});
+
 test("the real preparation producer returns a migrated refusal, never a passing substitute", () => {
   const prepare = resolve(import.meta.dir, "../plugin/skills/ship/scripts/prepare-verifier.ts");
   const p = Bun.spawnSync([process.execPath, prepare, "preflight"], { stdout: "pipe", stderr: "pipe" });

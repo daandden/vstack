@@ -60,15 +60,7 @@ Save one `expected.json` per attempt under the [Verdict contract](../../ship/ref
 
 Preview known required activities together. For several PRs in one batch, preview their required starts together so shared allowances cover the total. Preview optional candidates separately. Defer optional use of a shared allowance until it cannot consume starts needed by required proof. Leave uncovered optional activities unrun and handle their questions at close-out. Resolve uncovered required uses and preview again after any answer or change. Require `ready: true` when uses were previewed.
 
-Immediately before starting, require a successful caller-side check:
-
-```sh
-bun "$(realpath skill://ship/scripts/prepare-verifier.ts)" pre-spawn \
-	--shared "$shared_checkout" --scratch-dir "$scratch_dir" \
-	--session-id "$scratch_session_id" --expected "$expected_json"
-```
-
-Preserve the results. On refusal, report the fix and proof gap. Record the attempt as starting before delegation. Start one Verifier for that attempt without a launch question. If a start is uncertain, keep the evidence and follow the existing recovery rule instead of launching the same attempt again. Pass the ledger path, attempt ID, and proof context to the Verifier. Preview does not bind execution commands.
+Immediately before starting, require a successful caller-side [admission](../../ship/references/verdict-record.md#proof-plan-and-admission) with the attempt's `expected.json` and `plan.json`. Preserve the results. On refusal, report the fix and proof gap and start no Verifier. Record the attempt as starting before delegation. Start one Verifier for that attempt without a launch question. If a start is uncertain, keep the evidence and follow the existing recovery rule instead of launching the same attempt again. Pass the ledger path, attempt ID, and proof context to the Verifier. Preview does not bind execution commands.
 
 ## Claim and measure execution
 

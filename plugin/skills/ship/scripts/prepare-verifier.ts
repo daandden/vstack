@@ -23,6 +23,47 @@ function safeLeaf(root: string, path: string): string {
   }
   return full;
 }
+type PlannedCommand =
+  | { step: string; kind: "script"; manifest: string; name: string }
+  | { step: string; kind: "path"; path: string }
+  | { step: string; kind: "executable"; name: string }
+  | { step: string; kind: "helper"; path: string };
+
+const nonempty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+const checkoutPath = (value: unknown): value is string => typeof value === "string" && value.length > 0 && !isAbsolute(value) &&
+  value.split("/").every(part => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+
+function readPlan(path: string, requiredSteps: string[]) {
+  let plan: unknown;
+  try {
+    plan = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    throw new Error(`Write the proof plan at ${JSON.stringify(path)} as a readable JSON object or correct --plan.`);
+  }
+  const { target, commands } = (plan !== null && typeof plan === "object" && !Array.isArray(plan) ? plan : {}) as Record<string, unknown>;
+  const paths = (target !== null && typeof target === "object" ? target as Record<string, unknown> : {}).paths;
+  if (!Array.isArray(paths) || !paths.every(checkoutPath)) {
+    throw new Error("Set target.paths in the proof plan to the checkout-relative paths of the run-owned proof target. Use [] when this run owns no work in the Shared checkout.");
+  }
+  if (!Array.isArray(commands)) throw new Error("Set commands in the proof plan to an array of planned commands.");
+  const required = new Set(requiredSteps);
+  const planned = commands.map((command: unknown): PlannedCommand => {
+    const c = (command !== null && typeof command === "object" ? command : {}) as Record<string, unknown>;
+    const where = `Planned command ${JSON.stringify(command)}`;
+    if (!nonempty(c.step)) throw new Error(`${where} needs a step ID.`);
+    if (!required.has(c.step)) throw new Error(`${where}: step ${JSON.stringify(c.step)} is not in required_steps. Plan only required proof.`);
+    if (c.kind === "script" && checkoutPath(c.manifest) && nonempty(c.name)) return { step: c.step, kind: c.kind, manifest: c.manifest, name: c.name };
+    if (c.kind === "path" && checkoutPath(c.path)) return { step: c.step, kind: c.kind, path: c.path };
+    if (c.kind === "executable" && nonempty(c.name) && !c.name.includes("/")) return { step: c.step, kind: c.kind, name: c.name };
+    if (c.kind === "helper" && typeof c.path === "string" && isAbsolute(c.path)) return { step: c.step, kind: c.kind, path: c.path };
+    throw new Error(`${where} needs kind script with a checkout-relative manifest and name, path with a checkout-relative path, executable with a bare name, or helper with an absolute path.`);
+  });
+  for (const step of requiredSteps) {
+    if (!planned.some(command => command.step === step)) throw new Error(`Plan at least one command for required step ${JSON.stringify(step)}. Do not drop required proof.`);
+  }
+  return { paths: [...new Set(paths as string[])], commands: planned };
+}
+
 function preSpawn(options: Map<string, string>) {
   if (!isAbsolute(options.get("--scratch-dir") ?? "")) {
     throw new Error("Pass the absolute project Scratch dir with --scratch-dir.");
@@ -33,6 +74,10 @@ function preSpawn(options: Map<string, string>) {
   const expectedPath = options.get("--expected");
   if (!expectedPath || !isAbsolute(expectedPath)) {
     throw new Error("Pass the absolute path to the attempt's expected.json with --expected.");
+  }
+  const planPath = options.get("--plan");
+  if (!planPath || !isAbsolute(planPath)) {
+    throw new Error("Pass the absolute path to the attempt's proof plan with --plan.");
   }
   let source: string;
   try {
@@ -45,14 +90,19 @@ function preSpawn(options: Map<string, string>) {
   if (human_needed_steps.length > 0) {
     throw new Error(`Required steps need a human answer: ${human_needed_steps.map(id => JSON.stringify(id)).join(", ")}. Revise the proof plan under the existing proof and waiver rules before spawning.`);
   }
+  const plan = readPlan(planPath, expected.required_steps);
   const sharedArg = options.get("--shared");
   const sharedFix = "Pass the absolute Git toplevel of the Shared checkout with --shared.";
   if (!sharedArg || !isAbsolute(sharedArg)) throw new Error(sharedFix);
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_NO_LAZY_FETCH: "1" };
-  const revParse = (...args: string[]) => git(sharedArg, ["rev-parse", ...args], undefined, env).trim();
+  const sharedGit = (...args: string[]) => git(sharedArg, args, undefined, env);
+  const revParse = (...args: string[]) => sharedGit("rev-parse", ...args).trim();
+  let shared: string, sharedGitDir: string;
   try {
     for (const key of revParse("--local-env-vars").split("\n")) delete env[key];
-    if (realpathSync(revParse("--show-toplevel")) !== realpathSync(sharedArg)) throw new Error("Not the Git toplevel.");
+    shared = realpathSync(sharedArg);
+    if (realpathSync(revParse("--show-toplevel")) !== shared) throw new Error("Not the Git toplevel.");
+    sharedGitDir = realpathSync(revParse("--path-format=absolute", "--git-common-dir"));
   } catch (error) {
     throw new Error(sharedFix, { cause: error });
   }
@@ -64,7 +114,66 @@ function preSpawn(options: Map<string, string>) {
       throw new Error(fix, { cause: error });
     }
   }
-  return expected;
+  if (plan.paths.length > 0) {
+    const dirty = sharedGit("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--",
+      ...plan.paths.map(path => `:(top,literal)${path}`)).split("\0").filter(Boolean).map(entry => entry.slice(3));
+    if (dirty.length > 0) {
+      throw new Error(`The Shared checkout holds uncommitted work in the proof target: ${dirty.map(path => JSON.stringify(path)).join(", ")}. Commit the proof target and verify that commit, or correct target.paths.`);
+    }
+  }
+  const headFile = (path: string, missing: string) => {
+    const entry = sharedGit("ls-tree", "-z", "--full-tree", head_sha, "--", path).split("\0")[0];
+    const match = /^(100644|100755) blob ([a-f0-9]+)\t([\s\S]+)$/.exec(entry ?? "");
+    if (!match || match[3] !== path) throw new Error(missing);
+    try {
+      sharedGit("cat-file", "-e", `${match[2]}^{blob}`);
+    } catch (error) {
+      throw new Error(`${missing} Its object is not available in the Shared checkout.`, { cause: error });
+    }
+    return match[2];
+  };
+  const outsideCheckout = (path: string) => !inside(path, shared) || inside(path, sharedGitDir);
+  const commands = plan.commands.map(command => {
+    if (command.kind === "script") {
+      const oid = headFile(command.manifest, `Manifest ${JSON.stringify(command.manifest)} is not a file at head ${head_sha}.`);
+      let scripts: unknown;
+      try {
+        scripts = JSON.parse(sharedGit("cat-file", "blob", oid)).scripts;
+      } catch (error) {
+        throw new Error(`Manifest ${JSON.stringify(command.manifest)} at head ${head_sha} is not a JSON object with scripts.`, { cause: error });
+      }
+      const body = scripts !== null && typeof scripts === "object" ? (scripts as Record<string, unknown>)[command.name] : undefined;
+      if (!nonempty(body) || !Object.hasOwn(scripts as object, command.name)) {
+        throw new Error(`Planned script ${JSON.stringify(command.name)} is missing from ${command.manifest} at head ${head_sha}. Commit the script or correct the plan.`);
+      }
+      return { ...command, resolved: `${head_sha}:${command.manifest} ${oid}` };
+    }
+    if (command.kind === "path") {
+      const oid = headFile(command.path, `Planned path ${JSON.stringify(command.path)} is not a file at head ${head_sha}. Commit it or correct the plan.`);
+      return { ...command, resolved: `${head_sha}:${command.path} ${oid}` };
+    }
+    if (command.kind === "executable") {
+      const found = Bun.which(command.name, { PATH: env.PATH ?? "", cwd: "/" });
+      if (!found) throw new Error(`Planned executable ${JSON.stringify(command.name)} is not on PATH. Install it or correct the plan.`);
+      const resolved = realpathSync(found);
+      if (!outsideCheckout(resolved) || !outsideCheckout(resolve(found))) {
+        throw new Error(`Planned executable ${JSON.stringify(command.name)} resolves inside the Shared checkout at ${JSON.stringify(found)}. Plan a manifest script or checkout path that the head commits.`);
+      }
+      return { ...command, resolved };
+    }
+    let resolved: string;
+    try {
+      resolved = realpathSync(command.path);
+      if (!lstatSync(resolved).isFile()) throw new Error("Not a file.");
+    } catch (error) {
+      throw new Error(`Planned helper ${JSON.stringify(command.path)} is not a readable file.`, { cause: error });
+    }
+    if (!outsideCheckout(resolved) || !outsideCheckout(command.path)) {
+      throw new Error(`Planned helper ${JSON.stringify(command.path)} is inside the Shared checkout. Plan it with kind path so it resolves at the head.`);
+    }
+    return { ...command, resolved };
+  });
+  return { head_sha, base_sha, target: { paths: plan.paths }, commands };
 }
 
 function prepareVerifier(command: string, options: Map<string, string>) {
@@ -178,21 +287,19 @@ try {
     throw new Error("Unknown command. Use pre-spawn, preflight, or clean-head.");
   }
   const allowed = callerSide
-    ? ["--shared", "--scratch-dir", "--session-id", "--expected"]
+    ? ["--shared", "--scratch-dir", "--session-id", "--expected", "--plan"]
     : ["--repo", "--shared", "--head", "--base", "--record", "--inputs"];
   const options = new Map<string, string>();
   for (let i = 0; i < args.length; i += 2) {
     if (!allowed.includes(args[i]) || args[i + 1] === undefined || options.has(args[i]) || (!callerSide && !args[i + 1])) {
       throw new Error(callerSide
-        ? "Use pre-spawn with --shared, --scratch-dir, --session-id, and --expected."
+        ? "Use pre-spawn with --shared, --scratch-dir, --session-id, --expected, and --plan."
         : "Use preflight or clean-head with --repo, --shared, --head, --base, --record, and --inputs.");
     }
     options.set(args[i], args[i + 1]);
   }
-  if (callerSide) {
-    const { head_sha, base_sha } = preSpawn(options);
-    console.log(JSON.stringify({ ok: true, head_sha, base_sha }));
-  } else prepareVerifier(command, options);
+  if (callerSide) console.log(JSON.stringify({ ok: true, ...preSpawn(options) }));
+  else prepareVerifier(command, options);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   if (callerSide) {

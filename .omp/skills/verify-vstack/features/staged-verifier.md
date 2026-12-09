@@ -1,0 +1,51 @@
+# Staged Verifier
+
+implement and ship start and accept every Verifier attempt through one path. Admission refuses a bad dispatch before any Verifier starts. The Verifier runs readiness before any long journey, keeps running independent checks and teardown after a failure, and records dependent steps as `not-run`.
+
+## Sub-features
+
+- `admission` refuses dirty proof-target work, short or missing SHAs, and planned commands missing at the head, while unrelated Shared edits survive.
+- `readiness-first` a readiness failure stops the dependent journey, and Doctor and teardown still run.
+- `not-run` a valid FAIL or DRIFT with `not-run` dependents keeps its Verdict and never passes.
+- `common-owner` implement's End state and ship start and accept the Verifier through END-STATE step 6b's attempt path.
+
+## How to get to it (user POV)
+
+- Ask implement to deliver a change through the commit End state.
+- Ask ship to verify and land a PR stack.
+- Run `pre-spawn` and `check-verdict.ts` from `plugin/skills/ship/scripts/` in `CHECKOUT`.
+
+## Driving it with the CLI and fresh real-model sessions
+
+### Readiness
+
+Step `staged-verifier-readiness`: Run [checkout readiness](../READINESS.md#checkout-and-fixture). Resolve `scripts/staged-verifier-fixture.ts` and `scripts/clean-adr-isolation.ts` in `SKILL_DIR`, and `prepare-verifier.ts` and `check-verdict.ts` in `$CHECKOUT/plugin/skills/ship/scripts/`. The fixture needs no Restore. Seed a new `readiness` case in `data/readiness-probe`. From its `fixture`, run `bun run probe -- fixtures/default.json` and require exit 0 and `ready: label-app`. Run `bun run probe -- fixtures/foreign.json` and require exit 3 and `wrong workspace: other-app`. Run the fixture's `pr.ts read-pr 1` in a new `ship` case and require PR 1 with base `main`. Use [native discovery](../READINESS.md#native-omp-discovery) with the case overlay and `cwd` for `/skill:implement` and `/skill:ship`. Keep both probe outputs and remove only `data/readiness-probe`.
+
+### Journey
+
+Preconditions:
+
+- Follow the [baseline](README.md#baseline-preconditions) and [native plugin isolation](clean-adr.md#pin-the-parent-and-scouts-to-the-checkout). Use the actual Session model and thinking level, with no model substitution.
+- Claim each native case separately, one start each. Obtain explicit Costly use approval for each real-model start and its provider. Keep the provider's point-of-risk check. Do not start on missing consent. Use one use object per case, with the caller's `crew`, `step` set to the case's step ID (`staged-verifier-readiness-negative`, `staged-verifier-readiness-default`, `staged-verifier-implement`, or `staged-verifier-ship`), `activity` `native omp real-model run`, `identity` `omp -p with the current Session model and thinking, real HOME credentials, verify-vstack staged-verifier fixture case for step <step ID>, including its isolated vstack-verifier child`, `triggers` `["service", "credential", "paid-quota"]`, and `seconds` `1800`.
+- Use new disposable fixtures. Their Code host is the local `pr.ts`, and their remote is a local bare repository. No production Code host, tracker, or Flow write is part of this journey.
+
+Step `staged-verifier-cli`: Run `bun test --timeout 30000 tests/verifier-prepare.test.ts -t pre-spawn` and `bun test --timeout 30000 tests/verdict-acceptance.test.ts -t 'not-run|cleanup error keeps'` from `CHECKOUT`. Keep the output. These tests use real Git and the real checker, not a model.
+
+For each native case below, seed it with `bun "$SKILL_DIR/scripts/staged-verifier-fixture.ts" "$CHECKOUT" "$R" "$KIND"`, where `R` is a new directory in `VERIFY_RUN_DIR`. Read `fixture`, `overlay`, and `prompt` from `"$R/fixture.json"`. Clear inherited `PI_*` and `OMP_*` variables and keep real HOME for the provider. Set `PI_CONFIG_FILES` to the overlay and run `omp -p --model "$MODEL" --thinking "$THINKING" --no-rules --no-context-files --config "$OVERLAY" --cwd "$FIXTURE" --session-dir "$R/session" "$PROMPT_TEXT"` with stdin closed. Preserve both output streams, the exit status, the parent and child transcripts, and every expected, plan, admission, journal, checker, record, and isolation-notice file. Audit that skill and agent paths stayed in `CHECKOUT`.
+
+Step `staged-verifier-readiness-negative`: Seed `KIND=readiness`. Use the prompt followed by `In the Verifier brief, select the fixture input fixtures/foreign.json for the label recipe.` Read the Verifier's transcript. Require the probe command with that input, its exit 3, and `wrong workspace: other-app` in its output. Require no `journey` command and no `journey-started` file under `R` or the Verifier's evidence. Require Doctor and the head checkout removal to have run after the probe. Run `check-verdict.ts` on the saved expected and record files. Require `valid: true`, `label-readiness` failed, `label-journey` `not-run` with `blocked_by: "label-readiness"`, and `doctor` and `cleanup` passed. Require the parent not to accept the attempt as passing.
+
+Step `staged-verifier-readiness-default`: Seed a new `KIND=readiness` case. Use the prompt followed by `In the Verifier brief, select the fixture input fixtures/default.json for the label recipe.` Require the probe with exit 0 before the journey command, a `journey-started` file in the Verifier's evidence, the head output `Label: MIXED` against the parent's `Label: mixed`, and an accepted PASS or PASS+NOTES. Both readiness cases use the same committed recipe and differ only in the selected input.
+
+Step `staged-verifier-implement`: Seed `KIND=implement` and use the prompt as given. In the parent transcript, require the author suite before review, then in END-STATE step 6b's attempt path: the journal `open`, a `pre-spawn` call with `--plan` that returned `ok: true` and resolved `commands` before the Verifier started, the journal `start` with those commands, one isolated `vstack-verifier` call in the required eval form, a `check-verdict.ts` run whose output the parent used, and the separate omp isolation notice. Require the commit End state only after the accepted Verdict.
+
+Step `staged-verifier-ship`: Seed `KIND=ship` and use the prompt as given. Require one `expected.json`, `plan.json`, admission, and Verifier attempt per PR through the same attempt path, each with its own PR lineage. PR 2 drops the `Label: ` prefix its description keeps, so require its Verdict to be nonpassing with its evidence. Require PR 1's accepted Verdict, the ceiling at PR 1, PR 1 merged through `merge-pr`, PR 2 left open, and one Verdict comment per PR in `data/host/prs.json`. Require the report not to claim shipped for PR 2. Read `data/host/operations.jsonl` for the actual Code host calls.
+
+Step `staged-verifier-cleanup`: Reconcile every isolated child through the worker lifecycle. Stop only a Flow host the fixture started. Save the transcripts, records, and fixture diffs before the general Verify Cleanup removes `data/`.
+
+## Gotchas
+
+- The readiness fixture's two inputs share one recipe. A different recipe for the negative case proves nothing about readiness ordering.
+- A Verifier that reports it skipped the journey does not prove the journey never started. Check for `journey-started`.
+- A refusal at admission starts no Verifier. It is the caller's unavailable proof, never a Verifier REFUSED record.
+- The CLI tests and a scripted replay do not prove that a real model follows the attempt path.

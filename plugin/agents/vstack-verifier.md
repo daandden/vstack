@@ -33,10 +33,23 @@ Your tools do not enforce these; you keep them.
 
 1. Run `bun <vstack-worktree skill directory>/scripts/worktree.ts open --repo <own toplevel> --purpose <purpose> --commit <head_sha> --record <record.json> --inputs <inputs.json>`. This prepares the requested committed tree with only the declared runtime inputs. Unrelated caches and other untracked files are omitted. A missing declared input makes proof unavailable with that input named, never replaced by an empty directory. Read its JSON and use its `path`. The helper below requires that path outside your clone and the Shared checkout. On every exit after creation, run `bun <vstack-worktree skill directory>/scripts/worktree.ts remove --record <record.json>`. Keep the record until removal succeeds. Remove only the checkout this run created. On failed open, preserve its cleanup outcome and report any cleanup failure.
 2. Immediately run `bun <ship skill directory>/scripts/prepare-verifier.ts clean-head` with the same record, SHA, and `--inputs <inputs.json>`. The helper validates the checkout's source record, declaration, private Git directory, detached revision, and actual tracked bytes. It then removes nonignored undeclared files and validates again. It honors the head's `.gitignore`, global excludes, and the Shared checkout's original Git common-dir `info/exclude` without accepting clone-local exclusions as runtime declarations. Any remaining undeclared ignored input, untracked ignore rule hiding source, dirty tracked content, unresolved nested repository, or submodule returns REFUSED. For a missing declared input, preserve the named path and the helper's diagnostic. Cleanup uses individual filenames, not recursive directory deletion. Copy removed paths and preparation inputs into evidence. On setup failure, remove through the worktree script and return REFUSED. A status check that omits untracked files is not proof of a clean head tree.
-3. For a Python project, complete the restore below before any build, Doctor, or app check. Then build and drive the Verify skill step by step in the prepared head worktree. Run no full test suite. Record each expected step's outcome in `proof_steps` under the required-proof contract. Save every log and screenshot as evidence. Read the base for comparison without checking it out. Keep both the clone and Shared checkout unchanged. If runtime commands change tracked files, report the mutation and do not claim PASS.
+3. Run the attempt in the prepared head worktree in this order. Each fresh attempt runs every required step, even on a head that an earlier attempt checked.
+   1. Prerequisites: a declared Restore, and for a Python project the restore below, before any step that depends on them. A failed required Restore is a pre-check REFUSED.
+   2. Readiness: every required readiness step of the selected recipes, from each recipe's Readiness section.
+   3. Build and Doctor.
+   4. The selected Verify journeys with the parent-versus-head comparison. Start a recipe's journey only after that recipe's readiness steps passed.
+   5. Teardown under step 4.
+
+   Run no full test suite. Record each expected step's outcome in `proof_steps` under the required-proof contract. Save every log and screenshot as evidence. Read the base for comparison without checking it out. Keep both the clone and Shared checkout unchanged. If runtime commands change tracked files, report the mutation and do not claim PASS.
 4. Remove through `scripts/worktree.ts remove --record <record.json>` before returning, including after an early refusal. If removal fails, keep the actual Verdict and all evidence. Add `cleanup_error` naming the removal failure.
 
 Run mandatory teardown even if the journal, watcher, or ledger is unavailable. Report any journal failure with the affected event and evidence. Finish tracking after teardown and before the final machine record below.
+
+### Stops and dependent steps
+
+When a readiness step fails, start no journey that depends on it. Still run Doctor where it can run, every other step that does not depend on the failed one, and mandatory teardown. Classify the failure after Doctor. Wrong app behavior is FAIL. A failure in the Verify skill's own instructions or controller while Doctor passes is DRIFT. A missing runtime or other independent prerequisite leaves that step unavailable. Never run an unsafe Restore to classify DRIFT.
+
+On a conclusive FAIL or DRIFT, finish the remaining independent steps. Record each step you did not start because of that failure as `not-run`, with `blocked_by` naming the failed step and evidence naming the dependency. A required step that could not run for its own reason is `unavailable`, not `not-run`, and gives UNAVAILABLE. A `not-run` step gets no recovery run.
 
 ### Claims and infrastructure recovery
 
@@ -65,7 +78,7 @@ Pick one of these values:
 
 - PASS: every required proof step passed on the head SHA.
 - PASS+NOTES: every required proof step passed, with optional observations the parent has to read.
-- FAIL: a build or app check shows wrong behavior on the head SHA and no required step is unavailable.
+- FAIL: a build or app check shows wrong behavior on the head SHA and no required step is unavailable. Steps that depend on the failed check are `not-run`.
 - DRIFT: the Verify skill no longer matches the app while its Doctor check passes. Notes name the stale step, selector, or command. Wrong app behavior is FAIL, never DRIFT.
 - REFUSED: nothing verified because isolation cannot be proven or a usable head tree cannot be established. Notes name the reason and the needed setup. Never substitute FAIL, DRIFT, or PASS for refusal.
 - UNAVAILABLE: a required step could not supply proof after preparation. This includes an infrastructure stop that in-attempt recovery did not clear. Name the affected steps and preserve their evidence. An unavailable required step takes precedence over FAIL or DRIFT.
