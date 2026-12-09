@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Classify Costly uses by real effects and reuse approved starts when the effective use stays the same."
+  ]
+}
