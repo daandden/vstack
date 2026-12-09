@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import { copyTree } from "./copy-tree.ts";
 
 const args = process.argv.slice(2);
@@ -28,6 +28,7 @@ const remove = (name: string, sticky: boolean) => {
 const git = (cwd: string, ...args: string[]) => {
   const p = Bun.spawnSync([process.env.FAKE_GIT!, ...args], { cwd });
   if (p.exitCode) throw new Error(p.stderr.toString());
+  return p.stdout.toString();
 };
 appendFileSync(join(root, "calls.jsonl"), `${JSON.stringify({ cli: basename(process.argv[1]), args })}\n`);
 if (basename(process.argv[1]) === "omp") {
@@ -50,8 +51,19 @@ if (basename(process.argv[1]) === "omp") {
       git(path, "checkout", "--detach", rest[rest.indexOf("--rev") + 1]);
       if (existsSync(join(source, "node_modules"))) copyTree(join(source, "node_modules"), join(path, "node_modules"));
     } else {
+      const ruleIndex = rest.indexOf("--rule");
+      let ignored: Set<string> | undefined;
+      if (ruleIndex !== -1) {
+        const match = /^hidden ignored(?: & !\(([A-Za-z0-9._-]+(?: \| [A-Za-z0-9._-]+)*)\))?$/.exec(rest[ruleIndex + 1]);
+        if (!match) throw new Error(`Unknown fixture rule: ${rest[ruleIndex + 1]}`);
+        const kept = match[1]?.split(" | ") ?? [];
+        ignored = new Set(git(source, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+          .split("\0").filter(Boolean).map(path => path.replace(/\/$/, "")).filter(path => !kept.includes(path.split("/", 1)[0])));
+      }
       for (const entry of readdirSync(source)) {
-        if (entry !== ".git") copyTree(join(source, entry), join(path, entry));
+        if (entry !== ".git") copyTree(join(source, entry), join(path, entry), {
+          filter: ignored && (file => !ignored.has(relative(source, file))),
+        });
       }
     }
     const checkout = { name, path, source, created: new Date().toISOString(), dirty: false }; entries.push(checkout); save();

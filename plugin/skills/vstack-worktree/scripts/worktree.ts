@@ -15,6 +15,20 @@ async function checked(cwd: string, command: string[]) {
   return result.stdout.trim();
 }
 
+function ignoredInputRule(inputs: string[] | undefined): string | undefined {
+  if (inputs === undefined) return undefined;
+  if (inputs.length === 0) return "hidden ignored";
+  const names = new Set<string>();
+  for (const input of inputs) {
+    const slash = input.indexOf("/");
+    const name = slash === -1 ? input : input.slice(0, slash);
+    // Bare ovnfs rule tokens can be predicates instead of path names.
+    if (/[^A-Za-z0-9._-]/.test(name) || /^(?:cachedir|dir|file|ignored|link|symlink|tracked|untracked)$/.test(name)) return undefined;
+    names.add(name);
+  }
+  return `hidden ignored & !(${[...names].join(" | ")})`;
+}
+
 type CheckoutRecord = {
   repo: string; path: string; name: string; purpose: string; removed: boolean;
   created: string; ovnfsExecutable: string;
@@ -86,7 +100,7 @@ try {
     const prefix = `vstack-${basename(repo)}-${purpose}`.toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 55);
     const name = `${prefix}-${randomUUID().slice(0, 8)}`;
     const created: PendingCheckout = { repo, name, binary };
-    const result = await newOvnfsCheckout(binary, repo, name, () => { pending = created; });
+    const result = await newOvnfsCheckout(binary, repo, name, () => { pending = created; }, ignoredInputRule(inputs));
     if (!result.ok) throw new Error(`ovnfs new failed (${result.code}): ${result.detail || "no diagnostic"}. Run /skill:setup-vstack to check ovnfs.`);
     const { path, created: createdAt } = result.checkout;
     created.path = path;

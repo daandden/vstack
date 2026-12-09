@@ -37,8 +37,10 @@ function nonemptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-export async function newOvnfsCheckout(binary: string, source: string, name: string, onCreated: () => void) {
-  const child = Bun.spawn([binary, "--json", "new", source, "--name", name], {
+export async function newOvnfsCheckout(binary: string, source: string, name: string, onCreated: () => void, rule?: string) {
+  const args = [binary, "--json", "new", source, "--name", name];
+  if (rule !== undefined) args.push("--rule", rule);
+  const child = Bun.spawn(args, {
     cwd: source, stdin: "ignore", stdout: "pipe", stderr: "pipe",
   });
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);

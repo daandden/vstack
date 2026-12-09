@@ -23,7 +23,7 @@ function fixture(ovnfs = true, blockedRecord = false, repoName = "repo") {
     return p.stdout.toString().trim();
   };
   git("init", "-b", "main"); git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.test");
-  writeFileSync(join(repo, ".gitignore"), "node_modules/\n"); writeFileSync(join(repo, "tracked"), "base\n");
+  writeFileSync(join(repo, ".gitignore"), "node_modules/\nfixture-cache/\nother cache/\nfile/\n"); writeFileSync(join(repo, "tracked"), "base\n");
   git("add", "."); git("commit", "-qm", "base"); const base = git("rev-parse", "HEAD");
   writeFileSync(join(repo, "tracked"), "head\n"); git("commit", "-qam", "head");
   mkdirSync(join(repo, "node_modules")); writeFileSync(join(repo, "node_modules/input"), "ignored input");
@@ -291,14 +291,28 @@ test.each([
 });
 
 test.each([
-  { mode: "without a declaration", inputs: undefined },
-  { mode: "with a runtime input", inputs: ["node_modules/input"] },
-  { mode: "with an empty declaration", inputs: [] },
-])("opens a detached revision from an ovnfs source $mode", ({ inputs }) => {
+  { mode: "without a declaration", inputs: undefined, rule: undefined, kept: [
+    "file/input", "fixture-cache/input", "node_modules/input", "node_modules/sibling", "other", "other cache/input",
+  ] },
+  { mode: "with a runtime directory", inputs: ["node_modules"], rule: "hidden ignored & !(node_modules)",
+    kept: ["node_modules/input", "node_modules/sibling"] },
+  { mode: "with distinct runtime roots", inputs: ["fixture-cache/input", "node_modules/input", "node_modules/sibling"],
+    rule: "hidden ignored & !(fixture-cache | node_modules)", kept: ["fixture-cache/input", "node_modules/input", "node_modules/sibling"] },
+  { mode: "with an empty declaration", inputs: [], rule: "hidden ignored", kept: [] },
+  { mode: "with a space in the runtime root", inputs: ["other cache/input"], rule: undefined, kept: ["other cache/input"] },
+  { mode: "with an ovnfs predicate as the runtime root", inputs: ["file/input"], rule: undefined, kept: ["file/input"] },
+  { mode: "with a runtime file in an ignored directory", inputs: ["node_modules/input"],
+    rule: "hidden ignored & !(node_modules)", kept: ["node_modules/input"] },
+])("opens a detached revision from an ovnfs source $mode", ({ inputs, rule, kept }) => {
   const f = fixture(); const parent = f.open(["--commit", "HEAD"]);
   expect(parent.code).toBe(0);
   writeFileSync(join(parent.record.path, "tracked"), "dirty parent\n");
   writeFileSync(join(parent.record.path, "node_modules/input"), "caller's ignored input");
+  writeFileSync(join(parent.record.path, "node_modules/sibling"), "ignored sibling");
+  for (const name of ["fixture-cache", "other cache", "file"]) {
+    mkdirSync(join(parent.record.path, name));
+    writeFileSync(join(parent.record.path, name, "input"), "ignored input");
+  }
   writeFileSync(join(parent.record.path, "other"), "carried only without a declaration");
   const record = join(f.dir, "nested.json");
   const declaration = join(f.dir, "inputs.json");
@@ -308,11 +322,17 @@ test.each([
   expect(nested.code).toBe(0);
   expect(nested.record.inputs).toEqual(inputs);
   expect(readFileSync(join(nested.record.path, "tracked"), "utf8")).toBe("base\n");
-  const input = join(nested.record.path, "node_modules/input");
-  if (inputs?.length === 0) expect(existsSync(input)).toBe(false);
-  else expect(readFileSync(input, "utf8")).toBe("caller's ignored input");
-  expect(existsSync(join(nested.record.path, "other"))).toBe(inputs === undefined);
+  const newArgs = f.calls().filter(c => c.args[1] === "new").at(-1).args as string[];
+  const ruleArgs = newArgs.slice(5);
+  expect(ruleArgs).toEqual(rule === undefined ? [] : ["--rule", rule]);
   const git = (path: string, ...args: string[]) => Bun.spawnSync([Bun.which("git")!, ...args], { cwd: path });
+  const untracked = git(nested.record.path, "ls-files", "--others", "-z");
+  expect(untracked.exitCode).toBe(0);
+  const untrackedPaths = untracked.stdout.toString().split("\0").filter(Boolean).sort();
+  expect(untrackedPaths).toEqual(kept.toSorted());
+  if (untrackedPaths.includes("node_modules/input")) {
+    expect(readFileSync(join(nested.record.path, "node_modules/input"), "utf8")).toBe("caller's ignored input");
+  }
   expect(git(nested.record.path, "rev-parse", "HEAD").stdout.toString().trim()).toBe(f.base);
   expect(git(nested.record.path, "symbolic-ref", "-q", "HEAD").exitCode).toBe(1);
   expect(git(nested.record.path, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.toString())

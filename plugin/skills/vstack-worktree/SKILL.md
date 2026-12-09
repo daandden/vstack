@@ -18,9 +18,9 @@ Choose a purpose slug and a new absolute record path in the caller's marked Scra
 bun "$(realpath skill://vstack-worktree/scripts/worktree.ts)" open --repo <source-repo> --purpose <slug> --commit <commit> --record <record.json>
 ```
 
-`--commit` opens an independent ovnfs checkout, then sets and validates its detached revision through Git. This works when the source is another ovnfs checkout. The new checkout carries ignored inputs from the source you pass. Names are lowercase and at most 64 characters, including a unique suffix. An existing record is refused.
+`--commit` opens an independent ovnfs checkout, then sets and validates its detached revision through Git. This works when the source is another ovnfs checkout. Names are lowercase and at most 64 characters, including a unique suffix. An existing record is refused.
 
-For independent verification, add `--inputs <absolute inputs.json>`. The file contains a JSON array of required relative untracked runtime paths, or `[]` to carry none. Open removes all other carried untracked files, including ignored caches. It preserves the committed tree and the declared inputs without changing the source. Declare a directory or symlink itself, not a path beneath a symlink. Overlap with committed source, a missing input, or an undeclared nested repository refuses preparation. Omit `--inputs` to keep the carried files. The Verifier still runs ship's `prepare-verifier.ts clean-head` before any app check.
+For independent verification, add `--inputs <absolute inputs.json>`. The file contains a JSON array of required relative untracked runtime paths, or `[]` to carry none. Open skips unrelated ignored files when it can and removes any other undeclared untracked files that ovnfs carried. It preserves the committed tree and the declared inputs without changing the source. Declare a directory or symlink itself, not a path beneath a symlink. Overlap with committed source, a missing input, or an undeclared nested repository that ovnfs carried refuses preparation. Omit `--inputs` to keep the carried files, including ignored inputs. The Verifier still runs ship's `prepare-verifier.ts clean-head` before any app check.
 
 Each command prints one JSON record and saves it at `--record`. Use its `path`, not a computed path. The record includes:
 
