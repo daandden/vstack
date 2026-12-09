@@ -43,31 +43,71 @@ test.serial("a saved product candidate passes on its exact bytes without changin
 });
 
 for (const variant of ["conforming", "frame-position"]) {
-  test.serial(`${variant} saves themed colors and Design review records`, async () => {
+  test.serial(`${variant} saves themed colors, color variables and Design review records`, async () => {
     await candidate(variant, async (file) => {
       const inspected = openPencilCLI()(["tool", "call", "eval", file, "--args", JSON.stringify({ code: `
 const overview = figma.root.children.find(page => page.name === "01 Overview");
 const delivery = figma.root.children.find(page => page.name === "02 Delivery");
 const section = delivery.children.find(node => node.type === "SECTION");
 const register = delivery.children.find(node => node.name === "Coverage register / 01 Orders");
+const variableName = alias => alias && figma.variables.getVariableById(alias.id)?.name;
+const collections = figma.variables.getLocalVariableCollections();
+const modeName = node => Object.entries(node.explicitVariableModes).map(([collection, mode]) =>
+  collections.find(found => found.id === collection).modes.find(found => found.modeId === mode).name);
+const unbound = [];
+function visit(node) {
+  for (const key of ["fills", "strokes"]) {
+    const paints = node.type === "TEXT" && key === "fills" ? [] : node[key] ?? [];
+    if (paints.some(paint => paint.type === "SOLID" && !paint.boundVariables?.color)) unbound.push(node.name + " " + key);
+  }
+  if (node.type === "TEXT" && !node.boundVariables.fills?.length) unbound.push(node.name + " text fills");
+  for (const child of node.children ?? []) visit(child);
+}
+figma.root.children.forEach(visit);
 return {
+  collections: collections.map(collection => ({
+    name: collection.name,
+    modes: collection.modes.map(mode => mode.name),
+    variables: collection.variableIds.map(id => {
+      const variable = figma.variables.getVariableById(id);
+      return { name: variable.name, values: Object.values(variable.valuesByMode).map(value => variableName(value) ?? "raw") };
+    }),
+  })),
+  unbound,
   screens: section.children.map(node => ({
     name: node.name,
+    modes: modeName(node),
     background: node.fills[0]?.color,
+    backgroundVariable: variableName(node.fills[0]?.boundVariables?.color),
     foreground: node.children[0].fills[0]?.color,
+    foregroundVariable: variableName(node.children[0].boundVariables.fills?.[0]),
   })),
   accessibility: overview.children[0].children.find(node => node.name === "Accessibility requirements")?.characters,
   entries: JSON.parse(register.children[0].characters).entries,
 };
 ` }), "--json"]);
       expect(inspected.exitCode, inspected.stderr.toString()).toBe(0);
-      const { screens, accessibility, entries } = JSON.parse(inspected.stdout.toString());
+      const { collections, unbound, screens, accessibility, entries } = JSON.parse(inspected.stdout.toString());
 
+      expect(collections).toEqual([
+        { name: "Primitives", modes: ["Value"], variables: [
+          { name: "Color/White", values: ["raw"] },
+          { name: "Color/Navy 900", values: ["raw"] },
+          { name: "Color/Gray 50", values: ["raw"] },
+        ] },
+        { name: "Semantic", modes: ["Light", "Dark"], variables: [
+          { name: "Color/Canvas", values: ["Color/White", "Color/Navy 900"] },
+          { name: "Color/Text", values: ["Color/Navy 900", "Color/Gray 50"] },
+        ] },
+      ]);
+      expect(unbound).toEqual([]);
       expect(screens.map((screen: { name: string }) => screen.name)).toEqual([
         "01 Orders / Ideal / 1440 / Light", "01 Orders / Ideal / 1440 / Dark",
         "01 Orders / Ideal / 390 / Light", "01 Orders / Ideal / 390 / Dark",
       ]);
-      for (const { name, background, foreground } of screens) {
+      for (const { name, modes, background, backgroundVariable, foreground, foregroundVariable } of screens) {
+        expect(modes).toEqual([name.endsWith("Dark") ? "Dark" : "Light"]);
+        expect([backgroundVariable, foregroundVariable]).toEqual(["Color/Canvas", "Color/Text"]);
         const [dark, light] = name.endsWith("Dark") ? [background, foreground] : [foreground, background];
         for (const channel of ["r", "g", "b"]) {
           expect(dark[channel]).toBeLessThan(0.25);
