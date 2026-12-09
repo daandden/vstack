@@ -332,7 +332,10 @@ test.each([180, 181, 300, 301])("the Private MCP proof classifies a %i-second co
   const checkout = resolve(import.meta.dir, "..");
   const script = join(checkout, ".omp/skills/verify-vstack/scripts/private-mcp.ts");
   const evidence = join(dir, "evidence");
-  const proc = Bun.spawnSync([process.execPath, "--preload", clock, script, checkout, evidence]);
+  writeExecutable(join(dir, "omp"), "sh", "printf '%s\\n' 'omp/0.0.0'");
+  const proc = Bun.spawnSync([process.execPath, "--preload", clock, script, checkout, evidence], {
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+  });
   expect(proc.exitCode).toBe(1);
   const result = JSON.parse(proc.stdout.toString());
   expect(result.error).toContain("Costly seam");
