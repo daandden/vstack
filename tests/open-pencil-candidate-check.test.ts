@@ -42,6 +42,56 @@ test.serial("a saved product candidate passes on its exact bytes without changin
   });
 });
 
+for (const variant of ["conforming", "frame-position"]) {
+  test.serial(`${variant} saves themed colors and Design review records`, async () => {
+    await candidate(variant, async (file) => {
+      const inspected = openPencilCLI()(["tool", "call", "eval", file, "--args", JSON.stringify({ code: `
+const overview = figma.root.children.find(page => page.name === "01 Overview");
+const delivery = figma.root.children.find(page => page.name === "02 Delivery");
+const section = delivery.children.find(node => node.type === "SECTION");
+const register = delivery.children.find(node => node.name === "Coverage register / 01 Orders");
+return {
+  screens: section.children.map(node => ({
+    name: node.name,
+    background: node.fills[0]?.color,
+    foreground: node.children[0].fills[0]?.color,
+  })),
+  accessibility: overview.children[0].children.find(node => node.name === "Accessibility requirements")?.characters,
+  entries: JSON.parse(register.children[0].characters).entries,
+};
+` }), "--json"]);
+      expect(inspected.exitCode, inspected.stderr.toString()).toBe(0);
+      const { screens, accessibility, entries } = JSON.parse(inspected.stdout.toString());
+
+      expect(screens.map((screen: { name: string }) => screen.name)).toEqual([
+        "01 Orders / Ideal / 1440 / Light", "01 Orders / Ideal / 1440 / Dark",
+        "01 Orders / Ideal / 390 / Light", "01 Orders / Ideal / 390 / Dark",
+      ]);
+      for (const { name, background, foreground } of screens) {
+        const [dark, light] = name.endsWith("Dark") ? [background, foreground] : [foreground, background];
+        for (const channel of ["r", "g", "b"]) {
+          expect(dark[channel]).toBeLessThan(0.25);
+          expect(light[channel]).toBeGreaterThan(0.9);
+        }
+      }
+      for (const requirement of ["WCAG 2.2 AA", "Names and roles:", "Reading order:", "Focus order and restoration:",
+        "Announcements:", "Contrast:", "Target size:", "Reduced motion:"]) {
+        expect(accessibility).toContain(requirement);
+      }
+      for (const width of [1440, 390]) for (const theme of ["Light", "Dark"]) {
+        const omitted = entries.filter((entry: { state: string; width: number; theme: string }) =>
+          entry.width === width && entry.theme === theme && entry.state !== "Ideal");
+        expect(omitted.map((entry: { state: string }) => entry.state)).toEqual([
+          "Empty", "Loading", "Partial", "Error", "Pending", "Success", "Failure", "Offline", "Permission",
+        ]);
+        for (const entry of omitted) {
+          expect(entry).toMatchObject({ kind: "not-applicable", basis: "product-fact", reason: expect.stringMatching(/\S/) });
+        }
+      }
+    });
+  });
+}
+
 test.serial("reports a Delivery Section deleted without updating the Overview index", async () => {
   await candidate("with-returns", async (file, id) => {
     const before = await run("candidate-check.ts", file, id);
@@ -107,12 +157,32 @@ const structureCases = [
 
 for (const [variant, code, named] of structureCases) {
   test.serial(`reports ${variant} with its page or frame`, async () => {
-    await candidate(variant, async (file) => {
-      const result = await run("candidate-check.ts", file);
+    await candidate(variant, async (file, id) => {
+      const positionDrift = variant === "frame-position";
+      const result = await run("candidate-check.ts", file, ...(positionDrift ? [id] : []));
       if (result.exitCode !== 1) throw new Error(`Expected findings, got exit ${result.exitCode}\n${result.stdout}${result.stderr}`);
-      expect(JSON.parse(result.stdout).findings).toContainEqual(expect.objectContaining({
-        group: "structure", code, message: expect.stringContaining(named),
-      }));
+      const finding = expect.objectContaining({ group: "structure", code, message: expect.stringContaining(named) });
+      const { findings } = JSON.parse(result.stdout);
+      if (!positionDrift) {
+        expect(findings).toContainEqual(finding);
+        return;
+      }
+      expect(findings).toEqual([expect.objectContaining({
+        group: "structure", code, nodeId: id, message: expect.stringContaining(named),
+      })]);
+
+      const repaired = join(dirname(file), "repaired.fig");
+      const saved = openPencilCLI()(["tool", "call", "eval", file, "--args", JSON.stringify({ code: `
+const target = figma.getNodeById(${JSON.stringify(id)});
+target.y = 64;
+return target.id;
+` }), "--output", repaired, "--json"]);
+      expect(saved.exitCode, saved.stderr.toString()).toBe(0);
+      const digest = sha256(repaired);
+      expect(digest).not.toBe(sha256(file));
+      const checked = await run("candidate-check.ts", repaired, id);
+      expect(checked.exitCode, checked.stdout + checked.stderr).toBe(0);
+      expect(JSON.parse(checked.stdout)).toEqual({ ok: true, profile: "product", sha256: digest, findings: [] });
     });
   });
 }
@@ -144,7 +214,7 @@ for (const [variant, group, code, named, render] of findingCases) {
   });
 }
 
-for (const variant of ["product-na", "custom-width", "defaults", "grid", "lint-accounted"]) {
+for (const variant of ["product-na", "defaults", "grid", "lint-accounted"]) {
   test.serial(`accepts ${variant}`, async () => {
     await candidate(variant, async (file) => {
       const result = await run("candidate-check.ts", file);
@@ -153,6 +223,27 @@ for (const variant of ["product-na", "custom-width", "defaults", "grid", "lint-a
     });
   });
 }
+
+test.serial("checks a custom-width candidate with a readable open Preview gap", async () => {
+  await candidate("custom-width", async (file, id) => {
+    const annotated = join(dirname(file), "annotated.fig");
+    const saved = openPencilCLI()(["tool", "call", "eval", file, "--args", JSON.stringify({ code: `
+const overview = figma.root.children.find(page => page.name === "01 Overview");
+await figma.loadFontAsync({ family: "Inter", style: "Regular" });
+const note = figma.createText();
+overview.appendChild(note);
+note.name = "Review annotation / Select Preview";
+note.x = 840;
+note.characters = "The required Select has no working Preview trial. This is an open review gap.";
+return note.id;
+` }), "--output", annotated, "--json"]);
+    expect(saved.exitCode, saved.stderr.toString()).toBe(0);
+    const before = sha256(annotated);
+    const result = await run("candidate-check.ts", annotated, id);
+    expect(result.exitCode, result.stdout + result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ ok: true, profile: "product", sha256: before, findings: [] });
+  });
+});
 
 test.serial("a compact feature candidate passes on its exact bytes", async () => {
   await candidate("feature-compact", async (file, id) => {
