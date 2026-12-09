@@ -1,8 +1,8 @@
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { checkOvnfsBuild, listOvnfsCheckouts, newOvnfsCheckout, removeOvnfsCheckout, resolveOvnfs } from "./ovnfs.ts";
-import { declaredInput, readInputs, refuseCommittedOverlap } from "./inputs.ts";
+import { declaredInput, readInputs, refuseCommittedOverlap, removeUndeclared } from "./inputs.ts";
 
 async function run(cwd: string, command: string[]) {
   const p = Bun.spawn(command, { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
@@ -117,15 +117,7 @@ try {
           throw new Error(`Untracked nested repository or directory ${JSON.stringify(path)} cannot be cleaned safely.`);
         }
       }
-      for (const path of unwanted) {
-        unlinkSync(resolve(record.path, path));
-        for (let parent = dirname(resolve(record.path, path)); parent !== record.path; parent = dirname(parent)) {
-          try { rmdirSync(parent); } catch (error) {
-            if (["ENOTEMPTY", "EEXIST", "ENOENT"].includes((error as NodeJS.ErrnoException).code ?? "")) break;
-            throw error;
-          }
-        }
-      }
+      removeUndeclared(record.path, unwanted);
       for (const input of inputs) {
         if (!existsSync(resolve(record.path, input))) throw new Error(`Required runtime input ${JSON.stringify(input)} is unavailable after preparation. Declare the symlink itself, not a path beneath it.`);
       }
