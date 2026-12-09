@@ -11,10 +11,9 @@ const earlier = computed(() => `${stage.id}-earlier`);
 const later = computed(() => `${stage.id}-later`);
 const openCount = computed(() => f.value.waiting.byStage.get(stage.id)?.count ?? 0);
 const empty = computed(() => !entries.value.card && !entries.value.earlierCount && !entries.value.later.length);
+const stageLabel = (id: string) => f.value.stage.get(id)?.label ?? id;
 const earlierCount = computed(() => {
-  const { earlierCount, decidedCount, earlierHistorical, earlierPublished } = entries.value;
-  const assumedExtras = (parts: typeof earlierHistorical) => parts.reduce((sum, part) => sum + (part.type === 'assumed' ? part.count - 1 : 0), 0);
-  const count = earlierCount - assumedExtras(earlierHistorical) - assumedExtras(earlierPublished);
+  const { earlierCount: count, decidedCount } = entries.value;
   return `${count} ${count === 1 ? "entry" : "entries"} · ${decidedCount} decided`;
 });
 </script>
@@ -22,6 +21,10 @@ const earlierCount = computed(() => {
 <template>
   <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
     <FlowCatchUp :flow="f" :stage="stage.id" :card="entries.card?.id" :earlier-open="readerFolds.has(earlier)" :empty="empty" />
+    <div v-if="stage.parent || stage.children.length" class="meta flex flex-wrap gap-x-3">
+      <span v-if="stage.parent">Continues <ReaderLink :href="`#${stage.parent}`">{{ stageLabel(stage.parent) }} <span aria-hidden="true">→</span></ReaderLink></span>
+      <span v-if="stage.children.length">Continued in <template v-for="(id, i) in stage.children" :key="id">{{ i ? ", " : "" }}<ReaderLink :href="`#${id}`">{{ stageLabel(id) }} <span aria-hidden="true">→</span></ReaderLink></template></span>
+    </div>
     <ReaderFold v-if="entries.earlierCount" :id="earlier" label="Earlier in this Stage" :count="earlierCount" :keep-card="entries.card?.id">
       <h3 v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="quiet pbs-3">
         Older entries, order not recorded

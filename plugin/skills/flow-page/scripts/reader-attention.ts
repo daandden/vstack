@@ -31,13 +31,15 @@ export function waitingQuestion<Q extends Pick<Question, "id" | "title">>(q: Q, 
 export const waitingOrder = (item: { timestamp: number }) => Number.isFinite(item.timestamp) ? item.timestamp : Infinity;
 
 type WaitQuestion = ReturnType<typeof waitingQuestion<Pick<Question, "id" | "title" | "round" | "clears">>>;
+const waitsWithoutQuestion = (blocker: Blocker, covering: ReadonlySet<string> | ReadonlyMap<string, unknown>) =>
+  !blocker.resolved && !covering.has(blocker.id);
 
 export function waitingCount(questions: ReadonlyMap<string, Pick<Question, "clears">>, blockers?: readonly Blocker[]): number {
   if (!blockers?.length) return questions.size;
   const covering = new Set<string>();
   for (const question of questions.values()) if (question.clears) covering.add(question.clears);
   let count = questions.size;
-  for (const blocker of blockers) if (!blocker.resolved && !covering.has(blocker.id)) count++;
+  for (const blocker of blockers) if (waitsWithoutQuestion(blocker, covering)) count++;
   return count;
 }
 
@@ -47,11 +49,10 @@ export function mergeWaiting<T extends WaitQuestion>(items: T[], blockers: Block
   const queue: (T | { id: string; title: string; blocker: Blocker; time: string; timestamp: number })[] = [...items];
   const covered = new Set<string>();
   for (const blocker of blockers) {
-    if (blocker.resolved) continue;
-    if (covering.has(blocker.id)) covered.add(blocker.id);
-    else queue.push({ id: blocker.id, title: blocker.text, blocker, time: blocker.opened, timestamp: Date.parse(blocker.opened) });
+    if (waitsWithoutQuestion(blocker, covering)) queue.push({ id: blocker.id, title: blocker.text, blocker, time: blocker.opened, timestamp: Date.parse(blocker.opened) });
+    else if (!blocker.resolved) covered.add(blocker.id);
   }
-  const seq = (item: typeof queue[number]) => "q" in item ? rounds.get(item.q.round)?.seq ?? Infinity : Infinity;
+  const seq = (item: typeof queue[number]) => ("q" in item ? rounds.get(item.q.round)?.seq : item.blocker.seq) ?? Infinity;
   queue.sort((a, b) => waitingOrder(a) - waitingOrder(b) || seq(a) - seq(b));
   return { queue, covering, covered, oldest: queue[0], count: queue.length };
 }

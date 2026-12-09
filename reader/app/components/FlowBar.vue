@@ -90,7 +90,9 @@ function oldest() {
   border-radius: 11px;
   background: var(--color-surface0);
 }
-.bar-actions > .needs-you:hover { background: var(--color-surface1); }
+@media (hover: hover) and (pointer: fine) {
+  .bar-actions > .needs-you:hover { background: var(--color-surface1); }
+}
 @media (width < 520px) {
   .bar { padding-inline: var(--spacing-3); }
   .bar .tasks-crumb { position: relative; display: grid; place-items: center; inline-size: 12px; min-block-size: 24px; overflow: visible; }

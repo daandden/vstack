@@ -50,11 +50,10 @@ const todayLetter = computed(() => {
   const index = props.q.options.findIndex(option => option.as_today);
   if (index >= 0) return optionLetter(index);
 });
-const decidingKinds = new Set(["option-diagram", "before-after", "comparison-table", "data-chart", "scenario"]);
 const visuals = computed(() => {
   const figures = props.q.figures ?? [];
   const modern = !!(todayLetter.value || props.q.brief?.no_as_today);
-  const deciding = modern ? figures.find(fig => fig.kind && decidingKinds.has(fig.kind)) : figures[0];
+  const deciding = modern ? figures.find(fig => fig.kind === "option-diagram") : figures[0];
   return { deciding, additional: figures.filter(fig => fig !== deciding) };
 });
 const sources = computed(() => [...new Set(props.q.today?.map(fact => fact.source))]);

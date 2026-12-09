@@ -29,6 +29,7 @@ export type Flow = ReturnType<typeof flowOf>;
 export function flowOf({ next, reading, ...content }: Content) {
   const aliases = new Map<string, string>(Object.entries(content.migrated?.anchors ?? {}).filter(([old, target]) => old !== target));
   for (const st of content.stages) aliases.set(`tab-${st.id}`, st.id);
+  for (const id of ["overview:topics", "overview:topics-row", "tab-topics"]) aliases.set(id, "topics");
   const question = new Map(content.questions.map((q) => [q.id, q]));
   const byStage = new Map<string, Map<number, number>>();
   const latest = new Map<string, number>();
@@ -90,10 +91,11 @@ export function flowOf({ next, reading, ...content }: Content) {
       });
     }
   }
+  const decided = projectDecided(index.stages);
   return {
     ...index,
     waiting,
-    decided: projectDecided(index.stages),
+    decided,
     stageEntries,
     rounds,
     catchUp: { goal: index.flow.title, now: latestStatus(rounds.values()), agent: activeStage },
@@ -151,14 +153,19 @@ const isDecided = (q: QuestionView) => q.answer.state === "picked" || q.answer.s
 function projectDecided(stages: StageView[]) {
   const groups = [];
   const assumed = [];
+  const stageCounts = new Map<string, { results: number; decisions: number; terms: number }>();
   let count = 0;
   for (const stage of stages) {
     const questions = stage.asked.filter(isDecided);
+    stageCounts.set(stage.id, {
+      results: stage.results.length, decisions: questions.length,
+      terms: stage.asked.reduce((n, q) => n + (q.terms?.length ?? 0), 0),
+    });
     if (questions.length) groups.push({ stage, questions });
     count += questions.length;
     for (const pick of stage.assumed) assumed.push({ stage, pick });
   }
-  return { groups, count, assumed };
+  return { groups, count, assumed, stageCounts };
 }
 
 function projectStageEntries(flow: FlowIndex, blocks: StageEntries, openEntry?: Entry) {
@@ -216,12 +223,15 @@ export function stageView(flow: Flow, stage: string, selected?: string) {
     const q = block.kind === "question" && flow.question.get(block.id);
     return q && isDecided(q) ? count + 1 : count;
   }, 0);
+  const earlierHistorical = readingSections(flow, earlierHistory);
+  const earlierPublished = readingSections(flow, earlierPublications);
+  const countRows = (sections: ReadingSection[]) => sections.reduce((n, part) => n + (part.type === "round" ? part.blocks.length : 1), 0);
   return {
     card,
-    earlierCount: earlierHistory.length + earlierPublications.length,
+    earlierCount: countRows(earlierHistorical) + countRows(earlierPublished),
     decidedCount: decided(earlierHistory) + decided(earlierPublications),
-    earlierHistorical: readingSections(flow, earlierHistory),
-    earlierPublished: readingSections(flow, earlierPublications),
+    earlierHistorical,
+    earlierPublished,
     later: later.map(block => ({ block, title: blockLabel(flow, block) })),
     laterWaiting: later.reduce((count, block) => count + (flow.question.get(block.id)?.open ? 1 : 0), 0),
   };

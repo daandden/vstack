@@ -6,11 +6,10 @@ import type { createAgent } from "@ui-sdk/vue/agent";
 import { chromium } from "playwright-core";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { ENV } from "./support/fixture.ts";
-import { storedActivity } from "./support/flow-store.ts";
+import { editStoredFlow, storedActivity } from "./support/flow-store.ts";
 
 const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const blocker = "Confirm that the regional deployment window is available before the fallback traffic leaves the current production region.";
-const nextRecordedSecond = () => Bun.sleep(1000 - Date.now() % 1000 + 20);
 const question = (ref: string, title: string, clears?: string) => ({
   ref, title, description: "The release is ready for a decision.", brief: decisionBrief(ref),
   needs: [{ kind: "prose", need: "Compare the consequences for the rollout." }],
@@ -40,15 +39,18 @@ test("All tasks links the oldest waiting item, opens a row through the agent bri
     const taskTitle = "Deploy to the European service catalogue";
     const task = cli(["open", "--skill", "grill-with-docs", "--title", taskTitle]);
     const oldest = cli(["submit"], [{ kind: "blocker", ref: "window", text: blocker }]).refs.window;
-    await nextRecordedSecond();
     cli(["open", "--flow", task.flow, "--skill", "implement"]);
     const later = "Which region gets the release first?";
     cli(["submit"], [{ kind: "round", now: "The release plan is ready.", questions: [question("region", later)] }]);
-    await nextRecordedSecond();
-    cli(["open", "--skill", "grill-with-docs", "--title", "Set the maintenance schedule"]);
+    const maintenance = cli(["open", "--skill", "grill-with-docs", "--title", "Set the maintenance schedule"]);
     const covered = cli(["submit"], [{ kind: "blocker", ref: "approval", text: "The release needs an approval." }]).refs.approval;
     const ownQuestion = "Keep the Thursday maintenance slot?";
     cli(["submit"], [{ kind: "round", now: "The Thursday slot has capacity.", questions: [question("slot", ownQuestion, covered)] }]);
+    editStoredFlow(home, task.flow, state => {
+      state.progress!.blockers[0]!.opened = "2026-01-01T00:00:00Z";
+      state.rounds[0]!.time = "2026-01-01T00:00:01Z";
+    });
+    editStoredFlow(home, maintenance.flow, state => { state.rounds[0]!.time = "2026-01-01T00:00:02Z"; });
     const stalled = cli(["open", "--skill", "implement", "--title", "Check release notes"]);
     storedActivity(home, stalled.flow, null, Date.now() - 65 * 60_000);
     const page = await browser.newPage({ viewport: { width: 880, height: 768 } });
@@ -83,6 +85,8 @@ test("All tasks links the oldest waiting item, opens a row through the agent bri
     await openStalled.focus();
     await openStalled.press("Enter");
     expect(await openStalled.getAttribute("aria-expanded")).toBe("true");
+    const stalledDetail = page.locator(".task-detail").filter({ hasText: "Check release notes" });
+    expect(await stalledDetail.evaluate(el => el.firstElementChild?.getAttribute("aria-label"))).toBe("Catch-up");
     expect(await page.getByText(/at least 1 h/).first().isVisible()).toBe(true);
     expect(await page.getByText(/The exact time is unknown\./).isVisible()).toBe(true);
     expect(await page.getByText(`bun "$(realpath skill://flow-page/scripts/flow-page.ts)" bind --flow ${stalled.flow} --stage ${stalled.stage}`, { exact: true }).isVisible()).toBe(true);
@@ -120,6 +124,15 @@ test("All tasks links the oldest waiting item, opens a row through the agent bri
     await overviewQueue.getByRole("button", { name: blocker }).waitFor();
     expect(await overviewQueue.getByRole("button", { name: new RegExp(later.slice(0, -1)) }).isVisible()).toBe(true);
     expect(await page.getByLabel("Catch-up").first().getByText("The release plan is ready.", { exact: true }).isVisible()).toBe(true);
+    const questionOnly = cli(["open", "--skill", "grill-with-docs", "--title", "Choose a release date"]);
+    cli(["submit"], [{ kind: "round", now: "The schedule is ready.", questions: [question("date", ownQuestion)] }]);
+    await page.goto(questionOnly.live.url);
+    const next = page.getByLabel("Catch-up").filter({ visible: true }).getByText(ownQuestion, { exact: true });
+    await next.waitFor();
+    await page.waitForFunction(title => {
+      const catchUp = document.querySelector('[aria-label="Catch-up"]');
+      return catchUp?.textContent?.includes(title) && ![...catchUp.querySelectorAll('a')].some(link => link.textContent?.includes(title));
+    }, ownQuestion, { timeout: 3000 });
   } finally {
     await browser.close();
     cli(["host", "stop"]);

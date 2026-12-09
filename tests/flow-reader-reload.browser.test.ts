@@ -91,6 +91,12 @@ test("generation swaps refresh unchanged content and restore the reading positio
     await bare.goto(url);
     const overview = bare.getByRole("region", { name: "Overview", exact: true });
     await overview.getByRole("button", { name: /Keep the original draft/ }).waitFor();
+    const tasks = await browser.newPage();
+    const tasksPath = await bare.getByRole("link", { name: "All tasks", exact: true }).getAttribute("href");
+    await tasks.goto(new URL(tasksPath!, url).href);
+    const taskRow = tasks.getByRole("button", { name: "Automatic reader replacement", exact: true });
+    await taskRow.click();
+    expect(await tasks.getByRole("link", { name: "Open the task" }).isVisible()).toBe(true);
     const progress = bare.getByRole("region", { name: "Authored progress", exact: true });
     const progressRow = overview.getByRole("button", { name: /^Progress/ });
     await progressRow.focus();
@@ -219,6 +225,8 @@ test("generation swaps refresh unchanged content and restore the reading positio
       await tab.waitForFunction(generationChanged, before.readerGeneration, { timeout: 20_000 });
       await tab.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
     }));
+    await tasks.waitForFunction(generationChanged, before.readerGeneration, { timeout: 7500 });
+    await tasks.getByRole("link", { name: "Open the task" }).waitFor({ timeout: 4000 });
     expect({
       attempt: [await priorAttempt.isVisible(), await summary.evaluate(el => document.activeElement === el)],
       closedEvidence: await sources.getAttribute("aria-expanded"),

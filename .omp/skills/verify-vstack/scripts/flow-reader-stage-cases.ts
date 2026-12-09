@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from 'playwright-core';
 import { button, themes, unfold, type Fixture, type Receipt } from './flow-reader-capture.ts';
 
-import { storedActivity } from '../../../../tests/support/flow-store.ts';
+import { editStoredFlow, storedActivity } from '../../../../tests/support/flow-store.ts';
 const title = 'UI SDK and OpenPencil';
 const now = 'UI SDK for controls and OpenPencil for design are settled.';
 const agentTitle = "Should vstack's UI guide keep agent access on every new screen?";
@@ -273,17 +273,34 @@ async function menus(f: Fixture) {
 	await f.view('editorial-stages', 988, current, openMenu('Stages'));
 	await f.view('editorial-contents', 988, url(flow), openMenu('Contents'));
 	await f.view('reader', 988, url(flow), openMenu('Reader'));
-	await f.view('narrow', 988, current, page => button(page, 'Stages').waitFor(), { width: 400 });
+	await f.view('narrow', 988, current, async page => {
+		const bar = page.getByRole('navigation', { name: 'Flow navigation' });
+		await bar.getByRole('link', { name: 'All tasks', exact: true }).waitFor();
+		await bar.getByRole('link', { name: title, exact: true }).waitFor();
+		const pill = bar.getByRole('button', { name: /^Needs you · (?:\d+ of )?2$/ });
+		await pill.waitFor();
+		if ((await pill.innerText()).trim() !== '2') throw Error('Narrow bar does not show the waiting count');
+		if (await page.evaluate(() => document.documentElement.scrollWidth !== innerWidth)) throw Error('Narrow bar overflows');
+		for (const name of ['Stages', 'Contents', 'Reader']) {
+			await openMenu(name)(page);
+			await page.keyboard.press('Escape');
+			await page.getByRole('dialog', { name, exact: true }).waitFor({ state: 'hidden' });
+		}
+		await page.mouse.click(1, 1);
+	}, { width: 400 });
 }
 
 async function tasks(f: Fixture) {
+	const last = Date.now();
 	const blocker = f.open('PikPak design storage'); f.send(blocker, { kind: 'blocker', text: 'Two PikPak tokens are missing.' });
 	const speed = f.open('Speed up the test suite'); f.send(speed, round('The test plan is ready.', q('long', 'May I run the long checks? About 40 minutes.')));
-	await Bun.sleep(1050 - Date.now() % 1000);
 	const sdk = f.open(title);
 	f.send(sdk, round(now, q('next', agentTitle), q('theme', themeTitle)));
-	await Bun.sleep(1050 - Date.now() % 1000);
 	const rewrite = f.open('Flow page UI rewrite'); f.send(rewrite, round('The reader scope is settled.', q('entry', 'What should the page open on?')));
+	editStoredFlow(f.home, blocker.flow, state => { state.progress!.blockers[0]!.opened = new Date(last - 4 * 60_000).toISOString(); });
+	for (const [index, task] of [speed, sdk, rewrite].entries()) {
+		editStoredFlow(f.home, task.flow, state => { state.rounds[0]!.time = new Date(last - (3 - index) * 60_000).toISOString(); });
+	}
 	const working = f.open('ovnfs integration', 'to-spec'); f.send(working, round('Writing the spec.', q('spec', 'Keep the current release plan?')), pick('spec'));
 	const stalled = f.open('Update upstreams', 'implement');
 	f.send(stalled, round('Was comparing 76 skills with their new versions.', q('compare', 'Keep the current comparison?')), pick('compare'));

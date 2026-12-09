@@ -113,6 +113,7 @@ test("the agent can open menu destinations and change reader preferences without
     await page.keyboard.press("g");
     expect(await page.getByRole("dialog", { name: "Contents" }).count()).toBe(0);
     await page.getByRole("button", { name: "Reader", exact: true }).click();
+    expect(await page.getByRole("dialog", { name: "Reader" }).getByText("Next open question", { exact: false }).isVisible()).toBe(true);
     const shortcuts = page.getByRole("switch", { name: "Single-key shortcuts" });
     expect(await shortcuts.getAttribute("aria-checked")).toBe("false");
     await shortcuts.click();
@@ -121,6 +122,30 @@ test("the agent can open menu destinations and change reader preferences without
     await page.getByRole("dialog", { name: "Contents" }).waitFor();
     expect(cli(["show", "--flow", flow.flow]).next).toEqual([refs.ask]);
   } finally { await page.close(); }
+});
+
+test("the Reader trigger shows hover only to a fine pointer", async () => {
+  const flow = cli(["open", "--skill", "research", "--title", "Open Reader settings"]);
+  for (const hasTouch of [false, true]) {
+    const page = await browser.newPage({ hasTouch });
+    try {
+      await page.goto(flow.live.url);
+      const button = page.getByRole("button", { name: "Reader", exact: true });
+      const canHover = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
+      expect(canHover).toBe(!hasTouch);
+      const cdp = await page.context().newCDPSession(page);
+      try {
+        await cdp.send("DOM.enable");
+        await cdp.send("CSS.enable");
+        const { root: { nodeId } } = await cdp.send("DOM.getDocument");
+        const trigger = await cdp.send("DOM.querySelector", { nodeId, selector: "#flow-reader" });
+        const color = () => button.evaluate(el => getComputedStyle(el).backgroundColor);
+        const before = await color();
+        await cdp.send("CSS.forcePseudoState", { nodeId: trigger.nodeId, forcedPseudoClasses: ["hover"] });
+        expect(await color() !== before).toBe(!hasTouch);
+      } finally { await cdp.detach(); }
+    } finally { await page.close(); }
+  }
 });
 
 test("a Stage opens on a Catch-up and one question, with other entries in rows", async () => {
@@ -232,7 +257,9 @@ test("the question card marks the as-today arrow and keeps explanatory figures i
           { label: "Keep the quick review", does: "Check the changes.", gains: ["Release today."], costs: ["Miss unchanged sources."], as_today: true },
         ] },
       { ref: "format", title: "Which feedback format should we add?", bigger: true,
-        description: "Neither format exists today.", needs: [{ kind: "prose", need: "Compare new formats." }],
+        description: "Neither format exists today.",
+        needs: [{ kind: "before-after", need: "See the earlier review." }],
+        figures: [{ attachment: "context", kind: "before-after" }],
         brief: decisionBrief("feedback formats"), options: [
           { label: "Send a form", does: "Send each reviewer a form.", gains: ["Comparable feedback."], costs: ["Set up the form."] },
           { label: "Hold a meeting", does: "Talk to reviewers together.", gains: ["Answer questions at once."], costs: ["Find a meeting time."] },
@@ -278,6 +305,10 @@ test("the question card marks the as-today arrow and keeps explanatory figures i
     await page.evaluate(() => scrollTo(0, 0));
     await capture(page, "30268", "dark");
     await capture(page, "16457-no-recommendation", "dark", 1072);
+    const supporting = next.getByRole("img", { name: "How a draft reaches publication" });
+    expect(await supporting.isVisible()).toBe(false);
+    await next.getByRole("button", { name: "Details", exact: true }).click();
+    await supporting.locator("svg").waitFor();
   } finally { await page.close(); }
 });
 

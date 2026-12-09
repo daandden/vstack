@@ -234,6 +234,14 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     const page = await context.newPage();
     await page.goto(`${a.live.url}#${stageA}`);
     await shown(page, stageA);
+    const continuation = page.getByRole("link", { name: "Research", exact: true }).filter({ visible: true });
+    expect(await continuation.getAttribute("href", { timeout: 4000 })).toBe(`#${stageB}`);
+    await continuation.click();
+    await shown(page, stageB);
+    const parent = page.getByRole("link", { name: "Grill me", exact: true }).filter({ visible: true });
+    expect(await parent.getAttribute("href", { timeout: 4000 })).toBe(`#${stageA}`);
+    await parent.click();
+    await shown(page, stageA);
     expect(await selected(page)).toBe(stageA);
     const fragments = [background, first.refs.q1, second.refs.q2];
     const bodies = page.locator(fragments.map(id => `#${id}`).join(", "));
@@ -512,6 +520,18 @@ test("old migrated tab fragments open their Stage's tab", async () => {
     await context.close();
   }
 }, 120_000);
+
+test("old Topics fragments open the Topics view", async () => {
+  const opened = cli(["open", "--skill", "grill-me", "--title", "Old Topics link"]);
+  const page = await browser.newPage();
+  try {
+    for (const fragment of ["overview:topics", "overview:topics-row", "tab-topics"]) {
+      await page.goto(`${opened.live.url}#${fragment}`);
+      await page.getByRole("region", { name: "Topic notes", exact: true }).waitFor({ timeout: 4000 });
+      expect(await selected(page)).toBe("topics");
+    }
+  } finally { await page.close(); }
+});
 
 test("n and k keep their place when the preceding question is inside Earlier", async () => {
   const a = cli(["open", "--skill", "grill-me", "--title", "Tab end"]);

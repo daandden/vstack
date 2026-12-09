@@ -18,6 +18,14 @@ const runMagick = (args: string[]) => {
 	return result.stdout.toString().trim();
 };
 const dimensions = (filename: string) => runMagick(['identify', '-ping', '-format', '%wx%h', filename]);
+const narrowBar = {
+	node: '15945', case: 'narrow', viewport: '400x988',
+	baseline: '400x36+448+308', capture: '400x36+0+0',
+};
+const crop = (file: string, region: string, output: string) =>
+	runMagick([file, '-crop', region, '+repage', '-define', 'webp:lossless=true', output]);
+const difference = (baseline: string, capture: string, output: string) =>
+	runMagick([baseline, capture, '-compose', 'difference', '-composite', '-define', 'webp:lossless=true', join(out, output)]);
 const rows = [];
 const missing: string[] = [];
 for (const match of map.matchAll(/^\| `115860862:(\d+)` \| ([^|]+) \| ([^|]+) \| (\d+)×(\d+)( sheet)? \| ([^|]+) \|$/gm)) {
@@ -38,12 +46,23 @@ for (const match of map.matchAll(/^\| `115860862:(\d+)` \| ([^|]+) \| ([^|]+) \|
 			const suffix = `${key}-${theme!.trim().toLowerCase()}`;
 			const image = find(dirs, `${suffix}.webp`), aria = find(dirs, `${suffix}.aria.txt`), geometry = find(dirs, `${suffix}.json`);
 			if (!image || !aria || !geometry) { missing.push(`${id}/${key}: incomplete viewport, ARIA, or coordinates`); continue; }
-			if (dimensions(image) !== recorded) { missing.push(`${id}/${key}: capture size differs from ${recorded}`); continue; }
+			const region = id === narrowBar.node && key === narrowBar.case ? narrowBar : undefined;
+			const viewport = region?.viewport ?? recorded;
+			if (dimensions(image) !== viewport) { missing.push(`${id}/${key}: capture size differs from ${viewport}`); continue; }
 			const opposite = theme!.trim() === 'Mocha' ? 'latte' : 'mocha';
 			if (!find(dirs, `${key}-${opposite}.full.webp`) || !find(dirs, `${key}-${opposite}.aria.txt`)) missing.push(`${id}/${key}: missing opposite-theme capture`);
 			const delta = baseline && `${id}-${key}.delta.webp`;
-			if (delta) runMagick([baseline!, image, '-compose', 'difference', '-composite', '-define', 'webp:lossless=true', join(out, delta)]);
-			cases.push({ key, image, aria, geometry, delta });
+			if (region && baseline && delta) {
+				const baselineRegion = join(out, `${id}-${key}.baseline.webp`);
+				const captureRegion = join(out, `${id}-${key}.capture.webp`);
+				crop(baseline, region.baseline, baselineRegion);
+				crop(image, region.capture, captureRegion);
+				difference(baselineRegion, captureRegion, delta);
+				cases.push({ key, image, aria, geometry, viewport, delta, region, baselineRegion, captureRegion });
+			} else {
+				if (delta) difference(baseline!, image, delta);
+				cases.push({ key, image, aria, geometry, viewport, delta });
+			}
 		}
 	}
 	rows.push({ id: `115860862:${id}`, label: label!.trim(), kind: sheet ? 'reference' : 'screen', viewport: recorded, theme: theme!.trim(), baseline, cases });

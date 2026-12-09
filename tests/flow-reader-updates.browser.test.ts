@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { ENV, git } from "./support/fixture.ts";
 import { actThroughReader } from "./support/reader-agent.ts";
+import { editStoredFlow } from "./support/flow-store.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 
@@ -176,7 +177,7 @@ async function liveReader() {
   await page.goto(`${opened.live.url}#${seed.refs.reading}`);
   await page.locator(`#${seed.refs.reading}`).waitFor();
   return {
-    page, browser, opened, other, seed, submit,
+    page, browser, home, opened, other, seed, submit,
     async close() {
       await browser.close();
       cli(["host", "stop"]);
@@ -370,15 +371,18 @@ test("answers, superseded asks, and retirement updates leave the reading place u
 
 test("an answer keeps its card in place while Next and the pill go to a blocker and n goes to the remaining question", async () => {
   const f = await liveReader();
-  const { browser, opened, seed, submit } = f;
+  const { browser, home, opened, seed, submit } = f;
   try {
     const waiting = submit(opened.stage, [{ kind: "blocker", ref: "release", text: "Supply the release window." }]);
-    // Flow timestamps have one-second precision, so publish the other wait in a later second.
-    await Bun.sleep(1000);
     const remaining = submit(opened.stage, [{
       kind: "round", now: "One question and the release window still need you.",
       questions: [question("follow-up", "Keep the second release?")],
     }]);
+    editStoredFlow(home, opened.flow, state => {
+      state.rounds[0]!.time = "2026-01-01T00:00:00Z";
+      state.progress!.blockers[0]!.opened = "2026-01-01T00:00:01Z";
+      state.rounds[1]!.time = "2026-01-01T00:00:02Z";
+    });
     const page = await browser.newPage({ viewport: { width: 880, height: 720 } });
     page.setDefaultTimeout(5000);
     await page.goto(`${opened.live.url}#${seed.refs.existing}`);

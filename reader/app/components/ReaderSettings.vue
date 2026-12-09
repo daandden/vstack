@@ -6,7 +6,7 @@ import type { Flow } from '~/utils/flow';
 const { flow } = defineProps<{ flow?: Flow }>();
 const colorMode = useColorMode();
 const themes = ['System', 'Light', 'Dark'];
-const keys = [['j k', 'Next and previous entry'], ['h l', 'Previous and next view'], ['n', 'Next thing that needs you'], ['m', 'Stages'], ['g', 'Contents'], ['Esc', 'Close a menu or a figure']];
+const keys = [['j k', 'Next and previous entry'], ['h l', 'Previous and next view'], ['n', 'Next open question'], ['m', 'Stages'], ['g', 'Contents'], ['Esc', 'Close a menu or a figure']];
 const last = computed(() => flow?.lifecycle.at(-1));
 function setKeys(enabled: boolean) {
   singleKeys.value = enabled;

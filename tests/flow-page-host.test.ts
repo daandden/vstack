@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
-import { projectStorage, seedStoredComments, storedActivity, storedFolder } from "./support/flow-store.ts";
+import { editStoredFlow, pendingDatabase, projectStorage, seedStoredComments, storedActivity, storedFolder } from "./support/flow-store.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 
-import { secrets } from "../plugin/skills/flow-page/scripts/live.ts";
+import { allTasksPath, secrets } from "../plugin/skills/flow-page/scripts/live.ts";
+import { newFlow, openStage } from "../plugin/skills/flow-page/scripts/model.ts";
+import { repoKey } from "../plugin/skills/vstack-tmp/scripts/scratch.ts";
 const SKILLS = join(import.meta.dir, "..", "plugin", "skills");
 const SCRIPT = join(SKILLS, "flow-page", "scripts", "flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-page-host-")));
@@ -104,6 +106,48 @@ const page = async (url: string) => {
   return { status: r.status, html: await r.text() };
 };
 
+test("All tasks opens a project on the earlier SQLite schema before any Flow read", async () => {
+  const w = world();
+  git(w.cwd, "init", "-q");
+  const time = "2026-01-01T00:00:00Z";
+  const seeded = newFlow("previous-schema", "previous-schema", "Previously saved task", time);
+  openStage(seeded, "implement", undefined, time);
+  pendingDatabase(w.home, w.cwd, seeded);
+  const anotherProject = world({ home: w.home, port: w.port });
+  const live = ok(open(anotherProject)).live.url;
+  const url = new URL(allTasksPath(secrets(w.home).read, repoKey(w.cwd)), live);
+  const shell = await page(url.href);
+  const data = await fetch(new URL("content", url));
+  expect([shell.status, data.status]).toEqual([200, 200]);
+  expect(shell.html).toContain(seeded.flow.title);
+  const { groups } = await data.json() as any;
+  expect(groups.working).toMatchObject([{ id: seeded.flow.id, activity: { exact: false } }]);
+  expect(ok(run(["show", "--flow", seeded.flow.id], w)).revision).toBe(seeded.revision);
+});
+
+test("All tasks breaks same-second ties by publication order in either direction", async () => {
+  const w = world();
+  for (const blockerFirst of [true, false]) {
+    const session = blockerFirst ? "blocker-first" : "question-first";
+    const task = ok(open(w, session, session));
+    const ask = round(question("launch"));
+    const blocker = { kind: "blocker", ref: "approval", text: "Confirm the deployment approval." };
+    const items = blockerFirst ? [blocker, ask] : [ask, blocker];
+    const receipt = ok(run(["submit"], w, { session, stdin: contribution(...items) }));
+    editStoredFlow(w.home, task.flow, state => {
+      const sameSecond = "2026-01-01T00:00:00Z";
+      state.progress!.blockers[0]!.opened = state.rounds[0]!.time = sameSecond;
+    });
+    const content = await contentOf(task.live.url);
+    const feed = new URL("content", new URL(content.allTasksUrl, task.live.url));
+    const data = await fetch(feed);
+    expect(data.status).toBe(200);
+    const { groups } = await data.json() as any;
+    const row = groups.needsYou.find((item: any) => item.id === task.flow);
+    expect(row.waiting).toMatchObject({ count: 2, oldest: { id: receipt.refs[blockerFirst ? "approval" : "launch"] } });
+  }
+});
+
 test("All tasks is a project-capability read with revision-based activity", async () => {
   const w = world();
   const otherDir = join(root, "other-all-tasks-project");
@@ -173,6 +217,12 @@ test("All tasks is a project-capability read with revision-based activity", asyn
   expect(resumed.activity.since).toBeGreaterThanOrEqual(now);
   ok(run(["alias", "ticket:701", "--flow", stalled.flow], w));
   expect((await summary()).groups.working.find((row: any) => row.id === stalled.flow).activity).toEqual(resumed.activity);
+
+  editStoredFlow(w.home, stalled.flow, state => { state.revision++; });
+  const afterOldWriter = await summary();
+  expect(afterOldWriter.groups.stalled.find((row: any) => row.id === stalled.flow)?.activity).toEqual({
+    since: now - 60 * 60_000, exact: false,
+  });
 });
 /** Every file the reader shell loads, by its URL path, read from the served shell itself. */
 async function shellResources(html: string): Promise<string[]> {

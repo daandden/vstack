@@ -33,7 +33,7 @@ function move(e: KeyboardEvent) {
 <style>
 .menu-trigger { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 4px; color: var(--color-subtext0); cursor: pointer; }
 .menu-trigger span { inline-size: 14px; block-size: 14px; }
-.menu-trigger:hover, .menu-trigger[data-open] { color: var(--color-text); background: var(--color-surface0); }
+.menu-trigger[data-open] { color: var(--color-text); background: var(--color-surface0); }
 .bar-menu { box-sizing: border-box; position: fixed; margin: 0; padding: 8px; inline-size: min(600px, calc(100vw - 24px)); max-block-size: calc(100dvh - 56px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 2px; border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--color-surface0); background: var(--color-mantle); color: var(--color-text); white-space: normal; }
 .bar-menu[data-menu='Stages'] { inline-size: min(640px, calc(100vw - 24px)); max-block-size: calc(100dvh - 76px); inset: 64px auto auto 50% !important; transform: translateX(-50%) !important; }
 .bar-menu[data-menu='Stages']::backdrop { background: oklch(18.3% 0.020 284.2 / 55%); }
@@ -41,7 +41,11 @@ function move(e: KeyboardEvent) {
 .bar-menu .menu-heading { padding: 12px 8px 4px; color: var(--color-subtext1); font: var(--text-small)/var(--leading-small) var(--font-sans); }
 .bar-menu > :first-child > .menu-heading:first-child, .bar-menu > .menu-heading:first-child { padding-block-start: 0; }
 .bar-menu .menu-row { display: flex; align-items: center; inline-size: 100%; min-block-size: 28px; padding-inline: 8px; border-radius: 4px; text-align: start; text-decoration: none; color: var(--color-subtext1); }
-.bar-menu :is(a,button).menu-row:hover, .bar-menu .menu-row[aria-current] { background: var(--color-surface0); color: var(--color-text); }
+.bar-menu .menu-row[aria-current] { background: var(--color-surface0); color: var(--color-text); }
+@media (hover: hover) and (pointer: fine) {
+  .menu-trigger:hover { color: var(--color-text); background: var(--color-surface0); }
+  .bar-menu :is(a,button).menu-row:hover { background: var(--color-surface0); color: var(--color-text); }
+}
 .bar-menu .menu-row[aria-current] .menu-label { font-weight: 600; }
 .bar-menu[data-menu='Stages'] section:not(.finished-group) .menu-label, .bar-menu[data-menu='Contents']:has([href='#overview\:progress-row']) .menu-label { color: var(--color-text); }
 .bar-menu .menu-hint[data-state='waiting'], .bar-menu .menu-hint[data-state='in-progress'] { color: var(--color-subtext1); }

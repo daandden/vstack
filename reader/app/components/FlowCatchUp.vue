@@ -18,17 +18,17 @@ const waiting = computed(() => {
   return (stage && card ? flow.waiting.byStage.get(stage)?.items.find(({ id }) => id === card) : undefined)
     ?? flow.waiting.oldest;
 });
-const blockerRow = shallowRef<HTMLElement | null>(null);
-const blockerVisible = !stage && useElementVisibility(blockerRow);
+const waitingRow = shallowRef<HTMLElement | null>(null);
+const rowVisible = useElementVisibility(waitingRow);
 if (!stage) onMounted(() => {
   watch(waiting, item => {
-    blockerRow.value = item && "blocker" in item ? document.getElementById(item.id) : null;
+    waitingRow.value = item ? document.getElementById(`waiting-${item.id}`) : null;
   }, { immediate: true, flush: "post" });
 });
 const target = computed(() => {
   const item = waiting.value;
   if (!item) return starting.value || flow.catchUp.agent?.id === stage ? undefined : flow.catchUp.agent?.id;
-  if ((item.id === card && !earlierOpen) || (blockerRow.value && blockerVisible && blockerVisible.value)) return;
+  if ((item.id === card && !earlierOpen) || (!stage && rowVisible.value)) return;
   return item.id;
 });
 const next = computed(() => catchUpNext(waiting.value?.title, flow.catchUp.agent && stageWorkName(flow, flow.catchUp.agent), starting.value));

@@ -177,7 +177,9 @@ function tasks(req: Request, endpoint: "shell" | "content"): Response {
   if (m[3] !== (endpoint === "shell" ? "/" : "/content")) return missing();
   const store = hostedStore(home, key);
   if (!store) return missing();
-  const json = (body: unknown) => response(req.method === "HEAD" ? null : JSON.stringify(body), 200, { "Content-Type": "application/json" });
+  const json = (body: unknown) => response(req.method === "HEAD" ? null : JSON.stringify(body), 200, {
+    "Content-Type": "application/json", "X-Flow-Reader-Generation": readerVersion,
+  });
   const except = url.searchParams.get("except");
   if (endpoint === "content" && except !== null) return json({ waitingCount: countOtherWaiting(store.activities(), except) });
   const summary = allTasks(store.activities(), id => flowUrl(port, secret.read, key, id).slice(origin.length), Date.now());

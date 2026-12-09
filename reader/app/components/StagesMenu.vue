@@ -9,9 +9,8 @@ const stageLabel = (stage: StageView) => stage.ticket ? stage.label.replace(` #$
 function finishedHint(st: StageView) {
   const parent = st.parent && flow.stage.get(st.parent);
   if (parent && parent.skill === st.skill && parent.ticket === st.ticket) return `continues ${stageLabel(parent)}`;
-  const decided = st.asked.filter(q => q.answer.state === 'picked' || q.answer.state === 'resolved').length;
-  const terms = st.asked.reduce((n, q) => n + (q.terms?.length ?? 0), 0);
-  return st.results.length ? count(st.results.length, 'result') : decided ? count(decided, 'decision') : terms ? count(terms, 'term') : undefined;
+  const { results, decisions, terms } = flow.decided.stageCounts.get(st.id)!;
+  return results ? count(results, 'result') : decisions ? count(decisions, 'decision') : terms ? count(terms, 'term') : undefined;
 }
 const groups = computed(() => {
   const g = flow.stageGroups;

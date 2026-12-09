@@ -120,16 +120,20 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     await page.keyboard.press("n");
     expect(new URL(page.url()).hash).not.toBe(`#${corrected.refs.retry}`);
     const nonAnswers: Record<string, string> = {
-      headless: "No one was asked. A stands in as the recommended answer. This is not your answer.",
-      cancelled: "The ask was cancelled. This is not your answer. The automatic selection, A, is ignored.",
+      headless: "No one was asked. A. Keep the recorded evidence stands in as the recommended answer. This is not your answer.",
+      cancelled: "The ask was cancelled. This is not your answer. The automatic selection, A. Keep the recorded evidence, is ignored.",
       empty: "The ask came back empty. This is not your answer.",
-      "timed-out": "The ask timed out. This is not your answer. The automatic selection, A, is ignored.",
+      "timed-out": "The ask timed out. This is not your answer. The automatic selection, A. Keep the recorded evidence, is ignored.",
     };
     for (const [ref, text] of Object.entries({ picked: "Your pick: A. Keep the recorded evidence", written: "Retain the audit trail", headless: "Headless, not your answer", cancelled: "Cancelled, not your answer", empty: "Empty response, not your answer", "timed-out": "Timed out, not your answer", open: "Retired" })) {
       await page.goto(`${opened.live.url}#${q[ref]}`);
       await summary(q[ref]).waitFor();
       expect(await summary(q[ref]).innerText()).toContain(text);
-      if (nonAnswers[ref]) expect(await page.locator(`#${q[ref]}`).getByText(nonAnswers[ref], { exact: true }).isVisible()).toBe(true);
+      if (nonAnswers[ref]) {
+        const attempt = page.locator(`#${q[ref]}`);
+        expect(await attempt.getByText(nonAnswers[ref], { exact: true }).isVisible()).toBe(true);
+        expect(await attempt.getByText("your pick", { exact: true }).count()).toBe(0);
+      }
     }
     await page.goto(`${opened.live.url}#${q.reasked}`);
     const earlier = summary(q.reasked);

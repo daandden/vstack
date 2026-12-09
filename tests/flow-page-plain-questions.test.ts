@@ -29,11 +29,16 @@ test("rule 3 counts the title, description and example but excludes details", ()
 test("rule 4 keeps file, decision and installed skill identifiers out of picker text and the lead", () => {
   fixture.openFlow();
   fixture.put(".omp/skills/triage-release/SKILL.md", "---\nname: triage-release\n---\n");
-  for (const [field, value] of [["title", "Open notes.md?"], ["title", "Keep archive.7z?"], ["description", "Use src/reader now."], ["example", "Read ADR 0042."], ["description", "Use skill://grilling"], ["example", "Use /skill:grilling"], ["title", "Run flow-page?"], ["description", "Run triage-release first."]]) {
+  for (const [field, value] of [["title", "Open notes.md?"], ["title", "Keep archive.7z?"], ["description", "Use src/reader now."], ["description", "Use client/views/reader now."], ["example", "Check ./notes first."], ["example", "Read ADR 0042."], ["description", "Use skill://grilling"], ["example", "Use /skill:grilling"], ["title", "Run flow-page?"], ["description", "Run triage-release first."]]) {
     refused({ ...owner, [field!]: value }, /rule 4.*no file.*skill/i);
   }
   refused({ ...owner, options: [option("Open /tmp", { as_today: true, recommended: "Fast." })] }, /rule 4/i);
   expect(publish("submit", { ...owner, description: "Try grilling the proposal. It follows our ADR." }).code).toBe(0);
+  const slash = { ...owner, title: "Keep A/B testing?", description: "The teams share CI/CD.", example: "Compare the day/night shifts.", options: [option("Keep read/write access", { as_today: true, recommended: "It keeps both options." })] };
+  const validated = publish("validate", slash);
+  expect(validated.stderr).toBe("");
+  expect(validated.code).toBe(0);
+  expect(publish("submit", slash).code).toBe(0);
 });
 
 test("rule 6 requires one tradeoff, one line of recommendation and one as-today choice or reason", () => {

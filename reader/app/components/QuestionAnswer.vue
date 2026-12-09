@@ -7,7 +7,7 @@ const answer = computed(() => q.answer);
 const response = computed(() => answer.value.response);
 const reading = computed(() => answer.value.reading);
 const pick = computed(() => answer.value.picks?.join(", "));
-const automatic = computed(() => response.value?.picks?.join(", "));
+const automatic = computed(() => response.value?.picks?.map(letter => optionLabel(q, letter)).join(", "));
 const notAsked = {
   "timed-out": "The ask timed out. This is not your answer.",
   cancelled: "The ask was cancelled. This is not your answer.",

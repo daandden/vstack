@@ -65,7 +65,9 @@ async function change(open: boolean) {
   color: var(--color-overlay0);
 }
 [data-slot="collapsible-trigger"][data-open] > .fold-chevron { rotate: 90deg; }
-[data-slot="collapsible-trigger"]:hover { color: var(--color-text); }
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="collapsible-trigger"]:hover { color: var(--color-text); }
+}
 [data-slot="collapsible-trigger"][aria-current="location"] { background: var(--color-surface0); color: var(--color-text); }
 .fold-count { display: inline-flex; flex: none; align-items: center; gap: 6px; margin-inline-start: var(--indent); color: var(--color-subtext0); font-size: var(--text-small); }
 .fold-count[data-state] { color: var(--color-subtext1); }

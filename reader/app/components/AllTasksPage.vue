@@ -2,9 +2,26 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/vue/collapsible";
 import type { AllTasks } from "#flow/host-api.ts";
 import { useTaskFeed } from "~/composables/task-feed";
+import { finishReaderRestore, onReaderReload, readReloadState, savedState } from "~/composables/reload";
 
 const { initial } = defineProps<{ initial: AllTasks }>();
-const { data, unreachable } = useTaskFeed(() => new URL("content", location.href).href, initial);
+const { data, unreachable, updateWaiting } = useTaskFeed(() => new URL("content", location.href).href, initial);
+const openRows = shallowReactive(new Set<string>());
+const moreRow = "tasks-more";
+function setOpen(id: string, open: boolean) {
+  if (open) openRows.add(id);
+  else openRows.delete(id);
+}
+onReaderReload("tasks", () => ({ rows: [...openRows], scroll: scrollY, focus: document.activeElement?.id }));
+onMounted(async () => {
+  const place = savedState(readReloadState("tasks"), { rows: "list", scroll: "number" }, { focus: "string" });
+  if (!place) return;
+  for (const id of place.rows) if (typeof id === "string") openRows.add(id);
+  await nextTick();
+  if (place.focus) document.getElementById(place.focus)?.focus({ preventScroll: true });
+  scrollTo({ top: place.scroll, behavior: "instant" });
+  try { finishReaderRestore(); } catch {}
+});
 const summary = computed(() => data.value!);
 const quietPreview = 3;
 const groups = computed(() => {
@@ -31,18 +48,19 @@ const more = computed(() => summary.value.groups.quiet.slice(quietPreview));
   </header>
   <main class="tasks" aria-label="Project tasks">
     <p v-if="unreachable" class="quiet" role="status">The Local Flow host stopped answering. Showing the last task list.</p>
+    <p v-if="updateWaiting" class="quiet" role="status">A reader update is waiting until this page can save where you were.</p>
     <p v-if="!summary.waitingCount && !summary.groups.working.length && !summary.groups.stalled.length" class="quiet">Nothing is waiting on you. No agents are working.</p>
     <template v-for="group in groups" :key="group.key">
       <section v-if="group.rows.length" :aria-labelledby="`${group.key}-tasks`" class="tasks-group">
         <h2 :id="`${group.key}-tasks`" class="tasks-heading" tabindex="-1">{{ group.label }}</h2>
         <div class="tasks-list">
-          <AllTasksRow v-for="row in group.key === 'quiet' ? group.rows.slice(0, quietPreview) : group.rows" :key="row.id" :row="row" :group="group.key" :as-of="summary.asOf" />
-          <Collapsible v-if="group.key === 'quiet' && more.length">
-            <CollapsibleTrigger class="task-toggle tasks-more">
+          <AllTasksRow v-for="row in group.key === 'quiet' ? group.rows.slice(0, quietPreview) : group.rows" :key="row.id" :row="row" :group="group.key" :as-of="summary.asOf" :open="openRows.has(row.id)" @open-change="setOpen(row.id, $event)" />
+          <Collapsible v-if="group.key === 'quiet' && more.length" :open="openRows.has(moreRow)" @open-change="setOpen(moreRow, $event)">
+            <CollapsibleTrigger :id="moreRow" class="task-toggle tasks-more">
               <span class="task-chevron i-lucide-chevron-right" aria-hidden="true" />{{ more.length }} more
             </CollapsibleTrigger>
             <CollapsiblePanel>
-              <AllTasksRow v-for="row in more" :key="row.id" :row="row" group="quiet" :as-of="summary.asOf" />
+              <AllTasksRow v-for="row in more" :key="row.id" :row="row" group="quiet" :as-of="summary.asOf" :open="openRows.has(row.id)" @open-change="setOpen(row.id, $event)" />
             </CollapsiblePanel>
           </Collapsible>
         </div>

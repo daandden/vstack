@@ -161,7 +161,8 @@ function installedNames(): Set<string> {
 }
 let skillNames: Set<string> | undefined;
 function hasIdentifier(text: string): boolean {
-  if (/(?:\bskill:\/\/|\/skill:|\bADR[\s#:_-]*\d+\b|(?:^|[\s(`'"])(?:[A-Z]:\\|[~.]?\/)[\w.-]|[\w.-]+[/\\][\w.-]+|\b(?!\d+(?:\.\d+)+\b)[\w-]+(?:\.[\w-]+)+\b)/iu.test(text)) return true;
+  if (/(?:\bskill:\/\/|\/skill:|\bADR[\s#:_-]*\d+\b|\b(?!\d+(?:\.\d+)+\b)[\w-]+(?:\.[\w-]+)+\b)/iu.test(text)) return true;
+  if (/(?:^|[\s(`'"])(?:[A-Z]:\\|[~.]?\/|\.\.\/)[\w.-]|[\w.-]+(?:[/\\][\w.-]+){2}|\b(?:src|lib|app|docs|tests|scripts|node_modules)[/\\][\w.-]+|[\w.-]+\\[\w.-]+/iu.test(text)) return true;
   const names = text.toLowerCase().match(/\b[a-z0-9]+(?:-[a-z0-9]+)+\b/g);
   if (!names) return false;
   skillNames ??= installedNames();

@@ -39,7 +39,7 @@ function openStore(path: string): Database {
   return db;
 }
 
-export function pendingDatabase(home: string, cwd: string): void {
+export function pendingDatabase(home: string, cwd: string, state?: State): void {
   const path = join(projectStorage(home, cwd), "flow.db");
   mkdirSync(dirname(path), { recursive: true });
   const db = openStore(path);
@@ -49,6 +49,13 @@ export function pendingDatabase(home: string, cwd: string): void {
   db.exec(initial);
   db.exec("CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC)");
   db.query("INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)").run(createHash("sha256").update(initial).digest("hex"), journal.entries[0].when);
+  if (state) {
+    const { id, slug, title, created } = state.flow;
+    mkdirSync(join(dirname(path), "flow", id), { recursive: true });
+    db.query("INSERT INTO identities (id) VALUES (?)").run(id);
+    db.query("INSERT INTO flows (id, folder, state, revision, slug, title, created, closed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, id, JSON.stringify(state), state.revision, slug, title, created, closedAt(state) ?? null);
+  }
   db.close();
 }
 
@@ -60,7 +67,7 @@ export function storageSnapshot(home: string, cwd: string) {
 export function storedActivity(home: string, flow: string, revisionAt: number | null, recordedSince?: number): void {
   const { db } = stored(home, flow);
   try {
-    db.query("UPDATE flows SET revision_at = ? WHERE id = ?").run(revisionAt, flow);
+    db.query("UPDATE flows SET revision_at = ?, stamped_revision = revision WHERE id = ?").run(revisionAt, flow);
     if (recordedSince !== undefined) db.query("UPDATE flow_activity SET recorded_since = ?").run(recordedSince);
   } finally {
     db.close();
