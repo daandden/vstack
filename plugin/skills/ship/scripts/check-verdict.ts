@@ -81,7 +81,8 @@ try {
   if (text(record.cleanup_error)) problems.push(`Cleanup failed: ${record.cleanup_error}`);
   if (record.verdict !== "PASS" && record.verdict !== "PASS+NOTES") problems.push(`Verdict ${String(record.verdict)} does not pass`);
   const ok = valid && problems.length === 0;
-  console.log(JSON.stringify({ ok, valid, requires_review: true, open_questions: record.open_questions ?? [], problems, record }));
+  console.log(JSON.stringify({ ok, valid, requires_review: true, open_questions: record.open_questions ?? [], problems,
+    author_suite: expected.author_suite, record }));
   if (!ok) process.exitCode = 2;
 } catch (error) {
   console.log(JSON.stringify({ ok: false, valid: false, requires_review: true, problems: [error instanceof Error ? error.message : String(error)] }));

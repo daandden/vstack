@@ -39,10 +39,9 @@ The Tern plugin recipes use `scripts/tern-verify`, ported from `tern-plugins`. I
 
 ## Proof step IDs
 
-Every required proof step starts with the word Step, its ID in code formatting, and a colon. A caller copies the IDs it requires into `expected.json`, and the Verifier reports one `proof_steps` outcome per ID, as `skill://ship/references/verdict-record.md` describes. `features/README.md` defines the feature-step convention and the uniqueness check. This file owns four shared steps:
+Every required proof step starts with the word Step, its ID in code formatting, and a colon. A caller copies the IDs it requires into `expected.json`, and the Verifier reports one `proof_steps` outcome per ID, as `skill://ship/references/verdict-record.md` describes. `features/README.md` defines the feature-step convention and the uniqueness check. This file owns three shared steps:
 
 - `reader-build`: Launch's reader build, when the change touches `reader/`.
-- `tests`: `bun run test` in `CHECKOUT`, as Gotchas says.
 - `doctor`: the Doctor check.
 - `cleanup`: every Cleanup item.
 
@@ -187,7 +186,7 @@ All paths are relative to `SKILL_DIR`.
 
 - A drive starts a new omp process, so it sees the plugin files as they are on disk now, uncommitted edits included. Your own session does not.
 - `omp plugin link` in the run's home replaces the link each drive. To compare two checkouts, use two run dirs.
-- Step `tests`: Run tests with `bun run test`, or pass `--timeout 30000` when naming files. Bun's default 5000 ms timeout fails slow cases that pass under the repo's declared command.
+- The author runs the checkout's full suite before review. For a targeted test command in a journey, keep the recipe's file selection and timeout.
 - The stub model does not think. It answers with `--replies` in order, one per model request. A tool call needs a second reply for the turn after the tool result.
 - Startup tool-routing compression requests are logged but do not consume `--replies`. The helper recognizes only tool-less requests whose user text starts with `Compress into one routing hint`.
 - `get_state` holds the whole system prompt (about 40 KB). The summary shows only its size. Read fields from `rpc.jsonl` with `jq`.

@@ -44,6 +44,7 @@ The chain facts are what step 7 passes to each chained skill:
 - The prune-comments outcome with its open work
 - The final-diff Blast radius findings (step 5)
 - The development check evidence paths from step 4
+- The passing author suite receipt, its tested tree, and its recorded bindings and later scoped checks.
 - The accepted Verdict from step 6b, with Verifier identity, base and head SHAs, patch id, and evidence paths
 - Held non-gating questions and their pending actions
 - The absolute path of the shared Costly use ledger in this run record entry. Record stable proof contexts for each delegated ticket, review wave, or delivery lineage. Reuse the ledger and those contexts across handoffs, retries, and resume.
@@ -115,12 +116,11 @@ Drift is a failure in the Verify skill's own instructions (missing command, rout
 
 Run-only consumers (the step 6b Verifier and forensics) may reuse this discovery and choice but never maintain. They report the drifted step and evidence to their caller. Step 6b's caller repairs the Verify skill as that step says. Forensics captures with the surface's own profiler, debugger, or CDP instead.
 
-For implement and implement-spec only, run one full test suite in the Shared checkout on the branch recorded in step 0b. Run it after implementation is complete and all pre-review tickets and drafts have landed, before shared step 5. In vstack, run `bun scripts/vstack-maintain.ts gates` without `--tests`. Record the checked tree and evidence in the run record. Callers that reuse step 4 to choose a Verify skill, including ship and hillclimb, do not take this full-suite path.
-That one full run replaces any separate full `tests` invocation during development checks in this step.
+Run the [author suite gate](../ship/references/suite-receipt.md#run-the-author-gate) in the Shared checkout after integration and before review. implement and implement-spec take this path. hillclimb takes it once on its final return to implement, not when it uses this step to choose a measurement surface. ship uses its own receipt admission instead. In vstack the full gate is `bun scripts/vstack-maintain.ts gates` without `--tests`, not a separate `bun run test`.
 
-If a failure comes from integrating the changes, treat it as implementation work. Repair it before review through the caller's existing implementation and landing routes. If the failure reproduces on the unchanged baseline, follow [Found defects](#found-defects). Re-establish the required pre-review proof on the repaired tree before review. Neither route adds a retry or spends the Verifier's step 6b repair-and-retry cycle.
+Review can start only after a passing suite receipt exists. Repair an integration failure through the existing implementation and landing routes. Check the unchanged baseline for a found defect and route a baseline failure through [Found defects](#found-defects). Preserve the failed receipts and rerun the full gate after each fix until it passes. Neither repair route spends the Verifier's step 6b repair-and-retry cycle.
 
-The pre-review suite covers the tree it checked, not later review fixes. Check those fixes as step 5 says. The independent Verifier still runs its own full suite on the committed head in step 6b.
+In implement-spec, bind the receipt to the integration commit now only if its tree equals `tested_tree`. Otherwise, leave it unbound until step 6. The gate covers the tree the suite read, not the later review fixes.
 
 ## 5. Review the whole diff
 
@@ -130,7 +130,7 @@ implement reviews before its step 6 commit (Matt's order). implement-spec's merg
 
 code-review's result is each finding that it decided, plus the user's answer to each question that it asked about a finding. The review fixes are the changes that this result calls for: the suggested action of each decided card that asks for a change, a fix for each confirmed Blast radius risk, and the fix that the answer picks for each asked finding. Make the review fixes and update the affected development checks before advancing.
 
-For implement and implement-spec, run typechecking and the tests that cover the review fixes rather than repeating the full suite. When vstack-maintain is loaded, follow its scoped gate and landing rules.
+Run typechecking and the tests that cover the review fixes. Record the before and checked trees and the evidence in the run record. When vstack-maintain is loaded, follow its scoped gate and landing rules. Do not rerun the full suite for review fixes.
 
 Carry the Blast radius findings and the final-diff proof to open-pr: the proven or unproven safety fact, confirmed risks, cleared items, proof paths, and the base and diff that they cover. open-pr reuses the Blast radius findings only when they cover its final diff and base.
 
@@ -140,6 +140,8 @@ Commit the accepted, checked work to the local branch from step 0b, after its br
 
 For a found defect repaired by implement before this step, commit its checked hunks separately from the requested work. For implement-spec, retain the repair's separate Merger commit.
 
+Follow the [suite binding contract](../ship/references/suite-receipt.md#bind-the-commit-and-pr) before step 6b. Bind a pending receipt to the guarded commit whose tree is the tested tree, plus only the recorded and scoped-checked review fixes. If implement-spec already bound the integration commit, record the later checked review commits instead of rebinding it. Never bind to an earlier integration commit when uncommitted Verify skill work was part of the suite.
+
 Record the actual commit as a task or Timeline fact with its SHA. A commit alone does not reach the commit End state. Step 6b must accept independent proof first.
 
 The approved environment fixes from skill://session get one commit per approved mistake class. Each of these commits carries proof that its new check fails on a real past mistake.
@@ -148,9 +150,9 @@ The approved environment fixes from skill://session get one commit per approved 
 
 At every End state, commit included, an independent Verifier checks the committed head after step 6 (ADR 0043). The author's checks from step 4 are not independent verification. The Verifier checks only committed work: the base SHA from step 0a and the local branch's tip, `git rev-parse <local branch>`, or the PR's base and head SHAs from `read-pr` when step 7 or ship runs this step. Compute your own patch id for comparison as the first field of `git diff <base_sha>...<head_sha> | git patch-id --stable`.
 
-Resolve your own `git rev-parse --show-toplevel` to an absolute path. Include `Shared checkout: <absolute Git toplevel>` in every Verifier brief, including retries and calls from ship. Give the Verifier the full base and head SHAs, the PR number when one exists, the relevant builds and tests, and the Verify skill's name or absolute path from step 4. Require parent-versus-head proof of the real changed surface, not only a successful launch.
+Resolve your own `git rev-parse --show-toplevel` to an absolute path. Include `Shared checkout: <absolute Git toplevel>` in every Verifier brief, including retries and calls from ship. Give the Verifier the full base and head SHAs, the PR number when one exists, the relevant build and runtime checks, and the Verify skill's name or absolute path from step 4. Require parent-versus-head proof of the real changed surface, not only a successful launch.
 
-Before delegation, prepare the attempt's `expected.json` and required-step brief under `skill://ship/references/verdict-record.md`, deriving the complete required set from the ticket, chosen Verify skill, and named development checks.
+Before delegation, prepare the attempt's `expected.json` and required-step brief under [the Verdict contract](../ship/references/verdict-record.md). Derive the required set from the ticket and chosen Verify skill. It contains no full suite. Cite the caller's bound author suite receipt and its `tested_tree` in `author_suite`, outside the required steps.
 
 Follow [Prepare final verification](../tdd/references/costly-use.md#prepare-final-verification). Preview known required activities together and optional candidates separately. Resolve uncovered gating uses under [Question timing](#question-timing). Require a ready preview for the known required uses and a successful `pre-spawn`, then start automatically without a launch question. On refusal, keep the fix and proof gap. A caller refusal is unavailable proof, not the Verifier's Verdict. Reuse of an accepted Verdict for a matching patch with current required coverage starts no attempt and spends no allowance.
 
@@ -188,7 +190,11 @@ For implement and implement-spec, route a found defect through [Found defects](#
 
 Only an available FAIL or DRIFT enters this repair path. On FAIL, fix the problem in a new commit, red-first through skill://tdd where a seam exists. On DRIFT, repair the Verify skill through skill://maintain-app-verification for the named feature, as step 4 says. In Standard mode, commit its output in a new commit. In Private mode, commit nothing. Each repair commit passes step 0b's branch guard first. Then run a fresh Verifier through this step on the current head. Allow one repair-and-retry cycle per pass of this step. If the second Verdict of a pass does not pass, stop and report that the End state was not reached.
 
+Before retrying after a repair commit, record that commit's typecheck and covering tests as later scoped checks on the suite receipt. The independent attempt still proves the entire new committed head.
+
 Keep the accepted Verdict in the run record: verdict, Verifier identity, base and head SHAs, patch id, expected required proof set, per-step outcomes, checker output, and evidence paths. The owning producer publishes a human-readable Result and captures the original machine record and evidence. Step 7 reuses it only with coverage of the current required set, and the delivery table's Proof column shows it. Only after acceptance may the owning chain publish `reached: "commit"` with its SHA and Verdict evidence.
+
+Keep the checker's caller-owned `author_suite` beside the unchanged machine Verdict. It never satisfies a required step and its tested tree need not match the final head's tree.
 
 ship verifies its PRs through this step's brief and checks, with its own single-subagent line and Fan-out line. In ship, apply the same own-run infrastructure recovery before stopping for a Verifier that cannot start or has unavailable proof. A FAIL or DRIFT still caps the verified run as ship step 2 says, instead of the behavioral repair-and-retry cycle above.
 
@@ -197,6 +203,8 @@ ship verifies its PRs through this step's brief and checks, with its own single-
 Run the chain once, after all the work of the invocation, not once per ticket. At commit, stop after step 6b.
 
 For merge-ready or shipped, run skill://open-pr with the chain facts from step 0a. Retain the PR URL, observed status and head SHA, and last pushed SHA. Stop on an unavailable or mismatched published head rather than advancing on an assumed PR.
+
+Bind the suite receipt to the observed PR URL, head branch, and head SHA before handing it to babysit. Account for every later repair or review-fix commit with its typecheck and covering tests. Retain the separate receipts and proof for each PR in a stack.
 
 Then run skill://babysit in drive mode with the chain facts and PR frontier. After babysit reports merge-ready, read the PR's base and head SHAs through `read-pr` and compute its current three-dot patch id. Reuse the accepted Verdict only when that patch id matches and its recorded passing steps cover the current required proof set. Record current SHAs beside the verified ones. Otherwise run step 6b on the new head. Push each step 6b repair commit with the step 0b push and run babysit again. A stack keeps one Verdict per PR, checked against its own base, head, and required set. Post each accepted Verdict through `comment-pr` from a Scratch file, with its SHAs, patch id, expected proof set, per-step outcomes, evidence paths, notes, and Verifier identity. Unsupported `comment-pr` is a reported, nonblocking gap for merge-ready.
 

@@ -1,6 +1,6 @@
 # Verdict records and required proof
 
-The caller owns the required proof set. Before delegating, save `expected.json` in the attempt's Scratch entry and give the Verifier its contents. Include every required build, test, Doctor, Launch, journey, negative probe, parent-versus-head comparison, and cleanup step selected from the ticket and Verify skill. Give each step a unique stable ID and describe its action and passing observation in the brief. Required native proof stays required when the native runtime is unavailable, and a local substitute cannot pass it.
+The caller owns the required proof set. Before delegating, save `expected.json` in the attempt's Scratch entry and give the Verifier the required steps. Include every required build, Doctor, Launch, journey, negative probe, parent-versus-head comparison, and cleanup step selected from the ticket and Verify skill. Give each step a unique stable ID and describe its action and passing observation. Required native proof stays required when the native runtime is unavailable, and a local substitute cannot pass it. The author's full suite is not a Verifier step.
 
 The expected record has full `head_sha` and `base_sha` strings, the caller's computed stable `patch_id`, and a nonempty `required_steps` array of unique nonempty string IDs. An empty diff has an empty string patch id. The required `human_needed_steps` array lists the unique IDs in `required_steps` that need a human answer. Use `[]` when none do. For example:
 
@@ -9,10 +9,16 @@ The expected record has full `head_sha` and `base_sha` strings, the caller's com
 	"head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 	"base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 	"patch_id": "cccccccccccccccccccccccccccccccccccccccc",
-	"required_steps": ["tests", "branch-race-negative", "native-journey"],
-	"human_needed_steps": []
+	"required_steps": ["doctor", "branch-race-negative", "native-journey"],
+	"human_needed_steps": [],
+	"author_suite": {
+		"receipt": "/absolute/scratch/suite.json",
+		"tested_tree": "dddddddddddddddddddddddddddddddddddddddd"
+	}
 }
 ```
+
+For delivery, `author_suite` contains the absolute path of the caller's [passing suite receipt](suite-receipt.md) and its full Git tree ID. Preserve it alongside the Verdict, not in the producer's record or the required-step set. It never satisfies a proof step. The tested tree can differ from the final head's tree because later review fixes have their own scoped checks. Direct non-delivery checks omit `author_suite` when no author gate applies.
 
 Before starting a Verifier, resolve any nonempty `human_needed_steps` by changing the proof plan under the existing proof and waiver rules. A scripted answer can prove scripted transport and recording. It cannot prove required human consent or replace mandatory native proof.
 
@@ -56,8 +62,10 @@ bun <ship skill directory>/scripts/check-verdict.ts <expected.json> <record.json
 
 It exits 0 only for a structurally valid PASS or PASS+NOTES with matching identifiers, concrete evidence, every expected required step passed, and no cleanup error. It exits 2 for malformed inputs or nonpassing proof. Its JSON preserves a parsed record, lists problems, and returns `valid` separately so a valid REFUSED or UNAVAILABLE record keeps its Verdict.
 
+The checker's `author_suite` comes from `expected.json`. Preserve it with the accepted record. The checker validates its shape. The caller checks the suite receipt and lineage before providing it.
+
 `ok: true` is necessary, not sufficient for acceptance. `requires_review` is always true. The caller must still inspect evidence against each claimed passing observation, validate omp's isolation suffix and captured patches, read notes, and resolve `open_questions` through skill://implement/END-STATE.md step 6b's Settle-or-ask and proof rules. The checker validates string shapes, not evidence truth or human consent. It neither publishes nor mutates inputs.
 
-For a recovered step, review both runs' evidence. Confirm the earlier run stopped for the declared infrastructure reason and did not report a behavioral failure. Verify that the same Verifier used the same usable head checkout and restore, made only a safe run-owned repair, and spent its allowance on one rerun with no outer tool deadline. Inspect the rerun's evidence against the step's passing observation. The checker validates the record's shape and consistent outcomes, not these facts.
+For a recovered step, review both runs' evidence. Confirm the earlier run stopped for the declared infrastructure reason and did not report a behavioral failure. Verify that the same Verifier used the same usable head checkout and restore, made only a safe run-owned repair, and spent its allowance on one rerun. Inspect the rerun's evidence against the passing observation and retain the step's runtime deadlines. The checker validates the record's shape and consistent outcomes, not these facts.
 
 Only after all END-STATE step 6b guards pass may implement or ship accept the Verdict. Preserve the expected set, unchanged record, checker output, actual isolation suffix, and evidence together. Missing, failed, or unavailable required proof blocks PASS and PASS+NOTES acceptance regardless of optional notes. A valid `cleanup_error` independently makes proof unavailable, even with complete passing steps.

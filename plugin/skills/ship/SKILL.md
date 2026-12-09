@@ -30,7 +30,9 @@ Never verify your own PRs. Only a Verdict from an agent that did not write the c
 
 Fetch each exact base and head commit. Read the base and head SHAs from `read-pr`; do not substitute the default branch for a stacked PR's parent. Compute each PR's stable patch id with the three-dot diff in END-STATE step 6b. Read [the required-proof contract](references/verdict-record.md) and derive the current caller-owned required proof set for each PR before delegation or reuse. Reuse a caller's accepted Verdict only when its patch id matches and its recorded passing steps cover that current set. Preserve the expectations, per-step outcomes, and checker output, and record the verified and current SHAs. An old record without structured outcomes needs fresh verification.
 
-For each new verification or reverification, save an `expected.json` for that PR using [the expected-record contract](references/verdict-record.md).
+Before starting a Verifier or accepting a reused Verdict, follow [suite receipt admission](references/suite-receipt.md#check-a-pr-before-proof) on this PR's observed head. Record the receipt and its tested tree. A missing or unusable receipt requires the author-side fallback. If it cannot pass through existing authorized repair, keep the PR unverified. Reusing a Verdict does not bypass the receipt check.
+
+For each new verification or reverification, save an `expected.json` for that PR using [the expected-record contract](references/verdict-record.md). Put the receipt and tested tree in caller-owned `author_suite`. For a reused Verdict record the current receipt and tree without changing the original Verifier record.
 
 Prepare END-STATE step 6b's Verifier brief for each PR that needs a new Verdict, with a distinct Scratch entry per PR. Use the SHAs and PR number from `read-pr`. Resolve ship's own `git rev-parse --show-toplevel` to an absolute path for the Shared checkout. Choose the Verify skill through END-STATE step 4. Count changed files and diff lines for each PR.
 
@@ -60,11 +62,15 @@ Walk upward from the lowest unmerged PR. PASS and PASS+NOTES pass only when ever
 
 A verdict covers a patch, not its commits, and a merge of a base into a branch moves that PR to a new head SHA without failing any check. Fetch current base and head and recompute the stable patch id with the same three-dot diff. Compare it to the accepted verdict's patch id and check coverage of the current required proof set. If either differs, run a fresh isolated verifier for this PR through step 1, including the Shared checkout path in its brief. Do not explain away tests, docs, lint changes, or build differences as noise. A fresh FAIL, DRIFT, REFUSED, or UNAVAILABLE run caps the run here. Apply step 1's record, proof-coverage, and cleanup-error validation to every fresh record. A matching patch id preserves an available verdict across new SHAs only with complete current required proof; record the current SHAs as well as the verified SHAs. It never clears a cleanup error. A run with `cleanup_error` needs a fresh verifier run through step 1 with successful teardown before it can pass.
 
+Recheck the suite receipt on the newly observed head before accepting proof, even when the stable patch id matches. Reuse the receipt only for this PR's accounted-for history. Otherwise run the exact-head fallback in step 1.
+
 ## 4. Prepare only the bottom PR
 
 Fetch the exact current default-branch tip. Prepare only the lowest PR in the verified run. Re-read its merge state and required checks through `read-pr`. When the merge state is clean, required checks pass on the current head, and the accepted Verdict's stable patch id matches the current three-dot diff from step 3, leave the branch as it is and proceed to landing, even when it is behind the default branch. The combination of newer default-branch changes and this PR is first tested by the default branch's push CI after landing.
 
 Use `update-branch`, which merges the base into the branch, only when the Code host reports a conflict or that the PR cannot merge. Under strict branch protection, GitHub reports a PR that needs an update as `BEHIND` rather than `CLEAN`, so update it there. If `update-branch` reports a conflict, or the Code host cannot update the branch, stop and report the branch to the caller's Conflict owner in END-STATE step 7. If `update-branch` is unsupported, report the gap and continue only when `read-pr` says that the PR can merge.
+
+On an observed conflict-free update through `update-branch`, keep the operation response and the PR's before and after head and base SHAs. Before step 3, record that merge on the PR's suite receipt as a base update. A conflict resolution is not a conflict-free base update. This record grants no branch write authority.
 
 If this PR's base is not the default branch, retarget only this PR to the default branch through `retarget-pr`, because a PR whose base is still its parent's branch merges into that branch, not the default branch. Re-read its SHAs, checks, and merge state. Repeat step 3 after every update or retarget. Leave descendants untouched until this PR merges.
 

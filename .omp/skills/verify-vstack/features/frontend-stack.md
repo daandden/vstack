@@ -157,7 +157,7 @@ Step `frontend-stack-package`: From `$CHECKOUT/plugin`, run:
 npm pack --ignore-scripts --json --pack-destination "$VERIFY_RUN_DIR" --cache "$VERIFY_RUN_DIR/data/npm-cache"
 ```
 
-Step `frontend-stack-finish`: Read the actual tarball inventory and the skill and references in it. Inspect fresh native discovery and the final load-smoke inventory for visible `web-fullstack`, with no Addon catalog key. Preserve Pins and the rejected Emil picker row. Run maintenance `prepare` with the confirmed Hand edit targets and their Change-note entries. A rename uses a `rename` target and a major Change note. Run `gates --scratch <Scratch dir>` last after every final edit and scoped proof. Keep every stage name, `ok`, exit state, and output. A passing maintenance gate does not replace a failed native or browser criterion.
+Step `frontend-stack-finish`: Read the actual tarball inventory and the skill and references in it. Inspect fresh native discovery and the load-smoke inventory for visible `web-fullstack`, with no Addon catalog key. Preserve Pins and the rejected Emil picker row. For the author gate, use implement's pre-review full maintainer gate after final edits. Preserve the stage names, outcomes, and output. A passing author gate does not replace a failed native or browser criterion.
 
 ## Gotchas
 
