@@ -15,17 +15,25 @@ interface PreviewWindow {
 }
 
 interface PreviewDesktop {
-  window(filter: { app: string }): Promise<PreviewWindow>;
+  windows(filter: { app: string }): Promise<{ id: string }[]>;
+  window(id: string): Promise<PreviewWindow>;
 }
+
+const cannotConfirm = "Cannot confirm the front OpenPencil document. End the Preview trial.";
 
 export function guardPreview(computer: PreviewDesktop, documentTitle: string) {
   async function check() {
-    const win = await computer.window({ app: "OpenPencil" });
-    const tree = await win.ax({ maxDepth: 40 });
-    if (!isNamedFrontTab(tree, documentTitle)) {
-      throw new Error("Cannot confirm the front OpenPencil document. End the Preview trial.");
+    let checked: { win: PreviewWindow; tree: string } | undefined;
+    for (const { id } of await computer.windows({ app: "OpenPencil" })) {
+      const win = await computer.window(id);
+      const tree = await win.ax({ maxDepth: 40 });
+      for (const namedFront of documentTabStrips(tree, documentTitle)) {
+        if (checked || !namedFront) throw new Error(cannotConfirm);
+        checked = { win, tree };
+      }
     }
-    return { win, tree };
+    if (!checked) throw new Error(cannotConfirm);
+    return checked;
   }
   return {
     async ax() { return (await check()).tree; },
@@ -40,21 +48,44 @@ export function guardPreview(computer: PreviewDesktop, documentTitle: string) {
   };
 }
 
-function isNamedFrontTab(tree: string, documentTitle: string) {
-  const groups = tree.matchAll(/^([ \t]*)- tabgroup \[ref=e\d+\]: "(.+)"(?: actions=[^\n]+)?\n((?:\1[ \t]+-[^\n]*(?:\n|$))*)/gm);
-  const group = groups.next().value;
-  if (!group || !groups.next().done) return false;
-  const [, , label, tabs] = group;
-  if (label !== documentTitle && label !== `${documentTitle} Unsaved changes`) return false;
+function parseAxLine(line: string) {
+  // An unparseable node still marks its place in the tree.
+  const match = /^([ \t]*)-(?: (\S+)(?: "(.*)")? \[ref=e\d+\](?:: "(.*)")?(?: \([^()]+\))*(?: actions=.+)?[ \t]*$)?/.exec(line);
+  if (!match) return;
+  const [, indent, role, label, value] = match;
+  return { indent, role, label, value };
+}
 
-  // OpenPencil adds the dirty marker to the selected radio, not to its adjacent Close button.
-  const selected = tabs.matchAll(/^([ \t]*)- radio "(.+)" \[ref=e\d+\]: "true"(?: actions=[^\n]+)?\n\1- button "Close (.+)" \[ref=e\d+\](?: actions=[^\n]+)?$/gm);
-  const tab = selected.next().value;
-  if (tab?.[2] !== label || tab[3] !== documentTitle || !selected.next().done) return false;
+function* documentTabStrips(tree: string, documentTitle: string) {
+  const nodes = tree.split("\n").map(parseAxLine);
+  const closePrefix = "Close ";
+  const namedClose = closePrefix + documentTitle;
+  const dirtyTitle = `${documentTitle} Unsaved changes`;
 
-  let matches = 0;
-  for (const [, name] of tabs.matchAll(/^[ \t]*- button "Close (.+)" \[ref=e\d+\](?: actions=[^\n]+)?$/gm)) {
-    if (name === documentTitle && ++matches > 1) return false;
+  for (let i = 0; i < nodes.length; i++) {
+    const group = nodes[i];
+    if (group?.role !== "tabgroup") continue;
+
+    let hasClose = false;
+    let namedCloses = 0;
+    let selectedTabs = 0;
+    let namedSelected = false;
+    for (let j = i + 1; j < nodes.length; j++) {
+      const button = nodes[j];
+      if (!button || button.indent.length <= group.indent.length || !button.indent.startsWith(group.indent)) break;
+      if (button.role !== "button" || !button.label?.startsWith(closePrefix) || button.label === closePrefix) continue;
+      hasClose = true;
+      if (button.label === namedClose) namedCloses++;
+
+      // The radio can have an unsaved marker that its adjacent Close button lacks.
+      const radio = nodes[j - 1];
+      if (radio?.role !== "radio" || radio.value !== "true" || !radio.label || radio.indent !== button.indent) continue;
+      selectedTabs++;
+      if (radio.label === group.value && button.label === namedClose) namedSelected = true;
+    }
+    if (hasClose) {
+      yield (group.value === documentTitle || group.value === dirtyTitle) &&
+        selectedTabs === 1 && namedSelected && namedCloses === 1;
+    }
   }
-  return true;
 }
