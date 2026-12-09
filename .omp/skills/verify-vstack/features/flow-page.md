@@ -214,13 +214,45 @@ The stub proves delivery and presentation mechanics, not whether a model follows
 
 1. Step `flow-page-enrollment-doctor`: Run Doctor. Retain the caller's real HOME, credentials, and PATH, and remove inherited `PI_*` and `OMP_*` variables from the child environment. Use the caller's Session model and thinking level, as ADR 0010 requires. Record actual model changes, thinking changes, and fallback events from the native session history.
 2. Step `flow-page-enrollment-overlay`: Write an overlay with `skills.customDirectories` containing only `$CHECKOUT/plugin/skills`. Set the child's explicit `PI_CONFIG_FILES` to that overlay and also pass `--config <overlay>`. In omp 18.15, CLI configuration alone can arrive too late for skill discovery. Load the complete package with `--no-extensions -e "$CHECKOUT/plugin"`, not just its extension file, so sibling agents remain available.
-3. Step `flow-page-enrollment-launch`: Launch `omp --mode rpc` from `CHECKOUT` with a new `--session-dir` under `$VERIFY_RUN_DIR/data/`. Keep stdout and stderr, every RPC frame, effective system prompts, and expanded user messages. Set the recorder's line limit to at least 32 MiB, since tool-result frames can exceed Python's default 64 KiB limit. A capture interruption is incomplete evidence, not a product failure.
+3. Step `flow-page-enrollment-launch`: Launch `omp --mode rpc` from `CHECKOUT` with a new `--session-dir` under `$VERIFY_RUN_DIR/data/`. For a case that needs a native picker, use `--mode rpc-ui` and follow [Native RPC forms](#native-rpc-forms). Keep stdout, stderr, RPC frames, effective system prompts, and expanded user messages. Set the recorder's line limit to at least 32 MiB, since tool-result frames can exceed Python's default 64 KiB limit. A capture interruption is incomplete evidence, not a product failure.
 4. Step `flow-page-enrollment-files`: Keep tracked files unchanged and disposable evidence under the run directory, but explicitly permit canonical Flow state and skill Scratch in their documented normal locations under real HOME. An evidence-directory-only write restriction conflicts with this feature. Use a fresh owned host namespace for live proof and leave an unrelated host untouched. Set `VSTACK_FLOW_HOST=off` for result-only enrollment proof when no live question is needed; never expect a static reader.
 5. Step `flow-page-enrollment-identity`: Use the same HOME, checkout, session, and agent for the model's Flow commands and the extension lookup. Do not force an isolated `--home` for publication while the extension reads the normal home. That creates a different store and cannot prove normal session binding.
 6. Step `flow-page-enrollment-typed`: In one fresh process, send `{"type":"prompt","message":"/skill:explain How does flow-page's bound command behave for a session with no binding? Keep it to this command."}`. Confirm a user-attributed native `skill-prompt` headed `User invoked the "explain" skill`, its head-tree skill directory, and successful head-tree reads. Literal slash text in a plain user message is not proof of native expansion.
 7. Step `flow-page-enrollment-result`: After the first terminal assistant completion, let extension work settle with the non-model pause used by `flow-session`, then collect `get_state` and `get_messages`. Capture actual `open` and `submit` receipts, a normal-namespace `bound` lookup with that session's explicit identity, and one Document Result. Confirm that the result-only reply contains no Flow link and no displayed `vstack-flow` card. Open the Document's page explicitly and capture WebP and ARIA proof. An advisor-assisted later publication does not establish first-completion compliance; preserve both outcomes.
 8. Step `flow-page-enrollment-untyped`: In a separate fresh process, ask `How does vstack's Addon judge decide which Addons to pick for a session? I just want to understand it.` Confirm that the model actually reads the affected explanation or research guidance, returns a useful cited chat answer, authors no Flow, emits no card, and remains unbound. Do not continue the typed session for this case, because its existing binding would legitimately enroll later work.
 9. Step `flow-page-enrollment-cleanup`: Preserve command, environment, source/model provenance, prompt, receipts, binding, absence-of-card, and cleanup evidence. Copy native session histories and submitted contributions into the evidence directory before Cleanup removes `data/`. Close only Flows created by these fresh diagnostic sessions, close their browser tabs, and stop their owned native processes. Leave the maintainer's binding and shared host untouched. Report skipped cases explicitly, and do not replace a failed scenario with repeated unchanged attempts until one passes.
+
+#### Native MCP inventory
+
+Before prompting a case that needs MCP, check both `get_state.data.dumpTools` and the `MCP Tool Commands` section of `get_state.data.systemPrompt`. In omp 19.4.9, the system prompt can advertise a friendly name such as `list_documents` alongside its Bash command alias `mcp__open_pencil_list_documents`. An empty `dumpTools` does not mean MCP is unavailable. Match the expected aliases to the run-owned connection's `tools/list` inventory. Poll `get_state` until the required commands appear or the case's startup deadline expires. Retain the matching inventory, or the last one on expiry. Do not send a prompt to a case whose required commands are still missing.
+
+#### Native RPC forms
+
+In omp 19.4.9, `ask` sends one `{"type":"extension_ui_request","id":"<id>","method":"form","html":"<form>...</form>"}`. A request can include `timeout` in milliseconds. Reply on stdin with one JSON line, using the request's exact `id`:
+
+- To submit, send `{"type":"extension_ui_response","id":"<id>","data":{"<control name>":"<exact value>"}}`. Use the HTML control's `name` and exact option `value`, not its visible label. Use a string array for multiple selections, a string for text or permitted Other words, a number or string for a numeric control, and a boolean for a `<booldeck>` card. Omit unanswered controls.
+- To cancel, send `{"type":"extension_ui_response","id":"<id>","cancelled":true}` without `timedOut`. A later request with `method: "cancel"` and `targetId` closes that request. Do not answer a closed request.
+
+When relaying a maintainer's recorded answer, match it to the exact pending form and encode only the maintainer's recorded picks or words. Cancel when the case calls for non-consent. A default, a synthetic reply, or a transport acknowledgement is not the maintainer's answer. Keep the actual `ask` tool result in the session history. For a Flow, publish that observed response separately from the question receipt.
+
+**Offline form proof.** Put omp 19.4.9 first on `PATH` and record `omp --version`. Use a new stub `VERIFY_RUN_DIR`. Save these three input files there:
+
+- `ask.json`: `[{"tool":"ask","args":{"html":"<form><fieldset><legend>Pick a fruit</legend><label><input type=\"radio\" name=\"fruit\" value=\"a\" checked>Apple</label><label><input type=\"radio\" name=\"fruit\" value=\"b\">Banana</label></fieldset><label>Note <input name=\"note\"></label></form>"}},{"text":"Stub done."}]`
+- `cancel.json`: `[{"cancelled":true}]`
+- `submit.json`: `[{"data":{"fruit":"b","note":"Use the ripe one."}}]`
+
+```sh
+for case in cancel submit; do
+	status=0
+	bun "$SKILL_DIR/scripts/drive.ts" --plugin "$CHECKOUT/plugin" --run "$VERIFY_RUN_DIR" \
+		--name "form-$case" --rpc-ui --session --replies "$VERIFY_RUN_DIR/ask.json" \
+		--ui-replies "$VERIFY_RUN_DIR/$case.json" '{"type":"get_state"}' \
+		'{"type":"prompt","message":"Ask the fixture question."}' || status=$?
+	printf 'form-%s exit: %s\n' "$case" "$status"
+done
+```
+
+Expect exit 1 for `form-cancel` because `ask` aborts the turn, and exit 0 for `form-submit`. In each drive's `rpc.jsonl`, use the `get_state` response's `data.sessionFile` to find the saved session. Assert on the `ask` message with `role: "toolResult"` in that file. The cancel case records `"Ask tool was cancelled by the user"` as an error, without a submitted answer. The submit case records a non-error result with `fruit: "b"` and `note: "Use the ripe one."` in the returned text, and no `details.timedOut`. Retain those two results and their matching form responses before Cleanup. The loopback stub proves transport, not consent.
 
 ### Flow question panels through real omp and Tern (`flow-questions`)
 

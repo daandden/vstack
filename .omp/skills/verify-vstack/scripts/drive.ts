@@ -11,13 +11,13 @@
 // --replies, a JSON array of {"text": "..."} or {"tool": "<name>", "args": {...}}, and with {"text": "stub: no reply left"}
 // after the last one.
 //
-// --ui-replies answers the dialogs that omp sends as extension_ui_request frames (select, confirm, input, editor), in
-// order. It is a JSON array of {"value": "<exact answer>"}, {"pick": "<text>"} (the first select option that contains
-// the text), {"confirmed": true|false}, or {"cancelled": true}. With no UI reply left, a dialog gets {"cancelled": true}.
-// Each answer sent goes to <run>/<drive>/ui-responses.jsonl with the dialog it answered.
+// --ui-replies answers extension_ui_request dialogs in order: {"value": "<exact answer>"}, {"pick": "<text>"}
+// (the first select option that contains the text), {"confirmed": true|false}, {"data": {...}} for a form, or
+// {"cancelled": true}. Form data maps HTML control names to submitted values. With no reply left, the drive cancels
+// the dialog. Each answer goes to <run>/<drive>/ui-responses.jsonl with the dialog it answered.
 //
-// --rpc-ui starts omp with --mode rpc-ui instead of --mode rpc. omp 18.13 registers the ask tool only in rpc-ui. Each ask
-// question arrives as a select dialog, and its "Other (type your own)" option opens an editor dialog for the words.
+// --rpc-ui starts omp with --mode rpc-ui instead of --mode rpc. Current omp sends a whole ask as a form; older omp
+// versions can send individual select, input, and editor dialogs.
 //
 // Each <command-json> is one RPC command such as '{"type":"get_state"}'. A missing id becomes c1, c2, and so on. The
 // script sends one command at a time and waits for its response. A prompt that starts agent work also waits for its
@@ -67,7 +67,8 @@ const commands = positionals.map((text, i) => {
 type Reply = { text: string } | { tool: string; args?: unknown };
 const replies: Reply[] = values.replies ? JSON.parse(readFileSync(values.replies, "utf8")) : [];
 if (!Array.isArray(replies)) usage("--replies must hold a JSON array");
-type UiReply = { value: string } | { pick: string } | { confirmed: boolean } | { cancelled: true };
+type UiReply = { value: string } | { pick: string } | { confirmed: boolean } | { cancelled: true }
+  | { data: Record<string, string | number | string[] | boolean> };
 const uiReplies: UiReply[] = values["ui-replies"] ? JSON.parse(readFileSync(values["ui-replies"], "utf8")) : [];
 if (!Array.isArray(uiReplies)) usage("--ui-replies must hold a JSON array");
 
@@ -162,11 +163,11 @@ writeFileSync(join(home, ".omp", "agent", "models.yml"), `providers:
 const rpcLog = join(out, "rpc.jsonl");
 writeFileSync(rpcLog, "");
 const uiLog = join(out, "ui-responses.jsonl");
-const DIALOGS = new Set(["select", "confirm", "input", "editor"]);
+const DIALOGS = new Set(["select", "confirm", "input", "editor", "form"]);
 let uiNext = 0;
 let uiFailed = false;
 function answerDialog(frame: Frame): void {
-  const reply: UiReply = uiReplies[uiNext++] ?? { cancelled: true };
+  const reply = uiReplies[uiNext++] ?? { cancelled: true };
   let answer: object = reply;
   if ("pick" in reply) {
     const option = (frame.options as string[] | undefined)?.find(o => o.includes(reply.pick));
