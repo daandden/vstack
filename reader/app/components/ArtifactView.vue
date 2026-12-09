@@ -10,7 +10,7 @@ onMounted(() => watch(available, ready => { if (!ready) setReaderFold(`${props.a
 
 <template>
   <div class="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1" :data-artifact="a.id">
-    <FigureCaption :a="a" :anchor="anchor" as="div" />
+    <FigureCaption :a="a" :anchor="anchor" as="div" hide-source />
     <div class="grid justify-self-stretch gap-3">
       <template v-if="available">
         <p role="status" class="meta" data-state="finished" data-availability="available"><span class="state-dot" aria-hidden="true" />Available in an isolated viewer</p>

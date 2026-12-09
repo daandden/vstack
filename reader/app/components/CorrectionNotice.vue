@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import type { CorrectionNotice } from "#flow/model.ts";
+import type { CorrectionNotice, CorrectionLink } from "#flow/model.ts";
 
-defineProps<{ notice: CorrectionNotice }>();
+const { notice } = defineProps<{ notice: CorrectionNotice }>();
+const { flow } = useReaderState();
+function earlierClaim(target: CorrectionLink) {
+  if (target.id !== target.result) return;
+  const result = flow.value?.stage.get(target.stage)?.results.find(r => r.id === target.result);
+  const snapshot = result?.anchor === target.anchor ? result : result?.history.find(r => r.anchor === target.anchor);
+  return snapshot?.summary;
+}
+const replacements = computed(() => notice.corrects.map(relation => ({ relation, claim: earlierClaim(relation.target) })));
 </script>
 
 <template>
@@ -9,13 +17,14 @@ defineProps<{ notice: CorrectionNotice }>();
     <p data-state="failed"><span class="state-dot" aria-hidden="true" />Corrected by revision {{ notice.correction.replacement.revision }}. Do not rely on this one.</p>
     <ReaderLink :href="`#${notice.correction.head.anchor}`">Open revision {{ notice.correction.head.revision }}, the current one <span aria-hidden="true">→</span></ReaderLink>
   </aside>
-  <aside v-for="relation in notice.corrects" :key="relation.id" aria-label="Corrects earlier content" class="correction-backlink" data-state="finished">
+  <aside v-for="{ relation, claim } in replacements" :key="relation.id" aria-label="Corrects earlier content" class="correction-backlink" data-state="finished">
     <span class="state-dot" aria-hidden="true" />
-    <p>Corrects revision {{ relation.target.revision }}<template v-if="relation.target.edit !== undefined">, edit {{ relation.target.edit }}</template>: <a :href="`#${relation.target.anchor}`" v-html="inline(relation.target.title)" />. Reason: {{ relation.reason }}</p>
+    <p>Corrects revision {{ relation.target.revision }}<template v-if="relation.target.edit !== undefined">, edit {{ relation.target.edit }}</template><template v-if="claim">, which said <ReaderLink :href="`#${relation.target.anchor}`"><span v-html="inlineLinkLabel(claim)" /></ReaderLink>{{ /[.!?]$/.test(claim) ? "" : "." }}</template><template v-else>: <ReaderLink :href="`#${relation.target.anchor}`"><span v-html="inlineLinkLabel(relation.target.title)" /></ReaderLink>.</template> Reason: {{ relation.reason }}</p>
   </aside>
 </template>
 
 <style scoped>
+.correction-backlink a { color: inherit; }
 .correction-warning { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--spacing-1) var(--indent); color: var(--color-subtext1); overflow-wrap: anywhere; }
 .correction-warning > a { color: var(--color-subtext1); font-size: var(--text-small); line-height: var(--leading-small); }
 .correction-warning > a:focus-visible { color: var(--color-text); }

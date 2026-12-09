@@ -48,7 +48,7 @@ function provenance(kind: keyof Observations) {
 <template>
   <section id="progress" class="progress" data-stop aria-label="Authored progress" :data-complete="p.complete ? '' : undefined">
     <ReaderFold id="progress-reached-evidence" :label="`Wanted end: ${!p.requested ? 'not chosen' : p.requested.value === 'none' ? 'none' : END_LABELS[p.requested.value]?.toLowerCase()}`"
-      :count="p.requested?.value === 'none' ? 'does not apply' : p.reached ? END_LABELS[p.reached.value] : 'not reached'" :state="p.reached ? 'finished' : 'not-started'">
+      :count="p.requested?.value === 'none' ? 'does not apply' : p.reached ? END_LABELS[p.reached.value] : 'not reached'" :state="p.reached ? 'finished' : 'not-started'" class="progress-detail">
       <p>{{ verdict }} {{ taskLine }}. {{ p.stages.finished }} of {{ p.stages.total }} Stages finished.</p>
       <p v-for="[label, stamp] in [['Requested', p.requested], ['Reached', p.reached]] as const" :key="label">
         <template v-if="stamp">{{ label }} {{ formatTime(stamp.time) }}, <ReaderLink :href="`#${stamp.stage}`">{{ stageLabel(stamp.stage) }}</ReaderLink></template>
@@ -57,7 +57,7 @@ function provenance(kind: keyof Observations) {
     </ReaderFold>
     <ol v-if="p.tasks.length" class="tasks list-none">
       <li v-for="t in p.tasks" :key="t.id" :data-task="t.state" :data-blocked="t.blocked_by.length ? '' : undefined">
-        <ReaderFold :id="`${t.id}-evidence`" :toggle-id="t.id" reveal-on-link :label="t.title" :count="t.blocked_by.length ? `blocked: ${t.blocked_by.map(blockerText).join('; ')}` : TASK_LABELS[t.state]?.toLowerCase()" :state="t.blocked_by.length ? 'unresolved' : t.state">
+        <ReaderFold :id="`${t.id}-evidence`" :toggle-id="t.id" reveal-on-link :label="t.title" :count="t.blocked_by.length ? `blocked: ${t.blocked_by.map(blockerText).join('; ')}` : TASK_LABELS[t.state]?.toLowerCase()" :state="t.blocked_by.length ? 'unresolved' : t.state" class="progress-detail">
           <p class="quiet">Reported {{ formatTime(t.updates.at(-1)!.time) }}, <ReaderLink :href="`#${t.updates.at(-1)!.stage}`">{{ stageLabel(t.updates.at(-1)!.stage) }}</ReaderLink></p>
           <p v-for="id in t.blocked_by" :key="id">Blocked: <ReaderLink :href="`#${f.waiting.covering.get(id)?.id ?? id}`">{{ blockerText(id) }}</ReaderLink></p>
           <p v-if="t.reason" v-html="inline(t.reason)" />
@@ -116,12 +116,14 @@ function provenance(kind: keyof Observations) {
 </template>
 
 <style scoped>
-.progress { display: flex; flex-direction: column; gap: var(--spacing-1); color: var(--color-subtext1); }
+.progress { display: flex; flex-direction: column; color: var(--color-subtext1); }
 .tasks { order: -1; }
+.progress-detail :deep([data-slot="collapsible-trigger"]) { padding-inline-start: var(--indent); color: var(--color-text); }
+.progress-detail :deep(.fold-chevron) { display: none; }
 #observations { margin-block: var(--spacing-3) var(--spacing-2); padding-inline-start: var(--indent); }
 #observations .progress-source { margin: 0; line-height: var(--spacing-control); }
-.observation-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); min-block-size: var(--spacing-control); color: var(--color-subtext1); }
+.observation-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); min-block-size: var(--spacing-control); color: var(--color-text); }
 .observation-anchor { position: absolute; inset-block-start: 0; }
-.observation-row small { display: inline-flex; align-items: center; gap: 6px; max-inline-size: 50%; text-align: end; font-size: var(--text-small); }
+.observation-row small { display: inline-flex; align-items: center; gap: 6px; max-inline-size: 50%; text-align: end; font-size: var(--text-small); color: var(--color-subtext1); }
 .observation-row .state-dot { flex: none; }
 </style>

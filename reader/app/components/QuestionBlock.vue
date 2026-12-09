@@ -122,6 +122,9 @@ const blockerHint = computed(() => {
     </p>
     <QuestionAnswer :q="q" />
     <EarlierAttempt v-if="earlier && !q.open" :id="`${q.id}-earlier-attempt`" :question="earlier" :label="`Q${earlier.q}${askedIn(earlier.id)}`" />
+    <ul v-if="earlier && !q.open && q.result_links.length" class="list-none">
+      <li v-for="link in q.result_links" :key="link.id"><ReaderLink :href="`#${link.anchor}`"><span v-html="inline(link.title)" /> <span aria-hidden="true">→</span></ReaderLink></li>
+    </ul>
     <div class="question-folds">
       <ReaderFold :id="`${q.id}-details`" label="Details" quiet>
         <div class="fold-copy">

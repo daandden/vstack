@@ -70,11 +70,10 @@ test("an uncovered blocker is the oldest Needs you item until an open question c
     expect(new URL(page.url()).hash).toBe(`#${refs.route}`);
     const overview = page.getByRole("region", { name: "Overview", exact: true });
     await overview.getByRole("link", { name: "Restart the service" }).waitFor();
-    await overview.getByRole("button", { name: /^Choose a recovery route first/ }).click();
+    expect(await overview.getByRole("button", { name: /^Restart the service.*blocked/ }).getAttribute("aria-expanded")).toBe("true");
     await page.keyboard.press("g");
     const contents = page.getByRole("dialog", { name: "Contents", exact: true });
-    expect(await contents.getByText("waiting", { exact: true }).count()).toBe(1);
-    await contents.getByRole("link", { name: /Choose a recovery route first.*waiting/ }).click();
+    await contents.getByRole("link", { name: "Needs you 1", exact: true }).click();
     await overview.getByRole("link", { name: "Restart the service" }).waitFor();
     expect(await act("Progress", "setOpen")).toBe(true);
     await overview.getByRole("region", { name: "Authored progress" }).getByText("Restart the service", { exact: true }).waitFor();
@@ -85,9 +84,8 @@ test("an uncovered blocker is the oldest Needs you item until an open question c
     await queue.getByText("unblocks 1 task", { exact: false }).waitFor();
     expect(await queue.getByText("Choose a recovery route first.").count()).toBe(0);
     await page.keyboard.press("g");
-    expect(await contents.getByText("waiting", { exact: true }).count()).toBe(1);
-    expect(await contents.getByRole("link", { name: /Choose a recovery route first/ }).count()).toBe(0);
-    await contents.getByRole("link", { name: /Choose the recovery route.*waiting/ }).waitFor();
+    expect(await contents.getByRole("link", { name: "Needs you 1", exact: true }).isVisible()).toBe(true);
+    expect(await contents.getByRole("link", { name: /Choose a recovery route first|Choose the recovery route/ }).count()).toBe(0);
     await page.keyboard.press("Escape");
     expect(await act("Q1 Choose the recovery route", "setOpen")).toBe(true);
     await queue.getByRole("link", { name: /Open Q1/ }).waitFor();
@@ -143,6 +141,66 @@ test("covering questions count only the tasks recorded on each blocker", async (
     await index.click();
     expect(new URL(page.url()).hash).toBe(`#${refs.search}`);
     await page.getByRole("region", { name: "Authored progress" }).getByRole("button", { name: /Rebuild the search index.*blocked/ }).waitFor();
+  } finally { await f.close(); }
+});
+
+test("Overview labels a blocked task and groups waiting items under its Contents section", async () => {
+  const f = await fixture();
+  try {
+    const flow = f.cli(["open", "--skill", "implement", "--title", "Recover the service"]);
+    f.cli(["submit"], [
+      { kind: "task", ref: "restart", title: "Restart the service" },
+      { kind: "blocker", text: "Supply the service credentials.", tasks: ["restart"] },
+      { kind: "round", now: "Restoration is ready.", questions: [question("route")] },
+    ]);
+    const page = await f.browser.newPage();
+    await page.goto(flow.live.url);
+    const needs = page.getByRole("region", { name: "Needs you · 2" });
+    const design = [];
+    for (const theme of ["Light", "Dark"]) {
+      await setReaderTheme(page, theme);
+      await page.getByRole("button", { name: "Contents", exact: true }).click();
+      const menu = page.getByRole("dialog", { name: "Contents", exact: true });
+      await menu.waitFor();
+      design.push({ theme, blockedTaskLabel: await needs.getByRole("button", { name: /Restart the service.*blocked/ }).count(),
+        waitingLinks: (await menu.getByRole("link").allTextContents()).filter(label => /Needs you|waiting/.test(label)) });
+      await page.keyboard.press("Escape");
+    }
+    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, blockedTaskLabel: 1, waitingLinks: ["Needs you2"] })));
+    await needs.getByRole("button", { name: /Restart the service.*blocked/ }).press("Enter");
+    await needs.getByText("Supply the service credentials.", { exact: true }).waitFor();
+  } finally { await f.close(); }
+});
+
+test("Progress keeps task evidence reachable without chevrons and reads Assumed picks in ordinary ink", async () => {
+  const f = await fixture();
+  try {
+    const flow = f.cli(["open", "--skill", "implement", "--title", "Recover the service"]);
+    const { refs } = f.cli(["submit"], [
+      { kind: "task", ref: "run", title: "Check recovered requests", state: "done", evidence: ["All requests succeeded."] },
+      { kind: "assumed", ref: "pick", decision: "Keep the same route", pick: "Use the existing route.", why: "All requests succeeded." },
+    ]);
+    f.cli(["submit"], [
+      { kind: "round", now: "The earlier route needs a new check.", questions: [{ ...question("new-route"), reopens: refs.pick }] },
+      { kind: "answer", question: "new-route", response: { status: "answered", picks: ["A"] } },
+    ]);
+    const page = await f.browser.newPage();
+    await page.goto(`${flow.live.url}#${refs.run}`);
+    const progress = page.getByRole("region", { name: "Authored progress" });
+    const task = progress.getByRole("button", { name: /Check recovered requests/ });
+    await progress.getByText("All requests succeeded.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /^1 decision the agent made/ }).click();
+    const decision = page.getByRole("link", { name: "Keep the same route", exact: true });
+    const design = [];
+    for (const theme of ["Light", "Dark"]) {
+      await setReaderTheme(page, theme);
+      design.push({ theme,
+        visibleChevron: await task.locator('.i-lucide-chevron-right').isVisible(),
+        ordinaryInk: await decision.evaluate(el => getComputedStyle(el).color === getComputedStyle(document.querySelector("main")!).color),
+        reopenedDot: await decision.locator("..").getByText("reopened in Q1", { exact: true }).locator(".state-dot").isVisible(),
+      });
+    }
+    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, visibleChevron: false, ordinaryInk: true, reopenedDot: true })));
   } finally { await f.close(); }
 });
 

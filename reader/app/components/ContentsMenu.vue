@@ -11,7 +11,6 @@ const entries = computed((): ContentsRow[] => {
   if (tab.value !== 'overview') return flow.stageEntries.get(tab.value)?.contents ?? [];
   return [
     ...(flow.waiting.count ? [{ id: 'overview:decisions', label: 'Needs you', hint: String(flow.waiting.count) }] : []),
-    ...flow.waiting.queue.map(item => ({ id: 'q' in item ? `waiting-${item.id}-toggle` : item.id, label: item.title, number: 'q' in item ? item.q.q : undefined, waiting: true })),
     ...(visit.value != null ? [{ id: 'overview:visit-row', label: 'Changed since you last looked', hint: visit.value ? String(visit.value) : undefined }] : []),
     { id: 'overview:progress-row', label: 'Progress' },
     ...(flow.wayfinder ? [{ id: 'overview:tickets', label: 'Tickets', hint: String(flow.wayfinder.tickets.length) }] : []),

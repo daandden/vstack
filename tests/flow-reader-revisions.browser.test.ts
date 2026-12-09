@@ -11,7 +11,7 @@ type Receipt = { flow: string; stage: string; revision: number; refs: Record<str
 const doc = (text: string, inserted = false) => ({ kind: "result", ref: "doc", shape: "document", title: "Recovery report", sections: [
   { heading: "Unchanged policy", blocks: [{ prose: "Keep all earlier evidence." }] },
   { heading: "Observed outcome", blocks: [{ prose: text }, ...(inserted ? [{ prose: "Verified queued requests independently." }] : []), { prose: "Same supporting paragraph." }] },
-], citations: [{ ref: "run", source: "Local recovery run" }], limitations: ["Local evidence only."] });
+], citations: [{ ref: "run", source: "Local recovery run" }], ...(inserted ? { limitations: ["Local evidence only."] } : {}) });
 const table = (value: string, added = false) => ({ kind: "result", ref: "table", shape: "table", title: "Recovery timings", columns: [{ label: "Route", type: "text" }, { label: "Latency", type: "number" }], rows: [
   ...(added ? [{ ref: "new", cells: ["New route", "0"] }] : []),
   { ref: "same", cells: ["Unchanged route", "100"] }, { ref: "changed", cells: ["Candidate", value] }, { ref: "throughput", cells: ["Throughput", added ? "1180" : "1210"] },
@@ -63,6 +63,14 @@ test("readers compare known Document and typed edits without losing snapshots or
     expect(await comparison.locator("ins").allTextContents()).toContain("Verified queued requests independently.");
     expect(await comparison.innerText()).not.toContain("Keep all earlier evidence.");
     expect(await comparison.innerText()).not.toContain("Same supporting paragraph.");
+    const appearance = [];
+    for (const theme of ["Light", "Dark"]) {
+      await setReaderTheme(page, theme);
+      appearance.push({ theme, citationLeak: (await comparison.innerText()).includes("[@run]"),
+        formerlyEmpty: await comparison.getByText("(previously empty)", { exact: true }).isVisible(),
+        redundantLimit: await comparison.getByText("Local evidence only.", { exact: true }).isVisible() });
+    }
+    expect(appearance).toEqual(["Light", "Dark"].map(theme => ({ theme, citationLeak: false, formerlyEmpty: true, redundantLimit: false })));
     const proof = process.env.FLOW_READER_EVIDENCE;
     if (proof) { mkdirSync(proof, { recursive: true }); await comparison.screenshot({ path: join(proof, "document.png") }); writeFileSync(join(proof, "document.aria.txt"), await comparison.ariaSnapshot()); }
     await comparison.getByRole("link", { name: "Open revision 1 →", exact: true }).click();

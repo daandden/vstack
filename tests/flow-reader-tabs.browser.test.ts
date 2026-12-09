@@ -269,12 +269,11 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     expect(await selected(page)).toBe("overview");
 
     const overviewIndex = await openJump(page);
-    expect(await jumpIds(overviewIndex)).toEqual(["overview:decisions", `waiting-${second.refs.q2}-toggle`, "overview:visit-row", "overview:progress-row", "overview:decided"]);
-    const waiting = overviewIndex.getByRole("link", { name: /Keep the second choice.*waiting/ });
-    expect(await overviewIndex.getByText("waiting", { exact: true }).count()).toBe(1);
-    await waiting.click();
+    expect(await jumpIds(overviewIndex)).toEqual(["overview:decisions", "overview:visit-row", "overview:progress-row", "overview:decided"]);
+    await overviewIndex.getByRole("link", { name: "Needs you 1", exact: true }).click();
     await overviewIndex.waitFor({ state: "hidden" });
     expect(await selected(page)).toBe("overview");
+    await page.getByRole("button", { name: /Keep the second choice.*waiting/ }).click();
     expect(await page.getByRole("link", { name: /^Open Q2 in/ }).isVisible()).toBe(true);
     const reopened = await openJump(page);
     await reopened.getByRole("link", { name: "Progress", exact: true }).click();

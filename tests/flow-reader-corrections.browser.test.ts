@@ -30,7 +30,7 @@ test("corrected Results and every entry shape show warnings before original text
     const opened = cli(["open", "--title", "Correction navigation fixture", "--skill", "research"]);
     const card = { ref: "claim", title: "Original claim", label: "Finding", blocking: false, impact: "Original impact", action: "Read the source", evidence: "Raw evidence remains." };
     const first = cli(["submit"], [
-      report("document", "Original report"),
+      { ...report("document", "Original report"), summary: "The upload used the public bucket." },
       { kind: "result", ref: "cards", shape: "cards", title: "Cards", entries: [card] },
       { kind: "result", ref: "review", shape: "review", title: "Review", axes: [{ axis: "standards", status: "findings" }, { axis: "spec", status: "clean", reason: "Local proof." }, { axis: "blast-radius", status: "clean", reason: "No additional callers." }], entries: [{ ...card, axis: "standards", location: "source.ts:1" }] },
       { kind: "result", ref: "ledger", shape: "ledger", title: "Ledger", entries: [{ ref: "claim", claim: "Original ledger claim", status: "unproven", evidence: "Raw source", missing_proof: "No measured sample", consequence: "Keep unresolved" }] },
@@ -73,7 +73,7 @@ test("corrected Results and every entry shape show warnings before original text
       expect(new URL(page.url()).hash).toBe(`#${replacementAnchor}`);
       const replacement = page.locator(`#${replacementAnchor}`);
       expect(await replacement.isVisible()).toBe(true);
-      const titles = ["Original report", "Cards", "Review", "Ledger", "Table", "Code", "Timeline"];
+      const titles = ["The upload used the public bucket.", "Cards", "Review", "Ledger", "Table", "Code", "Timeline"];
       const named = i === 0 ? titles[0]! : `${titles[i]}, entry ${first.refs[target]!.split("/")[1]}`;
       const back = replacement.getByRole("complementary", { name: "Corrects earlier content", exact: true }).getByRole("link", { name: named, exact: true });
       await back.click();
@@ -87,6 +87,9 @@ test("corrected Results and every entry shape show warnings before original text
     }
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
+      await page.goto(`${opened.live.url}#${sent.refs["correction-0"]}-r1`);
+      const originalClaim = page.locator(`#${sent.refs["correction-0"]}-r1`).getByRole("complementary", { name: "Corrects earlier content", exact: true }).getByText("The upload used the public bucket.", { exact: true });
+      expect(await originalClaim.isVisible()).toBe(true);
       for (const width of [320, 1280, 2560]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(`${opened.live.url}#${first.refs.document}`);

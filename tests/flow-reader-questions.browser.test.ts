@@ -141,8 +141,10 @@ test("question context, choices, answers and figures keep their compact themed l
     const retryReason = "The earlier note asks about audit coverage. The checklist now includes the audit.";
     const retry = cli(["submit"], [
       { kind: "attachment", ref: "preview", type: "svg", caption: "Release checklist preview", origin: "preview.svg", path: "preview.svg" },
+      { kind: "result", ref: "reply", shape: "document", title: "Reply · audit coverage", sections: [{ heading: "Coverage", blocks: [{ prose: "The checklist includes the signed audit report." }] }] },
       { kind: "round", now: "The release walkthrough starts next.", questions: [{
         ref: "retry", again: published.refs.second, title: "Continue the walkthrough?", description: "The release walkthrough is ready.",
+        results: ["reply"],
         brief: { no_as_today: "Continuing opens a different checklist.", asked_again_because: retryReason, unblocks: "Proceed to the release checklist.", undo: "Return to the reading path before publishing.", ask_reason: "explicit-decision-required", evidence_checked: "The earlier answer asked about audit coverage without choosing. The updated checklist keeps the signed audit report." },
         needs: [
           { need: "Read the original checklist excerpt.", kind: "source-excerpt" },
@@ -247,6 +249,17 @@ test("question context, choices, answers and figures keep their compact themed l
       await page.screenshot({ path: join(proof, "decision-brief-reask-320.png"), fullPage: true });
       writeFileSync(join(proof, "decision-brief-reask-320.aria.txt"), await reasked.ariaSnapshot());
     }
+
+    cli(["submit"], [{ kind: "answer", question: retry.refs.retry, response: { status: "answered", picks: ["A"] } }]);
+    await page.goto(retryUrl);
+    await retryQuestion.getByText("your pick", { exact: true }).waitFor();
+    const replies = [];
+    for (const theme of ["Light", "Dark"]) {
+      await setReaderTheme(page, theme);
+      const reply = retryQuestion.getByRole("link", { name: /^Reply · audit coverage/ });
+      replies.push(await reply.isVisible() ? await reply.getAttribute("href") : null);
+    }
+    expect(replies).toEqual([`#${retry.refs.reply}`, `#${retry.refs.reply}`]);
 
     const old = cli(["open", "--skill", "grill-me", "--title", "Stored before Decision briefs"]);
     const oldId = "question-1";

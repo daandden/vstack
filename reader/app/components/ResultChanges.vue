@@ -22,6 +22,14 @@ function clean(value: unknown): unknown {
   if (!object(value)) return value;
   return Object.fromEntries(Object.entries(value).filter(([k, v]) => v !== undefined && !["anchor", "changed", "questions", "cited_in", "delta", "relative", "delta_unavailable"].includes(k)).map(([k, v]) => [k, clean(v)]));
 }
+function documentSections(doc: NonNullable<ResultView["doc"]>) {
+  const refs = new Set(doc.citations.map(c => c.ref));
+  return doc.sections.map(section => ({
+    ...section, blocks: section.blocks.map(block => "prose" in block ? {
+      prose: block.prose.replace(/[ \t]*\[@([a-z0-9][a-z0-9-]*)\]/g, (text, ref: string) => refs.has(ref) ? "" : text),
+    } : block),
+  }));
+}
 function content(r: ResultView): ObjectValue {
   return clean({
     shape: r.shape, title: r.title, summary: r.summary, canonical: r.canonical, columns: r.columns,
@@ -30,7 +38,7 @@ function content(r: ResultView): ObjectValue {
       ...(r.shape === "table" ? { name: (e.cells as string[])[0], cells: Object.fromEntries((e.cells as string[]).map((value, i) => [typeof r.columns?.[i] === "string" ? r.columns[i] : r.columns?.[i]?.label ?? String(i + 1), value])) } : {}),
     })),
     axes: r.axes,
-    document: r.doc ? { sections: r.doc.sections, citations: r.doc.citations.map(c => ({ ref: c.ref, text: c.text })), limitations: r.doc.limitations, sources: r.doc.sourceTexts } : undefined,
+    document: r.doc ? { sections: documentSections(r.doc), citations: r.doc.citations.map(c => ({ ref: c.ref, text: c.text })), limitations: r.doc.limitations, sources: r.doc.sourceTexts } : undefined,
     comparison: r.comparison ? { alternatives: r.comparison.alternatives, criteria: r.comparison.criteria, assessments: r.comparison.cells.map(c => ({ alternative: c.alternative, criterion: c.criterion, assessment: c.assessment })), verdict: r.comparison.verdict } : undefined,
     metrics: r.metrics, demo: r.demo, quiz: r.quiz, artifact: r.artifact,
     attachments: r.shown.map(({ id, type, caption, description, origin, availability, revision, reason, url }) => ({ id, type, caption, description, origin, availability, revision, reason, url })),
@@ -60,9 +68,15 @@ function changeLabel(path: string[]) {
 
 const changes = computed(() => {
   if (!open.value) return [];
+  const before = earlier.value;
+  const limitsWereEmpty = !!before.doc && !before.doc.limitations.length && !!props.r.doc?.limitations.length;
   const groups = new Map<string, Change[]>();
-  for (const change of difference(content(earlier.value), content(props.r))) {
+  for (const change of difference(content(before), content(props.r))) {
     const name = changeLabel(change.path);
+    if (name === "Limits" && limitsWereEmpty) {
+      if (!groups.has(name)) groups.set(name, [{ path: change.path, before: "", prefix: "", suffix: "" }]);
+      continue;
+    }
     const row = lineContext(change);
     const group = groups.get(name);
     if (group) group.push(row); else groups.set(name, [row]);

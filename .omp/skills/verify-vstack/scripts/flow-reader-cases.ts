@@ -59,7 +59,7 @@ export async function results(f: Fixture, filter?: string) {
 				const published = f.send(flow, ...items.slice(0, -1), sections ? {
 					...last, limitations: undefined, sections: sections.map(section => ({
 						...section, blocks: section.blocks.map(block => 'prose' in block
-							? { prose: 'New web work uses UI SDK controls. A design is agreed as images.' } : block),
+							? { prose: 'New web work uses UI SDK controls. A design is agreed as images. Building starts after approval [@adr].' } : block),
 					})),
 				} : last);
 				target = published.example;
@@ -92,10 +92,11 @@ export async function results(f: Fixture, filter?: string) {
 				await entry.waitFor();
 				const fold = (name: string | RegExp) => entry.getByRole('button', { name, exact: typeof name === 'string' }).and(entry.locator('[aria-expanded=true]')).waitFor();
 				if (family === 'document') {
-					for (const label of [/^What changes/, /^Limits/, /^Citations/, /^Compare revisions/, /^Sources/]) await fold(label);
+					for (const label of [/^What changes/, /^Steps/, /^Limits/, /^Citations/, /^Compare revisions/, /^Sources/]) await fold(label);
 					const changes = entry.getByRole('region', { name: /^Changes to Spec/ });
-					await changes.locator('del').getByText('images', { exact: true }).waitFor();
-					await changes.locator('ins').getByText(/^one saved file/).waitFor();
+					await changes.getByText(/A design is agreed as images\./).waitFor();
+					await changes.getByText(/A design is agreed as one saved file\./).waitFor();
+					await changes.getByText('(previously empty)', { exact: true }).waitFor();
 					if (await page.evaluate(() => !!getSelection()?.toString())) throw Error('Document text is still selected');
 				} else if (family === 'table') {
 					await fold('Filters');
@@ -128,7 +129,7 @@ export async function results(f: Fixture, filter?: string) {
 					const entry = page.locator(`[data-reading="${target}"]`).first();
 					await entry.waitFor();
 					if (family === 'document') {
-						for (const label of [/^What changes/, /^Limits/, /^Citations/, /^Compare revisions/, /^Sources/]) await unfold(page, label);
+						for (const label of [/^What changes/, /^Steps/, /^Limits/, /^Citations/, /^Compare revisions/, /^Sources/]) await unfold(page, label);
 						await entry.getByRole('heading', { name: /Spec: UI SDK controls/ }).first().click({ clickCount: 3 });
 						const selection = await page.evaluate(() => getSelection()?.toString());
 						if (!selection?.includes('Spec: UI SDK controls')) throw Error('Select the Result title before testing comment removal');
@@ -145,6 +146,7 @@ export async function results(f: Fixture, filter?: string) {
 						await unfold(page, 'Filters');
 						await button(page, 'Sort by Way').click();
 						await page.getByRole('textbox', { name: 'Filter rows' }).fill(c.state === 'empty' ? 'no matching path' : 'r');
+						await entry.getByRole('heading', { name: 'Ways to reach PikPak', exact: true }).click();
 					}
 					if (family === 'comparison' && !c.state) await unfold(page, /^Evidence for Official tool/);
 					if (family === 'quiz') {
@@ -211,6 +213,7 @@ export async function states(f: Fixture) {
 	await f.view('host-stopped', height, `${base}#${refs.current}`, async page => {
 		await page.route(versions, route => route.abort());
 		await page.getByText(/Last seen:.*was waiting for you/).filter({ visible: true }).waitFor();
+		await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('host stopped answering', { exact: true }).waitFor();
 	});
 	await f.view('topics', height, `${base}#topics`, page => page.getByRole('region', { name: 'Topic notes' }).getByRole('heading', { name: 'Notes · 3' }).waitFor());
 	const pages = await Promise.all(themes.map(theme => f.openPage(theme, height)));
@@ -223,7 +226,10 @@ export async function states(f: Fixture) {
 			await page.getByText('Your pick: B. Every new screen', { exact: true }).filter({ visible: true }).waitFor();
 			if (JSON.stringify(before[i]) !== JSON.stringify(await reading(i))) throw Error('An arriving answer moved the reading stop');
 			await unfold(page, /^Later in this Stage/);
-			await f.shot('answer', page, themes[i]!, { errors, check: page => page.locator(`[data-stage-card][data-reading="${refs.current}"]`).getByText('Your pick: B. Every new screen', { exact: true }).waitFor() });
+			await f.shot('answer', page, themes[i]!, { errors, check: async page => {
+				await page.locator(`[data-stage-card][data-reading="${refs.current}"]`).getByText('Your pick: B. Every new screen', { exact: true }).waitFor();
+				await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('your answer just arrived', { exact: true }).waitFor();
+			} });
 		}
 	} catch (error) { f.report('answer', error); }
 	finally { await Promise.all(pages.map(({ page }) => page.context().close())); }
@@ -251,8 +257,15 @@ export async function states(f: Fixture) {
 	const empty = f.open('A new Stage', 'prototype');
 	await f.view('empty-stage', height, `${empty.live.url}#${empty.stage}`, page => page.getByText('This Stage has just started. Nothing is recorded yet.').waitFor());
 	const blocked = f.open('Blocked design');
-	const blocker = f.send(blocked, { kind: 'task', ref: 'trial', title: 'Run the real PikPak test' }, { kind: 'blocker', ref: 'waiting', text: 'Supply two PikPak tokens.', tasks: ['trial'] }).waiting;
-	await f.view('blocker', height, `${blocked.live.url}#${blocker}`, page => page.getByRole('link', { name: 'Run the real PikPak test' }).waitFor());
+	const blocker = f.send(blocked, { kind: 'task', ref: 'trial', title: 'Run the real PikPak test' }, { kind: 'blocker', ref: 'waiting', text: 'Supply two PikPak tokens. Create the tokens, then tell the agent in the terminal.', tasks: ['trial'] }).waiting;
+	const openedBlocker = async (page: Page) => {
+		await page.locator(`[id="${blocker}"][aria-expanded="true"]`).waitFor();
+		await page.getByRole('link', { name: 'Run the real PikPak test' }).waitFor();
+	};
+	await f.view('blocker', height, blocked.live.url, async page => {
+		await button(page, /^Run the real PikPak test.*blocked/).click();
+		await openedBlocker(page);
+	}, { check: openedBlocker });
 	const retained = f.migrate('old-notes', [{ type: 'page', id: 'page', title: 'Older notes' }, { type: 'stage', id: 'grill', skill: 'grill-with-docs', state: 'in-progress', order: 1 }, { type: 'background', id: 'earlier', stage: 'grill', title: 'Early notes', summary: 'Historical notes.', sections: [{ heading: 'Notes', body: 'The rationale was recorded before ordering.' }], sources: ['Historical notes'] }]);
 	f.send(retained, round(now, q('current', 'Move the reader to UI SDK now?')), pick('current'));
 	await f.view('retained', height, `${retained.live.url}#${retained.stage}`, async page => {

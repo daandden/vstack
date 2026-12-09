@@ -13,7 +13,7 @@ const { path, stageInfo, base = "" } = defineProps<{
     <MattPathStep :step="path.spec" :stage-info="stageInfo" :base="base" />
     <span v-for="branch in path.branches" :key="branch.id" class="contents" :aria-label="branch.id">
       <span v-if="path.branches.length > 1" class="quiet">{{ branch.id }}:</span>
-      <MattPathStep v-for="step in branch.steps" :key="step.id" :step="step" :stage-info="stageInfo" :base="base" />
+      <MattPathStep v-for="(step, index) in branch.steps" :key="step.id" :step="step" :stage-info="stageInfo" :base="base" :class="{ 'branch-connector': index === 0 && path.branches.length === 1 }" />
     </span>
   </nav>
 </template>

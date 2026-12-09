@@ -152,7 +152,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
           >
             <Button v-if="column.getCanSort()" class="sort-button" :aria-label="`Sort by ${column.columnDef.header}`" @click="column.toggleSorting()">
               <span v-html="inline(String(column.columnDef.header))" />
-              <span aria-hidden="true">{{ column.getIsSorted() === 'asc' ? '↑' : column.getIsSorted() === 'desc' ? '↓' : '↕' }}</span>
+              <span v-if="column.getIsSorted()" aria-hidden="true">{{ column.getIsSorted() === 'asc' ? '↑' : '↓' }}</span>
             </Button>
             <template v-else>{{ column.columnDef.header }}</template>
           </th>
@@ -226,10 +226,6 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 
 .result-head {
   border-block-end: 1px solid var(--color-overlay0);
-}
-
-.result-row + .result-row {
-  border-block-start: 1px solid var(--color-line);
 }
 
 .result-row:has(:target) {

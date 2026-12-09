@@ -84,6 +84,11 @@ test("authored corrections show current non-consent, retained raw words, histori
     expect(await summary.innerText()).toContain("Work is authorized");
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
+      for (const anchor of [sent.refs["new-background"], sent.refs["new-topic"]]) {
+        await page.goto(`${opened.live.url}#${anchor}`);
+        const sources = page.locator(`#${anchor}`).getByRole("button", { name: /^Sources/ });
+        expect(await sources.evaluate(el => getComputedStyle(el.parentElement!).borderBlockStartWidth)).toBe("1px");
+      }
       for (const width of [320, 1280, 2560]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(`${opened.live.url}#${q}`);

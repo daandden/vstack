@@ -5,7 +5,7 @@ import { useReaderState } from "~/composables/reader";
 import { useTaskFeed } from "~/composables/task-feed";
 import { stageWorkName } from "~/utils/flow";
 
-const { flow } = useReaderState();
+const { flow, connection, updateFailure } = useReaderState();
 onMounted(() => {
   try { singleKeys.value = localStorage.getItem("flow-reader:single-keys") !== "false"; } catch {}
 });
@@ -24,6 +24,19 @@ const pill = computed(() => {
   const rank = id ? f.value.waiting.rank.get(id) : undefined;
   return `Needs you · ${rank === undefined ? f.value.waiting.count : `${rank + 1} of ${f.value.waiting.count}`}`;
 });
+const recentAnswer = shallowRef<string>();
+const cardId = (view: NonNullable<typeof flow.value>) => stageCards.get(tab.value) ?? view.stageEntries.get(tab.value)?.openEntry?.id;
+watch(flow, (updated, previous, onCleanup) => {
+  if (!previous || !updated) return;
+  const id = cardId(previous);
+  if (!id || !previous.question.get(id)?.open || updated.question.get(id)?.answer.response?.status !== "answered") return;
+  recentAnswer.value = id;
+  const timer = setTimeout(() => { recentAnswer.value = undefined; }, 8000);
+  onCleanup(() => { clearTimeout(timer); recentAnswer.value = undefined; });
+});
+const barStatus = computed(() => connection.value === "reconnecting" ? "host stopped answering"
+  : updateFailure.value ? "reader update waiting"
+    : recentAnswer.value && recentAnswer.value === cardId(f.value) ? "your answer just arrived" : undefined);
 function oldest() {
   const id = f.value.waiting.oldest?.id;
   if (!id) return;
@@ -53,6 +66,7 @@ function oldest() {
       <BarMenu name="Stages" icon="i-lucide-layers" hotkey="m"><StagesMenu :flow="f" /></BarMenu>
       <BarMenu name="Contents" icon="i-lucide-list" hotkey="g"><ContentsMenu :flow="f" /></BarMenu>
       <BarMenu name="Reader" icon="i-lucide-sliders-horizontal"><ReaderSettings :flow="f" /></BarMenu>
+      <span v-if="barStatus" class="bar-status quiet" role="status">{{ barStatus }}</span>
     </div>
   </nav>
 </template>
@@ -100,7 +114,7 @@ function oldest() {
   .bar .breadcrumbs a:not(.tasks-crumb) { max-inline-size: 16ch; }
   .bar .needs-you { margin-inline-end: 1px; }
   .tasks-crumb-back { display: block; }
-  .tasks-crumb-name, .tasks-divider, .view-divider, .view-name, .bar .pill-long { display: none; }
+  .tasks-crumb-name, .tasks-divider, .view-divider, .view-name, .bar .pill-long, .bar-status { display: none; }
   .bar .pill-count { display: inline; }
 }
 </style>

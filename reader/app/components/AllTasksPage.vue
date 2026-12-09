@@ -23,7 +23,11 @@ onMounted(async () => {
   try { finishReaderRestore(); } catch {}
 });
 const summary = computed(() => data.value!);
-const quietPreview = 3;
+const inspecting = computed(() => {
+  const { needsYou, working, stalled } = summary.value.groups;
+  return [needsYou, working, stalled].some(group => group.some(row => openRows.has(row.id)));
+});
+const quietPreview = computed(() => inspecting.value ? 1 : 3);
 const groups = computed(() => {
   const { groups, waitingCount } = summary.value;
   return [
@@ -33,7 +37,7 @@ const groups = computed(() => {
     { key: "quiet", rows: groups.quiet, label: `Quiet · ${groups.quiet.length}` },
   ] as const;
 });
-const more = computed(() => summary.value.groups.quiet.slice(quietPreview));
+const more = computed(() => summary.value.groups.quiet.slice(quietPreview.value));
 </script>
 
 <template>

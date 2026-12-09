@@ -21,7 +21,11 @@ const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`;
       <DecidedRows v-else :questions="group" />
     </template>
     <ReaderFold v-if="d.assumed.length" id="overview:agent-decisions" :label="`${d.assumed.length} ${d.assumed.length === 1 ? 'decision' : 'decisions'} the agent made for you`" count="Agent decided" state="agent-decided">
-      <p v-for="{ stage, pick } in d.assumed" :key="pick.id" class="flex min-h-6 justify-between gap-2"><ReaderLink :href="`#${pick.id}`">{{ pick.decision }}</ReaderLink><small>{{ pick.reopened_by ? `reopened in Q${flow.question.get(pick.reopened_by)?.q}` : stage.label }}</small></p>
+      <p v-for="{ stage, pick } in d.assumed" :key="pick.id" class="flex min-h-6 justify-between gap-2">
+        <ReaderLink class="assumed-link" :href="`#${pick.id}`">{{ pick.decision }}</ReaderLink>
+        <small v-if="pick.reopened_by" class="inline-flex items-baseline gap-1" data-state="unknown"><span class="state-dot" aria-hidden="true" />reopened in Q{{ flow.question.get(pick.reopened_by)?.q }}</small>
+        <small v-else>{{ stage.label }}</small>
+      </p>
     </ReaderFold>
   </section>
 </template>
@@ -32,4 +36,5 @@ const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`;
 .group-trigger[data-open] span { rotate: 90deg; }
 .group-trigger[data-open] { font-weight: var(--font-weight-semibold); }
 [id="overview:agent-decisions"] { --state: var(--color-mauve); }
+.assumed-link { color: var(--color-text); }
 </style>

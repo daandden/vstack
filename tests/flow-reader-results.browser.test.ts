@@ -16,7 +16,7 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: join(proof, `${name}.png`), fullPage: true });
   writeFileSync(join(proof, `${name}.aria.txt`), await page.locator("body").ariaSnapshot());
 }
-const finding = { ref: "finding", title: "Keep saved answers", label: "issue", blocking: true, impact: "A reader loses an answer.", action: "Keep it after reconnecting.", evidence: "Reconnect proof.", location: "answers.ts:42" };
+const finding = { ref: "finding", title: "Keep saved answers", label: "Finding", blocking: true, impact: "A reader loses an answer.", action: "Keep it after reconnecting.", evidence: "Reconnect proof.", location: "answers.ts:42" };
 
 test("all Results retain compact themed rendering, learning progress and isolated prototypes", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-results-")));
@@ -47,14 +47,14 @@ test("all Results retain compact themed rendering, learning progress and isolate
         { ref: "claim", claim: "Reconnect keeps answers.", status: "unproven", evidence: "One local run.", missing_proof: "Restart evidence.", consequence: "Do not claim persistence yet." },
         { ref: "confirmed", claim: "Drafts remain during polling.", status: "confirmed", evidence: "Two candidate poll cycles.", missing_proof: "None for polling.", consequence: "Keep the draft on the current page." },
       ] },
-      { kind: "result", ref: "table", shape: "table", title: "Table", columns: ["Target", "Status"], rows: [{ ref: "row", cells: ["reader/app/components/QuizBody.vue", "Covered"] }] },
+      { kind: "result", ref: "table", shape: "table", title: "Table", columns: ["Target", "Status"], rows: [{ ref: "row", cells: ["reader/app/components/QuizBody.vue", "Covered"] }, { cells: ["Reader link", "Pending"] }] },
       { kind: "result", ref: "document", shape: "document", title: "Document", sections: [{ heading: "Procedure", blocks: [{ prose: "Keep the answer [@source]." }, { list: ["Reconnect", "Read again"], ordered: true }, { code: "const saved = true;\n", language: "ts" }] }], citations: [{ ref: "source", source: "answers.ts:42" }], limitations: ["Local run only."], sources: ["GLOSSARY.md"] },
       { kind: "result", ref: "code", shape: "code", title: "Code and diff", entries: [{ ref: "source", file: "answers.ts", line: 10, language: "ts", code: "const saved = true;\n" }, { ref: "diff", file: "answers.ts", language: "ts", diff: "--- a/answers.ts\n+++ b/answers.ts\n@@ -1 +1 @@\n-const saved = false;\n+const saved = true;\n" }] },
       { kind: "result", ref: "timeline", shape: "timeline", title: "Timeline", entries: [{ ref: "red", title: "Missing persistence", outcome: "failed", time: "2026-11-10T10:00:00Z", detail: "The answer disappeared.", evidence: "Reconnect run." }, { ref: "green", title: "Answer retained", outcome: "succeeded" }] },
       { kind: "result", ref: "comparison", shape: "comparison", title: "Comparison", alternatives: [{ ref: "keep", name: "Keep" }, { ref: "drop", name: "Drop" }], criteria: [{ ref: "durability", name: "Durability" }], assessments: [{ alternative: "keep", criterion: "durability", finding: "Survives reconnect.", evidence: "Browser run." }], verdict: { outcome: "chosen", alternative: "keep", reason: "Readers keep their work." } },
       { kind: "result", ref: "metrics", shape: "metrics", title: "Metrics", workload: "30 reconnects", outcome: "No regression", series: [{ ref: "main", label: "main", baseline: true }, { ref: "branch", label: "branch" }, { ref: "missing", label: "missing" }], measurements: [{ ref: "latency", name: "Latency", unit: "ms", better: "lower", verdict: "better", values: [{ series: "main", value: 10, samples: 30, uncertainty: { plusminus: 1, of: "95% CI" } }, { series: "branch", value: 8, samples: 30 }, { series: "missing", missing: "Not measured" }] }] },
       { kind: "result", ref: "quiz", shape: "quiz", title: "Quiz", questions: [{ ref: "authority", prompt: "What authorizes work?", choices: [{ ref: "ask", label: "A real ask" }, { ref: "quiz", label: "A quiz click" }], answer: { choice: "ask" }, explanation: "A quiz grants no consent." }, { ref: "sum", prompt: "Two plus three?", answer: { number: 5 }, explanation: "Five." }, { ref: "word", prompt: "Type Flow", answer: { text: ["Flow"] }, explanation: "A learning answer." }] },
-      { kind: "result", ref: "demo", shape: "prototype", title: "Declarative demo", demo: { values: [{ name: "items", label: "Items", initial: 0 }], states: [{ name: "ready", label: "Ready" }, { name: "full", label: "Full" }], start: "ready", actions: [{ name: "add", label: "Add item", transitions: [{ from: ["ready"], to: "full", set: { items: { add: 1 } } }] }] } },
+      { kind: "result", ref: "demo", shape: "prototype", title: "Declarative demo", demo: { values: [{ name: "items", label: "Items", initial: 0 }], states: [{ name: "ready", label: "Ready", description: "You can add an item." }, { name: "full", label: "Full" }], start: "ready", actions: [{ name: "add", label: "Add item", transitions: [{ from: ["ready"], to: "full", set: { items: { add: 1 } } }] }] } },
       { kind: "result", ref: "artifact", shape: "prototype", title: "Isolated artifact", artifact: "app" },
     ]);
     cli(["submit"], [{ kind: "result", revises: seeded.refs.cards, shape: "cards", title: "Cards", entries: [{ ...finding, location: undefined, impact: "Returning readers keep their answers." }] }]);
@@ -67,8 +67,30 @@ test("all Results retain compact themed rendering, learning progress and isolate
       await openEarlierResult(title);
     }
     await page.locator(`#${seeded.refs.artifact} iframe`).waitFor();
+    const review = page.locator(`#${seeded.refs.review}`);
+    await review.getByRole("button", { name: /Keep saved answers/ }).click();
+    const design = [];
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
+      const demo = page.locator(`#${seeded.refs.demo}`);
+      const reset = demo.getByRole("button", { name: "Reset", exact: true });
+      const action = demo.getByRole("button", { name: "Add item", exact: true });
+      const stateName = demo.getByText("State", { exact: true });
+      const stateText = demo.getByText("You can add an item.", { exact: true });
+      const code = page.locator(`#${seeded.refs.code}`);
+      const codeBlocks = code.locator("pre");
+      const paint = (el: Element) => getComputedStyle(el).backgroundColor;
+      const table = page.locator(`#${seeded.refs.table}`).getByRole("table");
+      design.push({ theme,
+        quietReset: await reset.evaluate(paint) !== await action.evaluate(paint),
+        oneStateLine: Math.abs((await stateName.boundingBox())!.y - (await stateText.boundingBox())!.y) < 8,
+        filledCode: await codeBlocks.first().evaluate(el => getComputedStyle(el).backgroundColor === getComputedStyle(document.body).backgroundColor),
+        uniformDiff: await codeBlocks.last().locator(".add").evaluate(paint) === "rgba(0, 0, 0, 0)",
+        unsortedMarks: (await table.getByRole("columnheader").allTextContents()).join().includes("↕"),
+        rowDividers: await table.locator("tbody tr").first().evaluate(el => getComputedStyle(el.nextElementSibling ?? el).borderTopWidth !== "0px"),
+        duplicateFindingLabel: (await review.innerText()).includes("Finding (blocking)"),
+        standaloneSource: await page.locator(`#${seeded.refs.artifact}`).getByRole("button", { name: /^Source\b/ }).isVisible(),
+      });
       const confirmed = page.getByRole("region", { name: "Ledger", exact: true }).getByRole("button", { name: /Drafts remain during polling.*Confirmed/i });
       expect(await confirmed.isVisible()).toBe(true);
       for (const width of [360, 1280]) {
@@ -82,6 +104,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
         }
       }
     }
+    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, quietReset: true, oneStateLine: true, filledCode: true, uniformDiff: true, unsortedMarks: false, rowDividers: false, duplicateFindingLabel: false, standaloneSource: false })));
     const quizRegion = page.getByRole("region", { name: "Quiz", exact: true });
     expect(await quizRegion.getByRole("radio", { name: "A real ask" }).isVisible()).toBe(true);
     for (const ref of ["cards", "review", "ledger", "table", "document", "code", "timeline", "comparison", "metrics", "quiz", "demo", "artifact"]) expect(await page.locator(`#${seeded.refs[ref]}`).isVisible()).toBe(true);

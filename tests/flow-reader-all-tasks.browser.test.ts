@@ -7,6 +7,7 @@ import { chromium } from "playwright-core";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { ENV } from "./support/fixture.ts";
 import { editStoredFlow, storedActivity } from "./support/flow-store.ts";
+import { setReaderTheme } from "./support/reader-layout.ts";
 
 const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const blocker = "Confirm that the regional deployment window is available before the fallback traffic leaves the current production region.";
@@ -133,6 +134,24 @@ test("All tasks links the oldest waiting item, opens a row through the agent bri
       const catchUp = document.querySelector('[aria-label="Catch-up"]');
       return catchUp?.textContent?.includes(title) && ![...catchUp.querySelectorAll('a')].some(link => link.textContent?.includes(title));
     }, ownQuestion, { timeout: 3000 });
+    for (const label of ["Previous release", "Previous check", "Old workspace", "Published specs"]) {
+      cli(["open", "--title", label, "--skill", "research"]);
+      cli(["submit"], [{ kind: "stage", state: "finished" }]);
+    }
+    await page.setViewportSize({ width: 880, height: 860 });
+    await page.goto(listUrl);
+    const quiet = page.getByRole("region", { name: "Quiet · 4", exact: true });
+    const design = [];
+    for (const theme of ["Light", "Dark"]) {
+      await setReaderTheme(page, theme);
+      await openStalled.click();
+      design.push({ theme, compact: await quiet.getByRole("button", { name: "3 more", exact: true }).isVisible() });
+      await openStalled.click();
+    }
+    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, compact: true })));
+    await openStalled.click();
+    await quiet.getByRole("button", { name: "3 more", exact: true }).press("Enter");
+    await quiet.getByRole("button", { name: "Previous release", exact: true }).waitFor();
   } finally {
     await browser.close();
     cli(["host", "stop"]);

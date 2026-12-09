@@ -64,6 +64,27 @@ test("the Overview Catch-up shows the recorded Matt path and omits it off-path",
   } finally { await context.close(); }
 }, 120_000);
 
+test("the finished ticket path keeps the connector between spec and tickets", async () => {
+  const grill = cli(["open", "--skill", "grill-with-docs", "--title", "Shipped ticket path"]);
+  const finish = () => cli(["submit"], [{ kind: "stage", state: "finished" }]);
+  finish();
+  for (const skill of ["to-spec", "to-tickets", "implement-spec"]) {
+    cli(["open", "--skill", skill, "--flow", grill.flow]);
+    finish();
+  }
+  const connectors = [];
+  for (const colorScheme of ["light", "dark"] as const) {
+    const page = await browser.newPage({ colorScheme, viewport: { width: 880, height: 1100 } });
+    try {
+      await page.goto(grill.live.url);
+      const path = page.getByRole("navigation", { name: "Matt flow path" });
+      const tickets = path.locator('[data-path-step="to-tickets"]');
+      connectors.push(await tickets.evaluate(el => getComputedStyle(el, "::before").borderBlockStartWidth));
+    } finally { await page.close(); }
+  }
+  expect(connectors).toEqual(["1px", "1px"]);
+});
+
 test("repeated Matt path Stages have distinct labels and nonoverlapping compact links", async () => {
   const first = cli(["open", "--skill", "implement", "--title", "Repeated implement Stages"]);
   cli(["submit", "--flow", first.flow, "--stage", first.stage], [{ kind: "stage", state: "finished" }]);

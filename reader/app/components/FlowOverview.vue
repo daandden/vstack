@@ -33,4 +33,5 @@ const progress = computed(() => {
 #overview :deep(.fold-count) { max-inline-size: 50%; text-align: end; }
 #overview :deep(.fold-panel) { overflow-wrap: anywhere; }
 .overview-progress > :deep(.fold-panel) { padding-inline-start: 0; }
+.overview-progress :deep(#overview\:progress-row[data-open] .fold-label) { font-weight: var(--font-weight-semibold); color: var(--color-text); }
 </style>

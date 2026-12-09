@@ -103,7 +103,7 @@ The node column uses exact OpenPencil IDs. `Mocha` means Dark and `Latte` means 
 | `115860862:15945` | Menus: independently open Stages, Contents, Reader; compare the narrow bar region at 400 px | `menus/editorial-stages`, `editorial-contents`, `reader`, `narrow` | 880×988 | Mocha |
 | `115860862:16210` | Whole-page states: loading, unreadable, stopped host, update waiting, arriving answer, blocker, closed, empty Stage, Topics and retained order | `states/loading`, `unreadable`, `host-stopped`, `update-waiting`, `answer`, `blocker`, `closed`, `empty-stage`, `topics`, `retained` | 880×2124 | Mocha |
 | `115860862:16382` | Enlarged figure: description, Fit, zoom steps and Source | `questions/enlarged` | 880×720 | Mocha |
-| `115860862:16457` | Focus, current row, long old title and no recommendation | `history/focus`, `current`, `long-title`; `questions/no-recommendation` | 880×1072 | Mocha |
+| `115860862:16457` | Focus, current row, long old title and no recommendation | `history/focus`, `current`, `long-title-history`, `long-title`; `questions/no-recommendation` | 880×1072 | Mocha |
 
 ### Named limits
 
@@ -118,9 +118,11 @@ A node passes under a named limit only when every remaining difference from its 
 | `consecutive-q` | 7165, 53395, 7333, 59232, 13653, 16457 | Native authoring numbers questions in order (Q1, Q2, Q3). Frames that skip Q3 and Q4 need migrated history, which adds the "Older entries, order not recorded" boundary and cannot hold Assumed picks. |
 | `now-latest` | 8378, 8724 | Now is the latest round's status line in the Flow, and an in-progress Stage with nothing waiting reads "Agent working on <Stage>". The frames write a Stage summary ("Shipped. This Stage decided 10 questions"). |
 | `earlier-attempt` | 8724, 13313 | The card names an earlier attempt "Earlier attempt" with its row state, and shows it with the card's Details. The frames read "First time asked · you wrote" and "not an answer". |
+| `required-as-today` | 30268 | Spec #690 story 15 requires an `as today` tag on the choice that leaves the guide in place. The frame omits the tag. |
 | `one-details` | 6853, 10092, 8566, 13313 | A question has one Details fold, which lists the choices' full text and the extra figures, Today, and Terms. The frames draw named content folds ("Which seven jobs", "What the approved copy holds") and a single Details paragraph. |
-| `footer-unblocks` | 8566 | The footer always ends with "Then …", from the required `brief.unblocks`. Frame 8566 has no "Then" line. |
+| `footer-unblocks` | 8566, 8724, 16457 | Spec #690 story 12 keeps the undo and next action in the footer. The frames omit its `Then …` line, which comes from the required `brief.unblocks`. |
 | `ask-reason-labels` | 13313 | Why I am asking you shows the fixed label for `ask_reason` ("User taste"). The frame writes an editorial reason. |
+| `why-fold-label` | 8724, 16457 | Spec #690 stories 20 and 21 name the fixed fold `Why I am asking you`. The answered examples in the frames use past tense instead. |
 | `row-details` | 13451 | An opened row shows the recorded answer, a link to the latest attempt, and "Full question". A re-ask in the same Stage keeps its Q number, so the row reads "asked again" without "as Q6". "Reopens" and "In the summary" are read in the full question and the Summary. |
 | `reopens-line` | 13653 | A question that reopens an Assumed pick says so under its choices. The frame shows only the Assumed pick's "Reopened In Q7, below". |
 | `contents-entries` | 7165, 53395 | Contents lists every entry of the Stage, including the Reply that the Earlier count includes. Frame 7165 omits the Reply. |
@@ -131,7 +133,11 @@ A node passes under a named limit only when every remaining difference from its 
 | `stalled-detail` | 14924 | An opened stalled row shows the task's Catch-up (spec story 71) and the host's restart command. The frame shows a short restart line and an activity note ("finished skill 41 of 76") the host does not record. |
 | `figure-letter-labels` | 8566, 16382 | Plain-question rule 8 accepts only the option letter as an arrow label, so the frame's "B, editor stays open" reads "B". The enlarged Source also names the attachment file. |
 | `correction-revision` | 15814 | A Correction's replacement must be new content in a later Stage, so it is revision 1 of a new Result, and its notice says "Corrected by revision 1". The frame draws the replacement as revision 2 of the same Result. |
+| `note-publication-date` | 13878 | The spec keeps stored Flow data and the host API unchanged. Background and Topic note records contain no publication time. The reader omits the date rather than guessing it from the Stage or a later update. |
+| `blocker-instructions` | 16210 | Spec #690 story 56 keeps what the blocker waits for, what it holds up, and how to clear it visible in its expanded row. The spec keeps the contribution fields unchanged. An authored blocker has one `text` field for both the wait and the instructions, so both appear together under Waiting for. Holds up lists the recorded task links. |
+| `correction-document-sections` | 15814 | The Document contract requires at least one named section, and spec #690 story 27 displays each named section as a disclosure. The replacement summary and the old claim are visible before that section. |
 | `result-meta` | 15187, 15484, 15627 | Comparison, Code, Table, and Review Results have no Sources field, so they show no "Sources · N". Code shows the raw hunk header with old and new line numbers and an "Asked in" line under each entry; a Ledger entry always lists Evidence, Missing proof, and Consequence; a Comparison's evidence fold shows each attachment as a figure; the Review summary has one row per finding, so an axis with two findings has two rows, and shows each axis reason under its status. Editorial lines such as "Other verdicts: tie, inconclusive." are frame captions. |
+| `table-filter-value` | 15187 | Spec #690 story 33 preserves Table filtering. A live capture of three out of four rows must show an active search or status value. The frame depicts a blank search and all statuses beside the three-row count. |
 | `fixture-time` | Every node | Times, ages, and revision numbers come from the fixture run. |
 | `pele-size` | Every node with a figure | Live Pele keeps its intrinsic size (Stage 5 Q26 answer A). |
 

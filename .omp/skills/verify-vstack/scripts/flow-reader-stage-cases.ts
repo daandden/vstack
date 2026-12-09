@@ -76,7 +76,7 @@ const accessLead = "In a checkout test, an agent could fill in the address and p
 const accessCaption = 'When a new screen gets agent access under A and under B';
 const accessGraphs = (f: Fixture) => [
 	graph(f, 'access', accessCaption, 'flowchart LR\n n["A new screen"] -->|A| s{"Its spec asks?"}\n n -->|B| t["Agent access and its test"]\n s -->|yes| t\n s -->|no| x["No agent access"]\n class t changed\n'),
-	graph(f, 'bridge', 'How an agent reaches a screen', 'flowchart LR\n a["AI agent"] --> b["UI SDK bridge"] --> s[Screen]\n y([You]) --> s\n'),
+	graph(f, 'bridge', 'How an agent reaches a screen', 'flowchart LR\n a["AI agent"] --> b["UI SDK bridge"] --> s[Screen]\n y([You]):::actor --> s\n'),
 ];
 const currentAccess = (reply: string, again: string, extra: object = {}) => q('current', agentTitle, {
 	description: accessLead, options: access, again, results: [reply], ...visual('access', 'bridge'),
@@ -100,14 +100,14 @@ async function seedAccess(f: Fixture, moreHistory: object[] = []) {
 }
 
 // Native authoring keeps round headings; numbers run Q1 to Q6 where the frames skip Q3 and Q4.
-async function seedNative(f: Fixture) {
+async function seedNative(f: Fixture, reopen = true) {
 	const flow = f.open(title);
 	const first = f.send(flow, background, ...[1, 2, 3].map(assumed), round(now, q('first', numbered[0]!), q('second', numbered[1]!)));
 	const second = f.send(flow, pick(first.first!), pick(first.second!), round(now, q('handoff', handoff), q('kept', 'Where is the agreed design kept?'), q('asked', agentTitle, { options: access })));
 	const reply = f.send(flow, pick(second.handoff!), words(second.kept!, 'Only PikPak.', { outcome: 'resolved', decision: 'PikPak', basis: 'You named only PikPak.', maps_to: 'B' }),
 		words(second.asked!, firstWords, { outcome: 'question', unresolved: 'Explain the agent bridge.' }), doc('reply', 'Reply · what agent access means')).reply!;
 	f.send(flow, { ...doc('reply-2', 'Reply · what agent access means', 'An agent can press, type, and read on a screen.'), revises: reply });
-	const r = f.send(flow, ...accessGraphs(f), round(now, currentAccess(reply, second.asked!, { reopens: first['agent-decision-2'] }), q('next', themeTitle)));
+	const r = f.send(flow, ...accessGraphs(f), round(now, currentAccess(reply, second.asked!, reopen ? { reopens: first['agent-decision-2'] } : {}), q('next', themeTitle)));
 	return { flow, r };
 }
 
@@ -126,12 +126,22 @@ async function seedShipped(f: Fixture, beforeAnswers?: (flow: Receipt, q7: strin
 	const replies = f.send(flow, pick(r2.handoff!), words(r2.git!, 'can we store it somewhere else, like R2 or PikPak?', { outcome: 'question', unresolved: 'Check other places.' }),
 		words(r2.access!, firstWords, { outcome: 'question', unresolved: 'Explain the agent bridge.' }), pick(r2.name!),
 		doc('reply-access', 'Reply · what agent access means'), doc('reply-place', 'Reply · where design files can live, and PikPak'));
+	if (beforeAnswers) f.send(flow,
+		doc('tool-review', 'Result · controls reviewed', 'The proposed controls belong in the web guide.'),
+		doc('theme-review', 'Reply · styling the controls', 'The controls can inherit the project theme.'),
+		doc('baseline-review', 'Result · design file handoff', 'Later steps use the saved design file.'));
 	const r3 = f.send(flow, ...accessGraphs(f), round('Storage and agent access are asked again.',
 		q('kept', 'Where is the agreed design kept?', { again: r2.git, brief: { asked_again_because: 'You asked where else the design could live.' } }),
 		currentAccess(replies['reply-access']!, r2.access!, { ref: 'access-again', brief: { ask_reason: 'taste', evidence_checked: 'The UI SDK guide and both example apps. Neither says who should decide.', asked_again_because: 'The first time you asked what it means. The reply is linked under Sources.', unblocks: 'I finish the skill text', undo: 'Easy to change later' } }),
 		q('baseline', 'Call the agreed design a Design baseline?')));
 	await beforeAnswers?.(flow, r3['access-again']!);
 	f.send(flow, words(r3.kept!, 'Only PikPak.', { outcome: 'resolved', decision: 'PikPak', basis: 'You named only PikPak.', maps_to: 'B' }), pick(r3['access-again']!, 'B'), pick(r3.baseline!));
+	if (afterAnswers) f.send(flow,
+		doc('design-file', 'Result · how the file is handed on', 'The spec names the saved design file.'),
+		doc('approval', 'Reply · which design is approved', 'The approved file records the agreed frames.'),
+		doc('pickup', 'Result · reading the approved file', 'Later steps find the file by its identifier.'),
+		doc('integrity', 'Result · checking the approved file', 'The digest identifies the agreed bytes.'),
+		doc('reader-plan', 'Reply · the next reader work', 'A separate spec covers changes to the reader.'));
 	await afterAnswers?.();
 	let reach = f.send(flow, round('The route to PikPak is open.', q('reach', 'How do agents reach PikPak?', { multi: true }))).reach!;
 	f.send(flow, words(reach, 'which tokens does it need?', { outcome: 'question', unresolved: 'Name the tokens.' }));
@@ -246,7 +256,14 @@ async function questions(f: Fixture) {
 	const answering = await Promise.all(themes.map(theme => f.openPage(theme, 1100)));
 	try {
 		let q7 = '';
-		const answered = (page: Page) => page.locator(`[data-stage-card][data-reading="${q7}"]`).getByText('your pick', { exact: true }).waitFor();
+		const answered = async (page: Page) => {
+			const card = page.locator(`[data-stage-card][data-reading="${q7}"]`);
+			await card.getByText('your pick', { exact: true }).waitFor();
+			await card.getByRole('link', { name: /^Reply · what agent access means/ }).waitFor();
+			await button(page, /^Earlier in this Stage.*16 entries/).waitFor();
+			await button(page, /^Later in this Stage.*6 entries/).waitFor();
+			await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('your answer just arrived', { exact: true }).waitFor({ state: 'hidden', timeout: 10000 });
+		};
 		await seedShipped(f, async (flow, id) => {
 			q7 = id;
 			for (const { page } of answering) { await f.go(page, url(flow, q7)); await visibleFigure(page); }
@@ -281,8 +298,43 @@ async function historyCases(f: Fixture) {
 			{ label: 'B. Shape B', does: 'Adds a Design tool section to setup-vstack and live design reads to grill, to-spec, implement, and Verify.', gains: ['Adds a Design tool section to setup-vstack and live design reads to grill, to-spec, implement, and Verify.'], costs: ['MCP and editor details spread into four Matt skills plus setup-vstack.'] },
 		] } : record);
 	const long = f.migrate('long-title', [...legacy, { type: 'answer', question: 'old-5', picks: ['A'] }]);
-	const legacyHeading = (page: Page) => page.getByRole('heading', { name: legacyTitle }).waitFor();
-	await f.view('long-title', 1072, url(long, 'old-5'), legacyHeading, { check: legacyHeading });
+	const longCard = f.open(title);
+	const recorded = f.send(longCard, round(now, ...history(4), q('long-title', legacyTitle, {
+		description: 'Both shapes keep the web guide choosing UI SDK and a library guide explaining its use. They differ in who talks to the design tool.',
+		options: [
+			option('Shape C', 'Adds the OpenPencil Utility and the UI SDK guide, while existing steps keep their text.', 'Each change names its design document and frames.', { recommended: 'All three attempts and the cross-judge chose it.' }),
+			option('Shape B', 'Adds shared design setup and live design reads to each later step.', 'Editor details spread into four steps and setup.'),
+		],
+		brief: { undo: 'Shape C can grow into B later', evidence_checked: 'The three sketches and the cross-judge prefer the same ownership.' },
+		today: ['Design worksheet', 'Interface guide', 'OpenPencil guide', 'Comparison sketches', 'Review record']
+			.map(source => ({ text: `The ${source.toLowerCase()} records the current design.`, source })),
+	})));
+	const longDetail = async (page: Page) => {
+		const card = page.locator(`[data-stage-card][data-reading="${recorded['long-title']}"]`);
+		await card.getByRole('heading', { name: legacyTitle }).waitFor();
+		await card.getByText('Shape C can grow into B later', { exact: true }).waitFor();
+		await card.getByRole('button', { name: 'Why I am asking you', exact: true }).waitFor();
+		await card.getByRole('button', { name: /^Sources.*5$/ }).waitFor();
+		await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('your answer just arrived', { exact: true }).waitFor({ state: 'hidden', timeout: 10000 });
+	};
+	const longPages = await Promise.all(themes.map(theme => f.openPage(theme, 1072)));
+	try {
+		for (const { page } of longPages) await f.go(page, url(longCard, recorded['long-title']));
+		f.send(longCard, ...history(4).map(item => pick(recorded[item.ref]!)), pick(recorded['long-title']!));
+		for (const [i, { page, errors }] of longPages.entries()) {
+			await page.locator('[data-stage-card]').getByText('your pick', { exact: true }).waitFor();
+			await f.shot('long-title', page, themes[i]!, { errors, check: longDetail });
+		}
+	} finally { await Promise.all(longPages.map(({ page }) => page.context().close())); }
+	const clippedTitle = async (page: Page) => {
+		const row = page.locator('#old-5-fold-toggle');
+		await row.waitFor();
+		if (!await row.locator('.fold-label').evaluate(el => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)) throw Error('Long legacy title did not truncate in its row');
+	};
+	await f.view('long-title-history', 1072, url(long, long.stage), async page => {
+		await unfold(page, /^Earlier in this Stage/);
+		await clippedTitle(page);
+	}, { check: clippedTitle });
 	const focused = async (page: Page) => {
 		const row = page.locator('#old-2-fold-toggle');
 		const focus = await row.evaluate(el => ({ active: el.matches(':focus-visible'), width: getComputedStyle(el).outlineWidth }));
@@ -350,17 +402,21 @@ async function historyCases(f: Fixture) {
 	f.send(retired.flow, { kind: 'stage', state: 'finished', retire: [{ question: retired.id, reason: 'The skill was dropped from this work, so the name no longer matters.' }] });
 	await show('retired', retired.flow, retired.id);
 	const corrected = example(9, 'Call the agreed design a Design baseline?');
-	const prev = f.send(corrected.flow, doc('old', 'Reply: where design files can live', 'The agreed design lives in Git.'));
+	const prev = f.send(corrected.flow, { ...doc('old', 'Reply: where design files can live', 'Git stores the design beside its spec.'), summary: 'The agreed design lives in Git.' });
 	f.send(corrected.flow, words(corrected.id, 'Do we need a distinct name?', { outcome: 'resolved', decision: 'Yes, use Design baseline.', basis: 'The agent read the words as yes.', maps_to: 'A' }), { kind: 'stage', state: 'finished' });
 	const author = f.stage(corrected.flow, 'implement');
-	const replaced = f.send(author, doc('new', 'Reply: where design files can live', 'The agreed design is one saved file, kept in PikPak.'), { kind: 'corrects', target: prev.old, replacement: 'new', reason: 'the agent read your note as PikPak.' },
+	const replaced = f.send(author, { ...doc('new', 'Reply: where design files can live', 'Later steps download the approved file using its id.'), summary: 'The agreed design is one saved file, kept in PikPak.' }, { kind: 'corrects', target: prev.old, replacement: 'new', reason: 'the agent read your note as PikPak.' },
 		{ kind: 'reading', ref: 'new-reading', question: corrected.id, reading: { outcome: 'ambiguous', unresolved: 'A later correction withdrew that reading.' } },
 		{ kind: 'corrects', target: `${corrected.id}/reading`, replacement: 'new-reading', reason: 'The words did not settle the name.' });
+	f.finish(author);
 	await show('reading-corrected', corrected.flow, corrected.id);
 	const notice = (name: string, text: RegExp) => (page: Page) => page.getByRole('complementary', { name }).getByText(text).first().waitFor();
 	for (const [name, id, check] of [
 		['corrected', prev.old!, notice('Correction notice', /Do not rely on this one/)],
-		['replacement', replaced.new!, notice('Corrects earlier content', /./)],
+		['replacement', replaced.new!, async (page: Page) => {
+			await page.getByText('The agreed design is one saved file, kept in PikPak.', { exact: true }).waitFor();
+			await page.getByRole('complementary', { name: 'Corrects earlier content' }).getByRole('link', { name: 'The agreed design lives in Git.', exact: true }).waitFor();
+		}],
 	] as const) {
 		await f.view(name, 384, url(corrected.flow, id), async page => {
 			await check(page);
@@ -477,7 +533,7 @@ const menuOpen = (name: string) => (page: Page) => page.getByRole('dialog', { na
 
 async function menus(f: Fixture) {
 	// Contents and Stages at 1100 px: one waiting grill, one working Stage, eleven finished Stages without a ticket.
-	const { flow, r } = await seedNative(f);
+	const { flow, r } = await seedNative(f, false);
 	const working = f.stage(flow, 'compare-attempts');
 	f.send(working, doc('design-output', 'Compare three routes'), ...['Controls', 'Design', 'Files', 'Fonts'].map(text => topic(text.toLowerCase(), text)));
 	const prototype = f.stage(flow, 'prototype');
@@ -491,9 +547,15 @@ async function menus(f: Fixture) {
 	}
 	const current = url(flow, r.current);
 	const accessFigure = (page: Page) => page.getByRole('img', { name: accessCaption }).locator('svg').waitFor();
-	await f.view('contents', 1100, current, async page => { await accessFigure(page); await openMenu('Contents', 'g')(page); }, { check: menuOpen('Contents') });
-	await f.view('stages', 1100, current, async page => { await accessFigure(page); await openMenu('Stages', 'm')(page); }, { check: async page => {
+	const filledMenu = async (page: Page, name: string) => {
+		const selected = page.getByRole('dialog', { name, exact: true }).locator('[aria-current="location"], [aria-current="page"]');
+		await selected.waitFor();
+		if (await selected.evaluate(el => el.matches(':focus-visible'))) throw Error(`${name} pointer capture has a keyboard focus ring`);
+	};
+	await f.view('contents', 1100, current, async page => { await accessFigure(page); await openMenu('Contents')(page); }, { check: page => filledMenu(page, 'Contents') });
+	await f.view('stages', 1100, current, async page => { await accessFigure(page); await openMenu('Stages')(page); }, { check: async page => {
 		const panel = page.getByRole('dialog', { name: 'Stages', exact: true });
+		await filledMenu(page, 'Stages');
 		await panel.getByText('9 more', { exact: true }).waitFor();
 		await panel.getByText('active now', { exact: true }).waitFor();
 	} });
@@ -564,6 +626,8 @@ async function menus(f: Fixture) {
 			await openMenu('Contents')(page);
 			await f.shot('editorial-contents', page, themes[i]!, { errors, check: async page => {
 				await menuOpen('Contents')(page);
+				const menu = page.getByRole('dialog', { name: 'Contents', exact: true });
+				if (await menu.getByRole('link', { name: /Q11|Run the real PikPak test/ }).count()) throw Error('Overview Contents lists a question outside its section');
 				await page.getByRole('dialog', { name: 'Contents', exact: true }).getByText('Changed since you last looked', { exact: true }).waitFor();
 			} });
 		}
@@ -597,11 +661,12 @@ async function tasks(f: Fixture) {
 	const needs = (page: Page) => page.getByRole('region', { name: 'Needs you · 5 in 4 tasks · oldest first' }).waitFor();
 	await f.view('list', 1100, list, needs, { check: needs });
 	const openTask = (page: Page) => page.getByRole('link', { name: 'Open the task' }).first().waitFor();
-	await f.view('open-wait', 860, list, async page => { await button(page, title).click(); await openTask(page); }, { check: openTask });
+	const quietRemainder = (page: Page) => button(page, '3 more').waitFor();
+	await f.view('open-wait', 860, list, async page => { await button(page, title).click(); await openTask(page); }, { check: async page => { await openTask(page); await quietRemainder(page); } });
 	const lastSeen = (page: Page) => page.getByText('Last activity', { exact: true }).waitFor();
-	await f.view('stalled', 860, list, async page => { await button(page, 'Update upstreams').press('Enter'); await lastSeen(page); }, { check: lastSeen });
+	await f.view('stalled', 860, list, async page => { await button(page, 'Update upstreams').press('Enter'); await lastSeen(page); }, { check: async page => { await lastSeen(page); await quietRemainder(page); } });
 	const opened = (page: Page) => button(page, 'Old workspace report').waitFor();
-	await f.view('more', 860, list, async page => { await button(page, '1 more').click(); await opened(page); }, { check: opened });
+	await f.view('more', 860, list, async page => { await button(page, title).click(); await button(page, '3 more').click(); await opened(page); }, { check: opened });
 	f.newProject('draft');
 	const draft = f.open(title);
 	f.send(draft, round('Every decision is made. A first draft of the spec is out.', q('decision', 'Keep the approved plan?')), pick('decision'), { kind: 'stage', state: 'finished' });

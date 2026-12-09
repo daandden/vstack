@@ -42,7 +42,7 @@ onMounted(() => {
     if (fits(saved)) now.value = saved;
   } catch {}
 });
-const stateLabel = computed(() => props.demo.states.find((s) => s.name === now.value.state)?.label);
+const state = computed(() => props.demo.states.find((s) => s.name === now.value.state));
 function run(action: Demo["actions"][number]) {
   const after = next(action, now.value);
   if (!after) return;
@@ -77,18 +77,16 @@ function rule(t: Transition): string {
 <template>
   <div :id="id" class="demo grid gap-2">
     <p class="text-flow-toned">Runs in this browser only. It answers no question and records no work.</p>
-    <div class="grid gap-1" aria-live="polite">
-      <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1"><span class="font-semibold text-flow-subtext">State</span> <strong :id="`${id}-state`" class="text-title text-flow-mauve">{{ stateLabel }}</strong></p>
-      <template v-for="s in demo.states" :key="s.name">
-        <div v-if="s.description && s.name === now.state" class="grid gap-1" v-html="prose(s.description)" />
+    <dl class="grid grid-cols-[min(16ch,35%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+      <dt class="text-small text-flow-subtext">State</dt>
+      <dd aria-live="polite" class="ms-0"><strong :id="`${id}-state`" class="font-normal">{{ state?.label }}</strong><template v-if="state?.description">. <span v-html="inline(state.description)" /></template></dd>
+      <template v-for="v in demo.values" :key="v.name">
+        <dt class="text-small text-flow-subtext">{{ v.label }}</dt><dd :id="`${id}-v-${v.name}`" class="ms-0 tabular-nums">{{ demoValue(now.values[v.name]!) }}</dd>
       </template>
-      <dl v-if="demo.values.length" class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-3 gap-y-1">
-        <template v-for="v in demo.values" :key="v.name"><dt class="text-small font-semibold text-flow-toned">{{ v.label }}</dt><dd :id="`${id}-v-${v.name}`" class="ms-0 text-flow-teal tabular-nums">{{ demoValue(now.values[v.name]!) }}</dd></template>
-      </dl>
-    </div>
+    </dl>
     <div class="flex flex-wrap gap-2" role="group" aria-label="Actions">
       <Button v-for="a in demo.actions" :key="a.name" :data-action="a.name" :disabled="!next(a, now)" data-reader-button="normal" :class="demoControl" @click="run(a)">{{ a.label }}</Button>
-      <Button data-reader-button="normal" :class="demoControl" data-reset @click="reset">Reset</Button>
+      <Button data-reader-button="quiet" data-reset @click="reset">Reset</Button>
     </div>
     <ReaderFold :id="`${id}-instructions`" label="How it works" class="border-bs border-flow-line pbs-1">
       <dl class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-3 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0">
