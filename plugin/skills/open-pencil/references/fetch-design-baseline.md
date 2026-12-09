@@ -11,7 +11,7 @@ pikpak download "$file_id" -o "$downloaded_fig"
 shasum -a 256 "$downloaded_fig"
 ```
 
-Download to a new path and compare the full SHA-256 with the spec before using the `.fig`. Stop if the token is missing or expired, PikPak is unreachable, the download fails, or the hash differs. Name the failing step and file ID when known. On a mismatch, include both hashes. The user regenerates an expired token. Do not substitute the active document, regenerate the baseline, or obtain a copy from another store. Fetch does not require the OpenPencil desktop app or MCP server.
+Download to a new path in the directory the user or caller named, not the system temp directory. Compare the full SHA-256 with the spec before using the `.fig`. Stop if the token is missing or expired, PikPak is unreachable, the download fails, or the hash differs. Name the failing step and file ID when known. On a mismatch, include both hashes. The user regenerates an expired token. Do not substitute the active document, regenerate the baseline, or obtain a copy from another store. Fetch does not require the OpenPencil desktop app or MCP server.
 
 ## Verify renders and checks the build
 
