@@ -7,35 +7,45 @@ sub=${1-}
 [[ $HOME == "$mock/runtime/rw-home" ||
    ( $sub == download && $HOME == "$mock/runtime/download-home" ) ||
    $HOME == "$mock/runtime/failing-auth-home" ]] || exit 97
-IFS= read -r expected < "$private/rw-token"
-correct=no
-if [[ -n ${PIKPAK_TOKEN-} && $expected == "$PIKPAK_TOKEN" ]]; then correct=yes; fi
+state_kind=isolated
+expected_state=$HOME
+if [[ $HOME != "$mock/runtime/failing-auth-home" ]]; then
+  state_kind=saved
+  expected_state=$(cd -- "$private/pikpak-home" && pwd -P)
+  [[ -f $expected_state/.credentials.json || -f $expected_state/.pat.json ]] || exit 97
+fi
+token=unset
+if [[ ${PIKPAK_TOKEN+x} ]]; then
+  token=unexpected
+  if [[ $PIKPAK_TOKEN =~ ^invalid-[a-f0-9]{48}$ ]]; then token=invalid; fi
+fi
 config=no
-if [[ $PWD == "$HOME" && $HOME == "$XDG_CONFIG_HOME" && $HOME == "$PIKPAK_DIR" && $HOME == "$TMPDIR" &&
-      $PIKPAK_PAT_PATH == "$HOME/.pat.json" && $PIKPAK_CREDENTIALS == "$HOME/.credentials.json" &&
-      $PIKPAK_NO_LOG == 1 && ${PIKPAK_PROFILE-unset} == unset ]]; then config=yes; fi
+if [[ $PWD == "$HOME" && $HOME == "$XDG_CONFIG_HOME" && $HOME == "$TMPDIR" &&
+      $PIKPAK_DIR == "$expected_state" && $PIKPAK_PAT_PATH == "$expected_state/.pat.json" &&
+      $PIKPAK_CREDENTIALS == "$expected_state/.credentials.json" &&
+      ${PIKPAK_CREDENTIALS_PATH-} == "$expected_state/.credentials.json" &&
+      $PIKPAK_NO_LOG == 1 && ${PIKPAK_NO_UPDATE_NOTIFIER-} == 1 && ${PIKPAK_NO_SKILL_SYNC-} == 1 &&
+      ${PIKPAK_PROFILE-unset} == unset ]]; then config=yes; fi
 ps_args=$(/bin/ps -ww -p "$$" -o command=)
 ps_check=clean
-case "$ps_args" in ''|*"$expected"*|*"$PIKPAK_TOKEN"*) ps_check=failed;; esac
+case "$ps_args" in ''|*"${PIKPAK_TOKEN:-inherited-credential}"*) ps_check=failed;; esac
 shopt -s nullglob dotglob
 entries=("$HOME"/*)
-printf 'command=%s correct_token=%s isolated_config=%s ps_check=%s entries=%s pid=%s home=%s argv=' \
-  "$sub" "$correct" "$config" "$ps_check" "${#entries[@]}" "$$" "${HOME##*/}" >> "$mock/cli.log"
+printf 'command=%s token=%s state=%s config=%s ps_check=%s entries=%s pid=%s home=%s argv=' \
+  "$sub" "$token" "$state_kind" "$config" "$ps_check" "${#entries[@]}" "$$" "${HOME##*/}" >> "$mock/cli.log"
 printf '%q ' "$@" >> "$mock/cli.log"
 printf '\n' >> "$mock/cli.log"
 if [[ $HOME == "$mock/runtime/failing-auth-home" ]]; then
   [[ $# == 4 && $sub == ls && $2 == folder_621 && $3 == -F && $4 == json &&
-     $correct == no && $PIKPAK_TOKEN =~ ^invalid-[a-f0-9]{48}$ &&
-     $config == yes && $ps_check == clean ]] || exit 98
+     $token == invalid && $config == yes && $ps_check == clean ]] || exit 98
   printf 'UNAUTHENTICATED: Rejected token %s (HTTP 401)\n' "$PIKPAK_TOKEN" >&2
   exit 1
 fi
+[[ $token == unset && $config == yes && $ps_check == clean ]] || exit 98
 if [[ $HOME == "$mock/runtime/download-home" && -f $mock/download-unauthenticated ]]; then
-  [[ $correct == yes && $config == yes && $ps_check == clean ]] || exit 98
   printf 'UNAUTHENTICATED: Download failed (HTTP 401)\n' >&2
   exit 1
 fi
-[[ $correct == yes && $config == yes && $ps_check == clean ]] || exit 98
 : > "$HOME/mock-device"
 folder=folder_621
 file=baseline_621
@@ -145,8 +155,7 @@ case "$sub" in
     printf '{"file_id":"%s","name":"%s","phase":"PHASE_TYPE_COMPLETE"}\n' "$result" "$6"
     ;;
   get)
-    printf '{"id":"%s","unsafe_provider_hint":"%s"}\n' "$2" "$PIKPAK_TOKEN"
-    printf 'provider diagnostic %s\n' "$PIKPAK_TOKEN" >&2
+    printf '{"id":"%s"}\n' "$2"
     ;;
   download)
     case "$2" in
@@ -174,7 +183,6 @@ case "$sub" in
     count=1
     if [[ $mode == wrong-count ]]; then count=2; fi
     printf "Move-to-trash request accepted for %s items; use 'pikpak trash ls' and 'pikpak trash restore <fileID>' to recover them before they expire\n" "$count"
-    printf 'provider remove diagnostic %s\n' "$PIKPAK_TOKEN" >&2
     ;;
   *) exit 99 ;;
 esac

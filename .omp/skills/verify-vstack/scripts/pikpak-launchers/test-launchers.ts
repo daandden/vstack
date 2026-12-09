@@ -1,8 +1,8 @@
 import { spawnSync } from "bun";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
-  appendFileSync, chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync,
-  realpathSync, rmSync, symlinkSync, writeFileSync,
+  appendFileSync, chmodSync, chownSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync,
+  realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
@@ -29,7 +29,11 @@ const name = digest + ".fig";
 const revisionName = "c".repeat(64) + ".fig";
 const cmd = [process.execPath, "--no-env-file", import.meta.path];
 const flags = ["-F", "json"];
-const dummyTokenPath = join(evidence, "rw-dummy-token-file");
+const savedHome = join(evidence, "saved-pikpak");
+const credentials = join(savedHome, ".credentials.json");
+const pat = join(savedHome, ".pat.json");
+const savedHomeLink = join(installation, "private", "pikpak-home");
+const dummyLogin = "fixture-pikpak-login";
 
 function check(ok: unknown, reason: string): asserts ok {
   if (!ok) throw new Error(reason);
@@ -95,7 +99,7 @@ function unauthenticatedProof() {
   const calls = trace().slice(before);
   event("failing auth sends the first read to the presented root with an invalid token in a separate empty CLI home",
     { ...rejected, calls }, rejected.status === 1 && rejected.stderr.includes("UNAUTHENTICATED") && calls.length === 1 &&
-    /^command=ls correct_token=no isolated_config=yes ps_check=clean entries=0 .*home=failing-auth-home /.test(calls[0]) &&
+    /^command=ls token=invalid state=isolated config=yes ps_check=clean entries=0 .*home=failing-auth-home /.test(calls[0]) &&
     calls[0].trimEnd().endsWith(`argv=ls ${folder} -F json`));
   event("failing-auth read redacts the generated token", rejected,
     !rejected.stdout.includes("invalid-") && !rejected.stderr.includes("invalid-") && rejected.stderr.includes("[redacted]"));
@@ -111,11 +115,72 @@ function unauthenticatedProof() {
 }
 
 function failingAuthProof() {
-  const failedAuth = exec([driver, "failing-auth", "--", ...cmd, "unauthenticated", evidence]);
-  event("driver returns from the failing-auth case and removes its CLI home", failedAuth,
-    failedAuth.status === 0 && !existsSync(source("runtime/failing-auth-home")));
+  renameSync(savedHomeLink, savedHomeLink + ".held");
+  try {
+    const failedAuth = exec([driver, "failing-auth", "--", ...cmd, "unauthenticated", evidence]);
+    event("failing auth works without the saved home and removes its own CLI home", failedAuth,
+      failedAuth.status === 0 && !existsSync(source("runtime/failing-auth-home")));
+  } finally {
+    renameSync(savedHomeLink + ".held", savedHomeLink);
+  }
   allow("RW listing uses the writable home after failing-auth mode ends", [rw, "ls", ...flags],
-    () => trace().at(-1)?.includes("home=rw-home ") === true);
+    () => /\btoken=unset state=saved config=yes\b.*\bhome=rw-home /.test(trace().at(-1) ?? ""));
+}
+
+function savedHomeRefusals() {
+  const list = [rw, "ls", ...flags];
+  renameSync(savedHomeLink, savedHomeLink + ".held");
+  try {
+    deny("missing saved home refuses before the CLI starts", list, "saved PikPak home unavailable");
+    let foreignHome = "/";
+    if (process.getuid!() === 0) {
+      foreignHome = join(savedHome, "foreign");
+      mkdirSync(foreignHome, { mode: 0o700 });
+      chownSync(foreignHome, 1, process.getgid!());
+    }
+    symlinkSync(foreignHome, savedHomeLink);
+    deny("saved home owned by another user refuses before the CLI starts", list, "saved PikPak home must be owned by the operator");
+    rmSync(savedHomeLink);
+    const fixtureLogin = local("fixture-pikpak");
+    mkdirSync(fixtureLogin, { mode: 0o700 });
+    writeFileSync(join(fixtureLogin, ".credentials.json"), dummyLogin, { mode: 0o600 });
+    symlinkSync(fixtureLogin, savedHomeLink);
+    try {
+      deny("saved home inside the consumer fixture refuses before the CLI starts", list, "saved PikPak home must be separate from the fixture directory");
+    } finally {
+      rmSync(fixtureLogin, { recursive: true });
+    }
+  } finally {
+    rmSync(savedHomeLink, { force: true });
+    renameSync(savedHomeLink + ".held", savedHomeLink);
+  }
+  chmodSync(savedHome, 0o755);
+  try {
+    deny("insecure saved home mode refuses before the CLI starts", list, "saved PikPak home must have mode 0700");
+  } finally {
+    chmodSync(savedHome, 0o700);
+  }
+  chmodSync(credentials, 0o644);
+  try {
+    deny("insecure credentials mode refuses before the CLI starts", list, ".credentials.json in the saved PikPak home must be a regular file owned by the operator with mode 0600");
+  } finally {
+    chmodSync(credentials, 0o600);
+  }
+  renameSync(credentials, credentials + ".held");
+  try {
+    deny("missing saved credentials refuse before the CLI starts", list, "saved PikPak home has neither .credentials.json nor .pat.json");
+    symlinkSync(credentials + ".held", credentials);
+    deny("a symlink in the credentials slot refuses before the CLI starts", list, ".credentials.json in the saved PikPak home must be a regular file");
+    rmSync(credentials);
+    writeFileSync(pat, dummyLogin, { mode: 0o600 });
+    allow("a private PAT file alone is a saved CLI login", list);
+    symlinkSync(credentials + ".held", credentials);
+    deny("an unsafe credentials slot refuses even with a valid PAT", list, ".credentials.json in the saved PikPak home must be a regular file");
+  } finally {
+    rmSync(credentials, { force: true });
+    rmSync(pat, { force: true });
+    renameSync(credentials + ".held", credentials);
+  }
 }
 
 function folderProof() {
@@ -189,8 +254,10 @@ function folderProof() {
 function proof() {
   event("driver callback has run scope but no credential", { assigned_folder: process.env.PIKPAK_RUN_FOLDER_ID },
     process.env.PIKPAK_RUN_FOLDER_ID === folder && process.env.PIKPAK_RW === rw &&
-    process.env.PIKPAK_TOKEN === undefined && process.env.PIKPAK_PROFILE === undefined);
+    ["TOKEN", "PROFILE", "DIR", "PAT_PATH", "CREDENTIALS", "CREDENTIALS_PATH"].every((key) =>
+      process.env[`PIKPAK_${key}`] === undefined));
   failingAuthProof();
+  savedHomeRefusals();
   deny("RW launcher cannot move remote files", [rw, "mv", file, "-p", folder, ...flags], "subcommand not allowed");
   deny("RW launcher cannot remove even the owned folder", [rw, "rm", folder, ...flags], "subcommand not allowed");
   deny("RW launcher cannot rename remote files", [rw, "rename", file, "stray.fig", ...flags], "subcommand not allowed");
@@ -214,12 +281,6 @@ function proof() {
   allow("launcher uploads through an in-fixture symlink and registers the file ID", upload(local("inside.fig")),
     ({ stdout }) => JSON.parse(stdout).file_id === file);
   allow("RW exact-ID download immediately follows upload", download(file, local("rw-download.fig")), () => readFileSync(local("rw-download.fig"), "utf8") === bytes);
-  chmodSync(dummyTokenPath, 0o644);
-  try {
-    deny("invalid token mode refuses without execution", download(file, local("mode-check.fig")), "mode 0600");
-  } finally {
-    chmodSync(dummyTokenPath, 0o600);
-  }
   writeFileSync(source("malformed-listing"), "");
   try {
     const result = exec([rw, "ls", folder, ...flags]);
@@ -230,8 +291,8 @@ function proof() {
   } finally {
     rmSync(source("malformed-listing"));
   }
-  allow("RW allowed get redacts token on stdout and stderr", [rw, "get", file, ...flags],
-    ({ stdout, stderr }) => stdout.includes("[redacted]") && stderr.includes("[redacted]"));
+  allow("RW launcher reads metadata for the registered file", [rw, "get", file, ...flags],
+    ({ stdout }) => JSON.parse(stdout).id === file);
   allow("presented root maps to the driver folder, not the real root", [rw, "ls", ...flags],
     ({ stdout }) => JSON.parse(stdout).next_page_token === "page-621" && !stdout.includes("unrelated_parent") &&
       trace().at(-1)?.trimEnd().endsWith(`argv=ls ${folder} -F json`) === true);
@@ -278,13 +339,14 @@ function proof() {
     const calls = trace().slice(before);
     event("sealed exact-ID download surfaces the provider's authentication error", { ...result, calls },
       result.status === 1 && result.stderr.includes("UNAUTHENTICATED") && calls.length === 1 &&
-      /\bentries=0\b.*\bhome=download-home\b/.test(calls[0]) && !existsSync(output) && !existsSync(output + ".part"));
+      /\btoken=unset state=saved config=yes\b.*\bentries=0\b.*\bhome=download-home\b/.test(calls[0]) &&
+      !existsSync(output) && !existsSync(output + ".part"));
   } finally {
     rmSync(source("download-unauthenticated"));
   }
-  allow("sealed launcher downloads the exact file with the fresh CLI home", download(file, local("offline.fig")),
+  allow("sealed launcher downloads the exact file with the saved login and fresh CLI home", download(file, local("offline.fig")),
     () => readFileSync(local("offline.fig"), "utf8") === bytes &&
-      /\bentries=0\b.*\bhome=download-home\b/.test(trace().at(-1) ?? ""));
+      /\btoken=unset state=saved config=yes\b.*\bentries=0\b.*\bhome=download-home\b/.test(trace().at(-1) ?? ""));
 }
 
 function verifyRun(label: string, result: ReturnType<typeof exec>, status: number) {
@@ -296,7 +358,7 @@ function verifyRun(label: string, result: ReturnType<typeof exec>, status: numbe
   event(`driver ${label}: lifecycle ends with expected status`, { status: result.status, cleanup }, result.status === status &&
     cleanup.length === expected.length && cleanup.every((call, i) => call.trimEnd().endsWith(`argv=${expected[i]}`)) &&
     result.stdout.includes('"removed":"folder_621","absent_from_parent":true') &&
-    result.stdout.includes("Move-to-trash request accepted for 1 items;") && result.stderr.includes("provider remove diagnostic [redacted]") &&
+    result.stdout.includes("Move-to-trash request accepted for 1 items;") &&
     !result.stdout.includes("unrelated_parent_id") && !result.stdout.includes("unrelated_parent_name") &&
     !existsSync(source("runtime")) && !existsSync(source("folder-record")) && archive()[0]?.folder === folder);
 }
@@ -307,13 +369,9 @@ function suite() {
   mkdirSync(fixture, { mode: 0o700 });
   for (const item of ["pikpak-rw", "driver", "scope.ts"]) copyFileSync(join(import.meta.dir, item), source(item));
   copyFileSync(join(import.meta.dir, "stub-pikpak"), source("private/pikpak-cli"));
-  const writeToken = (path: string) => {
-    const token = `test-${randomBytes(24).toString("hex")}-/a+=`;
-    writeFileSync(path, token + "\n", { mode: 0o600 });
-    return token;
-  };
-  const rwToken = writeToken(dummyTokenPath);
-  symlinkSync(dummyTokenPath, source("private/rw-token"));
+  mkdirSync(savedHome, { mode: 0o700 });
+  writeFileSync(credentials, dummyLogin, { mode: 0o600 });
+  symlinkSync(savedHome, savedHomeLink);
   writeFileSync(fig, bytes);
   writeFileSync(decoy, "decoy bytes\n");
   writeFileSync(join(evidence, "outside.fig"), "not in fixture\n");
@@ -324,9 +382,10 @@ function suite() {
   linkSync(join(evidence, "outside.fig"), local("hardlink.fig"));
   mkdirSync(local("subdir.fig"));
   try {
-    deny("missing state rejects RW even before token use", [rw, "ls", folder, ...flags], "missing run state");
+    deny("missing state rejects RW even before checking saved login", [rw, "ls", folder, ...flags], "missing run state");
     const env = { ...process.env, PIKPAK_TOKEN: "inherited-credential", PIKPAK_PROFILE: "ambient-profile",
-      PIKPAK_CREDENTIALS: "/not/allowed", PIKPAK_PAT_PATH: "/not/allowed", PIKPAK_DIR: "/not/allowed" };
+      PIKPAK_CREDENTIALS: "/not/allowed", PIKPAK_CREDENTIALS_PATH: "/not/allowed",
+      PIKPAK_PAT_PATH: "/not/allowed", PIKPAK_DIR: "/not/allowed" };
     const result = exec([driver, "run", fixture, "--", ...cmd, "proof", evidence], env);
     writeFileSync(join(evidence, "full-run.stdout"), result.stdout);
     writeFileSync(join(evidence, "full-run.stderr"), result.stderr);
@@ -349,11 +408,11 @@ function suite() {
     verifyRun("callback-failure", exec([driver, "run", fixture, "--", "/bin/sh", "-c", "exit 23"], env), 23);
     verifyRun("callback-interrupted", exec([driver, "run", fixture, "--", "/bin/sh", "-c", 'kill -TERM "$PPID"; sleep 1'], env), 143);
     const calls = trace();
-    event("correct scoped token and isolated config checked for every exec", { cli_calls: calls.length },
+    event("every CLI call uses the expected PikPak state and isolated run home", { cli_calls: calls.length },
       calls.every((line) => line.includes("home=failing-auth-home ")
-        ? line.startsWith("command=ls correct_token=no isolated_config=yes")
-        : line.includes("correct_token=yes isolated_config=yes")));
-    event("ps argv contains no token on every CLI call", {}, calls.every((line) => line.includes("ps_check=clean")));
+        ? line.startsWith("command=ls token=invalid state=isolated config=yes")
+        : line.includes("token=unset state=saved config=yes")));
+    event("ps argv contains neither an inherited nor generated token", {}, calls.every((line) => line.includes("ps_check=clean")));
     const driverCreates = calls.filter((line) => line.startsWith("command=mkdir ") && !line.includes(" -p "));
     event("CLI home is empty before the first command of every run", {}, driverCreates
       .every((line) => line.includes("entries=0")));
@@ -424,12 +483,12 @@ if (process.argv[2] === "driver-cli") {
     for (const filePath of [casesLog, cliLog, archiveSuccess, source("last-state.jsonl"), ...readdirSync(evidence)
       .filter((name) => name.endsWith(".stdout") || name.endsWith(".stderr")).map((name) => join(evidence, name))]) {
       const data = readFileSync(filePath, "utf8");
-      check(!data.includes(rwToken) && !data.includes("inherited-credential"), "credential found in evidence");
+      check(!data.includes(dummyLogin) && !data.includes("inherited-credential"), "credential found in evidence");
     }
-    event("redacted evidence and ps-visible CLI argv contain no dummy token", {}, true);
+    event("evidence files contain neither the fake saved login nor the inherited token");
   } finally {
-    rmSync(dummyTokenPath, { force: true });
-    rmSync(source("private/rw-token"), { force: true });
+    rmSync(savedHomeLink, { force: true });
+    rmSync(savedHome, { recursive: true });
   }
   console.log(`Launcher tests passed. Evidence: ${casesLog}`);
 }

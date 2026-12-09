@@ -35,6 +35,8 @@ Never use your already-running omp session as proof. It loaded the plugin when i
 
 Reasoning-led skill behavior is an exception to the stub-model isolation below. For architecture assessment and agreement, use `features/architecture-agreement.md` and skill-creator's actual isolated evaluations with the Session model and real `HOME`. Keep their Flow homes and outputs disposable and separate. Scripted replies prove tool plumbing, never the model's reasoning or a human's consent.
 
+The live [OpenPencil Design baseline drive](features/open-pencil.md#scope-the-design-baseline-account-drive) uses the operator's saved PikPak CLI login through the scoped launcher. The failing-auth case and stub suite use disposable PikPak state.
+
 The Tern plugin recipes use `scripts/tern-verify`, ported from `tern-plugins`. It links the checkout's `plugin/tern/vstack-flow` and `plugin/tern/vstack-clean` into a new config directory, with separate daemon and control sockets. Read `features/README.md`'s Tern baseline and the matching `features/vstack-flow.md` or `features/vstack-clean.md` recipe for Launch, Doctor, Drive, Evidence, and Cleanup. Every Tern command uses the helper. A bare `tern` command can act on the user's working window.
 
 ## Proof step IDs

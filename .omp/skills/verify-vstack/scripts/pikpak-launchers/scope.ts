@@ -14,7 +14,7 @@ const rwHome = join(runtime, "rw-home");
 const downloadHome = join(runtime, "download-home");
 const failingAuthHome = join(runtime, "failing-auth-home");
 const privateDir = join(root, "private");
-const rwToken = join(privateDir, "rw-token");
+const savedHomePath = join(privateDir, "pikpak-home");
 const ownerRequest = join(runtime, "owner-request.json");
 const folderReceipt = join(runtime, "folder-receipt.json");
 const downloadOnlyPath = join(runtime, "download-only-id");
@@ -238,26 +238,52 @@ async function captured(cmd: string[], options: {
   ]);
   return { status, out, err };
 }
-async function callCli(args: string[], home = rwHome, timeout?: number): Promise<Result> {
-  let token: string;
-  if (home === failingAuthHome) token = `invalid-${randomBytes(24).toString("hex")}`;
-  else try {
-    const st = statSync(rwToken);
-    if (!st.isFile() || (st.mode & 0o777) !== 0o600 || st.uid !== process.getuid!()) refuse("token file must be owned and mode 0600");
-    token = readFileSync(rwToken, "utf8").replace(/\r?\n$/, "");
-    if (!/^[!-~]+$/.test(token)) refuse("token file must contain one nonempty token");
+function savedPikPakHome(fixture?: string) {
+  try {
+    const home = realpathSync(savedHomePath);
+    const uid = process.getuid!();
+    const st = statSync(home);
+    if (!st.isDirectory()) refuse("saved PikPak home must be a directory");
+    if (st.uid !== uid) refuse("saved PikPak home must be owned by the operator");
+    if ((st.mode & 0o7777) !== 0o700) refuse("saved PikPak home must have mode 0700");
+    if (fixture && (home === fixture || beneath(fixture, home) || beneath(home, fixture))) {
+      refuse("saved PikPak home must be separate from the fixture directory");
+    }
+    let hasLogin = false;
+    for (const name of [".credentials.json", ".pat.json"]) {
+      const entry = lstatSync(join(home, name), { throwIfNoEntry: false });
+      if (!entry) continue;
+      if (!entry.isFile() || entry.uid !== uid || (entry.mode & 0o7777) !== 0o600) {
+        refuse(`${name} in the saved PikPak home must be a regular file owned by the operator with mode 0600`);
+      }
+      hasLogin = true;
+    }
+    if (!hasLogin) refuse("saved PikPak home has neither .credentials.json nor .pat.json");
+    return home;
   } catch (e) {
     if (e instanceof Refusal) throw e;
-    refuse("token file unavailable");
+    refuse("saved PikPak home unavailable");
   }
-  if (args.some((arg) => arg.includes(token)) || binary.includes(token)) refuse("credential in CLI arguments");
+}
+async function callCli(args: string[], { home = rwHome, timeout, fixture }: {
+  home?: string; timeout?: number; fixture?: string;
+} = {}): Promise<Result> {
+  const failing = home === failingAuthHome;
+  const pikpakHome = failing ? home : savedPikPakHome(fixture);
+  const invalidToken = failing ? `invalid-${randomBytes(24).toString("hex")}` : undefined;
+  if (invalidToken && (args.some((arg) => arg.includes(invalidToken)) || binary.includes(invalidToken))) {
+    refuse("credential in CLI arguments");
+  }
+  const credentials = join(pikpakHome, ".credentials.json");
   const result = await captured([binary, ...args], { cwd: home, timeout, env: {
     PATH: "/usr/bin:/bin", HOME: home, XDG_CONFIG_HOME: home, TMPDIR: home,
-    PIKPAK_DIR: home, PIKPAK_PAT_PATH: join(home, ".pat.json"),
-    PIKPAK_CREDENTIALS: join(home, ".credentials.json"), PIKPAK_TOKEN: token,
+    PIKPAK_DIR: pikpakHome, PIKPAK_PAT_PATH: join(pikpakHome, ".pat.json"),
+    PIKPAK_CREDENTIALS: credentials, PIKPAK_CREDENTIALS_PATH: credentials,
+    ...(invalidToken ? { PIKPAK_TOKEN: invalidToken } : {}),
     PIKPAK_NO_LOG: "1", PIKPAK_NO_UPDATE_NOTIFIER: "1", PIKPAK_NO_SKILL_SYNC: "1",
   } });
-  const hide = (value: string) => value.split(token).join("[redacted]".includes(token) ? "" : "[redacted]");
+  if (!invalidToken) return result;
+  const hide = (value: string) => value.replaceAll(invalidToken, "[redacted]");
   return { status: result.status, out: hide(result.out), err: hide(result.err) };
 }
 function emit(result: Result) {
@@ -269,7 +295,8 @@ async function launch(args: string[]) {
   const s = state();
   const failing = exists(failingAuthHome);
   const safe = guard(s, args, failing);
-  const result = await callCli(safe, failing ? failingAuthHome : s.downloadOnly ? downloadHome : rwHome);
+  const home = failing ? failingAuthHome : s.downloadOnly ? downloadHome : rwHome;
+  const result = await callCli(safe, { home, fixture: s.fixture });
   if (failing && result.status === 0) refuse("invalid token unexpectedly listed the presented root");
   if (result.status === 0) {
     if (safe[0] === "mkdir") await registerFolder(s, safe, result.out);
@@ -385,7 +412,7 @@ async function findInParent(folder: string, parent = "", deadline?: number) {
   do {
     const timeout = deadline === undefined ? undefined : Math.ceil(deadline - performance.now());
     if (timeout !== undefined && timeout <= 0) refuse(removalUnverified);
-    const p = await callCli([...args, ...(next ? ["-t", next] : []), ...jsonFlags], rwHome, timeout);
+    const p = await callCli([...args, ...(next ? ["-t", next] : []), ...jsonFlags], { timeout });
     if (deadline !== undefined && performance.now() >= deadline) refuse(removalUnverified);
     if (p.status !== 0) refuse(`parent listing failed during ${operation}`);
     const page = listing(p.out, parent ? "unexpected mkdir parent listing response" : "unexpected parent listing response");
