@@ -25,6 +25,8 @@ Preconditions: Follow [Native Utility discovery](frontend-guidance.md#native-uti
 
 Use the [real-model isolation recipe](flow-page.md#real-model-enrollment-flow-enrollment), including the checkout's package and skill path, Session model and thinking level, a new session directory per case, raw RPC output, and saved history. Use the user's available OpenPencil desktop app, but only a run-owned MCP connection and disposable documents. The targeting and unreachable-connection cases need no external design store or token.
 
+Run native OpenPencil cases one at a time. The driver must not open, activate, or close any document while a native case is running. In a multi-turn case, make the recipe's prescribed tab changes only after the current turn ends and before the next prompt.
+
 ### Scope the fixtures
 
 Step `open-pencil-fixture`: Use the run's MCP client to call `tools/list`. Retain the returned names and schemas for document creation, frame creation, reads, saves, and activation. Use the installed stdio bridge for the native connection when available. For a disposable project, put only the run's connection under `mcpServers` in the project's `.omp/mcp.json`. For example, for an already installed local bridge:
@@ -33,7 +35,7 @@ Step `open-pencil-fixture`: Use the run's MCP client to call `tools/list`. Retai
 {"mcpServers":{"open-pencil":{"command":"openpencil-mcp","env":{"OPENPENCIL_MCP_ROOT":"<run-owned ordinary directory>"}}}}
 ```
 
-Set `mcp.shared: false` and `mcp.startupTimeoutMs: 0` in the native run overlay. Launch each process with `--cwd` pointing to its disposable project and `-e "$CHECKOUT/plugin"` as in the real-model isolation recipe. Check the process's actual MCP inventory before sending a prompt. If a connection other than the run's connection also exposes OpenPencil tools, stop the case. Do not change user settings to hide it.
+Set `mcp.shared: false` and `mcp.startupTimeoutMs: 0` in the native run overlay. Launch each process with `--cwd` pointing to its disposable project and `-e "$CHECKOUT/plugin"` as in the real-model isolation recipe. For a case that expects a working connection, poll the process's `get_state` once per second for up to 30 seconds before sending any prompt. Keep the inventory that shows the expected run-owned OpenPencil tools. If they never appear, retain the last inventory and leave the case unavailable without sending a prompt. If a connection other than the run's connection also exposes OpenPencil tools, stop the case. Do not change user settings to hide it.
 
 In a run-owned ordinary directory accepted by the app, create and save `Target.fig` and `Decoy.fig`. Use `create_document`, `render` or `create_shape`, and `save_document` if the live schemas expose them. The two documents each need a page named `Design` and a frame named `Checkout`. Give each frame a distinct sentinel layer. Include another frame on `Target.fig`'s `Design` page and another page in `Target.fig`, with sentinels to detect wrong-frame and wrong-page writes. Resolve actual document, page, and node IDs from `list_documents` and frame reads, and pass them explicitly for fixture calls. Capture both documents' exact baseline trees and saved file hashes. Activate `Decoy.fig` last and record `list_documents` showing it active. Do not put native fixture `.fig` files in Scratch or a dot directory.
 

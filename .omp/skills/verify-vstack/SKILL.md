@@ -50,6 +50,8 @@ Parent-versus-head comparisons are feature steps with their own IDs, such as `ti
 
 ## Launch
 
+**Restore.** If `CHECKOUT` lacks `node_modules`, require its tracked `bun.lock` and claim the Restore before running `bun install --frozen-lockfile` in `CHECKOUT`. Record the command, exit status, stdout, and stderr. If the lockfile is missing or would change, or the command fails, report REFUSED before any build, test, or app check. Do not use another install command.
+
 Nothing builds at launch: the Flow reader is committed prebuilt. Step `reader-build`: When the change touches `reader/`, run `bun run reader:build` in `CHECKOUT` first. It ships the bundle under `plugin/skills/flow-page/reader/` and reseals `runtime.json`. Unset `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` before starting an isolated host for shipped-reader proof. For scripted smoke proof, `scripts/drive.ts` links the plugin into the run's home and starts a stub model and `omp --mode rpc` (or `--mode rpc-ui` with `--rpc-ui`). It sends the requested RPC commands and stops both processes before it exits. The real-model enrollment recipe launches its own fresh native process from `CHECKOUT`.
 
 ```sh
@@ -108,7 +110,7 @@ bash "$SKILL_DIR/scripts/doctor.sh" "$CHECKOUT" "$VERIFY_RUN_DIR"
 
 It prints one `ok` or `FAIL` line per check and exits 1 on a failure. It checks that `omp`, `bun`, `jq`, and `git` are on `PATH` with their versions. It names the plugin version, the `HEAD` commit, and the count of uncommitted plugin paths in `CHECKOUT`. After the first drive, it also checks that the session's working directory is outside the real home, that the run's home links `vstack` to `$CHECKOUT/plugin`, and that omp there lists the same version. It checks that the only model provider in that home is the `127.0.0.1` stub, so no real credential is in play. Last, it reports each PID the run recorded as exited, or as live with its listening ports. A `live` line after a drive finished means a process leaked. Run Cleanup.
 
-For the actual-model exception, stub-home checks do not establish runtime isolation. Run the tool and checkout checks above on every fresh case. Inspect the persisted effective system prompt, expanded user message, actual dependency read paths, model and thinking records, and raw tool results. Confirm the installed skill is absent and the checkout's dependencies are used. A missing credential, unsupported TUI route, or failed discovery leaves the case unavailable.
+For the actual-model exception, stub-home checks do not establish runtime isolation. Run the tool and checkout checks above on every fresh case. Follow the case's startup check before prompting, such as [OpenPencil's native inventory check](features/open-pencil.md#scope-the-fixtures). Record the model, thinking level, and raw tool results. For a Utility, capture its description in the effective system prompt and its command loaded from the checkout overlay. After the prompt, prove use from the expanded `/skill:` invocation or the actual checkout paths read in the native history. Do not require absolute paths in the system prompt or resolve `skill://` through RPC bash. Confirm the installed skill is excluded and the checkout's dependencies are used. A missing credential, unsupported TUI route, or failed discovery leaves the case unavailable.
 
 ## Drive
 
