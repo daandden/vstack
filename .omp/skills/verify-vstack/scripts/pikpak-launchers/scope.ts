@@ -1,7 +1,7 @@
 import { spawn } from "bun";
 import { randomBytes } from "node:crypto";
 import {
-  appendFileSync, closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, readdirSync,
+  appendFileSync, closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync,
   realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -10,10 +10,9 @@ const root = realpathSync(import.meta.dir);
 const runtime = join(root, "runtime");
 const journal = join(runtime, "state.jsonl");
 const archive = join(root, "last-state.jsonl");
-const rwHome = join(runtime, "rw-home");
-const downloadHome = join(runtime, "download-home");
+const loginPath = join(runtime, "login-dir");
 const privateDir = join(root, "private");
-const rwToken = join(privateDir, "rw-token");
+const loginLink = join(privateDir, "pikpak-dir");
 const ownerRequest = join(runtime, "owner-request.json");
 const folderReceipt = join(runtime, "folder-receipt.json");
 const downloadOnlyPath = join(runtime, "download-only-id");
@@ -189,26 +188,60 @@ async function captured(cmd: string[], options: { env?: Record<string, string | 
   ]);
   return { status, out, err };
 }
-async function callCli(args: string[], home = rwHome): Promise<Result> {
-  let token: string;
+function resolveLogin(fixture: string) {
+  const override = exists(loginLink);
+  const home = process.env.HOME;
+  if (!override && (!home || !isAbsolute(home))) refuse("operator HOME must be an absolute path");
+  let login: string;
   try {
-    const st = statSync(rwToken);
-    if (!st.isFile() || (st.mode & 0o777) !== 0o600 || st.uid !== process.getuid!()) refuse("token file must be owned and mode 0600");
-    token = readFileSync(rwToken, "utf8").replace(/\r?\n$/, "");
-    if (!/^[!-~]+$/.test(token)) refuse("token file must contain one nonempty token");
-  } catch (e) {
-    if (e instanceof Refusal) throw e;
-    refuse("token file unavailable");
+    if (override && !lstatSync(loginLink).isSymbolicLink()) refuse("private/pikpak-dir must be a symlink");
+    login = realpathSync(override ? loginLink : join(home!, ".pikpak"));
+    if (!statSync(login).isDirectory()) refuse("PikPak login directory unavailable");
+  } catch (error) {
+    if (error instanceof Refusal) throw error;
+    refuse("PikPak login directory unavailable");
   }
-  if (args.some((arg) => arg.includes(token)) || binary.includes(token)) refuse("credential in CLI arguments");
-  const result = await captured([binary, ...args], { cwd: home, env: {
-    PATH: "/usr/bin:/bin", HOME: home, XDG_CONFIG_HOME: home, TMPDIR: home,
-    PIKPAK_DIR: home, PIKPAK_PAT_PATH: join(home, ".pat.json"),
-    PIKPAK_CREDENTIALS: join(home, ".credentials.json"), PIKPAK_TOKEN: token,
+  for (const path of [root, fixture]) {
+    if (path === login || beneath(path, login) || beneath(login, path)) {
+      refuse("PikPak login directory must be separate from the installation and fixture");
+    }
+  }
+  for (const name of [".credentials.json", ".device.json"]) {
+    const st = lstatSync(join(login, name), { throwIfNoEntry: false });
+    if (!st?.isFile() || (st.mode & 0o777) !== 0o600 || st.uid !== process.getuid!()) {
+      refuse(`PikPak login needs an operator-owned ${name} with mode 0600`);
+    }
+  }
+  return login;
+}
+const secretName = /^(?:(?:(?:access|refresh|id|session|auth|api|oauth|captcha|personal[ _-]?access|pikpak)[ _-]?)?token|authorization|(?:set[ _-]?)?cookie|(?:client[ _-]?)?secret|password|(?:x[ _-]?)?api[ _-]?key)$/i;
+const keyedSecret = new RegExp(
+  String.raw`(?<![\w-])(["']?(?:${secretName.source.slice(1, -1)})["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:(?:bearer|basic)[ \t]+)?[^\s"',;&}\]]+)`,
+  "gi",
+);
+function redactText(text: string) {
+  return text.replace(keyedSecret, "$1[redacted]")
+    .replace(/(\b(?:bearer|basic)[ \t]+)[a-z0-9._~+\/=-]+/gi, "$1[redacted]")
+    .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/g, "[redacted]");
+}
+function redactCliOutput(text: string) {
+  if (/^\s*[{[]/.test(text)) {
+    try {
+      const json: unknown = JSON.parse(text);
+      return JSON.stringify(json, (key: string, value: unknown) =>
+        secretName.test(key) ? "[redacted]" : typeof value === "string" ? redactText(value) : value) + "\n";
+    } catch { return redactText(text); }
+  }
+  return redactText(text);
+}
+async function callCli(args: string[]): Promise<Result> {
+  const login = readFileSync(loginPath, "utf8");
+  const result = await captured([binary, ...args], { cwd: runtime, env: {
+    PATH: "/usr/bin:/bin", HOME: runtime, XDG_CONFIG_HOME: runtime, TMPDIR: runtime,
+    PIKPAK_DIR: login,
     PIKPAK_NO_LOG: "1", PIKPAK_NO_UPDATE_NOTIFIER: "1", PIKPAK_NO_SKILL_SYNC: "1",
   } });
-  const hide = (value: string) => value.split(token).join("[redacted]".includes(token) ? "" : "[redacted]");
-  return { status: result.status, out: hide(result.out), err: hide(result.err) };
+  return { status: result.status, out: redactCliOutput(result.out), err: redactCliOutput(result.err) };
 }
 function emit(result: Result) {
   process.stdout.write(result.out);
@@ -218,7 +251,7 @@ function emit(result: Result) {
 async function launch(args: string[]) {
   const s = state();
   const safe = guard(s, args);
-  const result = await callCli(safe, s.downloadOnly ? downloadHome : rwHome);
+  const result = await callCli(safe);
   if (result.status === 0) register(s, safe, result.out);
   return emit(result);
 }
@@ -227,11 +260,8 @@ function restrictToDownload([file, ...rest]: string[]) {
   if (s.downloadOnly) refuse("launcher is already download-only");
   if (!file || rest.length || !s.files.has(file)) refuse("download-only needs one in-scope file ID");
   try {
-    mkdirSync(downloadHome, { mode: 0o700 });
-    const entries = readdirSync(downloadHome);
-    if (entries.length) refuse("download-only CLI home is not empty");
     writeFileSync(downloadOnlyPath, file, { flag: "wx", mode: 0o600 });
-    console.log(JSON.stringify({ download_only: file, initial_home: { name: basename(downloadHome), entries } }));
+    console.log(JSON.stringify({ download_only: file }));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST") refuse("launcher is already download-only");
     throw error;
@@ -244,7 +274,7 @@ function commandAfterSeparator(args: string[]) {
 }
 async function runDriverCliInChild(request: DriverRequest) {
   writeFileSync(ownerRequest, JSON.stringify(request), { flag: "wx", mode: 0o600 });
-  try { return await captured([...inner, "driver-cli"]); }
+  try { return await captured([...inner, "driver-cli"], { env: cleanEnvironment() }); }
   finally { rmSync(ownerRequest, { force: true }); }
 }
 function parentArgs(next?: string) {
@@ -341,6 +371,7 @@ async function drive(args: string[]) {
   if (!statSync(fixture).isDirectory() || fixture === root || beneath(root, fixture) || beneath(fixture, root)) {
     refuse("fixture directory must be separate from the launchers");
   }
+  const login = resolveLogin(fixture);
   mkdirSync(runtime, { mode: 0o700 });
   const name = "vstack-621-" + randomBytes(12).toString("hex");
   let folder: string | undefined;
@@ -354,8 +385,7 @@ async function drive(args: string[]) {
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
   try {
-    mkdirSync(rwHome, { mode: 0o700 });
-    console.log(JSON.stringify({ initial_home: basename(rwHome), entries: readdirSync(rwHome) }));
+    writeFileSync(loginPath, login, { flag: "wx", mode: 0o600 });
     console.log(JSON.stringify({ creating: name }));
     const created = await runDriverCliInChild({ action: "create", value: name });
     if (created.status !== 0) { emit(created); refuse("run-folder creation failed"); }

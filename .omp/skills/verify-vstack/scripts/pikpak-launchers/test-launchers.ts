@@ -1,8 +1,8 @@
 import { spawnSync } from "bun";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   appendFileSync, chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync,
-  realpathSync, rmSync, symlinkSync, writeFileSync,
+  realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
@@ -26,7 +26,17 @@ const name = digest + ".fig";
 const revisionName = "c".repeat(64) + ".fig";
 const cmd = [process.execPath, import.meta.path];
 const flags = ["-F", "json"];
-const dummyTokenPath = join(evidence, "rw-dummy-token-file");
+const operatorHome = join(evidence, "operator-home");
+const defaultLogin = join(operatorHome, ".pikpak");
+const linkedLogin = join(evidence, "linked-login");
+const loginEntries = [".credentials.json", ".device.json"];
+
+function loginMetadata(path: string) {
+  return readdirSync(path).sort().map((name) => {
+    const { ino, size, mode, uid, mtimeMs } = statSync(join(path, name));
+    return { name, ino, size, mode, uid, mtimeMs };
+  });
+}
 
 function check(ok: unknown, reason: string): asserts ok {
   if (!ok) throw new Error(reason);
@@ -86,9 +96,10 @@ function cleanupRefusals() {
 }
 
 function proof() {
-  event("driver callback has run scope but no credential", { assigned_folder: process.env.PIKPAK_RUN_FOLDER_ID },
+  event("driver callback has run scope but no PikPak login overrides", { assigned_folder: process.env.PIKPAK_RUN_FOLDER_ID },
     process.env.PIKPAK_RUN_FOLDER_ID === folder && process.env.PIKPAK_RW === rw &&
-    process.env.PIKPAK_TOKEN === undefined && process.env.PIKPAK_PROFILE === undefined);
+    ["PIKPAK_DIR", "PIKPAK_TOKEN", "PIKPAK_PROFILE", "PIKPAK_CREDENTIALS", "PIKPAK_PAT_PATH"]
+      .every((key) => process.env[key] === undefined));
   deny("RW launcher cannot mkdir", [rw, "mkdir", "stray", ...flags], "subcommand not allowed");
   deny("RW launcher cannot remove even the owned folder", [rw, "rm", folder, ...flags], "subcommand not allowed");
   deny("RW launcher cannot mutate credentials", [rw, "auth", "logout"], "subcommand not allowed");
@@ -113,12 +124,6 @@ function proof() {
   allow("launcher uploads through an in-fixture symlink and registers the file ID", upload(local("inside.fig")),
     ({ stdout }) => JSON.parse(stdout).file_id === file);
   allow("RW exact-ID download immediately follows upload", download(file, local("rw-download.fig")), () => readFileSync(local("rw-download.fig"), "utf8") === bytes);
-  chmodSync(dummyTokenPath, 0o644);
-  try {
-    deny("invalid token mode refuses without execution", download(file, local("mode-check.fig")), "mode 0600");
-  } finally {
-    chmodSync(dummyTokenPath, 0o600);
-  }
   writeFileSync(source("malformed-listing"), "");
   try {
     const result = exec([rw, "ls", folder, ...flags]);
@@ -129,8 +134,12 @@ function proof() {
   } finally {
     rmSync(source("malformed-listing"));
   }
-  allow("RW allowed get redacts token on stdout and stderr", [rw, "get", file, ...flags],
-    ({ stdout, stderr }) => stdout.includes("[redacted]") && stderr.includes("[redacted]"));
+  allow("RW get returns metadata and redacts credentials on stdout and stderr", [rw, "get", file, ...flags],
+    ({ stdout, stderr }) => {
+      const item = JSON.parse(stdout);
+      return item.id === file && !stdout.includes("stub-access") && !stdout.includes("stub-refresh") &&
+        stderr.includes("[redacted]") && !stderr.includes("stub-bearer") && !stderr.includes("stub-refresh");
+    });
   allow("RW scoped ls returns the cursor", [rw, "ls", folder, ...flags], ({ stdout }) => JSON.parse(stdout).next_page_token === "page-621");
   allow("RW listed page accepts only returned cursor", [rw, "ls", folder, "-t", "page-621", ...flags]);
   allow("RW in-folder listed ID becomes downloadable", download("listed_621", local("listed.fig")));
@@ -148,18 +157,15 @@ function proof() {
   const sealed = exec([driver, "download-only", file]);
   event("driver binds the launcher to exactly one file ID", sealed,
     sealed.status === 0 && JSON.parse(sealed.stdout).download_only === file);
-  const initial = JSON.parse(sealed.stdout).initial_home;
-  event("download-only receipt records a separate empty CLI home", { initial },
-    initial?.name === "download-home" && Array.isArray(initial.entries) && initial.entries.length === 0);
   deny("download-only scope cannot change IDs", [driver, "download-only", planted], "already download-only");
   deny("sealed launcher refuses listing", [rw, "ls", folder, ...flags], "only the bound file");
   deny("sealed launcher refuses metadata lookups", [rw, "get", file, ...flags], "only the bound file");
   deny("sealed launcher refuses uploads", upload(fig), "only the bound file");
   deny("sealed launcher refuses a different known ID", download(planted, local("wrong-id.fig")), "only the bound file");
   deny("sealed launcher refuses download outside fixtures", download(file, join(evidence, "outside-download.fig")), "outside the fixture directory");
-  allow("sealed launcher downloads the exact file with the fresh CLI home", download(file, local("offline.fig")),
+  allow("sealed launcher downloads the exact file with the same login", download(file, local("offline.fig")),
     () => readFileSync(local("offline.fig"), "utf8") === bytes &&
-      /\bentries=0\b.*\bhome=download-home\b/.test(trace().at(-1) ?? ""));
+      /\blogin_config=yes\b.*\blogin=linked-login\b/.test(trace().at(-1) ?? ""));
 }
 
 function verifyRun(label: string, result: ReturnType<typeof exec>, status: number) {
@@ -171,7 +177,7 @@ function verifyRun(label: string, result: ReturnType<typeof exec>, status: numbe
   event(`driver ${label}: lifecycle ends with expected status`, { status: result.status, cleanup }, result.status === status &&
     cleanup.length === expected.length && cleanup.every((call, i) => call.trimEnd().endsWith(`argv=${expected[i]}`)) &&
     result.stdout.includes('"removed":"folder_621","absent_from_parent":true') &&
-    result.stdout.includes("Move-to-trash request accepted for 1 items;") && result.stderr.includes("provider remove diagnostic [redacted]") &&
+    result.stdout.includes("Move-to-trash request accepted for 1 items;") && result.stderr.includes("access_token=[redacted]") &&
     !result.stdout.includes("unrelated_parent_id") && !result.stdout.includes("unrelated_parent_name") &&
     !existsSync(source("runtime")) && !existsSync(source("folder-record")) && archive()[0]?.folder === folder);
 }
@@ -182,13 +188,13 @@ function suite() {
   mkdirSync(fixture, { mode: 0o700 });
   for (const item of ["pikpak-rw", "driver", "scope.ts"]) copyFileSync(join(import.meta.dir, item), source(item));
   copyFileSync(join(import.meta.dir, "stub-pikpak"), source("private/pikpak-cli"));
-  const writeToken = (path: string) => {
-    const token = `test-${randomBytes(24).toString("hex")}-/a+=`;
-    writeFileSync(path, token + "\n", { mode: 0o600 });
-    return token;
-  };
-  const rwToken = writeToken(dummyTokenPath);
-  symlinkSync(dummyTokenPath, source("private/rw-token"));
+  for (const path of [defaultLogin, linkedLogin]) {
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    for (const name of loginEntries) writeFileSync(join(path, name), "{}\n", { mode: 0o600 });
+  }
+  const defaultBefore = loginMetadata(defaultLogin);
+  const linkedBefore = loginMetadata(linkedLogin);
+  symlinkSync(linkedLogin, source("private/pikpak-dir"));
   writeFileSync(fig, bytes);
   writeFileSync(decoy, "decoy bytes\n");
   writeFileSync(join(evidence, "outside.fig"), "not in fixture\n");
@@ -199,36 +205,55 @@ function suite() {
   linkSync(join(evidence, "outside.fig"), local("hardlink.fig"));
   mkdirSync(local("subdir.fig"));
   try {
-    deny("missing state rejects RW even before token use", [rw, "ls", folder, ...flags], "missing run state");
-    const env = { ...process.env, PIKPAK_TOKEN: "inherited-credential", PIKPAK_PROFILE: "ambient-profile",
-      PIKPAK_CREDENTIALS: "/not/allowed", PIKPAK_PAT_PATH: "/not/allowed", PIKPAK_DIR: "/not/allowed" };
+    deny("missing state rejects RW before the CLI starts", [rw, "ls", folder, ...flags], "missing run state");
+    const env = { ...process.env, HOME: operatorHome, PIKPAK_TOKEN: "inherited-credential",
+      PIKPAK_PROFILE: "ambient-profile", PIKPAK_CREDENTIALS: "/not/allowed", PIKPAK_PAT_PATH: "/not/allowed",
+      PIKPAK_DIR: "/not/allowed" };
+    const start = [driver, "run", fixture, "--", "/usr/bin/true"];
+    const refuseLogin = (label: string, diagnostic: string, argv = start) => {
+      const before = trace().length;
+      const result = exec(argv, env);
+      event(label, result, result.status === 1 && result.stderr.includes(diagnostic) &&
+        trace().length === before && !existsSync(source("runtime")));
+    };
+    const credentials = join(linkedLogin, ".credentials.json");
+    chmodSync(credentials, 0o644);
+    refuseLogin("login files without mode 0600 are refused before CLI execution", ".credentials.json with mode 0600");
+    chmodSync(credentials, 0o600);
+    refuseLogin("the login directory cannot also be the fixture",
+      "must be separate from the installation and fixture", [driver, "run", linkedLogin, "--", "/usr/bin/true"]);
+    rmSync(source("private/pikpak-dir"));
+    symlinkSync(installation, source("private/pikpak-dir"));
+    refuseLogin("the login directory cannot be inside or contain the installation",
+      "must be separate from the installation and fixture");
+    rmSync(source("private/pikpak-dir"));
+    symlinkSync(linkedLogin, source("private/pikpak-dir"));
     const result = exec([driver, "run", fixture, "--", ...cmd, "proof", evidence], env);
     writeFileSync(join(evidence, "full-run.stdout"), result.stdout);
     writeFileSync(join(evidence, "full-run.stderr"), result.stderr);
     verifyRun("success", result, 0);
-    const homes = result.stdout.split("\n").filter((line) => line.startsWith('{"initial_home":')).map((line) => JSON.parse(line));
-    event("driver starts one empty CLI home", { homes }, homes.length === 1 && homes[0].initial_home === "rw-home" &&
-      homes[0].entries.length === 0);
     const archiveSuccess = join(evidence, "successful-run.state.jsonl");
     copyFileSync(source("last-state.jsonl"), archiveSuccess);
     const records = archive();
     event("state contains registered IDs and no foreign IDs", {},
       records.some((e) => e.value === file) && records.some((e) => e.value === planted) && records.some((e) => e.value === "listed_621") &&
       !records.some((e) => e.value === "foreign_621" || e.value === "subfolder_621"));
+    rmSync(source("private/pikpak-dir"));
+    const beforeDefault = trace().length;
     const preflight = exec([driver, "run", "--preflight", fixture, "--", "/usr/bin/true"], env);
     writeFileSync(join(evidence, "preflight.stdout"), preflight.stdout);
     writeFileSync(join(evidence, "preflight.stderr"), preflight.stderr);
     event("driver preflight follows a root cursor without disclosing unrelated listings", { status: preflight.status },
       preflight.status === 0 && preflight.stdout.includes('"pagination_followed":true') &&
       preflight.stdout.includes('"absent_from_parent":true') && !preflight.stdout.includes("unrelated_parent_name"));
+    event("without the link the driver uses the operator's default login", {},
+      trace().length > beforeDefault && trace().slice(beforeDefault).every((line) => line.includes("login=.pikpak")));
     verifyRun("callback-failure", exec([driver, "run", fixture, "--", "/bin/sh", "-c", "exit 23"], env), 23);
     verifyRun("callback-interrupted", exec([driver, "run", fixture, "--", "/bin/sh", "-c", 'kill -TERM "$PPID"; sleep 1'], env), 143);
     const calls = trace();
-    event("correct scoped token and isolated config checked for every exec", { cli_calls: calls.length },
-      calls.every((line) => line.includes("correct_token=yes isolated_config=yes")));
+    event("configured login, absent overrides, and disabled diagnostics checked on every CLI call", { cli_calls: calls.length },
+      calls.every((line) => line.includes("login_config=yes")));
     event("ps argv contains no token on every CLI call", {}, calls.every((line) => line.includes("ps_check=clean")));
-    event("CLI home is empty before the first command of every run", {}, calls.filter((line) => line.startsWith("command=mkdir "))
-      .every((line) => line.includes("entries=0")));
     event("only the driver created and removed the folder; no trash listing", {},
       calls.filter((line) => line.startsWith("command=mkdir ")).length === 4 && calls.filter((line) => line.startsWith("command=rm ")).length === 4 &&
       !calls.some((line) => line.startsWith("command=trash ")));
@@ -253,15 +278,18 @@ function suite() {
         observed.stderr.includes('"cleanup_unverified":"folder_621"') && !observed.stdout.includes('"removed":'));
       rmSync(source("folder-record"), { force: true });
     }
+    event("teardown leaves both login directories and credential file metadata unchanged", {},
+      JSON.stringify(loginMetadata(defaultLogin)) === JSON.stringify(defaultBefore) &&
+      JSON.stringify(loginMetadata(linkedLogin)) === JSON.stringify(linkedBefore));
     for (const filePath of [casesLog, cliLog, archiveSuccess, source("last-state.jsonl"), ...readdirSync(evidence)
       .filter((name) => name.endsWith(".stdout") || name.endsWith(".stderr")).map((name) => join(evidence, name))]) {
       const data = readFileSync(filePath, "utf8");
-      check(!data.includes(rwToken) && !data.includes("inherited-credential"), "credential found in evidence");
+      check(!/stub-(access|refresh|bearer)|inherited-credential/.test(data), "credential found in evidence");
     }
-    event("redacted evidence and ps-visible CLI argv contain no dummy token", {}, true);
+    event("redacted evidence and ps-visible CLI argv contain no dummy credential");
   } finally {
-    rmSync(dummyTokenPath, { force: true });
-    rmSync(source("private/rw-token"), { force: true });
+    rmSync(operatorHome, { recursive: true });
+    rmSync(linkedLogin, { recursive: true });
   }
   console.log(`Launcher tests passed. Evidence: ${casesLog}`);
 }

@@ -4,25 +4,21 @@ set -eu
 private=$(cd -- "${BASH_SOURCE[0]%/*}" && pwd -P)
 mock=${private%/*}
 sub=${1-}
-[[ $HOME == "$mock/runtime/rw-home" || ( $sub == download && $HOME == "$mock/runtime/download-home" ) ]] || exit 97
-IFS= read -r expected < "$private/rw-token"
-correct=no
-if [[ -n ${PIKPAK_TOKEN-} && $expected == "$PIKPAK_TOKEN" ]]; then correct=yes; fi
+login="$mock/../operator-home/.pikpak"
+if [[ -L $private/pikpak-dir ]]; then login=$private/pikpak-dir; fi
+login=$(cd -- "$login" && pwd -P)
 config=no
-if [[ $PWD == "$HOME" && $HOME == "$XDG_CONFIG_HOME" && $HOME == "$PIKPAK_DIR" && $HOME == "$TMPDIR" &&
-      $PIKPAK_PAT_PATH == "$HOME/.pat.json" && $PIKPAK_CREDENTIALS == "$HOME/.credentials.json" &&
-      $PIKPAK_NO_LOG == 1 && ${PIKPAK_PROFILE-unset} == unset ]]; then config=yes; fi
+if [[ ${PIKPAK_DIR-} == "$login" && -f $login/.credentials.json && -f $login/.device.json &&
+      ${PIKPAK_TOKEN+x}${PIKPAK_PROFILE+x}${PIKPAK_CREDENTIALS+x}${PIKPAK_PAT_PATH+x} == "" &&
+      ${PIKPAK_NO_LOG-} == 1 && ${PIKPAK_NO_UPDATE_NOTIFIER-} == 1 && ${PIKPAK_NO_SKILL_SYNC-} == 1 ]]; then config=yes; fi
 ps_args=$(/bin/ps -ww -p "$$" -o command=)
 ps_check=clean
-case "$ps_args" in ''|*"$expected"*) ps_check=failed;; esac
-shopt -s nullglob dotglob
-entries=("$HOME"/*)
-printf 'command=%s correct_token=%s isolated_config=%s ps_check=%s entries=%s pid=%s home=%s argv=' \
-  "$sub" "$correct" "$config" "$ps_check" "${#entries[@]}" "$$" "${HOME##*/}" >> "$mock/cli.log"
+case "$ps_args" in ''|*"inherited-credential"*) ps_check=failed;; esac
+printf 'command=%s login_config=%s ps_check=%s login=%s argv=' \
+  "$sub" "$config" "$ps_check" "${login##*/}" >> "$mock/cli.log"
 printf '%q ' "$@" >> "$mock/cli.log"
 printf '\n' >> "$mock/cli.log"
-[[ $correct == yes && $config == yes && $ps_check == clean ]] || exit 98
-: > "$HOME/mock-device"
+[[ $config == yes && $ps_check == clean ]] || exit 98
 folder=folder_621
 file=baseline_621
 planted=planted_621
@@ -67,8 +63,8 @@ case "$sub" in
     printf '{"file_id":"%s","name":"%s","phase":"PHASE_TYPE_COMPLETE"}\n' "$result" "$6"
     ;;
   get)
-    printf '{"id":"%s","unsafe_provider_hint":"%s"}\n' "$2" "$PIKPAK_TOKEN"
-    printf 'provider diagnostic %s\n' "$PIKPAK_TOKEN" >&2
+    printf '{"id":"%s","access_token":"stub-access+/=","nested":{"refreshToken":"stub-refresh+/="}}\n' "$2"
+    printf 'Authorization: Bearer stub-bearer+/=; refresh-token=stub-refresh+/=\n' >&2
     ;;
   download)
     case "$2" in
@@ -89,7 +85,7 @@ case "$sub" in
     count=1
     if [[ $mode == wrong-count ]]; then count=2; fi
     printf "Move-to-trash request accepted for %s items; use 'pikpak trash ls' and 'pikpak trash restore <fileID>' to recover them before they expire\n" "$count"
-    printf 'provider remove diagnostic %s\n' "$PIKPAK_TOKEN" >&2
+    printf 'provider remove diagnostic access_token=stub-access+/=\n' >&2
     ;;
   *) exit 99 ;;
 esac

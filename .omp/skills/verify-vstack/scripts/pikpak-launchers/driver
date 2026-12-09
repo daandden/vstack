@@ -1,7 +1,7 @@
 #!/bin/bash
 set +x
 set -eu
-unset PIKPAK_TOKEN
+unset PIKPAK_DIR PIKPAK_TOKEN PIKPAK_PROFILE PIKPAK_CREDENTIALS PIKPAK_PAT_PATH
 ROOT=$(cd -- "${BASH_SOURCE[0]%/*}" && pwd -P)
 
 exec bun --no-env-file "$ROOT/scope.ts" "$@"
