@@ -49,6 +49,10 @@ Put the only inventory of expected screens, states, widths, and themes in the Co
 
 ## Try in-frame controls in Preview
 
+Preview and other OpenPencil desktop actions act on the front tab. Before using the desktop app, bring the named document and page to the front with the live MCP activation tool (`activate_document` with the resolved `document_id` and `page_id`). Confirm the named document in the front window's title or accessibility tree before opening Preview and again before each desktop operation. Operate only the named frame. Never open Preview or click in another document, and never capture another document.
+
+If you cannot activate the named document and page or confirm the named document at any check, stop. If you opened Preview, leave it without operating a control or capturing anything. Do not retry in another tab. Record the blocked trial as an open gap in the Coverage register and report the tool limit.
+
 Give every control a user can operate inside a frame a Behaviour. Open Preview, operate the control yourself, and record each trial and the observed outcome in the Coverage register. A saved Behaviour alone is not a trial. If OpenPencil cannot run a required control such as Select, write the requirement and leave an open gap. Navigation between frames is not a Preview criterion. Preview does not prove browser or assistive-technology behavior.
 
 ## Review before agreement
