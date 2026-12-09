@@ -34,6 +34,24 @@ function object(value: unknown, ...keys: string[]): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+function has(value: unknown, key: string): boolean {
+  return value !== null && typeof value === "object" && Object.hasOwn(value, key);
+}
+
+function authorize(db: Database, input: Record<string, unknown>, verifier = false) {
+  const journal = db.query("SELECT 1 FROM sqlite_schema WHERE name = 'journal_owners' AND type = 'table'").get();
+  if (!journal && !has(input, verifier ? "verifier" : "lease")) return;
+  if (verifier) {
+    if (journal && typeof input.verifier === "string" && db.query(
+      "SELECT 1 FROM journal_attempts WHERE id = ? AND verifier = ? AND state = 'active'",
+    ).get(text(input.attempt, "attempt"), input.verifier)) return;
+    throw new CostlyRefusal("not-verifier", "Use the active Verifier's credential for this attempt.");
+  }
+  const owner = journal ? db.query<{ lease: string }, []>("SELECT lease FROM journal_owners ORDER BY generation DESC LIMIT 1").get() : null;
+  if (owner && owner.lease === input.lease) return;
+  throw new CostlyRefusal("not-coordinator", "Use the current delivery coordinator lease.");
+}
+
 function text(value: unknown, field: string): string {
   if (typeof value !== "string" || !value.trim() || value !== value.trim()) throw new Error(`Provide a nonempty ${field}.`);
   return value;
@@ -189,7 +207,9 @@ function review(db: Database, uses: Use[]) {
 }
 
 function approve(path: string, value: unknown) {
-  const { decision, channel, answer, allowances } = object(value, "decision", "channel", "answer", "allowances");
+  const fields = ["decision", "channel", "answer", "allowances"];
+  const input = object(value, ...fields, ...(has(value, "lease") ? ["lease"] : []));
+  const { decision, channel, answer, allowances } = input;
   if (decision !== "approved" || (channel !== "flow" && channel !== "chat")) {
     throw new CostlyRefusal("no-consent", "Record only explicit interactive approval from the caller's Flow or chat.");
   }
@@ -208,6 +228,7 @@ function approve(path: string, value: unknown) {
   grants.sort((a, b) => a.scope < b.scope ? -1 : a.scope > b.scope ? 1 : 0);
   const body = JSON.stringify({ channel, answer: source, grants });
   return withLedger(path, true, db => {
+    authorize(db, input);
     const prior = db.query<{ body: string }, [string]>("SELECT body FROM approvals WHERE source = ?").get(source);
     if (prior) {
       if (prior.body !== body) throw new CostlyRefusal("answer-changed", "This answer already records different scope or limits. Keep the original and obtain a new answer for new use.");
@@ -222,8 +243,10 @@ function approve(path: string, value: unknown) {
 }
 
 function claim(path: string, value: unknown) {
-  const verifier = !!value && typeof value === "object" && Object.hasOwn(value, "attempt");
-  const input = verifier ? object(value, "execution", "attempt", "phase", "use") : object(value, "execution", "use");
+  const verifier = has(value, "attempt");
+  const fields = verifier ? ["execution", "attempt", "phase", "use"] : ["execution", "use"];
+  const credential = verifier ? "verifier" : "lease";
+  const input = object(value, ...fields, ...(has(value, credential) ? [credential] : []));
   const u = use(input.use);
   const key = scope(u);
   const id = hash(text(input.execution, "run-unique execution ID"));
@@ -242,6 +265,7 @@ function claim(path: string, value: unknown) {
     }
   }
   return withLedger(path, true, db => {
+    authorize(db, input, verifier);
     if (db.query("SELECT 1 FROM claims WHERE id = ? OR attempt_activity = ?").get(id, activity)) {
       throw new CostlyRefusal("already-claimed", "This execution was already claimed. Do not execute it again.");
     }

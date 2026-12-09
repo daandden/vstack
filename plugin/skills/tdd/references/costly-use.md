@@ -50,6 +50,8 @@ For a Flow, publish and ask under skill://flow-page's "Every ask in a Flow" and 
 
 Run `bun <tdd skill directory>/scripts/costly-use.ts approve <ledger> <approval.json>` with `decision: "approved"`, `channel: "flow"` or `"chat"`, and `answer` set to the immutable reference to the actual answer. Set `allowances` to an array of `{ "use": <complete use object>, "attempts": <approved number of starts> }` entries, one per approved effect and trigger set.
 
+On a delivery with an open [run journal](../../ship/references/verifier-journal.md), include the current coordinator's `lease` in the approval. A superseded coordinator cannot record approvals. Do not pass the lease to the Verifier.
+
 The ledger matches approvals by `effect` and `triggers` within the delivery. A corrected command or another attempt does not change the scope. A different route, wider effect, or exhausted allowance needs a new answer. Replaying an answer cannot add starts. Record reuse as an Assumed pick with the original answer and remaining allowance. An allowance changes neither the proof requirements nor the retry limits.
 
 ## Prepare final verification
@@ -71,6 +73,8 @@ Preserve the results. On refusal, report the fix and proof gap. Record the attem
 ## Claim and measure execution
 
 Immediately before a command or journey, run `bun <tdd skill directory>/scripts/costly-use.ts claim <ledger> <execution.json>`. For a development check, supply `{ "execution": "<run-unique ID>", "use": <actual use object> }`. For final proof, include `"attempt": "<stable attempt ID>"` and `"phase": "initial"`. Use `"phase": "recovery"` only when the corresponding initial use was claimed and the existing rule permits an infrastructure rerun. The ledger permits one recovery start per attempt and proof step, even when the step has several activities.
+
+With an open run journal, coordinator claims include `lease`. Final-proof claims include `verifier` from the attempt's private binding instead. Replacing the coordinator never changes the scope, allowance, or the active Verifier's credential.
 
 Run only when the claim exits 0 with `ok: true`. Save the receipt first. A covered claim atomically consumes one start and returns the remaining allowance. An uncertain start still consumes its claim. Keep the original execution ID on resume. Give a permitted rerun its own execution ID. The Verifier reports held steps to its caller. The caller handles approvals. Run mandatory teardown even if the ledger is unavailable.
 

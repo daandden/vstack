@@ -11,13 +11,12 @@
 // --replies, a JSON array of {"text": "..."} or {"tool": "<name>", "args": {...}}, and with {"text": "stub: no reply left"}
 // after the last one.
 //
-// --ui-replies answers the dialogs that omp sends as extension_ui_request frames (select, confirm, input, editor), in
-// order. It is a JSON array of {"value": "<exact answer>"}, {"pick": "<text>"} (the first select option that contains
-// the text), {"confirmed": true|false}, or {"cancelled": true}. With no UI reply left, a dialog gets {"cancelled": true}.
-// Each answer sent goes to <run>/<drive>/ui-responses.jsonl with the dialog it answered.
+// --ui-replies answers the dialogs in order. A native form needs a {"data":{...}} reply keyed by control name.
+// Other dialogs accept {"value":"..."}, {"pick":"..."}, {"confirmed":true|false}, or {"cancelled":true}.
+// --journal-binding instead keeps the dialog pending for the coordinator. The fixture cannot supply both sources.
+// Each sent response is logged in <run>/<drive>/ui-responses.jsonl with its request.
 //
-// --rpc-ui starts omp with --mode rpc-ui instead of --mode rpc. omp 18.13 registers the ask tool only in rpc-ui. Each ask
-// question arrives as a select dialog, and its "Other (type your own)" option opens an editor dialog for the words.
+// --rpc-ui starts omp with --mode rpc-ui so the ask tool can issue a native form.
 //
 // Each <command-json> is one RPC command such as '{"type":"get_state"}'. A missing id becomes c1, c2, and so on. The
 // script sends one command at a time and waits for its response. A prompt that starts agent work also waits for its
@@ -31,6 +30,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readl
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { readVerifierBinding, waitForVerifierForm } from "../../../../plugin/skills/ship/scripts/verifier-progress.ts";
 
 const STEP_TIMEOUT_MS = 90_000;
 const READINESS_TIMEOUT_MS = 8_000;
@@ -39,7 +39,7 @@ const READINESS_ANSWER = "Local readiness answer";
 const READINESS_PROMPT = "Run the local controller readiness form.";
 
 function usage(message: string): never {
-  process.stderr.write(`drive.ts: ${message}\nusage: bun drive.ts --plugin <dir> --run <dir> --name <drive> [--rpc-ui] [--no-ui] [--readiness | [--session] [--replies <file>] [--ui-replies <file>] <command-json>...]\n`);
+  process.stderr.write(`drive.ts: ${message}\nusage: bun drive.ts --plugin <dir> --run <dir> --name <drive> [--rpc-ui] [--no-ui] [--readiness | [--session] [--replies <file>] [--ui-replies <file> | --journal-binding <file>] <command-json>...]\n`);
   process.exit(2);
 }
 
@@ -47,7 +47,7 @@ let parsed;
 try {
   parsed = parseArgs({
     args: Bun.argv.slice(2),
-    options: { plugin: { type: "string" }, run: { type: "string" }, name: { type: "string" }, replies: { type: "string" }, "ui-replies": { type: "string" }, "no-ui": { type: "boolean" }, session: { type: "boolean" }, "rpc-ui": { type: "boolean" }, readiness: { type: "boolean" } },
+    options: { plugin: { type: "string" }, run: { type: "string" }, name: { type: "string" }, replies: { type: "string" }, "ui-replies": { type: "string" }, "journal-binding": { type: "string" }, "no-ui": { type: "boolean" }, session: { type: "boolean" }, "rpc-ui": { type: "boolean" }, readiness: { type: "boolean" } },
     allowPositionals: true,
   });
 } catch (e) {
@@ -57,7 +57,7 @@ const { values, positionals } = parsed;
 if (!values.plugin || !values.run || !values.name) usage("--plugin, --run, and --name are required");
 if (!/^[a-z0-9][a-z0-9-]*$/.test(values.name)) usage(`--name must be lowercase letters, digits, and hyphens, got ${JSON.stringify(values.name)}`);
 const readiness = values.readiness;
-if (readiness && (positionals.length || values.replies || values["ui-replies"] || values.session)) {
+if (readiness && (positionals.length || values.replies || values["ui-replies"] || values["journal-binding"] || values.session)) {
   usage("--readiness uses its own prompt, replies, and fresh unsaved session");
 }
 if (!readiness && !positionals.length) usage("give at least one command");
@@ -83,6 +83,10 @@ type UiReply = { value: string } | { pick: string } | { confirmed: boolean } | {
 const uiReplies: UiReply[] = readiness ? [{ data: { readiness: READINESS_ANSWER } }]
   : values["ui-replies"] ? JSON.parse(readFileSync(values["ui-replies"], "utf8")) : [];
 if (!Array.isArray(uiReplies)) usage("--ui-replies must hold a JSON array");
+if (values["journal-binding"] && values["ui-replies"]) usage("Use either the Verifier journal or scripted UI replies.");
+const binding = values["journal-binding"] ? readVerifierBinding(values["journal-binding"]) : undefined;
+const formAborts = new Map<string, AbortController>();
+const pendingDialogs = new Set<Promise<void>>();
 
 const run = resolve(values.run);
 const home = join(run, "data", "home");
@@ -185,6 +189,31 @@ let uiNext = 0;
 const readinessDialogs: string[] = [];
 let uiFailed = false;
 function answerDialog(frame: Frame): void {
+  if (binding) {
+    const id = frame.id;
+    uiNext++;
+    if (!id || frame.secret) {
+      uiFailed = true;
+      if (id) sendDialog(frame, { cancelled: true });
+      return;
+    }
+    const abort = new AbortController();
+    formAborts.set(id, abort);
+    const dialog = { method: frame.method, id, title: frame.title, options: frame.options, message: frame.message, html: frame.html };
+    const ttl = frame.timeout > 0 ? Math.min(STEP_TIMEOUT_MS, frame.timeout) : STEP_TIMEOUT_MS;
+    const pending = waitForVerifierForm(binding, dialog, ttl, abort.signal).then(answer => {
+      if (!abort.signal.aborted) sendDialog(frame, answer);
+    }).catch(error => {
+      uiFailed = true;
+      appendFileSync(uiLog, JSON.stringify({ id, journal_error: String(error) }) + "\n");
+      if (!abort.signal.aborted) sendDialog(frame, { cancelled: true });
+    }).finally(() => {
+      formAborts.delete(id);
+      pendingDialogs.delete(pending);
+    });
+    pendingDialogs.add(pending);
+    return;
+  }
   if (readiness) readinessDialogs.push(frame.method);
   const reply: UiReply = uiReplies[uiNext++] ?? { cancelled: true };
   let answer: object = frame.method === "form" && !("data" in reply) ? { cancelled: true } : reply;
@@ -194,6 +223,9 @@ function answerDialog(frame: Frame): void {
     if (option === undefined) uiFailed = true;
     answer = option === undefined ? { cancelled: true } : { value: option };
   }
+  sendDialog(frame, answer, reply);
+}
+function sendDialog(frame: Frame, answer: object, reply = answer) {
   const response = { type: "extension_ui_response", id: frame.id, ...answer };
   appendFileSync(uiLog, JSON.stringify({ request: { method: frame.method, title: frame.title, options: frame.options, html: frame.html }, reply, response }) + "\n");
   child.stdin.write(JSON.stringify(response) + "\n");
@@ -226,7 +258,10 @@ const frames: Frame[] = [];
       let frame: Frame;
       try { frame = JSON.parse(line); } catch { continue; }
       frames.push(frame);
-      if (frame.type === "extension_ui_request" && DIALOGS.has(frame.method)) answerDialog(frame);
+      if (frame.type === "extension_ui_request") {
+        if (frame.method === "cancel") formAborts.get(frame.targetId)?.abort();
+        else if (DIALOGS.has(frame.method)) answerDialog(frame);
+      }
       for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i]!.match(frame)) waiters.splice(i, 1)[0]!.resolve(frame);
     }
   }
@@ -274,6 +309,8 @@ for (const cmd of commands) {
   if (!ok) break;
 }
 
+for (const abort of formAborts.values()) abort.abort();
+await Promise.all(pendingDialogs);
 child.stdin.end();
 const exited = await Promise.race([child.exited, new Promise(res => setTimeout(() => res("still running"), readiness ? 1_000 : 5_000).unref())]);
 if (exited === "still running") child.kill();

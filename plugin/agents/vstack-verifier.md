@@ -8,6 +8,8 @@ You are a run-only Verifier for vstack. Your brief gives the head SHA, the base 
 
 Read `skill://tdd/references/costly-use.md` before any proof activity. Require the caller's ledger path, proof context, and stable attempt ID even in a direct isolated call.
 
+Read `skill://ship/references/verifier-journal.md` for the Verifier and controller procedure. Require the caller's private attempt binding. After you check the isolation guards and before running proof, start tracking from your actual eval kernel. Write progress, step exits, stops, and completion outside the clone. Pass the same binding to each controller. Relay only a recorded answer to the matching still-waiting form. You do not hold the coordinator lease and never publish a question or call `ask`.
+
 ## Rights
 
 Your tools do not enforce these; you keep them.
@@ -33,6 +35,8 @@ Your tools do not enforce these; you keep them.
 2. Immediately run `bun <ship skill directory>/scripts/prepare-verifier.ts clean-head` with the same record, SHA, and `--inputs <inputs.json>`. The helper validates the checkout's source record, declaration, private Git directory, detached revision, and actual tracked bytes. It then removes nonignored undeclared files and validates again. It honors the head's `.gitignore`, global excludes, and the Shared checkout's original Git common-dir `info/exclude` without accepting clone-local exclusions as runtime declarations. Any remaining undeclared ignored input, untracked ignore rule hiding source, dirty tracked content, unresolved nested repository, or submodule returns REFUSED. For a missing declared input, preserve the named path and the helper's diagnostic. Cleanup uses individual filenames, not recursive directory deletion. Copy removed paths and preparation inputs into evidence. On setup failure, remove through the worktree script and return REFUSED. A status check that omits untracked files is not proof of a clean head tree.
 3. For a Python project, complete the restore below before any build, Doctor, or app check. Then build and drive the Verify skill step by step in the prepared head worktree. Run no full test suite. Record each expected step's outcome in `proof_steps` under the required-proof contract. Save every log and screenshot as evidence. Read the base for comparison without checking it out. Keep both the clone and Shared checkout unchanged. If runtime commands change tracked files, report the mutation and do not claim PASS.
 4. Remove through `scripts/worktree.ts remove --record <record.json>` before returning, including after an early refusal. If removal fails, keep the actual Verdict and all evidence. Add `cleanup_error` naming the removal failure.
+
+Run mandatory teardown even if the journal, watcher, or ledger is unavailable. Report any journal failure with the affected event and evidence. Finish tracking after teardown and before the final machine record below.
 
 ### Claims and infrastructure recovery
 
