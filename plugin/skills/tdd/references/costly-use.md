@@ -34,13 +34,6 @@ List each command separately. Classify journeys by the effective service, creden
 
 ## Preview and record approval
 
-Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
-
-Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
-
-Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
-
-
 Run `bun <tdd skill directory>/scripts/costly-use.ts preview <ledger> <uses.json>` with an array of uses. For final proof, use the dispatch preview below. Review the returned `decisions`: `ordinary`, `covered`, `approval-needed`, or `measurement-pending`. Preview does not create a ledger or spend approval. For an unmeasured use in progress, wait for the recorded elapsed time. Do not start a second measurement to find out.
 
 Ask only about the uncovered use. Name its activity, effective identity, trigger, estimated or measured time when relevant, and the requested number of executions and other limits. Group known gating uses in one question. For delivery, follow skill://implement/END-STATE.md's "Question timing" for optional checks. Apply each independent provider's point-of-risk approval check separately. Neither this procedure nor a delivery request grants provider permission.
