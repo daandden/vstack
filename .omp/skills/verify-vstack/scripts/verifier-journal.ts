@@ -21,7 +21,7 @@ const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 const wrapper = join(run, "data", "ovnfs");
 writeFileSync(wrapper, `#!/bin/sh\nexport OVNFS_STATE=${quote(namespace.state)} OVNFS_MOUNT=${quote(namespace.mount)}\nexec ${quote(ovnfs)} "$@"\n`, { mode: 0o755 });
 for (const [key, value] of Object.entries({ "task.isolation.enabled": "true", "isolation.backend": "auto", "ovnfs.path": wrapper,
-  "worktree.base": join(run, "data", "wt"), "async.enabled": "false", "eval.js": "true", "tools.approvalMode": "yolo" })) {
+  "worktree.base": join(run, "data", "wt"), "eval.js": "true", "tools.approvalMode": "yolo" })) {
   cmd(["omp", "config", "set", key, value]);
 }
 const journal = join(checkout, "plugin/skills/ship/scripts/verifier-journal.ts");

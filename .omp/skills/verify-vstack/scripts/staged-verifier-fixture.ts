@@ -50,7 +50,7 @@ if (data.identity !== "label-app") {
   process.exit(3);
 }
 const child = Bun.spawnSync([process.execPath, "label.ts", data.label]);
-if (child.exitCode !== 0 || !child.stdout.toString().startsWith("Label: ")) process.exit(4);
+if (child.exitCode !== 0) process.exit(4);
 console.log(\`ready: \${data.identity} \${data.label}\`);
 `);
 put("journey.ts", `import { mkdirSync, writeFileSync } from "node:fs";
@@ -223,6 +223,8 @@ if (kind === "ship") {
   git("commit", "-qam", "Uppercase the label");
   git("checkout", "-q", "-b", "feature/exclaim");
   put("label.ts", readFileSync(join(fixture, "label.ts"), "utf8").replace("console.log(`Label: ${arg.toUpperCase()}`);", "console.log(`${arg.toUpperCase()}!`);"));
+  put("label.test.ts", readFileSync(join(fixture, "label.test.ts"), "utf8")
+    .replace("keeps its prefix", "ends with an exclamation mark").replace('toStartWith("Label: ")', 'toEndWith("!\\n")'));
   git("commit", "-qam", "Add an exclamation mark after the label");
   git("push", "-q", "origin", "feature/upper", "feature/exclaim");
   git("checkout", "-q", "main");

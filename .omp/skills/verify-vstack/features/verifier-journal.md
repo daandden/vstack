@@ -32,3 +32,4 @@ Preconditions: Use the baseline from [the feature index](README.md). Require the
 - The coordinator pick in this recipe comes from a scripted RPC client. It proves relay transport and coordinator fencing, not human consent, a bound Flow publication, or native-model instruction following.
 - Pending, stop, and complete events are liveness observations. Never substitute them for the actual Verdict and omp isolation notice.
 - A controller that exits is not an exited eval kernel. Use the CLI regression's PID reuse and injected-heartbeat cases to distinguish those observations.
+- omp 19.4.10 removed `async.enabled`. In RPC mode no setting keeps an eval cell in the foreground past omp's 60-second window, because `async.printWake` applies only to print and JSON modes. The coordinator's scripted cell finishes in seconds. Keep it well under 60 seconds: a backgrounded cell hands the next stub reply to the wrong agent.
