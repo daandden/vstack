@@ -23,7 +23,7 @@ Run real code behind the seam. Replace only system boundaries with stand-ins, lo
 
 Record every pick with what it catches and misses: an `assumed` item in the owning Stage in a Flow, or a line in chat outside one. The user's pushback reopens that seam.
 
-Use the [shared Costly use contract](references/costly-use.md) to classify, claim, and measure test commands. Estimate each command before writing the test. When there is no estimate, use the first local run to measure duration. If the measurement crosses the cutoff, hold further use until approved. A real service beyond localhost, a real credential or account, or paid quota requires consent on the first run regardless of duration.
+Follow the [Costly use contract](references/costly-use.md) to classify, claim, and measure test commands. Classify by the actual service, credential, account, or paid quota involved, not by duration.
 
 For a fresh standalone tdd run, [initialize its ledger once](references/costly-use.md#initialize-once). On resume use the recorded ledger. If a caller supplies a ledger and proof context, reuse them.
 

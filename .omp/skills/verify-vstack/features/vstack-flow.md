@@ -28,6 +28,12 @@ Each tab's existing Flow page also follows the most recently focused omp session
 
 ## Driving it with tern-verify
 
+### Readiness
+
+Step `vstack-flow-readiness`: Run [Tern controls](../READINESS.md#tern-controls). Use the valid owned shell pane and the wrong control socket for the target probe. On the link route, print a local fixture URL using `"$V" type "$RUN"` and require the expected link in `ctl tree`; do not click or open a browser outside the owned window. On the picker route, use the local [Flow form readiness](./flow-page.md#readiness). The linked plugin and fixture need no Restore. Remove the owned window and daemon after capturing both results. The isolated HOME needs no Stencil account.
+
+### Journey
+
 Preconditions:
 
 - Set `V="$SKILL_DIR/scripts/tern-verify"` and `RUN="$VERIFY_RUN_DIR"`.

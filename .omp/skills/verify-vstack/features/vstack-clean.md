@@ -29,6 +29,12 @@ The model-free `/vstack-clean [age]` Command opens the Scratch cleanup popup ove
 
 ## Driving it with tern-verify
 
+### Readiness
+
+Step `vstack-clean-controls`: Run [Tern controls](../READINESS.md#tern-controls). In the isolated popup fixture, use the same helper to discover the cleanup control and press `Escape`; require its close event and an unchanged Scratch listing. The wrong isolated control socket must refuse before input. Save the accessibility and listing readbacks, then stop the readiness window. The linked package needs no Restore or Stencil account.
+
+### Journey
+
 Preconditions:
 
 - Use the Tern baseline in `README.md`. Set `V="$SKILL_DIR/scripts/tern-verify"`, `RUN="$VERIFY_RUN_DIR"`, and `VSTACK_CHECKOUT="$CHECKOUT"` in the helper's environment.

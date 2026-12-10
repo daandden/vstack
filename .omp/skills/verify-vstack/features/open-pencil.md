@@ -17,6 +17,12 @@ The visible `open-pencil` Utility works on named designs through the user's exis
 
 ## Driving it with native omp and OpenPencil MCP
 
+### Readiness
+
+Step `open-pencil-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `open-pencil` and resolve the installed stdio bridge with the fixture's MCP config. Use the same client to call `tools/list` and require the read-only frame inspection tool; no form is used on this route. Compare the intended disposable frame ID with the decoy ID before any edit. Also run the recipe's loopback wrong-endpoint probe and require connection refusal. The installed bridge needs no Restore. Remove the disposable MCP config and fixtures after retaining the responses. A PikPak route stays unrun without its own claim.
+
+### Journey
+
 Preconditions: Follow [Native Utility discovery](frontend-guidance.md#native-utility-discovery) for the offline portion. Before the native behavioral cases, record explicit approval for real-model sessions and any fixture dependency installs. For missing approval, follow `skill://tdd`'s Costly seam rule and use `ask` under `skill://flow-page`'s "Every ask in a Flow" contract, or plain `ask` outside a Flow. Workers return the question to the coordinator. Without approval, leave the affected case unrun.
 
 Use the [real-model isolation recipe](flow-page.md#real-model-enrollment-flow-enrollment), including the checkout's package and skill path, Session model and thinking level, a new session directory per case, raw RPC output, and saved history. Use the user's available OpenPencil desktop app, but only a run-owned MCP connection and disposable documents. The targeting and unreachable-connection cases need no external design store or token.
