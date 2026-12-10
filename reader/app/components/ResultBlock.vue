@@ -103,6 +103,6 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 .attachment-fold :deep(.fold-count) { flex: 0 1 auto; text-align: end; overflow-wrap: anywhere; }
 .result[data-shape="metrics"] > .result-extras:not(:has([data-expanded])) { border-block-start: 1px solid var(--color-surface0); padding-block-start: var(--spacing-2); }
 .result > .document-body + .result-extras:not(:has(.revision-compare)) { margin-block-start: calc(var(--spacing-2) - var(--spacing-3)); }
-.download { display: flex; align-items: center; gap: var(--spacing-2); min-block-size: var(--spacing-control); color: var(--color-text); font-size: var(--text-small); }
+.download { display: flex; align-items: center; gap: var(--spacing-2); min-block-size: var(--spacing-control); color: var(--color-subtext1); font-size: var(--text-small); }
 .download > [aria-hidden] { color: var(--color-overlay0); }
 </style>

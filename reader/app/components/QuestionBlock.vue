@@ -220,5 +220,5 @@ const blockerHint = computed(() => {
 .source-rows > * { min-block-size: 24px; align-content: center; color: var(--color-subtext1); }
 .source-rows > :is(a, p) { display: flex; justify-content: space-between; align-items: baseline; gap: var(--spacing-2); overflow-wrap: anywhere; }
 .source-action { flex: none; }
-.source-location { text-align: end; }
+.source-location { text-align: end; color: var(--color-subtext0); }
 </style>

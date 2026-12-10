@@ -24,7 +24,7 @@ const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`;
       <p v-for="{ stage, pick } in d.assumed" :key="pick.id" class="flex min-h-[var(--spacing-control)] items-baseline justify-between gap-2 text-flow-toned">
         <ReaderLink class="assumed-link" :href="`#${pick.id}`">{{ pick.decision }}</ReaderLink>
         <small v-if="pick.reopened_by" class="inline-flex items-baseline gap-1.5 text-small leading-small" data-state="unknown"><span class="state-dot" aria-hidden="true" />reopened in Q{{ flow.question.get(pick.reopened_by)?.q }}</small>
-        <small v-else class="text-small leading-small">{{ stage.label }}</small>
+        <small v-else class="text-small leading-small text-flow-subtext">{{ stage.label }}</small>
       </p>
     </ReaderFold>
   </section>

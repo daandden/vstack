@@ -431,7 +431,20 @@ for (const colorScheme of ["dark", "light"] as const) {
       const signs = panel.getByText(/^[+-]$/, { exact: true });
       expect(await signs.allTextContents()).toEqual(["-", "+"]);
       const panelX = (await panel.boundingBox())!.x;
-      for (const sign of await signs.all()) expect(Math.round((await sign.boundingBox())!.x - panelX)).toBe(43);
+      for (const sign of await signs.all()) {
+        expect(Math.round((await sign.boundingBox())!.x - panelX)).toBe(43);
+        expect(await sign.evaluate(el => {
+          const walker = document.createTreeWalker(el.parentElement!, NodeFilter.SHOW_TEXT);
+          let body = walker.nextNode();
+          while (body && el.contains(body)) body = walker.nextNode();
+          const range = document.createRange();
+          range.setStart(body!, 0);
+          range.setEnd(body!, 1);
+          return Math.round(range.getBoundingClientRect().left - el.getBoundingClientRect().right);
+        })).toBe(7);
+      }
+      expect(await panel.locator("code").textContent()).toBe("--- a/answers.ts\n+++ b/answers.ts\n@@ -1 +1 @@\n-const saved = false;\n+const saved = true;\n");
+      expect(await panel.locator("[data-old], [data-new]").evaluateAll(lines => lines.map(line => [line.getAttribute("data-old"), line.getAttribute("data-new")]))).toEqual([["1", null], [null, "1"]]);
       await where.click();
       expect(new URL(page.url()).hash).toBe(await where.getAttribute("href") ?? "");
     } finally { await f.close(); }
@@ -497,6 +510,73 @@ for (const colorScheme of ["dark", "light"] as const) {
       await notes.waitFor();
       const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByText("All tasks", { exact: true }).first();
       expect(Math.round((await notes.boundingBox())!.x - (await crumb.boundingBox())!.x)).toBe(0);
+    } finally { await f.close(); }
+  });
+
+  test(`Provenance links, Sources locations, downloads and agent-decision origins use the frame's ink in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      writeFileSync(join(f.root, "evidence.txt"), "Captured capacity evidence\n");
+      const opened = f.cli(["open", "--skill", "grill-me", "--title", "Publish the release notes"]);
+      const { refs } = f.cli(["submit"], [
+        { kind: "topic", ref: "notes", title: "Release checklist", summary: "Check before release.", body: "Check the publish window first.", sources: ["Local release notes"] },
+        { kind: "attachment", ref: "capture", type: "file", path: "evidence.txt", caption: "Capacity evidence", origin: "Owned fixture" },
+        { kind: "result", ref: "doc", shape: "document", title: "Release notes", attachments: ["capture"], sections: [{ heading: "Delivery", blocks: [{ prose: "Publish the approved copy." }] }] },
+        { kind: "assumed", ref: "pick", decision: "Keep the same route", pick: "Use the existing route.", why: "The route already works." },
+        { kind: "round", now: "The draft is ready.", questions: [
+          { ...question("draft"), topics: ["notes"], results: ["doc"], today: [{ text: "The guide names the agent step.", source: "UI SDK guide, the agent step · SKILL.md, lines 33 to 35" }] },
+          { ...question("window"), title: "When should the notes go out?", options: [{ label: "After review", does: "Waits for the review.", gains: ["Checked notes"], costs: ["A day of delay"] }], results: ["doc"] },
+        ] },
+      ]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      page.setDefaultTimeout(4000);
+      const ink = (target: ReturnType<typeof page.getByText>) => target.evaluate(el => getComputedStyle(el).color);
+      const token = (name: string) => page.locator("body").evaluate((body, name) => {
+        const sample = document.createElement("span");
+        sample.style.color = `var(${name})`;
+        body.append(sample);
+        const color = getComputedStyle(sample).color;
+        sample.remove();
+        return color;
+      }, name);
+      await page.goto(`${opened.live.url}#${refs.doc}`);
+      const asked = page.locator(id(refs.doc!)).locator(":scope > header").getByText("Asked in", { exact: true }).locator("..");
+      const links = asked.getByRole("link");
+      await links.first().waitFor();
+      await page.mouse.move(0, 0);
+      expect(await links.allTextContents()).toEqual(["Q1 →", "Q2 →"]);
+      const [secondary, meta, overlay] = [await token("--color-subtext1"), await token("--color-subtext0"), await token("--color-overlay0")];
+      expect(new Set([secondary, meta, overlay]).size).toBe(3);
+      const seen: Record<string, unknown> = {
+        askedLabel: await ink(asked.getByText("Asked in", { exact: true })),
+        askedLinks: await links.evaluateAll(els => els.map(el => getComputedStyle(el).color)),
+        askedSeparator: await ink(asked.getByText("·", { exact: true })),
+      };
+      const download = page.locator(id(refs.doc!)).getByRole("link", { name: /Download/ });
+      seen.download = await ink(download);
+      seen.downloadSeparator = await ink(download.getByText("·", { exact: true }));
+      await page.goto(`${opened.live.url}#${refs.notes}`);
+      const topicLink = page.locator(id(refs.notes!)).getByRole("link", { name: "Q1 →", exact: true });
+      await topicLink.waitFor();
+      seen.topicLink = await ink(topicLink);
+      await page.goto(`${opened.live.url}#${refs.draft}`);
+      const draft = page.locator(id(refs.draft!));
+      await draft.getByRole("button", { name: /^Sources/ }).click();
+      const location = draft.getByText("SKILL.md, lines 33 to 35", { exact: true });
+      await location.waitFor();
+      seen.sourceLocation = await ink(location);
+      seen.sourceTitle = await ink(draft.getByText("UI SDK guide, the agent step", { exact: true }));
+      seen.sourceOpen = await ink(draft.getByRole("link", { name: /^Topic · Release checklist/ }).getByText(/^Open/));
+      await page.goto(`${opened.live.url}#overview:decided`);
+      await page.getByRole("button", { name: /^1 decision the agent made/ }).click();
+      const decision = page.getByRole("link", { name: "Keep the same route", exact: true });
+      await decision.waitFor();
+      seen.decision = await ink(decision);
+      seen.decisionOrigin = await ink(decision.locator("..").getByText("Grill me", { exact: true }));
+      expect(seen).toEqual({
+        askedLabel: meta, askedLinks: [secondary, secondary], askedSeparator: overlay, download: secondary, downloadSeparator: overlay,
+        topicLink: secondary, sourceLocation: meta, sourceTitle: secondary, sourceOpen: secondary, decision: secondary, decisionOrigin: meta,
+      });
     } finally { await f.close(); }
   });
 }

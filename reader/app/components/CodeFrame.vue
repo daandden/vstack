@@ -26,6 +26,7 @@ const columns = computed(() => diffGutter && { "--old-digits": diffGutter.oldDig
   --new-start: calc(var(--spacing-2) + var(--old-digits) * var(--digit) + var(--column-gap));
   padding-inline-start: max(43px, calc(var(--new-start) + var(--new-digits) * var(--digit) + var(--column-gap)));
 }
+.code[data-kind="diff"] :deep(.mark) { margin-inline-end: 1ch; }
 .code[data-kind="diff"] :deep(.line::after) {
   position: absolute;
   inset-block-start: 0;
