@@ -17,8 +17,9 @@ const earlierCount = computed(() => {
   const hasWaitingCard = entries.value.card && f.value.question.get(entries.value.card.id)?.open;
   return `${count} ${count === 1 ? "entry" : "entries"}${decidedCount && (hasWaitingCard || readerFolds.has(earlier.value)) ? ` · ${decidedCount} decided` : ""}`;
 });
-const showPublicationRounds = computed(() =>
-  !entries.value.earlierHistorical.length || entries.value.earlierPublished.filter(part => part.type === "round").length > 1);
+const roundCount = (sections: typeof entries.value.earlierHistorical) => sections.filter(part => part.type === "round").length;
+const showPublicationRounds = computed(() => !entries.value.earlierHistorical.length || roundCount(entries.value.earlierPublished) > 1);
+const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHistorical) > 1);
 </script>
 
 <template>
@@ -29,16 +30,16 @@ const showPublicationRounds = computed(() =>
       <span v-if="stage.children.length">Continued in <template v-for="(id, i) in stage.children" :key="id">{{ i ? ", " : "" }}<ReaderLink :href="`#${id}`">{{ stageLabel(id) }} <span aria-hidden="true">→</span></ReaderLink></template></span>
     </div>
     <div v-if="stage.state === 'finished'" class="finished-history">
-      <h3 v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="boundary quiet">Older entries, order not recorded</h3>
-      <StageReading :sections="entries.earlierHistorical" finished />
-      <h3 v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="boundary quiet">In order of publication</h3>
-      <StageReading :sections="entries.earlierPublished" finished />
+      <h3 v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="boundary quiet pbe-1">Older entries, order not recorded</h3>
+      <StageReading :sections="entries.earlierHistorical" :show-rounds="showHistoricalRounds" finished />
+      <h3 v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="boundary quiet pbs-3 pbe-1">In order of publication</h3>
+      <StageReading :sections="entries.earlierPublished" :show-rounds="showPublicationRounds" finished />
     </div>
     <ReaderFold v-else-if="entries.earlierCount" :id="earlier" label="Earlier in this Stage" :count="earlierCount" :keep-card="entries.card?.id" class="earlier">
       <h3 v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="boundary quiet pbs-3">
         Older entries, order not recorded
       </h3>
-      <StageReading :sections="entries.earlierHistorical" />
+      <StageReading :sections="entries.earlierHistorical" :show-rounds="showHistoricalRounds" />
       <h3 v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="boundary quiet pbs-2">In order of publication</h3>
       <StageReading :sections="entries.earlierPublished" :show-rounds="showPublicationRounds" />
     </ReaderFold>

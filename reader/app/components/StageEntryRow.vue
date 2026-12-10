@@ -44,6 +44,6 @@ const label = computed(() => {
 
 <style scoped>
 .finished-row > :deep(.fold-panel) { padding-inline-start: 0; }
-.row-number { display: inline-block; min-inline-size: calc(2 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); }
+.row-number { display: inline-block; min-inline-size: calc(2 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
 .row-state { display: flex; align-items: center; gap: var(--spacing-1); color: var(--color-subtext1); font-size: var(--text-small); }
 </style>

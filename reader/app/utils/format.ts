@@ -60,15 +60,26 @@ export function shortReadingTime(iso: string): string {
 
 const eventClock = /^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
-export function eventTime(iso: string, previous?: string): string {
+function eventParts(iso: string) {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
-  if (!m) return iso;
-  const date = `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
+  if (!m) return;
   const t = m[4]!.match(eventClock);
-  if (!t) return date;
-  const clock = `${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""}`;
-  if (previous?.startsWith(iso.slice(0, 10)) && previous.slice(10).match(eventClock)?.[4] === t[4]) return clock;
-  return `${date}, ${clock} ${t[4] === "Z" ? "UTC" : t[4]}`;
+  return { year: m[1]!, day: `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}`, clock: t && `${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""}`, offset: t?.[4] };
+}
+
+export function eventTime(iso: string): string {
+  const p = eventParts(iso);
+  if (!p) return iso;
+  return p.clock ? `${p.day} ${p.year}, ${p.clock} ${p.offset === "Z" ? "UTC" : p.offset}` : `${p.day} ${p.year}`;
+}
+
+/** A Timeline row names the day only when it changes, and an offset only when it is not UTC. */
+export function eventRowTime(iso: string, previous?: string): string {
+  const p = eventParts(iso);
+  if (!p) return iso;
+  if (!p.clock) return `${p.day} ${p.year}`;
+  if (previous?.startsWith(iso.slice(0, 10)) && previous.slice(10).match(eventClock)?.[4] === p.offset) return p.clock;
+  return `${p.day} ${p.clock}${p.offset === "Z" ? "" : ` ${p.offset}`}`;
 }
 
 export const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Number((n / 1024).toFixed(1))} KB` : `${Number((n / 1024 / 1024).toFixed(1))} MB`);

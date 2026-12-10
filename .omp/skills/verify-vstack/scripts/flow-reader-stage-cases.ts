@@ -295,7 +295,8 @@ async function historyCases(f: Fixture) {
 		if (await page.getByRole('link', { name: /waiting in other tasks/ }).count()) throw Error('A finished Stage shows an other-tasks pill');
 	} });
 	const legacyTitle = 'Build the OpenPencil integration as Shape C: Utility skills plus a spec-carried design handoff?';
-	const legacy = historical(5, title, false, legacyTitle).filter(record =>
+	// The frame draws these old rows at the Stage's own column, outside any Earlier fold: a finished Stage.
+	const legacy = historical(5, title, true, legacyTitle).filter(record =>
 		!('id' in record && ['old-3', 'old-4'].includes(record.id!)) && !('question' in record && ['old-3', 'old-4'].includes(record.question!)))
 		.map(record => 'id' in record && record.id === 'old-5' ? { ...record, description: 'Both shapes keep web-fullstack choosing UI SDK and the ui-sdk Utility owning library usage. They differ in who talks to the design tool.', options: [
 			{ label: 'A. Shape C', does: 'Adds the OpenPencil Utility skill and the ui-sdk Utility; Matt skills and setup-vstack keep their text.', gains: ['Adds the OpenPencil Utility skill and the ui-sdk Utility; Matt skills and setup-vstack keep their text.'], costs: ['Each change names its design document and frames; there is no project default to find them.'], recommended: 'All three attempts and the cross-judge chose it.' },
@@ -336,7 +337,6 @@ async function historyCases(f: Fixture) {
 		if (!await row.locator('.fold-label').evaluate(el => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)) throw Error('Long legacy title did not truncate in its row');
 	};
 	await f.view('long-title-history', 1072, url(long, long.stage), async page => {
-		await unfold(page, /^Earlier in this Stage/);
 		await clippedTitle(page);
 	}, { check: clippedTitle });
 	const focused = async (page: Page) => {
@@ -345,7 +345,6 @@ async function historyCases(f: Fixture) {
 		if (!focus.active || focus.width !== '2px') throw Error('Keyboard focus is not a 2 px ring on the row');
 	};
 	await f.view('focus', 1072, url(long, 'old-5'), async page => {
-		await unfold(page, /^Earlier in this Stage/);
 		const row = page.locator('#old-2-fold-toggle');
 		const before = await row.boundingBox();
 		await row.focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');

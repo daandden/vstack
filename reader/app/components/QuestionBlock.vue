@@ -134,7 +134,7 @@ const blockerHint = computed(() => {
     </p>
     <QuestionAnswer :q="q" />
     <EarlierAttempt v-if="earlier && !q.open" :id="`${q.id}-earlier-attempt`" :question="earlier" :label="`Q${earlier.q}${askedIn(earlier.id)}`" />
-    <div v-if="linkedResults.length">
+    <div v-if="linkedResults.length" class="reply-results">
       <ReaderFold v-for="link in linkedResults" :id="`${q.id}-reply-${link.anchor}`" :key="link.id" :label="link.title">
         <p v-if="link.summary" v-html="inline(link.summary)" />
         <ReaderLink class="reply-link" :href="`#${link.anchor}`">Open Result <span aria-hidden="true">→</span></ReaderLink>
@@ -210,6 +210,8 @@ const blockerHint = computed(() => {
 .picker-hint { margin-inline-start: auto; }
 .question-folds { display: flex; flex-wrap: wrap; gap: 0 var(--indent); }
 .question-footer + .question-folds { margin-block-start: var(--spacing-2); }
+.question-body > .earlier-attempt + .reply-results { margin-block-start: 0; }
+.reply-results + .question-folds { margin-block-start: var(--spacing-2); }
 .question-folds:has([data-slot="collapsible-trigger"][data-open]) { display: grid; }
 .fold-copy { display: grid; gap: var(--spacing-1); padding-block-end: var(--spacing-2); }
 .fold-copy dl > div, dl.fold-copy > div { display: grid; grid-template-columns: min(98px, 30%) minmax(0, 560px); column-gap: var(--indent); }

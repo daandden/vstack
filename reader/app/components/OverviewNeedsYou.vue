@@ -27,7 +27,7 @@ const rows = computed(() => flow.waiting.queue.map(item => {
               <span class="state-dot" aria-hidden="true" />
               <time v-if="'q' in item && item.time" :datetime="item.time" :title="eventTime(item.time)">{{ questionWait(item.time, now) }}</time>
               <span v-else-if="'q' in item">waiting</span>
-              <span v-else>blocked<template v-if="item.time"> {{ readingAge(item.timestamp, now) }}</template></span>
+              <span v-else>{{ item.time ? `blocked ${readingAge(item.timestamp, now)}` : "blocked" }}</span>
               <span v-if="hint"> · {{ hint }}</span><span v-if="marked.has(item.id)"> · new</span>
             </span>
           </template>

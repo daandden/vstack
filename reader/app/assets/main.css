@@ -106,5 +106,8 @@
   .labelled { display: grid; gap: var(--spacing-1); }
   .bullets { display: grid; padding-inline-start: var(--indent); list-style: disc; }
   .bullets ::marker { color: var(--color-overlay0); }
+  ul.bullets { list-style: none; }
+  ul.bullets > li { position: relative; }
+  ul.bullets > li::before { content: "•" / ""; position: absolute; inset-inline-start: calc(-1 * var(--indent)); color: var(--color-overlay0); }
   .entry-id { margin-inline-end: var(--spacing-2); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; text-transform: uppercase; }
 }

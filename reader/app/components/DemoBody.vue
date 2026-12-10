@@ -5,7 +5,7 @@ import { useReaderState } from "~/composables/reader";
 const { flow } = useReaderState();
 import type { ResultView } from "~/utils/flow";
 
-const demoControl = "demo-control border border-flow-line bg-flow-muted text-small font-medium text-flow-text";
+const demoControl = "demo-control border border-flow-line bg-flow-muted text-small text-flow-text";
 const props = defineProps<{ r: ResultView; demo: Demo }>();
 const id = computed(() => `${props.r.anchor}-demo`);
 const key = computed(() => `flow-page:demo:${flow.value!.flow.id}:${props.r.id}:r${props.r.revision}`);
@@ -75,9 +75,8 @@ function rule(t: Transition): string {
 </script>
 
 <template>
-  <div :id="id" class="demo grid gap-2">
-    <p class="text-flow-toned">Runs in this browser only. It answers no question and records no work.</p>
-    <dl class="grid grid-cols-[min(16ch,35%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+  <div :id="id" class="demo grid gap-3">
+    <dl class="grid grid-cols-[min(7rem,32%)_minmax(0,1fr)] items-start gap-y-1">
       <dt class="text-small text-flow-subtext">State</dt>
       <dd aria-live="polite" class="ms-0"><strong :id="`${id}-state`" class="font-normal">{{ state?.label }}</strong><template v-if="state?.description">. <span v-html="inline(state.description)" /></template></dd>
       <template v-for="v in demo.values" :key="v.name">
@@ -88,7 +87,7 @@ function rule(t: Transition): string {
       <Button v-for="a in demo.actions" :key="a.name" :data-action="a.name" :disabled="!next(a, now)" data-reader-button="normal" :class="demoControl" @click="run(a)">{{ a.label }}</Button>
       <Button data-reader-button="quiet" data-reset @click="reset">Reset</Button>
     </div>
-    <ReaderFold :id="`${id}-instructions`" label="How it works" class="border-bs border-flow-line pbs-1">
+    <ReaderFold :id="`${id}-instructions`" label="How it works" class="border-bs border-flow-line pbs-2">
       <ul class="bullets">
         <template v-for="(a, actionIndex) in demo.actions" :key="a.name">
           <li v-for="(t, i) in a.transitions" :key="i">{{ a.label }}: {{ rule(t) }}<template v-if="actionIndex === demo.actions.length - 1 && i === a.transitions.length - 1"> Otherwise unavailable.</template></li>

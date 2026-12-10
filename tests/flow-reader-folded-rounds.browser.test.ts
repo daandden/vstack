@@ -286,9 +286,9 @@ test("a migrated Stage keeps retained order, one boundary notice, and old round 
     expect(await stage.getByRole("heading", { name: "In order of publication" }).count()).toBe(0);
     expect(await stage.locator(`#legacy-background, #legacy-round, #legacy-q, #${modern.refs.modern}`).evaluateAll(els => els.map(el => el.id))).toEqual(["legacy-background", "legacy-round", "legacy-q", modern.refs.modern]);
     const round = stage.locator("#legacy-round");
-    expect(await round.getByRole("heading", { name: "Round 1" }).isVisible()).toBe(true);
-    expect(await round.locator("time").getAttribute("datetime")).toBe(time);
-    expect((await round.innerText()).trim()).toBe("Round 1 · 28 Oct 20:09");
+    expect(await stage.getByRole("heading", { name: /^Round 1/ }).count()).toBe(0);
+    expect(await round.evaluate(el => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.top < innerHeight && el.closest("[hidden]") === null; })).toBe(true);
+    expect(new URL(page.url()).hash).toBe("#round-legacy-round");
     const question = page.locator("#legacy-q");
     expect(await question.getByRole("button", { name: /^Q1 Keep the previous source/ }).innerText()).toContain("You: Keep the archive under its old name.");
     expect(await question.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);

@@ -2,13 +2,13 @@
 import { type } from "@oh-my-pi/omptype";
 
 const answered = type("string").narrow(answer => answer.trim().length > 0);
-const choiceSchema = type({ answer: answered.configure({ message: "Choose an answer." }) });
-const textSchema = type({ answer: answered.configure({ message: "Enter an answer." }) });
+const choiceSchema = type({ answer: answered.configure({ message: "choose an answer" }) });
+const textSchema = type({ answer: answered.configure({ message: "enter an answer" }) });
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 const numberSchema = type({
   answer: type("string")
     .narrow(answer => decimal.test(answer.trim()) && Number.isFinite(Number(answer)))
-    .configure({ message: ({ data }) => typeof data === "string" && data.trim() ? "Enter a number, such as 5 or 2.5." : "Enter an answer." })
+    .configure({ message: ({ data }) => typeof data === "string" && data.trim() ? "enter a number, such as 5 or 2.5" : "enter an answer" })
     .pipe(Number),
 });
 </script>
@@ -54,14 +54,14 @@ const correct = computed(() => {
 </script>
 
 <template>
-  <form :data-question="q.ref" class="quiz-form flex flex-wrap items-center gap-2" novalidate @submit.prevent="form.handleSubmit()">
+  <form :data-question="q.ref" class="quiz-form flex flex-wrap items-center gap-x-2 gap-y-1" novalidate @submit.prevent="form.handleSubmit()">
     <component :is="form.Field" v-slot="{ field }" name="answer">
       <fieldset class="m-0 min-w-0 basis-full border-0 p-0">
-        <legend class="mbe-1 font-semibold" v-html="inline(q.prompt)" />
+        <legend class="mbe-1" v-html="inline(q.prompt)" />
         <Field :invalid="field.state.meta.errors.length ? true : undefined" :class="q.choices ? 'grid min-w-0 gap-1' : 'flex min-w-0 flex-wrap items-center gap-2'">
           <div v-if="q.choices" class="grid gap-1">
-            <RadioGroup :name="id" :aria-label="q.prompt" :value="field.state.value" class="grid" @value-change="field.handleChange($event ?? '')">
-              <label v-for="c in q.choices" :key="c.ref" class="flex [min-block-size:var(--spacing-control)] flex-wrap items-center gap-2">
+            <RadioGroup :name="id" :aria-label="q.prompt" :value="field.state.value" class="grid gap-1" @value-change="field.handleChange($event ?? '')">
+              <label v-for="c in q.choices" :key="c.ref" class="flex min-h-6 flex-wrap items-center gap-2">
                 <Radio :value="c.ref" :aria-label="c.label" :aria-invalid="field.state.meta.errors.length ? true : undefined" :aria-describedby="field.state.meta.errors.length ? errorId : undefined"
                   class="grid size-3 place-items-center rounded-full border border-flow-dimmed" @blur="field.handleBlur()" @keydown.enter.prevent="form.handleSubmit()">
                   <RadioIndicator class="size-1.5 rounded-full bg-flow-text" />
@@ -72,7 +72,7 @@ const correct = computed(() => {
           <div v-else class="flex flex-wrap items-center gap-2">
             <FieldLabel class="sr-only">Answer</FieldLabel>
             <Input :value="field.state.value" :aria-label="`Answer: ${q.prompt}`" :inputmode="isNumber ? 'decimal' : undefined" type="text" class="max-w-30" @value-change="field.handleChange" @blur="field.handleBlur()" />
-            <Button type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal">Check answer</Button>
+            <Button type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal" class="quiz-check">Check answer</Button>
           </div>
           <FieldError v-if="field.state.meta.errors.length" :id="errorId" match role="alert" class="grid gap-1 text-small text-flow-subtext" data-state="failed">
             <span v-for="message in messages(field.state.meta.errors)" :key="message" class="meta">
@@ -84,7 +84,7 @@ const correct = computed(() => {
       </fieldset>
       <Button v-if="q.choices" type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal" class="quiz-check">Check answer</Button>
       <p class="quiz-feedback meta empty:absolute" role="status" :data-correct="correct" :data-state="correct === undefined ? undefined : correct ? 'finished' : 'waiting'">
-        <template v-if="correct !== undefined && !field.state.meta.errors.length"><span class="state-dot" aria-hidden="true" /><span><span class="lowercase">{{ correct ? "Correct" : "Not yet." }}</span> {{ q.explanation }} Attempts: {{ attempts.length }}.</span></template>
+        <template v-if="correct !== undefined && !field.state.meta.errors.length"><span class="state-dot" aria-hidden="true" /><span><span>{{ correct ? "correct" : "not yet" }}</span> {{ q.explanation }} Attempts: {{ attempts.length }}.</span></template>
       </p>
     </component>
   </form>

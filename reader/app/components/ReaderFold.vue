@@ -65,6 +65,7 @@ async function change(open: boolean) {
   color: var(--color-overlay0);
 }
 [data-slot="collapsible-trigger"][data-open] > .fold-chevron { rotate: 90deg; }
+[data-slot="collapsible-trigger"][data-open] { color: var(--color-text); }
 [data-slot="collapsible-trigger"]:is([data-open], [aria-current="location"]) > .fold-label { font-weight: var(--font-weight-semibold); }
 @media (hover: hover) and (pointer: fine) {
   [data-slot="collapsible-trigger"]:hover { color: var(--color-text); }

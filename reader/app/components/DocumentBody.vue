@@ -24,8 +24,8 @@ const code = (text: string, language?: string) => {
 
 <template>
   <div class="document-body grid border-bs border-flow-line pbs-2 [&_.cite]:text-small [&_.cite]:text-flow-text [&_.cite]:tabular-nums [&_.cite]:no-underline">
-    <ReaderFold v-for="sec in doc.sections" :key="sec.anchor" :id="`${sec.anchor}-row`" :toggle-id="sec.anchor" :label="sec.heading" :count="listCount(sec.blocks)" reveal-on-link class="doc-section">
-      <div class="grid gap-2">
+    <ReaderFold v-for="sec in doc.sections" :key="sec.anchor" :id="`${sec.anchor}-row`" :toggle-id="sec.anchor" :label="sec.heading" :count="listCount(sec.blocks)" reveal-on-link class="doc-section doc-fold">
+      <div class="grid gap-1">
       <template v-for="(b, i) in sec.blocks" :key="i">
         <div v-if="'prose' in b" class="doc-prose grid gap-1.5" v-html="prose(b.prose, cites)" />
         <component :is="b.ordered ? 'ol' : 'ul'" v-else-if="'list' in b" class="bullets" :class="{ 'list-decimal': b.ordered }">
@@ -60,13 +60,13 @@ const code = (text: string, language?: string) => {
       </template>
       </div>
     </ReaderFold>
-    <ReaderFold v-if="doc.limitations.length" :id="`${doc.limitationsAnchor}-row`" :toggle-id="doc.limitationsAnchor" label="Limits" reveal-on-link>
+    <ReaderFold v-if="doc.limitations.length" :id="`${doc.limitationsAnchor}-row`" :toggle-id="doc.limitationsAnchor" label="Limits" reveal-on-link class="doc-fold">
       <ul class="bullets"><li v-for="(l, i) in doc.limitations" :key="i" v-html="inline(l)" /></ul>
     </ReaderFold>
-    <ReaderFold v-if="doc.citations.length" :id="`${doc.citationsAnchor}-row`" :toggle-id="doc.citationsAnchor" label="Citations" reveal-on-link>
+    <ReaderFold v-if="doc.citations.length" :id="`${doc.citationsAnchor}-row`" :toggle-id="doc.citationsAnchor" label="Citations" reveal-on-link class="doc-fold">
       <ol class="citation-list grid list-none gap-0.5">
         <li v-for="c in doc.citations" :id="c.anchor" :key="c.anchor">
-          <span>[{{ c.n }}] <span v-html="inline(c.text)" /></span><template v-if="c.cited_in.length">, </template>
+          <span><span class="text-small leading-none tabular-nums">[{{ c.n }}]</span> <span v-html="inline(c.text)" /></span><template v-if="c.cited_in.length">, </template>
           <a v-for="(s, n) in c.cited_in" :key="s" class="text-flow-text no-underline" :href="`#${s}`"><template v-if="n"> · </template><template v-else>cited in </template><span v-html="inline(heading(s))" /></a>
         </li>
       </ol>
@@ -76,8 +76,9 @@ const code = (text: string, language?: string) => {
 
 <style scoped>
 .procedure { container-type: inline-size; }
-.document-body:has(.doc-section:first-child > [data-open]) { border-block-start-color: transparent; }
+.document-body:has(.doc-section:first-child > [data-open]) { border-block-start-width: 0; padding-block-start: 0; }
 .doc-prose { max-inline-size: 680px; }
+.doc-fold > :deep(.fold-panel:not([hidden])) { padding-block-end: var(--spacing-2); }
 
 @container (inline-size >= 32rem) {
   .procedure-content {

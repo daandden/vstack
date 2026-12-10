@@ -15,7 +15,7 @@ onMounted(() => watch(available, ready => { if (!ready) setReaderFold(`${props.a
     <div v-else-if="a.description" class="grid gap-1.5 text-flow-toned" v-html="prose(a.description)" />
     <div class="grid justify-self-stretch gap-3">
       <template v-if="available">
-        <p role="status" class="meta" data-state="finished" data-availability="available"><span class="state-dot" aria-hidden="true" />Available in an isolated viewer</p>
+        <p role="status" class="meta" data-state="finished" data-availability="available"><span class="state-dot" aria-hidden="true" />available in an isolated viewer</p>
         <iframe :id="`${anchor}-viewer`" class="block h-24 w-full rounded-md bg-flow-base" :title="a.caption" :src="runtime!.url" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" />
       </template>
       <p v-else role="status" class="meta" data-state="unresolved" data-availability="unavailable"><span class="state-dot" aria-hidden="true" />Unavailable: <span v-html="inline(reason)" /></p>

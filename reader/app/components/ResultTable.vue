@@ -104,7 +104,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-2">
+  <div class="grid min-w-0 gap-1">
     <div class="flex items-center justify-between gap-2 text-small">
       <p role="status" aria-live="polite" aria-atomic="true" class="text-flow-subtext tabular-nums">{{ count }} of {{ r.entries.length }} rows</p>
       <Button class="filter-toggle order-first" :aria-expanded="filtersOpen" :aria-controls="`${r.anchor}-filters`" @click="filtersOpen = !filtersOpen">
@@ -112,7 +112,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
         Filters
       </Button>
     </div>
-    <div v-show="filtersOpen" :id="`${r.anchor}-filters`" class="flex flex-wrap items-center gap-2 ps-[var(--indent)] text-small">
+    <div v-show="filtersOpen" :id="`${r.anchor}-filters`" class="flex flex-wrap items-center gap-2 mbe-1 ps-[var(--indent)] text-small">
       <div class="w-75 max-w-full">
         <Input
           :id="`${r.anchor}-search`"
@@ -136,7 +136,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
       </div>
       <Button v-if="search || statuses.some(c => statusValue(c.id) !== allStatuses)" data-reader-button="quiet" @click="search = ''; table.resetColumnFilters()">Clear</Button>
     </div>
-    <div class="w-full overflow-auto">
+    <div class="w-full overflow-auto mbs-1">
     <table class="w-full border-collapse tabular-nums">
       <caption data-slot="table-caption" class="sr-only">{{ r.title }}</caption>
       <thead data-slot="table-header" class="result-head">
@@ -253,12 +253,15 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
+  vertical-align: top;
   color: var(--color-subtext1);
   font-size: var(--text-small);
 }
 
 .result-head .result-cell {
   font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-weight: normal;
 }
 
 .result-number {

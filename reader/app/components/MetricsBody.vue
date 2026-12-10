@@ -28,8 +28,8 @@ const change = (v: ValueView, unit: string) => {
 <template>
   <div class="grid gap-2">
     <dl class="grid grid-cols-[min(7rem,32%)_minmax(0,1fr)] gap-y-1 [&_dt]:text-small [&_dt]:leading-body [&_dt]:text-flow-toned [&_dd]:ms-0"><template v-for="[k, v] in facts" :key="k"><dt>{{ k }}</dt><dd v-html="inline(v)" /></template></dl>
-    <section v-for="me in m.measurements" :id="me.anchor" :key="me.anchor" class="grid gap-2" :aria-labelledby="`${me.anchor}-title`">
-      <h3 :id="`${me.anchor}-title`" class="flex flex-wrap items-baseline gap-2">
+    <section v-for="me in m.measurements" :id="me.anchor" :key="me.anchor" class="grid gap-1" :aria-labelledby="`${me.anchor}-title`">
+      <h3 :id="`${me.anchor}-title`" class="measure-title flex flex-wrap items-baseline gap-2">
         <span v-html="inline(me.name)" /> <span v-if="addsUnit(me)" class="text-small text-flow-subtext">({{ me.unit }})</span>
         <span v-if="me.better" class="text-small text-flow-subtext">{{ me.better === "lower" ? "Lower is better" : "Higher is better" }}</span>
         <span v-if="me.verdict" class="meta" :data-state="me.verdict === 'better' ? 'finished' : me.verdict === 'worse' ? 'failed' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ MEASURE_LABELS[me.verdict] }}</span>
@@ -44,8 +44,8 @@ const change = (v: ValueView, unit: string) => {
           </dd>
         </template></template>
       </dl>
-      <div class="relative overflow-x-auto">
-        <table class="metrics-table w-full border-collapse tabular-nums [&_th]:text-small [&_th]:font-semibold [&_th]:text-flow-subtext [&_th]:pe-2 [&_th]:py-1 [&_thead_th]:border-be [&_thead_th]:border-flow-line [&_th]:text-start [&_th]:align-top [&_td]:pe-2 [&_td]:py-1 [&_td]:text-start [&_td]:align-top [&_tr:target]:bg-flow-accented">
+      <div class="relative overflow-x-auto mbs-2">
+        <table class="metrics-table w-full border-collapse tabular-nums [&_th]:text-small [&_th]:text-flow-subtext [&_th]:pe-2 [&_th]:py-1 [&_thead_th]:border-be [&_thead_th]:border-flow-line [&_thead_th]:font-normal [&_thead_th]:leading-[var(--leading-small)] [&_th]:text-start [&_th]:align-top [&_td]:pe-2 [&_td]:py-1 [&_td]:text-start [&_td]:align-top [&_tr:target]:bg-flow-accented">
           <thead>
             <tr><th scope="col">Series</th><th scope="col">Value</th><th scope="col">Samples</th><th scope="col">Uncertainty</th><th v-if="hasBaseline" scope="col">Change from baseline</th></tr>
           </thead>
@@ -74,6 +74,9 @@ const change = (v: ValueView, unit: string) => {
 </template>
 
 <style scoped>
+.measure-title { font: inherit; font-weight: var(--font-weight-semibold); }
+.measure-title > :is(.text-small, .meta) { font-weight: normal; line-height: var(--leading-small); }
+
 .scalar-bar {
   flex: none;
   inline-size: calc(clamp(0px, 100% - 8ch, 18.75rem) * var(--scalar-fraction));

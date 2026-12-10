@@ -19,5 +19,5 @@ const words = computed(() => response.value?.status === "answered" ? response.va
 
 <style scoped>
 .earlier-attempt { border-block-start: 1px solid var(--color-surface0); padding-block-start: var(--spacing-2); }
-.earlier-words { padding-inline-start: var(--indent); white-space: pre-wrap; color: var(--color-subtext1); }
+.earlier-words { padding-inline-start: var(--indent); padding-block-end: var(--spacing-1); white-space: pre-wrap; color: var(--color-subtext1); }
 </style>

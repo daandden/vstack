@@ -54,9 +54,11 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   <component :is="historical ? 'article' : 'section'" :id="r.anchor" class="result grid gap-3" :class="{ 'border-s-2 border-flow-border ps-2': historical }" :data-shape="r.shape" :aria-labelledby="`${r.anchor}-title`" :data-stop="historical ? undefined : ''" :data-result-revision="historical ? '' : undefined">
     <span v-if="r.review && !historical" :id="`${r.stage}-review`" class="absolute" />
     <header class="grid gap-1">
-      <p class="meta" :data-state="r.correction ? 'failed' : draft || quizState === 'in progress' ? 'in-progress' : 'finished'"><span class="state-dot" aria-hidden="true" />{{ latest ? 'Latest result' : 'Result' }} · {{ SHAPE_LABELS[r.demo ? 'demo' : r.shape] }} · {{ draft ? 'draft, ' : '' }}revision {{ r.revision }}<template v-if="r.correction || r.corrects.length"> · {{ r.correction ? 'corrected' : 'correction' }}</template><template v-if="r.edit !== undefined"> · Edit {{ r.edit }}</template><span v-if="quizState" role="status"> · Lesson {{ quizState }}.</span><template v-else-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template></p>
+      <p class="meta" :data-state="r.correction ? 'failed' : draft || quizState === 'in progress' ? 'in-progress' : 'finished'"><span class="state-dot" aria-hidden="true" />{{ latest ? 'Latest result' : 'Result' }} · {{ SHAPE_LABELS[r.demo ? 'demo' : r.shape] }} · {{ draft ? 'draft, ' : '' }}revision {{ r.revision }}<template v-if="r.correction || r.corrects.length"> · {{ r.correction ? 'corrected' : 'correction' }}</template><template v-if="r.edit !== undefined"> · Edit {{ r.edit }}</template><span v-if="quizState" role="status"> · lesson {{ quizState }}</span><template v-else-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template></p>
       <h2 :id="`${r.anchor}-title`" v-html="inline(r.title)" />
       <p v-if="r.summary && !r.correction" class="max-w-[680px]" v-html="inline(r.summary)" />
+      <p v-if="r.quiz" class="max-w-[680px]">Practice only. These answers settle no real question and approve no work.</p>
+      <p v-else-if="r.demo" class="max-w-[680px]">Runs in this browser only. It answers no question and records no work.</p>
       <EntryAsks :questions="r.questions" :stage="r.stage" />
     </header>
     <CorrectedContent :id="r.anchor" :notice="r">
@@ -77,7 +79,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
           :state="a.availability === 'unavailable' ? 'unknown' : undefined" class="attachment-fold">
           <AttachmentFigure :a="a" :anchor="`${r.anchor}-${a.id}`" :caption-in-row="inlineCaption(a)" />
         </ReaderFold>
-        <a v-if="a.type === 'file' && a.availability === 'captured'" class="download" :href="`assets/${a.file}`" :download="a.name"><span aria-hidden="true">· </span>Download <span aria-hidden="true">→</span></a>
+        <a v-if="a.type === 'file' && a.availability === 'captured'" class="download" :href="`assets/${a.file}`" :download="a.name"><span aria-hidden="true">·</span><span>Download <span aria-hidden="true">→</span></span></a>
       </div>
     </div>
     </CorrectedContent>
@@ -94,8 +96,9 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 <style scoped>
 .result-attachment { position: relative; }
 .inline-caption > :deep(.reader-fold > [data-slot="collapsible-trigger"][data-open]) { padding-inline-end: 10ch; }
-.download-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--spacing-2); }
+.download-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--spacing-2); column-gap: calc(var(--spacing-2) + 1px); }
 .attachment-fold :deep(.fold-count) { flex: 0 1 auto; text-align: end; overflow-wrap: anywhere; }
 .result[data-shape="metrics"] > .result-extras:not(:has([data-expanded])) { border-block-start: 1px solid var(--color-surface0); padding-block-start: var(--spacing-2); }
-.download { display: flex; align-items: center; gap: var(--spacing-1); min-block-size: var(--spacing-control); color: var(--color-text); font-size: var(--text-small); }
+.result > .document-body + .result-extras:not(:has(.revision-compare)) { margin-block-start: calc(var(--spacing-2) - var(--spacing-3)); }
+.download { display: flex; align-items: center; gap: var(--spacing-2); min-block-size: var(--spacing-control); color: var(--color-text); font-size: var(--text-small); }
 </style>

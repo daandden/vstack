@@ -34,7 +34,7 @@ const status = computed(() => q.answer.correction ? "unresolved" : q.retired || 
 </template>
 
 <style scoped>
-.history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); }
+.history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
 .question-history :deep(.fold-label) { color: var(--color-text); }
 .question-history :deep(.fold-count) { max-inline-size: 48%; overflow-wrap: anywhere; }
 .question-history :deep(.state-dot) { flex: none; }

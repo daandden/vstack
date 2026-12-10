@@ -8,6 +8,7 @@ withDefaults(defineProps<{ sections: ReadingSection[]; finished?: boolean; showR
   <template v-for="part in sections" :key="part.id">
     <section v-if="part.type === 'round'" :aria-labelledby="showRounds ? `${part.id}-title` : undefined" class="round-history">
       <RoundHeader v-if="showRounds" :round="part.round" :through="part.through" />
+      <template v-else><span :id="part.round.id" /><span v-for="member in part.through" :id="member.id" :key="member.id" /></template>
       <template v-for="b in part.blocks" :key="b.id">
         <FinishedAttemptsRow v-if="part.attempts?.has(b.id)" :attempts="part.attempts.get(b.id)!" />
         <StageEntryRow v-else-if="b.kind !== 'question'" :block="b" :finished="finished" />
@@ -25,6 +26,7 @@ withDefaults(defineProps<{ sections: ReadingSection[]; finished?: boolean; showR
 
 <style scoped>
 .round-history:not(:first-child) { margin-block-start: var(--spacing-3); }
+.boundary + .round-history { margin-block-start: 0; }
 .assumed-history:has(> [data-open]) + .round-history { margin-block-start: calc(var(--spacing-3) + var(--spacing-2)); }
 .round-history > header { margin-block-end: var(--spacing-1); }
 .round-history :deep(.entry) { padding-block: 0; }

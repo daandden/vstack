@@ -37,7 +37,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 </template>
 
 <style scoped>
-.history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); }
+.history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
 .attempt-chain :deep(.fold-label) { color: var(--color-text); }
 .attempt-chain :deep([data-open] > .fold-label) { font-weight: var(--font-weight-semibold); }
 .attempt-chain :deep(.fold-count) { max-inline-size: 48%; overflow-wrap: anywhere; }

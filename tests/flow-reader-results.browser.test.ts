@@ -116,7 +116,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await page.locator(`#${seeded.refs.metrics}`).getByRole("cell", { name: /^-2 \(/ }).isVisible()).toBe(true);
     expect(await page.locator(`#${seeded.refs.metrics}`).innerText()).toMatch(/reported better[\s\S]*missing\s+Not measured/);
     expect(await page.locator(`#${seeded.refs.ledger}`).innerText()).toMatch(/L1\s+Reconnect keeps answers\.\s+unproven/);
-    expect(await page.locator(`#${seeded.refs.timeline}`).innerText()).toMatch(/Missing persistence · 10 Nov 2026, 10:00 UTC\s+failed/);
+    expect(await page.locator(`#${seeded.refs.timeline}`).innerText()).toMatch(/Missing persistence · 10 Nov 10:00\s+failed/);
     expect(await page.getByRole("table", { name: "Review summary" }).innerText()).toMatch(/Standards\s+findings[\s\S]*blocking[\s\S]*Spec\s+clean[\s\S]*does not apply\s+does not apply/);
     expect(await page.locator(`#${seeded.refs.review}`).innerText()).toMatch(/F1\s+Keep saved answers/);
     const code = await page.locator(`#${seeded.refs.code}`).innerText();
@@ -161,8 +161,8 @@ test("all Results retain compact themed rendering, learning progress and isolate
         await quizPage.waitForFunction(theme => document.documentElement.dataset.theme === theme, colorScheme);
         const question = quizPage.getByRole("radio", { name: "A real ask" }).locator("xpath=ancestor::form");
         for (const [option, feedback, color] of [
-          ["A quiz click", /^Not yet\./, incorrect],
-          ["A real ask", /^Correct\b/, correct],
+          ["A quiz click", /^not yet\b/, incorrect],
+          ["A real ask", /^correct\b/, correct],
         ] as const) {
           await question.getByRole("radio", { name: option }).click();
           await question.getByRole("button", { name: "Check answer" }).click();
@@ -170,7 +170,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
           expect(await status.evaluate(el => getComputedStyle(el).color)).toBe(text);
           expect(await status.locator(".state-dot").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(color);
         }
-        expect(await quizPage.getByRole("status").filter({ hasText: "Lesson in progress." }).isVisible()).toBe(true);
+        expect(await quizPage.getByRole("status").filter({ hasText: "lesson in progress" }).isVisible()).toBe(true);
       } finally { await themed.close(); }
     }
     await page.route("**/learning", (route) => route.request().method() === "POST" ? route.abort() : route.continue());
@@ -181,9 +181,9 @@ test("all Results retain compact themed rendering, learning progress and isolate
     const numberAnswer = numeric.getByRole("textbox", { name: "Answer" });
     const textAnswer = written.getByRole("textbox", { name: "Answer" });
     for (const [question, message] of [
-      [choice, "Choose an answer."],
-      [written, "Enter an answer."],
-      [numeric, "Enter a number, such as 5 or 2.5."],
+      [choice, "choose an answer"],
+      [written, "enter an answer"],
+      [numeric, "enter a number, such as 5 or 2.5"],
     ] as const) {
       const error = question.getByText(message, { exact: true });
       if (question === numeric) await numberAnswer.fill("about 5");
@@ -211,26 +211,26 @@ test("all Results retain compact themed rendering, learning progress and isolate
     }
     await radio.focus();
     await radio.press("Space");
-    await choice.getByText("Choose an answer.", { exact: true }).waitFor({ state: "hidden" });
+    await choice.getByText("choose an answer", { exact: true }).waitFor({ state: "hidden" });
     expect(await radio.getAttribute("aria-invalid")).not.toBe("true");
     await radio.press("Enter");
-    await choice.getByRole("status").getByText("Correct", { exact: true }).waitFor();
+    await choice.getByRole("status").getByText("correct", { exact: true }).waitFor();
     await numberAnswer.fill("05.0");
-    await numeric.getByText("Enter a number, such as 5 or 2.5.", { exact: true }).waitFor({ state: "hidden" });
+    await numeric.getByText("enter a number, such as 5 or 2.5", { exact: true }).waitFor({ state: "hidden" });
     expect(await numberAnswer.getAttribute("aria-describedby")).toBeNull();
     await numberAnswer.press("Enter");
-    await numeric.getByRole("status").getByText("Correct", { exact: true }).waitFor();
+    await numeric.getByRole("status").getByText("correct", { exact: true }).waitFor();
     await textAnswer.fill("Flow");
-    await written.getByText("Enter an answer.", { exact: true }).waitFor({ state: "hidden" });
+    await written.getByText("enter an answer", { exact: true }).waitFor({ state: "hidden" });
     expect(await textAnswer.getAttribute("aria-invalid")).not.toBe("true");
     await textAnswer.press("Enter");
-    await written.getByRole("status").getByText("Correct", { exact: true }).waitFor();
+    await written.getByRole("status").getByText("correct", { exact: true }).waitFor();
     await page.waitForFunction((id) => document.getElementById(id)!.textContent!.includes("3 attempt(s) saved"), seeded.refs.quiz);
-    expect(await quiz.innerText()).toContain("Lesson complete.");
+    expect(await quiz.innerText()).toContain("lesson complete");
     await page.goto(`${opened.live.url}#${seeded.refs.quiz}`);
     await page.reload();
     await quiz.waitFor();
-    expect(await quiz.innerText()).toContain("Lesson complete.");
+    expect(await quiz.innerText()).toContain("lesson complete");
     await openEarlierResult(/^Declarative demo\b/);
     expect(await demo.locator("strong").innerText()).toBe("Full");
     await page.unroute("**/learning");
@@ -240,13 +240,13 @@ test("all Results retain compact themed rendering, learning progress and isolate
     const resumed = cli(["show", "--flow", opened.flow]);
     await page.reload();
     await quiz.waitFor();
-    expect(await quiz.innerText()).toContain("Lesson complete.");
+    expect(await quiz.innerText()).toContain("lesson complete");
     expect(resumed.revision).toBe(seeded.revision + 1);
     const fresh = await browser.newContext();
     try {
       const restored = await fresh.newPage();
       await restored.goto(`${opened.live.url}#${seeded.refs.quiz}`);
-      await restored.waitForFunction((id) => document.getElementById(id)?.textContent?.includes("Lesson complete."), seeded.refs.quiz);
+      await restored.waitForFunction((id) => document.getElementById(id)?.textContent?.includes("lesson complete"), seeded.refs.quiz);
       expect(await restored.locator(`#${seeded.refs.quiz}`).innerText()).toContain("Attempts: 1.");
       const response = await restored.request.get(new URL("learning", opened.live.url).href);
       expect(response.ok()).toBe(true);

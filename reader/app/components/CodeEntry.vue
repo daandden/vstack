@@ -49,12 +49,12 @@ const rendered = computed(() => {
 </script>
 
 <template>
-  <li :id="e.anchor" class="grid gap-2">
+  <li :id="e.anchor" class="grid gap-1">
     <CorrectedContent :id="e.anchor" :notice="e">
-    <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-small text-flow-subtext">
+    <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small leading-[var(--leading-small)] text-flow-subtext">
       <span class="tabular-nums">{{ entryTag("code", e.id) }}</span>
-      <strong class="text-body text-flow-text">{{ loc.file }}</strong>
-      <span><template v-if="kind === 'Diff'">diff · </template><span v-html="rendered.where" /></span>
+      <strong class="text-body leading-body font-semibold text-flow-text">{{ loc.file }}</strong>
+      <span class="[&_a]:[color:inherit]"><template v-if="kind === 'Diff'">diff · </template><span v-html="rendered.where" /></span>
       <span v-if="loc.revision">at <code>{{ loc.revision }}</code></span>
       <span v-if="kind === 'Code' && language"><template v-if="rendered.where">· </template>{{ language }}</span>
     </p>

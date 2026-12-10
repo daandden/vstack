@@ -263,10 +263,10 @@ for (const colorScheme of ["dark", "light"] as const) {
       const page = await f.browser.newPage({ viewport, colorScheme });
       await page.goto(`${opened.live.url}#${result.refs.timeline}`);
       const timeline = page.getByRole("region", { name: "Publication timeline" });
-      expect(await timeline.getByRole("button", { name: /Check 1 · 23 Nov 2026, 06:10 UTC/ }).isVisible()).toBe(true);
+      expect(await timeline.getByRole("button", { name: /Check 1 · 23 Nov 06:10(?! UTC)/ }).isVisible()).toBe(true);
       expect(await timeline.getByRole("button", { name: /Check 2 · 06:12/ }).isVisible()).toBe(true);
-      expect(await timeline.getByRole("button", { name: /Check 3 · 23 Nov 2026, 06:14 \+02:00/ }).isVisible()).toBe(true);
-      expect(await timeline.getByRole("button", { name: /Check 4 · 24 Nov 2026, 06:16 \+02:00/ }).isVisible()).toBe(true);
+      expect(await timeline.getByRole("button", { name: /Check 3 · 23 Nov 06:14 \+02:00/ }).isVisible()).toBe(true);
+      expect(await timeline.getByRole("button", { name: /Check 4 · 24 Nov 06:16 \+02:00/ }).isVisible()).toBe(true);
     } finally { await f.close(); }
   });
 
@@ -309,6 +309,181 @@ for (const colorScheme of ["dark", "light"] as const) {
       await comparison.getByRole("link", { name: "Open revision 1 →" }).click();
       await page.locator(id(`${first.refs.doc}-r1-s1`)).click();
       await page.locator(id(`${first.refs.doc}-r1`)).getByText("Publish the older draft.", { exact: true }).waitFor();
+    } finally { await f.close(); }
+  });
+
+  test(`Result entry rows keep the tag column and the frame's spacing in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const { refs } = f.cli(["submit"], [
+        { kind: "result", shape: "ledger", ref: "ledger", title: "What is proven", entries: [
+          { claim: "A read-only token cannot upload", status: "confirmed", evidence: "Upload refused.", missing_proof: "None.", consequence: "Build can use it." },
+          { claim: "A read-only token cannot delete", status: "unproven", evidence: "Nothing observed.", missing_proof: "No delete was tried.", consequence: "Leave unproven." },
+        ] },
+        { kind: "result", shape: "timeline", ref: "timeline", title: "Upload test", entries: [
+          { title: "Upload with the read-only token", outcome: "failed", time: "2026-11-26T06:12:00Z", detail: "The tool refused.", evidence: "pikpak upload exited 1" },
+          { title: "Upload with the read-write token", outcome: "succeeded", time: "2026-11-26T06:14:00Z" },
+        ] },
+        { kind: "result", shape: "code", ref: "code", title: "Where the queue is built", entries: [{ file: "reader/queue.ts", line: 12, language: "TypeScript", code: "export function queue() {\n}", note: "The queue is built from the Flow." }] },
+      ]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      page.setDefaultTimeout(4000);
+      const open = async (row: ReturnType<typeof page.getByRole>) => { if (await row.getAttribute("aria-expanded") !== "true") await row.click(); };
+      const bottom = async (target: ReturnType<typeof page.getByText>) => { const box = (await target.boundingBox())!; return box.y + box.height; };
+      await page.goto(`${opened.live.url}#${refs.ledger}`);
+      const ledger = page.locator(id(refs.ledger!));
+      const first = ledger.getByRole("button", { name: /^L1 A read-only token cannot upload/ });
+      expect(await first.evaluate(button => {
+        const tag = [...button.querySelectorAll("span")].find(span => span.textContent === "L1");
+        if (!tag?.nextSibling) return "no separate tag";
+        const range = document.createRange();
+        range.setStart(tag.nextSibling, 1);
+        range.setEnd(tag.nextSibling, 2);
+        const style = getComputedStyle(tag);
+        return [style.fontSize, style.fontWeight, Math.round(range.getBoundingClientRect().left - tag.getBoundingClientRect().left)];
+      })).toEqual(["12px", "400", 28]);
+      await open(first);
+      const second = ledger.getByRole("button", { name: /^L2 A read-only token cannot delete/ });
+      expect(Math.round((await second.boundingBox())!.y - await bottom(ledger.getByText("Build can use it.", { exact: true })))).toBe(8);
+      await page.goto(`${opened.live.url}#${refs.timeline}`);
+      const timeline = page.locator(id(refs.timeline!));
+      await open(timeline.getByRole("button", { name: /Upload with the read-only token/ }));
+      const evidence = timeline.getByText("Evidence", { exact: true });
+      expect(Math.round((await evidence.boundingBox())!.y - await bottom(timeline.getByText("The tool refused.", { exact: true })))).toBe(4);
+      expect(Math.round((await timeline.getByRole("button", { name: /Upload with the read-write token/ }).boundingBox())!.y - await bottom(evidence))).toBe(8);
+      await page.goto(`${opened.live.url}#${refs.code}`);
+      const code = page.locator(id(refs.code!));
+      const header = code.getByText("reader/queue.ts", { exact: true }).locator("xpath=..");
+      const note = code.getByText("The queue is built from the Flow.", { exact: true });
+      expect((await header.boundingBox())!.height).toBe(20);
+      expect(Math.round((await note.boundingBox())!.y - await bottom(header))).toBe(4);
+    } finally { await f.close(); }
+  });
+
+  test(`Document sections, tables and Metrics keep the frame's spacing and type in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const { refs } = f.cli(["submit"], [
+        { kind: "result", shape: "document", ref: "doc", title: "Release notes", sources: ["Release guide"], sections: [
+          { heading: "What changes", blocks: [{ prose: "New work uses the guide." }, { list: ["The recipe names the guide.", "A skill reads designs."] }] },
+          { heading: "Steps", blocks: [{ prose: "Agree, then build." }] },
+        ] },
+        { kind: "result", shape: "table", ref: "table", title: "Ways to publish", columns: ["Way", { label: "Status", type: "status" }],
+          rows: [{ cells: ["Official CLI", "works"] }, { cells: ["rclone", "blocked"] }] },
+        { kind: "result", shape: "metrics", ref: "metrics", title: "Test run metrics", workload: "Three test runs", outcome: "Serial is slower.",
+          series: [{ ref: "parallel", label: "Parallel", baseline: true }, { ref: "serial", label: "Serial" }],
+          measurements: [{ ref: "wall", name: "Wall time, seconds", unit: "s", better: "lower", values: [{ series: "parallel", value: 42 }, { series: "serial", value: 70 }] }] },
+        { kind: "result", ref: "comparison", shape: "comparison", title: "Two ways to publish", alternatives: [{ ref: "keep", name: "Keep" }, { ref: "drop", name: "Drop" }], criteria: [{ ref: "durability", name: "Durability" }], assessments: [{ alternative: "keep", criterion: "durability", finding: "Survives reconnect." }], verdict: { outcome: "chosen", alternative: "keep", reason: "Readers keep their work." } },
+        { kind: "result", ref: "diff", shape: "code", title: "The changed line", entries: [{ ref: "change", file: "answers.ts", language: "ts", diff: "--- a/answers.ts\n+++ b/answers.ts\n@@ -1 +1 @@\n-const saved = false;\n+const saved = true;\n" }] },
+      ]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      page.setDefaultTimeout(4000);
+      const bottom = async (target: ReturnType<typeof page.getByText>) => { const box = (await target.boundingBox())!; return box.y + box.height; };
+      await page.goto(`${opened.live.url}#${refs.doc}`);
+      const doc = page.locator(id(refs.doc!));
+      const sources = doc.getByRole("button", { name: "Sources · 1", exact: true });
+      expect(Math.round((await sources.boundingBox())!.y - await bottom(doc.getByRole("button", { name: "Steps", exact: true })))).toBe(8);
+      const section = doc.getByRole("button", { name: "What changes", exact: true });
+      if (await section.getAttribute("aria-expanded") !== "true") await section.click();
+      await page.mouse.move(0, 0);
+      const ink = (target: ReturnType<typeof page.getByText>) => target.evaluate(el => getComputedStyle(el).color);
+      expect(await ink(section)).toBe(await ink(doc.getByText("New work uses the guide.", { exact: true })));
+      expect(Math.round((await section.boundingBox())!.y - await bottom(doc.getByRole("heading", { name: "Release notes" })))).toBe(12);
+      const list = doc.getByText("A skill reads designs.", { exact: true });
+      expect(Math.round((await list.boundingBox())!.y - await bottom(doc.getByText("The recipe names the guide.", { exact: true })))).toBe(0);
+      expect(Math.round((await doc.getByText("The recipe names the guide.", { exact: true }).boundingBox())!.y - await bottom(doc.getByText("New work uses the guide.", { exact: true })))).toBe(4);
+      expect(Math.round((await doc.getByRole("button", { name: "Steps", exact: true }).boundingBox())!.y - await bottom(list))).toBe(8);
+      await page.goto(`${opened.live.url}#${refs.table}`);
+      const table = page.getByRole("table", { name: "Ways to publish" });
+      await page.getByRole("button", { name: "Filters" }).click();
+      const search = page.getByRole("textbox", { name: "Filter rows" });
+      expect(Math.round((await search.boundingBox())!.y - await bottom(page.getByRole("button", { name: "Filters" })))).toBe(4);
+      const rows = table.getByRole("row");
+      expect(Math.round((await table.boundingBox())!.y - await bottom(search))).toBe(12);
+      expect(Math.abs((await rows.nth(0).boundingBox())!.height - 24)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs((await rows.nth(1).boundingBox())!.height - 28)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs((await rows.nth(2).boundingBox())!.height - 28)).toBeLessThanOrEqual(0.5);
+      expect(await table.getByRole("columnheader").first().evaluate(el => getComputedStyle(el).fontWeight)).toBe("400");
+      await page.goto(`${opened.live.url}#${refs.metrics}`);
+      const heading = page.getByRole("heading", { name: /^Wall time, seconds/ });
+      expect(await heading.evaluate(el => [getComputedStyle(el).fontWeight, getComputedStyle(el).fontFamily.startsWith('"IosevkaTerm Nerd Font Mono"'), Math.round(el.getBoundingClientRect().height)])).toEqual(["600", true, 20]);
+      const metrics = page.locator(id(refs.metrics!));
+      const bars = metrics.getByText("Parallel (baseline)", { exact: true }).first();
+      expect(Math.round((await bars.boundingBox())!.y - await bottom(heading))).toBe(4);
+      const series = metrics.getByRole("columnheader", { name: "Series" });
+      expect(await series.evaluate(el => getComputedStyle(el).fontWeight)).toBe("400");
+      expect(Math.abs((await series.boundingBox())!.height - 24)).toBeLessThanOrEqual(0.5);
+      await page.goto(`${opened.live.url}#${refs.comparison}`);
+      const comparison = page.locator(id(refs.comparison!));
+      expect(Math.round((await comparison.getByRole("table").boundingBox())!.y - await bottom(comparison.getByText("Verdict", { exact: true })))).toBe(12);
+      await page.goto(`${opened.live.url}#${refs.diff}`);
+      const where = page.locator(id(refs.diff!)).getByRole("link", { name: /^line 1$/ });
+      expect(await where.evaluate(el => getComputedStyle(el).color)).toBe(await where.evaluate(el => getComputedStyle(el.parentElement!.parentElement!).color));
+    } finally { await f.close(); }
+  });
+
+  test(`Quiz and Demo keep the frame's leads, labels and controls in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const { refs } = f.cli(["submit"], [
+        { kind: "result", shape: "quiz", ref: "quiz", title: "Check the release", questions: [
+          { ref: "who", prompt: "1. Who reads the live design?", choices: [{ ref: "one", label: "One skill" }, { ref: "every", label: "Every step" }], answer: { choice: "one" }, explanation: "The other steps use the copy." },
+          { ref: "how", prompt: "2. How many tokens does the upload use?", answer: { number: 1 }, explanation: "One token." },
+        ] },
+        { kind: "result", shape: "prototype", ref: "demo", title: "Try it: how a row folds", demo: {
+          values: [{ name: "content", label: "Has content", initial: true }],
+          states: [{ name: "folded", label: "Folded", description: "The row shows one line." }, { name: "open", label: "Open" }], start: "folded",
+          actions: [{ name: "unfold", label: "Unfold", transitions: [{ from: ["folded"], when: { value: "content", eq: true }, to: "open" }] }],
+        } },
+      ]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      page.setDefaultTimeout(4000);
+      const bottom = async (target: ReturnType<typeof page.getByText>) => { const box = (await target.boundingBox())!; return box.y + box.height; };
+      await page.goto(`${opened.live.url}#${refs.quiz}`);
+      const quiz = page.locator(id(refs.quiz!));
+      await quiz.getByText(/ · lesson in progress$/).waitFor();
+      const lead = quiz.getByText(/^Practice only\./);
+      expect(Math.round((await lead.boundingBox())!.y - await bottom(quiz.getByRole("heading", { name: "Check the release" })))).toBe(4);
+      expect(await quiz.getByText("1. Who reads the live design?", { exact: true }).evaluate(el => getComputedStyle(el).fontWeight)).toBe("400");
+      expect((await quiz.locator("label").filter({ hasText: "One skill" }).boundingBox())!.height).toBe(24);
+      const numeric = quiz.locator('form[data-question="how"]');
+      await numeric.getByRole("textbox").fill("two");
+      await numeric.getByRole("button", { name: /^Check answer/ }).click();
+      await numeric.getByText("enter a number, such as 5 or 2.5", { exact: true }).waitFor();
+      await page.goto(`${opened.live.url}#${refs.demo}`);
+      const demo = page.locator(id(refs.demo!));
+      const demoLead = demo.getByText(/^Runs in this browser only\./);
+      expect(Math.round((await demoLead.boundingBox())!.y - await bottom(demo.getByRole("heading", { name: "Try it: how a row folds" })))).toBe(4);
+      const label = demo.getByText("Has content", { exact: true });
+      expect(Math.round((await demo.getByText("yes", { exact: true }).boundingBox())!.x - (await label.boundingBox())!.x)).toBe(112);
+    } finally { await f.close(); }
+  });
+
+  test(`Overview blocker, host notice and Topics align with the frame in ${colorScheme}`, async () => {
+    const f = await fixture();
+    try {
+      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      f.cli(["submit"], [{ kind: "task", ref: "release", title: "Publish release notes" }, { kind: "blocker", ref: "approval", text: "confirm the release window", tasks: ["release"] }]);
+      const page = await f.browser.newPage({ viewport, colorScheme });
+      page.setDefaultTimeout(4000);
+      await page.goto(opened.live.url);
+      await page.getByRole("region", { name: "Needs you · 1" }).getByRole("button", { name: /blocked just now/ }).waitFor();
+      await page.route(new URL("versions", opened.live.url).href, route => route.abort());
+      const notice = page.getByRole("status").filter({ hasText: "The Local Flow host stopped answering." });
+      await notice.waitFor({ timeout: 8000 });
+      const goal = page.getByRole("region", { name: "Overview", exact: true }).getByText("Goal", { exact: true });
+      expect(Math.round((await notice.locator('[aria-hidden="true"]').first().boundingBox())!.x - (await goal.boundingBox())!.x)).toBe(0);
+      await page.unroute(new URL("versions", opened.live.url).href);
+      f.cli(["submit"], [{ kind: "topic", ref: "notes", title: "Release checklist", summary: "Check before release.", body: "Check the publish window first.", sources: ["Local release notes"] }]);
+      await page.goto(`${opened.live.url}#topics`);
+      const topics = page.getByRole("region", { name: "Topic notes" });
+      const notes = topics.getByRole("heading", { name: /^Notes · 1/ });
+      await notes.waitFor();
+      const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByText("All tasks", { exact: true }).first();
+      expect(Math.round((await notes.boundingBox())!.x - (await crumb.boundingBox())!.x)).toBe(0);
     } finally { await f.close(); }
   });
 }

@@ -38,7 +38,7 @@ const progressState = computed(() => flow.value!.progressLists.blocked ? 'unreso
 #overview > .catch-up { margin-block-end: var(--spacing-4); }
 #overview > :is(section, nav, figure) ~ :is(section, nav, figure) { margin-block-start: var(--spacing-3); }
 #overview :deep(.overview-label), #overview > section > h2 { margin-block-end: var(--spacing-1); font: var(--text-small)/var(--leading-small) var(--font-sans); color: var(--color-subtext1); }
-#overview :deep(.row-number) { display: inline-block; min-inline-size: 28px; color: var(--color-subtext0); font-size: var(--text-small); }
+#overview :deep(.row-number) { display: inline-block; min-inline-size: 28px; color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
 #overview :deep(.fold-count) { max-inline-size: 50%; text-align: end; }
 #overview :deep(.fold-panel) { overflow-wrap: anywhere; }
 .overview-progress > :deep(.fold-panel) { padding-inline-start: 0; }

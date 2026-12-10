@@ -9,7 +9,7 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
 </script>
 
 <template>
-  <div class="grid gap-2">
+  <div class="grid gap-3">
     <section :id="c.verdict.anchor" class="grid grid-cols-[minmax(4rem,6rem)_minmax(0,1fr)] items-baseline gap-x-4" :data-outcome="c.verdict.outcome">
       <p class="text-small text-flow-subtext">Verdict</p>
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
@@ -18,7 +18,7 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
       </div>
     </section>
     <div class="relative overflow-x-auto">
-      <table class="comparison-grid w-full border-collapse tabular-nums [&_th]:min-w-40 [&_td]:min-w-40 [&_th]:text-small [&_th]:font-semibold [&_th]:text-flow-subtext [&_th]:py-1 [&_thead_th]:border-be [&_thead_th]:border-flow-line [&_th]:text-start [&_th]:align-top [&_td]:py-1 [&_td]:text-start [&_td]:align-top [&_tr:target]:bg-flow-accented">
+      <table class="comparison-grid w-full border-collapse tabular-nums [&_th]:min-w-40 [&_td]:min-w-40 [&_th]:text-small [&_th]:text-flow-subtext [&_th]:py-1 [&_thead_th]:border-be [&_thead_th]:border-flow-line [&_thead_th]:font-normal [&_thead_th]:leading-[var(--leading-small)] [&_th]:text-start [&_th]:align-top [&_td]:py-1 [&_td]:text-start [&_td]:align-top [&_tr:target]:bg-flow-accented">
         <thead>
           <tr>
             <th scope="col">Criterion</th>

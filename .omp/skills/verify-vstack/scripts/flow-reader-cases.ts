@@ -111,7 +111,7 @@ export async function results(f: Fixture, filter?: string) {
 					await entry.getByRole('button', { name: 'Sources · 1', exact: true }).waitFor();
 				} else if (family === 'quiz') {
 					const outcome = c.state === 'host-offline' ? /host is unavailable/i : c.state === 'no-storage' ? /Browser storage is unavailable/ :
-						c.state === 'pending' ? /waiting to sync/ : c.state === 'empty' ? /Enter an answer/ : c.state === 'wrong' ? /^Not yet\./ : /^Correct$/;
+						c.state === 'pending' ? /waiting to sync/ : c.state === 'empty' ? /^enter an answer$/ : c.state === 'wrong' ? /^not yet$/ : /^correct$/;
 					await entry.getByText(outcome).waitFor();
 				} else if (family === 'demo') {
 					await entry.getByText(c.state === 'open' ? 'Open' : 'Folded', { exact: true }).first().waitFor();
@@ -304,8 +304,10 @@ export async function states(f: Fixture) {
 	}, { check: openedBlocker });
 	const retained = f.migrate('old-notes', [{ type: 'page', id: 'page', title: 'Older notes' }, { type: 'stage', id: 'grill', skill: 'grill-with-docs', state: 'in-progress', order: 1 }, { type: 'background', id: 'earlier', stage: 'grill', title: 'Early notes', summary: 'Historical notes.', sections: [{ heading: 'Notes', body: 'The rationale was recorded before ordering.' }], sources: ['Historical notes'] }]);
 	f.send(retained, round(now, q('current', 'Move the reader to UI SDK now?')), pick('current'));
+	// The frame draws the boundary rows at the Stage's own column, outside any Earlier fold: a finished Stage.
+	f.finish(retained);
 	await f.view('retained', height, `${retained.live.url}#${retained.stage}`, async page => {
-		await unfold(page, /^Earlier in this Stage/);
 		await page.getByRole('heading', { name: 'Older entries, order not recorded' }).waitFor();
+		await page.getByRole('heading', { name: 'In order of publication' }).waitFor();
 	});
 }

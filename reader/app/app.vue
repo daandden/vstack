@@ -56,7 +56,7 @@ let arrived = false;
         </ReaderLink>
         <span v-else class="tasks-crumb-name quiet">All tasks</span>
         <span class="breadcrumb-divider tasks-divider" aria-hidden="true">/</span>
-        <strong>Flow</strong>
+        <strong class="font-semibold">Flow</strong>
       </div>
       <span class="quiet text-small">{{ failure ? "cannot be read" : "loading" }}</span>
     </nav>
@@ -84,7 +84,7 @@ let arrived = false;
         <section id="topics" class="topics-view" data-tab="topics" :hidden="tab !== 'topics'" aria-label="Topic notes">
           <TopicLinks :flow="flow" />
           <section v-if="flow.stageless.length" class="topics-history" aria-labelledby="topics-historical">
-            <h2 id="topics-historical" class="quiet">Older entries, order not recorded</h2>
+            <h2 id="topics-historical" class="quiet font-normal [font-family:inherit]">Older entries, order not recorded</h2>
             <StageEntryRow v-for="b in flow.stageless" :key="b.id" :block="b" />
           </section>
         </section>
@@ -98,7 +98,6 @@ let arrived = false;
   display: grid;
   gap: var(--spacing-2);
   padding-block-start: var(--spacing-2);
-  padding-inline: var(--spacing-4);
   color: var(--color-subtext1);
   overflow-wrap: anywhere;
 }
@@ -107,6 +106,6 @@ let arrived = false;
 .reader-notice-line > span:last-child { max-inline-size: 740px; }
 .reader-notice > p:not(.reader-notice-line) { max-inline-size: 680px; text-wrap: wrap; }
 .reader-notice + #reading { --reader-view-start: 0px; }
-.topics-view:not([hidden]) { display: grid; gap: var(--spacing-3); padding: var(--reader-view-start, var(--spacing-2)) var(--spacing-4) 0; }
+.topics-view:not([hidden]) { display: grid; gap: var(--spacing-3); padding-block-start: var(--reader-view-start, var(--spacing-2)); }
 .topics-history { display: grid; gap: var(--spacing-1); }
 </style>

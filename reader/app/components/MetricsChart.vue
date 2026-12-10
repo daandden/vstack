@@ -88,6 +88,6 @@ const table = useVueTable({
 
 th.chart-data-cell {
   color: var(--color-subtext0);
-  font-weight: 600;
+  font-weight: normal;
 }
 </style>
