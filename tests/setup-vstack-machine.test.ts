@@ -27,6 +27,19 @@ bash:
   gitGuard: true
 `;
 const KEY = { TYPESAFE_API_KEY: "fake-typesafe-key" };
+const DOOP_SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "doop", "scripts", "doop-service.ts");
+const DOOP_PLIST = "/Users/maintainer/doop/.doop-local/design.doop.local.plist";
+const DOOP_HEALTHY = {
+  state: "running",
+  plist: DOOP_PLIST,
+  dir: "/Users/maintainer/doop",
+  release: { current: "v0.17.0", stable: true, latest: "v0.17.0", newer: false },
+  listener: { addresses: ["127.0.0.1:4400"], loopbackOnly: true },
+  health: { url: "http://127.0.0.1:4400/healthz", ok: true },
+  problems: [],
+  remedy: [],
+};
+const doopReport = (patch: Record<string, unknown>) => ({ ...DOOP_HEALTHY, ...patch });
 
 let dir: string;
 let n = 0;
@@ -44,6 +57,7 @@ function machineFixture(options: {
   config?: string;
   credentials?: boolean;
   tern?: "missing" | "foreign" | "correct";
+  doop?: Record<string, unknown> | "crash" | "stall";
 } = {}) {
   const root = join(dir, `case-${++n}`);
   const home = join(root, "home");
@@ -60,6 +74,10 @@ function machineFixture(options: {
   writeFileSync(join(bin, "omp"), `#!/bin/sh\nexec "${process.execPath}" "${FAKE_OMP}" "$@"\n`, { mode: 0o755 });
   const ovnfs = join(options.ovnfs === "config" ? home : bin, "ovnfs");
   const ovnfsLog = join(root, "ovnfs.log");
+  const doopLog = join(root, "doop.log");
+  const doopReport = typeof options.doop === "string" ? "" : JSON.stringify(options.doop ?? DOOP_HEALTHY);
+  const doopBody = options.doop === "crash" ? "echo 'doop-service crashed' >&2; exit 3" : options.doop === "stall" ? `exec '${Bun.which("sleep")}' 40` : `printf '%s\\n' '${doopReport}'`;
+  writeFileSync(join(bin, "bun"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${doopLog}'\n${doopBody}\n`, { mode: 0o755 });
   const status = options.daemon === "stopped"
     ? "printf '%s\\n' 'not running' >&2; exit 1"
     : `printf '%s\\n' '${JSON.stringify({ version: 5, build_version: options.daemon === "mismatched" ? "v0.10.0" : "v0.11.0" })}'`;
@@ -106,7 +124,8 @@ esac
     expect(r.exitCode).toBe(0);
     return JSON.parse(r.stdout.toString()).plugins;
   };
-  return { home, cwd, bin, configPath, ovnfs, invoke, readConfig, checks, ovnfsCalls, writes, ternWrites, ternPlugins };
+  const doopCalls = () => existsSync(doopLog) ? readFileSync(doopLog, "utf8").trim().split("\n") : [];
+  return { home, cwd, bin, configPath, ovnfs, invoke, readConfig, checks, ovnfsCalls, writes, ternWrites, ternPlugins, doopCalls };
 }
 
 const problems = (checks: Check[]) => checks.filter((c) => c.status === "fail" || c.status === "warn").map((c) => [c.id, c.status]);
@@ -332,4 +351,76 @@ test("without Tern the machine CLI omits the plugin check and refuses its setter
   expect(setter.stderr).toContain("tern is not on PATH");
   expect(f.writes()).toEqual([]);
   expect(f.ternWrites()).toEqual([]);
+});
+
+test("local Doop passes when the Doop Utility reports it running, loopback-only, healthy, and at the newest stable release", () => {
+  const f = machineFixture();
+  const r = f.invoke();
+  expect(r.code).toBe(0);
+  expect(JSON.parse(r.stdout).checks.find((c: Check) => c.id === 15)).toEqual({ id: 15, name: "local Doop", status: "ok" });
+  expect(f.doopCalls()).toEqual([`${DOOP_SCRIPT} check --json`]);
+});
+
+test.each([
+  ["stopped", doopReport({ state: "stopped", listener: undefined, health: undefined, problems: ["Doop is stopped"], remedy: [`launchctl bootstrap gui/501 ${DOOP_PLIST}`] })],
+  ["missing", { state: "missing", plist: "/nowhere/design.doop.local.plist", dir: null, problems: ["no Doop launchd plist"], remedy: ["check the path"] }],
+  ["not-found", { state: "not-found", plist: null, dir: null, problems: ["no job is loaded"], remedy: ["pass --plist"] }],
+  ["not-supported", { state: "not-supported", plist: null, dir: null, problems: ["no launchd"], remedy: [] }],
+  ["exposed", doopReport({ listener: { addresses: ["0.0.0.0:4400"], loopbackOnly: false }, problems: ["not only on loopback"], remedy: ["set HOST=127.0.0.1"] })],
+  ["unhealthy", doopReport({ health: { url: "http://127.0.0.1:4400/healthz", ok: false, detail: "curl exited 7" }, problems: ["/healthz did not answer"] })],
+  ["not at a stable release", doopReport({ release: { current: null, stable: false, latest: "v0.18.0", newer: null }, problems: ["HEAD is not at a release tag"] })],
+  ["newer release", doopReport({ release: { current: "v0.17.0", stable: true, latest: "v0.18.0", newer: true }, problems: ["a newer stable release v0.18.0 exists"] })],
+  ["latest unknown", doopReport({ release: { current: "v0.17.0", stable: true, latest: null, newer: null }, problems: ["latest release is unknown"] })],
+  ["running with another reported problem", doopReport({ problems: ["an unlisted problem"] })],
+  ["unknown state", doopReport({ state: "exploded" })],
+  ["crash", "crash" as const],
+])("a %s Doop warns with a remedy and never fails the machine", (_case, doop) => {
+  const f = machineFixture({ doop });
+  const r = f.invoke();
+  expect(r.code).toBe(0);
+  const check = JSON.parse(r.stdout).checks.find((c: Check) => c.id === 15);
+  expect(check).toMatchObject({ id: 15, name: "local Doop", status: "warn" });
+  expect(check.detail.length).toBeGreaterThan(0);
+  expect(check.remedy.length).toBeGreaterThan(0);
+  expect(problems(JSON.parse(r.stdout).checks)).toEqual([[15, "warn"]]);
+  expect(f.invoke([]).stdout).toContain("WARN 15 local Doop: ");
+});
+
+test("without a path or loaded job, the not-found remedy names machine.ts's path flags", () => {
+  const f = machineFixture({ doop: { state: "not-found", plist: null, dir: null, problems: ["no job is loaded"], remedy: ["pass --plist"] } });
+  const remedy = f.checks().find((c) => c.id === 15)?.remedy ?? "";
+  expect(remedy).toContain("--doop-plist");
+  expect(remedy).toContain("--doop-dir");
+});
+
+test("a Doop check that stalls past its deadline warns instead of hanging setup", () => {
+  const f = machineFixture({ doop: "stall" });
+  const started = performance.now();
+  const r = f.invoke(["--json"]);
+  const elapsed = performance.now() - started;
+  expect(elapsed).toBeGreaterThanOrEqual(20_000);
+  expect(elapsed).toBeLessThan(30_000);
+  expect(r.code).toBe(0);
+  expect(JSON.parse(r.stdout).checks.find((c: Check) => c.id === 15)).toMatchObject({ id: 15, name: "local Doop", status: "warn" });
+}, 35_000);
+
+test.each([
+  ["--doop-plist", DOOP_PLIST, "--plist"],
+  ["--doop-dir", "/Users/maintainer/doop", "--dir"],
+] as const)("%s reaches the Doop Utility's check and its update remedy", (flag, path, scriptFlag) => {
+  const f = machineFixture({ doop: doopReport({ release: { current: "v0.17.0", stable: true, latest: "v0.18.0", newer: true }, problems: ["a newer stable release v0.18.0 exists"], remedy: [`bun '${DOOP_SCRIPT}' update ${scriptFlag} '${path}'`] }) });
+  const r = f.invoke(["--json", flag, path]);
+  expect(r.code).toBe(0);
+  expect(f.doopCalls()).toEqual([`${DOOP_SCRIPT} check --json ${scriptFlag} ${path}`]);
+  const remedy = JSON.parse(r.stdout).checks.find((c: Check) => c.id === 15).remedy as string;
+  expect(remedy).toMatch(new RegExp(`doop-service\\.ts'? update ${scriptFlag} '?${path.replaceAll(".", "\\.")}'?`));
+  expect(f.invoke([flag, path]).code).toBe(0);
+});
+
+test("Doop path flags are exclusive and need a value", () => {
+  const f = machineFixture();
+  for (const args of [["--doop-plist", DOOP_PLIST, "--doop-dir", "/Users/maintainer/doop"], ["--json", "--doop-plist"], ["--doop-dir"]]) {
+    expect(f.invoke(args).code).toBe(2);
+  }
+  expect(f.doopCalls()).toEqual([]);
 });

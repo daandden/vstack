@@ -253,8 +253,8 @@ The agreed visual account of a change's architecture, including responsibilities
 _Avoid_: code scaffold, implementation plan
 
 **Design baseline**:
-The OpenPencil .fig file that one change agreed on, identified by its recorded SHA-256. implement and Verify build and check against it, while the live design document can keep changing.
-_Avoid_: design handoff, mockup, PNG export
+The fixed design reference agreed for one change and identified by the recorded SHA-256 of each file. It is distinct from the editable live design.
+_Avoid_: design handoff, draft mockup, live canvas
 
 **Blast radius**:
 The review axis that lists what code outside a diff depends on and may break. code-review runs it through the blast-radius skill, and a PR body reports it under its Blast Radius heading. It is not a security review.

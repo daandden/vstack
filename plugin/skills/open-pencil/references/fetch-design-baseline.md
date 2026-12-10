@@ -2,7 +2,7 @@
 
 ## Fetch for implement or Verify
 
-Use the PikPak file ID and full SHA-256 in the spec. Use the official PikPak CLI with the same `Read & write files` Personal Access Token as handoff. Supply it privately as `PIKPAK_TOKEN` to the CLI process only. Keep it out of command arguments, logs, transcripts, and vstack files. Use no cached login or other store. The token can write, but this fetch authorizes only a download.
+Use the PikPak file ID and full SHA-256 in the spec. Use the official PikPak CLI with the `Read & write files` Personal Access Token that the original handoff used. Supply it privately as `PIKPAK_TOKEN` to the CLI process only. Keep it out of command arguments, logs, transcripts, and vstack files. Use no cached login or other store. The token can write, but this fetch authorizes only a download.
 
 PikPak accepted a file upload with a `Read files` token in the live proof, so a second token did not enforce write protection. Verify integrity using the exact file ID and agreed SHA-256.
 

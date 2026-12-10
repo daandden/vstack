@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import type { Report as DoopReport, State as DoopState, Target as DoopTarget } from "../../doop/scripts/doop-service.ts";
 import { checkOvnfsBuild, resolveOvnfs } from "../../vstack-worktree/scripts/ovnfs.ts";
 
 const JUDGE = "typesafe/jev-latest";
@@ -19,7 +20,7 @@ type Problem = Extract<Result, { status: "fail" | "warn" }>;
 const isProblem = (r: Result): r is Problem => r.status === "fail" || r.status === "warn";
 
 function usage(message: string): never {
-  console.error(`${message}\nUsage: machine.ts [--json]\n       machine.ts --set judge|isolation|clone|ratchet|backend|gitGuard|tern...`);
+  console.error(`${message}\nUsage: machine.ts [--json] [--doop-plist <path> | --doop-dir <dir>]\n       machine.ts --set judge|isolation|clone|ratchet|backend|gitGuard|tern...`);
   process.exit(2);
 }
 
@@ -31,6 +32,61 @@ const TERN_PLUGINS = [
   { id: "vstack-clean", check: 13 },
 ].map(plugin => ({ ...plugin, dir: join(import.meta.dir, "..", "..", "..", "tern", plugin.id) }));
 const ternLinkCommand = (dir: string) => `tern plugin link '${dir.replaceAll("'", "'\\''")}'`;
+
+const DOOP_SERVICE = join(import.meta.dir, "..", "..", "doop", "scripts", "doop-service.ts");
+const DOOP_CHECK_MS = 20_000;
+const DOOP_STATES: readonly DoopState[] = ["running", "stopped", "missing", "not-found", "not-supported"];
+const shellQuote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
+const doopArgs = (target: DoopTarget) => (target.kind === "loaded" ? [] : [`--${target.kind}`, target.path]);
+type DoopSummary = Pick<DoopReport, "state" | "problems" | "remedy">;
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((s) => typeof s === "string");
+const isDoopState = (value: unknown): value is DoopState => DOOP_STATES.some((state) => state === value);
+
+function doopSummary(value: unknown): DoopSummary | null {
+  if (typeof value !== "object" || value === null || !("state" in value) || !("problems" in value) || !("remedy" in value)) return null;
+  const { state, problems, remedy } = value;
+  return isDoopState(state) && isStrings(problems) && isStrings(remedy) ? { state, problems, remedy } : null;
+}
+
+async function doopCheck(target: DoopTarget): Promise<Result> {
+  const name = "local Doop";
+  const args = doopArgs(target);
+  const warnUnreported = (why: string): Result => ({
+    id: 15,
+    name,
+    status: "warn",
+    detail: `the Doop Utility's check did not report (${why})`,
+    remedy: `run bun ${[shellQuote(DOOP_SERVICE), "check", ...args.map(shellQuote)].join(" ")} and fix what it reports; Doop is optional, so setup passes without it`,
+  });
+  const p = Bun.spawn([Bun.which("bun") ?? process.execPath, DOOP_SERVICE, "check", "--json", ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((done) => {
+    timer = setTimeout(() => {
+      p.kill("SIGKILL");
+      done(null);
+    }, DOOP_CHECK_MS);
+  });
+  const finished = await Promise.race([Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]), deadline]);
+  clearTimeout(timer);
+  if (!finished) return warnUnreported(`it did not finish within ${DOOP_CHECK_MS / 1000} seconds`);
+  const [stdout, stderr, code] = finished;
+  if (code !== 0) return warnUnreported(`exit ${code}: ${stderr.trim() || stdout.trim()}`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch (error) {
+    return warnUnreported((error as Error).message);
+  }
+  const report = doopSummary(parsed);
+  if (!report) return warnUnreported("its report has no known state, problems, and remedy");
+  const { state, problems } = report;
+  if (state === "running" && problems.length === 0) return { id: 15, name, status: "ok" };
+  const remedies = state === "not-found"
+    ? ["pass the Doop install's launchd plist with --doop-plist <path> or its directory with --doop-dir <dir> and run machine.ts again, or skip Doop"]
+    : report.remedy;
+  const detail = problems.length ? problems.join("; ") : "it is not running healthy at the newest stable release";
+  return { id: 15, name, status: "warn", detail: `Doop is ${state.replace("-", " ")}: ${detail}`, remedy: remedies.length ? remedies.join("; ") : "none needed for setup; Doop is optional" };
+}
 
 async function tern(...args: string[]): Promise<string> {
   if (!TERN) throw new Error("tern is not on PATH");
@@ -68,7 +124,7 @@ async function settings(): Promise<Map<string, unknown>> {
   return map;
 }
 
-async function check(): Promise<Result[]> {
+async function check(doop: DoopTarget): Promise<Result[]> {
   // `config list` runs first and alone: on a HOME with no agent.db yet, two omp processes that start together
   // can both create its tables, and the loser fails with "table settings already exists".
   const cfg = await settings();
@@ -281,6 +337,8 @@ async function check(): Promise<Result[]> {
       : { id: 14, name: "ovnfs build", status: "ok" });
   }
 
+  results.push(await doopCheck(doop));
+
   return results;
 }
 
@@ -335,11 +393,21 @@ async function main(argv: string[]) {
     return 0;
   }
 
-  const json = argv.length === 1 && argv[0] === "--json";
-  if (argv.length !== 0 && !json) usage(`unknown arguments: ${argv.join(" ")}`);
+  let json = false;
+  let doop: DoopTarget = { kind: "loaded" };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--json") json = true;
+    else if (arg === "--doop-plist" || arg === "--doop-dir") {
+      const value = argv[++i];
+      if (!value || value.startsWith("--")) usage(`${arg} needs a path`);
+      if (doop.kind !== "loaded") usage("give --doop-plist or --doop-dir, not both");
+      doop = { kind: arg === "--doop-plist" ? "plist" : "dir", path: value };
+    } else usage(`unknown arguments: ${argv.slice(i).join(" ")}`);
+  }
   if (!OMP) usage("omp is not on PATH; setup-vstack needs the omp CLI");
 
-  const results = await check();
+  const results = await check(doop);
   const problems = results.filter(isProblem);
   if (json) {
     console.log(JSON.stringify({ checks: results }));
