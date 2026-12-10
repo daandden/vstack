@@ -44,6 +44,7 @@
                   },
                   {
                     "label": "Keep Stage tabs, order each Stage chronologically",
+                    "as_today": true,
                     "does": "Keep each skill run as its own reading tab and interleave its Results and questions by creation order.",
                     "gains": [
                       "The present Stage separation remains familiar."
@@ -97,7 +98,7 @@
             "questions": [
               {
                 "title": "When earlier content is answered or revised, should the update create a new chronological entry?",
-                "description": "Creation order alone does not settle later changes. For example, an earlier question may receive an answer after a research Result has appeared. The original content can stay in its original place in either option; the choice is how readers discover its later answer or revision.",
+                "description": "For example, an earlier question may receive an answer after a research Result has appeared. The original content can stay in its original place in either option; the choice is how readers discover its later answer or revision.",
                 "brief": {
                   "ask_reason": "undecided-by-evidence",
                   "evidence_checked": "The confirmed creation-order decision says where new content belongs. It does not cover later answers or revisions.",
@@ -108,6 +109,7 @@
                 "options": [
                   {
                     "label": "Update the original block in place",
+                    "as_today": true,
                     "does": "Keep answers with their questions and the latest Result at its original creation position, with accessible revision history.",
                     "gains": [
                       "The page stays concise and avoids repeating content."
@@ -204,6 +206,7 @@
                   },
                   {
                     "label": "Keep Stage tabs, order each Stage chronologically",
+                    "as_today": true,
                     "does": "Keep each skill run as its own reading tab and interleave its Results and questions by creation order.",
                     "gains": [
                       "The present Stage separation remains familiar."
@@ -268,6 +271,7 @@
                   },
                   {
                     "label": "Keep Stage tabs, order each Stage chronologically",
+                    "as_today": true,
                     "does": "Keep each skill run as its own reading tab and interleave its Results and questions by creation order.",
                     "gains": [
                       "The present Stage separation remains familiar."
@@ -338,6 +342,7 @@
                   },
                   {
                     "label": "Keep Stage tabs, order each Stage chronologically",
+                    "as_today": true,
                     "does": "Keep each skill run as its own reading tab and interleave its Results and questions by creation order.",
                     "gains": [
                       "The present Stage separation remains familiar."
@@ -399,6 +404,7 @@
                   },
                   {
                     "label": "Keep Stage tabs, order each Stage chronologically",
+                    "as_today": true,
                     "does": "Keep each skill run as its own reading tab and interleave its Results and questions by creation order.",
                     "gains": [
                       "The present Stage separation remains familiar."
@@ -460,6 +466,7 @@
                   },
                   {
                     "label": "Keep Stage tabs, order each Stage chronologically",
+                    "as_today": true,
                     "does": "Keep each skill run as its own reading tab and interleave its Results and questions by creation order.",
                     "gains": [
                       "The present Stage separation remains familiar."

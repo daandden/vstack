@@ -2,17 +2,31 @@ import { useReaderState } from "~/composables/reader";
 import { savedState } from "~/composables/reload";
 
 export const current = ref<string>();
-export const mapOpen = ref(false);
-export const mapTab = ref("stages");
-export const jumpOpen = ref(false);
+export const openMenu = ref<"Stages" | "Contents" | "Reader">();
+export const singleKeys = ref(true);
 export const tab = ref("overview");
+export const stageCards = shallowReactive(new Map<string, string>());
+export const readerFolds = shallowReactive(new Set<string>());
+
+export function setReaderFold(id: string, open: boolean) {
+  if (open) readerFolds.add(id);
+  else readerFolds.delete(id);
+}
+
+function openReaderFolds(el: HTMLElement | null | undefined, includeTarget: boolean) {
+  if (includeTarget && el?.dataset.readerFoldToggle) setReaderFold(el.dataset.readerFoldToggle, true);
+  if (includeTarget && el?.dataset.readerFoldTarget) setReaderFold(el.dataset.readerFoldTarget, true);
+  if (el?.dataset.foldTarget) {
+    const trigger = document.getElementById(el.dataset.foldTarget)?.dataset.readerFoldToggle;
+    if (trigger) setReaderFold(trigger, true);
+  }
+  for (let node = el; node; node = node.parentElement) {
+    if (node.dataset.readerFoldPanel) setReaderFold(node.dataset.readerFoldPanel, true);
+  }
+}
 
 const shown = (el: Element) => el.getClientRects().length > 0;
-export const stops = () => [...document.querySelectorAll<HTMLElement>("[data-stop]:not(details[open])")].filter(el => {
-  if (!shown(el)) return false;
-  const parent = el.matches("details[data-reading-fold] > summary") ? el.parentElement?.parentElement : el.parentElement;
-  return !parent?.closest("details[data-reading-fold]:not([open])");
-});
+const stops = () => [...document.querySelectorAll<HTMLElement>("[data-stop]")].filter(shown);
 const tabs = () => [...document.querySelectorAll<HTMLElement>("[data-tab]")].map((el) => el.dataset.tab!);
 export const tabOf = (el: Element) => el.closest<HTMLElement>("[data-tab]")?.dataset.tab;
 
@@ -28,14 +42,6 @@ function findTarget(id: string): HTMLElement | null {
   return el;
 }
 
-export function resolve(id: string): HTMLElement | null {
-  const el = findTarget(id);
-  const fold = el?.dataset.foldTarget ? document.getElementById(el.dataset.foldTarget) : el;
-  if (fold instanceof HTMLDetailsElement && fold.hasAttribute("data-reading-fold")) fold.open = true;
-  for (let parent = el?.parentElement; parent; parent = parent.parentElement) if (parent instanceof HTMLDetailsElement) parent.open = true;
-  return el;
-}
-
 async function reveal(el: HTMLElement) {
   const owner = tabOf(el);
   if (owner && owner !== tab.value) {
@@ -45,7 +51,7 @@ async function reveal(el: HTMLElement) {
 }
 
 function focusOn(el: HTMLElement) {
-  if (!el.matches("a[href], button, input, select, summary, textarea, [tabindex]")) el.tabIndex = -1;
+  if (!el.matches("a[href], button, input, select, textarea, [tabindex]")) el.tabIndex = -1;
   el.focus({ preventScroll: true });
 }
 
@@ -61,23 +67,74 @@ function bringIntoView(el: HTMLElement) {
   if (!isWholeTab || startHiddenUnderHeader) place(el);
 }
 
-export async function goTo(id: string, focus: boolean, replaceFragment = false): Promise<boolean> {
+export async function goTo(id: string, focus: boolean, replaceFragment = false, keepCard = false): Promise<boolean> {
   if (typingField(document.activeElement)) {
     heldMove = { id, focus, replaceFragment };
     return true;
   }
+  const f = useReaderState().flow.value;
+  if (f?.stage.has(id)) stageCards.delete(id);
+  const existing = findTarget(id);
+  const question = f?.question.get(id) ?? f?.question.get(existing?.closest<HTMLElement>("[data-reading]")?.dataset.reading ?? "");
+  if (question?.open && !keepCard) stageCards.set(question.stage, question.id);
   document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
   await nextTick();
-  const el = resolve(id);
+  openReaderFolds(findTarget(id), true);
+  await nextTick();
+  const el = findTarget(id);
   if (!el) return false;
+  const entering = tabOf(el) !== tab.value;
   await reveal(el);
-  bringIntoView(el);
+  if (entering && (el.dataset.tab !== undefined || el.closest("[data-stage-card]")?.getAttribute("data-reading") === el.id)) {
+    scrollTo({ top: 0, behavior: "instant" });
+    keepSelectionAtCurrentScroll();
+  } else bringIntoView(el);
   const stop = el.closest<HTMLElement>("[data-stop]");
   if (stop) current.value = stop.id;
   else markFromScroll();
   if (focus) focusOn(el);
   if (replaceFragment) history.replaceState(null, "", `#${id}`);
   return true;
+}
+
+export async function applyReaderUpdate(change: () => void) {
+  const { flow } = useReaderState();
+  const previous = flow.value;
+  const anchor = readingAnchor();
+  const focused = document.activeElement;
+  const stage = tab.value;
+  const wasActive = previous?.stage.get(stage)?.state === "in-progress";
+  const oldCard = previous?.stageEntries.get(stage)?.openEntry;
+  const openEntry = wasActive ? stageCards.get(stage) ?? oldCard?.id : undefined;
+  change();
+  const updated = flow.value;
+  const finished = wasActive && updated?.stage.get(stage)?.state === "finished";
+  if (!finished && oldCard?.kind === "question" && !stageCards.has(stage)
+    && previous?.question.get(oldCard.id)?.open && updated?.question.get(oldCard.id)?.open === false) {
+    stageCards.set(stage, oldCard.id);
+  }
+  const question = previous && updated !== previous
+    ? updated?.waiting.byStage.get(tab.value)?.items.findLast(({ q }) => !previous.question.has(q.id))?.q
+    : undefined;
+  await nextTick();
+  let target = anchor?.el;
+  let focus = focused instanceof HTMLElement ? focused : undefined;
+  if (finished) {
+    stageCards.delete(stage);
+    for (const id of new Set([openEntry, anchor?.el.id])) if (id) {
+      document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
+      openReaderFolds(findTarget(id), true);
+    }
+    await nextTick();
+    if (anchor && !anchor.el.isConnected) target = findTarget(anchor.el.id) ?? undefined;
+    if (focus && !focus.isConnected) {
+      const key = focusKey(focus);
+      focus = key ? findFocus(key) ?? undefined : undefined;
+    }
+  }
+  if (focus && focus !== document.body && focus.isConnected && shown(focus) && document.activeElement !== focus) focus.focus({ preventScroll: true });
+  restoreReadingAnchor(target && anchor ? { el: target, top: anchor.top } : undefined);
+  if (question) await goTo(question.id, true, true);
 }
 
 async function select(el: HTMLElement | undefined) {
@@ -135,17 +192,10 @@ export function onScroll() {
   markFromScroll();
 }
 
-function hidingDisclosure(el: Element): HTMLDetailsElement | undefined {
-  for (let child = el; child.parentElement; child = child.parentElement) {
-    const parent = child.parentElement;
-    if (parent instanceof HTMLDetailsElement && !parent.open && child !== parent.querySelector(":scope > summary")) return parent;
-  }
-}
-
 export function readingAnchor(): { el: HTMLElement; top: number } | undefined {
   const visible = (el: Element | null) => {
     const box = el?.getBoundingClientRect();
-    return !!el && !!box && box.top < innerHeight && box.bottom > 0 && !hidingDisclosure(el);
+    return !!el && !!box && box.top < innerHeight && box.bottom > 0;
   };
   const target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
   const selected = current.value ? document.getElementById(current.value) : null;
@@ -162,81 +212,68 @@ export function restoreReadingAnchor(anchor: ReturnType<typeof readingAnchor>) {
   keepSelectionAtCurrentScroll();
 }
 
-const readingDetail = "details:is([id], [data-reload-key]):not([data-navigation-fold])";
-const readingDetails = () => document.querySelectorAll<HTMLDetailsElement>(readingDetail);
-const detailKey = (el: HTMLDetailsElement) => el.id || JSON.stringify([el.parentElement?.closest("[id]")?.id, el.dataset.reloadKey]);
 const generatedId = /^v-\d/;
 
 function focusKey(el: Element): string | undefined {
   if (!(el instanceof HTMLElement)) return;
   if (el.dataset.reloadFocus) return `control:${el.dataset.reloadFocus}`;
   if (el.id && !generatedId.test(el.id)) return `id:${el.id}`;
-  if (el.matches("summary") && el.parentElement instanceof HTMLDetailsElement && el.parentElement.matches(readingDetail)) {
-    return `summary:${detailKey(el.parentElement)}`;
-  }
   if (el instanceof HTMLAnchorElement && el.hasAttribute("href")) {
-    const scope = el.closest("[id], details[data-reload-key]");
-    return `link:${JSON.stringify([scope instanceof HTMLDetailsElement ? detailKey(scope) : scope?.id, el.getAttribute("href")])}`;
+    return `link:${JSON.stringify([el.closest("[id]")?.id, el.getAttribute("href")])}`;
   }
 }
 
 function findFocus(key: string) {
   if (key.startsWith("id:")) return document.getElementById(key.slice(3));
-  const matches = [...document.querySelectorAll<HTMLElement>("summary, [data-reload-focus], a[href]")].filter(el => focusKey(el) === key);
+  const matches = [...document.querySelectorAll<HTMLElement>("[data-reload-focus], a[href]")].filter(el => focusKey(el) === key);
   return matches.length === 1 ? matches[0] : undefined;
-}
-
-function revealAncestors(el: HTMLElement | null | undefined) {
-  for (let fold = el && hidingDisclosure(el); fold; fold = hidingDisclosure(fold)) fold.open = true;
 }
 
 export function captureReadingPlace() {
   const anchor = readingAnchor();
   const focused = document.activeElement;
   return {
+    stageCard: stageCards.get(tab.value),
+    readerFolds: [...readerFolds],
+    resultRevisions: Array.from(document.querySelectorAll("[data-result-revision]"), el => el.id),
     hash: location.hash, tab: tab.value, current: current.value, y: scrollY,
     anchor: anchor?.el.id, top: anchor?.top,
-    openDetails: [...readingDetails()].filter(el => el.open).map(detailKey),
     focusKey: focused ? focusKey(focused) : undefined,
     selection: focused instanceof HTMLTextAreaElement ? [focused.selectionStart, focused.selectionEnd] : undefined,
   };
 }
 
 export async function restoreReadingPlace(value: unknown): Promise<boolean> {
-  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", focusKey: "string", focus: "string", selection: "number pair", anchor: "string", top: "number" });
+  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", readerFolds: "list", resultRevisions: "list", stageCard: "string", focusKey: "string", focus: "string", selection: "number pair", anchor: "string", top: "number" });
   if (!saved || saved.hash !== location.hash) return false;
   if (!tabs().includes(saved.tab)) return false;
   tab.value = saved.tab;
+  if (saved.stageCard) stageCards.set(saved.tab, saved.stageCard);
+  for (const fold of saved.readerFolds ?? saved.openDetails ?? saved.folds ?? []) if (typeof fold === "string") setReaderFold(fold, true);
   if (saved.current !== undefined) current.value = saved.current;
   await nextTick();
-  if (saved.openDetails) {
-    const open = new Set(saved.openDetails);
-    for (const el of readingDetails()) {
-      if (el.open !== open.has(detailKey(el))) el.open = !el.open;
-    }
-  } else {
-    // Before this format, `details` held ordinals in a layout that no longer exists.
-    // Restore only the old ID-based folds, anchor, and focus.
-    for (const id of saved.folds ?? []) {
-      const el = typeof id === "string" && document.getElementById(id);
-      if (el instanceof HTMLDetailsElement && el.hasAttribute("data-reading-fold")) el.open = true;
-    }
+  const fragment = saved.hash.length > 1 ? decodeURIComponent(saved.hash.slice(1)) : "";
+  const id = saved.anchor || fragment;
+  if (id) document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
+  const revisions = saved.resultRevisions ?? (fragment !== id ? [fragment] : []);
+  for (const revision of revisions) {
+    if (typeof revision === "string" && revision) document.dispatchEvent(new CustomEvent("flow-reveal", { detail: revision }));
   }
-  const id = saved.anchor || (saved.hash.length > 1 ? decodeURIComponent(saved.hash.slice(1)) : "");
-  if (id) {
-    document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
-    await nextTick();
-  }
-  const anchor = saved.openDetails ? findTarget(id) : resolve(id);
+  await nextTick();
+  const anchor = findTarget(id);
   const field = saved.focusKey ? findFocus(saved.focusKey)
     : saved.focus && !generatedId.test(saved.focus) ? document.getElementById(saved.focus) : null;
-  if (!saved.openDetails) revealAncestors(field);
+  if (!saved.readerFolds) {
+    openReaderFolds(anchor, !saved.openDetails);
+    openReaderFolds(field, false);
+    await nextTick();
+  }
   await document.fonts.ready;
   await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
   field?.focus({ preventScroll: true });
   if (field instanceof HTMLTextAreaElement && saved.selection) field.setSelectionRange(saved.selection[0], saved.selection[1]);
   scrollTo({ top: saved.y, behavior: "instant" });
-  if (anchor && saved.top !== undefined && !hidingDisclosure(anchor)) restoreReadingAnchor({ el: anchor, top: saved.top });
+  if (anchor && saved.top !== undefined && shown(anchor)) restoreReadingAnchor({ el: anchor, top: saved.top });
   keepSelectionAtCurrentScroll();
   return true;
 }
@@ -288,34 +325,32 @@ export function onHashChange() {
     restoreTypingPositionAfterFragmentNavigation();
     return;
   }
-  mapOpen.value = false;
-  jumpOpen.value = false;
+  openMenu.value = undefined;
   void goTo(id, true);
 }
 
 export function onKey(e: KeyboardEvent) {
   const { flow } = useReaderState();
   if (!shortcutEligible(e)) return;
-  if (e.key === "m" && !jumpOpen.value) {
+  if (!singleKeys.value && e.key.length === 1) return;
+  if (e.key === "m" || e.key === "g") {
     e.preventDefault();
-    if (!mapOpen.value) mapTab.value = "stages";
-    mapOpen.value = !mapOpen.value;
+    const name = e.key === "m" ? "Stages" : "Contents";
+    openMenu.value = openMenu.value === name ? undefined : name;
     return;
   }
-  if (e.key === "g" && !mapOpen.value) {
-    e.preventDefault();
-    jumpOpen.value = !jumpOpen.value;
-    return;
-  }
-  if (mapOpen.value || jumpOpen.value) return;
+  if (openMenu.value) return;
   if (e.key === "n") {
-    const focusedStage = flow.value?.stage.has(tab.value) ? tab.value : undefined;
-    const queue = (flow.value?.next ?? []).map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => !!el && (!focusedStage || tabOf(el) === focusedStage));
-    if (!queue.length) return;
+    const f = flow.value;
+    const items = f?.stage.has(tab.value) ? f.waiting.byStage.get(tab.value)?.items : f?.waiting.items;
+    if (!items?.length) return;
     e.preventDefault();
-    const at = queue.findIndex((el) => el.id === current.value);
-    void select(queue[(at + 1) % queue.length]);
+    const selected = items.findIndex(({ id }) => id === current.value);
+    const card = stageCards.get(tab.value);
+    const at = selected >= 0 || !card ? selected : items.findIndex(({ id }) => id === card);
+    const id = items[(at + 1) % items.length]!.q.id;
+    history.replaceState(null, "", `#${id}`);
+    void goTo(id, true);
   } else if (e.key === "j" || e.key === "ArrowDown") {
     e.preventDefault();
     step(stops(), 1);
@@ -337,7 +372,6 @@ export function onClick(e: MouseEvent) {
   const id = decodeURIComponent(a.getAttribute("href")!.slice(1));
   e.preventDefault();
   if (location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);
-  mapOpen.value = false;
-  jumpOpen.value = false;
-  void goTo(id, true);
+  openMenu.value = undefined;
+  void goTo(id, true, false, !!a.closest('[data-menu="Contents"]'));
 }

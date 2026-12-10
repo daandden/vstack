@@ -89,7 +89,9 @@ function pageMeasurer(probe: HTMLElement) {
   };
 }
 
-export async function drawMermaid(source: string, focus: string[]): Promise<Drawn> {
+export async function drawMermaid(source: string, focus: string[], { todayLetter, nodeLabels, element }: {
+  todayLetter?: string; nodeLabels?: ReadonlyMap<string, string>; element?: HTMLElement;
+} = {}): Promise<Drawn> {
   await document.fonts.ready;
   const { detectType, load, parse: parseModel, render } = await import("pele/lazy");
   await load(detectType(source));
@@ -98,8 +100,16 @@ export async function drawMermaid(source: string, focus: string[]): Promise<Draw
   probe.setAttribute("aria-hidden", "true");
   document.body.append(probe);
   try {
-    const fontSize = parseFloat(getComputedStyle(document.body).fontSize);
+    const fontSize = parseFloat(getComputedStyle(element ?? document.body).fontSize);
     const model = parseModel(source, { config: DIAGRAM_CONFIG });
+    if (nodeLabels && model.type === "flowchart") for (const [id, text] of nodeLabels) model.nodes.get(id)!.text = text;
+    if (todayLetter && model.type === "flowchart") {
+      for (const edge of model.edges) {
+        if (edge.text?.trim() === todayLetter && (edge.type === "arrow_point" || edge.type === "double_arrow_point")) {
+          edge.text = `${todayLetter}, as today`;
+        }
+      }
+    }
     const { svg } = render(model, { config: DIAGRAM_CONFIG, measurer: pageMeasurer(probe), fontFamily: DIAGRAM_FONT, fontFamilyMono: DIAGRAM_FONT, fontSize, links: false, images: false });
     let painted = svg;
     let css = "";

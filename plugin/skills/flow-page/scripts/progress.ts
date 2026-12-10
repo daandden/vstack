@@ -16,7 +16,7 @@ const OPEN_WORK: TaskState[] = ["pending", "active"];
 
 type Stamp = { time: string; stage: string };
 export type Task = { id: string; stage: string; title: string; state: TaskState; evidence: string[]; reason?: string; updates: (Stamp & { state: TaskState })[] };
-export type Blocker = { id: string; stage: string; text: string; tasks: string[]; opened: string; resolved?: Stamp & { text: string } };
+export type Blocker = { id: string; stage: string; text: string; tasks: string[]; opened: string; seq?: number; resolved?: Stamp & { text: string } };
 export type Pr = { id: string; url: string; title?: string; state: PrState; reported: Stamp };
 export type Check = { id: string; name: string; outcome: CheckOutcome; evidence: string[]; reported: Stamp };
 export type Progress = {
@@ -89,7 +89,7 @@ export const progressHandlers: Record<ProgressKind, ProgressHandler> = {
         fields(o, where, ["kind", "text"], ["ref", "tasks"]);
         const tasks = o.tasks === undefined ? [] : texts(o, "tasks", where).map((x) => resolve(x, "task", `${where}: tasks`));
         for (const tid of tasks) if (!p.tasks.some((t) => t.id === tid)) refuse(where, `task ${tid} does not exist`);
-        p.blockers.push({ id: plannedId!, stage, text: text(o, "text", where), tasks, opened: time });
+        p.blockers.push({ id: plannedId!, stage, text: text(o, "text", where), tasks, opened: time, seq: ++s.seq });
       } else {
         fields(o, where, ["kind", "blocker", "resolved"]);
         const bid = resolve(o.blocker, "blocker", `${where}: blocker`);

@@ -61,13 +61,14 @@ if (command === "seed" || command === "other") {
           brief: {
             unblocks: "Observe the selected fixture option.", undo: "Seed a fresh test session.",
             no_recommendation: "Both options exercise the same Tern behavior.",
+            no_as_today: "No fixture option has been selected.",
             ask_reason: "explicit-decision-required", evidence_checked: "The fixture verified distinct sessions in the same project. It needs an open question to check following.",
           },
           needs: [{ need: "Read this disposable question.", kind: "prose" }],
           options: ["First", "Second"].map(label => ({ label, does: `Select ${label}.`, gains: ["Exercises following"], costs: ["No real decision"] })),
         }] },
         { kind: "result", ref: "lesson", shape: "quiz", title: "Typing fixture", questions: [{ ref: "word", prompt: "Type Flow", answer: { text: ["Flow"] }, explanation: "A learning answer does not settle the picker." }] },
-      ] }, time, { capture() { throw new Error("fixture attachments are unsupported"); }, canonical() { throw new Error("fixture canonical files are unsupported"); } });
+      ] }, time, { diagramSource() { throw new Error("fixture diagrams are unsupported"); }, capture() { throw new Error("fixture attachments are unsupported"); }, canonical() { throw new Error("fixture canonical files are unsupported"); } });
       return { ...s, flow: id, stage: stage.id, question: receipt.refs.choose, result: receipt.refs.lesson };
     });
     write.save(state);

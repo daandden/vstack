@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,7 +75,7 @@ function capture(source: string, focus: string[], caption: string) {
     { kind: "attachment", ref: "figure", type: "mermaid", path: "roles.mmd", caption, origin: "Reader role fixture", ...(focus.length ? { focus } : {}) },
     { kind: "result", ref: "result", shape: "document", title: "Role drawing", sections: [{ heading: "Drawing", blocks: [{ figure: "figure" }] }] },
   ] });
-  return { ...opened, live: { ...opened.live, url: `${opened.live.url}#${submitted.refs.result}` } };
+  return { ...opened, live: { ...opened.live, url: `${opened.live.url}#${submitted.refs.result}-s1` } };
 }
 
 test("the reader applies all shared Color roles and intrinsic kinds, with readable labels and border-only focus in both themes without redrawing", async () => {
@@ -90,7 +91,7 @@ test("the reader applies all shared Color roles and intrinsic kinds, with readab
     await figure.locator("svg").waitFor();
     await figure.evaluate((host) => { (window as any).roleDrawing = host.shadowRoot!.querySelector("svg"); });
     for (const theme of ["Light", "Dark", "Light"] as const) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       const seen = await paints(figure);
       for (const role of ROLES) {
         const node = seen[role]!;
@@ -127,7 +128,7 @@ test.each([
     const figure = page.getByRole("img", { name: `Historical ${reason}`, exact: true });
     await figure.locator("svg").waitFor();
     for (const theme of ["Light", "Dark"] as const) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       const seen = await paints(figure);
       expect(seen.a!.width).toBe(2.5);
       expect(near(seen.a!.stroke, theme === "Light" ? [136, 57, 239] : [203, 166, 247])).toBe(true);
@@ -151,7 +152,7 @@ test.each(["source", "target"] as const)("Sankey %s links match the selected end
     const figure = page.getByRole("img", { name: caption, exact: true });
     await figure.locator("svg").waitFor();
     for (const theme of ["Light", "Dark"] as const) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       const seen = await figure.evaluate((host) => {
         const svg = host.shadowRoot!.querySelector("svg")!;
         const fill = (selector: string) => getComputedStyle(svg.querySelector(selector)!).fill;

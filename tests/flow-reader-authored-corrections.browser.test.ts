@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -38,57 +39,70 @@ test("authored corrections show current non-consent, retained raw words, histori
     const replacements = ["new-background", "new-topic", "new-context/claim", "new-assumption", `new-summary/${q}`, "withdrawal"];
     const names = ["original-background", "original-topic", "Context for Q1", "Assumed: Keep captured evidence for review", "Summary decision for Q1", "Answer reading for Q1"];
     const sent = cli(["submit"], [background("new-background"), topic("new-topic"), { kind: "result", ref: "new-context", shape: "cards", title: "Corrected context", entries: [{ ref: "claim", title: "Replacement evidence", label: "Finding", blocking: false, impact: "No permission established", action: "Ask again", evidence: "The source remains uncertain." }] }, { kind: "assumed", ref: "new-assumption", decision: "Keep `reversible defaults` for review", pick: "Use another default", why: "Still not a user answer" }, { kind: "close", ref: "new-summary", decisions: [{ question: q, text: "The summary did not establish permission" }] }, { kind: "reading", ref: "withdrawal", question: q, reading: { outcome: "ambiguous", unresolved: "The uncertain source did not authorize work. Ask again if needed." } }, ...targets.map((target, i) => ({ kind: "corrects", target, replacement: replacements[i], reason }))]);
-    const replacementNames = ["new-background", "new-topic", `Corrected context, entry ${sent.refs["new-context/claim"]!.split("/")[1]}`, "Assumed: Keep reversible defaults for review", "Summary decision for Q1", "Answer reading for Q1"];
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const response = await page.goto(`${opened.live.url}#overview`);
     expect(response!.status(), await response!.text()).toBe(200);
-    await page.getByRole("region", { name: "Overview", exact: true }).getByText("All Stages", { exact: true }).click();
-    await page.locator("#overview-stages").waitFor();
-    expect(await page.locator("#overview-stages").innerText()).toContain("Unresolved after correction");
-    expect(await page.locator("#overview-stages").innerText()).not.toContain("Proceed with work");
+    const decided = page.locator('[id="overview:decided"]');
+    await decided.getByRole("heading", { name: /Decided · 0 questions/ }).waitFor();
+    expect(await decided.innerText()).not.toContain("Proceed with work");
     for (const [i, target] of targets.entries()) {
       const anchor = target.replace("/", "-");
       await page.goto(`${opened.live.url}#${anchor}`);
-      const original = page.locator(`#${anchor}`);
+      const original = page.locator(`#${anchor}${i === 4 ? "-row" : ""}`);
       await original.waitFor();
       const warning = original.getByRole("complementary", { name: "Correction notice", exact: true }).first();
       expect(await warning.isVisible()).toBe(true);
-      expect(await warning.innerText()).toContain(reason);
-      const forward = warning.getByRole("link", { name: /^Corrected by/ });
-      expect(await forward.innerText()).toBe(`Corrected by ${replacementNames[i]}, revision 1`);
-      expect(await forward.innerText()).not.toContain("`");
-      if (i === 3) expect(await forward.locator("code").allInnerTexts()).toEqual(["reversible defaults"]);
-      await forward.click();
+      if (i === 5) await warning.getByText("Proceed with work. No longer current.", { exact: true }).waitFor({ timeout: 2000 });
+      else {
+        expect(await warning.getByText("Corrected by revision 1. Do not rely on this one.", { exact: true }).isVisible()).toBe(true);
+        const old = original.getByRole("button", { name: "Show what revision 1 said", exact: true }).first();
+        expect(await old.getAttribute("aria-expanded")).toBe("false");
+      }
+      const forward = warning.getByRole("link", { name: i === 5 ? /^Answer reading for Q1/ : /^Open revision 1, the current one/ });
+      await forward.press("Enter");
       const replacement = (i === 4 ? `${sent.refs["new-summary"]}/${q}` : sent.refs[replacements[i]]!).replace("/", "-");
       expect(new URL(page.url()).hash).toBe(`#${replacement}`);
-      const back = page.locator(`#${replacement}`).getByRole("complementary", { name: "Corrects earlier content", exact: true }).locator(`a[href="#${anchor}"]`);
+      const back = page.locator(`#${replacement}${i === 2 || i === 4 ? "-row" : ""}`).getByRole("complementary", { name: "Corrects earlier content", exact: true }).locator(`a[href="#${anchor}"]`);
       if (i === 3) {
         expect(await back.innerText()).not.toContain("`");
         expect(await back.locator("code").allInnerTexts()).toEqual(["captured evidence"]);
       }
       expect(await back.innerText()).toBe(names[i]);
-      await back.click();
+      await back.press("Enter");
       expect(new URL(page.url()).hash).toBe(`#${anchor}`);
     }
     await page.goto(`${opened.live.url}#${q}`);
     expect(await page.locator(`#${q} .answer`).innerText()).toContain("possibly a technical shaft, not sure <script>alert(1)</script> &amp;");
     expect(await page.locator(`#${q} .answer`).innerText()).toContain("Still to ask");
     expect(await page.locator(`#${q} [data-picked]`).count()).toBe(0);
-    await page.getByText("Original agent reading, no longer current", { exact: true }).click();
-    expect(await page.locator(`#${q}-reading`).innerText()).toContain("Proceed with work");
+    await page.locator(`#${q}-reading`).getByText("Proceed with work. No longer current.", { exact: true }).waitFor();
     await page.goto(`${opened.live.url}#${close.refs["original-summary"]}`);
     const summary = page.locator(`#${close.refs["original-summary"]}`);
+    await summary.getByRole("button", { name: "Show what revision 1 said", exact: true }).click();
     expect(await summary.innerText()).toContain("historical summary affected by Correction");
     expect(await summary.innerText()).toContain("The uncertain source did not authorize work");
     expect(await summary.innerText()).toContain("Work is authorized");
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
+      for (const anchor of [sent.refs["new-background"], sent.refs["new-topic"]]) {
+        await page.goto(`${opened.live.url}#${anchor}`);
+        const sources = page.locator(`#${anchor}`).getByRole("button", { name: /^Sources/ });
+        expect(await sources.evaluate(el => getComputedStyle(el.parentElement!).borderBlockStartWidth)).toBe("1px");
+      }
       for (const width of [320, 1280, 2560]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(`${opened.live.url}#${q}`);
         expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        const status = page.locator(`#${q}-fold-toggle .fold-count`);
+        expect((await status.innerText()).replace(/\s+/gu, " ").trim()).toBe("reading corrected, still open · corrected");
+        expect(await status.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const row = el.closest("button")!.getBoundingClientRect();
+          return Array.from(range.getClientRects()).every(line => line.left >= row.left && line.right <= row.right);
+        })).toBe(true);
         const proof = process.env.FLOW_READER_EVIDENCE;
         if (proof) {
           mkdirSync(proof, { recursive: true });

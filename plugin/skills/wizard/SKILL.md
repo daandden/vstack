@@ -13,6 +13,13 @@ A wizard is ephemeral by default: built for one run, saved to a scratch or `scri
 
 ## The Flow page
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 Follow `skill://flow-page`'s "Stage entry/exit line" before the first question or Result. In a Flow, put scope and approval questions through `ask`, following its "Every ask in a Flow", including Flow CLI publication and separate answer recording. Outside a Flow, use plain `ask`. Page interactions grant no approval. The generated script's terminal confirmations remain separate.
 
 In a Flow, publish the ordered procedure and each value's destination as a Document Result. Keep secret names and destinations, never their values, in chat, the Flow, attachments, and evidence. The real bash script remains the executable deliverable. In a Flow, capture its redacted source as a file attachment and publish a `prototype` Result naming an artifact with `runtime: "terminal"`, the actual `bash <absolute-script-path>` launch command, and its source revision. State that an interactive terminal and the named external services are required using `unavailable`. The page does not run the script, collect secrets, or claim the procedure has completed.

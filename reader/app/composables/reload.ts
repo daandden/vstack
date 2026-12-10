@@ -13,11 +13,10 @@ export function readReloadState(name: string): unknown {
   return restored[name];
 }
 
-type Kinds = { string: string; number: number; "number or null": number | null; record: Record<string, unknown>; "number pair": [number, number]; list: unknown[] };
+type Kinds = { string: string; number: number; record: Record<string, unknown>; "number pair": [number, number]; list: unknown[] };
 const checks: { [K in keyof Kinds]: (v: unknown) => boolean } = {
   string: v => typeof v === "string",
   number: v => typeof v === "number",
-  "number or null": v => v === null || typeof v === "number",
   record: v => !!v && typeof v === "object" && !Array.isArray(v),
   "number pair": v => Array.isArray(v) && v.length >= 2 && typeof v[0] === "number" && typeof v[1] === "number",
   list: v => Array.isArray(v),

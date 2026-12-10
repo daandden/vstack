@@ -1,7 +1,5 @@
 import { flowOf, type Content, type Flow, type Observations } from "~/utils/flow";
 import type { Versions } from "#flow/host-api.ts";
-import { goTo, readingAnchor, restoreReadingAnchor, tab } from "~/composables/navigation";
-import { refreshComments } from "~/composables/comments";
 import { reloadReader } from "~/composables/reload";
 
 export function useReaderState() {
@@ -18,20 +16,11 @@ const here = (path: string) => new URL(path, location.href);
 
 async function fetchJson<T>(path: string): Promise<T> {
   const r = await fetch(here(path), { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(5000) });
-  if (!r.ok) throw new Error(`the Local Flow host answered ${r.status} for ${path}`);
+  if (!r.ok) throw new Error(`the Local Flow host answered ${r.status}`);
   return (await r.json()) as T;
 }
 
-async function keepPlace(change: () => void) {
-  const anchor = readingAnchor();
-  const focused = document.activeElement;
-  change();
-  await nextTick();
-  if (focused instanceof HTMLElement && focused !== document.body && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
-  restoreReadingAnchor(anchor);
-}
-
-export function startReader() {
+export function startReader(applyUpdate: (change: () => void) => Promise<void>) {
   const { flow, observations, failure, connection, updateFailure } = useReaderState();
   let seenObservations: string | undefined;
   let seenHost = document.querySelector<HTMLMetaElement>('meta[name="flow-host-generation"]')?.content;
@@ -45,33 +34,31 @@ export function startReader() {
           reloadReader();
           return;
         } catch {
-          updateFailure.value = "The reader update is waiting until Reader comments finish saving and browser-local recovery state can be saved. Your drafts remain on this page.";
+          if (!updateFailure.value) await applyUpdate(() => {
+            updateFailure.value = "A reader update is waiting until this page can save where you were.";
+          });
         }
-      } else updateFailure.value = undefined;
+      } else if (updateFailure.value) await applyUpdate(() => { updateFailure.value = undefined; });
       seenReader ??= versions.readerGeneration;
       const replaced = seenHost !== undefined && versions.hostGeneration !== seenHost;
       if (!flow.value || replaced || versions.revision > flow.value.revision) {
         const next = await fetchJson<Content>("content");
         if (!flow.value || next.revision >= flow.value.revision) {
-          const previous = flow.value;
           const updated = flowOf(next);
-          const question = previous && updated.next.findLast((id) => !previous.question.has(id) && updated.question.get(id)?.stage === tab.value);
-          await keepPlace(() => { flow.value = updated; });
-          if (question) await goTo(question, true, true);
+          await applyUpdate(() => { flow.value = updated; });
         }
       }
       seenHost = versions.hostGeneration;
       if (replaced || versions.observationVersion !== seenObservations) {
         const next = await fetchJson<Observations>("observations");
-        await keepPlace(() => { observations.value = next; });
+        await applyUpdate(() => { observations.value = next; });
         seenObservations = versions.observationVersion;
       }
-      await refreshComments();
       failure.value = undefined;
-      if (connection.value !== "live") await keepPlace(() => { connection.value = "live"; });
+      if (connection.value !== "live") await applyUpdate(() => { connection.value = "live"; });
     } catch (e) {
       if (!flow.value) failure.value = (e as Error).message;
-      if (connection.value !== "reconnecting") await keepPlace(() => { connection.value = "reconnecting"; });
+      if (connection.value !== "reconnecting") await applyUpdate(() => { connection.value = "reconnecting"; });
     } finally {
       setTimeout(poll, connection.value === "live" ? 500 : 2000);
     }
