@@ -113,8 +113,13 @@ function snapshot(repo: string, scratch: string, inputs: string[], exact = false
     const indexed = git(repo, ["write-tree"]);
     refuseCommittedOverlap(names(git(repo, ["ls-tree", "-rz", "--name-only", indexed])), inputs);
     const exclusions = inputs.map(input => `:(top,exclude,literal)${input}`);
+    const unignored = inputs.filter(input => {
+      const check = gitProcess(repo, ["check-ignore", "-q", "--", `./${input}`]);
+      if (check.exitCode !== 0 && check.exitCode !== 1) throw new Error(`git check-ignore ${input}: ${check.stderr.toString().trim()}`);
+      return check.exitCode === 1;
+    });
     git(repo, ["read-tree", indexed], index);
-    git(repo, ["add", "-A", "--", ".", ...exclusions], index);
+    git(repo, ["add", "-A", "--", ".", ...unignored.map(input => `:(top,exclude,literal)${input}`)], index);
     const tested = git(repo, ["write-tree"], index);
     const paths = names(git(repo, ["ls-tree", "-rz", tested]));
     const source = new Set(paths.map(row => row.slice(row.indexOf("\t") + 1)));

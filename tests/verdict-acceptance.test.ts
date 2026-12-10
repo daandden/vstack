@@ -144,6 +144,20 @@ test("ship accepts checked repair and clean Code host base updates, not unrelate
   expect(f.run("check", { branch: "delivery", pr, head: later }).result.error).toContain(later);
 });
 
+test("a suite run declares gitignored and unignored untracked inputs without testing them as source", () => {
+  const f = suiteFixture();
+  const head = f.commit(".gitignore", ".omp\n");
+  mkdirSync(join(f.repo, ".omp")); writeFileSync(join(f.repo, ".omp", "state"), "runtime\n");
+  mkdirSync(join(f.repo, "vendor")); writeFileSync(join(f.repo, "vendor", "lib"), "dependency\n");
+  const inputs = join(f.dir, "inputs.json"); writeFileSync(inputs, JSON.stringify([".omp", "vendor"]));
+  const gate = f.run("run", { branch: "delivery", inputs, command: [process.execPath, "-e",
+    "console.log((await Bun.file('.omp/state').text()) + (await Bun.file('vendor/lib').text()))"] });
+  expect(gate.code, JSON.stringify(gate.result)).toBe(0);
+  expect(gate.result.record.result).toBe("passed");
+  expect(gate.result.record.tested_tree).toBe(f.git("rev-parse", `${head}^{tree}`));
+  expect(readFileSync(gate.result.record.stdout, "utf8")).toBe("runtime\ndependency\n\n");
+});
+
 test("ship fallback suites read the observed PR head without including or moving dirty Shared files", () => {
   const f = suiteFixture();
   f.commit(".gitignore", "ignored-shadow\n");
