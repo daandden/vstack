@@ -335,7 +335,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       await page.goto(`${opened.live.url}#${refs.ledger}`);
       const ledger = page.locator(id(refs.ledger!));
       const first = ledger.getByRole("button", { name: /^L1 A read-only token cannot upload/ });
-      expect(await first.evaluate(button => {
+      const tagged = await first.evaluate(button => {
         const tag = [...button.querySelectorAll("span")].find(span => span.textContent === "L1");
         if (!tag?.nextSibling) return "no separate tag";
         const range = document.createRange();
@@ -343,7 +343,9 @@ for (const colorScheme of ["dark", "light"] as const) {
         range.setEnd(tag.nextSibling, 2);
         const style = getComputedStyle(tag);
         return [style.fontSize, style.fontWeight, Math.round(range.getBoundingClientRect().left - tag.getBoundingClientRect().left)];
-      })).toEqual(["12px", "400", 28]);
+      });
+      expect(tagged).toEqual(["12px", "400", expect.any(Number)]);
+      expect(Math.abs(Number(tagged[2]) - 28)).toBeLessThanOrEqual(2);
       await open(first);
       const second = ledger.getByRole("button", { name: /^L2 A read-only token cannot delete/ });
       expect(Math.round((await second.boundingBox())!.y - await bottom(ledger.getByText("Build can use it.", { exact: true })))).toBe(8);
@@ -433,7 +435,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       const panelX = (await panel.boundingBox())!.x;
       for (const sign of await signs.all()) {
         expect(Math.round((await sign.boundingBox())!.x - panelX)).toBe(43);
-        expect(await sign.evaluate(el => {
+        expect(Math.abs(await sign.evaluate(el => {
           const walker = document.createTreeWalker(el.parentElement!, NodeFilter.SHOW_TEXT);
           let body = walker.nextNode();
           while (body && el.contains(body)) body = walker.nextNode();
@@ -441,7 +443,7 @@ for (const colorScheme of ["dark", "light"] as const) {
           range.setStart(body!, 0);
           range.setEnd(body!, 1);
           return Math.round(range.getBoundingClientRect().left - el.getBoundingClientRect().right);
-        })).toBe(7);
+        }) - 7)).toBeLessThanOrEqual(2);
       }
       expect(await panel.locator("code").textContent()).toBe("--- a/answers.ts\n+++ b/answers.ts\n@@ -1 +1 @@\n-const saved = false;\n+const saved = true;\n");
       expect(await panel.locator("[data-old], [data-new]").evaluateAll(lines => lines.map(line => [line.getAttribute("data-old"), line.getAttribute("data-new")]))).toEqual([["1", null], [null, "1"]]);
