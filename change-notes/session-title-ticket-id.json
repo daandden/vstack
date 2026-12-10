@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "When you type `/skill:implement` or `/skill:implement-spec`, the omp session title now shows the ticket or spec id in place of omp's category code, such as `<icon> 721: <summary>`. A background `@tiny` call finds the id in what you typed or earlier in the session. The title stays unchanged when no id is found or no `@tiny` model is configured (#721)."
+  ]
+}
