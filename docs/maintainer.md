@@ -465,6 +465,8 @@ A full gate passes its input capture and the previous full run's test subphases 
 
 Shadow predictions never skip commands or authorize delivery. Run the full gate on the integrated work before review. Check later review fixes on the affected paths, and verify the committed head independently. Enabling actual reuse requires a separate decision.
 
+The author records the pre-review gate in a [suite receipt](../plugin/skills/ship/references/suite-receipt.md). The receipt binds to the tested tree and the delivery's commit and PR. ship can reuse that PR's receipt after validating its lineage. The independent Verifier runs the build and user journeys, not the full suite.
+
 `plan`, `merge`, and `check` are read-only fact-finding for the grill. They make no branch, worktree, or write in any checkout. Scratch and the Upstream cache must stay outside every checkout. The script refuses a `--scratch` dir or an `--upstreams` cache inside a checkout. `prepare` and `gates` serve implement.
 
 | Option | Env | Default or use |

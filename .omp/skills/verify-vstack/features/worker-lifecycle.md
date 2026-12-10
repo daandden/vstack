@@ -17,6 +17,12 @@ Parents own their isolated workers after completion. They preserve useful work, 
 
 ## Driving it with worker-lifecycle.ts
 
+### Readiness
+
+Step `worker-lifecycle-readiness`: Resolve `scripts/worker-lifecycle.ts` and the fixture's `omp` and `git`. Use [checkout and RPC readiness](../READINESS.md#omp-rpc) and require actual omp discovery. In a disposable parent session read the supported isolated-worker tools; use the same read-only status route against its own parent and a nonexistent disposable child ID. Require a refusal or absence for the child, with no deletion. This preflight has no dependency Restore and needs no real account. Preserve both observations and remove the disposable parent fixture.
+
+### Journey
+
 Preconditions:
 
 - Follow the baseline and Doctor steps in `README.md`.

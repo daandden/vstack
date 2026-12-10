@@ -25,6 +25,12 @@ vstack-figures has callers write Mermaid. Flow authoring captures the source, an
 
 ## Driving it with bash and the omp browser
 
+### Readiness
+
+Step `figure-render-readiness`: Resolve `scripts/figures.ts`, `scripts/figure-audit.js`, and the checkout renderer named below. Use [browser controls](../READINESS.md#browser-controls) with the recipe's Chromium backend. On the readback route require the fixture figure by its accessible title and no match in the decoy tab. Preserve both snapshots and close both tabs. The shipped reader and prebuilt renderer need no Restore for this probe. Use the isolated Flow home for any reader-route check.
+
+### Journey
+
 Preconditions:
 
 - Follow `README.md` and the parent skill's Doctor and Cleanup instructions.

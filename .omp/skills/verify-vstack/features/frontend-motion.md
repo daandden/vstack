@@ -18,6 +18,12 @@ Visible Utility descriptions supply animate and animation-performance guidance f
 
 ## Driving it with native omp and the browser
 
+### Readiness
+
+Step `frontend-motion-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `animate` and [browser controls](../READINESS.md#browser-controls). Require the named animation trigger in the intended fixture and no match in the decoy. Use only the actual fixture's package manager and committed lockfile for any build Restore. The transport fixture needs no Restore. Keep both snapshots and remove only the owned browser fixture. No paid model or remote dependency fetch is part of the local probe.
+
+### Journey
+
 Preconditions:
 
 - Follow [frontend guidance](frontend-guidance.md) for Doctor, fresh native RPC processes, complete-plugin loading, Session model provenance, isolated skill discovery, public maintenance commands, packaging, and final gates.

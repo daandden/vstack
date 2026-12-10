@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Run the full suite before review, bind its receipt to the delivery and PR, and keep the independent Verifier focused on build and user journeys."
+  ]
+}

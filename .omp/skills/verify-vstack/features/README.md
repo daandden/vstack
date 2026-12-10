@@ -43,14 +43,14 @@ Each feature file starts with an H1 title and one paragraph on the user-visible 
 
 1. `Sub-features` lists short IDs with one line for each behavior.
 2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with <harness>` starts with `Preconditions:` and pairs each user action with an exact command and the observable result. Each required step starts with its step ID.
+3. `Driving it with <harness>` starts with `### Readiness`, followed by the journey's `Preconditions:` and actions. Each required step starts with its step ID. Use the [shared probes](../READINESS.md) only for the same controller and record each recipe's own inputs, target identities, evidence, and teardown.
 4. `Gotchas` lists traps that waste or invalidate a run.
 
 Keep implementation details out of the map. Name only user paths, stable handles, required state, commands, and observable proof.
 
 ## Proof step IDs
 
-A required step starts with the word Step, its ID in code formatting, and a colon. This covers every build, test, Launch, journey, negative probe, parent-versus-head comparison, and cleanup step a caller can require. A feature step's ID starts with its feature file's name, such as `plugin-load-gate` in `plugin-load.md`. `../SKILL.md` owns the shared `reader-build`, `tests`, `doctor`, and `cleanup` IDs. Preconditions and explanatory notes carry no ID.
+A required step starts with the word Step, its ID in code formatting, and a colon. This covers every build, Launch, journey, negative probe, parent-versus-head comparison, and cleanup step a caller can require. A feature step's ID starts with its feature file's name, such as `plugin-load-gate` in `plugin-load.md`. `../SKILL.md` owns `reader-build`, `doctor`, and `cleanup`. The author's full suite is not a Verifier step. Preconditions and explanatory notes carry no ID.
 
 An ID is unique across the map and `../SKILL.md`. Keep an ID when its step's wording changes. Give a new step a new ID, and never reuse a removed ID for another action. A caller copies the IDs it requires into `expected.json` under `skill://ship/references/verdict-record.md`. List every ID, and check that none repeats:
 
@@ -80,6 +80,10 @@ Drop `| uniq -d` to print the full list. The check prints nothing when every ID 
 - [Isolated-worker lifecycle](./worker-lifecycle.md): a parent preserves useful work, retains workers with unresolved needs, releases settled children through omp, and proves clone disappearance without deleting unrelated owned work.
 - [Interrogate replay](./interrogate.md): the coordinator replays a finding in its retained clone or a restored replacement clone. Unavailable scope prevents replay, and the Shared checkout stays unchanged.
 - [Verifier preparation](./verifier-preparation.md): preflight distinguishes where a required input is missing. A Python Verify skill proves a locked, checkout-local restore and the actual interpreter prefix before app checks.
+- [Verifier journal](./verifier-journal.md): a live coordinator receives a controller's pending form, fences a superseded owner, relays the recorded answer, and observes loss of the actual Verifier kernel.
+- [Author suite and independent Verifier](./author-suite.md): a small native implement delivery passes the suite before review, binds the tested tree to its commit, and drives a suite-free independent Verifier. A local PR fixture separately checks receipt binding and reuse.
+- [Verify recipe readiness](./verify-recipe-readiness.md): fresh local controller, wrong target, and uncovered-account checks. A separate real-model journey covers generation and migration of readiness recipes in disposable projects.
+- [Staged Verifier](./staged-verifier.md): admission refuses a bad dispatch before any Verifier starts, readiness runs before any long journey, dependent steps after a failure are `not-run`, and native implement and ship runs start and accept the Verifier through one attempt path.
 - [Architecture agreement](./architecture-agreement.md): actual isolated grill evaluations cover assessment, grounding, visual alternatives, agreement provenance, the brief, and the stop. A separate live human checkpoint proves consent. Whole-feature evaluation consumes the other Matt entry points' separate proof.
 - [Tern Flow links and following](./vstack-flow.md): the packaged `vstack-flow` plugin loads as ready, preserves Cmd-click routing, and follows each tab's selected native omp session to its Stage or newly asked question. The isolated two-session, two-tab recipe covers typing holds, unrelated sessions, picker closure and expiry, and tab isolation.
 - [Scratch cleanup popup](./vstack-clean.md): the packaged `vstack-clean` plugin lists unticked session and record rows, explains withheld counts, rechecks selected rows, and reports full, skipped, and partly deleted outcomes. A fresh listing follows an interrupted delete.

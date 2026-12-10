@@ -19,6 +19,12 @@ After a user links the plugin and starts a new omp session, the session offers e
 
 ## Driving it with the load gate and drive.ts
 
+### Readiness
+
+Step `plugin-load-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc). Resolve `scripts/load.sh` and `scripts/load-smoke.sh`. The prebuilt package needs no Restore. Use the valid checkout and wrong package controls and require discovery only in the valid plugin. Retain both logs and remove the local stub home before the full load gate.
+
+### Journey
+
 Preconditions:
 
 - The baseline from `README.md`.

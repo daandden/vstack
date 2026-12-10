@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { readFileSync, rmdirSync, unlinkSync } from "node:fs";
+import { dirname, isAbsolute, resolve, sep } from "node:path";
 
 export function readInputs(path: string | undefined): string[] {
   if (!path || !isAbsolute(path)) throw new Error("--inputs requires an absolute declaration file containing a JSON array of relative runtime input paths.");
@@ -19,6 +19,26 @@ export function refuseCommittedOverlap(tracked: string[], inputs: string[]): voi
   for (const input of inputs) {
     if (tracked.some(name => declaredInput(name, [input]) || declaredInput(input, [name]))) {
       throw new Error(`Runtime input ${JSON.stringify(input)} overlaps committed source. Declare only untracked dependency or runtime inputs.`);
+    }
+  }
+}
+
+export function removeUndeclared(root: string, paths: string[]): void {
+  const base = resolve(root);
+  const directories = new Set<string>();
+  for (const path of paths) {
+    const file = resolve(base, path);
+    unlinkSync(file);
+    for (let parent = dirname(file); parent !== base && !directories.has(parent); parent = dirname(parent)) directories.add(parent);
+  }
+  const depth = (directory: string) => directory.split(sep).length;
+  const deepestFirst = [...directories].sort((a, b) => depth(b) - depth(a));
+  const kept = new Set<string>();
+  for (const directory of deepestFirst) {
+    if (kept.has(directory)) continue;
+    try { rmdirSync(directory); } catch (error) {
+      if (!["ENOTEMPTY", "EEXIST", "ENOENT"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      for (let parent = dirname(directory); parent !== base && !kept.has(parent); parent = dirname(parent)) kept.add(parent);
     }
   }
 }

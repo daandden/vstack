@@ -18,6 +18,12 @@ Existing audit and planning owners survey motion read-only, present vetted choic
 
 ## Driving it with native omp, the browser, and public CLIs
 
+### Readiness
+
+Step `frontend-motion-audit-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `improve-animations` and `remove-animations`. In the recipe's disposable app, resolve its manifest and launch command, and use [browser controls](../READINESS.md#browser-controls) to read back the audit fixture's title. An empty decoy page must not match. The title probe needs no Restore. Before an app build, look up its committed lockfile and restore only with that project's locked command. Preserve the target readback, remove the probe fixture, and leave source unchanged.
+
+### Journey
+
 Preconditions:
 
 - Follow [frontend guidance](frontend-guidance.md) for Doctor, fresh native sessions, caller Session model and thinking, complete-plugin loading, isolated discovery, actual transcript capture, public maintenance commands, packaging, and final gates.
@@ -55,7 +61,7 @@ Preconditions:
 
 Step `frontend-motion-audit-distribution`: Use the public maintainer and package interfaces in frontend-guidance to account for twenty items at the UI Pin. Confirm twelve shipped adaptations and six permanent exclusions. Confirm `ask-emil` and `learn-taste` both have Disposition `reject` and no artifacts. The three audit-path rows retain their pinned identities and artifact associations. Inspect their SKILL.md files, improve-animations/AUDIT.md and PLAN-TEMPLATE.md, and pinned MIT notices in the tarball. Include choreograph/RECIPES.md and gestures in the visible Utility inventory. Compare vstack prototype bytes rather than rejecting that name alone.
 
-Step `frontend-motion-audit-gates`: Run applicable typecheck, targeted public-interface tests, focused changed catalog cases including unrelated controls, validation, actual load smoke, and final maintenance gates. Record stdout, stderr, argv, and exit durably to files, with at least a 1200s deadline for the final gate. Run the full suite once through those gates, not during drafting. Do not rerun unchanged stochastic corpora to chase unrelated failures.
+Step `frontend-motion-audit-gates`: Run applicable typecheck, targeted public-interface tests, focused changed catalog cases including unrelated controls, validation, and actual load smoke. Record stdout, stderr, argv, and exit durably to files. The author runs the full maintainer gate before review. Do not rerun unchanged stochastic corpora to chase unrelated failures.
 
 ## Gotchas
 

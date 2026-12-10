@@ -25,6 +25,12 @@ Preconditions:
 - The disposable data directory contains `Quarterly plan` with body text `Draft budget`.
 - `control-notes doctor` reports the expected URL and data directory.
 
+### Readiness
+
+Step `search-readiness`: Resolve `command -v notes` and `command -v control-notes` to the repo's declared executables. This example has no dependency Restore. Capture `control-notes doctor` for the actual local fixture and use `control-notes browser click --role button --name Search` to discover the searchbox. Fill it with `quarterly`, require the seeded result, then clear it and require the recent-notes view. Against a disposable wrong-port URL require Doctor and the controller to refuse, with no browser action sent to another instance. Tear down the run's fixture and confirm the search evidence remains. Both checks use local data and no account credentials.
+
+### Journey
+
 - Toolbar entry. Choose the `Search` button. Run `control-notes browser click --role button --name "Search"`. A dialog named `Search notes` appears with focus in its searchbox.
 - Keyboard entry. Close the dialog, focus the page, and press `/`. Run `control-notes browser press --key "/"`. The same dialog appears and the page does not insert a slash.
 - Title match. Type `quarterly`. Run `control-notes browser fill --role searchbox --name "Search notes" --value "quarterly"`. The `Search results` list contains `Quarterly plan` and does not contain `Grocery list`.

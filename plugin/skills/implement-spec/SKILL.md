@@ -81,7 +81,7 @@ Run the line below for the ready frontier now, and again in step 6 for each set 
 
 Immediately before starting each batch, record the integration branch's full tip SHA as the base SHA for each implementer in that batch. Record the current tip again for a fresh attempt. Keep each base SHA with its handle rather than deriving it when the patch arrives.
 
-Record one stable proof context for each ticket. Pass its `crew` and the absolute shared Costly use ledger path from step 0a to the implementer and Merger. Reuse both on each fresh worker or landing attempt and after resume. A separate blocking repair gets its own context under the same ledger. The coordinator alone records approval.
+Record one stable proof context for each ticket. Pass its `crew` and the absolute shared Costly use ledger path from step 0a to the implementer and Merger. Reuse both on each fresh worker or landing attempt and after resume. A separate blocking repair gets its own context under the same ledger. While shared step 6b's run journal is open, also pass the current coordinator lease to each worker and Merger. The coordinator alone records approval.
 
 Before this step, read skill://vstack-fan-out.
 
@@ -153,7 +153,7 @@ When skill://vstack-maintain is not loaded, tell the fixer to follow `skill://im
 
 Immediately before starting a fixer, record the integration branch's full tip SHA as its base SHA. Keep it with that worker's handle and lifecycle entry. Record the current tip again for each fresh attempt.
 
-Record a stable proof context for the wave. Give the fixer the absolute shared ledger path and the wave's `crew`. Apply the step 4 claim and measurement rules to the review-fix checks. Use the same path and context for every retry, after resume, and for the Merger's fallback checks. Only the coordinator records approvals.
+Record a stable proof context for the wave. Give the fixer the absolute shared ledger path and the wave's `crew`, plus the current coordinator lease while the run journal is open. Apply the step 4 claim and measurement rules to the review-fix checks. Use the same path and context for every retry, after resume, and for the Merger's fallback checks. Only the coordinator records approvals.
 
 Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`: make every review fix in your own clone from code-review's result and the integration branch tip, with skill://tdd where a fix changes behavior. Follow tdd's seam rule and return its required seam records for the coordinator to record in the owning Stage. Return any Costly seam requiring approval as a question classified by END-STATE.md's "Question timing", with each unrun test and its proof gap. Follow skill://implement's "Work within the agreement" rule for consequential departures. Prose-only work states its no-test limit instead of adding guidance-string assertions. Update the affected checks. Run typechecking and the tests that cover the fixes, not the full suite. When skill://vstack-maintain is loaded, use its scoped gate for the test run. Commit nothing, merge nothing, and push nothing. Return changed paths, seam records, checks with their outcomes, open questions with their gating classification, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: the main agent only orchestrates, so report each review fix as open and point at `/skill:setup-vstack` when isolation is off.
 

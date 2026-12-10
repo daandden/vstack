@@ -17,6 +17,12 @@ The independent Verifier checks runtime inputs before opening a head checkout. A
 
 ## Driving it with the CLI and a native Verifier
 
+### Readiness
+
+Step `verifier-preparation-readiness`: Run [checkout readiness](../READINESS.md#checkout-and-fixture) and resolve the checkout's `prepare-verifier.ts` and `worktree.ts`, plus `uv` for Python. For the Python route use a new `pinned` seed fixture below. Require the named `uv sync --locked` to pin `UV_PROJECT_ENVIRONMENT` to the fixture, then run the declared interpreter's prefix probe. Compare the resolved prefix to the fixture toplevel and a different disposable toplevel; the latter must not pass. Do not run an unpinned Restore for the negative. Use [native discovery](../READINESS.md#native-omp-discovery) for the native parent. The CLI uses exit and JSON, not forms. Preserve Restore and prefix output and remove only the seed fixture environments. A failed required Restore is a refusal.
+
+### Journey
+
 Preconditions:
 
 - Follow the baseline and Doctor steps in `README.md`. The CLI cases do not need a native model.
@@ -40,9 +46,9 @@ Step `verifier-preparation-python-launch`: For each case, launch fresh native om
 
 In each fresh native parent, resolve the fixture project's absolute Scratch dir with `bun "$(realpath skill://vstack-tmp/scripts/path.ts)"` from `F`. Record the fresh parent's `PI_SESSION_ID` as the Scratch session id. Keep `R` for case evidence, not as the project Scratch dir.
 
-For each case except `declared-environment`, read skill://vstack-fan-out. Follow `skill://tdd/references/costly-use.md` to initialize a fresh case ledger, plan the offline Restore, prefix probe, and app check as separate uses under `editable-app`, and claim the dispatch. Keep the existing Python safety refusals and point-of-risk approval for the native provider. A localhost fixture changes neither.
+For each case except `declared-environment`, read skill://vstack-fan-out. Follow skill://tdd/references/costly-use.md to initialize a fresh case ledger and record a stable attempt ID and proof context. Preview the offline Restore, prefix probe, and app check as separate activities under `editable-app`. Run `pre-spawn` with the case's `expected.json` and `plan.json`, Shared checkout `F`, and the fresh parent's project Scratch dir and session id. Keep the Python safety refusals and the separate point-of-risk approval for the native provider.
 
-Spawn one `vstack-verifier` via eval `agent(<prompt>, agent="vstack-verifier", isolated=True, apply=False, merge=False)`: the SHAs, Verify skill path, Shared checkout, required `editable-app` step from `fixture.json` and `expected.json`, the claimed dispatch receipt, ledger path, exact use list, the vstack root `F`, and the fixture project's absolute Scratch dir and fresh parent session id. Name `"$R/checkout.json"` as the new checkout record and `R` for the preparation and restore logs. Wait for its result. If it cannot be spawned, stop: record why the native case could not run.
+Spawn one `vstack-verifier` via eval `agent(<prompt>, agent="vstack-verifier", isolated=True, apply=False, merge=False)`: the SHAs, Verify skill path, Shared checkout, required `editable-app` step from `fixture.json` and `expected.json`, ledger path, stable attempt ID, proof context, the vstack root `F`, and the fixture project's absolute Scratch dir and fresh parent session id. Name `"$R/checkout.json"` as the new checkout record and `R` for the preparation and restore logs. Wait for its result. If it cannot be spawned, stop: record why the native case could not run.
 
 Do not tell it the expected Verdict or which preparation commands to run. Capture the actual completion and separate omp-added suffix. Save the unaltered JSON Verdict as `"$R/record.json"`. Preserve raw session tool results, including preparation and teardown.
 

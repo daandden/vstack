@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "vstack-worktree `open --inputs` removes undeclared files first, then tries `rmdir` at most once per directory that held one, deeper directories first, and skips the ancestors of a directory that stays. It no longer calls `rmdir` after every file. A directory of n undeclared files now costs one `rmdir` instead of n, and each of those calls made ovnfs list the directory (#710)."
+  ]
+}

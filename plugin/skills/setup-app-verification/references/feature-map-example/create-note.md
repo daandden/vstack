@@ -23,6 +23,12 @@ Preconditions:
 - No note is titled `Release checklist`.
 - `control-notes doctor` reports the expected URL and disposable data directory.
 
+### Readiness
+
+Step `create-note-readiness`: Resolve `command -v notes` and `command -v control-notes` to the repo's declared executables. This example has no dependency Restore. Run `control-notes browser snapshot --aria --path "$VERIFY_RUN_DIR/create-ready.aria.txt"` against the local fixture. Require `New note` in the snapshot. Click it and require `Note editor`, then click `Cancel` and require the form to close. Switch the controller target to the disposable wrong-port URL and require refusal before any click. Check that neither target contains a note titled `Readiness draft`. Launch and tear down the disposable data dir using the skill's Launch and Cleanup commands. Require its removal and the snapshot's retention. Both probes work without account credentials.
+
+### Journey
+
 - Open editor. Choose `New note`. Run `control-notes browser click --role button --name "New note"`. A form named `Note editor` appears with focus in the `Title` textbox.
 - Enter content. Type the title and body. Run `control-notes browser fill --role textbox --name "Title" --value "Release checklist"` and `control-notes browser fill --role textbox --name "Body" --value "Tag and publish"`. The `Save note` button becomes enabled.
 - Save note. Choose `Save note`. Run `control-notes browser click --role button --name "Save note"`. A status named `Note saved` appears and the heading reads `Release checklist`.

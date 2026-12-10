@@ -24,6 +24,12 @@
 
 ## Driving it with a fresh real-model session
 
+### Readiness
+
+Step `clean-adr-readiness`: Resolve `clean-adr-isolation.ts`, `omp`, `bun`, and `git`. No dependency Restore is needed. On a new Git fixture run the isolation helper and [native discovery](../READINESS.md#native-omp-discovery) for `clean-adr`; require the checkout dependency path and the missing-skill refusal. On a separate fixture with an existing `.omp` run the same helper and require refusal with that directory unchanged. Save the overlay and result, and remove the disposable fixtures. This preflight does not start a real model.
+
+### Journey
+
 Preconditions:
 
 - Use the baseline from `README.md` and the independent Verifier's fresh real-model session with the checkout's plugin. Stub replies prove neither judgment nor instruction following.

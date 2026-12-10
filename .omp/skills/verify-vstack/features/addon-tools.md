@@ -22,6 +22,12 @@ A typed Matt run displays an instruction to gather intent from the task's real c
 
 ## Driving it with drive.ts
 
+### Readiness
+
+Step `addon-tools-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc). In a fresh stub drive run `{"type":"get_state"}` and require the loaded vstack session, then check a request from the same drive for `inject_addons` and `inject_principles` in the offered tools. The wrong-plugin control must lack the vstack setup command. There is no Restore for the packaged tools. Native judge selection stays unrun without its own approved credential route.
+
+### Journey
+
 Preconditions:
 
 - The baseline from `README.md`.

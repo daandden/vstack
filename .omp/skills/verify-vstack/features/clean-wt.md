@@ -30,6 +30,12 @@
 
 ## Driving it with drive.ts
 
+### Readiness
+
+Step `clean-wt-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc), discover `skill:clean-wt` in the RPC command list, and resolve `git`, `ovnfs`, and the checkout's cleanup script. No dependency Restore is needed. For the Git route, initialize a probe Git fixture and use `git -C "$F" worktree list --porcelain` to require its canonical path; repeat with a plain decoy dir and require refusal. For the ovnfs route, query only the recipe's isolated daemon with `ovnfs --json status` as configured below. Remove the probe fixture, retain both readbacks, and leave all real worktrees untouched.
+
+### Journey
+
 Preconditions:
 
 - The baseline from `README.md`. Run Doctor before each fresh drive.
