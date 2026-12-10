@@ -100,21 +100,18 @@ function rule(t: Transition): string {
 <style scoped>
 .demo-control[data-reader-button] { padding-inline: calc(var(--spacing-3) - 1px); }
 
-.demo-control:active {
+.demo-control:active:not([data-disabled]) {
   background-color: var(--color-surface1);
   color: var(--color-lavender);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .demo-control:hover {
+  .demo-control:hover:not([data-disabled]) {
     color: var(--color-lavender);
   }
 }
 
 .demo-control[data-disabled] {
-  background-color: var(--color-base);
-  border-style: dashed;
-  color: var(--color-overlay0);
   cursor: not-allowed;
 }
 </style>

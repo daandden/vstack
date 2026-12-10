@@ -109,7 +109,7 @@ function provenance(kind: keyof Observations) {
       </li>
       <li v-if="gitBranch" id="observation-git-details" class="observation-row" :title="`${gitBranch.state} · ${provenance('git')}`">
         <span id="observation-git">Git · {{ gitBranch.name }} at {{ gitBranch.state.slice(0, 7) }}</span>
-        <small v-if="gitTree">tracked files {{ gitTree.state }}</small>
+        <small v-if="gitTree" class="tree-status">tracked files {{ gitTree.state }}</small>
       </li>
       <li v-for="kind in sourceStatusRows" :key="kind" :data-observation="observations?.[kind]?.status">
         <ReaderFold :id="gitBranch && kind === 'git' ? 'observation-git-status' : `observation-${kind}-details`"
@@ -126,12 +126,15 @@ function provenance(kind: keyof Observations) {
 <style scoped>
 .progress { display: flex; flex-direction: column; color: var(--color-subtext1); }
 .tasks { order: -1; }
-.progress-detail :deep([data-slot="collapsible-trigger"]) { padding-inline-start: var(--indent); color: var(--color-text); }
+.progress-detail :deep([data-slot="collapsible-trigger"]) { padding-inline-start: var(--indent); }
+.progress-detail :deep([data-slot="collapsible-trigger"] > .fold-label) { color: var(--color-subtext1); }
 .progress-detail :deep(.fold-chevron) { display: none; }
 #observations { margin-block: var(--spacing-3) var(--spacing-2); padding-inline-start: var(--indent); }
 #observations .progress-source { margin: 0; line-height: var(--spacing-control); }
-.observation-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); min-block-size: var(--spacing-control); color: var(--color-text); }
+.observation-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); min-block-size: var(--spacing-control); color: var(--color-subtext1); }
+.observation-row > a { color: inherit; }
 .observation-anchor { position: absolute; inset-block-start: 0; }
 .observation-row small { display: inline-flex; align-items: center; gap: 6px; max-inline-size: 50%; text-align: end; font-size: var(--text-small); color: var(--color-subtext1); }
+.observation-row > .tree-status { color: var(--color-subtext0); }
 .observation-row .state-dot { flex: none; }
 </style>

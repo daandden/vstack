@@ -177,7 +177,7 @@ async function liveReader() {
   await page.goto(`${opened.live.url}#${seed.refs.reading}`);
   await page.locator(`#${seed.refs.reading}`).waitFor();
   return {
-    page, browser, home, opened, other, seed, submit,
+    page, browser, home, opened, other, seed, submit, cli,
     async close() {
       await browser.close();
       cli(["host", "stop"]);
@@ -371,7 +371,7 @@ test("answers, superseded asks, and retirement updates leave the reading place u
 
 test("an answer keeps its card in place while Next and the pill go to a blocker and n goes to the remaining question", async () => {
   const f = await liveReader();
-  const { browser, home, opened, seed, submit } = f;
+  const { browser, home, opened, seed, submit, cli } = f;
   try {
     const waiting = submit(opened.stage, [{ kind: "blocker", ref: "release", text: "Supply the release window." }]);
     const remaining = submit(opened.stage, [{
@@ -402,10 +402,6 @@ test("an answer keeps its card in place while Next and the pill go to a blocker 
     await dark.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).waitFor();
     const arrived = await Promise.all([page, dark].map(p => p.getByRole("navigation", { name: "Flow navigation" }).getByText("your answer just arrived", { exact: true }).isVisible()));
     expect(arrived).toEqual([true, true]);
-    await dark.route("**/versions", route => route.abort());
-    await dark.getByRole("navigation", { name: "Flow navigation" }).getByText("host stopped answering", { exact: true }).waitFor();
-    expect(await dark.getByRole("heading", { name: "existing", exact: true }).isVisible()).toBe(true);
-    await dark.close();
     expect((await heading.boundingBox())!.y).toBeCloseTo(top, 0);
     expect(new URL(page.url()).hash).toBe(`#${seed.refs.existing}`);
     await next.waitFor({ timeout: 5000 });
@@ -424,6 +420,22 @@ test("an answer keeps its card in place while Next and the pill go to a blocker 
       await page.keyboard.press("n");
       await page.waitForURL(`**/#${remaining.refs["follow-up"]}`, { timeout: 5000 });
     }
+    const darkHeading = dark.getByRole("heading", { name: "existing", exact: true });
+    const readStop = async () => darkHeading.evaluate(el => ({
+      y: Math.round(el.getBoundingClientRect().top), url: location.href, loaded: performance.timeOrigin,
+    }));
+    const beforeOutage = await readStop();
+    const stopped = dark.getByRole("navigation", { name: "Flow navigation" }).getByText("host stopped answering", { exact: true });
+    cli(["host", "stop"]);
+    await stopped.waitFor();
+    const duringOutage = await readStop();
+    expect({ url: duringOutage.url, loaded: duringOutage.loaded }).toEqual({ url: beforeOutage.url, loaded: beforeOutage.loaded });
+    expect(await darkHeading.isVisible()).toBe(true);
+    expect(cli(["show", "--flow", opened.flow]).live.url).toBe(opened.live.url);
+    await stopped.waitFor({ state: "hidden" });
+    expect(await readStop()).toEqual(beforeOutage);
+    expect(await dark.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).isVisible()).toBe(true);
+    await dark.close();
   } finally {
     await f.close();
   }

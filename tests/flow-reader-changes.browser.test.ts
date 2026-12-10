@@ -173,7 +173,7 @@ test("Overview labels a blocked task and groups waiting items under its Contents
   } finally { await f.close(); }
 });
 
-test("Progress keeps task evidence reachable without chevrons and reads Assumed picks in ordinary ink", async () => {
+test("Progress keeps task evidence reachable without chevrons and Assumed picks use secondary ink", async () => {
   const f = await fixture();
   try {
     const flow = f.cli(["open", "--skill", "implement", "--title", "Recover the service"]);
@@ -192,16 +192,17 @@ test("Progress keeps task evidence reachable without chevrons and reads Assumed 
     await progress.getByText("All requests succeeded.", { exact: true }).waitFor();
     await page.getByRole("button", { name: /^1 decision the agent made/ }).click();
     const decision = page.getByRole("link", { name: "Keep the same route", exact: true });
+    const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "All tasks", exact: true });
     const design = [];
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
       design.push({ theme,
         visibleChevron: await task.locator('.i-lucide-chevron-right').isVisible(),
-        ordinaryInk: await decision.evaluate(el => getComputedStyle(el).color === getComputedStyle(document.querySelector("main")!).color),
+        secondaryInk: await decision.evaluate(el => getComputedStyle(el).color) === await crumb.evaluate(el => getComputedStyle(el).color),
         reopenedDot: await decision.locator("..").getByText("reopened in Q1", { exact: true }).locator(".state-dot").isVisible(),
       });
     }
-    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, visibleChevron: false, ordinaryInk: true, reopenedDot: true })));
+    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, visibleChevron: false, secondaryInk: true, reopenedDot: true })));
   } finally { await f.close(); }
 });
 

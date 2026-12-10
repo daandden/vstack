@@ -30,7 +30,7 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <section v-for="group in groups" :key="group.label" :aria-label="group.label" :class="{ 'finished-group': group.label.startsWith('Finished') }">
+  <section v-for="group in groups" :key="group.label" :aria-label="group.label" :class="{ 'finished-group': group.label.startsWith('Finished'), 'pending-group': group.label === 'Not started' }">
     <h2 class="menu-heading">{{ group.label }}</h2>
     <ReaderLink v-for="row in group.compact ? group.rows.slice(0, 2) : group.rows" :key="row.id" :href="`#${row.id}`" class="menu-row" :aria-current="tab === row.id ? 'page' : undefined"><span class="menu-label">{{ row.label }}</span><small v-if="row.hint" class="menu-hint" :data-state="row.state"><span v-if="row.state" class="state-dot" />{{ row.hint }}</small></ReaderLink>
     <Button v-if="group.compact" class="menu-row" @click="expanded.add(group.label)">{{ group.rows.length - 2 }} more</Button>

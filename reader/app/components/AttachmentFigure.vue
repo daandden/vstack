@@ -65,5 +65,5 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.video-duration { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-block-size: var(--spacing-control); align-items: center; }
+.video-duration { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-block-size: var(--spacing-control); align-items: center; color: var(--color-subtext0); }
 </style>

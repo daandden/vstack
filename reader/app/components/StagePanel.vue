@@ -47,7 +47,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
     <ReaderFold v-if="entries.later.length" :id="later" label="Later in this Stage"
       :count="entries.laterWaiting ? `${entries.laterWaiting} waiting for you` : `${entries.later.length} ${entries.later.length === 1 ? 'entry' : 'entries'}`"
       :state="entries.laterWaiting ? 'waiting' : undefined">
-      <StageEntryRow v-for="{ block, title } in entries.later" :key="block.id" :block="block" :title="title" />
+      <StageEntryRow v-for="{ block, title } in entries.later" :key="block.id" :block="block" :title="title" :class="{ 'primary-fold': block.kind === 'question' }" />
     </ReaderFold>
     <p v-if="openCount === 0 && stage.state !== 'finished'" class="quiet" role="status">This Stage has no open questions.</p>
     <p v-if="empty && stage.state !== 'in-progress'" class="quiet">Nothing recorded yet.</p>

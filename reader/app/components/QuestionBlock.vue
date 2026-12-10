@@ -150,7 +150,7 @@ const blockerHint = computed(() => {
           <template v-for="o in q.options" :key="o.label"><QuestionFigure v-if="o.preview" :figure="o.preview" /></template>
           <dl v-if="q.today?.length || q.terms?.length" class="grid gap-1">
             <div v-for="(fact, i) in q.today" :key="i"><dt>Today</dt><dd v-html="inline(fact.text)" /></div>
-            <div v-for="t in q.terms" :key="t.term"><dt>Term</dt><dd><span v-html="inline(t.term)" />: <span v-html="inline(t.text)" /></dd></div>
+            <div v-for="t in q.terms" :key="t.term"><dt>Term</dt><dd class="text-flow-toned"><span v-html="inline(t.term)" />: <span v-html="inline(t.text)" /></dd></div>
           </dl>
           <EarlierAttempt v-if="earlier && q.open" :id="`${q.id}-earlier-attempt`" :question="earlier" :label="`Q${earlier.q}${askedIn(earlier.id)}`" />
         </div>

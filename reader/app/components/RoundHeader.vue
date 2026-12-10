@@ -14,5 +14,6 @@ const { round, through } = defineProps<{ round: { id: string; n: number; time: s
 <style scoped>
 .round-header { position: relative; }
 .round-anchor { position: absolute; inset-block-start: 0; }
-.round-title { font: inherit; }
+.round-title { font: inherit; color: inherit; }
+.round-title time { color: inherit; }
 </style>

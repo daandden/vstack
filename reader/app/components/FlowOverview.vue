@@ -4,9 +4,16 @@ const { flow } = useReaderState();
 const progress = computed(() => {
   const f = flow.value!;
   const p = f.progressLists;
-  return [p.blocked && `${p.blocked} blocked`, p.tasks.size ? `${p.done} of ${p.work} tasks` : "no tasks yet",
-    p.skipped && `${p.skipped} skipped or not applicable`, f.progress.prs.some(pr => pr.state === "merged") && "PR merged",
-    f.progress.reached && END_LABELS[f.progress.reached.value]?.toLowerCase()].filter((part): part is string => typeof part === "string");
+  const parts: { label: string; detail?: boolean }[] = [];
+  if (p.blocked) parts.push({ label: `${p.blocked} blocked` });
+  parts.push({ label: p.tasks.size ? `${p.done} of ${p.work} tasks` : "no tasks yet", detail: !f.progress.complete });
+  if (p.skipped) parts.push({ label: `${p.skipped} skipped or not applicable` });
+  if (f.progress.prs.some(pr => pr.state === "merged")) parts.push({ label: "PR merged", detail: true });
+  if (f.progress.reached) {
+    const label = END_LABELS[f.progress.reached.value]?.toLowerCase();
+    if (label) parts.push({ label, detail: true });
+  }
+  return parts;
 });
 const progressState = computed(() => flow.value!.progressLists.blocked ? 'unresolved' : flow.value!.progress.complete ? 'finished' : undefined);
 </script>
@@ -17,11 +24,11 @@ const progressState = computed(() => flow.value!.progressLists.blocked ? 'unreso
     <ChangedSinceVisit />
     <section aria-labelledby="overview:status">
       <h2 id="overview:status">Status</h2>
-      <ReaderFold id="overview:progress" toggle-id="overview:progress-row" reveal-on-link label="Progress" class="overview-progress">
+      <ReaderFold id="overview:progress" toggle-id="overview:progress-row" reveal-on-link label="Progress" class="overview-progress" :class="{ 'primary-fold': flow.progress.complete }">
         <template #state>
           <span class="progress-state" :data-state="progressState">
             <span v-if="progressState" class="state-dot" aria-hidden="true" />
-            <span class="progress-count"><template v-for="(part, i) in progress" :key="part"><span v-if="i" class="progress-separator">·</span><span>{{ part }}</span></template></span>
+            <span class="progress-count"><template v-for="(part, i) in progress" :key="part.label"><span v-if="i" class="progress-separator">·</span><span :class="{ 'text-flow-subtext': part.detail }">{{ part.label }}</span></template></span>
           </span>
         </template>
         <ProgressPanel />
@@ -42,7 +49,6 @@ const progressState = computed(() => flow.value!.progressLists.blocked ? 'unreso
 #overview :deep(.fold-count) { max-inline-size: 50%; text-align: end; }
 #overview :deep(.fold-panel) { overflow-wrap: anywhere; }
 .overview-progress > :deep(.fold-panel) { padding-inline-start: 0; }
-.overview-progress :deep(#overview\:progress-row[data-open] .fold-label) { color: var(--color-text); }
 .progress-state, .progress-count { display: inline-flex; align-items: center; gap: 9px; }
 .progress-state { min-inline-size: 0; font-size: var(--text-small); color: var(--color-subtext1); }
 .progress-count { flex-wrap: wrap; justify-content: end; }

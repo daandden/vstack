@@ -21,7 +21,7 @@ const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`;
       <DecidedRows v-else :questions="group" />
     </template>
     <ReaderFold v-if="d.assumed.length" id="overview:agent-decisions" :label="`${d.assumed.length} ${d.assumed.length === 1 ? 'decision' : 'decisions'} the agent made for you`" count="Agent decided" state="agent-decided">
-      <p v-for="{ stage, pick } in d.assumed" :key="pick.id" class="flex min-h-[var(--spacing-control)] items-baseline justify-between gap-2">
+      <p v-for="{ stage, pick } in d.assumed" :key="pick.id" class="flex min-h-[var(--spacing-control)] items-baseline justify-between gap-2 text-flow-toned">
         <ReaderLink class="assumed-link" :href="`#${pick.id}`">{{ pick.decision }}</ReaderLink>
         <small v-if="pick.reopened_by" class="inline-flex items-baseline gap-1.5 text-small leading-small" data-state="unknown"><span class="state-dot" aria-hidden="true" />reopened in Q{{ flow.question.get(pick.reopened_by)?.q }}</small>
         <small v-else class="text-small leading-small">{{ stage.label }}</small>
@@ -34,7 +34,7 @@ const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`;
 .group-trigger { display: flex; align-items: center; gap: var(--spacing-1); inline-size: 100%; min-block-size: var(--spacing-control); color: var(--color-subtext1); }
 .group-trigger span { inline-size: 10px; block-size: 10px; }
 .group-trigger[data-open] span { rotate: 90deg; }
-.group-trigger[data-open] { font-weight: var(--font-weight-semibold); }
+.group-trigger[data-open] { color: var(--color-text); font-weight: var(--font-weight-semibold); }
 [id="overview:agent-decisions"] { --state: var(--color-mauve); }
-.assumed-link { color: var(--color-text); }
+.assumed-link { color: inherit; }
 </style>

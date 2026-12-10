@@ -90,7 +90,7 @@ const changes = computed(() => {
     <ReaderFold :id="`${r.anchor}-compare`" label="Compare revisions" :count="`· ${r.history.length + 1}`" quiet>
       <div :id="anchor(earlier)" class="grid gap-1">
       <div class="flex flex-wrap items-center gap-2">
-        <label class="quiet" :for="`${r.id}-earlier`">Compare with</label>
+        <label class="compare-meta quiet" :for="`${r.id}-earlier`">Compare with</label>
         <ReaderSelect
           :id="`${r.id}-earlier`"
           label="Earlier snapshot"
@@ -101,10 +101,10 @@ const changes = computed(() => {
         />
         <ReaderLink class="open-revision" :href="`#${earlier.anchor}`">Open revision {{ earlier.revision }}<template v-if="earlier.edit !== undefined"> · Edit {{ earlier.edit }}</template> →</ReaderLink>
       </div>
-      <p class="quiet">Only changed parts are shown: what was removed, then what was added.</p>
+      <p class="compare-meta quiet">Only changed parts are shown: what was removed, then what was added.</p>
       <ul v-if="changes.length" class="change-list list-none">
         <li v-for="group in changes" :key="group.name">
-          <p class="quiet">{{ group.name }}</p>
+          <p class="compare-meta quiet">{{ group.name }}</p>
           <div>
             <template v-for="(c, i) in group.changes" :key="i">
               <p v-if="c.before === ''" class="empty-snapshot">(previously empty)</p>
@@ -130,7 +130,8 @@ const changes = computed(() => {
 .revision-compare :deep(.compare-select:not(:focus, [data-open])) { border-color: var(--color-surface1); }
 .revision-compare :deep(.compare-select) { font-size: var(--text-body); }
 .empty-snapshot { color: var(--color-subtext1); font-size: var(--text-body); line-height: var(--leading-body); }
-.open-revision { color: var(--color-text); }
+.compare-meta { color: var(--color-subtext0); }
+.open-revision { color: var(--color-subtext1); }
 .change-list { display: grid; gap: var(--spacing-1); }
 .change-list > li { display: grid; grid-template-columns: min(7rem, 30%) minmax(0, 1fr); overflow-wrap: anywhere; }
 .change-line { display: grid; grid-template-columns: var(--indent) minmax(0, 1fr); white-space: pre-wrap; font-size: var(--text-body); line-height: var(--leading-body); }

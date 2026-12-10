@@ -63,8 +63,8 @@ const correct = computed(() => {
             <RadioGroup :name="id" :aria-label="q.prompt" :value="field.state.value" class="grid gap-1" @value-change="field.handleChange($event ?? '')">
               <label v-for="c in q.choices" :key="c.ref" class="flex min-h-6 flex-wrap items-center gap-2">
                 <Radio :value="c.ref" :aria-label="c.label" :aria-invalid="field.state.meta.errors.length ? true : undefined" :aria-describedby="field.state.meta.errors.length ? errorId : undefined"
-                  class="grid size-3 place-items-center rounded-full border border-flow-dimmed" @blur="field.handleBlur()" @keydown.enter.prevent="form.handleSubmit()">
-                  <RadioIndicator class="size-1.5 rounded-full bg-flow-text" />
+                  class="quiz-radio grid size-3 place-items-center rounded-full border border-flow-border" @blur="field.handleBlur()" @keydown.enter.prevent="form.handleSubmit()">
+                  <RadioIndicator class="size-1 rounded-full bg-flow-muted" />
                 </Radio> {{ c.label }}
               </label>
             </RadioGroup>
@@ -84,7 +84,7 @@ const correct = computed(() => {
       </fieldset>
       <Button v-if="q.choices" type="submit" :data-agent-confirm="confirmSave" :aria-label="checkLabel" data-reader-button="normal" class="quiz-check">Check answer</Button>
       <p class="quiz-feedback meta empty:absolute" role="status" :data-correct="correct" :data-state="correct === undefined ? undefined : correct ? 'finished' : 'waiting'">
-        <template v-if="correct !== undefined && !field.state.meta.errors.length"><span class="state-dot" aria-hidden="true" /><span><span>{{ correct ? "correct" : "not yet" }}</span> {{ q.explanation }} Attempts: {{ attempts.length }}.</span></template>
+        <template v-if="correct !== undefined && !field.state.meta.errors.length"><span class="state-dot" aria-hidden="true" /><span><span>{{ correct ? "correct" : "not yet" }}</span> <span class="text-flow-subtext">{{ q.explanation }} Attempts: {{ attempts.length }}.</span></span></template>
       </p>
     </component>
   </form>
@@ -92,4 +92,5 @@ const correct = computed(() => {
 
 <style scoped>
 .quiz-check[data-reader-button] { padding-inline: calc(var(--spacing-3) - 1px); }
+.quiz-form :deep(.quiz-radio[data-checked]) { border-color: var(--color-text); background: var(--color-text); }
 </style>

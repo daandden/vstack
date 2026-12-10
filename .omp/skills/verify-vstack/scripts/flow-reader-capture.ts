@@ -116,6 +116,14 @@ const shot = async (name: string, page: Page, theme: typeof themes[number], { ke
 			viewport: [innerWidth, innerHeight], scrollY, dark: document.documentElement.classList.contains('dark'),
 			overflow: document.documentElement.scrollWidth - innerWidth, fragment: location.hash,
 			text,
+			controls: Array.from(document.querySelectorAll('input:not([type="hidden"]), [role="radio"], [data-reader-button][data-disabled], .decision-visual, .decision-visual img, .figure-backdrop')).filter(el => el.getClientRects().length).map(el => {
+				const s = getComputedStyle(el);
+				return {
+					tag: el.tagName, slot: el.getAttribute('data-slot'), text: el.getAttribute('aria-label') ?? el.getAttribute('alt') ?? el.textContent?.trim(),
+					rect: el.getBoundingClientRect().toJSON(), checked: el.getAttribute('aria-checked'), state: el.hasAttribute('data-checked'),
+					color: s.color, background: s.backgroundColor, border: s.borderTop, opacity: s.opacity, padding: s.padding,
+				};
+			}),
 			parts: Array.from(document.querySelectorAll(selectors)).filter(el => el.getClientRects().length).map(el => {
 				const s = getComputedStyle(el);
 				return { text: el.textContent?.trim().replace(/\s+/g, ' ').slice(0, 110), rect: el.getBoundingClientRect().toJSON(), active: document.activeElement === el,

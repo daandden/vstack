@@ -210,6 +210,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   background: transparent;
   font-weight: var(--font-weight-semibold);
 }
+.filter-toggle[aria-expanded=true] { color: var(--color-text); }
 
 .filter-chevron {
   flex: none;

@@ -14,7 +14,7 @@ const sides = computed(() => props.c.alternatives.filter((a) => a.attachments?.l
       <p class="text-small text-flow-subtext">Verdict</p>
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
         <p class="verdict-value"><span class="meta" :data-state="c.verdict.outcome === 'chosen' ? 'finished' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ VERDICT_LABELS[c.verdict.outcome] }}<template v-if="chosen">:</template></span><a v-if="chosen" class="text-flow-text no-underline" :href="`#${chosen.anchor}`" v-html="inline(chosen.name)" /></p>
-        <div class="grid gap-1.5" v-html="prose(c.verdict.reason)" />
+        <div class="grid gap-1.5 text-flow-toned" v-html="prose(c.verdict.reason)" />
       </div>
     </section>
     <div class="relative overflow-x-auto">

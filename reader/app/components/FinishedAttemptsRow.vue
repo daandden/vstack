@@ -23,7 +23,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 
 <template>
   <ReaderFold :id="`${attempts[0]!.id}-attempt-chain`" :label="`Q${last.q} ${last.title}`" :count="outcome"
-    :state="last.asked_again_by.length ? 'open' : last.answer.state" class="attempt-chain">
+    :state="last.asked_again_by.length ? 'open' : last.answer.state" class="attempt-chain" :class="{ 'primary-fold': !last.asked_again_by.length }">
     <template #label><span class="history-number">Q{{ last.q }}</span> {{ last.title }}</template>
     <nav aria-label="Question attempts" class="meta">
       <ReaderLink v-for="block in attempts" :key="block.id" :href="`#${block.id}`" :aria-current="block.id === active ? 'location' : undefined">
@@ -38,8 +38,6 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 
 <style scoped>
 .history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
-.attempt-chain :deep(.fold-label) { color: var(--color-text); }
-.attempt-chain :deep([data-open] > .fold-label) { font-weight: var(--font-weight-semibold); }
 .attempt-chain :deep(.fold-count) { max-inline-size: 48%; overflow-wrap: anywhere; }
 .attempt-chain .meta { padding-block-end: var(--spacing-2); }
 .attempt-chain .meta [aria-current] { font-weight: var(--font-weight-semibold); }

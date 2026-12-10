@@ -58,7 +58,7 @@ let arrived = false;
         <span class="breadcrumb-divider tasks-divider" aria-hidden="true">/</span>
         <strong class="font-semibold">Flow</strong>
       </div>
-      <span class="quiet text-small">{{ failure ? "cannot be read" : "loading" }}</span>
+      <span class="quiet text-flow-subtext">{{ failure ? "cannot be read" : "loading" }}</span>
     </nav>
     <div v-if="!tasks && !flow && failure" class="reader-notice" role="alert">
       <p class="reader-notice-line" data-state="failed">

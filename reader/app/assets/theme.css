@@ -2,6 +2,7 @@
   color-scheme: light dark;
   --color-base: light-dark(oklch(95.8% 0.006 264.5), oklch(24.3% 0.030 283.9));
   --color-mantle: light-dark(oklch(93.3% 0.009 264.5), oklch(21.6% 0.025 284.1));
+  --color-scrim: oklch(18.3% 0.020 284.2 / 55%);
   --color-surface0: light-dark(oklch(85.7% 0.014 268.5), oklch(32.4% 0.032 282.0));
   --color-surface1: light-dark(oklch(80.8% 0.017 271.2), oklch(40.4% 0.032 280.2));
   --color-overlay0: light-dark(oklch(70.8% 0.024 274.6), oklch(55.0% 0.034 277.1));

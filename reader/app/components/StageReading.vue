@@ -16,7 +16,7 @@ withDefaults(defineProps<{ sections: ReadingSection[]; finished?: boolean; showR
       </template>
     </section>
     <ReaderFold v-else-if="part.type === 'assumed'" :id="`${part.id}-batch`" :label="`${part.count} ${part.count === 1 ? 'decision' : 'decisions'} the agent made`" count="Agent decided" state="agent-decided" class="assumed-history">
-      <p class="quiet text-small">Not your answers. To reopen one, name it in a picker note.</p>
+      <p class="quiet text-small text-flow-subtext">Not your answers. To reopen one, name it in a picker note.</p>
       <ReadingEntry v-for="b in part.blocks" :key="b.id" :block="b" :position="b.position" />
     </ReaderFold>
     <StageEntryRow v-else-if="part.block.kind !== 'question'" :block="part.block" :finished="finished" />

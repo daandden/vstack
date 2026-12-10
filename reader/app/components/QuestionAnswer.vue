@@ -49,8 +49,8 @@ const askedAgain = computed(() => !answer.value.legacy && !q.open && q.asked_aga
     <aside v-if="priorReading && answer.correction" aria-label="Correction notice">
       <dl class="answer-lines">
         <dt>Corrected</dt><dd v-html="inline(answer.correction.reason)" />
-        <dt>Old reading</dt><dd><span v-html="inline(priorReading)" /> No longer current.</dd>
-        <dt>Corrected by</dt><dd><ReaderLink class="correction-link" :href="`#${answer.correction.head.anchor}`">{{ answer.correction.head.title }} <span aria-hidden="true">→</span></ReaderLink></dd>
+        <dt>Old reading</dt><dd class="text-flow-toned"><span v-html="inline(priorReading)" /> No longer current.</dd>
+        <dt>Corrected by</dt><dd class="text-flow-toned"><ReaderLink class="correction-link" :href="`#${answer.correction.head.anchor}`">{{ answer.correction.head.title }} <span aria-hidden="true">→</span></ReaderLink></dd>
       </dl>
     </aside>
     <CorrectionNotice v-else :notice="answer" />
@@ -70,7 +70,7 @@ const askedAgain = computed(() => !answer.value.legacy && !q.open && q.asked_aga
       <template v-if="reading?.outcome === 'resolved'">
         <dt>Read as</dt><dd v-html="inline(reading.decision)" />
         <dt>Because</dt><dd v-html="inline(reading.basis)" />
-        <template v-if="reading.maps_to"><dt>Matches</dt><dd><span v-html="inline(optionLabel(q, reading.maps_to))" />, which you did not pick</dd></template>
+        <template v-if="reading.maps_to"><dt>Matches</dt><dd class="text-flow-toned"><span v-html="inline(optionLabel(q, reading.maps_to))" />, which you did not pick</dd></template>
       </template>
       <template v-else-if="reading && !askedAgain">
         <dt>{{ reading.outcome === 'concern' ? 'Concern' : 'Not a decision' }}</dt>
@@ -78,10 +78,10 @@ const askedAgain = computed(() => !answer.value.legacy && !q.open && q.asked_aga
       </template>
       <template v-if="q.retired"><dt>Why</dt><dd v-html="inline(q.retired.reason)" /></template>
       <template v-if="reopened">
-        <dt>Reopens</dt><dd>An agent decision: <ReaderLink class="correction-link" :href="`#${reopened.id}`"><span v-html="inline(reopened.decision)" /></ReaderLink></dd>
+        <dt>Reopens</dt><dd class="text-flow-toned">An agent decision: <ReaderLink class="correction-link" :href="`#${reopened.id}`"><span v-html="inline(reopened.decision)" /></ReaderLink></dd>
       </template>
       <template v-if="summaryDecision">
-        <dt>In the summary</dt><dd><ReaderLink class="correction-link" :href="`#${q.decided_in}`"><span v-html="inline(summaryDecision.current_text)" /></ReaderLink></dd>
+        <dt>In the summary</dt><dd class="text-flow-toned"><ReaderLink class="correction-link" :href="`#${q.decided_in}`"><span v-html="inline(summaryDecision.current_text)" /></ReaderLink></dd>
       </template>
     </dl>
     <p v-if="!q.open && !response && !answer.legacy && !pick && !q.retired && !askedAgain">No answer was recorded.</p>
@@ -92,8 +92,9 @@ const askedAgain = computed(() => !answer.value.legacy && !q.open && q.asked_aga
 .answer { display: grid; gap: var(--spacing-1); min-inline-size: 0; color: var(--color-subtext1); overflow-wrap: anywhere; }
 .answer-lines { display: grid; grid-template-columns: min(7rem, 32%) minmax(0, 1fr); align-items: start; row-gap: var(--spacing-1); }
 .answer-lines:empty { display: none; }
-.answer-lines > dt { font-size: var(--text-small); line-height: var(--leading-body); }
-.answer-lines > dd { margin: 0; color: var(--color-text); }
+.answer-lines > dt { font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-subtext0); }
+.answer-lines > dd { margin: 0; }
+.answer-lines > dd:not(.text-flow-toned) { color: var(--color-text); }
 .correction-link { color: inherit; }
 .verbatim { white-space: pre-wrap; }
 </style>

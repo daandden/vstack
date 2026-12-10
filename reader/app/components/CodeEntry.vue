@@ -30,7 +30,10 @@ const rendered = computed(() => {
   }
   const diff = e.diff as string;
   const { lines } = parseDiff(diff) as { lines: DiffLine[] };
+  let oldDigits = 1, newDigits = 1;
   const html = lines.map((l, i) => {
+    if (l.old !== undefined) oldDigits = Math.max(oldDigits, String(l.old).length);
+    if (l.new !== undefined) newDigits = Math.max(newDigits, String(l.new).length);
     const nl = i < lines.length - 1 || diff.endsWith("\n") ? "\n" : "";
     if (l.kind === "hunk") {
       return line([loc.value.hunks![l.hunk! - 1]!.anchor], "hunk", {}, esc(l.text), nl);
@@ -44,7 +47,7 @@ const rendered = computed(() => {
   }).join("");
   const hunks = loc.value.hunks!;
   const where = `${hunks.length} ${hunks.length === 1 ? "change" : "changes"} at ${hunks.map((h) => `<a href="#${h.anchor}">${h.new.count === 0 ? `removed at line ${h.old.start}` : h.new.count === 1 ? `line ${h.new.start}` : `lines ${h.new.start} to ${h.new.start + h.new.count - 1}`}</a>`).join(", ")}`;
-  return { html, where };
+  return { html, where, gutter: { oldDigits, newDigits } };
 });
 </script>
 
@@ -58,8 +61,8 @@ const rendered = computed(() => {
       <span v-if="loc.revision">at <code>{{ loc.revision }}</code></span>
       <span v-if="kind === 'Code' && language"><template v-if="rendered.where">· </template>{{ language }}</span>
     </p>
-    <div v-if="e.note" class="grid gap-1.5" v-html="prose(e.note as string)" />
-    <CodeFrame :html="rendered.html" :kind="kind.toLowerCase()" :language="language" />
+    <div v-if="e.note" class="grid gap-1.5 text-flow-toned" v-html="prose(e.note as string)" />
+    <CodeFrame :html="rendered.html" :kind="kind.toLowerCase()" :language="language" :diff-gutter="rendered.gutter" />
     <EntryAsks :questions="e.questions" />
     </CorrectedContent>
   </li>

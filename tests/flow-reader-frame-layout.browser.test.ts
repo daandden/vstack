@@ -290,8 +290,9 @@ for (const colorScheme of ["dark", "light"] as const) {
       expect(await select.evaluate(el => getComputedStyle(el).fontSize)).toBe("14px");
       const note = comparison.getByText(/^Only changed parts/);
       const open = comparison.getByRole("link", { name: /^Open revision 1/ });
-      const ordinaryInk = await heading.evaluate(el => getComputedStyle(el.closest("main") ?? document.body).color);
-      expect(await open.evaluate(el => getComputedStyle(el).color)).toBe(ordinaryInk);
+      const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "All tasks", exact: true });
+      const secondaryInk = await crumb.evaluate(el => getComputedStyle(el).color);
+      expect(await open.evaluate(el => getComputedStyle(el).color)).toBe(secondaryInk);
       const selectBox = (await select.boundingBox())!;
       const paint = await select.evaluate(el => getComputedStyle(el).borderTopColor);
       const reference = await select.evaluate(el => {
@@ -386,10 +387,13 @@ for (const colorScheme of ["dark", "light"] as const) {
       const sources = doc.getByRole("button", { name: "Sources · 1", exact: true });
       expect(Math.round((await sources.boundingBox())!.y - await bottom(doc.getByRole("button", { name: "Steps", exact: true })))).toBe(8);
       const section = doc.getByRole("button", { name: "What changes", exact: true });
+      expect(await section.getAttribute("aria-expanded")).toBe("false");
+      const closedInk = await section.evaluate(el => getComputedStyle(el).color);
       if (await section.getAttribute("aria-expanded") !== "true") await section.click();
       await page.mouse.move(0, 0);
       const ink = (target: ReturnType<typeof page.getByText>) => target.evaluate(el => getComputedStyle(el).color);
       expect(await ink(section)).toBe(await ink(doc.getByText("New work uses the guide.", { exact: true })));
+      expect(closedInk).toBe(await ink(doc.getByRole("heading", { name: "Release notes" })));
       expect(Math.round((await section.boundingBox())!.y - await bottom(doc.getByRole("heading", { name: "Release notes" })))).toBe(12);
       const list = doc.getByText("A skill reads designs.", { exact: true });
       expect(Math.round((await list.boundingBox())!.y - await bottom(doc.getByText("The recipe names the guide.", { exact: true })))).toBe(0);
@@ -410,6 +414,8 @@ for (const colorScheme of ["dark", "light"] as const) {
       const heading = page.getByRole("heading", { name: /^Wall time, seconds/ });
       expect(await heading.evaluate(el => [getComputedStyle(el).fontWeight, getComputedStyle(el).fontFamily.startsWith('"IosevkaTerm Nerd Font Mono"'), Math.round(el.getBoundingClientRect().height)])).toEqual(["600", true, 20]);
       const metrics = page.locator(id(refs.metrics!));
+      const outcome = metrics.getByText("Outcome", { exact: true });
+      expect(Math.round((await heading.boundingBox())!.y - (await outcome.boundingBox())!.y)).toBe(32);
       const bars = metrics.getByText("Parallel (baseline)", { exact: true }).first();
       expect(Math.round((await bars.boundingBox())!.y - await bottom(heading))).toBe(4);
       const series = metrics.getByRole("columnheader", { name: "Series" });
@@ -421,6 +427,13 @@ for (const colorScheme of ["dark", "light"] as const) {
       await page.goto(`${opened.live.url}#${refs.diff}`);
       const where = page.locator(id(refs.diff!)).getByRole("link", { name: /^line 1$/ });
       expect(await where.evaluate(el => getComputedStyle(el).color)).toBe(await where.evaluate(el => getComputedStyle(el.parentElement!.parentElement!).color));
+      const panel = page.locator(id(refs.diff!)).locator("pre");
+      const signs = panel.getByText(/^[+-]$/, { exact: true });
+      expect(await signs.allTextContents()).toEqual(["-", "+"]);
+      const panelX = (await panel.boundingBox())!.x;
+      for (const sign of await signs.all()) expect(Math.round((await sign.boundingBox())!.x - panelX)).toBe(43);
+      await where.click();
+      expect(new URL(page.url()).hash).toBe(await where.getAttribute("href") ?? "");
     } finally { await f.close(); }
   });
 

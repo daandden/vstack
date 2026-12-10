@@ -9,7 +9,7 @@ const id = computed(() => anchor ?? topic.id);
   <article :id="id" class="topic grid gap-1" data-stop>
     <h2 v-html="inline(topic.title)" />
     <CorrectedContent :id="id" :notice="topic">
-    <p class="topic-summary text-flow-toned" v-html="inline(topic.summary)" />
+    <p class="topic-summary" v-html="inline(topic.summary)" />
     <EntryAsks :questions="topic.questions" :stage="topic.stage" />
     <div class="grid max-w-[680px] gap-1.5" v-html="prose(topic.body)" />
     <ReaderSources :id="`${id}-sources`" :sources="topic.sourceTexts" />

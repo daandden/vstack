@@ -26,8 +26,8 @@ const change = (v: ValueView, unit: string) => {
 </script>
 
 <template>
-  <div class="grid gap-2">
-    <dl class="grid grid-cols-[min(7rem,32%)_minmax(0,1fr)] gap-y-1 [&_dt]:text-small [&_dt]:leading-body [&_dt]:text-flow-toned [&_dd]:ms-0"><template v-for="[k, v] in facts" :key="k"><dt>{{ k }}</dt><dd v-html="inline(v)" /></template></dl>
+  <div class="grid gap-2 [&>dl+section]:mbs-1">
+    <dl class="grid grid-cols-[min(7rem,32%)_minmax(0,1fr)] gap-y-1 [&_dt]:text-small [&_dt]:leading-body [&_dt]:text-flow-subtext [&_dd]:ms-0"><template v-for="[k, v] in facts" :key="k"><dt>{{ k }}</dt><dd v-html="inline(v)" /></template></dl>
     <section v-for="me in m.measurements" :id="me.anchor" :key="me.anchor" class="grid gap-1" :aria-labelledby="`${me.anchor}-title`">
       <h3 :id="`${me.anchor}-title`" class="measure-title flex flex-wrap items-baseline gap-2">
         <span v-html="inline(me.name)" /> <span v-if="addsUnit(me)" class="text-small text-flow-subtext">({{ me.unit }})</span>

@@ -36,7 +36,7 @@ const rows = computed(() => flow.waiting.queue.map(item => {
             <template v-if="tasks?.size">
               <dt>Holds up</dt><dd><template v-for="(id, i) in tasks" :key="id">{{ i ? ", " : "" }}<ReaderLink class="blocker-task" :href="`#${id}`">{{ flow.progressLists.tasks.get(id)?.title }}</ReaderLink></template></dd>
             </template>
-            <dt>Reported</dt><dd>By the agent, <time :datetime="item.blocker.opened" :title="eventTime(item.blocker.opened)">{{ readingAge(item.timestamp, now) }}</time></dd>
+            <dt>Reported</dt><dd class="text-flow-toned">By the agent, <time :datetime="item.blocker.opened" :title="eventTime(item.blocker.opened)">{{ readingAge(item.timestamp, now) }}</time></dd>
           </dl>
           <template v-else>
             <p v-if="item.lead" v-html="inline(item.lead)" />

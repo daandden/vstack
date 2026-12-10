@@ -92,6 +92,7 @@ function oldest() {
 .breadcrumb-divider { color: var(--color-overlay0); font-size: var(--text-small); }
 .view-name { color: var(--color-subtext1); }
 .bar-actions { flex: none; max-inline-size: calc(100% - 36px - var(--spacing-2)); gap: var(--spacing-1); }
+.bar-status { color: var(--color-subtext0); }
 .needs-you > .pill-long { overflow: hidden; text-overflow: ellipsis; }
 .bar-actions > .needs-you {
   min-block-size: 22px;

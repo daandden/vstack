@@ -20,7 +20,7 @@ function setKeys(enabled: boolean) {
   <template v-if="flow">
     <h2 class="menu-heading">Keys</h2>
     <p v-for="[key, label] in keys" :key="key" class="menu-row"><span class="menu-number">{{ key }}</span>{{ label }}</p>
-    <Switch class="menu-row" aria-label="Single-key shortcuts" :checked="singleKeys" @checked-change="setKeys">Single-key shortcuts<small class="menu-hint">{{ singleKeys ? 'on' : 'off' }}</small></Switch>
+    <Switch class="menu-row" aria-label="Single-key shortcuts" :checked="singleKeys" @checked-change="setKeys"><span class="text-flow-text">Single-key shortcuts</span><small class="menu-hint">{{ singleKeys ? 'on' : 'off' }}</small></Switch>
     <h2 class="menu-heading">About</h2>
     <p class="menu-row">Revision {{ flow.revision }}<small v-if="last" class="menu-hint">{{ last.event }} {{ formatTime(last.time) }}</small></p>
     <p class="menu-row"><span class="menu-label">{{ flow.project }}<template v-if="flow.flow.crumb"> · {{ flow.flow.crumb }}</template></span></p>

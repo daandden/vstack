@@ -29,6 +29,6 @@ const facts = computed(() => a && sourceFacts(a));
 .source-trigger[data-open] > span { rotate: 90deg; }
 .source-content { padding-inline-start: var(--indent); padding-block-end: var(--spacing-2); }
 .source-facts { display: grid; grid-template-columns: min(7rem, 40%) minmax(0, 1fr); row-gap: var(--spacing-1); }
-.source-facts > dt { font-size: var(--text-small); color: var(--color-subtext1); }
+.source-facts > dt { font-size: var(--text-small); color: var(--color-subtext0); }
 .source-facts time { font: inherit; color: inherit; }
 </style>

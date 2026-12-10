@@ -17,11 +17,11 @@ const eventLabel = (e: ResultView["entries"][number], i: number, time: (iso: str
     <CodeEntry v-for="e in r.entries" :key="e.anchor" :e="e" />
   </ol>
   <div v-else-if="r.shape === 'timeline'">
-    <ReaderFold v-for="(e,i) in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${i + 1} ${eventLabel(e, i)}`" :count="OUTCOME_LABELS[str(e.outcome)]" :state="str(e.outcome)" reveal-on-link class="result-entry">
+    <ReaderFold v-for="(e,i) in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${i + 1} ${eventLabel(e, i)}`" :count="OUTCOME_LABELS[str(e.outcome)]" :state="str(e.outcome)" reveal-on-link class="result-entry primary-fold">
       <template #label><span class="result-row-id">{{ i + 1 }}</span>{{ ' ' + eventLabel(e, i, eventRowTime) }}</template>
       <CorrectedContent :id="e.anchor" :notice="e">
-      <div v-if="e.detail" class="grid gap-1.5" v-html="prose(str(e.detail))" />
-      <dl v-if="e.evidence" class="result-details"><dt>Evidence</dt><dd v-html="inline(str(e.evidence))" /></dl>
+      <div v-if="e.detail" class="grid gap-1.5 text-flow-toned" v-html="prose(str(e.detail))" />
+      <dl v-if="e.evidence" class="result-details"><dt>Evidence</dt><dd class="text-flow-toned" v-html="inline(str(e.evidence))" /></dl>
       <div v-if="attachments(e.attachments).length" class="grid gap-2.5">
         <AttachmentFigure v-for="a in attachments(e.attachments)" :key="a.id" :a="a" :anchor="`${e.anchor}-${a.id}`" />
       </div>
@@ -30,7 +30,7 @@ const eventLabel = (e: ResultView["entries"][number], i: number, time: (iso: str
     </ReaderFold>
   </div>
   <div v-else-if="r.shape === 'ledger'">
-    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${entryTag(r.shape, e.id)}  ${str(e.claim)}`" :count="CLAIM_LABELS[str(e.status)]" :state="e.status === 'unproven' || e.status === 'cleared' ? 'unknown' : str(e.status)" reveal-on-link class="result-entry">
+    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${entryTag(r.shape, e.id)}  ${str(e.claim)}`" :count="CLAIM_LABELS[str(e.status)]" :state="e.status === 'unproven' || e.status === 'cleared' ? 'unknown' : str(e.status)" reveal-on-link class="result-entry primary-fold">
       <template #label><span class="result-row-id">{{ entryTag(r.shape, e.id) }}</span>{{ ' ' + str(e.claim) }}</template>
       <CorrectedContent :id="e.anchor" :notice="e">
       <dl class="result-details">
@@ -43,7 +43,7 @@ const eventLabel = (e: ResultView["entries"][number], i: number, time: (iso: str
     </ReaderFold>
   </div>
   <div v-else>
-    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${entryTag(r.shape, e.id)}  ${str(e.title)}`" :count="e.blocking ? 'blocking' : 'suggested'" :state="e.blocking ? 'blocked' : 'suggested'" reveal-on-link class="finding result-entry">
+    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${entryTag(r.shape, e.id)}  ${str(e.title)}`" :count="e.blocking ? 'blocking' : 'suggested'" :state="e.blocking ? 'blocked' : 'suggested'" reveal-on-link class="result-entry primary-fold">
       <template #label><span class="result-row-id">{{ entryTag(r.shape, e.id) }}</span>{{ ' ' + str(e.title) }}</template>
       <CorrectedContent :id="e.anchor" :notice="e">
       <p v-if="!/^finding$/i.test(str(e.label))" class="quiet" v-html="inline(str(e.label))" />
@@ -51,10 +51,10 @@ const eventLabel = (e: ResultView["entries"][number], i: number, time: (iso: str
         <dt>Impact</dt><dd v-html="inline(str(e.impact))" />
         <dt>Action</dt><dd v-html="inline(str(e.action))" />
         <template v-if="r.shape === 'review'">
-          <dt>Axis</dt><dd>{{ AXIS_LABELS[str(e.axis)] }}</dd>
-          <dt>Where</dt><dd v-html="inline(str(e.location))" />
+          <dt>Axis</dt><dd class="text-flow-toned">{{ AXIS_LABELS[str(e.axis)] }}</dd>
+          <dt>Where</dt><dd class="text-flow-toned" v-html="inline(str(e.location))" />
         </template>
-        <dt>Evidence</dt><dd :id="`${e.anchor}-evidence`" v-html="inline(str(e.evidence))" />
+        <dt>Evidence</dt><dd :id="`${e.anchor}-evidence`" class="text-flow-toned" v-html="inline(str(e.evidence))" />
       </dl>
       <FigureList :figures="figures(e.figures)" />
       <EntryAsks :questions="e.questions" />

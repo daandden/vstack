@@ -54,7 +54,7 @@ watch(tab, () => { opened.value = false; });
   <div class="figure-embed">
     <Dialog v-model:open="opened">
       <div class="grid min-w-0 gap-1">
-        <div class="decision-visual grid" @click="openFromMedia"><slot name="media" :enlarged="false" /></div>
+        <div class="decision-visual grid" :class="{ 'inline-visual': captionInRow }" @click="openFromMedia"><slot name="media" :enlarged="false" /></div>
         <div class="caption-row" :class="{ 'inline-action': captionInRow }">
           <span v-if="!captionInRow">{{ title }}</span>
           <DialogTrigger ref="trigger" data-reader-button="quiet" :aria-label="`Enlarge figure: ${title}`">
@@ -73,7 +73,7 @@ watch(tab, () => { opened.value = false; });
         </div>
         <div class="zoom-row">
           <Toggle v-for="[value, label] in levels" :key="value" :pressed="zoom === value" @pressed-change="setZoom(value)">{{ label }}</Toggle>
-          <p class="quiet">Arrow keys move the figure when it is larger than the window.</p>
+          <p class="zoom-help quiet">Arrow keys move the figure when it is larger than the window.</p>
         </div>
         <DialogDescription v-if="$slots.description">
           <template #render="{ props }"><div v-bind="props" class="figure-description grid gap-1.5"><slot name="description" /></div></template>
@@ -86,12 +86,13 @@ watch(tab, () => { opened.value = false; });
 
 <style scoped>
 .decision-visual { background: var(--color-base); padding: var(--spacing-2); border-radius: 6px; }
+.inline-visual:has(img) { background: transparent; padding: 0; padding-block-end: var(--spacing-2); }
 .decision-visual :deep(:is(.visual, .diagram, img)) { cursor: zoom-in; }
 .decision-visual :deep(.diagram) { background: transparent; padding: 0; }
 .caption-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--spacing-2); color: var(--color-subtext1); font-size: var(--text-small); line-height: var(--leading-small); }
 .caption-row > [data-slot="dialog-trigger"] { padding: 0; min-block-size: var(--leading-small); font: inherit; white-space: nowrap; }
 .inline-action { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-block-size: var(--spacing-control); align-items: center; }
-.figure-backdrop { position: fixed; inset: 0; background: linear-gradient(color-mix(in oklch, var(--color-mantle) 65%, transparent) var(--bar), var(--color-mantle) var(--bar)); }
+.figure-backdrop { position: fixed; inset: 0; background: var(--color-scrim); }
 .figure-dialog {
   position: fixed;
   inset: calc(var(--bar) + 20px) 0 auto;
@@ -113,12 +114,13 @@ watch(tab, () => { opened.value = false; });
 .dialog-header, .zoom-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1) var(--spacing-2); }
 .dialog-header { min-block-size: var(--spacing-control); justify-content: space-between; }
 .dialog-title { font: inherit; font-weight: var(--font-weight-semibold); }
-.dialog-close { align-self: stretch; padding-inline: var(--spacing-3); border-radius: var(--radius-sm); cursor: pointer; }
+.dialog-close { align-self: stretch; padding-inline: var(--spacing-3); border-radius: var(--radius-sm); color: var(--color-subtext1); cursor: pointer; }
 .figure-viewport { border-radius: 6px; background: var(--color-base); padding: var(--spacing-2); max-block-size: 55dvh; overflow: auto; overscroll-behavior: contain; }
 .figure-scale { inline-size: calc(100% * var(--figure-scale)); }
 .figure-scale :deep(img) { inline-size: 100%; }
 .figure-scale :deep(.diagram) { padding: 0; background: transparent; }
 .zoom-row { font-size: var(--text-small); }
+.zoom-help { color: var(--color-subtext0); }
 .zoom-row > button { min-block-size: var(--spacing-control); padding-inline: calc(var(--spacing-3) - 1px); border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--color-subtext1); font-size: var(--text-body); line-height: var(--leading-body); cursor: pointer; }
 .zoom-row > [data-pressed] { border-color: var(--color-surface1); color: var(--color-text); }
 </style>

@@ -24,7 +24,7 @@ const code = (text: string, language?: string) => {
 
 <template>
   <div class="document-body grid border-bs border-flow-line pbs-2 [&_.cite]:text-small [&_.cite]:text-flow-text [&_.cite]:tabular-nums [&_.cite]:no-underline">
-    <ReaderFold v-for="sec in doc.sections" :key="sec.anchor" :id="`${sec.anchor}-row`" :toggle-id="sec.anchor" :label="sec.heading" :count="listCount(sec.blocks)" reveal-on-link class="doc-section doc-fold">
+    <ReaderFold v-for="sec in doc.sections" :key="sec.anchor" :id="`${sec.anchor}-row`" :toggle-id="sec.anchor" :label="sec.heading" :count="listCount(sec.blocks)" reveal-on-link class="doc-section doc-fold primary-fold">
       <div class="grid gap-1">
       <template v-for="(b, i) in sec.blocks" :key="i">
         <div v-if="'prose' in b" class="doc-prose grid gap-1.5" v-html="prose(b.prose, cites)" />
@@ -36,7 +36,7 @@ const code = (text: string, language?: string) => {
             <span class="text-small leading-body text-flow-subtext">{{ j + 1 }}</span>
             <div class="procedure-content grid [overflow-wrap:anywhere]">
               <h4 class="font-semibold" v-html="inline(step.title, cites)" />
-              <div class="grid gap-1" v-html="prose(step.text, cites)" />
+              <div class="grid gap-1 text-flow-toned" v-html="prose(step.text, cites)" />
             </div>
           </li>
         </ol>
@@ -64,10 +64,10 @@ const code = (text: string, language?: string) => {
       <ul class="bullets"><li v-for="(l, i) in doc.limitations" :key="i" v-html="inline(l)" /></ul>
     </ReaderFold>
     <ReaderFold v-if="doc.citations.length" :id="`${doc.citationsAnchor}-row`" :toggle-id="doc.citationsAnchor" label="Citations" reveal-on-link class="doc-fold">
-      <ol class="citation-list grid list-none gap-0.5">
+      <ol class="citation-list grid list-none gap-0.5 text-flow-toned">
         <li v-for="c in doc.citations" :id="c.anchor" :key="c.anchor">
-          <span><span class="text-small leading-none tabular-nums">[{{ c.n }}]</span> <span v-html="inline(c.text)" /></span><template v-if="c.cited_in.length">, </template>
-          <a v-for="(s, n) in c.cited_in" :key="s" class="text-flow-text no-underline" :href="`#${s}`"><template v-if="n"> · </template><template v-else>cited in </template><span v-html="inline(heading(s))" /></a>
+          <span><span class="text-small leading-none tabular-nums text-flow-subtext">[{{ c.n }}]</span> <span v-html="inline(c.text)" /></span><template v-if="c.cited_in.length">, </template>
+          <a v-for="(s, n) in c.cited_in" :key="s" class="text-flow-toned no-underline" :href="`#${s}`"><template v-if="n"> · </template><template v-else>cited in </template><span v-html="inline(heading(s))" /></a>
         </li>
       </ol>
     </ReaderFold>

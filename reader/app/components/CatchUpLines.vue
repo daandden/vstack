@@ -38,7 +38,6 @@ const { goal, now, closed, starting, actor, action, target, lastSeen, heading, e
 .catch-up strong { font-weight: var(--font-weight-semibold); }
 .catch-up-now { color: var(--color-subtext1); }
 .catch-up-now time { color: inherit; font: inherit; }
-.catch-up-next[data-state="unknown"] { color: var(--color-subtext0); }
 .catch-up-next { display: flex; align-items: baseline; gap: var(--spacing-2); }
 .catch-up-next > a { color: inherit; }
 .catch-up-next > strong { flex: none; }
