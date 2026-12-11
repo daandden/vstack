@@ -57,7 +57,7 @@ function machineFixture(options: {
   config?: string;
   credentials?: boolean;
   tern?: "missing" | "foreign" | "correct";
-  doop?: Record<string, unknown> | "crash" | "stall";
+  doop?: Record<string, unknown> | "crash" | "stall" | "service";
 } = {}) {
   const root = join(dir, `case-${++n}`);
   const home = join(root, "home");
@@ -76,7 +76,10 @@ function machineFixture(options: {
   const ovnfsLog = join(root, "ovnfs.log");
   const doopLog = join(root, "doop.log");
   const doopReport = typeof options.doop === "string" ? "" : JSON.stringify(options.doop ?? DOOP_HEALTHY);
-  const doopBody = options.doop === "crash" ? "echo 'doop-service crashed' >&2; exit 3" : options.doop === "stall" ? `exec '${Bun.which("sleep")}' 40` : `printf '%s\\n' '${doopReport}'`;
+  const doopBody = options.doop === "crash" ? "echo 'doop-service crashed' >&2; exit 3"
+    : options.doop === "stall" ? `echo "$$" > '${doopLog}.pid'; exec '${Bun.which("sleep")}' 40`
+    : options.doop === "service" ? `exec '${process.execPath}' "$@"`
+    : `printf '%s\\n' '${doopReport}'`;
   writeFileSync(join(bin, "bun"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${doopLog}'\n${doopBody}\n`, { mode: 0o755 });
   const status = options.daemon === "stopped"
     ? "printf '%s\\n' 'not running' >&2; exit 1"
@@ -125,7 +128,7 @@ esac
     return JSON.parse(r.stdout.toString()).plugins;
   };
   const doopCalls = () => existsSync(doopLog) ? readFileSync(doopLog, "utf8").trim().split("\n") : [];
-  return { home, cwd, bin, configPath, ovnfs, invoke, readConfig, checks, ovnfsCalls, writes, ternWrites, ternPlugins, doopCalls };
+  return { root, home, cwd, bin, configPath, ovnfs, invoke, readConfig, checks, ovnfsCalls, writes, ternWrites, ternPlugins, doopCalls };
 }
 
 const problems = (checks: Check[]) => checks.filter((c) => c.status === "fail" || c.status === "warn").map((c) => [c.id, c.status]);
@@ -393,6 +396,47 @@ test("without a path or loaded job, the not-found remedy names machine.ts's path
   expect(remedy).toContain("--doop-dir");
 });
 
+const processExists = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    return false;
+  }
+};
+
+test("a stalled lsof cannot outlive the real Doop check", () => {
+  const f = machineFixture({ doop: "service" });
+  const plist = join(f.root, "fixture.plist");
+  const pidFile = join(f.root, "lsof.pid");
+  writeFileSync(plist, JSON.stringify({ WorkingDirectory: f.cwd, ProgramArguments: ["bun", "server/index.ts"] }));
+  const stub = (name: string, body: string) => writeFileSync(join(f.bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  stub("launchctl", `printf '%s\\n' 'path = ${plist}' 'pid = 4242'`);
+  stub("plutil", `exec '${Bun.which("cat")}' "$5"`);
+  stub("git", `case "$3" in
+    rev-parse) echo true ;;
+    describe) echo v0.17.0 ;;
+    ls-remote) printf 'fixture\\trefs/tags/v0.17.0\\n' ;;
+    *) exit 2 ;;
+  esac`);
+  stub("lsof", `echo "$$" > '${pidFile}'; trap '' TERM; exec '${Bun.which("sleep")}' 40`);
+  const started = performance.now();
+  try {
+    const r = f.invoke(["--json"]);
+    const elapsed = performance.now() - started;
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout).checks.find((c: Check) => c.id === 15)).toMatchObject({ status: "warn" });
+    expect(processExists(Number(readFileSync(pidFile, "utf8")))).toBe(false);
+    expect(elapsed).toBeLessThan(20_000);
+  } finally {
+    if (existsSync(pidFile)) {
+      const pid = Number(readFileSync(pidFile, "utf8"));
+      if (processExists(pid)) process.kill(pid, "SIGKILL");
+    }
+  }
+}, 30_000);
+
 test("a Doop check that stalls past its deadline warns instead of hanging setup", () => {
   const f = machineFixture({ doop: "stall" });
   const started = performance.now();
@@ -402,6 +446,7 @@ test("a Doop check that stalls past its deadline warns instead of hanging setup"
   expect(elapsed).toBeLessThan(30_000);
   expect(r.code).toBe(0);
   expect(JSON.parse(r.stdout).checks.find((c: Check) => c.id === 15)).toMatchObject({ id: 15, name: "local Doop", status: "warn" });
+  expect(processExists(Number(readFileSync(join(f.root, "doop.log.pid"), "utf8")))).toBe(false);
 }, 35_000);
 
 test.each([

@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSyn
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { runCommand } from "./run-command.ts";
 
 const LABEL = "design.doop.local";
 const STABLE = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -13,6 +14,11 @@ const LOOPBACK = new Set(["127.0.0.1", "::1", "[::1]", "localhost"]);
 const SCRIPT = realpathSync(import.meta.path);
 const HEALTH_ATTEMPTS = 20;
 const LS_REMOTE_MS = 10_000;
+// Five local probes, ls-remote, and curl together have a 19-second budget.
+const LOCAL_PROBE_MS = 1_000;
+const CURL_SECONDS = 4;
+const LAUNCHD_CHANGE_MS = 10_000;
+const UPDATE_COMMAND_MS = 5 * 60_000;
 const INSTALL_REMEDY = "check the path, or install Doop with its own self-hosting instructions linked from skill://doop";
 // Doop's server/env.ts keeps the database in ./data/pg and uploads in ./data/assets only while these are unset.
 const EXTERNAL_STORAGE = ["DATABASE_URL", "BUCKET"];
@@ -50,15 +56,8 @@ class FailedAfterBackup extends Error {
   }
 }
 
-function run(cmd: string[], options: { cwd?: string; timeout?: number; env?: Record<string, string> } = {}): { code: number; stdout: string; stderr: string } {
-  try {
-    const r = Bun.spawnSync(cmd, { cwd: options.cwd, env: options.env && { ...process.env, ...options.env }, timeout: options.timeout, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-    if (r.exitedDueToTimeout) return { code: 124, stdout: "", stderr: `${cmd.join(" ")} did not finish within ${options.timeout} ms` };
-    return { code: r.exitCode ?? 1, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
-  } catch (error) {
-    return { code: 127, stdout: "", stderr: (error as Error).message };
-  }
-}
+const run = (cmd: string[], options: { cwd?: string; timeout?: number; env?: Record<string, string> } = {}) =>
+  runCommand(cmd, { timeout: LOCAL_PROBE_MS, ...options });
 
 const quote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
 const words = (state: State) => state.replace("-", " ");
@@ -77,8 +76,9 @@ const inside = (path: string, dir: string) => {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 };
 
-function loadedJob(): { path: string; pid: number | null } | null {
-  const r = run(["launchctl", "print", job()]);
+async function loadedJob(): Promise<{ path: string; pid: number | null } | { error: string } | null> {
+  const r = await run(["launchctl", "print", job()]);
+  if (r.timedOut) return { error: r.stderr };
   if (r.code !== 0) return null;
   const path = /^\s*path = (.+)$/m.exec(r.stdout)?.[1]?.trim();
   const pid = /^\s*pid = (\d+)$/m.exec(r.stdout)?.[1];
@@ -87,7 +87,7 @@ function loadedJob(): { path: string; pid: number | null } | null {
 
 type Resolved = { install: Install } | { report: Report };
 
-function resolveInstall(target: Target): Resolved {
+async function resolveInstall(target: Target): Promise<Resolved> {
   const targetDir = target.kind === "dir" ? target.path : null;
   const fail = (state: "missing" | "not-found" | "not-supported", plist: string | null, problem: string, remedy: string[] = [], dir = targetDir): Resolved => ({
     report: { state, plist, dir, problems: [problem], remedy },
@@ -95,7 +95,8 @@ function resolveInstall(target: Target): Resolved {
   if (!Bun.which("launchctl") || !Bun.which("plutil")) {
     return fail("not-supported", null, "launchctl or plutil is not on PATH, so this machine has no launchd service to check");
   }
-  const loaded = loadedJob();
+  const loaded = await loadedJob();
+  if (loaded && "error" in loaded) return fail("not-supported", null, loaded.error);
   const plist = target.kind === "plist" ? target.path : target.kind === "dir" ? join(target.path, ".doop-local", `${LABEL}.plist`) : loaded?.path;
   if (!plist) {
     return fail("not-found", null, `no ${LABEL} job is loaded and no install path was given`, [
@@ -103,7 +104,7 @@ function resolveInstall(target: Target): Resolved {
     ]);
   }
   if (!existsSync(plist)) return fail("missing", plist, `no Doop launchd plist at ${plist}`, [INSTALL_REMEDY]);
-  const converted = run(["plutil", "-convert", "json", "-o", "-", plist]);
+  const converted = await run(["plutil", "-convert", "json", "-o", "-", plist]);
   let doc: { ProgramArguments?: unknown; WorkingDirectory?: unknown };
   try {
     if (converted.code !== 0) throw new Error(converted.stderr.trim());
@@ -116,7 +117,7 @@ function resolveInstall(target: Target): Resolved {
     return fail("not-supported", plist, `${plist} runs Doop through ${basename(args[0])}; this script manages only a launchd checkout install`);
   }
   const dir = typeof doc.WorkingDirectory === "string" ? doc.WorkingDirectory : null;
-  if (!dir || !existsSync(dir) || !statSync(dir).isDirectory() || git(dir, "rev-parse", "--is-inside-work-tree").stdout.trim() !== "true") {
+  if (!dir || !existsSync(dir) || !statSync(dir).isDirectory() || (await git(dir, "rev-parse", "--is-inside-work-tree")).stdout.trim() !== "true") {
     return fail("missing", plist, `${plist} names WorkingDirectory ${dir ?? "(none)"}, which is not a git checkout of Doop`, [INSTALL_REMEDY], dir);
   }
   const envArg = args.find((a) => a.startsWith("--env-file="))?.slice("--env-file=".length) ?? null;
@@ -132,8 +133,8 @@ function compare(a: string, b: string) {
   return 0;
 }
 
-function latestStable(dir: string): Latest {
-  const r = run(["git", "-C", dir, "ls-remote", "--refs", "--tags", "origin"], { timeout: LS_REMOTE_MS, env: { GIT_TERMINAL_PROMPT: "0" } });
+async function latestStable(dir: string): Promise<Latest> {
+  const r = await run(["git", "-C", dir, "ls-remote", "--refs", "--tags", "origin"], { timeout: LS_REMOTE_MS, env: { GIT_TERMINAL_PROMPT: "0" } });
   if (r.code !== 0) return { kind: "unreadable" };
   const tag = r.stdout.split("\n").map((line) => line.split("\t")[1]?.replace(/^refs\/tags\//, "") ?? "").filter((t) => STABLE.test(t)).sort(compare).at(-1);
   return tag ? { kind: "tag", tag } : { kind: "none" };
@@ -142,46 +143,49 @@ function latestStable(dir: string): Latest {
 const unknownLatest = (origin: Exclude<Latest, { kind: "tag" }>) =>
   origin.kind === "unreadable" ? "could not read stable release tags from origin" : "origin has no stable vX.Y.Z release tags";
 
-function release(dir: string, origin: Latest): Release {
-  const described = git(dir, "describe", "--tags", "--exact-match", "HEAD");
+async function release(dir: string, origin: Latest): Promise<Release> {
+  const described = await git(dir, "describe", "--tags", "--exact-match", "HEAD");
   const current = described.code === 0 ? described.stdout.trim() : null;
   if (current === null || !STABLE.test(current)) return { current, stable: false, latest: origin.kind === "tag" ? origin.tag : null, newer: null };
   if (origin.kind !== "tag") return { current, stable: true, latest: null, newer: null };
   return { current, stable: true, latest: origin.tag, newer: compare(origin.tag, current) > 0 };
 }
 
-function listener(pid: number): string[] {
-  const r = run(["lsof", "-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN"]);
-  return [...new Set(r.stdout.split("\n").flatMap((line) => /\s(\S+) \(LISTEN\)\s*$/.exec(line)?.[1] ?? []))];
+async function listener(pid: number) {
+  const r = await run(["lsof", "-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN"]);
+  return {
+    addresses: [...new Set(r.stdout.split("\n").flatMap((line) => /\s(\S+) \(LISTEN\)\s*$/.exec(line)?.[1] ?? []))],
+    error: r.timedOut || r.code === 127 ? r.stderr : null,
+  };
 }
 
 const host = (address: string) => address.slice(0, address.lastIndexOf(":"));
 const port = (address: string) => address.slice(address.lastIndexOf(":") + 1);
 
-function health(addresses: string[]): Health {
+async function health({ addresses, error }: Awaited<ReturnType<typeof listener>>): Promise<Health> {
   const address = addresses.find((a) => LOOPBACK.has(host(a))) ?? addresses[0];
-  if (!address) return { url: "", ok: false, detail: "the job has no TCP listener" };
+  if (!address) return { url: "", ok: false, detail: error ?? "the job has no TCP listener" };
   const h = host(address);
   const url = `http://${LOOPBACK.has(h) && h !== "localhost" ? (h === "::1" ? "[::1]" : h) : "127.0.0.1"}:${port(address)}/healthz`;
-  const r = run(["curl", "-fsS", "--max-time", "5", url]);
+  const r = await run(["curl", "-fsS", "--max-time", String(CURL_SECONDS), url], { timeout: CURL_SECONDS * 1_000 });
   try {
     if (r.code === 0 && JSON.parse(r.stdout).ok === true) return { url, ok: true };
   } catch {}
   return { url, ok: false, detail: r.stderr.trim() || r.stdout.trim() || `curl exited ${r.code}` };
 }
 
-const probe = (pid: number) => health(listener(pid));
+const probe = async (pid: number) => health(await listener(pid));
 const unhealthy = (h: Extract<Health, { ok: false }>) => `${h.url || "/healthz"} did not answer {"ok":true}: ${h.detail}`;
 
 const pathFlag = (target: Target) => (target.kind === "loaded" ? "" : ` --${target.kind} ${quote(target.path)}`);
 const updateCommand = (target: Target) => `bun ${quote(SCRIPT)} update${pathFlag(target)}`;
 
-function check(target: Target): Report {
-  const resolved = resolveInstall(target);
+async function check(target: Target): Promise<Report> {
+  const resolved = await resolveInstall(target);
   if ("report" in resolved) return resolved.report;
   const { install } = resolved;
-  const origin = latestStable(install.dir);
-  const found: Found = { plist: install.plist, dir: install.dir, release: release(install.dir, origin), problems: [], remedy: [] };
+  const origin = await latestStable(install.dir);
+  const found: Found = { plist: install.plist, dir: install.dir, release: await release(install.dir, origin), problems: [], remedy: [] };
   const { problems, remedy } = found;
   const r = found.release;
   if (!r.stable) problems.push(r.current ? `HEAD is at ${r.current}, not a stable vX.Y.Z release` : "HEAD is not at a release tag");
@@ -206,13 +210,14 @@ function check(target: Target): Report {
     remedy.push(`launchctl kickstart -k ${job()}`);
     return { state: "stopped", ...found };
   }
-  const addresses = listener(owner.pid);
+  const listening = await listener(owner.pid);
+  const { addresses } = listening;
   const loopbackOnly = addresses.length > 0 && addresses.every((a) => LOOPBACK.has(host(a)));
   if (!loopbackOnly) {
-    problems.push(addresses.length ? `Doop listens on ${addresses.join(", ")}, not only on loopback` : "Doop has no TCP listener");
+    if (!listening.error) problems.push(addresses.length ? `Doop listens on ${addresses.join(", ")}, not only on loopback` : "Doop has no TCP listener");
     if (addresses.length) remedy.push(`set HOST=127.0.0.1 in the env file that ${install.plist} passes with --env-file, then launchctl kickstart -k ${job()}`);
   }
-  const h = health(addresses);
+  const h = await health(listening);
   if (!h.ok) problems.push(unhealthy(h));
   return { state: "running", listener: { addresses, loopbackOnly }, health: h, ...found };
 }
@@ -232,12 +237,14 @@ function printReport(r: Report) {
   for (const m of r.remedy) console.log(`Remedy: ${m}`);
 }
 
-async function waitHealthy(): Promise<Health> {
+async function waitHealthy(plist: string): Promise<Health> {
   let last: Health = { url: "", ok: false, detail: `${LABEL} did not start` };
   for (let attempt = 0; attempt < HEALTH_ATTEMPTS; attempt++) {
-    const pid = loadedJob()?.pid;
-    if (pid) {
-      last = probe(pid);
+    const loaded = await loadedJob();
+    if (loaded && "error" in loaded) {
+      last = { url: "", ok: false, detail: loaded.error };
+    } else if (loaded?.pid && real(loaded.path) === real(plist)) {
+      last = await probe(loaded.pid);
       if (last.ok) return last;
     }
     await Bun.sleep(1000);
@@ -254,7 +261,7 @@ function externalStorage(envFile: string): string[] {
 }
 
 async function update(target: Target, say: (line: string) => void): Promise<Outcome> {
-  const resolved = resolveInstall(target);
+  const resolved = await resolveInstall(target);
   if ("report" in resolved) {
     const { state, problems, remedy } = resolved.report;
     throw new Error(`cannot update: Doop is ${words(state)}. ${problems.join("; ")}${remedy.length ? `. Remedy: ${remedy.join("; ")}` : ""}`);
@@ -262,65 +269,105 @@ async function update(target: Target, say: (line: string) => void): Promise<Outc
   const { install } = resolved;
   const { dir, plist, job: owner } = install;
   if (owner.owner === "foreign") throw new Error(`${LABEL} is loaded from ${owner.path}, not ${plist}; refusing to replace another Doop install's job`);
-  if (git(dir, "status", "--porcelain", "--untracked-files=no").stdout.trim()) throw new Error(`${dir} has tracked changes; commit or stash them before updating`);
+  const status = await git(dir, "status", "--porcelain", "--untracked-files=no");
+  if (status.code !== 0) throw new Error(`git status failed; Doop was not changed: ${status.stderr.trim()}`);
+  if (status.stdout.trim()) throw new Error(`${dir} has tracked changes; commit or stash them before updating`);
   if (install.envFile && !existsSync(install.envFile)) throw new Error(`the env file ${install.envFile} named in ${plist} does not exist; Doop was not changed`);
   const external = install.envFile ? externalStorage(install.envFile) : [];
   if (external.length) throw new Error(`${install.envFile} sets ${external.join(" and ")}, so Doop keeps data outside ${join(dir, "data")} and the backup would miss it; Doop was not changed`);
   const backupRoot = resolve(process.env.DOOP_BACKUP_DIR || join(homedir(), ".local", "share", "doop-backups"));
   if (inside(backupRoot, dir)) throw new Error(`the backup directory ${backupRoot} is inside the install ${dir}; set DOOP_BACKUP_DIR outside it. Doop was not changed`);
-  const origin = latestStable(dir);
-  const r = release(dir, origin);
+  const origin = await latestStable(dir);
+  const r = await release(dir, origin);
   if (!r.stable) throw new Error(`HEAD in ${dir} is ${r.current ? `at ${r.current}, not a stable vX.Y.Z release` : "not at a release tag"}, so a downgrade cannot be ruled out`);
   if (origin.kind !== "tag") throw new Error(`${unknownLatest(origin)}; Doop was not changed`);
   const { current } = r;
   const latest = origin.tag;
   if (compare(latest, current) < 0) throw new Error(`refusing to downgrade from ${current} to ${latest}`);
   if (!Bun.which("bun")) throw new Error("bun is not on PATH; Doop was not changed");
+  const loaded = owner.owner === "ours";
+  let bootstrapped = false;
+  const stop = async () => {
+    const result = await run(["launchctl", "bootout", job()], { timeout: LAUNCHD_CHANGE_MS });
+    if (result.code !== 0) return `launchctl bootout failed: ${result.stderr.trim()}`;
+    bootstrapped = false;
+    return null;
+  };
+  const start = async () => {
+    const result = await run(["launchctl", "bootstrap", domain(), plist], { timeout: LAUNCHD_CHANGE_MS });
+    if (result.code !== 0) return `launchctl bootstrap failed: ${result.stderr.trim()}`;
+    bootstrapped = true;
+    const h = await waitHealthy(plist);
+    return h.ok ? null : unhealthy(h);
+  };
+  const recoveryMessage = async (message: string) => {
+    const bootstrap = `launchctl bootstrap ${domain()} ${quote(plist)}`;
+    const stillLoaded = (failure: string) =>
+      `${message}. Could not stop the job after its health check failed. ${failure}. Run launchctl bootout ${job()}, then ${bootstrap}`;
+    if (loaded) {
+      const reset = bootstrapped ? await stop() : null;
+      if (reset) return stillLoaded(reset);
+      const failure = await start();
+      if (!failure) return `${message}. Doop was started again.`;
+      message += `. Recovery failed: ${failure}`;
+    }
+    if (bootstrapped) {
+      const failure = await stop();
+      if (failure) return stillLoaded(failure);
+    }
+    return `${message}. Doop is stopped. Run ${bootstrap}`;
+  };
 
   if (latest === current) {
-    if (owner.owner === "ours" && owner.pid && probe(owner.pid).ok) {
+    if (owner.owner === "ours" && owner.pid && (await probe(owner.pid)).ok) {
       say(`Doop ${current} is the newest stable release and is running.`);
       return { result: "unchanged", release: current };
     }
-    if (owner.owner === "ours") run(["launchctl", "bootout", job()]);
-    const started = run(["launchctl", "bootstrap", domain(), plist]);
-    if (started.code !== 0) throw new Error(`launchctl bootstrap failed: ${started.stderr.trim()}`);
-    const h = await waitHealthy();
-    if (!h.ok) throw new Error(`Doop ${current} started but ${unhealthy(h)}`);
+    const failure = loaded ? await stop() : null;
+    if (failure) throw new Error(failure);
+    const started = await start();
+    if (started) throw new Error(await recoveryMessage(started));
     say(`Doop ${current} is the newest stable release and is running again.`);
     return { result: "started", release: current };
   }
 
-  const fetched = git(dir, "fetch", "origin", `refs/tags/${latest}:refs/tags/${latest}`);
+  const fetched = await run(["git", "-C", dir, "fetch", "origin", `refs/tags/${latest}:refs/tags/${latest}`], { timeout: UPDATE_COMMAND_MS, env: { GIT_TERMINAL_PROMPT: "0" } });
   if (fetched.code !== 0) throw new Error(`git fetch of ${latest} failed; Doop was not changed: ${fetched.stderr.trim()}`);
-  if (git(dir, "cat-file", "-e", `refs/tags/${latest}:bun.lock`).code !== 0) throw new Error(`${latest} has no bun.lock; Doop was not changed`);
+  if ((await git(dir, "cat-file", "-e", `refs/tags/${latest}:bun.lock`)).code !== 0) throw new Error(`${latest} has no bun.lock; Doop was not changed`);
   const data = join(dir, "data");
   if (!existsSync(data)) throw new Error(`${data} does not exist; Doop was not changed`);
 
-  const loaded = owner.owner === "ours";
+  let backup: string;
+  try {
+    mkdirSync(backupRoot, { recursive: true, mode: 0o700 });
+    backup = join(mkdtempSync(join(backupRoot, `doop-${current}-`)), "state.tar.gz");
+  } catch (error) {
+    throw new Error(`cannot prepare the backup directory ${backupRoot}; Doop was not stopped: ${(error as Error).message}`);
+  }
+
   if (loaded) {
-    const stopped = run(["launchctl", "bootout", job()]);
-    if (stopped.code !== 0) throw new Error(`launchctl bootout failed; Doop was not changed: ${stopped.stderr.trim()}`);
+    const failure = await stop();
+    if (failure) throw new Error(`${failure}. Doop was not changed`);
     say(`Stopped ${LABEL}.`);
   }
-  mkdirSync(backupRoot, { recursive: true, mode: 0o700 });
-  const backup = join(mkdtempSync(join(backupRoot, `doop-${current}-`)), "state.tar.gz");
   const members = [data, ...(install.envFile ? [install.envFile] : [])].map((p) => relative("/", p));
-  const archived = run(["tar", "-czf", backup, "-C", "/", ...members]);
+  const archived = await run(["tar", "-czf", backup, "-C", "/", ...members], { timeout: UPDATE_COMMAND_MS });
   if (archived.code !== 0) {
-    if (loaded) run(["launchctl", "bootstrap", domain(), plist]);
-    throw new Error(`backup failed; the release was not changed${loaded ? " and Doop was started again" : ""}: ${archived.stderr.trim()}`);
+    throw new Error(await recoveryMessage(`backup failed: ${archived.stderr.trim()}. The release was not changed`));
   }
   say(`Backup saved: ${backup}`);
   const step = (what: string, result: { code: number; stderr: string }) => {
-    if (result.code !== 0) throw new FailedAfterBackup(`${what} failed: ${result.stderr.trim()}`, backup);
+    if (result.code !== 0) throw new Error(`${what} failed: ${result.stderr.trim()}`);
   };
-  step(`git switch --detach ${latest}`, git(dir, "switch", "--detach", latest));
-  step("bun install --frozen-lockfile", run(["bun", "install", "--frozen-lockfile"], { cwd: dir }));
-  step("bun run build", run(["bun", "run", "build"], { cwd: dir }));
-  step("launchctl bootstrap", run(["launchctl", "bootstrap", domain(), plist]));
-  const h = await waitHealthy();
-  if (!h.ok) throw new FailedAfterBackup(`Doop ${latest} started but ${unhealthy(h)}`, backup);
+  try {
+    step(`git switch --detach ${latest}`, await git(dir, "switch", "--detach", latest));
+    step("bun install --frozen-lockfile", await run(["bun", "install", "--frozen-lockfile"], { cwd: dir, timeout: UPDATE_COMMAND_MS }));
+    step("bun run build", await run(["bun", "run", "build"], { cwd: dir, timeout: UPDATE_COMMAND_MS }));
+    const failure = await start();
+    if (failure) throw new Error(failure);
+  } catch (error) {
+    throw new FailedAfterBackup(await recoveryMessage((error as Error).message), backup);
+  }
   say(`Doop ${latest} is running (was ${current}).`);
   return { result: "updated", from: current, to: latest, backup };
 }
@@ -346,7 +393,7 @@ async function main(argv: string[]) {
   const target: Target = values.plist ? { kind: "plist", path: resolve(values.plist) } : values.dir ? { kind: "dir", path: resolve(values.dir) } : { kind: "loaded" };
 
   if (command === "check") {
-    const report = check(target);
+    const report = await check(target);
     if (values.json) console.log(JSON.stringify(report));
     else printReport(report);
     return 0;

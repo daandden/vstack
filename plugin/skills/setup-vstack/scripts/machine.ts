@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Report as DoopReport, State as DoopState, Target as DoopTarget } from "../../doop/scripts/doop-service.ts";
+import { runCommand } from "../../doop/scripts/run-command.ts";
 import { checkOvnfsBuild, resolveOvnfs } from "../../vstack-worktree/scripts/ovnfs.ts";
 
 const JUDGE = "typesafe/jev-latest";
@@ -58,18 +59,11 @@ async function doopCheck(target: DoopTarget): Promise<Result> {
     detail: `the Doop Utility's check did not report (${why})`,
     remedy: `run bun ${[shellQuote(DOOP_SERVICE), "check", ...args.map(shellQuote)].join(" ")} and fix what it reports; Doop is optional, so setup passes without it`,
   });
-  const p = Bun.spawn([Bun.which("bun") ?? process.execPath, DOOP_SERVICE, "check", "--json", ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<null>((done) => {
-    timer = setTimeout(() => {
-      p.kill("SIGKILL");
-      done(null);
-    }, DOOP_CHECK_MS);
-  });
-  const finished = await Promise.race([Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]), deadline]);
-  clearTimeout(timer);
-  if (!finished) return warnUnreported(`it did not finish within ${DOOP_CHECK_MS / 1000} seconds`);
-  const [stdout, stderr, code] = finished;
+  const { stdout, stderr, code, timedOut } = await runCommand(
+    [Bun.which("bun") ?? process.execPath, DOOP_SERVICE, "check", "--json", ...args],
+    { timeout: DOOP_CHECK_MS },
+  );
+  if (timedOut) return warnUnreported(`it did not finish within ${DOOP_CHECK_MS / 1000} seconds`);
   if (code !== 0) return warnUnreported(`exit ${code}: ${stderr.trim() || stdout.trim()}`);
   let parsed: unknown;
   try {

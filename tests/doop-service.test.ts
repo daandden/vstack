@@ -88,7 +88,9 @@ function install(options: Options = {}) {
     if [ -z "$plist" ]; then echo "Could not find service \\"design.doop.local\\" in domain for user gui: ${UID}" >&2; exit 113; fi
     printf '%s\\n' "${JOB} = {" "	active count = 1" "	path = $plist" "	state = running" "	pid = 4242" "}" ;;
   bootout) : > '${state}/job' ;;
-  bootstrap) printf '%s' "$3" > '${state}/job' ;;
+  bootstrap)
+    [ ! -e '${state}/fail-bootstrap' ] || { echo "fixture bootstrap refused" >&2; exit 65; }
+    printf '%s' "$3" > '${state}/job' ;;
   *) exit 64 ;;
 esac`);
     stub("plutil", `exec cat "$5"`);
@@ -101,7 +103,8 @@ exit 0`);
   stub("git", `[ -e '${state}/fail-fetch' ] && [ "$3" = fetch ] && { echo "fatal: unable to access origin" >&2; exit 128; }
 [ -e '${state}/slow-ls-remote' ] && [ "$3" = ls-remote ] && exec '${Bun.which("sleep")}' 30
 exec '${GIT}' "$@"`);
-  stub("tar", `exec '${TAR}' "$@"`);
+  stub("tar", `[ ! -e '${state}/fail-tar' ] || { echo "fixture tar refused" >&2; exit 64; }
+exec '${TAR}' "$@"`);
   symlinkSync(Bun.which("cat")!, join(bin, "cat"));
 
   const backups = join(root, "backups");
@@ -125,7 +128,7 @@ exec '${GIT}' "$@"`);
   const tagAt = (tag: string) => git(doop, "rev-parse", `refs/tags/${tag}^{commit}`);
   const refs = () => git(doop, "for-each-ref", "--format=%(refname) %(objectname)");
   const job = () => readFileSync(join(state, "job"), "utf8");
-  const flag = (name: "fail-build" | "fail-fetch" | "unhealthy" | "slow-ls-remote") => writeFileSync(join(state, name), "");
+  const flag = (name: "fail-build" | "fail-fetch" | "fail-tar" | "fail-bootstrap" | "unhealthy" | "slow-ls-remote") => writeFileSync(join(state, name), "");
   return { root, doop, plist, envFile, backups, env, run, check, calls, head, tagAt, refs, job, flag };
 }
 
@@ -293,12 +296,45 @@ test("update stops before any bootout when the fetch fails", () => {
   expect(existsSync(f.backups) ? readdirSync(f.backups) : []).toEqual([]);
 });
 
+test("update refuses a backup root that is a file before stopping Doop", () => {
+  const f = install({ job: "loaded" });
+  const head = f.head();
+  writeFileSync(f.backups, "not a directory");
+  const r = f.run("update", "--json");
+  expect(r.code).toBe(1);
+  expect(r.stderr).toContain(f.backups);
+  expect(f.calls().filter(call => call.startsWith("launchctl bootout"))).toEqual([]);
+  expect(f.job()).toBe(f.plist);
+  expect(f.head()).toBe(head);
+});
+
+test.each([true, false])("update reports the outcome of recovery after an archive failure (bootstrap succeeds: %s)", (recovers) => {
+  const f = install({ job: "loaded" });
+  const head = f.head();
+  f.flag("fail-tar");
+  if (!recovers) f.flag("fail-bootstrap");
+  const r = f.run("update", "--json");
+  expect(r.code).toBe(1);
+  expect(steps(f.calls())).toEqual(["fetch", "bootout", "backup", "bootstrap", ...(recovers ? ["healthz"] : [])]);
+  const { error } = JSON.parse(r.stdout);
+  expect(error).toContain("fixture tar refused");
+  if (recovers) {
+    expect(error).toContain("Doop was started again");
+  } else {
+    expect(error).toContain("Doop is stopped");
+    expect(error).toContain(`launchctl bootstrap gui/${UID} ${f.plist}`);
+    expect(error).not.toContain("Doop was started again");
+  }
+  expect(f.job()).toBe(recovers ? f.plist : "");
+  expect(f.head()).toBe(head);
+});
+
 test("update keeps the backup and names it, with no restore command, when the build fails", () => {
   const f = install({ job: "loaded" });
   f.flag("fail-build");
   const r = f.run("update", "--json");
   expect(r.code).toBe(1);
-  expect(steps(f.calls())).toEqual(["fetch", "bootout", "backup", "switch", "install", "build"]);
+  expect(steps(f.calls())).toEqual(["fetch", "bootout", "backup", "switch", "install", "build", "bootstrap", "healthz"]);
   const [backup] = readdirSync(f.backups);
   const archive = join(f.backups, backup, "state.tar.gz");
   expect(existsSync(archive)).toBe(true);
@@ -306,6 +342,8 @@ test("update keeps the backup and names it, with no restore command, when the bu
   const outcome = JSON.parse(r.stdout);
   expect(Object.keys(outcome).sort()).toEqual(["backup", "error"]);
   expect(outcome.backup).toBe(archive);
+  expect(outcome.error).toContain("Doop was started again");
+  expect(f.job()).toBe(f.plist);
 });
 
 test.each([

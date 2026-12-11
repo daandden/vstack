@@ -82,7 +82,13 @@ type Reference = { kind: string; value: string };
 
 const isInline = (value: string) => /^data:/i.test(value) || value.startsWith("#");
 const unquote = (value: string) => value.trim().replace(/^(['"])(.*)\1$/s, "$2").trim();
-const decodeEntities = (value: string) => value.replace(/&(quot|apos|#39|#34|amp);/g, (_, name: string) => ({ quot: '"', apos: "'", "#39": "'", "#34": '"', amp: "&" })[name] ?? name);
+const ENTITIES: Record<string, string> = { quot: '"', apos: "'", amp: "&", lt: "<", gt: ">" };
+const decodeEntities = (value: string) => value.replace(/&(#(?:x[0-9a-f]+|\d+)|quot|apos|amp|lt|gt);/gi, (entity, name: string) => {
+  if (!name.startsWith("#")) return ENTITIES[name.toLowerCase()] ?? entity;
+  const hex = name[1].toLowerCase() === "x";
+  const code = Number.parseInt(name.slice(hex ? 2 : 1), hex ? 16 : 10);
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
+});
 const TAG = /<([a-zA-Z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
 const ATTRIBUTE = /([^\s"'=<>/]+)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/g;
 const SRCSET_DESCRIPTOR = /^\d+(\.\d+)?[wxh],?$/;
@@ -91,15 +97,25 @@ const CSS_WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer
 
 function outsideReferences(html: string): Reference[] {
   const references: Reference[] = [];
+  const documents = [html];
+  while (documents.length) scanDocument(documents.pop()!, references, documents);
+  return references;
+}
+
+function scanDocument(html: string, references: Reference[], documents: string[]) {
   const add = (kind: string, raw: string) => {
     const value = unquote(raw);
     if (value && !isInline(value)) references.push({ kind, value });
   };
-  const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(([, text]) => text);
+  let scanFrom = 0;
+  const outerHtml: string[] = [];
+  const css: string[] = [];
   const families: string[] = [];
-  for (const [, tagName, attributes] of html.matchAll(TAG)) {
+  for (const tagMatch of html.matchAll(TAG)) {
+    const [, tagName, attributes] = tagMatch;
     const tag = tagName.toLowerCase();
-    for (const [, attributeName, raw] of attributes.matchAll(ATTRIBUTE)) {
+    for (const attrMatch of attributes.matchAll(ATTRIBUTE)) {
+      const [, attributeName, raw] = attrMatch;
       const attribute = attributeName.toLowerCase();
       if (attribute === "src" || attribute === "poster") add(attribute, raw);
       else if (attribute === "srcset") {
@@ -108,10 +124,20 @@ function outsideReferences(html: string): Reference[] {
         }
       } else if ((attribute === "href" || attribute === "xlink:href") && ["link", "image", "use", "feimage"].includes(tag)) add(`<${tag} ${attribute}>`, raw);
       else if (attribute === "data" && tag === "object") add("<object data>", raw);
-      else if (attribute === "style") css.push(decodeEntities(unquote(raw)));
+      else if (attribute === "srcdoc" && tag === "iframe") {
+        documents.push(decodeEntities(unquote(raw)));
+        const start = tagMatch.index + 1 + tagName.length + attrMatch.index;
+        outerHtml.push(html.slice(scanFrom, start));
+        scanFrom = start + attrMatch[0].length;
+      } else if (attribute === "style") css.push(decodeEntities(unquote(raw)));
       else if (attribute === "font-family") families.push(decodeEntities(unquote(raw)));
     }
   }
+  if (scanFrom) {
+    outerHtml.push(html.slice(scanFrom));
+    html = outerHtml.join(" ");
+  }
+  for (const [, text] of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) css.push(text);
   for (const [, importUrl, importQuoted, url] of html.matchAll(/@import\s+(?:url\(\s*([^)]*)\)|("[^"]*"|'[^']*'))|url\(\s*("[^"]*"|'[^']*'|[^)]*)\)/gi)) {
     if (url === undefined) add("@import", importUrl ?? importQuoted);
     else add("url()", url);
@@ -131,7 +157,6 @@ function outsideReferences(html: string): Reference[] {
       references.push({ kind: "font-family without an embedded @font-face", value: first });
     }
   }
-  return references;
 }
 
 function checkOffline(file: string) {

@@ -167,6 +167,25 @@ test.each([
   expect(JSON.parse(r.stdout).references.map((ref: { value: string }) => ref.value)).toContain(reference);
 });
 
+const inSrcdoc = (html: string) => `<iframe srcdoc="${html.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}"></iframe>`;
+
+test.each([1, 2])("check-offline refuses a relative image in iframe srcdoc at depth %i", (depth) => {
+  const f = fixture();
+  let html = '<img src="assets/frame.png">';
+  for (let i = 0; i < depth; i++) html = inSrcdoc(html);
+  const r = run("check-offline", f.source("frame.html", html));
+  expect(r.code).toBe(1);
+  expect(r.stderr).toContain("assets/frame.png");
+});
+
+test("check-offline accepts nested iframe srcdoc with only data: resources", () => {
+  const f = fixture();
+  const html = inSrcdoc(inSrcdoc('<img src="data:image/png;base64,AA==">'));
+  const r = run("check-offline", f.source("frame.html", html));
+  expect(r.code).toBe(0);
+  expect(JSON.parse(r.stdout).references).toEqual([]);
+});
+
 test("check-offline accepts data: URIs, fragments, embedded font families, and ordinary links", () => {
   const f = fixture();
   const html = `<!doctype html><html><head>
