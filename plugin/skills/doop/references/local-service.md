@@ -27,7 +27,7 @@ When it finds the install, check also reports whether HEAD sits at a stable `vX.
 
 Run update only after the user approves it. Ask through `ask` under `skill://flow-page`'s "Every ask in a Flow" contract, or plain `ask` outside a Flow. Return the question to the coordinator when delegated. Update restarts a running Doop or starts a stopped one.
 
-Update refuses a missing, not-found, or not-supported install, a loaded job from another plist, tracked changes, a missing env file, and an env file that sets `DATABASE_URL` or `BUCKET`. With either set, Doop keeps its database or uploads outside `<install>/data`, and the backup would miss them. It also refuses a `DOOP_BACKUP_DIR` inside the install, a HEAD without a stable tag, a missing stable tag on origin, and a downgrade. At the newest tag it leaves a healthy Doop alone and starts a stopped one. Otherwise it runs these steps in order:
+Update refuses a missing, not-found, or not-supported install, a loaded job from another plist, tracked changes, a tracked file marked assume-unchanged, a missing env file, and an env file that sets `DATABASE_URL` or `BUCKET`. `git status` cannot show edits to an assume-unchanged file, and switching releases could overwrite them. Update leaves the flag for the user to clear. With `DATABASE_URL` or `BUCKET` set, Doop keeps its database or uploads outside `<install>/data`, and the backup would miss them. It also refuses a `DOOP_BACKUP_DIR` inside the install, a HEAD without a stable tag, a missing stable tag on origin, and a downgrade. At the newest tag it leaves a healthy Doop alone and starts a stopped one. Otherwise it runs these steps in order:
 
 1. Fetch the newest stable tag. A fetch failure exits non-zero with Doop untouched.
 2. Stop the job if it is loaded.

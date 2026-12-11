@@ -115,11 +115,13 @@ if [ -e "${state}/fail-$1-$tag" ]; then
   exit 66
 fi`);
   stub("git", `[ -e '${state}/fail-fetch' ] && [ "$3" = fetch ] && { echo "fatal: unable to access origin" >&2; exit 128; }
+[ -e '${state}/fail-ls-files' ] && [ "$3" = ls-files ] && { echo "fixture ls-files refused" >&2; exit 128; }
 [ -e '${state}/slow-ls-remote' ] && [ "$3" = ls-remote ] && exec '${Bun.which("sleep")}' 30
 exec '${GIT}' "$@"`);
   stub("tar", `[ ! -e '${state}/fail-tar' ] || { echo "fixture tar refused" >&2; exit 64; }
 exec '${TAR}' "$@"`);
-  symlinkSync(Bun.which("cat")!, join(bin, "cat"));
+  // GNU tar runs gzip from PATH for -z; macOS bsdtar compresses in-process.
+  for (const tool of ["cat", "gzip"]) symlinkSync(Bun.which(tool)!, join(bin, tool));
 
   const backups = join(root, "backups");
   const env: Record<string, string> = { DOOP_BACKUP_DIR: backups };
@@ -143,7 +145,7 @@ exec '${TAR}' "$@"`);
   const tagAt = (tag: string) => git(doop, "rev-parse", `refs/tags/${tag}^{commit}`);
   const refs = () => git(doop, "for-each-ref", "--format=%(refname) %(objectname)");
   const job = () => readFileSync(join(state, "job"), "utf8");
-  const flag = (name: "fail-fetch" | "fail-tar" | "fail-bootstrap" | "unhealthy" | "unhealthy-once" | "slow-ls-remote" | `fail-${"install" | "run"}-${string}`) =>
+  const flag = (name: "fail-fetch" | "fail-ls-files" | "fail-tar" | "fail-bootstrap" | "unhealthy" | "unhealthy-once" | "slow-ls-remote" | `fail-${"install" | "run"}-${string}`) =>
     writeFileSync(join(state, name), "");
   const events = (name: "bootstrap-tags" | "release-steps") => {
     const file = join(state, name);
@@ -299,6 +301,52 @@ test("update refuses a dirty tracked tree and leaves Doop running", () => {
   const head = f.head();
   const r = f.run("update");
   expect(r.code).toBe(1);
+  expect(steps(f.calls())).toEqual([]);
+  expect(f.head()).toBe(head);
+  expect(f.job()).toBe(f.plist);
+});
+
+test.each([
+  ["leaves tracked files clean", null],
+  ["edits bun.lock", "bun.lock"],
+] as const)("update refuses an edit hidden by assume-unchanged before stopping Doop, so a failed build that %s cannot discard it", (_fault, dirty) => {
+  const f = install({ job: "loaded" });
+  f.flag(`fail-run-${LATEST}`);
+  if (dirty) f.env.RELEASE_DIRTY = dirty;
+  git(f.doop, "update-index", "--assume-unchanged", "shared.txt");
+  writeFileSync(join(f.doop, "shared.txt"), "user edit hidden from status\n");
+  expect(git(f.doop, "status", "--porcelain", "--untracked-files=no")).toBe("");
+  const head = f.head();
+  const r = f.run("update", "--json");
+  expect(r.code).toBe(1);
+  expect(JSON.parse(r.stdout).error).toContain("shared.txt");
+  expect(steps(f.calls())).toEqual([]);
+  expect(f.head()).toBe(head);
+  expect(f.job()).toBe(f.plist);
+  expect(readFileSync(join(f.doop, "shared.txt"), "utf8")).toBe("user edit hidden from status\n");
+  expect(git(f.doop, "ls-files", "-v", "--", "shared.txt")).toBe("h shared.txt");
+});
+
+test("update keeps an edit hidden by skip-worktree through a failed build and rollback", () => {
+  const f = install({ job: "loaded" });
+  f.flag(`fail-run-${LATEST}`);
+  f.env.RELEASE_DIRTY = "bun.lock";
+  git(f.doop, "update-index", "--skip-worktree", "shared.txt");
+  writeFileSync(join(f.doop, "shared.txt"), "user edit hidden from status\n");
+  const r = f.run("update", "--json");
+  expect(r.code).toBe(1);
+  expect(JSON.parse(r.stdout).error).toContain("Doop was started again at v0.17.0");
+  expect(readFileSync(join(f.doop, "shared.txt"), "utf8")).toBe("user edit hidden from status\n");
+  expect(git(f.doop, "ls-files", "-v", "--", "shared.txt")).toBe("S shared.txt");
+});
+
+test("update refuses before stopping Doop when git cannot list files hidden from status", () => {
+  const f = install({ job: "loaded" });
+  f.flag("fail-ls-files");
+  const head = f.head();
+  const r = f.run("update", "--json");
+  expect(r.code).toBe(1);
+  expect(JSON.parse(r.stdout).error).toContain("fixture ls-files refused");
   expect(steps(f.calls())).toEqual([]);
   expect(f.head()).toBe(head);
   expect(f.job()).toBe(f.plist);

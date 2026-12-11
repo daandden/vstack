@@ -272,6 +272,14 @@ async function update(target: Target, say: (line: string) => void): Promise<Outc
   const status = await git(dir, "status", "--porcelain", "--untracked-files=no");
   if (status.code !== 0) throw new Error(`git status failed; Doop was not changed: ${status.stderr.trim()}`);
   if (status.stdout.trim()) throw new Error(`${dir} has tracked changes; commit or stash them before updating`);
+  // git status skips assume-unchanged entries, and the switches below can overwrite their edits.
+  const listed = await git(dir, "ls-files", "-v", "-z");
+  if (listed.code !== 0) throw new Error(`git ls-files failed; Doop was not changed: ${listed.stderr.trim()}`);
+  const hidden = listed.stdout.split("\0").filter((entry) => /^[a-z] /.test(entry)).map((entry) => entry.slice(2));
+  if (hidden.length) {
+    const named = hidden.length > 5 ? `${hidden.slice(0, 5).join(", ")} and ${hidden.length - 5} more` : hidden.join(", ");
+    throw new Error(`${dir} marks ${named} assume-unchanged, so git status cannot show edits there and switching releases could overwrite them; clear the flag with git update-index --no-assume-unchanged, then commit or stash any edits before updating. Doop was not changed`);
+  }
   if (install.envFile && !existsSync(install.envFile)) throw new Error(`the env file ${install.envFile} named in ${plist} does not exist; Doop was not changed`);
   const external = install.envFile ? externalStorage(install.envFile) : [];
   if (external.length) throw new Error(`${install.envFile} sets ${external.join(" and ")}, so Doop keeps data outside ${join(dir, "data")} and the backup would miss it; Doop was not changed`);
