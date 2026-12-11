@@ -204,6 +204,10 @@ _Avoid_: stale Scratch, dead attempt, obsolete output
 Related vstack work on one change, tracker item, or topic across one or more skill runs. A standalone explanation can start a flow without a grill or a tracker item.
 _Avoid_: session, Matt run
 
+**Settled Flow**:
+An open Flow with at least one Stage, whose Stages are all finished at a recorded time, with no open blocker, no unfinished task, and no unreached End state. Scratch cleanup counts its retention from its latest Stage finish, as for a closed Flow.
+_Avoid_: finished Flow, done Flow, implicitly closed Flow
+
 **Flow page**:
 The document one Flow keeps across all its Stages, including questions, answers, Result blocks, shared explanations, and workflow progress. It is Scratch.
 _Avoid_: Grilling page, Grilling HTML, question page, round page

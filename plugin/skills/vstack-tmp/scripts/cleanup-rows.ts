@@ -118,15 +118,16 @@ export function flowStatus(entry: FlowRetentionEntry, ctx: CleanupContext): { st
   if (entry.registry) return { age: 0, status: kept("Flow registry") };
   if (retention === "unreadable") return { age: 0, status: withheld("Flow state or files are unreadable") };
   const offerAfter = Math.max(ctx.ttl, CLOSED_RETENTION);
-  if (!retention.closed) {
+  const start = retention.closed ?? retention.settled;
+  if (!start) {
     if (retention.project === "unidentified") return { age: 0, status: withheld("Flow project could not be identified") };
     if (!projectGone(retention)) return { age: 0, status: kept("Open Flow") };
     const age = ctx.now - Date.parse(retention.lastActive ?? "");
     if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow activity time is unreadable") };
     return { age, status: age > offerAfter ? offered : kept("Project repository not found") };
   }
-  const age = ctx.now - Date.parse(retention.closed);
-  if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow close time is unreadable") };
+  const age = ctx.now - Date.parse(start);
+  if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow retention start is unreadable") };
   return { age, status: age > offerAfter ? offered : kept("Newer than the TTL") };
 }
 

@@ -184,6 +184,23 @@ export function progressView(s: State): ProgressView {
   };
 }
 
+export function settledAt(s: State): string | undefined {
+  let latest: string | undefined;
+  let latestTime = -Infinity;
+  for (const st of s.stages) {
+    if (st.state !== "finished" || st.finished === undefined) return undefined;
+    const time = Date.parse(st.finished);
+    if (!Number.isFinite(time)) return undefined;
+    if (time > latestTime) {
+      latestTime = time;
+      latest = st.finished;
+    }
+  }
+  if (latest === undefined) return undefined;
+  const v = progressView(s);
+  return !v.remaining.length && (!v.delivery || v.end_state_met) ? latest : undefined;
+}
+
 /** The progress part of the `show` snapshot: ids, states, counts, and links, with no prose. */
 export function progressSnapshot(v: ProgressView) {
   return {
