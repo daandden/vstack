@@ -1,10 +1,11 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { audit, CASES } from "./code-review-pr-fixture.ts";
+import { repoKey, scratchRoot } from "../../../../plugin/skills/vstack-tmp/scripts/scratch.ts";
+import { type Frame, readFrames } from "./rpc-frames.ts";
 
-// Drives one native code-review PR route case in a fresh omp RPC process with the checkout's plugin pinned.
 const [checkoutArg, runArg, label, model, thinking, ...extra] = Bun.argv.slice(2);
 if (!checkoutArg || !runArg || !(CASES as readonly string[]).includes(label!) || !model?.includes("/") || !thinking || extra.length) {
   throw new Error(`usage: bun code-review-pr-drive.ts <checkout> <verify run> <${CASES.join("|")}> <provider/model> <thinking>`);
@@ -38,38 +39,6 @@ function command(name: string, argv: string[], cwd = checkout, allowFailure = fa
   return { stdout, exit: result.exitCode };
 }
 
-type Frame = { type: string; [key: string]: any };
-async function readFrames(stdout: ReadableStream<Uint8Array>, accept: (frame: Frame) => void) {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  const whole = new TextDecoder("utf-8", { fatal: true });
-  let pending = "";
-  let chunk: { id: string; count: number; size: number; parts: Buffer[] } | undefined;
-  for await (const data of stdout) {
-    pending += decoder.decode(data, { stream: true });
-    let end: number;
-    while ((end = pending.indexOf("\n")) >= 0) {
-      const line = pending.slice(0, end);
-      pending = pending.slice(end + 1);
-      append("rpc.jsonl", line);
-      const frame: Frame = JSON.parse(line);
-      if (frame.type !== "rpc_chunk") {
-        if (chunk) throw new Error("Interrupted RPC chunk sequence");
-        accept(frame);
-        continue;
-      }
-      if (!chunk && frame.index === 0) chunk = { id: frame.chunkId, count: frame.count, size: frame.byteLength, parts: [] };
-      if (!chunk || frame.chunkId !== chunk.id || frame.index !== chunk.parts.length || frame.count !== chunk.count || frame.byteLength !== chunk.size) {
-        throw new Error("Invalid RPC chunk sequence");
-      }
-      chunk.parts.push(Buffer.from(frame.data, "base64"));
-      if (chunk.parts.length === chunk.count) {
-        const bytes = Buffer.concat(chunk.parts);
-        chunk = undefined;
-        accept(JSON.parse(whole.decode(bytes)));
-      }
-    }
-  }
-}
 const presentation = new Set(["setWidget", "notify", "setStatus", "setTitle"]);
 const ROLES = ["default", "slow", "vision", "tiny", "task", "smol", "advisor", "commit", "judge", "plan", "web", "ALT", "FABLE"];
 const AGENTS = ["vstack-explorer", "vstack-worker", "vstack-verifier", "vstack-comment-critic", "vstack-diagram-drawer", "vstack-merger",
@@ -133,7 +102,7 @@ try {
         blocked ??= `Unexpected RPC event: ${frame.type}`;
         break;
     }
-  }).catch(error => { blocked ??= String(error); });
+  }, line => append("rpc.jsonl", line)).catch(error => { blocked ??= String(error); });
   async function until<T>(value: () => T | undefined | false, name: string): Promise<T> {
     for (;;) {
       if (blocked) throw new Error(blocked);
@@ -203,10 +172,8 @@ try {
       command("shared-after.json", ["bun", helper, "snapshot", fixture]);
       command("ovnfs-after.json", ["ovnfs", "--json", "ls"], checkout, true);
       cpSync(join(caseDir, "fixture.json"), join(evidence, "fixture.json"));
-      const commonDir = realpathSync(Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: fixture }).stdout.toString().trim());
-      const key = `${basename(dirname(commonDir))}-${createHash("sha256").update(commonDir).digest("hex").slice(0, 6)}`;
       const sessionId = sessionFile ? basename(sessionFile).replace(/\.jsonl$/, "").split("_").pop() : undefined;
-      const scratch = join(process.env.HOME ?? "", ".vstack", "tmp", key);
+      const scratch = join(scratchRoot(homedir()), repoKey(fixture));
       if (sessionId && existsSync(scratch)) {
         for (const kind of readdirSync(scratch)) {
           const folder = join(scratch, kind, sessionId);

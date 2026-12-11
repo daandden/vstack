@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, sep } from "node:path";
+import { repoKey, scratchRoot } from "../../../../plugin/skills/vstack-tmp/scripts/scratch.ts";
 
 const labels = ["pr", "issue", "missing"] as const;
 type Label = (typeof labels)[number];
@@ -166,8 +167,7 @@ try {
   const surviving = checkouts("ovnfs-ls-after.json", shared);
   json("checkouts-after.json", surviving);
 
-  const scratchKey = `${basename(shared)}-${sha(realpathSync(join(shared, ".git"))).slice(0, 6)}`;
-  const scratch = join(homedir(), ".vstack", "tmp", scratchKey);
+  const scratch = join(scratchRoot(homedir()), repoKey(shared));
   if (existsSync(scratch)) cpSync(scratch, join(evidence, "scratch-copy"), { recursive: true });
 
   const files = transcripts(sessions);

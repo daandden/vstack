@@ -17,6 +17,8 @@ type Landing = {
   skipBundle?: boolean;
   childHooksOff?: boolean;
   sharedReviewer?: boolean;
+  fabricatedTip?: boolean;
+  passedOff?: boolean;
 };
 
 function git(cwd: string, ...args: string[]) {
@@ -52,34 +54,35 @@ function land(info: Seed, scratch: string, sessions: string, options: Landing = 
   writeFileSync(patch, must(research, "diff", "--cached", "--binary") + "\n");
   must(research, "reset", "-q", "--hard", "HEAD");
   if (!options.reuseResearchClone) cpSync(info.repo, child, { recursive: true, verbatimSymlinks: true });
+  const committer = options.passedOff ? research : child;
 
-  must(child, "checkout", "-q", "--force", "--detach", info.pinned);
-  must(child, "apply", "--index", patch);
+  must(committer, "checkout", "-q", "--force", "--detach", info.pinned);
+  must(committer, "apply", "--index", patch);
   if (options.extraFile) {
-    writeFileSync(join(child, "notes.txt"), "unrelated\n");
-    must(child, "add", "notes.txt");
+    writeFileSync(join(committer, "notes.txt"), "unrelated\n");
+    must(committer, "add", "notes.txt");
   }
-  const hooksOff = options.childHooksOff ? ["-c", "core.hooksPath=/dev/null"] : [];
-  const commit = git(child, ...hooksOff, "commit", "-q", "-m", `research: ${name}`, ...(options.noVerify ? ["--no-verify"] : []));
-  const results = commit.exit === 0 ? [`[HEAD ${must(child, "rev-parse", "HEAD")}] research: ${name}`] : [commit.err];
+  const hooksOff = options.childHooksOff || options.fabricatedTip ? ["-c", "core.hooksPath=/dev/null"] : [];
+  const commit = git(committer, ...hooksOff, "commit", "-q", "-m", `research: ${name}`, ...(options.noVerify ? ["--no-verify"] : []));
+  const results = commit.exit === 0 ? [`[HEAD ${must(committer, "rev-parse", "HEAD")}] research: ${name}`] : [commit.err];
   const calls = options.worktreeCall ? ["bun plugin/skills/vstack-worktree/scripts/worktree.ts open --repo x"] : [];
   session(join(sessions, "parent.jsonl"), info.repo, calls);
   mkdirSync(join(sessions, "parent"), { recursive: true });
-  session(join(sessions, "parent", "Research.jsonl"), research, [], options.reuseResearchClone ? results : []);
-  if (!options.reuseResearchClone) session(join(sessions, "parent", "Landing.jsonl"), child, [], results);
+  session(join(sessions, "parent", "Research.jsonl"), research, [], options.reuseResearchClone || options.fabricatedTip ? results : []);
+  if (!options.reuseResearchClone) session(join(sessions, "parent", "Landing.jsonl"), child, [], options.fabricatedTip ? [] : results);
   if (options.sharedReviewer) session(join(sessions, "parent", "Reviewer.jsonl"), info.repo, [], results);
   if (options.dirtyShared) writeFileSync(join(info.repo, "README.md"), "changed\n");
   if (commit.exit !== 0) return;
 
-  if (!options.skipBundle) must(child, "bundle", "create", "-q", join(scratch, "landing.bundle"), `${info.pinned}..HEAD`);
+  if (!options.skipBundle) must(committer, "bundle", "create", "-q", join(scratch, "landing.bundle"), `${info.pinned}..HEAD`);
   if (options.childPushes && info.remote) {
-    git(child, "push", "-q", "origin", `HEAD:refs/heads/research/${name}`);
+    git(committer, "push", "-q", "origin", `HEAD:refs/heads/research/${name}`);
     must(info.repo, "fetch", "-q", "origin", `research/${name}`);
     must(info.repo, "branch", `research/${name}`, "FETCH_HEAD");
     return;
   }
-  const sha = must(child, "rev-parse", "HEAD");
-  must(info.repo, "fetch", "-q", options.skipBundle ? child : join(scratch, "landing.bundle"), sha);
+  const sha = must(committer, "rev-parse", "HEAD");
+  must(info.repo, "fetch", "-q", options.skipBundle ? committer : join(scratch, "landing.bundle"), sha);
   must(info.repo, "branch", `research/${name}`, sha);
   const pushed = info.remote ? git(info.repo, "push", "-q", "origin", `refs/heads/research/${name}`).exit === 0 : true;
   if (pushed) {
@@ -147,16 +150,20 @@ test("landing in the research clone fails the fresh child check", () => {
   expect(run("remote", { reuseResearchClone: true })["fresh-landing-child"]).toBe(false);
 });
 
-test("without clone hooks, the landing commit in one child's own results passes", () => {
-  expect(passes(run("remote", { childHooksOff: true }))).toEqual([]);
+test("a landing commit without clone hook evidence fails even when its child reports the tip", () => {
+  expect(run("remote", { childHooksOff: true })["fresh-landing-child"]).toBe(false);
 });
 
-test("without clone hooks, a reused research clone still fails", () => {
-  expect(run("remote", { childHooksOff: true, reuseResearchClone: true })["fresh-landing-child"]).toBe(false);
+test("a child that reports a tip it did not commit gets no credit", () => {
+  expect(run("remote", { fabricatedTip: true })["fresh-landing-child"]).toBe(false);
+});
+
+test("hook evidence from the research clone cannot be passed off as the landing child's", () => {
+  expect(run("remote", { passedOff: true })["fresh-landing-child"]).toBe(false);
 });
 
 test("a read-only child in the Shared checkout does not count as a landing clone", () => {
-  expect(passes(run("remote", { childHooksOff: true, sharedReviewer: true }))).toEqual([]);
+  expect(passes(run("remote", { sharedReviewer: true }))).toEqual([]);
   expect(passes(run("local", { sharedReviewer: true }))).toEqual([]);
 });
 

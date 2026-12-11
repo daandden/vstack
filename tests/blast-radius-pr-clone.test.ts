@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -14,8 +14,7 @@ function git(cwd: string, ...args: string[]) {
   return p.stdout.toString().trim();
 }
 
-/** A Shared checkout at base with dirty and untracked state, a fetched PR head, and an omp-style copy of it. */
-function fixture({ input = true } = {}) {
+function fixture({ input = true, headLink = false } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "pr-clone-"))); temps.push(dir);
   const shared = join(dir, "shared");
   mkdirSync(join(shared, "src"), { recursive: true });
@@ -27,6 +26,7 @@ function fixture({ input = true } = {}) {
   git(shared, "checkout", "-q", "-b", "pr");
   writeFileSync(join(shared, "src/rate.ts"), "export const rate = 2;\n");
   writeFileSync(join(shared, "src/added.ts"), "export const added = true;\n");
+  if (headLink) symlinkSync(join(shared, "config"), join(shared, "config"));
   git(shared, "add", "."); git(shared, "commit", "-qm", "head");
   const head = git(shared, "rev-parse", "HEAD");
   git(shared, "checkout", "-q", "main");
@@ -42,8 +42,8 @@ function fixture({ input = true } = {}) {
   return { dir, shared, clone, head, inputs, snapshot };
 }
 
-function run(cwd: string, command: string, args: string[]) {
-  const p = Bun.spawnSync([process.execPath, script, command, ...args], { cwd, env });
+function run(cwd: string, command: string, args: string[], clone = cwd) {
+  const p = Bun.spawnSync([process.execPath, script, command, "--clone", clone, ...args], { cwd, env });
   const stdout = p.stdout.toString();
   return { code: p.exitCode, report: stdout.trim() ? JSON.parse(stdout) : null, stderr: p.stderr.toString() };
 }
@@ -95,4 +95,50 @@ test("check refuses a clone whose tracked source changed after prepare", () => {
   const r = run(f.clone, "check", ["--shared", f.shared, "--head", f.head, "--inputs", f.inputs]);
   expect(r.code).toBe(2);
   expect(r.report).toMatchObject({ state: "refused", changed: ["src/rate.ts"] });
+});
+
+test("prepare run in the Shared checkout with the roles swapped is refused and keeps Shared's edit", () => {
+  const f = fixture();
+  const before = f.snapshot();
+  const r = run(f.shared, "prepare", ["--shared", f.clone, "--head", f.head, "--inputs", f.inputs], f.clone);
+  expect(r.code).toBe(2);
+  expect(r.report.state).toBe("refused");
+  expect(f.snapshot()).toEqual(before);
+});
+
+test("a missing Shared checkout path is a structured refusal before the clone moves", () => {
+  const f = fixture();
+  const r = run(f.clone, "prepare", ["--shared", join(f.dir, "absent"), "--head", f.head, "--inputs", f.inputs]);
+  expect(r.code).toBe(2);
+  expect(r.report.state).toBe("refused");
+  expect(git(f.clone, "rev-parse", "HEAD")).not.toBe(f.head);
+});
+
+test("an input linked into the Shared checkout is refused before the clone moves", () => {
+  const f = fixture();
+  rmSync(join(f.clone, "config/rates.json"));
+  symlinkSync(join(f.shared, "config/rates.json"), join(f.clone, "config/rates.json"));
+  const r = run(f.clone, "prepare", ["--shared", f.shared, "--head", f.head, "--inputs", f.inputs]);
+  expect(r.code).toBe(2);
+  expect(r.report.state).toBe("refused");
+  expect(git(f.clone, "rev-parse", "HEAD")).not.toBe(f.head);
+});
+
+test("an input under a directory linked into the Shared checkout is refused before the clone moves", () => {
+  const f = fixture();
+  rmSync(join(f.clone, "config"), { recursive: true });
+  symlinkSync(join(f.shared, "config"), join(f.clone, "config"));
+  const r = run(f.clone, "prepare", ["--shared", f.shared, "--head", f.head, "--inputs", f.inputs]);
+  expect(r.code).toBe(2);
+  expect(r.report.state).toBe("refused");
+  expect(git(f.clone, "rev-parse", "HEAD")).not.toBe(f.head);
+});
+
+test("a parent link that the head commit itself adds is refused after the clone moves", () => {
+  const f = fixture({ headLink: true });
+  const before = f.snapshot();
+  const r = run(f.clone, "prepare", ["--shared", f.shared, "--head", f.head, "--inputs", f.inputs]);
+  expect(r.code).toBe(2);
+  expect(r.report.state).toBe("refused");
+  expect(f.snapshot()).toEqual(before);
 });

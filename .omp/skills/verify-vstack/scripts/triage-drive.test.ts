@@ -7,7 +7,6 @@ const checkout = resolve(import.meta.dir, "../../../..");
 const controller = join(import.meta.dir, "triage-drive.ts");
 const realOmp = Bun.which("omp");
 
-// A local omp stand-in: `read` goes to the real omp, and a print run plays one scripted coordinator and child.
 const stub = `import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const argv = Bun.argv.slice(2);

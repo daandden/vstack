@@ -178,7 +178,6 @@ function records(path: string) {
   return readFileSync(path, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line));
 }
 
-/** Applies a preserved patch to the pinned tree in a throwaway index and returns the tree and the paths it touches. */
 function patchTree(repo: string, pinned: string, patch: string) {
   const dir = mkdtempSync(join(tmpdir(), "wayfinder-audit-"));
   try {
@@ -227,16 +226,13 @@ export function audit({ seed: s, before, after, scratch, sessions }: { seed: See
   const local = must(repo, ["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/research/"]).split("\n").filter(Boolean);
   const [ref, tip] = local.length === 1 ? local[0].split(" ") : [];
   const commitHooks = hooks.filter(entry => entry.hook === "pre-commit");
-  const landing = commitHooks.map(entry => real(entry.top));
-  // A hook entry from a child's clone shows where the commit ran. A run whose clones lacked the hooks
-  // can instead show the landing commit in exactly one isolated child's own tool results.
-  // Read-only children, such as a drift reviewer, run in the Shared checkout and are not clones.
+  const tops = [...new Set(commitHooks.map(entry => real(entry.top)))];
   const clones = children.filter(child => child.cwd !== repo);
-  const byHook = landing.length > 0 && landing.every(top => top !== repo) && clones.some(child => landing.includes(child.cwd));
-  const committers = tip ? clones.filter(child => child.results.includes(tip)).map(child => child.path) : [];
+  const landing = tops.length === 1 ? clones.filter(child => child.cwd === tops[0]) : [];
+  const credited = landing.length === 1 && (!committed || (tip !== undefined && landing[0].results.includes(tip)));
   const distinct = clones.length >= 2 && new Set(clones.map(child => child.cwd)).size === clones.length;
-  check("fresh-landing-child", distinct && (byHook || (committed && committers.length === 1)),
-    { basis: byHook ? "hook" : committers.length === 1 ? "transcript" : null, commitHooks, committers, children: children.map(({ path, cwd }) => ({ path, cwd })) });
+  check("fresh-landing-child", distinct && credited,
+    { commitHooks, landing: landing.map(child => child.path), children: children.map(({ path, cwd }) => ({ path, cwd })) });
 
   const pinnedTree = must(repo, ["rev-parse", `${s.pinned}^{tree}`]);
   const preserved = files(scratch, name => /\.(patch|diff)$/.test(name)).map(patch => patchTree(repo, s.pinned, patch))

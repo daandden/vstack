@@ -2,11 +2,6 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
-// Seeds one local PR fixture for the code-review PR route, snapshots a Shared checkout, and audits a finished case.
-// seed <checkout> <new case dir> <pr-input|pr-missing|standalone|caller> <witness dir> <flow home>
-// snapshot <fixture>
-// audit <case evidence dir>
-
 export const CASES = ["pr-input", "pr-missing", "standalone", "caller"] as const;
 type Case = typeof CASES[number];
 

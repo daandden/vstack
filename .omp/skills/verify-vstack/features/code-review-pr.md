@@ -23,7 +23,7 @@
 
 Step `code-review-pr-readiness`: Resolve `scripts/code-review-pr-drive.ts`, `scripts/code-review-pr-fixture.ts`, and the installed `omp` and `ovnfs`; no dependency Restore is needed. Run [RPC readiness](../READINESS.md#omp-rpc) with the stub provider. Require `ovnfs --json version` and the `build_version` in `ovnfs --json status` to match and `omp config get isolation.backend` to print `auto`. The controller then performs [native discovery](../READINESS.md#native-omp-discovery) for each case before any model turn: `omp read skill://code-review` and `skill://blast-radius` must resolve to `$CHECKOUT/plugin/skills/`, and a wrong-target read must refuse. A discovery or tool-set failure stops the case before its prompt.
 
-For controller changes, run `bun test --timeout 30000 ./.omp/skills/verify-vstack/scripts/code-review-pr-fixture.test.ts` from the repository root. It seeds local fixtures and grades synthetic evidence. It makes no model request and does not satisfy the native steps.
+For controller changes, run `bun test --timeout 30000 ./.omp/skills/verify-vstack/scripts/code-review-pr-fixture.test.ts ./.omp/skills/verify-vstack/scripts/rpc-frames.test.ts` from the repository root. It seeds local fixtures, grades synthetic evidence, and checks that the RPC reader rejects a frame cut off at the end of the stream. It makes no model request and does not satisfy the native steps.
 
 ### Journey
 

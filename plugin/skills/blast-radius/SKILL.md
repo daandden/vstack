@@ -56,7 +56,7 @@ The Blast radius reviewer in `skill://code-review` always skips step 6. That ski
 
 A PR proof executes the head SHA's code in an omp Isolated clone. The Shared checkout's HEAD, index, and files stay as they are.
 
-1. Declare the untracked inputs the proof needs, such as ignored config files or installed dependencies, as a JSON array of checkout-relative paths in this run's Scratch entry. Use `[]` when it needs none. Tracked files come from the head commit.
+1. Declare the untracked inputs the proof needs, such as ignored config files or installed dependencies, as a JSON array of checkout-relative paths in this run's Scratch entry. Use `[]` when it needs none. Tracked files come from the head commit. The clone also carries the Shared checkout's ignored files, including build output and caches made from other source. List them with `git ls-files --others --ignored --exclude-standard --directory`, declare each one the proof needs, and keep stale build output out of the proof: load head source, or build from the head into this run's Scratch entry. Leave unrelated caches in place.
 2. Use the Isolated clone your caller started for you. Check that your Working Tree notice names it and that its canonical Git toplevel differs from the supplied Shared checkout. Without a caller's clone, start a proof runner:
 
    Before this step, read skill://vstack-fan-out and follow its isolation prerequisite and WORKER-LIFECYCLE.md. If the prerequisite fails, stop: mark the fact unproven and point at `/skill:setup-vstack`.
@@ -67,10 +67,10 @@ A PR proof executes the head SHA's code in an omp Isolated clone. The Shared che
 3. From the clone's toplevel, prepare it and save the JSON report:
 
    ```sh
-   bun "$(realpath skill://blast-radius/scripts/pr-clone.ts)" prepare --shared <Shared checkout> --head <head-sha> --inputs <inputs.json>
+   bun "$(realpath skill://blast-radius/scripts/pr-clone.ts)" prepare --clone <clone path from your Working Tree notice> --shared <Shared checkout> --head <head-sha> --inputs <inputs.json>
    ```
 
-   The helper detaches the clone at the head SHA, discarding the tracked edits the clone inherited from the Shared checkout, and checks each input. The clone is disposable, so this discard is expected; the Shared checkout keeps its own edits. On `ready` with exit 0, continue. On `unavailable` with exit 3, report the safety fact unproven and name each missing input; the proof and all other head code stay unrun, and the missing input stays missing rather than created, copied, or stubbed. On `refused` with exit 2, report the reason and run nothing.
+   Before it moves anything, the helper requires the working directory's canonical Git toplevel to equal `--clone` and to differ from `--shared`, and every existing input to resolve inside the clone after following links, including links in parent directories. It then detaches the clone at the head SHA, discarding the tracked edits the clone inherited from the Shared checkout, and checks each input again, including against links the head commit adds. The clone is disposable, so this discard is expected; the Shared checkout keeps its own edits. On `ready` with exit 0, continue. On `unavailable` with exit 3, report the safety fact unproven and name each missing input; the proof and all other head code stay unrun, and the missing input stays missing rather than created, copied, or stubbed. On `refused` with exit 2, report the reason and run nothing.
 4. Run the proof with the clone's toplevel as working directory. Load head code from that directory, not relative to the script's own location. Then run the helper again with `check` in place of `prepare` and save its report. A refused `check` means the proof changed tracked source, so its output is unavailable as proof.
 
 The proof runner brief:

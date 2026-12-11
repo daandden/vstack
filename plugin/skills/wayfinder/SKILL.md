@@ -223,7 +223,7 @@ Give the landing child `P`, the Shared checkout path, the absolute paths of `fin
 
 1. Confirm from omp's Working Tree notice that it runs in its own clone, not the Shared checkout.
 2. Run `git checkout --force --detach <P>`. Require `git rev-parse HEAD` to print `P` and `git status --porcelain --untracked-files=no` to print nothing.
-3. Run `git apply --index <findings.patch>`, then `git commit -m "research: <name>"`. That commit runs the repository's hooks; never pass `--no-verify`, amend, or work around a refused hook.
+3. Run `git apply --index <findings.patch>`, then `git commit -m "research: <name>"`. That commit runs the hooks configured for this clone, such as a `core.hooksPath` the clone inherited. Hooks installed only in the Shared checkout's `.git/hooks` do not run here; never claim they ran. Never pass `--no-verify`, amend, or work around a refused hook.
 4. Run `git bundle create <landing.bundle> <P>..HEAD`.
 5. Return the commit SHA, the bundle path, and every failed command with its exact error.
 
