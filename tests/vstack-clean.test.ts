@@ -874,11 +874,30 @@ test("an unreadable historical Grilling folder stays protected without hiding a 
   expect(existsSync(historical)).toBe(true);
 });
 
+test("the listing groups kept rows by reason with their summed sizes", () => {
+  file("shop/to-tickets/fresh/approved.json", "12345", 2);
+  file("other/to-tickets/fresh/approved.json", "abc", 3);
+  mkdirSync(join(root, "shop/to-tickets/empty"), { recursive: true });
+  file("shop/grilling/open/page.jsonl", `${JSON.stringify({ type: "page", id: "page", title: "Old grill" })}\n`, 40);
+  file("shop/grilling/broken/page.jsonl", "{broken", 40);
+  const old = file("shop/to-tickets/old/approved.json", "1234567", 30);
+  const { code, json } = list();
+  expect(code).toBe(0);
+  expect(json.rows).toMatchObject([{ path: dirname(old), size: 7 }]);
+  expect(json.withheld).toEqual([{ reason: "Historical Grilling state is unreadable", count: 1 }]);
+  expect(json.kept).toBe(4);
+  expect(json.kept_by_reason).toEqual([
+    { reason: "Newer than the TTL", count: 2, size: 8 },
+    { reason: "No files to age", count: 1, size: 0 },
+    { reason: "Open historical Grilling folder", count: 1, size: 0 },
+  ]);
+});
+
 test("a home with no Scratch lists nothing", () => {
   rmSync(join(home, ".vstack"), { recursive: true });
   const r = list();
   expect(r.code).toBe(0);
-  expect(r.json.rows).toEqual([]);
+  expect(r.json).toMatchObject({ rows: [], kept: 0, kept_by_reason: [] });
 });
 
 test("symlinks are never followed: not for the newest mtime, the size, or the delete", () => {
