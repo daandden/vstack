@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { readingAge, useReadingClock } from "~/composables/reading-clock";
-
-const { round, numbers } = defineProps<{ round: { id: string; n: number; time: string; session?: number }; numbers: number[] }>();
-const now = useReadingClock();
-const time = computed(() => Date.parse(round.time));
-const age = computed(() => readingAge(time.value, now.value));
+const { round, through } = defineProps<{ round: { id: string; n: number; time: string }; through?: { id: string; n: number }[] }>();
 </script>
 
 <template>
-  <header :id="round.id" class="meta">
-    <span v-if="round.session !== undefined">Session {{ round.session }}</span>
-    <h3 :id="`${round.id}-title`">Round {{ round.n }}</h3>
-    <time v-if="round.time" :datetime="round.time">{{ eventTime(round.time) }}</time>
-    <span v-if="age">{{ age }}</span>
-    <span>{{ numbers.map(n => `Q${n}`).join(", ") }}</span>
+  <header :id="round.id" class="meta round-header">
+    <span v-for="member in through" :id="member.id" :key="member.id" class="round-anchor" />
+    <h3 :id="`${round.id}-title`" class="round-title">
+      {{ through?.length ? `Rounds ${round.n} to ${through.at(-1)!.n}` : `Round ${round.n}` }}<template v-if="round.time"> · <time :datetime="round.time" :title="eventTime(round.time)">{{ shortReadingTime(round.time) }}</time></template>
+    </h3>
   </header>
 </template>
+
+<style scoped>
+.round-header { position: relative; }
+.round-anchor { position: absolute; inset-block-start: 0; }
+.round-title { font: inherit; color: inherit; }
+.round-title time { color: inherit; }
+</style>

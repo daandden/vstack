@@ -82,6 +82,13 @@ For kind `tree`, run `git apply -- "<base patchPath>"` in the parent's checkout.
 
 ## Phase E: Graft
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 Read each losing candidate again and identify the parts worth keeping. Graft them by hand, per `skill://principle-redesign-from-first-principles`. Rework each part to fit the base instead of pasting competing designs together. Record each graft's source and each rejection's reason.
 
 When the candidates converge, use the consensus shape and omit grafts that add nothing. Report convergence as a weaker signal because every runner shares one model's priors. When the candidates diverge without a common frame, return to Frame. Reframe using the available evidence. Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) before starting another batch. Keep the spending approval for another paid batch not covered by the existing authorization. For that approval, offer Re-run and Stop. Use `ask` under skill://flow-page's "Every ask in a Flow" contract when enrolled, or plain `ask` in chat. Write the round's `now` and each question's Decision brief under skill://flow-page/references/reader-needs.md. A timed-out answer is not approval. Re-ask once, using `again` and `asked_again_because` on the new Flow question. If the question remains unanswered or the picker is cancelled or unavailable, stop the re-run.

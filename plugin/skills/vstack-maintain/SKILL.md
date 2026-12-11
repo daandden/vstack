@@ -20,6 +20,13 @@ A drafting worker returns the publication receipt and evidence paths with its ex
 
 ## Fact-finding for the grill
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 The grill runs these commands before it asks about a case:
 
 ```sh
@@ -69,7 +76,7 @@ Draft every Update and Hand edit in one isolated `vstack-worker`. The installed 
 
 The parent tracks each drafting and review-fix-wave worker through skill://vstack-fan-out/WORKER-LIFECYCLE.md. After its accepted patch lands and no question, conflict, or follow-up needs it, release the settled worker and record the observed outcome. On gate failure, a changed plan, an unavailable notice, a failed apply, or any early return, preserve useful unapplied drafts and diagnostics outside the clone before deciding release. Keep exact held and retry patches in stable Scratch copies. Running or still-needed workers stay retained with concrete reasons. Each fresh fix wave or retry has its own lifecycle entry; the drafting worker never releases itself.
 
-Record a stable proof context for the draft or review-fix wave. Pass its `crew` and the delivery run's absolute Costly use ledger path in every drafting brief, including retries and after resume. The coordinator alone records approvals.
+Record a stable proof context for the draft or review-fix wave. Pass its `crew` and the delivery run's absolute Costly use ledger path in every drafting brief, including retries and after resume. While the delivery's run journal is open, also pass the current coordinator lease. The coordinator alone records approvals.
 
 Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`: the drafting brief below, the confirmed hand-off, the shared ledger path and stable proof context, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: report the Update or Hand edit as not done, and point at `/skill:setup-vstack` when `task.isolation.enabled` is off.
 

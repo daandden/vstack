@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
+import { pendingDatabase, projectStorage, storageSnapshot } from "./support/flow-store.ts";
+import { closeFlow, newFlow } from "../plugin/skills/flow-page/scripts/model.ts";
+import { flowRetentionEntries } from "../plugin/skills/flow-page/scripts/store.ts";
+import { flowStatus } from "../plugin/skills/vstack-tmp/scripts/cleanup-rows.ts";
 
 const checkout = join(import.meta.dir, "..");
 const fixture = join(import.meta.dir, "fixtures", "flow-store-previous");
@@ -55,4 +59,22 @@ test("previous-release JSON imports once and pre-SQLite code refuses the renamed
   expect(readFileSync(join(dir, flow, "data/state.imported.json"))).toEqual(readFileSync(join(fixture, "flow", flow, "data/state.json")));
   const current = cli(["open", "--title", "Current release Flow", "--skill", "explain"]);
   expect(readPrevious(current.flow)).toBeNull();
+});
+
+test("cleanup offers an expired Flow on the earlier SQLite schema without opening or changing the project", () => {
+  const project = join(root, "unopened-project");
+  const home = join(root, "unopened-home");
+  mkdirSync(project);
+  const time = "2026-01-01T00:00:00Z";
+  const state = newFlow("expired-flow", "expired-flow", "Expired Flow", time);
+  closeFlow(state, time);
+  pendingDatabase(home, project, state);
+  const dir = projectStorage(home, project);
+  const before = storageSnapshot(home, project);
+  const [row] = flowRetentionEntries(dir);
+  expect(row?.retention).toEqual({ flow: state.flow.id, revision: state.revision, closed: time });
+  expect(flowStatus(row!, { now: Date.parse("2026-02-01"), ttl: 15 * 86_400_000, root: dir, ompHome: home }).status.state).toBe("offered");
+  expect(storageSnapshot(home, project)).toEqual(before);
+  expect(existsSync(join(dir, "flow.db-wal"))).toBe(false);
+  expect(existsSync(join(dir, "flow.db-shm"))).toBe(false);
 });

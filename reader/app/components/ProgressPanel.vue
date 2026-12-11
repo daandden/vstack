@@ -1,125 +1,140 @@
 <script setup lang="ts">
 import { useReaderState } from "~/composables/reader";
+import { readingAge, useReadingClock } from "~/composables/reading-clock";
+import type { Observations } from "~/utils/flow";
 const { flow, observations } = useReaderState();
 
 const f = computed(() => flow.value!);
 const p = computed(() => f.value.progress);
 const stageLabel = (id: string) => f.value.stage.get(id)?.label ?? id;
-const count = (state: string) => p.value.tasks.filter((t) => t.state === state).length;
+const lists = computed(() => f.value.progressLists);
 const verdict = computed(() => {
   const v = p.value;
   if (v.complete) return v.delivery ? "Complete: every task is settled and the requested End state is reached." : "Complete: every task is settled; this Flow delivers no commit or PR.";
   const why: string[] = [];
   if (!v.tasks.length) why.push("no tasks recorded");
-  const left = v.remaining.filter((id) => v.tasks.some((t) => t.id === id)).length;
-  if (left) why.push(`${left} ${left === 1 ? "task" : "tasks"} left`);
-  const open = v.remaining.length - left;
-  if (open) why.push(`${open} open ${open === 1 ? "blocker" : "blockers"}`);
+  const { tasksLeft, blockersLeft } = lists.value;
+  if (tasksLeft) why.push(`${tasksLeft} ${tasksLeft === 1 ? "task" : "tasks"} left`);
+  if (blockersLeft) why.push(`${blockersLeft} open ${blockersLeft === 1 ? "blocker" : "blockers"}`);
   if (v.delivery === undefined) why.push("End state not chosen");
   else if (!v.end_state_met) why.push("requested End state not reached");
   return `Not complete: ${why.join(", ")}.`;
 });
 const taskLine = computed(() => {
-  const work = p.value.tasks.filter((t) => t.state !== "skipped" && t.state !== "inapplicable").length;
-  const blocked = p.value.tasks.filter((t) => t.blocked_by.length).length;
-  const notWork = count("skipped") + count("inapplicable");
-  return [`${count("done")} of ${work} done`, ...(count("active") ? [`${count("active")} active`] : []), ...(blocked ? [`${blocked} blocked`] : []), ...(notWork ? [`${notWork} skipped or not applicable`] : [])].join(", ");
+  const { done, work, active, blocked, skipped } = lists.value;
+  return [`${done} of ${work} done`, ...(active ? [`${active} active`] : []), ...(blocked ? [`${blocked} blocked`] : []), ...(skipped ? [`${skipped} skipped or not applicable`] : [])].join(", ");
 });
-const openBlockers = computed(() => p.value.blockers.filter((b) => !b.resolved));
-const taskTitle = (id: string) => p.value.tasks.find((t) => t.id === id)?.title ?? id;
-const blockerText = (id: string) => p.value.blockers.find((b) => b.id === id)?.text ?? id;
-const resolvedFor = (task: string) => p.value.blockers.filter((b) => b.resolved && b.tasks.includes(task));
-const KINDS: Record<string, string> = { git: "Git", ci: "CI", "code-host": "Code host" };
+const blockerText = (id: string) => lists.value.blockers.get(id)?.text ?? id;
+const kinds = { "code-host": "Code host", ci: "CI", git: "Git" } as const;
+const checksAndPRs = ["code-host", "ci"] as const;
+const now = useReadingClock();
+const git = computed(() => observations.value?.git);
+const gitBranch = computed(() => git.value?.records[0]);
+const gitTree = computed(() => git.value?.records[1]);
+const observedAt = computed(() => {
+  const dates = checksAndPRs.map(kind => observations.value?.[kind]?.observed_at).filter((at): at is string => !!at);
+  return dates.sort().at(-1);
+});
+const observedAge = computed(() => readingAge(Date.parse(observedAt.value ?? ""), now.value)?.replace(/ minutes? ago$/, " min ago"));
+const sourceStatusRows = computed(() => (Object.keys(kinds) as (keyof Observations)[])
+  .filter(kind => observations.value?.[kind] && (observations.value[kind].status !== "current" || !observations.value[kind].records.length)));
+function observationState(source: Observations[keyof Observations]) {
+  if (source.status === "unavailable") return "could not be read";
+  if (source.status === "unknown") {
+    if (source.provenance.adapter === "none") return "not set up";
+    return source.observed_at ? "none observed" : "not seen yet";
+  }
+  return source.status === "current" ? "none observed" : source.status;
+}
+function provenance(kind: keyof Observations) {
+  const source = observations.value?.[kind];
+  if (!source) return;
+  return [source.provenance.adapter, source.provenance.source, source.observed_at && `observed ${source.observed_at}`].filter(Boolean).join(" · ");
+}
 </script>
 
 <template>
-  <section id="progress" class="progress grid gap-2 p-2 border border-flow-line rounded-md bg-flow-muted [&_.tag]:text-flow-state" data-stop aria-labelledby="progress-title" :data-complete="p.complete ? '' : undefined">
-    <h3 id="progress-title">Authored progress</h3>
-    <p class="font-semibold" :class="p.complete ? 'text-flow-green' : 'text-flow-peach'">{{ verdict }}</p>
-    <dl class="facts grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-2 [&_dt]:text-flow-subtext [&_dt]:text-small [&_dt]:font-semibold [&_dd]:ms-0">
-      <div><dt>Tasks</dt><dd>{{ p.tasks.length ? taskLine : "None recorded" }}</dd></div>
-      <div><dt>Stages</dt><dd>{{ p.stages.finished }} of {{ p.stages.total }} finished</dd></div>
-      <div>
-        <dt>Requested End state</dt>
-        <dd>
-          <template v-if="!p.requested">Not chosen</template>
-          <template v-else>{{ p.requested.value === "none" ? "None: not a delivery Flow" : END_LABELS[p.requested.value] }} <span class="quiet">{{ formatTime(p.requested.time) }}, <a :href="`#${p.requested.stage}`">{{ stageLabel(p.requested.stage) }}</a></span></template>
-        </dd>
-      </div>
-      <div>
-        <dt>Reached End state</dt>
-        <dd>
-          <template v-if="p.requested?.value === 'none'">Does not apply</template>
-          <template v-else-if="!p.reached">Not reached</template>
-          <template v-else>
-            {{ END_LABELS[p.reached.value] }} <span class="quiet">{{ formatTime(p.reached.time) }}, <a :href="`#${p.reached.stage}`">{{ stageLabel(p.reached.stage) }}</a></span>
-            <details v-if="p.reached.evidence.length" id="progress-reached-evidence" class="disclosure"><summary>Evidence</summary><ul class="bullets"><li v-for="(e, i) in p.reached.evidence" :key="i" v-html="inline(e)" /></ul></details>
-          </template>
-        </dd>
-      </div>
-      <div v-if="p.prs.length">
-        <dt>PRs</dt>
-        <dd>
-          <ul class="bullets">
-            <li v-for="x in p.prs" :id="x.id" :key="x.id">
-              <a :href="x.url">{{ x.title ?? x.url }}</a> <span class="tag" :data-pr="x.state">{{ PR_LABELS[x.state] }}</span>
-              <span class="quiet">reported {{ formatTime(x.reported.time) }}, <a :href="`#${x.reported.stage}`">{{ stageLabel(x.reported.stage) }}</a></span>
-            </li>
+  <section id="progress" class="progress" data-stop aria-label="Authored progress" :data-complete="p.complete ? '' : undefined">
+    <ReaderFold id="progress-reached-evidence" :label="`Wanted end: ${!p.requested ? 'not chosen' : p.requested.value === 'none' ? 'none' : END_LABELS[p.requested.value]?.toLowerCase()}`"
+      :count="p.requested?.value === 'none' ? 'does not apply' : p.reached ? END_LABELS[p.reached.value] : 'not reached'" :state="p.reached ? 'finished' : 'not-started'" class="progress-detail">
+      <p>{{ verdict }} {{ taskLine }}. {{ p.stages.finished }} of {{ p.stages.total }} Stages finished.</p>
+      <p v-for="[label, stamp] in [['Requested', p.requested], ['Reached', p.reached]] as const" :key="label">
+        <template v-if="stamp">{{ label }} {{ formatTime(stamp.time) }}, <ReaderLink :href="`#${stamp.stage}`">{{ stageLabel(stamp.stage) }}</ReaderLink></template>
+      </p>
+      <ul v-if="p.reached?.evidence.length" class="bullets"><li v-for="e in p.reached.evidence" :key="e" v-html="inline(e)" /></ul>
+    </ReaderFold>
+    <ol v-if="p.tasks.length" class="tasks list-none">
+      <li v-for="t in p.tasks" :key="t.id" :data-task="t.state" :data-blocked="t.blocked_by.length ? '' : undefined">
+        <ReaderFold :id="`${t.id}-evidence`" :toggle-id="t.id" reveal-on-link :label="t.title" :count="t.blocked_by.length ? `blocked: ${t.blocked_by.map(blockerText).join('; ')}` : TASK_LABELS[t.state]?.toLowerCase()" :state="t.blocked_by.length ? 'unresolved' : t.state" class="progress-detail">
+          <p class="quiet">Reported {{ formatTime(t.updates.at(-1)!.time) }}, <ReaderLink :href="`#${t.updates.at(-1)!.stage}`">{{ stageLabel(t.updates.at(-1)!.stage) }}</ReaderLink></p>
+          <p v-for="id in t.blocked_by" :key="id">Blocked: <ReaderLink :href="`#${f.waiting.covering.get(id)?.id ?? id}`">{{ blockerText(id) }}</ReaderLink></p>
+          <p v-if="t.reason" v-html="inline(t.reason)" />
+          <ul v-if="t.evidence.length" class="bullets"><li v-for="e in t.evidence" :key="e" v-html="inline(e)" /></ul>
+          <ul v-if="lists.resolvedByTask.has(t.id)" class="bullets">
+            <li v-for="b in lists.resolvedByTask.get(t.id)" :key="b.id"><span class="label">Blocker resolved</span> <span v-html="inline(b.resolved!.text)" /> <span class="quiet">Was: <span v-html="inline(b.text)" /></span></li>
           </ul>
-        </dd>
-      </div>
-      <div v-if="p.checks.length">
-        <dt>Checks</dt>
-        <dd>
-          <ul class="bullets">
-            <li v-for="x in p.checks" :id="x.id" :key="x.id">
-              <span v-html="inline(x.name)" /> <span class="tag" :data-check="x.outcome">{{ CHECK_LABELS[x.outcome] }}</span>
-              <span class="quiet">reported {{ formatTime(x.reported.time) }}, <a :href="`#${x.reported.stage}`">{{ stageLabel(x.reported.stage) }}</a></span>
-              <details v-if="x.evidence.length" :id="`${x.id}-evidence`" class="disclosure"><summary>Evidence</summary><ul class="bullets"><li v-for="(e, i) in x.evidence" :key="i" v-html="inline(e)" /></ul></details>
-            </li>
-          </ul>
-        </dd>
-      </div>
-    </dl>
-    <div v-if="openBlockers.length" class="labelled blockers">
-      <p class="font-semibold text-flow-red">Blockers</p>
-      <ul class="bullets">
-        <li v-for="b in openBlockers" :id="b.id" :key="b.id">
-          <span v-html="inline(b.text)" />
-          <span v-if="b.tasks.length" class="quiet"> blocks <template v-for="(id, i) in b.tasks" :key="id">{{ i ? ", " : "" }}<a :href="`#${id}`">{{ taskTitle(id) }}</a></template></span>
-          <span class="quiet"> {{ formatTime(b.opened) }}, <a :href="`#${b.stage}`">{{ stageLabel(b.stage) }}</a></span>
-        </li>
-      </ul>
-    </div>
-    <ol v-if="p.tasks.length" class="tasks grid gap-1 ps-0 list-none">
-      <li v-for="t in p.tasks" :id="t.id" :key="t.id" class="task flex flex-wrap items-baseline gap-x-3 gap-y-1 data-[task=skipped]:text-flow-subtext data-[task=inapplicable]:text-flow-subtext" :data-task="t.state" :data-blocked="t.blocked_by.length ? '' : undefined">
-        <span class="tag [min-inline-size:7em]">{{ TASK_LABELS[t.state] }}</span>
-        <span v-html="inline(t.title)" />
-        <span v-if="t.blocked_by.length" class="blocked text-flow-red text-small font-semibold">Blocked: <template v-for="(id, i) in t.blocked_by" :key="id">{{ i ? "; " : "" }}<a :href="`#${id}`">{{ blockerText(id) }}</a></template></span>
-        <span class="quiet">{{ formatTime(t.updates.at(-1)!.time) }}, <a :href="`#${t.updates.at(-1)!.stage}`">{{ stageLabel(t.updates.at(-1)!.stage) }}</a></span>
-        <p v-if="t.reason" class="reason basis-full" v-html="inline(t.reason)" />
-        <details v-if="t.evidence.length" :id="`${t.id}-evidence`" class="disclosure basis-full"><summary>Evidence</summary><ul class="bullets"><li v-for="(e, i) in t.evidence" :key="i" v-html="inline(e)" /></ul></details>
-        <ul v-if="resolvedFor(t.id).length" class="bullets resolved basis-full">
-          <li v-for="b in resolvedFor(t.id)" :key="b.id"><span class="label">Blocker resolved</span> <span v-html="inline(b.resolved!.text)" /> <span class="quiet">Was: <span v-html="inline(b.text)" /></span></li>
-        </ul>
+        </ReaderFold>
       </li>
     </ol>
   </section>
-  <section id="observations" class="observations grid gap-2 p-2 border border-dashed border-flow-line rounded-md bg-flow-muted [&_.tag]:text-flow-state" data-stop aria-labelledby="observations-title">
-    <h3 id="observations-title">Read-only observations</h3>
-    <p class="quiet">Observed outside the Flow. They change no authored content, completion, or authorization.</p>
+  <section id="observations" data-stop aria-label="Delivery observations and reports">
+    <h3 class="overview-label progress-source">Pull requests and checks · seen outside the Flow <time v-if="observedAt && observedAge" :datetime="observedAt">{{ observedAge }}</time></h3>
     <p v-if="!observations" class="quiet">Not observed yet.</p>
-    <ul v-else class="bullets">
-      <li v-for="(o, kind) in observations" :id="`observation-${kind}`" :key="kind" :data-observation="o.status">
-        <strong>{{ KINDS[kind] ?? kind }}</strong> <span class="tag">{{ o.status }}</span>
-        <p class="quiet">
-          {{ o.provenance.adapter }} · {{ o.provenance.source }}<template v-if="o.observed_at"> · observed <time :datetime="o.observed_at">{{ o.observed_at }}</time></template><template v-if="o.attempted_at"> · attempted {{ o.attempted_at }}</template>
-        </p>
-        <p v-if="o.reason">{{ o.reason }}</p>
-        <ul v-if="o.records.length" class="bullets">
-          <li v-for="(rec, i) in o.records" :key="i"><a v-if="rec.url" :href="rec.url">{{ rec.name }}</a><template v-else>{{ rec.name }}</template> <span>{{ rec.state }}</span></li>
-        </ul>
+    <ul class="list-none" aria-label="Pull requests and checks" role="list">
+      <template v-for="kind in checksAndPRs" :key="kind">
+        <li v-for="(rec, i) in observations?.[kind]?.records" :key="i" class="observation-row" :title="provenance(kind)"
+          :id="i === 0 && observations?.[kind]?.status === 'current' ? `observation-${kind}-details` : undefined">
+          <span v-if="i === 0 && observations?.[kind]?.status === 'current'" :id="`observation-${kind}`" class="observation-anchor" />
+          <ReaderLink v-if="rec.url" :href="rec.url">{{ rec.name }} <span aria-hidden="true">→</span></ReaderLink><span v-else>{{ rec.name }}</span>
+          <small :data-pr="kind === 'code-host' ? rec.state : undefined" :data-check="kind === 'ci' ? rec.state : undefined">
+            <span class="state-dot" aria-hidden="true" />{{ rec.state }}
+          </small>
+        </li>
+      </template>
+      <li v-for="pr in p.prs" :key="pr.id" :data-pr="pr.state">
+        <ReaderFold :id="`${pr.id}-details`" :toggle-id="pr.id" reveal-on-link :label="pr.title ?? pr.url" :count="`${PR_LABELS[pr.state]?.toLowerCase()} · reported by the agent`" state-dot>
+          <ReaderLink :href="pr.url">Open pull request →</ReaderLink>
+          <p class="quiet">Reported {{ formatTime(pr.reported.time) }}, <ReaderLink :href="`#${pr.reported.stage}`">{{ stageLabel(pr.reported.stage) }}</ReaderLink></p>
+        </ReaderFold>
+      </li>
+      <li v-for="check in p.checks" :id="check.evidence.length ? undefined : `${check.id}-evidence`" :key="check.id" :data-check="check.outcome">
+        <ReaderFold v-if="check.evidence.length" :id="`${check.id}-evidence`" :toggle-id="check.id" reveal-on-link :label="check.name" :count="`${CHECK_LABELS[check.outcome]?.toLowerCase()} · reported by the agent`" state-dot>
+          <p class="quiet">Reported {{ formatTime(check.reported.time) }}, <ReaderLink :href="`#${check.reported.stage}`">{{ stageLabel(check.reported.stage) }}</ReaderLink></p>
+          <ul class="bullets"><li v-for="e in check.evidence" :key="e" v-html="inline(e)" /></ul>
+        </ReaderFold>
+        <div v-else :id="check.id" class="observation-row" data-stop :title="`Reported ${formatTime(check.reported.time)}, ${stageLabel(check.reported.stage)}`">
+          <span>{{ check.name }}</span>
+          <small><span class="state-dot" aria-hidden="true" />{{ CHECK_LABELS[check.outcome]?.toLowerCase() }} · reported by the agent</small>
+        </div>
+      </li>
+      <li v-if="gitBranch" id="observation-git-details" class="observation-row" :title="`${gitBranch.state} · ${provenance('git')}`">
+        <span id="observation-git">Git · {{ gitBranch.name }} at {{ gitBranch.state.slice(0, 7) }}</span>
+        <small v-if="gitTree" class="tree-status">tracked files {{ gitTree.state }}</small>
+      </li>
+      <li v-for="kind in sourceStatusRows" :key="kind" :data-observation="observations?.[kind]?.status">
+        <ReaderFold :id="gitBranch && kind === 'git' ? 'observation-git-status' : `observation-${kind}-details`"
+          :toggle-id="gitBranch && kind === 'git' ? undefined : `observation-${kind}`" reveal-on-link :label="kinds[kind]"
+          :count="observationState(observations![kind])" :state="observations![kind].status === 'unavailable' ? 'failed' : 'unknown'" class="progress-detail">
+          <p class="quiet">{{ provenance(kind) }}<template v-if="observations?.[kind]?.attempted_at"> · attempted {{ observations[kind].attempted_at }}</template></p>
+          <p v-if="observations?.[kind]?.reason">{{ observations[kind].reason }}</p>
+        </ReaderFold>
       </li>
     </ul>
   </section>
 </template>
+
+<style scoped>
+.progress { display: flex; flex-direction: column; color: var(--color-subtext1); }
+.tasks { order: -1; }
+.progress-detail :deep([data-slot="collapsible-trigger"]) { padding-inline-start: var(--indent); }
+.progress-detail :deep([data-slot="collapsible-trigger"] > .fold-label) { color: var(--color-subtext1); }
+.progress-detail :deep(.fold-chevron) { display: none; }
+#observations { margin-block: var(--spacing-3) var(--spacing-2); padding-inline-start: var(--indent); }
+#observations .progress-source { margin: 0; line-height: var(--spacing-control); }
+.observation-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); min-block-size: var(--spacing-control); color: var(--color-subtext1); }
+.observation-row > a { color: inherit; }
+.observation-anchor { position: absolute; inset-block-start: 0; }
+.observation-row small { display: inline-flex; align-items: center; gap: 6px; max-inline-size: 50%; text-align: end; font-size: var(--text-small); color: var(--color-subtext1); }
+.observation-row > .tree-status { color: var(--color-subtext0); }
+.observation-row .state-dot { flex: none; }
+</style>

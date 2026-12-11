@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { State } from "../../plugin/skills/flow-page/scripts/model.ts";
+import type { Question, State } from "../../plugin/skills/flow-page/scripts/model.ts";
+import type { ReaderComment } from "../../plugin/skills/flow-page/scripts/comments.ts";
 import { Database } from "bun:sqlite";
 import { closedAt } from "../../plugin/skills/flow-page/scripts/model.ts";
 import { repoKey } from "../../plugin/skills/vstack-tmp/scripts/scratch.ts";
@@ -38,7 +39,7 @@ function openStore(path: string): Database {
   return db;
 }
 
-export function pendingDatabase(home: string, cwd: string): void {
+export function pendingDatabase(home: string, cwd: string, state?: State): void {
   const path = join(projectStorage(home, cwd), "flow.db");
   mkdirSync(dirname(path), { recursive: true });
   const db = openStore(path);
@@ -48,12 +49,29 @@ export function pendingDatabase(home: string, cwd: string): void {
   db.exec(initial);
   db.exec("CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC)");
   db.query("INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)").run(createHash("sha256").update(initial).digest("hex"), journal.entries[0].when);
+  if (state) {
+    const { id, slug, title, created } = state.flow;
+    mkdirSync(join(dirname(path), "flow", id), { recursive: true });
+    db.query("INSERT INTO identities (id) VALUES (?)").run(id);
+    db.query("INSERT INTO flows (id, folder, state, revision, slug, title, created, closed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, id, JSON.stringify(state), state.revision, slug, title, created, closedAt(state) ?? null);
+  }
   db.close();
 }
 
 export function storageSnapshot(home: string, cwd: string) {
   const path = join(projectStorage(home, cwd), "flow.db");
   return existsSync(path) ? readFileSync(path) : undefined;
+}
+
+export function storedActivity(home: string, flow: string, revisionAt: number | null, recordedSince?: number): void {
+  const { db } = stored(home, flow);
+  try {
+    db.query("UPDATE flows SET revision_at = ?, stamped_revision = revision WHERE id = ?").run(revisionAt, flow);
+    if (recordedSince !== undefined) db.query("UPDATE flow_activity SET recorded_since = ?").run(recordedSince);
+  } finally {
+    db.close();
+  }
 }
 
 export function legacyMetadata(home: string, cwd: string, id: string, name: string, bytes: string): string {
@@ -117,11 +135,31 @@ export function editStoredFlow(home: string, flow: string, edit: (state: State) 
   db.close();
 }
 
-export function editStoredComments(home: string, flow: string, edit: (comments: any, state: State) => void): void {
-  const { db, row } = stored(home, flow);
-  const comments = JSON.parse(db.query<{ data: string }, [string]>("SELECT data FROM reader_comments WHERE flow = ?").get(flow)!.data);
-  edit(comments, JSON.parse(row.state));
-  db.query("UPDATE reader_comments SET data = ? WHERE flow = ?").run(JSON.stringify(comments), flow);
+export function editStoredObservation(home: string, flow: string, edit: (registration: any) => any): void {
+  const { db } = stored(home, flow);
+  const saved = db.query<{ data: string }, [string]>("SELECT data FROM observation_contexts WHERE flow = ?").get(flow);
+  const registration = edit(saved ? JSON.parse(saved.data) : undefined);
+  if (registration === undefined) db.query("DELETE FROM observation_contexts WHERE flow = ?").run(flow);
+  else db.query("INSERT INTO observation_contexts (flow, data) VALUES (?, ?) ON CONFLICT(flow) DO UPDATE SET data = excluded.data").run(flow, JSON.stringify(registration));
+  db.close();
+}
+
+export function seedStoredQuestion(home: string, flow: string, stage: string, content: Omit<Question, "id" | "round" | "stage" | "q">): string {
+  let id = "";
+  editStoredFlow(home, flow, state => {
+    const sequence = (kind: string) => state.next[kind] = (state.next[kind] ?? 0) + 1;
+    const round = `round-${sequence("round")}`;
+    state.rounds.push({ id: round, stage, n: 1 + Math.max(0, ...state.rounds.filter(r => r.stage === stage).map(r => r.n)), seq: ++state.seq, time: state.flow.created });
+    id = `question-${sequence("question")}`;
+    state.questions.push({ ...content, id, round, stage, q: 1 + Math.max(0, ...state.questions.filter(q => q.stage === stage).map(q => q.q)) });
+    state.reading.publications.push({ id, kind: "question", stage, position: state.reading.publications.length + 1, publication: ++state.revision });
+  });
+  return id;
+}
+
+export function seedStoredComments(home: string, flow: string, comments: ReaderComment[]): void {
+  const { db } = stored(home, flow);
+  db.query("INSERT INTO reader_comments (flow, data) VALUES (?, ?)").run(flow, JSON.stringify({ version: 1, comments }));
   db.close();
 }
 

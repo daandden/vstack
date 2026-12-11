@@ -25,6 +25,12 @@ vstack-figures has callers write Mermaid. Flow authoring captures the source, an
 
 ## Driving it with bash and the omp browser
 
+### Readiness
+
+Step `figure-render-readiness`: Resolve `scripts/figures.ts`, `scripts/figure-audit.js`, and the checkout renderer named below. Use [browser controls](../READINESS.md#browser-controls) with the recipe's Chromium backend. On the readback route require the fixture figure by its accessible title and no match in the decoy tab. Preserve both snapshots and close both tabs. The shipped reader and prebuilt renderer need no Restore for this probe. Use the isolated Flow home for any reader-route check.
+
+### Journey
+
 Preconditions:
 
 - Follow `README.md` and the parent skill's Doctor and Cleanup instructions.
@@ -80,7 +86,7 @@ Preconditions:
    bun "$SKILL_DIR/scripts/figure-flow.ts" "$CHECKOUT" "$VERIFY_RUN_DIR" "$FLOW_SESSION" "$FLOW_AGENT"
    ```
 
-   Expect `ok: true` in `figure-flow/summary.json`. This uses only `data/figure-home` and a labelled disposable Stage. It captures `figures/one.svg` as a historical Pele attachment, the retained seven-role Mermaid source with `cart` focus, and that same source as a Document `mermaid` code block. Both attachments appear on the question. Source and SVG hashes remain unchanged after the originals change. The missing-visual question, unknown role, authored paint, and text-only focus refuse with `ok: false` diagnostics on stdout and unchanged stored state. Inspect their raw refusals. Open the live URL, check the deciding figure, and open **Sources and context** for the other attachment. Inspect `figure-flow/captured.svg` separately for export paints.
+   Expect `ok: true` in `figure-flow/summary.json`. This uses only `data/figure-home` and a labelled disposable Stage. It captures `figures/one.svg` as a historical Pele attachment, the retained seven-role Mermaid source with `cart` focus, and that same source as a Document `mermaid` code block. Source and SVG hashes remain unchanged after the originals change. The missing-visual question, unknown role, authored paint, and text-only focus refuse with `ok: false` diagnostics on stdout and unchanged stored state. Inspect their raw refusals. In the reader, check the deciding figure and open **Details** for the additional question figure. Inspect `figure-flow/captured.svg` separately for export paints.
 
    Select Light, Dark, then Light. Evaluate the complete text of `scripts/figure-reader-audit.js` after each selection and save its returned JSON:
 

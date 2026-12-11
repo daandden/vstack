@@ -17,6 +17,12 @@ why reads active ADRs and the ADR archive as evidence for a decision. domain-mod
 
 ## Driving it with a fresh real-model session
 
+### Readiness
+
+Step `adr-archive-history-readiness`: Use [native discovery](../READINESS.md#native-omp-discovery) for `why` and `domain-modeling`. Resolve `git` and prepare a single disposable archive directory and a decoy without it. Run `git -C "$F" ls-files -- docs/adr/archive` against each fixture after indexing its baseline. Require the history file only in the marked fixture. Keep the fixture readbacks and remove the probe fixtures. Neither source lookup nor Git needs Restore or a provider.
+
+### Journey
+
 Preconditions:
 
 - Use the baseline from `README.md`. The stub driver cannot prove historical investigation or naming choices.

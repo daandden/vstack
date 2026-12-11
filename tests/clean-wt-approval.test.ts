@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { parseHtmlForm, spansText } from "@oh-my-pi/pi-coding-agent/tools/html-form/parse";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,17 +71,17 @@ test("Flow offers one-line remove batches before keep batches without changing w
   expect(output).not.toHaveProperty("approved");
 
   expect(output.rounds[0].mapping[0]).toEqual({
-    letter: "A", label: "~/checkout-2 · example-repo · Unmerged source changes in checkout 2. · Agent says remove",
+    letter: "A", label: "Checkout 1: checkout 2 · example repo · Agent says remove",
     path: input.targets[1].checkout.path, fingerprint: input.targets[1].checkout.fingerprint,
     recommendation: "remove",
   });
   expect(output.rounds[1].mapping[1]).toEqual({
-    letter: "B", label: `${root}/home-adjacent/checkout-31 · example-repo · Unmerged source changes in checkout 31. · Agent says remove`,
+    letter: "B", label: "Checkout 28: checkout 31 · example repo · Agent says remove",
     path: input.targets[30].checkout.path, fingerprint: "v1:targeted:000000000000000000000000000000000000000000000000000000000000001f",
     recommendation: "remove",
   });
   expect(output.rounds[2].mapping[0]).toEqual({
-    letter: "A", label: "~/checkout-1 · example-repo · Unmerged source changes in checkout 1. · Agent says keep",
+    letter: "A", label: "Checkout 1: checkout 1 · example repo · Agent says keep",
     path: input.targets[0].checkout.path, fingerprint: input.targets[0].checkout.fingerprint,
     recommendation: "keep",
   });
@@ -112,6 +113,9 @@ test("Flow offers one-line remove batches before keep batches without changing w
     for (const [i, option] of question.options.entries()) {
       expect(option.label).toBe(round.mapping[i].label);
       expect(option.label.endsWith(group)).toBe(true);
+      const target = input.targets.find(t => t.checkout.path === round.mapping[i].path)!;
+      expect(option.does).toContain(target.repository);
+      expect(option.does).toContain(target.verdict);
       expect(visible).not.toContain(round.mapping[i].fingerprint);
       expect(Object.keys(option).sort()).toEqual(["costs", "does", "gains", "label"]);
       expect(option.gains).toHaveLength(1);
@@ -158,7 +162,7 @@ test("Flow offers one-line remove batches before keep batches without changing w
   }
 });
 
-test("Flow receipt labels expose invisible path characters without changing the pick identities", () => {
+test("Flow receipt labels distinguish names with invisible characters without changing the pick identities", () => {
   const { root, input } = fixture(2, ["wt-alpha", "wt-\u200balpha"]);
   for (const target of input.targets) {
     target.verdict = "Unmerged changes";
@@ -177,13 +181,82 @@ test("Flow receipt labels expose invisible path characters without changing the 
   expect(published.code).toBe(0);
   const [asked] = JSON.parse(published.stdout).ask.questions;
   const labels = [
-    "A. ~/wt-alpha · example-repo · Unmerged changes · Agent says remove",
-    "B. ~/wt-\\u200balpha · example-repo · Unmerged changes · Agent says remove",
+    "A. Checkout 1: wt alpha · example repo · Agent says remove",
+    "B. Checkout 2: wt alpha · example repo · Agent says remove",
   ];
   expect(asked.options.map(({ label }: { label: string }) => label)).toEqual(labels);
   expect(round.mapping).toEqual(input.targets.map(({ checkout: { path, fingerprint } }, i) => ({
     letter: labels[i][0], label: labels[i].slice(3), path, fingerprint, recommendation: "remove",
   })));
+});
+
+test("the native confirmation identifies same-named checkouts beside their unchanged checkbox values", () => {
+  const { root, input } = fixture(2);
+  for (const [i, target] of input.targets.entries()) {
+    const parent = i === 0 ? "left & 'old'" : "right <new>  copy";
+    target.checkout.path = target.checkout.entry = join(root, parent, "work");
+    target.repository = i === 0 ? "team/one&two" : "team/one<two> ";
+    target.verdict = i === 0 ? 'Unique draft "draft.ts".' : "Loses <input type=checkbox>.";
+    target.recommendation.action = "remove";
+  }
+  const planned = plan(input, root);
+  expect(planned.stderr).toBe("");
+  const [round] = JSON.parse(planned.stdout).rounds;
+  expect(flow(["open", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root).code).toBe(0);
+  const published = flow(["submit", "-"], root, round.contribution);
+  expect(published.stderr).toBe("");
+  const { ask, refs } = JSON.parse(published.stdout);
+  const { fields } = parseHtmlForm(ask.html);
+  expect(fields).toHaveLength(1);
+  const [field] = fields;
+  if (field.kind !== "choice") throw new Error("expected a native checkbox group");
+  expect(field.name).toBe(refs[round.question_ref]);
+  expect(field.multi).toBe(true);
+  const values = [
+    "A. Checkout 1: work · team one two · Agent says remove",
+    "B. Checkout 2: work · team one two · Agent says remove",
+  ];
+  expect(field.options.map(o => o.value)).toEqual(values);
+  expect(field.options.map(o => o.checked)).toEqual([false, false]);
+  for (const [i, target] of input.targets.entries()) {
+    const path = i === 0 ? target.checkout.path : join(root, "right <new>\\u0020\\u0020copy", "work");
+    const repository = i === 0 ? target.repository : "team/one<two>\\u0020";
+    expect(spansText(field.options[i].label)).toBe(`${values[i]} · ${path} · ${repository} · ${target.verdict}`);
+    expect(round.mapping[i]).toMatchObject({ letter: values[i][0], label: values[i].slice(3), path: target.checkout.path, fingerprint: target.checkout.fingerprint });
+  }
+  const replay = JSON.parse(flow(["submit", "-"], root, round.contribution).stdout);
+  expect(replay.repeated).toBe(true);
+  expect(replay.ask).toEqual(ask);
+});
+
+test("a receipt without the investigated facts on its own checkboxes cannot authorize a removal", () => {
+  const { root, input } = fixture(2);
+  input.targets[1].repository = "second-repo";
+  const planned = plan(input, root);
+  expect(planned.stderr).toBe("");
+  const [round] = JSON.parse(planned.stdout).rounds;
+  const args = ["check-form", join(root, "investigation.json"), round.question_ref, join(root, "receipt.json")];
+  writeFileSync(args[1], JSON.stringify(input));
+  expect(flow(["open", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root).code).toBe(0);
+  const published = flow(["submit", "-"], root, round.contribution);
+  expect(published.stderr).toBe("");
+  const receipt = JSON.parse(published.stdout);
+  const check = (html: string) => {
+    writeFileSync(args[3], JSON.stringify({ ...receipt, ask: { ...receipt.ask, html } }));
+    return Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  };
+  expect(check(receipt.ask.html).exitCode).toBe(0);
+  const target = input.targets[1];
+  for (const [fact, replacement] of [
+    [target.checkout.path, input.targets[0].checkout.path],
+    [target.repository, ""],
+    [target.verdict, ""],
+  ]) {
+    const displaced = receipt.ask.html.replace(fact, replacement).replace("</form>", `<p>${fact}</p></form>`);
+    const refused = check(displaced);
+    expect(refused.exitCode).toBe(2);
+    expect(refused.stderr.toString()).toContain("does not match");
+  }
 });
 
 test.each([
@@ -268,4 +341,70 @@ test("noncanonical path aliases and fingerprint suffixes cannot create another a
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("clean-wt approval:");
   }
+});
+
+function partlyDeletedTarget(root: string, state: "dirty" | "clean", unverified: { path: string; files: number; bytes: number }[]) {
+  const entry = join(root, "home", "t-partly");
+  const path = join(entry, "m");
+  mkdirSync(path, { recursive: true });
+  const source = join(root, "home", "source-repo");
+  return {
+    checkout: {
+      path, entry, kind: "task-isolation", outcome: "partly deleted", verdict: "unused", owners: [], reasons: [],
+      state, automatic: false, unique_history: [], fingerprint: `v1:targeted:${"c".repeat(64)}`,
+      source_git_dir: join(source, ".git"),
+      partly_deleted: { size_bytes: 4096, owner_marker: null, source_checkout: source, unverified_ignored: unverified },
+    },
+    repository: "source-repo",
+    verdict: "Partly deleted task copy; removal deletes node_modules without byte proof.",
+    contents: [{ category: "generated-metadata", detail: "node_modules/local-fix.js, never byte-read" }],
+    integration: { gap: "The copy has no Git metadata; only path-and-blob matches were checked." },
+    classification: "unresolved",
+    risk: "node_modules may hold a hand edit.",
+    recommendation: { action: "keep", reason: "Unverified ignored content remains." },
+  };
+}
+
+test.each(["dirty", "clean"] as const)("a %s partly deleted copy is offered with its source and its unverified ignored content", (state) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "clean-wt-approval-")));
+  roots.push(root);
+  const unverified = state === "dirty" ? [{ path: "node_modules", files: 1, bytes: 11 }, { path: "pkg/.DS_Store", files: 1, bytes: 6148 }] : [];
+  const target = partlyDeletedTarget(root, state, unverified);
+
+  const result = plan({ version: 1, targets: [target] }, root);
+
+  expect(result.stderr).toBe("");
+  expect(result.code).toBe(0);
+  const [round] = JSON.parse(result.stdout).rounds;
+  expect(round.mapping).toEqual([expect.objectContaining({
+    path: target.checkout.path, fingerprint: target.checkout.fingerprint, source: join(root, "home", "source-repo"), recommendation: "keep",
+  })]);
+  const [option] = round.contribution.items[0].questions[0].options;
+  expect(option.costs).toEqual(state === "dirty"
+    ? ["Discards local changes in that copy.", "Deletes 2 ignored files (6.2 kB) that were never compared: node_modules, pkg/.DS_Store."]
+    : ["Discards local changes in that copy."]);
+});
+
+test("a partly deleted copy without a comparison source cannot be offered", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "clean-wt-approval-")));
+  roots.push(root);
+  const target = partlyDeletedTarget(root, "dirty", []);
+  const { source_checkout: _, ...facts } = target.checkout.partly_deleted;
+  const { source_git_dir: __, ...checkout } = { ...target.checkout, partly_deleted: facts };
+
+  const result = plan({ version: 1, targets: [{ ...target, checkout }] }, root);
+
+  expect(result.code).toBe(2);
+  expect(result.stderr).toContain("source");
+});
+
+test("a partly deleted copy without a targeted fingerprint cannot be offered", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "clean-wt-approval-")));
+  roots.push(root);
+  const target = partlyDeletedTarget(root, "dirty", []);
+
+  const result = plan({ version: 1, targets: [{ ...target, checkout: { ...target.checkout, fingerprint: "" } }] }, root);
+
+  expect(result.code).toBe(2);
+  expect(result.stderr).toContain("fingerprint");
 });

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Relay pending Verifier forms and lost attempts through a run journal with one active delivery coordinator."
+  ]
+}

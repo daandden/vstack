@@ -29,6 +29,12 @@ The visible `web-fullstack` Utility recommends task-specific Vue and Nuxt librar
 
 ## Driving it with native omp, the browser, and public CLIs
 
+### Readiness
+
+Step `frontend-stack-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `web-fullstack` and [browser controls](../READINESS.md#browser-controls) on the local-only route. Resolve the fixture's package manager from its `packageManager` declaration and its lockfile from the fixture. Require both in the intended fixture and refuse a decoy without its lockfile before running a Restore. The browser transport needs no project dependencies. Keep lookup and cleanup evidence. Local discovery grants no consent for model sessions, an external registry, or Cloudflare deployment.
+
+### Journey
+
 Preconditions:
 
 - Follow `../SKILL.md`, this feature map, and `frontend-guidance.md`'s native real-model isolation procedure. Run Doctor.
@@ -157,7 +163,7 @@ Step `frontend-stack-package`: From `$CHECKOUT/plugin`, run:
 npm pack --ignore-scripts --json --pack-destination "$VERIFY_RUN_DIR" --cache "$VERIFY_RUN_DIR/data/npm-cache"
 ```
 
-Step `frontend-stack-finish`: Read the actual tarball inventory and the skill and references in it. Inspect fresh native discovery and the final load-smoke inventory for visible `web-fullstack`, with no Addon catalog key. Preserve Pins and the rejected Emil picker row. Run maintenance `prepare` with the confirmed Hand edit targets and their Change-note entries. A rename uses a `rename` target and a major Change note. Run `gates --scratch <Scratch dir>` last after every final edit and scoped proof. Keep every stage name, `ok`, exit state, and output. A passing maintenance gate does not replace a failed native or browser criterion.
+Step `frontend-stack-finish`: Read the actual tarball inventory and the skill and references in it. Inspect fresh native discovery and the load-smoke inventory for visible `web-fullstack`, with no Addon catalog key. Preserve Pins and the rejected Emil picker row. For the author gate, use implement's pre-review full maintainer gate after final edits. Preserve the stage names, outcomes, and output. A passing author gate does not replace a failed native or browser criterion.
 
 ## Gotchas
 

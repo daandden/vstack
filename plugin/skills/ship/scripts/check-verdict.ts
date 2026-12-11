@@ -6,7 +6,8 @@ const text = (value: unknown): value is string => typeof value === "string" && v
 const hasEvidence = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every(text);
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
 const verdicts = new Set(["PASS", "PASS+NOTES", "FAIL", "DRIFT", "REFUSED", "UNAVAILABLE"]);
-const outcomes = new Set(["passed", "failed", "unavailable"]);
+const runOutcomes = new Set(["passed", "failed", "unavailable"]);
+const outcomes = new Set([...runOutcomes, "not-run"]);
 const stopKinds = new Set(["tool_deadline", "control_timeout", "host_failure"]);
 
 function recoveryProblem(recovery: unknown, stepOutcome: string): string | undefined {
@@ -19,7 +20,7 @@ function recoveryProblem(recovery: unknown, stepOutcome: string): string | undef
   if (earlier.outcome !== "stopped") return "needs a stopped earlier run";
   if (typeof earlier.stop_kind !== "string" || !stopKinds.has(earlier.stop_kind)) return "has an unknown stop kind";
   const run = recovery.run;
-  if (!object(run) || typeof run.outcome !== "string" || !outcomes.has(run.outcome) || !hasEvidence(run.evidence)) {
+  if (!object(run) || typeof run.outcome !== "string" || !runOutcomes.has(run.outcome) || !hasEvidence(run.evidence)) {
     return "needs a passed/failed/unavailable recovery run with evidence";
   }
   if (stepOutcome !== run.outcome) return `run outcome ${run.outcome} does not match step outcome ${stepOutcome}`;
@@ -46,19 +47,37 @@ try {
     if (!strings(record.notes) || !record.notes.some(text)) problems.push("REFUSED needs nonempty reason notes naming the refusal and needed setup");
   } else if (strings(record.evidence) && !record.evidence.some(text)) problems.push("A completed Verdict needs concrete evidence");
   if (Object.hasOwn(record, "cleanup_error") && !text(record.cleanup_error)) problems.push("cleanup_error must be a nonempty string when supplied");
-  const steps = new Map<string, { outcome: string; recovered: boolean }>();
+  const steps = new Map<string, { outcome: string; recovered: boolean; blockedBy?: string }>();
   if (!Array.isArray(record.proof_steps)) problems.push("proof_steps must be an array of per-step outcomes");
   else for (const step of record.proof_steps) {
     if (!object(step) || !text(step.id) || typeof step.outcome !== "string" || !outcomes.has(step.outcome) ||
         !hasEvidence(step.evidence)) {
-      problems.push("Each proof step needs an ID, passed/failed/unavailable outcome, and nonempty evidence strings");
+      problems.push("Each proof step needs an ID, passed/failed/unavailable/not-run outcome, and nonempty evidence strings");
       continue;
     }
     const hasRecovery = Object.hasOwn(step, "recovery");
-    const problem = hasRecovery ? recoveryProblem(step.recovery, step.outcome) : undefined;
+    const notRun = step.outcome === "not-run";
+    if (notRun && hasRecovery) problems.push(`Proof step ${step.id} did not run and cannot claim a recovery run`);
+    if (notRun && !text(step.blocked_by)) problems.push(`Proof step ${step.id} is not-run and needs blocked_by naming the step it depends on`);
+    if (!notRun && Object.hasOwn(step, "blocked_by")) problems.push(`Proof step ${step.id} ran; blocked_by belongs only to a not-run step`);
+    const problem = hasRecovery && !notRun ? recoveryProblem(step.recovery, step.outcome) : undefined;
     if (problem) problems.push(`Proof step ${step.id} recovery ${problem}`);
     if (steps.has(step.id)) problems.push(`Duplicate proof step ${step.id}`);
-    steps.set(step.id, { outcome: step.outcome, recovered: hasRecovery && !problem });
+    steps.set(step.id, { outcome: step.outcome, recovered: hasRecovery && !problem && !notRun, blockedBy: notRun && text(step.blocked_by) ? step.blocked_by : undefined });
+  }
+  for (const [id, step] of steps) {
+    if (step.outcome !== "not-run" || step.blockedBy === undefined) continue;
+    const seen = new Set([id]);
+    let blocker = steps.get(step.blockedBy);
+    let next = step.blockedBy;
+    while (blocker?.outcome === "not-run" && blocker.blockedBy !== undefined && !seen.has(next)) {
+      seen.add(next);
+      next = blocker.blockedBy;
+      blocker = steps.get(next);
+    }
+    if (seen.has(next) || (blocker?.outcome !== "failed" && blocker?.outcome !== "unavailable")) {
+      problems.push(`Proof step ${id} is not-run, but ${step.blockedBy} does not lead to a failed or unavailable step it depends on`);
+    }
   }
   const unavailable = expected.required_steps.find(id => steps.get(id)?.outcome === "unavailable");
   if (unavailable && (record.verdict === "FAIL" || record.verdict === "DRIFT")) {
@@ -81,9 +100,12 @@ try {
   if (text(record.cleanup_error)) problems.push(`Cleanup failed: ${record.cleanup_error}`);
   if (record.verdict !== "PASS" && record.verdict !== "PASS+NOTES") problems.push(`Verdict ${String(record.verdict)} does not pass`);
   const ok = valid && problems.length === 0;
-  console.log(JSON.stringify({ ok, valid, requires_review: true, open_questions: record.open_questions ?? [], problems, record }));
+  const proof = !valid ? "malformed" : text(record.cleanup_error) ? "unavailable" : ok ? "passed"
+    : record.verdict === "FAIL" || record.verdict === "DRIFT" ? "failed" : "unavailable";
+  console.log(JSON.stringify({ ok, valid, proof, requires_review: true, open_questions: record.open_questions ?? [], problems,
+    author_suite: expected.author_suite, record }));
   if (!ok) process.exitCode = 2;
 } catch (error) {
-  console.log(JSON.stringify({ ok: false, valid: false, requires_review: true, problems: [error instanceof Error ? error.message : String(error)] }));
+  console.log(JSON.stringify({ ok: false, valid: false, proof: "malformed", requires_review: true, problems: [error instanceof Error ? error.message : String(error)] }));
   process.exitCode = 2;
 }

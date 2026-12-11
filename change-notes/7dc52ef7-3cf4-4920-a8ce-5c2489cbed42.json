@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Give each Verify recipe a readiness check and run it during development before its dependent smoke checks."
+  ]
+}

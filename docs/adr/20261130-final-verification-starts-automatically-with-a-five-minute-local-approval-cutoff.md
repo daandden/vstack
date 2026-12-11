@@ -1,5 +1,7 @@
 # Final verification starts automatically with a five-minute local approval cutoff
 
+> The duration cutoff is superseded by [ADR 20261209-costly-uses-are-real-services-and-approval-follows-the-effective-use](20261209-costly-uses-are-real-services-and-approval-follows-the-effective-use.md): command duration no longer makes a use Costly, so no time cutoff asks for approval. Final verification still starts without a launch question.
+
 A settled End state already calls for independent proof under [ADR 0043](0043-an-independent-verifier-owns-final-proof-at-every-end-state.md). The delivery caller starts the required Verifier when its proof plan is ready, without a launch question. Raise the duration criterion for a Costly seam from more than 180 seconds to more than 300 seconds per test command. At exactly 300 seconds, duration alone does not require approval. The change raises an approval threshold, not a test timeout. The skill implementation follows separately.
 
 Ask about an uncovered Costly use, not the Verifier. Group known uses with explicit limits in a run-scoped approval. Preserve the existing criteria for real services, credentials, accounts, and paid quota, and the separate interactive approvals those actions require. Reuse consent only for the same covered use with allowance left, as [the Settle-or-ask decision](20261125-every-vstack-question-passes-the-settle-or-ask-test.md) requires. Do not add retries or accept missing proof.

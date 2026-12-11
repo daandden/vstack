@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Admit each Verifier attempt before spawning by resolving its planned commands at the head, run readiness before long journeys, and record dependent steps after a failure as not run, through one start-and-accept path shared by implement and ship."
+  ]
+}

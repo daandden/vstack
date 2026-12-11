@@ -20,18 +20,24 @@ Private mode reconciles native project MCP JSON into one private shared file, li
 
 ## Driving it with isolated CLI fixtures
 
+### Readiness
+
+Step `private-mcp-readiness`: Run [checkout readiness](../READINESS.md#checkout-and-fixture) and resolve the recipe's `scripts/private-mcp.ts` and production reconciliation CLI. In two disposable homes, read the valid fixture's named MCP config and require the missing config in its decoy before the CLI gets any writable path. The CLI route has no forms and needs no Restore. Preserve the two file inventories, then remove the cases. Use fixture credentials only.
+
+### Journey
+
 Preconditions: `bun`, `omp`, and configuration-hook-capable Git 2.54 or later are on the creator's PATH. Use a supplied checkout and a new evidence directory. No credentials or network are needed. The tests check successful Git prerequisites explicitly and use a deterministic unsupported executable boundary. They initialize repositories with an empty Git template instead of depending on installation-template files.
 
 1. Step `private-mcp-tests`: Run the production-process tests from `CHECKOUT`:
 
    ```sh
    bun test --timeout 30000 tests/setup-vstack-private-mcp.test.ts tests/setup-vstack-project.test.ts
-   bun test --timeout 30000 tests/verifier-prepare.test.ts -t 'the Private MCP proof classifies'
+   bun test --timeout 30000 tests/verifier-prepare.test.ts -t 'the Private MCP proof continues'
    ```
 
    They create and remove disposable repositories and homes. Inspect the resulting JSON, backups, absolute symlinks, local exclusion bytes, actual installed-hook execution, and exit codes. A clean test run covers the reconciliation and hook cases above, not omp's cloning implementation or the model's consent reasoning.
 
-   The second command runs the real Private MCP proof helper on the version probes with a fixture clock. It requires the helper to continue after 180, 181, and 300 seconds of measured duration, and stop after 301 seconds.
+   The second command drives the Private MCP proof helper through its local version probes. A fixture clock reports 301 elapsed seconds for the first probe. Require the second probe to start and both subprocesses to receive the 180-second deadline.
 
 2. Step `private-mcp-clone`: Run the real omp helper against the supplied checkout:
 
@@ -43,7 +49,7 @@ Preconditions: `bun`, `omp`, and configuration-hook-capable Git 2.54 or later ar
 
 3. Step `private-mcp-records`: Read the numbered command records and `summary.json`. They retain each command, cwd, stdout, stderr, exit code, creator versions, main and cloned link identities, absolute targets, shared edits observed through both links, and the conflict's preserved bytes and checkout. The unrelated fixture hook creates that conflict before the owned hook runs. The expected native failure status is 2 with the inspected omp version. The helper deletes only its own disposable HOME and repositories after retaining proof.
 
-4. Preserve failed attempts and use a new evidence directory for another drive. The helper uses the shared duration classifier. A measured duration over 300 seconds requires approval before further use. The helper's 180-second subprocess deadline is independent of that approval threshold. Report a deadline stop with the command and its evidence.
+4. Preserve failed attempts and use a new evidence directory for another drive. Report a subprocess deadline stop with the command and its evidence.
 
 ## Gotchas
 

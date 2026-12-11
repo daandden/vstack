@@ -45,6 +45,7 @@ file(join(scratch, "to-tickets/native-fixture/approved.json"), "{}\n", 20);
 mkdirSync(project);
 exec(["git", "init", "-q"], project);
 const open = legacyFlowFixture(home, project), closed = "closed-native-fixture";
+writeFileSync(join(open.folder, "observation-project.json"), JSON.stringify({ cwd: project, stage: "stage-1", revision: 1 }));
 legacyFlow(home, project, closed, {
   ...open.state, flow: { ...open.state.flow, id: closed, slug: closed, title: "Closed native fixture" },
   lifecycle: [{ event: "closed", time: new Date(Date.now() - 30 * 86_400_000).toISOString() }],

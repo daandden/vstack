@@ -16,6 +16,12 @@ When a user types `/skill:<name> [args]` in an omp session, omp sends the model 
 
 ## Driving it with drive.ts
 
+### Readiness
+
+Step `skill-command-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc). Require the startup command list to contain `skill:vstack-tmp` on the valid checkout and not in the decoy plugin. Resolve the skill's checkout path and remove the probe home after saving both lists and the form result. The packaged skill needs no Restore.
+
+### Journey
+
 Preconditions:
 
 - The baseline from `README.md`.

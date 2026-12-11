@@ -9,8 +9,8 @@ const question = computed(() => flow.value!.question.get(props.note.question));
 
 <template>
   <section :id="note.id" class="grid gap-2.5" data-stop>
-    <CorrectionNotice :notice="note" />
     <h2>Answer reading for <a :href="`#${note.question}`">Q{{ question?.q }}</a></h2>
+    <CorrectedContent :id="note.id" :notice="note">
     <p class="quiet">Agent interpretation, not a new user answer.</p>
     <template v-if="note.reading.outcome === 'resolved'">
       <p v-html="inline(note.reading.decision)" />
@@ -20,5 +20,6 @@ const question = computed(() => flow.value!.question.get(props.note.question));
       <p>Unresolved. This reading does not authorize work.</p>
       <p v-html="inline(note.reading.unresolved)" />
     </template>
+    </CorrectedContent>
   </section>
 </template>

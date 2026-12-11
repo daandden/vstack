@@ -1,5 +1,12 @@
 # Summary records
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 Keep `summary-records.json` beside the original command outputs in the run's `clean-wt` Scratch entry. Start with `{ "version": 2, "phase": "running" }`. Update the file as evidence arrives. Use full canonical checkout paths. The renderer accounts for original inventory entries only. The records do not authorize removal.
 
 Verification and rendering reject version 1 records. Keep their saved reports rather than changing the version in place: the old records lack the current verification evidence.
@@ -7,7 +14,7 @@ Verification and rendering reject version 1 records. Keep their saved reports ra
 - `inventory`: `{ "exit_code": 0, "file": "inventory.json" }`, referring to the unchanged initial inventory stdout. Omit until invoked. Use the observed status, or `null` for an interrupted command with no exit code. Save stdout even when it is invalid JSON. Keep the command and stderr separately. Use the same output object for each removal and verification inventory below. Relative file names resolve beside `summary-records.json`.
 - `investigations`: one item per target that needed investigation. Save `{ path, status: "complete", checkout }` with the unchanged targeted checkout record. For incomplete work use `{ path, status: "failed" | "not-run", reason }` with the raw reason. If the targeted inventory finished but required approval evidence is still invalid, record `failed` until repaired. Keep all raw reports and any partial inventory separately.
 - `removals`: append `{ origin: "automatic" | "picked", targets: [{ path, repository }] }` before each removal command. Record the established source repository name while the checkout still exists. For picked targets use the investigator's saved repository; for automatic targets resolve it from the established source Git directory. Never use the invocation directory or guess the repository from the checkout name. After the command, set `output` to its output object. Keep earlier attempts and their raw output files.
-- `approval_plan`: the saved valid `approval-plan.json` path. Keep that plan unchanged after opening the rounds. Use `phase: "picking"` while its choices are open. The renderer copies the saved option labels in planner order.
+- `approval_plan`: the saved valid `approval-plan.json` path. Keep that plan unchanged after opening the rounds. Use `phase: "picking"` while its choices are open. The renderer lists each saved label with its exact path, repository and verdict in planner order.
 - `offers`: append `{ question_ref }` after a round is published. Its offered paths are the round's saved mapping. When the round settles, set `picked` to the full mapped paths explicitly selected by the user. Use `[]` for a finished round without explicit picks. Leave `picked` absent only while the round is unsettled. Preserve the full observed answer separately, including any selections that gave no consent.
 - `verification`: save `{ "inventory": { "exit_code": 0, "file": "verification.json" } }` after `inventory --verify summary-records.json`. Use the observed exit status and the unchanged verification stdout, even on failure. Keep the command and stderr separately.
 
@@ -15,7 +22,9 @@ Keep the `reader` completion event in stderr with the other progress events. It 
 
 Set `phase: "finished"` at every exit. On an early exit, also set `stop` to the failing step: `inventory`, `prepare-source`, `investigation`, `approval`, `removal`, `verification`, or `other`. Do not replace missing evidence with empty successful output.
 
-Discovery records have an `outcome`: `inspected`, `protected`, `contents deferred`, `inspection failed`, `vanished`, or `replaced`. A scan with any failure or missing listed checkout reads both native listings once more. The confirmation read never adds checkouts. Only agreement between those listings and disk proves `vanished`. `Replaced` means a different checkout instance was observed at the listed path or under the listed ovnfs name. Keep the raw `failure` from `inspection failed` in Scratch. The summary counts `vanished`, `replaced`, and `inspection failed` separately. None proves that clean-wt kept or removed a checkout.
+Discovery records have an `outcome`: `inspected`, `protected`, `contents deferred`, `inspection failed`, `vanished`, `replaced`, or `partly deleted`. A scan with any failure or missing listed checkout reads both native listings once more. The confirmation read never adds checkouts. Only agreement between those listings and disk proves `vanished`. `Replaced` means a different checkout instance was observed at the listed path or under the listed ovnfs name. Keep the raw `failure` from `inspection failed` in Scratch. The summary counts `vanished`, `replaced`, and `inspection failed` separately. None proves that clean-wt kept or removed a checkout.
+
+A kept `partly deleted` record renders under "Partly deleted task copies" with its size, owner marker age, and why it stays. A removed or offered one uses the usual removal and pick groups. A record that has no owners and whose only reason names its missing source counts as needing investigation.
 
 `Contents deferred` records have no discovery fingerprint. Save the targeted inventory record and its fingerprint in `investigations` after inspection. Until an investigation completes, the summary counts the checkout under `Contents deferred`, not kept or removed. Once an investigation completes, account for removal or retention with the usual evidence.
 

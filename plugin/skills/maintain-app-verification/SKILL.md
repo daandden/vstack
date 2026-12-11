@@ -31,6 +31,7 @@ Drift is a failure in the Verify skill's instructions while its Doctor check pas
 A server Launch without a named bash service is Drift, even if a manual launch works and Doctor passes. A missing `ready` check, a name not unique to the run, or Cleanup that does not stop that service through `proc://<name>/kill` is also Drift. Repair Launch and Cleanup to the server contract in skill://setup-app-verification step 2, using the run id of the run's Scratch entry. Re-drive the repaired instructions live.
 
 For Python, compare Launch's named Restore and interpreter commands with the current package manager, lockfile, and environment settings. A stale command, missing pin, or external environment target is a Verify skill defect. Apply the existing Drift rule and repair the recipe to skill://setup-app-verification's Restore contract. Never run an unsafe restore to diagnose Drift. Prove a corrected Restore and prefix check before re-driving the affected features.
+An executed required Restore or prefix check that fails leaves verification refused. Record that refusal separately from a recipe correction. A wrong app result stays a product finding.
 
 ## 0. Locate the target
 
@@ -61,10 +62,12 @@ Fan-out (skill://vstack-fan-out): parts: one per feature file. One `task` call; 
 ## 3. Reconcile
 
 Require a summary for every feature in scope. Merge overlapping recipes into as few app states as practical. Spot-check cited Drift, without re-proving clean claims. For a full pass, sweep recent churn for missing user-facing features. Require a concrete source path before adding one to the map and live pass.
+Add missing Readiness sections and correct stale ones in every in-scope recipe. Use skill://setup-app-verification's readiness contract, including command and Restore resolution, actual controller events, both target probes, disposable fixture cleanup, and credential-free defaults. Reuse shared probes only where they exercise the same route.
 
 ## 4. Live pass
 
 Run the live pass even when source looks clean. The coordinator owns all driving, serially. Follow the Verify skill's Launch model. A long-lived server uses one named bash service for this run. Short-lived CLIs and TUIs use a fresh isolated PTY session per drive. Exercise every feature in this entry's scope at least once.
+Run each in-scope recipe's readiness before its journey. Save the actual command, exit, controller events, target readbacks, and cleanup. Apply the [Costly use contract](../tdd/references/costly-use.md) before each probe. An uncovered real-account route stays unrun. If a required probe fails, hold its journey, run Doctor where it can run, and classify the outcome under Edit scope. After a repair, rerun the affected probes and keep the live journey as separate proof.
 
 Keep these invariants throughout the pass:
 
@@ -86,6 +89,6 @@ Maintain the required proof IDs and passing observations under `skill://ship/ref
 
 For `changed`, re-read every changed file. Then, on a committing run, commit as skill://setup-app-verification step 5 says, with the same `--target`. If no title convention is visible, use `fix(verify-<app>): <feature>`, where `<feature>` names each fixed feature. If `commit.ts` refused in step 0 or refuses here, report the corrections as uncommitted.
 
-Return the outcome, coverage, changed files, the commit or the caller that commits the output, evidence and run-note paths, and product findings. Private-mode output stays untracked. For `clean`, there is nothing to commit. For `blocked`, leave any edits uncommitted. Report the outcome and coverage honestly.
+Return the outcome, readiness and journey coverage per recipe, changed files, the commit or the caller that commits the output, evidence and run-note paths, and product findings. Private-mode output stays untracked. For `clean`, there is nothing to commit. For `blocked`, leave any edits uncommitted and name the failed, refused, or unrun probes.
 
 Publish a delivery table with each scoped feature's coverage, clean, changed, blocked, or verified-unreachable outcome, corrected files, commit ownership, and proof. Keep product findings separate in a Document or ledger. Append Doctor, drive, correction, retry, cleanup, and commit outcomes to a Timeline and attach the captured evidence. Incomplete coverage never becomes clean. For a standalone committing correction, record requested commit before committing and reached commit only after success.

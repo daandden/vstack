@@ -1,9 +1,12 @@
+import { isAbsolute } from "node:path";
+
 type ExpectedRecord = {
   head_sha: string;
   base_sha: string;
   patch_id: string;
   required_steps: string[];
   human_needed_steps: string[];
+  author_suite?: { receipt: string; tested_tree: string };
 };
 
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
@@ -19,7 +22,7 @@ export function parseExpectedRecord(source: string): ExpectedRecord {
   if (record === null || typeof record !== "object" || Array.isArray(record)) {
     throw new Error("Write expected.json as a JSON object.");
   }
-  const { head_sha, base_sha, patch_id, required_steps, human_needed_steps } = record as Record<string, unknown>;
+  const { head_sha, base_sha, patch_id, required_steps, human_needed_steps, author_suite } = record as Record<string, unknown>;
   if (!sha(head_sha) || !sha(base_sha) || typeof patch_id !== "string") {
     throw new Error("Set full head_sha and base_sha commit IDs and a string patch_id in expected.json.");
   }
@@ -39,5 +42,13 @@ export function parseExpectedRecord(source: string): ExpectedRecord {
       throw new Error(`human_needed_steps contains ${JSON.stringify(id)}, which is not in required_steps. Correct the ID or remove it.`);
     }
   }
-  return { head_sha, base_sha, patch_id, required_steps, human_needed_steps };
+  let suite: ExpectedRecord["author_suite"];
+  if (author_suite !== undefined) {
+    const { receipt, tested_tree } = (author_suite ?? {}) as Record<string, unknown>;
+    if (!text(receipt) || !isAbsolute(receipt) || !sha(tested_tree)) {
+      throw new Error("Set author_suite to the absolute suite receipt path and full tested_tree ID.");
+    }
+    suite = { receipt, tested_tree };
+  }
+  return { head_sha, base_sha, patch_id, required_steps, human_needed_steps, author_suite: suite };
 }

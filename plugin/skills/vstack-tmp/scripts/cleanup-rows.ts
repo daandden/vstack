@@ -1,14 +1,15 @@
+import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync, type BigIntStats } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { parseHistorical } from "../../flow-page/scripts/migrate.ts";
 import { CLOSED_RETENTION, FLOW_KIND, flowRetentionEntries, type FlowRetentionEntry } from "../../flow-page/scripts/store.ts";
-import { readScratchSession, SESSION_MARK, TICKETS_KIND } from "./scratch.ts";
+import { isRetiredScratch, isScratchSessionId, KIND, readScratchSession, RETIRED_MARK, SESSION_MARK, TICKETS_KIND } from "./scratch.ts";
 import { searchSessionArchives } from "./session-archives.ts";
 import { captureSessionLeases, readSessionLeases } from "./session-leases.ts";
 
 export const DAY = 86_400_000;
 
-type RowKind = "session" | "folder" | "historical" | "flow" | typeof TICKETS_KIND;
+type RowKind = "session" | "retired" | "folder" | "historical" | "flow" | typeof TICKETS_KIND;
 export type RowKey = [repo: string, kind: RowKind, name: string];
 export type CleanupContext = { ompHome: string; witness?: string; root: string; now: number; ttl: number };
 export type RowStatus = { state: "offered" } | { state: "kept" | "withheld"; reason: string };
@@ -17,6 +18,7 @@ type Member = { path: string; identity: string; size: number };
 export type Row = {
   key: RowKey; members: Member[]; newest?: Newest; size: number; status: RowStatus;
   ancestors: string[]; error?: string; flow?: FlowRetentionEntry; age: number;
+  retained?: Member[]; fingerprint?: string;
 };
 
 type OrdinaryRow = Row & { linkedSessions?: Set<string>; hasLegacy?: boolean };
@@ -44,29 +46,50 @@ const isRecordKind = (kind: string | undefined) => kind === FLOW_KIND || kind ==
 const inventoryIssue = (path: string, error: unknown, kind?: string): InventoryIssue =>
   ({ kind, reason: `Cannot read Scratch inventory at ${path}: ${errorMessage(error)}` });
 
-function addMember(ctx: CleanupContext, row: Row, path: string, marked: boolean) {
+/** A retired row's name is the folder's path below the project dir: `<kind>/<session id>/<path inside the session folder>`. */
+export function parseRetiredName(name: string): { kind: string; session: string; inside: string } | undefined {
+  const [kind, session, ...inside] = name.split("/");
+  if (!KIND.test(kind) || !isScratchSessionId(session) || !inside.length) return undefined;
+  if (inside.some(part => part === "" || part === "." || part === ".." || /[\\\0]/.test(part))) return undefined;
+  return { kind, session, inside: inside.join("/") };
+}
+
+type Walk = { mark: string; retiredIn?: { session: string; row: (folder: string) => Row; retained: Member[] }; fingerprint?: boolean };
+
+function noteNewest(row: Row, candidate: Newest) {
+  const newest = row.newest;
+  if (!newest || candidate.stamp > newest.stamp || candidate.stamp === newest.stamp && candidate.path < newest.path) row.newest = candidate;
+}
+
+function addMember(ctx: CleanupContext, row: Row, path: string, walk?: Walk) {
   let size = 0;
+  const fingerprint = walk?.fingerprint ? createHash("sha256") : undefined;
   function measure(file: string, st: BigIntStats) {
     if (st.isDirectory()) {
+      if (walk?.retiredIn && file !== path && isRetiredScratch(file, walk.retiredIn.session)) {
+        const retired = walk.retiredIn.row(file);
+        if (retired.error) throw new Error(retired.error);
+        walk.retiredIn.retained.push(...retired.members);
+        return;
+      }
       for (const name of readdirSync(file)) {
-        if (marked && file === path && name === SESSION_MARK) continue;
+        if (walk && file === path && name === walk.mark) continue;
         const child = join(file, name);
         measure(child, lstatSync(child, { bigint: true }));
       }
       return;
     }
     size += Number(st.size);
+    fingerprint?.update(JSON.stringify([relative(path, file), st.size.toString(), st.mtimeNs.toString(), identity(st)]));
     const newest = row.newest;
-    if (!newest || st.mtimeNs >= newest.stamp) {
-      const rel = relative(ctx.root, file);
-      if (!newest || st.mtimeNs > newest.stamp || rel < newest.path) row.newest = { path: rel, stamp: st.mtimeNs, identity: identity(st) };
-    }
+    if (!newest || st.mtimeNs >= newest.stamp) noteNewest(row, { path: relative(ctx.root, file), stamp: st.mtimeNs, identity: identity(st) });
   }
   try {
     const st = lstatSync(path, { bigint: true });
     measure(path, st);
     row.members.push({ path, identity: identity(st), size });
     row.size += size;
+    if (fingerprint) row.fingerprint = fingerprint.digest("base64url");
   } catch (error) {
     row.error = `Cannot measure ${path}: ${errorMessage(error)}`;
   }
@@ -86,14 +109,26 @@ function historicalProtection(path: string): RowStatus | undefined {
   }
 }
 
+/** An open Flow whose project repository is gone (ADR 20261210-cleanup-offers-open-flows-whose-project-is-gone). */
+export const projectGone = (retention: FlowRetentionEntry["retention"]): boolean =>
+  retention !== "unreadable" && !retention.closed && retention.project === "gone";
+
 export function flowStatus(entry: FlowRetentionEntry, ctx: CleanupContext): { status: RowStatus; age: number } {
   const retention = entry.retention;
   if (entry.registry) return { age: 0, status: kept("Flow registry") };
   if (retention === "unreadable") return { age: 0, status: withheld("Flow state or files are unreadable") };
-  if (!retention.closed) return { age: 0, status: kept("Open Flow") };
-  const age = ctx.now - Date.parse(retention.closed);
-  if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow close time is unreadable") };
-  return { age, status: age > Math.max(ctx.ttl, CLOSED_RETENTION) ? offered : kept("Newer than the TTL") };
+  const offerAfter = Math.max(ctx.ttl, CLOSED_RETENTION);
+  const start = retention.closed ?? retention.settled;
+  if (!start) {
+    if (retention.project === "unidentified") return { age: 0, status: withheld("Flow project could not be identified") };
+    if (!projectGone(retention)) return { age: 0, status: kept("Open Flow") };
+    const age = ctx.now - Date.parse(retention.lastActive ?? "");
+    if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow activity time is unreadable") };
+    return { age, status: age > offerAfter ? offered : kept("Project repository not found") };
+  }
+  const age = ctx.now - Date.parse(start);
+  if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow retention start is unreadable") };
+  return { age, status: age > offerAfter ? offered : kept("Newer than the TTL") };
 }
 
 function projectInventory(ctx: CleanupContext, repo: string, recordKind?: string): ProjectInventory | undefined {
@@ -155,7 +190,7 @@ async function readArchives(ctx: CleanupContext, projects: ProjectInventory[], i
 
 export async function readDeleteEvidence(ctx: CleanupContext, keys: RowKey[]): Promise<DeleteEvidence> {
   const ordinary = keys.filter(key => key[1] === "session" || key[1] === "folder");
-  const leases = ordinary.length ? captureSessionLeases(ctx.witness, ctx.ompHome) : undefined;
+  const leases = ordinary.length || keys.some(key => key[1] === "retired") ? captureSessionLeases(ctx.witness, ctx.ompHome) : undefined;
   const projects = [];
   for (const repo of new Set(ordinary.map(key => key[0]))) {
     const project = projectInventory(ctx, repo);
@@ -168,7 +203,7 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
   const { repo, dir, kinds, entries, issues } = project;
   const rows = new Map<string, OrdinaryRow>();
   const targetKind = only?.[1], targetName = only?.[2];
-  let archiveError: string | undefined;
+  let archiveError: string | undefined, retiredError: string | undefined;
   function row(kind: RowKind, name: string) {
     const id = `${kind}/${name}`;
     let current = rows.get(id);
@@ -196,7 +231,7 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
         for (const name of names) {
           const current = row(TICKETS_KIND, name);
           current.ancestors.push(ancestor);
-          addMember(ctx, current, join(kindDir, name), false);
+          addMember(ctx, current, join(kindDir, name));
         }
       }
     } catch (error) {
@@ -210,10 +245,33 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
       continue;
     }
     if (!("session" in entry)) continue;
-    if (only && (targetKind !== "session" || targetName !== entry.session)) continue;
-    const current = row("session", entry.session);
+    const { session } = entry;
+    const retiredRow = (folder: string) => {
+      const current = row("retired", relative(dir, folder));
+      current.ancestors.push(ancestor, identity(lstatSync(path, { bigint: true })));
+      addMember(ctx, current, folder, { mark: RETIRED_MARK, fingerprint: true });
+      return current;
+    };
+    if (only) {
+      const retired = targetKind === "retired" ? parseRetiredName(targetName!) : undefined;
+      if (retired?.kind === kind && retired.session === session) {
+        retiredError = "The folder is no longer retired";
+        try {
+          const folder = join(dir, targetName!);
+          let between = folder;
+          while (between !== path && lstatSync(between).isDirectory()) between = dirname(between);
+          if (between === path && isRetiredScratch(folder, session)) {
+            retiredRow(folder);
+            retiredError = undefined;
+          }
+        } catch {}
+      }
+      if (targetKind !== "session" || targetName !== session) continue;
+    }
+    const current = row("session", session);
     current.ancestors.push(ancestor);
-    addMember(ctx, current, path, true);
+    current.retained ??= [];
+    addMember(ctx, current, path, { mark: SESSION_MARK, retiredIn: { session, row: retiredRow, retained: current.retained } });
   }
   for (const entry of entries) {
     if (!("directory" in entry)) continue;
@@ -226,22 +284,22 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
     const current = row(rowKind, rowName);
     current.hasLegacy = true;
     current.ancestors.push(ancestor);
-    addMember(ctx, current, path, false);
+    addMember(ctx, current, path);
     if (link) {
       current.linkedSessions ??= new Set();
       for (const id of link.sessions) current.linkedSessions.add(id);
     }
   }
-  const result = [...rows.values()];
+  const result = only ? [...rows.values()].filter(({ key }) => key[1] === only[1] && key[2] === only[2]) : [...rows.values()];
   function blockingInventory([, kind, name]: RowKey) {
     return issues.find(issue => issue.kind === undefined ||
-      (kind === "session" ? !isRecordKind(issue.kind) : kind === "folder" ? name === issue.kind : kind === issue.kind))?.reason;
+      (kind === "session" || kind === "retired" ? !isRecordKind(issue.kind) : kind === "folder" ? name === issue.kind : kind === issue.kind))?.reason;
   }
   for (const current of result) {
     if (current.flow || current.key[1] === "historical") continue;
     const issue = blockingInventory(current.key);
     if (issue) current.status = withheld(issue);
-    else if (archiveError && current.key[1] !== TICKETS_KIND) current.status = withheld(archiveError);
+    else if (archiveError && current.key[1] !== TICKETS_KIND && current.key[1] !== "retired") current.status = withheld(archiveError);
     else if (current.hasLegacy && archives.heldArchiveError) current.status = withheld(archives.heldArchiveError);
     else if (current.error) current.status = withheld(current.error);
     else if (current.newest) {
@@ -250,7 +308,7 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
     } else current.status = kept("No files to age");
     current.ancestors.unshift(rootIdentity, project.identity!);
   }
-  const selectionError = only && (blockingInventory(only) ?? archiveError);
+  const selectionError = only && (blockingInventory(only) ?? (targetKind === "retired" ? retiredError : archiveError));
   return { rows: result, selectionError, inventoryIssues: issues.map(issue => issue.reason) };
 }
 
@@ -284,7 +342,8 @@ export function recheckRowLeases(ctx: CleanupContext, row: OrdinaryRow, evidence
   if (kind !== "session" && kind !== "folder") return offered;
   try {
     const final = captureSessionLeases(ctx.witness, ctx.ompHome);
-    const status = rowLeaseStatus(row, final.read(kind === "session" ? row.linkedSessions ?? [id] : []));
+    const named = kind === "session" ? row.linkedSessions ?? [id] : [];
+    const status = rowLeaseStatus(row, final.read(named));
     if (status.state !== "offered" || !row.hasLegacy) return status;
     const { archives, leases: early } = evidence;
     if (!early || !archives.changedHeldArchive) return withheld("Session archive freshness is unavailable");

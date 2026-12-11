@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Flow questions use plain picker labels, one gain and one cost, and a short lead. The publishing tool refuses questions outside the limits and keeps stored questions unchanged."
+  ]
+}

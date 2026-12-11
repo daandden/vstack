@@ -2,7 +2,7 @@
 // The fake home goes in through --home only; nothing touches the real home.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ENV, git } from "./support/fixture.ts";
@@ -228,6 +228,49 @@ test("subagent mode uses only the supplied Scratch dir and parent session id", (
   expect(readFileSync(join(session, ".vstack-scratch-session"), "utf8")).toBe(`${SESSION}\n`);
   expect(existsSync(isolatedHome)).toBe(false);
   expect(existsSync(gitLog)).toBe(false);
+});
+
+test("retire mode marks a folder inside a marked session folder once and refuses every other target", () => {
+  const scratch = join(dir, "retire-scratch");
+  const run = (...args: string[]) => {
+    const r = Bun.spawnSync([process.execPath, PATH_SCRIPT, ...args], { cwd: dir, env: ENV, stdout: "pipe", stderr: "pipe" });
+    return { code: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
+  };
+  const session = run("--scratch-dir", scratch, "--session-id", SESSION, "implement-spec").stdout.trim().replace(/\/$/, "");
+  const attempt = join(session, "690-run", "695", "attempt-1");
+  mkdirSync(attempt, { recursive: true });
+  writeFileSync(join(attempt, "evidence.json"), "{}");
+  const mark = join(attempt, ".vstack-scratch-retired");
+
+  expect(run("--retire", attempt)).toMatchObject({ code: 0, stdout: `${attempt}/\n` });
+  expect(readFileSync(mark, "utf8")).toBe(`${SESSION}\n`);
+  expect(run("--retire", `${attempt}/`)).toMatchObject({ code: 0, stdout: `${attempt}/\n` });
+  expect(readFileSync(mark, "utf8")).toBe(`${SESSION}\n`);
+
+  const unmarked = join(scratch, "verify", "loose", "attempt-1");
+  mkdirSync(unmarked, { recursive: true });
+  const outside = join(dir, "retire-outside");
+  mkdirSync(join(outside, "nested"), { recursive: true });
+  symlinkSync(outside, join(session, "linked"));
+  symlinkSync(attempt, join(session, "attempt-link"));
+  const other = join(session, "690-run", "696", "attempt-1");
+  mkdirSync(other, { recursive: true });
+  writeFileSync(join(other, ".vstack-scratch-retired"), "019abcde-1234-7abc-8def-000000000009\n");
+  const inner = run("--scratch-dir", join(session, "fixture-scratch"), "--session-id", "019abcde-1234-7abc-8def-000000000008", "verify")
+    .stdout.trim().replace(/\/$/, "");
+  for (const target of [
+    "relative/attempt-1", session, unmarked, join(session, "linked", "nested"), join(session, "attempt-link"),
+    join(session, "missing"), other, inner,
+  ]) {
+    const refused = run("--retire", target);
+    expect(refused).toMatchObject({ code: 2, stdout: "" });
+    expect(refused.stderr).toContain("--retire");
+  }
+  for (const folder of [session, inner]) expect(existsSync(join(folder, ".vstack-scratch-retired"))).toBe(false);
+  expect(existsSync(join(unmarked, ".vstack-scratch-retired"))).toBe(false);
+  expect(existsSync(join(outside, "nested", ".vstack-scratch-retired"))).toBe(false);
+  expect(readFileSync(join(other, ".vstack-scratch-retired"), "utf8")).toBe("019abcde-1234-7abc-8def-000000000009\n");
+  expect(run("--retire", attempt, "verify")).toMatchObject({ code: 2, stdout: "" });
 });
 
 test("overlapping writers publish and reuse one fully marked session folder", async () => {

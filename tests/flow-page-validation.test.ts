@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flowContent } from "./support/flow-client.ts";
-import { editStoredFlow } from "./support/flow-store.ts";
+import { seedStoredQuestion } from "./support/flow-store.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin/skills/flow-page/scripts/flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-validation-")));
@@ -42,6 +42,7 @@ const askReasons = [
   "waiver-or-reversal", "user-only-fact", "explicit-decision-required",
 ];
 const selection = {
+  no_as_today: "Neither team owns this configuration yet.",
   ask_reason: "undecided-by-evidence",
   evidence_checked: "Both teams met the release checklist. Neither the ownership ADR nor the service map assigns the configuration.",
 };
@@ -80,7 +81,7 @@ test("the Settle-or-ask test refuses malformed new questions and re-asks without
     expect(submitted.stderr).toContain(field);
     expect(run(["show"]).json).toEqual(before);
   };
-  refuse(contribution({ ...brief, evidence_checked: selection.evidence_checked }), "ask_reason", "required_field", askReasons);
+  refuse(contribution({ ...brief, no_as_today: selection.no_as_today, evidence_checked: selection.evidence_checked }), "ask_reason", "required_field", askReasons);
   refuse(contribution({ ...brief, ...selection, ask_reason: "somehow" }), "ask_reason", "invalid_enum", askReasons);
   refuse(contribution({ ...brief, ...selection, evidence_checked: " \n " }), "evidence_checked", "invalid_value", "non-empty string");
   const current = contribution({ ...brief, ...selection });
@@ -89,7 +90,7 @@ test("the Settle-or-ask test refuses malformed new questions and re-asks without
   expect(first.code).toBe(0);
   expect(first.json.ask.html).not.toContain(selection.evidence_checked);
   expect(run(["show"]).json.stages[0].questions[0].brief).toEqual({ ...brief, ...selection });
-  const retry = { ...brief, asked_again_because: "The earlier picker expired without an answer." };
+  const retry = { ...brief, no_as_today: selection.no_as_today, asked_again_because: "The earlier picker expired without an answer." };
   refuse(contribution({ ...retry, ask_reason: selection.ask_reason }, first.json.refs.owner), "evidence_checked", "required_field", "non-empty string");
   const reasked = run(["submit"], contribution({ ...retry, ...selection }, first.json.refs.owner));
   expect(reasked.code).toBe(0);
@@ -98,20 +99,14 @@ test("the Settle-or-ask test refuses malformed new questions and re-asks without
 
 test("a stored Decision brief without Settle-or-ask fields stays readable and answerable", () => {
   const opened = open();
-  editStoredFlow(home, opened.flow, state => {
-    state.rounds.push({ id: "round-1", stage: opened.stage, n: 1, seq: 1, time: state.flow.created, now });
-    state.questions.push({
-      id: "question-1", round: "round-1", stage: opened.stage, q: 1,
-      title: "Which owner?", description: "This choice predates the Settle-or-ask test.", brief,
-      options: [{ ...option("Local"), label: "A. Local", recommended: "Owns the release pipeline." }],
-    });
-    state.next.round = state.next.question = state.seq = 1;
-    state.reading = { historical: [], publications: [{ id: "question-1", kind: "question", stage: opened.stage, position: 1, publication: ++state.revision }] };
+  const id = seedStoredQuestion(home, opened.flow, opened.stage, {
+    title: "Which owner for service.ts?", description: "Historical questions predate the identifier check.", brief,
+    options: [{ ...option("Local"), label: "A. Local", recommended: "Owns the release pipeline." }],
   });
   const read = () => run(["show"]).json.stages[0].questions[0];
   expect(read().brief).toEqual(brief);
   expect(read().open).toBe(true);
-  const answer = { kind: "answer", question: "question-1", response: { status: "answered", picks: ["A"] } };
+  const answer = { kind: "answer", question: id, response: { status: "answered", picks: ["A"] } };
   expect(run(["validate"], envelope(answer)).code).toBe(0);
   expect(run(["submit"], envelope(answer)).code).toBe(0);
   expect(read()).toMatchObject({ brief, open: false, answer: { picks: ["A. Local"] } });
@@ -183,7 +178,7 @@ test("repeated Decision brief text is refused within a round", () => {
 test("the committed brief round-trips and only a recommendation preselects a picker option", () => {
   const opened = open();
   const ownerBrief = { ...brief, ...selection };
-  const noRecommendation = { unblocks: "Set a rollout window.", undo: "Change the scheduled job before it starts.", no_recommendation: "Neither window has user-traffic measurements.", ask_reason: "undecided-by-evidence", evidence_checked: "The job scheduler has both slots free, and there is no traffic history for either slot." };
+  const noRecommendation = { no_as_today: "There is no scheduled rollout yet.", unblocks: "Set a rollout window.", undo: "Change the scheduled job before it starts.", no_recommendation: "Neither window has user-traffic measurements.", ask_reason: "undecided-by-evidence", evidence_checked: "The job scheduler has both slots free, and there is no traffic history for either slot." };
   const input = envelope({ kind: "round", now, questions: [
     { ref: "owner", title: "Which owner?", description: "Both owners are available.", needs, brief: ownerBrief, options: [option("Shared"), { ...option("Local"), recommended: "Owns the release." }] },
     { ref: "window", title: "Which window?", description: "Choose a time for the rollout.", needs: [{ need: "Compare the rollout times.", kind: "prose" }], brief: noRecommendation, options: [option("Morning"), option("Afternoon")] },
