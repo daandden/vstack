@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { commonDirHash, GLOBAL_KEY, projectKeyOf, repoKey, scratchRoot } from "../../vstack-tmp/scripts/scratch.ts";
 import { addAliases, aliasesOf, closedAt, SLUG, upgrade, type State } from "./model.ts";
+import { settledAt } from "./progress.ts";
 import { Refusal } from "./fields.ts";
 import { measureEntry, removeEntry, writeAtomic } from "./files.ts";
 import { projectDatabase, and, eq, aliases, bindings, flowActivity, flows, identities, learningProgress, migrations, observationContexts, readerComments } from "./database-runtime.js";
@@ -24,7 +25,8 @@ export const CLOSED_RETENTION = 15 * 86_400_000;
  * `gone` needs an identified git common dir that no longer exists; a removed checkout alone proves nothing (ADR 20261210-cleanup-offers-open-flows-whose-project-is-gone).
  */
 export type FlowProject = "present" | "gone" | "unidentified";
-export type Retention = { flow: string; revision?: number; closed?: string; project?: FlowProject; lastActive?: string } | "unreadable";
+/** `settled` is the latest Stage finish of an open Settled Flow (ADR 20261210-scratch-cleanup-treats-settled-flows-as-closed). */
+export type Retention = { flow: string; revision?: number; closed?: string; settled?: string; project?: FlowProject; lastActive?: string } | "unreadable";
 type Captured = ReadonlyMap<string, Uint8Array>;
 export type FlowWrite = {
   save: (state: State, captured?: Captured) => void;
@@ -336,7 +338,7 @@ export function hostedStore(home: string, key: string): FlowStore | undefined {
 export type FlowRetentionEntry = { path: string; entry: string; registry: boolean; folderIdentity: string; size: number; retention: Retention };
 const retentionColumns = { folder: flows.folder, id: flows.id, revision: flows.revision, closed: flows.closed };
 type FlowRow = { folder: string; id: string; revision: number; closed: string | null };
-type IndexedRetention = FlowRow & { project?: FlowProject; lastActive?: string };
+type IndexedRetention = FlowRow & { settled?: string; project?: FlowProject; lastActive?: string };
 
 const absolute = (path: unknown): path is string => typeof path === "string" && isAbsolute(path);
 /** Only a missing path counts as absent; a permission or other error leaves the directory possibly present. */
@@ -358,23 +360,31 @@ function projectEvidence(key: string, contexts: AuthoringContext[]): FlowProject
   return contexts.some(({ cwd }) => absolute(cwd) && existsSync(cwd) && checkoutOf(key, cwd)) ? "present" : "unidentified";
 }
 
-function newestActivity(sqlite: Database, id: string, contexts: AuthoringContext[]): string | undefined {
-  try {
-    const s = upgrade(JSON.parse(sqlite.query<{ state: string }, [string]>("SELECT state FROM flows WHERE id = ?").get(id)!.state));
-    const times = [s.flow.created, ...s.stages.flatMap(st => [st.opened, st.finished]), ...s.rounds.map(r => r.time), ...s.lifecycle.map(l => l.time), ...contexts.map(c => c.time)];
-    const stamps = times.map(t => typeof t === "string" ? Date.parse(t) : NaN).filter(Number.isFinite);
-    return stamps.length ? new Date(Math.max(...stamps)).toISOString() : undefined;
-  } catch { return undefined; }
+function newestActivity(s: State | undefined, contexts: AuthoringContext[]): string | undefined {
+  if (!s) return undefined;
+  const times = [s.flow.created, ...s.stages.flatMap(st => [st.opened, st.finished]), ...s.rounds.map(r => r.time), ...s.lifecycle.map(l => l.time), ...contexts.map(c => c.time)];
+  const stamps = times.map(t => typeof t === "string" ? Date.parse(t) : NaN).filter(Number.isFinite);
+  return stamps.length ? new Date(Math.max(...stamps)).toISOString() : undefined;
+}
+
+function openState(sqlite: Database, id: string): State | undefined {
+  try { return upgrade(JSON.parse(sqlite.query<{ state: string }, [string]>("SELECT state FROM flows WHERE id = ?").get(id)!.state)); }
+  catch { return undefined; }
 }
 
 function indexRetention(sqlite: Database, key: string, rows: FlowRow[]): Map<string, IndexedRetention> {
   const out = new Map<string, IndexedRetention>(rows.map(row => [row.folder, row]));
   const open = rows.filter(row => row.closed === null);
-  if (!open.length || key === GLOBAL_KEY) return out;
-  const contexts = new Map(sqlite.query<{ flow: string; data: string }, []>("SELECT flow, data FROM observation_contexts").all().map(row => [row.flow, authoringContexts(JSON.parse(row.data))]));
-  const project = projectEvidence(key, [...contexts.values()].flat());
+  if (!open.length) return out;
+  const contexts = key === GLOBAL_KEY ? undefined : new Map(sqlite.query<{ flow: string; data: string }, []>("SELECT flow, data FROM observation_contexts").all().map(row => [row.flow, authoringContexts(JSON.parse(row.data))]));
+  const project = contexts && projectEvidence(key, [...contexts.values()].flat());
   for (const row of open) {
-    out.set(row.folder, { ...row, project, ...(project === "gone" ? { lastActive: newestActivity(sqlite, row.id, contexts.get(row.id) ?? []) } : {}) });
+    const state = openState(sqlite, row.id);
+    const settled = state && settledAt(state);
+    out.set(row.folder, {
+      ...row, ...(settled ? { settled } : {}), ...(project ? { project } : {}),
+      ...(project === "gone" ? { lastActive: newestActivity(state, contexts!.get(row.id) ?? []) } : {}),
+    });
   }
   return out;
 }
@@ -386,7 +396,7 @@ function retentionEntry(path: string, st: BigIntStats, row?: IndexedRetention, a
     let retention: Retention = "unreadable";
     if (row) {
       retention = {
-        flow: row.id, revision: row.revision, ...(row.closed === null ? {} : { closed: row.closed }),
+        flow: row.id, revision: row.revision, ...(row.closed === null ? {} : { closed: row.closed }), ...(row.settled ? { settled: row.settled } : {}),
         ...(row.project ? { project: row.project } : {}), ...(row.lastActive ? { lastActive: row.lastActive } : {}),
       };
     } else if (allowLegacy) {
@@ -395,7 +405,8 @@ function retentionEntry(path: string, st: BigIntStats, row?: IndexedRetention, a
         const source = join(data, "state.json");
         if (lstatSync(source, { throwIfNoEntry: false })?.isFile()) {
           const state = upgrade(JSON.parse(readFileSync(source, "utf8")));
-          if (SLUG.test(state.flow.id)) retention = { flow: state.flow.id, revision: state.revision, closed: closedAt(state) };
+          const closed = closedAt(state), settled = closed ? undefined : settledAt(state);
+          if (SLUG.test(state.flow.id)) retention = { flow: state.flow.id, revision: state.revision, closed, ...(settled ? { settled } : {}) };
         }
       }
     }

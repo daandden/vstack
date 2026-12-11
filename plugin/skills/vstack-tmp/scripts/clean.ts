@@ -132,10 +132,10 @@ if (!values.delete) {
   const titles = archiveTitles ?? await sessionTitles(ctx.ompHome, new Set(ready.filter(row => row.key[1] === "session").map(row => row.key[2])));
   const rows = ready.map(row => {
     const [_, kind, name] = row.key;
-    const closed = row.flow?.retention;
+    const retention = row.flow?.retention;
     return {
       ...display(row.key, titles, row), ...(kind === "session" ? { session_id: name } : {}),
-      ...(typeof closed === "object" && closed.closed ? { closed: closed.closed } : {}),
+      ...(typeof retention !== "object" ? {} : retention.closed ? { closed: retention.closed } : retention.settled ? { settled: retention.settled } : {}),
       age_days: Math.floor(row.age / DAY), age_seconds: Math.floor(row.age / 1000), size: row.size, snapshot: snapshot(row),
     };
   });

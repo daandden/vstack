@@ -7,6 +7,7 @@
 
 > [ADR 20261116-scratch-cleanup-moves-to-a-tern-popup](20261116-scratch-cleanup-moves-to-a-tern-popup.md) shortens the closed-Flow retention below from 90 to 15 days.
 
+> [ADR 20261210-scratch-cleanup-treats-settled-flows-as-closed](20261210-scratch-cleanup-treats-settled-flows-as-closed.md) ends the cleanup protection of open Flows below for a Settled Flow, whose retention counts from its latest Stage finish.
 > [ADR 20261210-cleanup-offers-open-flows-whose-project-is-gone](20261210-cleanup-offers-open-flows-whose-project-is-gone.md) lets cleanup offer an open Flow for confirmed deletion once its project repository is gone.
 
 The user chose this design in the Flow page redesign grilling (spec #267). It amends [ADR 0013](0013-a-script-renders-the-grilling-page-from-a-jsonl-state-file.md) and [ADR 0029](0029-a-flow-keeps-one-grilling-page-tabbed-by-stage.md). The implementation targets vstack 8.0.0. The fresh combined proof found a live-selection defect, which the review-fix wave corrected. The corrected product passed browser and native omp proof before this status changed, including observation refresh, captured figures, historical continuation, and shared-worktree recovery. The Verify recipe's `flow-t4` section defines the combined proof. Real authenticated GitHub and GitHub Actions observations remain unexercised by that controlled-adapter proof.

@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { ENV, git } from "./support/fixture.ts";
-import { editStoredFlow, editStoredObservation, flowMetadataPaths, storedFolder, touchStoredFiles } from "./support/flow-store.ts";
+import { editStoredFlow, editStoredObservation, flowMetadataPaths, legacyFlowFixture, storedFolder, touchStoredFiles } from "./support/flow-store.ts";
 import { flowRetentionEntries } from "../plugin/skills/flow-page/scripts/store.ts";
 import { flowStatus } from "../plugin/skills/vstack-tmp/scripts/cleanup-rows.ts";
 
@@ -58,24 +58,111 @@ const contribution = (...items: object[]) => ({ version: 1, items });
 const card = (ref: string) => ({ ref, title: `Finding ${ref}`, label: "issue", blocking: true, impact: `Users see ${ref}.`, action: `Fix ${ref}.`, evidence: `${ref}.ts:1` });
 const FINISH = { kind: "stage", state: "finished" };
 const RESULT = contribution({ kind: "result", shape: "cards", title: "Late", entries: [card("late")] });
-function finishedFlow(w: ReturnType<typeof world>, session = "s-1") {
+/** An open Flow with one Result; its Stage stays in progress unless `more` finishes it. */
+function activeFlow(w: ReturnType<typeof world>, session = "s-1", ...more: object[]) {
   const o = ok(run(["open", "--title", "Retention proof", "--skill", "explain"], w.at, session));
-  ok(run(["submit"], w.at, session, contribution({ kind: "result", ref: "r", shape: "cards", title: "Findings", entries: [card("a")] }, FINISH)));
+  ok(run(["submit"], w.at, session, contribution({ kind: "result", ref: "r", shape: "cards", title: "Findings", entries: [card("a")] }, ...more)));
   return { ...o, folder: storedFolder(w.at.home, o.flow) };
 }
+const finishedFlow = (w: ReturnType<typeof world>, session = "s-1") => activeFlow(w, session, FINISH);
 const lifecycleTime = (at: At, flow: string): number => Date.parse(ok(run(["show", "--flow", flow], at)).lifecycle.at(-1).time);
+const lastFinish = (at: At, flow: string): string => ok(run(["show", "--flow", flow], at)).stages.map((st: { finished: string }) => st.finished).sort((a: string, b: string) => Date.parse(a) - Date.parse(b)).at(-1);
 
 
-test("an open Flow is never listed or deleted, however old its files are", () => {
+test("a settled Flow becomes eligible 15 days after its latest Stage finishes, whatever its file times say", () => {
   const w = world();
   const f = finishedFlow(w);
-  const opened = Date.now();
-  touchStoredFiles(f.folder, opened - 2000 * DAY);
+  const at = Date.parse(lastFinish(w.at, f.flow));
   expect(ok(run(["show", "--flow", f.flow], w.at)).open).toBe(true);
+  touchStoredFiles(f.folder, at - 1000 * DAY);
 
-  for (const age of ["90d", "1d", "1h"]) expect(listed(clean(w.at, opened, 500, "--older-than", age))).not.toContain(f.folder);
-  expect(existsSync(f.folder)).toBe(true);
+  expect(listed(clean(w.at, at, 14))).not.toContain(f.folder);
+  expect(listed(clean(w.at, at, 16, "--older-than", "30d"))).not.toContain(f.folder);
+  const row = ok(clean(w.at, at, 16)).rows.find((row: { path: string }) => row.path === f.folder);
+  expect(row).toMatchObject({ age_days: 16, settled: lastFinish(w.at, f.flow) });
+  expect(row).not.toHaveProperty("closed");
   expect(ok(run(["show", "--flow", f.flow], w.at)).flow.id).toBe(f.flow);
+});
+
+test("a Flow with a Stage in progress, open work, or an unreached End state is never listed, however old", () => {
+  const w = world();
+  const busy = ok(run(["open", "--title", "Busy", "--skill", "explain"], w.at, "s-busy"));
+  const flows: [string, string, boolean][] = [[storedFolder(w.at.home, busy.flow), "Stage in progress", false]];
+  const resolveLater = (refs: Record<string, string>) => [{ kind: "blocker", blocker: refs.b, resolved: "Owner answered" }, { kind: "end-state", reached: "commit", evidence: ["abc123"] }];
+  const cases: [string, object[], boolean, ((refs: Record<string, string>) => object[])?][] = [
+    ["pending task", [{ kind: "task", title: "Next", state: "pending" }], false],
+    ["active task", [{ kind: "task", title: "Now", state: "active" }], false],
+    ["open blocker", [{ kind: "blocker", text: "Waits on the owner" }], false],
+    ["unreached End state", [{ kind: "end-state", requested: "shipped" }, { kind: "end-state", reached: "commit", evidence: ["abc123"] }], false],
+    ["settled work", [{ kind: "task", ref: "t", title: "Done", state: "done", evidence: ["bun test: 1 pass"] }, { kind: "blocker", ref: "b", text: "Was blocked", tasks: ["t"] }, { kind: "end-state", requested: "commit" }], true, resolveLater],
+    ["no delivery", [{ kind: "task", title: "Skipped", state: "skipped", reason: "Not needed" }, { kind: "end-state", requested: "none" }], true],
+  ];
+  for (const [title, items, settled, then] of cases) {
+    const session = `s-${flows.length}`;
+    const o = ok(run(["open", "--title", title, "--skill", "explain"], w.at, session));
+    const refs = ok(run(["submit"], w.at, session, contribution(...items))).refs;
+    if (then) ok(run(["submit"], w.at, session, contribution(...then(refs))));
+    ok(run(["submit"], w.at, session, contribution(FINISH)));
+    flows.push([storedFolder(w.at.home, o.flow), title, settled]);
+  }
+  for (const [folder] of flows) touchStoredFiles(folder, Date.now() - 2000 * DAY);
+
+  const rows = listed(clean(w.at, Date.now(), 500, "--older-than", "90d"));
+  for (const [folder, title, settled] of flows) expect([title, rows.includes(folder)]).toEqual([title, settled]);
+  for (const [folder] of flows) expect(existsSync(folder)).toBe(true);
+});
+
+test.each([
+  ["missing", undefined],
+  ["unparseable", "not a timestamp"],
+] as const)("Stage finish time (%s) keeps its Flow protected", (_label, finish) => {
+  const w = world();
+  const f = finishedFlow(w);
+  ok(run(["open", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
+  ok(run(["submit"], w.at, "s-2", contribution(FINISH)));
+  const now = Date.now();
+  const selected = snapshotFor(clean(w.at, now, 500), f.folder);
+  editStoredFlow(w.at.home, f.flow, state => { state.stages[1].finished = finish; });
+
+  const listing = ok(clean(w.at, now, 500));
+  expect(listing.rows).toEqual([]);
+  expect(listing.kept).toBe(1);
+  const result = ok(clean(w.at, now, 500, "--delete", selected));
+  expect(result.deleted).toEqual([]);
+  expect(result.skipped).toMatchObject([{ path: f.folder, reason: "Open Flow" }]);
+  expect(existsSync(f.folder)).toBe(true);
+});
+
+test("a settled Flow saved before SQLite is listed by its latest Stage finish and deleted on confirmation", () => {
+  const w = world();
+  const legacy = legacyFlowFixture(w.at.home, w.project);
+  const finished = new Date(Date.now() - 40 * DAY).toISOString();
+  legacy.state.stages = legacy.state.stages.map(st => ({ ...st, state: "finished", finished }));
+  writeFileSync(legacy.source, JSON.stringify(legacy.state));
+
+  const listing = clean(w.at, Date.now(), 0);
+  expect(ok(listing).rows.find((row: { path: string }) => row.path === legacy.folder)).toMatchObject({ settled: finished, age_days: 40 });
+  const result = ok(clean(w.at, Date.now(), 0, "--delete", snapshotFor(listing, legacy.folder)));
+  expect(result.deleted).toMatchObject([{ removed: [legacy.folder] }]);
+  expect(existsSync(legacy.folder)).toBe(false);
+});
+
+test("a settled Flow that gains a Stage after listing is skipped on delete, and its clock restarts at that Stage's finish", () => {
+  const w = world();
+  const f = finishedFlow(w);
+  const at = Date.parse(lastFinish(w.at, f.flow));
+  const selected = snapshotFor(clean(w.at, at, 16), f.folder);
+
+  ok(run(["open", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
+  const result = ok(clean(w.at, at, 16, "--delete", selected));
+  expect(result.deleted).toEqual([]);
+  expect(result.skipped).toMatchObject([{ path: f.folder, reason: "Open Flow" }]);
+  expect(existsSync(f.folder)).toBe(true);
+
+  ok(run(["submit"], w.at, "s-2", contribution(FINISH)));
+  const later = Date.parse(lastFinish(w.at, f.flow));
+  expect(listed(clean(w.at, later, 14))).not.toContain(f.folder);
+  expect(listed(clean(w.at, later, 16))).toContain(f.folder);
 });
 
 test("a closed Flow becomes eligible 15 days after its close, whatever its file times or reads say", () => {
@@ -94,7 +181,9 @@ test("a closed Flow becomes eligible 15 days after its close, whatever its file 
   expect(lifecycleTime(w.at, f.flow)).toBe(at);
   touchStoredFiles(f.folder, at + 15 * DAY);
   const due = ok(clean(w.at, at, 16));
-  expect(due.rows.find((row: { path: string }) => row.path === f.folder).age_days).toBe(16);
+  const row = due.rows.find((row: { path: string }) => row.path === f.folder);
+  expect(row).toMatchObject({ age_days: 16, closed: ok(run(["show", "--flow", f.flow], w.at)).lifecycle.at(-1).time });
+  expect(row).not.toHaveProperty("settled");
   expect(listed(clean(w.at, at, 10, "--older-than", "1d"))).not.toContain(f.folder);
 });
 
@@ -239,7 +328,7 @@ for (const [loss, lose] of [
   ["moved", (project: string) => renameSync(project, `${project}-moved`)],
 ] as const) test(`an open Flow whose project repository was ${loss} is offered after the cleanup age and deletes`, () => {
   const w = world();
-  const f = finishedFlow(w);
+  const f = activeFlow(w);
   const written = Date.now();
   lose(w.project);
   const outside = { cwd: w.base, home: w.home };
@@ -260,7 +349,7 @@ const statusAt = (home: string, folder: string, from: number, days: number) => {
 
 test("an open Flow whose project repository is gone stays kept until the cleanup age", () => {
   const w = world();
-  const f = finishedFlow(w);
+  const f = activeFlow(w);
   const written = Date.now();
   rmSync(w.project, { recursive: true, force: true });
   const early = ok(clean({ cwd: w.base, home: w.home }, written, 5));
@@ -276,7 +365,7 @@ test("a project repository that cannot be read is not counted as gone", () => {
   mkdirSync(project, { recursive: true });
   git(project, "init", "-q", "-b", "main");
   git(project, "commit", "-q", "--allow-empty", "-m", "base");
-  const f = finishedFlow({ ...w, project, at: { cwd: project, home: w.home } });
+  const f = activeFlow({ ...w, project, at: { cwd: project, home: w.home } });
   const written = Date.now();
   chmodSync(locked, 0);
   try {
@@ -295,7 +384,7 @@ for (const older of [false, true]) test(`a removed linked worktree never makes a
   const w = world();
   const worktree = join(w.base, "worktree");
   git(w.project, "worktree", "add", "-q", "-b", "side", worktree);
-  const f = finishedFlow({ ...w, at: { cwd: worktree, home: w.home } });
+  const f = activeFlow({ ...w, at: { cwd: worktree, home: w.home } });
   const written = Date.now();
   git(w.project, "worktree", "remove", worktree);
   if (older) editStoredObservation(w.home, f.flow, olderRecord);
@@ -313,7 +402,7 @@ for (const older of [false, true]) test(`a removed linked worktree never makes a
 
 test("an older record without the common dir still finds a deleted project through its main checkout", () => {
   const w = world();
-  const f = finishedFlow(w);
+  const f = activeFlow(w);
   const written = Date.now();
   editStoredObservation(w.home, f.flow, olderRecord);
   rmSync(w.project, { recursive: true, force: true });
@@ -326,7 +415,7 @@ test("an open Flow written outside any repo is never offered, even after its dir
   const w = world();
   const loose = join(w.base, "loose");
   mkdirSync(loose);
-  const f = finishedFlow({ ...w, at: { cwd: loose, home: w.home } });
+  const f = activeFlow({ ...w, at: { cwd: loose, home: w.home } });
   const written = Date.now();
   expect(f.folder).toContain(join(".vstack", "tmp", "_global", "flow"));
   rmSync(loose, { recursive: true, force: true });
@@ -336,8 +425,8 @@ test("an open Flow written outside any repo is never offered, even after its dir
 
 test("a Flow without an observation record is judged by the other Flows of its project", () => {
   const w = world();
-  const recorded = finishedFlow(w);
-  const bare = finishedFlow(w, "s-2");
+  const recorded = activeFlow(w);
+  const bare = activeFlow(w, "s-2");
   const written = Date.now();
   editStoredObservation(w.home, bare.flow, () => undefined);
   rmSync(w.project, { recursive: true, force: true });
@@ -347,7 +436,7 @@ test("a Flow without an observation record is judged by the other Flows of its p
 
 test("a lone Flow without an observation record is withheld once its project is gone", () => {
   const w = world();
-  const f = finishedFlow(w);
+  const f = activeFlow(w);
   const written = Date.now();
   editStoredObservation(w.home, f.flow, () => undefined);
   rmSync(w.project, { recursive: true, force: true });
@@ -357,8 +446,8 @@ test("a lone Flow without an observation record is withheld once its project is 
 
 test("a gone-project Flow is skipped at delete when its repository is back or the Flow changed", () => {
   const w = world();
-  const back = finishedFlow(w);
-  const revised = finishedFlow(w, "s-2");
+  const back = activeFlow(w);
+  const revised = activeFlow(w, "s-2");
   const written = Date.now();
   rmSync(w.project, { recursive: true, force: true });
   const outside = { cwd: w.base, home: w.home };
