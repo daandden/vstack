@@ -65,7 +65,7 @@ export function cleanWtFixture() {
     writeFileSync(join(seed, "README.md"), "hello\n");
     writeFileSync(join(seed, ".gitignore"), ".env\nnode_modules/\nbuild/\n*.tsbuildinfo\nlocal-cache/\n");
     git(seed, "add", ".");
-    git(seed, "commit", "-q", "-m", "init");
+    git(seed, "-c", "maintenance.auto=false", "commit", "-q", "-m", "init");
   });
   afterAll(() => { if (seed) rmSync(seed, { recursive: true, force: true }); });
 
