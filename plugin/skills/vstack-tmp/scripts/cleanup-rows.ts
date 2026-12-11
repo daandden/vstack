@@ -86,15 +86,26 @@ function historicalProtection(path: string): RowStatus | undefined {
   }
 }
 
+/** An open Flow whose project repository is gone (ADR 20261210-cleanup-offers-open-flows-whose-project-is-gone). */
+export const projectGone = (retention: FlowRetentionEntry["retention"]): boolean =>
+  retention !== "unreadable" && !retention.closed && retention.project === "gone";
+
 export function flowStatus(entry: FlowRetentionEntry, ctx: CleanupContext): { status: RowStatus; age: number } {
   const retention = entry.retention;
   if (entry.registry) return { age: 0, status: kept("Flow registry") };
   if (retention === "unreadable") return { age: 0, status: withheld("Flow state or files are unreadable") };
-  const since = retention.since;
-  if (!since) return { age: 0, status: kept("Open Flow") };
-  const age = ctx.now - Date.parse("closed" in since ? since.closed : since.settled);
+  const offerAfter = Math.max(ctx.ttl, CLOSED_RETENTION);
+  const start = retention.closed ?? retention.settled;
+  if (!start) {
+    if (retention.project === "unidentified") return { age: 0, status: withheld("Flow project could not be identified") };
+    if (!projectGone(retention)) return { age: 0, status: kept("Open Flow") };
+    const age = ctx.now - Date.parse(retention.lastActive ?? "");
+    if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow activity time is unreadable") };
+    return { age, status: age > offerAfter ? offered : kept("Project repository not found") };
+  }
+  const age = ctx.now - Date.parse(start);
   if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow retention start is unreadable") };
-  return { age, status: age > Math.max(ctx.ttl, CLOSED_RETENTION) ? offered : kept("Newer than the TTL") };
+  return { age, status: age > offerAfter ? offered : kept("Newer than the TTL") };
 }
 
 function projectInventory(ctx: CleanupContext, repo: string, recordKind?: string): ProjectInventory | undefined {

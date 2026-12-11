@@ -1,9 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { ENV, git } from "./support/fixture.ts";
-import { editStoredFlow, flowMetadataPaths, legacyFlowFixture, storedFolder, touchStoredFiles } from "./support/flow-store.ts";
+import { editStoredFlow, editStoredObservation, flowMetadataPaths, legacyFlowFixture, storedFolder, touchStoredFiles } from "./support/flow-store.ts";
+import { flowRetentionEntries } from "../plugin/skills/flow-page/scripts/store.ts";
+import { flowStatus } from "../plugin/skills/vstack-tmp/scripts/cleanup-rows.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const CLEAN = join(import.meta.dir, "..", "plugin", "skills", "vstack-tmp", "scripts", "clean.ts");
@@ -56,11 +58,13 @@ const contribution = (...items: object[]) => ({ version: 1, items });
 const card = (ref: string) => ({ ref, title: `Finding ${ref}`, label: "issue", blocking: true, impact: `Users see ${ref}.`, action: `Fix ${ref}.`, evidence: `${ref}.ts:1` });
 const FINISH = { kind: "stage", state: "finished" };
 const RESULT = contribution({ kind: "result", shape: "cards", title: "Late", entries: [card("late")] });
-function finishedFlow(w: ReturnType<typeof world>, session = "s-1") {
+/** An open Flow with one Result; its Stage stays in progress unless `more` finishes it. */
+function activeFlow(w: ReturnType<typeof world>, session = "s-1", ...more: object[]) {
   const o = ok(run(["open", "--title", "Retention proof", "--skill", "explain"], w.at, session));
-  ok(run(["submit"], w.at, session, contribution({ kind: "result", ref: "r", shape: "cards", title: "Findings", entries: [card("a")] }, FINISH)));
+  ok(run(["submit"], w.at, session, contribution({ kind: "result", ref: "r", shape: "cards", title: "Findings", entries: [card("a")] }, ...more)));
   return { ...o, folder: storedFolder(w.at.home, o.flow) };
 }
+const finishedFlow = (w: ReturnType<typeof world>, session = "s-1") => activeFlow(w, session, FINISH);
 const lifecycleTime = (at: At, flow: string): number => Date.parse(ok(run(["show", "--flow", flow], at)).lifecycle.at(-1).time);
 const lastFinish = (at: At, flow: string): string => ok(run(["show", "--flow", flow], at)).stages.map((st: { finished: string }) => st.finished).sort((a: string, b: string) => Date.parse(a) - Date.parse(b)).at(-1);
 
@@ -314,4 +318,148 @@ test("other Scratch keeps its newest-file retention, measured from --now", () =>
   expect(ok(clean(w.at, now, 5, "--older-than", "14d", "--delete", selected)).deleted)
     .toMatchObject([{ path: entry, removed: [entry] }]);
   expect(existsSync(entry)).toBe(false);
+});
+
+const goneLabel = (folder: string) => `${basename(folder)} · project repository not found`;
+const rowFor = (r: Run, path: string) => ok(r).rows.find((row: { path: string }) => row.path === path);
+
+for (const [loss, lose] of [
+  ["deleted", (project: string) => rmSync(project, { recursive: true, force: true })],
+  ["moved", (project: string) => renameSync(project, `${project}-moved`)],
+] as const) test(`an open Flow whose project repository was ${loss} is offered after the cleanup age and deletes`, () => {
+  const w = world();
+  const f = activeFlow(w);
+  const written = Date.now();
+  lose(w.project);
+  const outside = { cwd: w.base, home: w.home };
+
+  const due = clean(outside, written, 16);
+  const row = rowFor(due, f.folder);
+  expect(row).toMatchObject({ kind: "flow", label: goneLabel(f.folder), age_days: 16 });
+  expect(row).not.toHaveProperty("closed");
+  const result = ok(clean(outside, written, 16, "--delete", row.snapshot));
+  expect(result).toMatchObject({ deleted: [{ path: f.folder, label: goneLabel(f.folder) }], skipped: [], partial: [] });
+  expect(existsSync(f.folder)).toBe(false);
+});
+
+const statusAt = (home: string, folder: string, from: number, days: number) => {
+  const [entry] = flowRetentionEntries(dirname(dirname(folder)), basename(folder));
+  return flowStatus(entry!, { ompHome: join(home, ".omp"), root: join(home, ".vstack", "tmp"), now: from + days * DAY, ttl: 15 * DAY }).status;
+};
+
+test("an open Flow whose project repository is gone stays kept until the cleanup age", () => {
+  const w = world();
+  const f = activeFlow(w);
+  const written = Date.now();
+  rmSync(w.project, { recursive: true, force: true });
+  const early = ok(clean({ cwd: w.base, home: w.home }, written, 5));
+  expect(early).toMatchObject({ rows: [], kept: 1, withheld: [] });
+  expect(statusAt(w.home, f.folder, written, 5)).toEqual({ state: "kept", reason: "Project repository not found" });
+  expect(existsSync(f.folder)).toBe(true);
+});
+
+test("a project repository that cannot be read is not counted as gone", () => {
+  const w = world();
+  const locked = join(w.base, "locked");
+  const project = join(locked, "project");
+  mkdirSync(project, { recursive: true });
+  git(project, "init", "-q", "-b", "main");
+  git(project, "commit", "-q", "--allow-empty", "-m", "base");
+  const f = activeFlow({ ...w, project, at: { cwd: project, home: w.home } });
+  const written = Date.now();
+  chmodSync(locked, 0);
+  try {
+    const r = ok(clean({ cwd: w.base, home: w.home }, written, 16));
+    expect(r.rows.find((row: { path: string }) => row.path === f.folder)).toBeUndefined();
+  } finally {
+    chmodSync(locked, 0o755);
+  }
+  expect(existsSync(f.folder)).toBe(true);
+});
+
+const strip = ({ common: _common, time: _time, ...context }: any) => context;
+const olderRecord = (registration: any) => ({ ...strip(registration), contexts: registration.contexts.map(strip) });
+
+for (const older of [false, true]) test(`a removed linked worktree never makes an open Flow look gone${older ? " (older record)" : ""}`, () => {
+  const w = world();
+  const worktree = join(w.base, "worktree");
+  git(w.project, "worktree", "add", "-q", "-b", "side", worktree);
+  const f = activeFlow({ ...w, at: { cwd: worktree, home: w.home } });
+  const written = Date.now();
+  git(w.project, "worktree", "remove", worktree);
+  if (older) editStoredObservation(w.home, f.flow, olderRecord);
+
+  for (const days of [16, 500]) {
+    const r = ok(clean(w.at, written, days));
+    expect(r.rows).toEqual([]);
+    expect(r).toMatchObject(older
+      ? { kept: 0, withheld: [{ reason: "Flow project could not be identified", count: 1 }] }
+      : { kept: 1, withheld: [] });
+  }
+  if (!older) expect(statusAt(w.home, f.folder, written, 500)).toEqual({ state: "kept", reason: "Open Flow" });
+  expect(existsSync(f.folder)).toBe(true);
+});
+
+test("an older record without the common dir still finds a deleted project through its main checkout", () => {
+  const w = world();
+  const f = activeFlow(w);
+  const written = Date.now();
+  editStoredObservation(w.home, f.flow, olderRecord);
+  rmSync(w.project, { recursive: true, force: true });
+  const outside = { cwd: w.base, home: w.home };
+  expect(ok(clean(outside, written, 5))).toMatchObject({ rows: [], kept: 1, withheld: [] });
+  expect(rowFor(clean(outside, written, 16), f.folder)).toMatchObject({ label: goneLabel(f.folder), age_days: 16 });
+});
+
+test("an open Flow written outside any repo is never offered, even after its directory is removed", () => {
+  const w = world();
+  const loose = join(w.base, "loose");
+  mkdirSync(loose);
+  const f = activeFlow({ ...w, at: { cwd: loose, home: w.home } });
+  const written = Date.now();
+  expect(f.folder).toContain(join(".vstack", "tmp", "_global", "flow"));
+  rmSync(loose, { recursive: true, force: true });
+  expect(ok(clean(w.at, written, 500))).toMatchObject({ rows: [], kept: 1, withheld: [] });
+  expect(existsSync(f.folder)).toBe(true);
+});
+
+test("a Flow without an observation record is judged by the other Flows of its project", () => {
+  const w = world();
+  const recorded = activeFlow(w);
+  const bare = activeFlow(w, "s-2");
+  const written = Date.now();
+  editStoredObservation(w.home, bare.flow, () => undefined);
+  rmSync(w.project, { recursive: true, force: true });
+  const due = clean({ cwd: w.base, home: w.home }, written, 16);
+  for (const f of [recorded, bare]) expect(rowFor(due, f.folder)).toMatchObject({ label: goneLabel(f.folder) });
+});
+
+test("a lone Flow without an observation record is withheld once its project is gone", () => {
+  const w = world();
+  const f = activeFlow(w);
+  const written = Date.now();
+  editStoredObservation(w.home, f.flow, () => undefined);
+  rmSync(w.project, { recursive: true, force: true });
+  expect(ok(clean({ cwd: w.base, home: w.home }, written, 16)))
+    .toMatchObject({ rows: [], kept: 0, withheld: [{ reason: "Flow project could not be identified", count: 1 }] });
+});
+
+test("a gone-project Flow is skipped at delete when its repository is back or the Flow changed", () => {
+  const w = world();
+  const back = activeFlow(w);
+  const revised = activeFlow(w, "s-2");
+  const written = Date.now();
+  rmSync(w.project, { recursive: true, force: true });
+  const outside = { cwd: w.base, home: w.home };
+
+  const listing = clean(outside, written, 16);
+  const [first, second] = [back, revised].map(f => snapshotFor(listing, f.folder));
+  editStoredFlow(w.home, revised.flow, state => { state.revision++; });
+  expect(ok(clean(outside, written, 16, "--delete", second)))
+    .toMatchObject({ deleted: [], partial: [], skipped: [{ path: revised.folder, reason: "Flow identity changed" }] });
+
+  mkdirSync(join(w.project, ".git"), { recursive: true });
+  expect(ok(clean(outside, written, 16, "--delete", first)))
+    .toMatchObject({ deleted: [], partial: [], skipped: [{ path: back.folder, reason: "Open Flow" }] });
+  for (const f of [back, revised]) expect(existsSync(f.folder)).toBe(true);
 });
