@@ -63,3 +63,31 @@ mock.module("@oh-my-pi/pi-coding-agent/judgment", () => ({
     };
   },
 }));
+
+/** One call the extension made to pi-ai's completeSimple. */
+export interface TinyCall {
+  model: unknown;
+  context: { systemPrompt?: string[]; messages: { role: string; content: unknown }[] };
+  options: { apiKey?: string; signal?: AbortSignal };
+}
+
+/** The stand-in for pi-ai's completeSimple. `reply` answers each call; tests set it and read `calls`. */
+export const tiny: { reply: (call: TinyCall) => Promise<string>; calls: TinyCall[] } = {
+  reply: async () => { throw new Error("No fake @tiny reply"); },
+  calls: [],
+};
+
+/** Resets the stand-in to answer every call with `text`, or with what `reply` returns. */
+export function tinyReplies(reply: string | ((call: TinyCall) => Promise<string>)): void {
+  tiny.calls = [];
+  tiny.reply = typeof reply === "string" ? async () => reply : reply;
+}
+
+mock.module("@oh-my-pi/pi-ai", () => ({
+  completeSimple: async (model: unknown, context: TinyCall["context"], options: TinyCall["options"] = {}) => {
+    const call = { model, context, options };
+    tiny.calls.push(call);
+    const text = await tiny.reply(call);
+    return { role: "assistant", api: "fake", provider: "fake", model: "tiny", usage: { input: 1, output: 1 }, stopReason: "stop", content: [{ type: "text", text }] };
+  },
+}));
