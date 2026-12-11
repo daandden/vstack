@@ -20,6 +20,12 @@ The visible `doop` Utility designs in the user's local Doop through its MCP serv
 
 ## Driving it with offline fixtures, native omp, and a run-owned Doop
 
+### Readiness
+
+Step `doop-readiness`: Run the [checkout and fixture probes](../READINESS.md#checkout-and-fixture) and [native discovery](../READINESS.md#native-omp-discovery) for `doop`. Resolve `plugin/skills/doop/scripts/design-baseline.ts`, `plugin/skills/doop/scripts/doop-service.ts`, `plugin/skills/setup-vstack/scripts/machine.ts`, `plugin/skills/ship/scripts/prepare-verifier.ts`, and `plugin/skills/vstack-worktree/scripts/worktree.ts` with `realpath`, and require each inside `CHECKOUT` and readable. Require `ovnfs` on PATH with matching CLI and daemon builds, because the Verifier-input steps open an ovnfs checkout. In a disposable `HOME` with no Doop job loaded, run `bun "$CHECKOUT/plugin/skills/doop/scripts/doop-service.ts" check --json --plist "$VERIFY_RUN_DIR/data/no-doop/design.doop.local.plist"` and require exit 0 with state `missing` (or `not supported` without launchd). That shows the command targets the given path, not the user's install. The offline route uses no form and needs no Restore beyond `bun install --frozen-lockfile`. The held native and run-owned Doop routes stay unrun without their own claims.
+
+### Journey
+
 Preconditions:
 
 - The checkout's dependencies are installed with `bun install --frozen-lockfile`. The offline steps use no model, account, network service, or real Doop.
