@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, rmdirSync } from "node:fs";
+import { chmodSync, lstatSync, readdirSync, rmdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { removeEntry } from "../../flow-page/scripts/files.ts";
 import { prepareStorage } from "../../flow-page/scripts/live.ts";
 import { compactFlowDatabase, deleteFlowEntry } from "../../flow-page/scripts/store.ts";
-import { buildRows, DAY, flowStatus, readDeleteEvidence, recheckRowLeases, settleDeleteEvidence, type CleanupContext, type Row, type RowKey } from "./cleanup-rows.ts";
-import { isScratchSessionId, scratchRoot, TICKETS_KIND } from "./scratch.ts";
+import { buildRows, DAY, flowStatus, parseRetiredName, readDeleteEvidence, recheckRowLeases, settleDeleteEvidence, type CleanupContext, type Row, type RowKey } from "./cleanup-rows.ts";
+import { isScratchSessionId, scratchRoot, SESSION_MARK, TICKETS_KIND } from "./scratch.ts";
 import { sessionTitles } from "./session-archives.ts";
 
 const UNITS: Record<string, number> = { h: 3_600_000, d: 86_400_000, w: 604_800_000 };
@@ -65,7 +65,9 @@ function parseSnapshot(raw: string): Snapshot {
     const snap = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
     if (Array.isArray(snap) && snap.length === 5 && snap[0] === 1 && Array.isArray(snap[1]) && snap[1].length === 3) {
       const [repo, kind, name] = snap[1];
-      if (segment(repo) && segment(name) && (kind === "flow" || kind === TICKETS_KIND || kind === "folder" || kind === "session" && isScratchSessionId(name)) &&
+      const named = kind === "retired" ? typeof name === "string" && !!parseRetiredName(name)
+        : segment(name) && (kind === "flow" || kind === TICKETS_KIND || kind === "folder" || kind === "session" && isScratchSessionId(name));
+      if (segment(repo) && named &&
           snap.slice(2).every(value => typeof value === "string" && hash.test(value))) return snap as Snapshot;
     }
   } catch {}
@@ -76,7 +78,8 @@ function flowIdentity(flow: NonNullable<Row["flow"]>) {
 }
 function membersHash(row: Row) {
   return row.flow ? flowIdentity(row.flow)
-    : digest([row.ancestors, row.members.map(({ path, identity }) => [relative(root, path), identity])]);
+    : digest([row.ancestors, row.members.map(({ path, identity }) => [relative(root, path), identity]),
+      row.retained?.map(({ path, identity }) => [relative(root, path), identity]) ?? [], row.fingerprint ?? null]);
 }
 function newestHash(row: Row) {
   return digest(row.newest ? [row.newest.path, row.newest.stamp.toString(), row.newest.identity] : null);
@@ -86,8 +89,32 @@ function snapshot(row: Row) {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
 function display([repo_key, kind, name]: RowKey, titles: Map<string, string>, row?: Row) {
-  return { repo_key, kind, name, label: kind === "session" ? titles.get(name) ?? name.slice(0, 8) : name,
-    ...(kind === "flow" || kind === TICKETS_KIND ? { path: row?.members[0]?.path } : {}) };
+  const retired = kind === "retired" ? parseRetiredName(name) : undefined;
+  const session = (id: string) => titles.get(id) ?? id.slice(0, 8);
+  return {
+    repo_key, kind, name,
+    label: kind === "session" ? session(name) : retired ? `${session(retired.session)} / ${retired.kind}/${retired.inside}` : name,
+    ...(retired ? { session_id: retired.session } : {}),
+    ...(kind === "flow" || kind === TICKETS_KIND || retired ? { path: row?.members[0]?.path } : {}),
+  };
+}
+
+const titledSessions = (keys: RowKey[]) =>
+  new Set(keys.flatMap(([, kind, name]) => kind === "session" ? [name] : kind === "retired" ? [parseRetiredName(name)!.session] : []));
+
+/** Removes `path` except unticked retired folders and the session mark that still owns them. */
+function removeAllBut(path: string, kept: string[], mark?: string) {
+  const inside = kept.filter(folder => folder.startsWith(`${path}${sep}`));
+  if (!inside.length) return removeEntry(path);
+  const st = lstatSync(path);
+  if (!st.isDirectory()) return removeEntry(path);
+  if ((st.mode & 0o700) !== 0o700) chmodSync(path, st.mode | 0o700);
+  for (const name of readdirSync(path)) {
+    const child = join(path, name);
+    if (name === mark || inside.includes(child)) continue;
+    if (inside.some(folder => folder.startsWith(`${child}${sep}`))) removeAllBut(child, inside);
+    else removeEntry(child);
+  }
 }
 
 const RECHECK_ROUNDS = 3;
@@ -110,7 +137,7 @@ async function recheckedRow(key: RowKey, members: string, newest: string): Promi
     }
     const reason = !row ? selectionError ?? "Row is missing"
       : row.status.state !== "offered" ? row.status.reason
-      : membersHash(row) !== members ? row.flow ? "Flow identity changed" : "Row members changed or were replaced"
+      : membersHash(row) !== members ? row.flow ? "Flow identity changed" : row.key[1] === "retired" ? "Retired Scratch changed" : "Row members changed or were replaced"
       : !row.flow && newestHash(row) !== newest ? "Newest file or its time changed"
       : undefined;
     if (!row || reason) return { row, reason: reason ?? "Row is missing" };
@@ -126,7 +153,7 @@ const print = (v: unknown) => new Promise<void>((done, fail) => process.stdout.w
 if (!values.delete) {
   const { rows: inventory, inventoryIssues, archiveTitles } = await buildRows(ctx);
   const ready = inventory.filter(row => row.status.state === "offered");
-  const titles = archiveTitles ?? await sessionTitles(ctx.ompHome, new Set(ready.filter(row => row.key[1] === "session").map(row => row.key[2])));
+  const titles = archiveTitles ?? await sessionTitles(ctx.ompHome, titledSessions(ready.map(row => row.key)));
   const rows = ready.map(row => {
     const [_, kind, name] = row.key;
     const closed = row.flow?.retention;
@@ -151,7 +178,7 @@ if (positionals.length === 0) usage("--delete needs at least one row snapshot");
 const targets = [...new Set(positionals)].map(parseSnapshot);
 const selected = targets.filter(snap => snap[2] === request).map(snap => snap[1]);
 const evidence = await readDeleteEvidence(ctx, selected);
-const titles = evidence.archives.titles ?? await sessionTitles(ctx.ompHome, new Set(selected.filter(key => key[1] === "session").map(key => key[2])));
+const titles = evidence.archives.titles ?? await sessionTitles(ctx.ompHome, titledSessions(selected));
 type Completed = ReturnType<typeof display> & { removed: string[]; freed: number };
 type Failure = { path: string; reason: string };
 const deleted: Completed[] = [];
@@ -193,7 +220,7 @@ for (const [_, key, scope, members, newest] of targets) {
         }
         if (row.flow.retention) compact.add(join(root, key[0]));
       } else {
-        removeEntry(member.path);
+        removeAllBut(member.path, row.retained?.map(({ path }) => path) ?? [], SESSION_MARK);
       }
       removed.push(member.path);
       freed += member.size;
@@ -201,7 +228,7 @@ for (const [_, key, scope, members, newest] of targets) {
       failed_entries.push({ path: member.path, reason: (error as Error).message });
       continue;
     }
-    for (const dir of [parent, dirname(parent)]) {
+    if (key[1] !== "retired") for (const dir of [parent, dirname(parent)]) {
       try {
         checkAncestors(dir);
         if (readdirSync(dir).length) break;

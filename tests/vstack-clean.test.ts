@@ -663,6 +663,90 @@ test.skipIf(process.platform === "win32")("a changed session snapshot skips the 
   }
 });
 
+function retire(folder: string) {
+  const result = Bun.spawnSync([process.execPath, PATH_SCRIPT, "--retire", folder], { cwd: dir, env: ENV, stdout: "pipe", stderr: "pipe" });
+  expect(result.exitCode).toBe(0);
+}
+
+function retiredAttempts() {
+  marked("shop", "implement-spec");
+  const oldFile = file(`shop/implement-spec/${SESSION}/run/695/attempt-1/out.txt`, "old", 30);
+  const newer = file(`shop/implement-spec/${SESSION}/run/695/attempt-2/out.txt`, "newer", 2);
+  retire(dirname(oldFile));
+  return { attempt: dirname(oldFile), oldFile, newer };
+}
+
+test.skipIf(process.platform === "win32")("a live session offers its retired attempt as its own row and deletes only that folder", async () => {
+  const holders = [await holdSessionLease(WITNESS, { home }), await holdSessionLease(SESSION, { home })];
+  try {
+    const { attempt, newer } = retiredAttempts();
+    const args = ["--home", home, ...leaseArgs()];
+    const listing = clean(...args);
+    expect(listing.code).toBe(0);
+    expect(listing.json.rows).toEqual([expect.objectContaining({
+      repo_key: "shop", kind: "retired", session_id: SESSION, label: `${SESSION.slice(0, 8)} / implement-spec/run/695/attempt-1`, path: attempt, size: 3, age_days: 30,
+    })]);
+    expect(listing.json.kept).toBe(1);
+    const result = clean(...args, "--delete", listing.json.rows[0].snapshot);
+    expect(result.json).toMatchObject({ deleted: [{ kind: "retired", removed: [attempt], freed: 3 }], skipped: [], partial: [] });
+    expect(existsSync(attempt)).toBe(false);
+    expect(readFileSync(newer, "utf8")).toBe("newer");
+    expect(readFileSync(join(root, `shop/implement-spec/${SESSION}/.vstack-scratch-session`), "utf8")).toBe(`${SESSION}\n`);
+  } finally {
+    await stopSessionLeaseHolders(holders);
+  }
+});
+
+test("a retired row rechecks its mark and changes to files older than its newest file", () => {
+  const { attempt, oldFile } = retiredAttempts();
+  const older = file(`shop/implement-spec/${SESSION}/run/695/attempt-1/older.txt`, "older", 32);
+  const args = ["--home", home];
+  const changed = clean(...args).json.rows[0].snapshot;
+  utimesSync(older, daysAgo(31), daysAgo(31));
+  expect(clean(...args, "--delete", changed).json.skipped).toMatchObject([{ kind: "retired", reason: "Retired Scratch changed" }]);
+  const unmarked = clean(...args).json.rows[0].snapshot;
+  rmSync(join(attempt, ".vstack-scratch-retired"));
+  expect(clean(...args, "--delete", unmarked).json.skipped).toMatchObject([{ kind: "retired", reason: "The folder is no longer retired" }]);
+  expect(readFileSync(oldFile, "utf8")).toBe("old");
+  expect(readFileSync(older, "utf8")).toBe("older");
+});
+
+test.skipIf(process.platform === "win32")("selecting an ended session leaves nested retired rows unticked", async () => {
+  const witness = await holdSessionLease(WITNESS, { home });
+  try {
+    const { attempt, oldFile, newer } = retiredAttempts();
+    const args = ["--home", home, ...leaseArgs(), "--older-than", "1d"];
+    const { rows } = clean(...args).json;
+    const [ordinary, retired] = (rows as Listed[]).sort((a, b) => b.kind.localeCompare(a.kind));
+    expect(ordinary).toMatchObject({ kind: "session", size: 5, age_days: 2 });
+    expect(retired).toMatchObject({ kind: "retired", size: 3, age_days: 30 });
+    expect(clean(...args, "--delete", ordinary!.snapshot).json).toMatchObject({
+      deleted: [{ kind: "session", freed: 5 }], skipped: [], partial: [],
+    });
+    expect(existsSync(newer)).toBe(false);
+    expect(readFileSync(oldFile, "utf8")).toBe("old");
+    expect(clean(...args, "--delete", retired!.snapshot).json).toMatchObject({
+      deleted: [{ kind: "retired", removed: [attempt] }], pruned: [],
+    });
+    expect(existsSync(dirname(attempt))).toBe(true);
+  } finally {
+    await stopSessionLeaseHolders([witness]);
+  }
+});
+
+test.skipIf(process.platform === "win32")("a newer retired folder does not reset the session row's age", async () => {
+  const witness = await holdSessionLease(WITNESS, { home });
+  try {
+    const { oldFile, newer } = retiredAttempts();
+    utimesSync(oldFile, daysAgo(2), daysAgo(2));
+    utimesSync(newer, daysAgo(30), daysAgo(30));
+    const { rows } = clean("--home", home, ...leaseArgs()).json;
+    expect(rows).toEqual([expect.objectContaining({ kind: "session", size: 5, age_days: 30 })]);
+  } finally {
+    await stopSessionLeaseHolders([witness]);
+  }
+});
+
 test.skipIf(process.platform === "win32")("old Scratch withholds one row per kind and every session in that repo only", async () => {
   const lease = await holdSessionLease(WITNESS, { home });
   try {

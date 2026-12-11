@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Let vstack-clean offer Retired Scratch: folders such as superseded implement-spec attempts that the owning run marks with `path.ts --retire` appear as their own rows, and deleting a session row keeps unticked retired folders. implement-spec keeps checkout copies out of Scratch."
+  ]
+}
