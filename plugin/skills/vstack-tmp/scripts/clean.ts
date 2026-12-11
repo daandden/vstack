@@ -102,19 +102,19 @@ function display([repo_key, kind, name]: RowKey, titles: Map<string, string>, ro
 const titledSessions = (keys: RowKey[]) =>
   new Set(keys.flatMap(([, kind, name]) => kind === "session" ? [name] : kind === "retired" ? [parseRetiredName(name)!.session] : []));
 
-/** Removes `path` except unticked retired folders and the session mark that still owns them. */
-function removeAllBut(path: string, kept: string[], mark?: string) {
+/** Removes `path` except unticked retired folders and the session mark that still owns them, and returns what it removed. */
+function removeAllBut(path: string, kept: string[], mark?: string): string[] {
   const inside = kept.filter(folder => folder.startsWith(`${path}${sep}`));
-  if (!inside.length) return removeEntry(path);
   const st = lstatSync(path);
-  if (!st.isDirectory()) return removeEntry(path);
-  if ((st.mode & 0o700) !== 0o700) chmodSync(path, st.mode | 0o700);
-  for (const name of readdirSync(path)) {
-    const child = join(path, name);
-    if (name === mark || inside.includes(child)) continue;
-    if (inside.some(folder => folder.startsWith(`${child}${sep}`))) removeAllBut(child, inside);
-    else removeEntry(child);
+  if (!inside.length || !st.isDirectory()) {
+    removeEntry(path);
+    return [path];
   }
+  if ((st.mode & 0o700) !== 0o700) chmodSync(path, st.mode | 0o700);
+  return readdirSync(path).flatMap(name => {
+    const child = join(path, name);
+    return name === mark || inside.includes(child) ? [] : removeAllBut(child, inside);
+  });
 }
 
 const RECHECK_ROUNDS = 3;
@@ -219,10 +219,10 @@ for (const [_, key, scope, members, newest] of targets) {
           break;
         }
         if (row.flow.retention) compact.add(join(root, key[0]));
+        removed.push(member.path);
       } else {
-        removeAllBut(member.path, row.retained?.map(({ path }) => path) ?? [], SESSION_MARK);
+        removed.push(...removeAllBut(member.path, row.retained?.map(({ path }) => path) ?? [], SESSION_MARK));
       }
-      removed.push(member.path);
       freed += member.size;
     } catch (error) {
       failed_entries.push({ path: member.path, reason: (error as Error).message });

@@ -721,7 +721,7 @@ test.skipIf(process.platform === "win32")("selecting an ended session leaves nes
     expect(ordinary).toMatchObject({ kind: "session", size: 5, age_days: 2 });
     expect(retired).toMatchObject({ kind: "retired", size: 3, age_days: 30 });
     expect(clean(...args, "--delete", ordinary!.snapshot).json).toMatchObject({
-      deleted: [{ kind: "session", freed: 5 }], skipped: [], partial: [],
+      deleted: [{ kind: "session", removed: [dirname(newer)], freed: 5 }], skipped: [], partial: [],
     });
     expect(existsSync(newer)).toBe(false);
     expect(readFileSync(oldFile, "utf8")).toBe("old");
