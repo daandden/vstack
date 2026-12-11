@@ -8,7 +8,7 @@ The maintainer chose this while triaging #728 on 2026-12-10. A Flow's retention 
 
 Scratch cleanup now treats a Settled Flow as closed. An open Flow is settled when it has at least one Stage, every Stage is finished, no blocker is open, no task is pending or active, and its End state is none, reached, or unset. Its retention counts from its latest Stage finish under the closed-Flow rule. A Flow with a finished Stage that has no finish time stays protected. Cleanup never invents or backdates the time. Settled state comes from the Flow's current Stages and progress, so a new Stage makes the Flow unsettled until that Stage finishes. Explicit close and reopen are unchanged, and an explicitly closed Flow counts from its close time. Rows still start unticked, and each deletion still needs the user's confirmation.
 
-This amends [ADR 0044](0044-structured-flow-data-drives-server-rendered-pages.md)'s protection of every open Flow and flow-page's rule that Scratch cleanup never deletes an open Flow. #728 tracks the implementation.
+This amends [ADR 0044](0044-structured-flow-data-drives-server-rendered-pages.md)'s protection of every open Flow and flow-page's rule that Scratch cleanup never deletes an open Flow. [ADR 20261210-cleanup-offers-open-flows-whose-project-is-gone](20261210-cleanup-offers-open-flows-whose-project-is-gone.md) amends the same protection for open Flows whose project repository is gone. A Settled Flow counts from its latest Stage finish whether or not its project exists, and the gone-project rule covers the open Flows that are not settled. #728 tracks the implementation.
 
 ## Considered options
 
