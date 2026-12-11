@@ -1,33 +1,29 @@
 <script setup lang="ts">
 import type { View } from "#flow/model.ts";
-import { useReaderState } from "~/composables/reader";
-const { flow } = useReaderState();
-
-const { step } = defineProps<{ step: NonNullable<View["path"]>["grill"]; number: number }>();
+const { step, stageInfo, base } = defineProps<{
+  step: NonNullable<View["path"]>["grill"];
+  stageInfo: (id: string) => { label: string; waiting: boolean } | undefined;
+  base: string;
+}>();
+const names: Record<string, string> = { grill: "grill", "to-spec": "spec", "to-tickets": "tickets", "implement-spec": "implement", implement: "implement" };
 const states = { finished: "Finished", "in-progress": "In progress", "to-come": "To come", "not-run": "Not run", "not-started": "Not started" };
-const groups = computed(() => {
-  const byState = new Map<keyof typeof states, { id: string; label: string }[]>();
-  for (const stage of step.stages) {
-    const link = { id: stage.id, label: flow.value?.stage.get(stage.id)?.label ?? stage.id };
-    const group = byState.get(stage.state);
-    if (group) group.push(link);
-    else byState.set(stage.state, [link]);
-  }
-  if (!byState.has(step.state)) byState.set(step.state, []);
-  return byState;
-});
 </script>
 
 <template>
-  <li class="col-span-full grid grid-cols-subgrid items-start gap-x-2 border-be border-flow-line px-2 py-1" :data-path-step="step.id" :data-state="step.state" :aria-current="step.state === 'in-progress' ? 'step' : undefined" data-map-item tabindex="-1">
-    <span class="quiet flex min-h-control items-center tabular-nums" aria-hidden="true">{{ number }}</span>
-    <span class="flex min-h-control items-center wrap-anywhere font-semibold">{{ step.skills.join(" or ") }}</span>
-    <template v-for="[state, links] in groups" :key="state">
-      <div class="col-start-3 flex flex-col">
-        <a v-for="link in links" :key="link.id" class="reader-control -ms-2 inline-flex w-fit max-w-[calc(100%_+_var(--spacing-2))] items-center wrap-anywhere no-underline @hover:underline" :href="`#${link.id}`" :aria-description="states[state]" dir="auto">{{ link.label }}</a>
-        <span v-if="!links.length" class="quiet flex min-h-control items-center"><span class="sr-only">No linked Stage</span><span aria-hidden="true">—</span></span>
-      </div>
-      <span class="col-start-4 flex min-h-control items-center whitespace-nowrap text-small text-flow-state" :data-state="state">{{ states[state] }}</span>
+  <span class="path-step" :data-path-step="step.id" :data-state="step.state" :aria-current="step.state === 'in-progress' ? 'step' : undefined" :title="`${step.skills.join(' or ')} · ${states[step.state]}`">
+    <template v-if="step.stages.length">
+      <ReaderLink v-for="stage in step.stages" :key="stage.id" :href="`${base}#${stage.id}`" :aria-label="stageInfo(stage.id)?.label" :aria-description="states[stage.state]" :data-state="stage.state">
+        <span :class="stage.state === 'finished' ? 'step-done i-lucide-check' : 'state-dot'" :data-state="stageInfo(stage.id)?.waiting ? 'waiting' : stage.state" aria-hidden="true" />{{ step.stages.length === 1 ? names[step.id] : stageInfo(stage.id)?.label }}
+      </ReaderLink>
     </template>
-  </li>
+    <template v-else><span class="state-dot" aria-hidden="true" />{{ names[step.id] }}<span class="sr-only">{{ states[step.state] }}</span></template>
+  </span>
 </template>
+
+<style scoped>
+.path-step, .path-step a { display: inline-flex; align-items: center; gap: 6px; color: var(--color-subtext0); }
+.path-step a { color: var(--color-subtext1); }
+.path-step > .state-dot { --state: var(--color-surface1); }
+.step-done { color: var(--color-green); inline-size: 12px; block-size: 12px; }
+.path-step + .path-step::before, .path-step.branch-connector::before { content: ""; inline-size: 12px; border-block-start: 1px solid var(--color-surface1); margin-inline-end: 2px; }
+</style>

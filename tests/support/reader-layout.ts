@@ -4,10 +4,22 @@ export function stagesButton(page: Page) {
   return page.getByRole("navigation", { name: "Flow navigation", exact: true })
     .getByRole("button", { name: /^Stages(?: · .+)?$/ });
 }
+export function contentsButton(page: Page) {
+  return page.getByRole("navigation", { name: "Flow navigation", exact: true }).getByRole("button", { name: "Contents", exact: true });
+}
 
-export function jumpButton(page: Page) {
-  return page.getByRole("navigation", { name: "Flow navigation", exact: true })
-    .getByRole("button", { name: /^Jump(?: · .+)?$/ });
+export async function openReader(page: Page) {
+  await page.getByRole("button", { name: "Reader", exact: true }).click();
+  const reader = page.getByRole("dialog", { name: "Reader", exact: true });
+  await reader.waitFor();
+  return reader;
+}
+
+export async function setReaderTheme(page: Page, theme: string) {
+  const reader = await openReader(page);
+  await reader.getByRole("button", { name: theme, exact: true }).click();
+  await page.keyboard.press("Escape");
+  await reader.waitFor({ state: "hidden" });
 }
 
 export function useWideReaderFont(page: Page) {

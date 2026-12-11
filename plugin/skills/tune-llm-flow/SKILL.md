@@ -48,6 +48,13 @@ Bind `r = ratchet("<eval>")` in Python eval. Every method below is async and ret
 
 ## Review on the page, approve through Ratchet
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 Apply this procedure to `inputs`, `grader`, and `plan`, including revisions and stale approval. Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) before authoring. A gate Ratchet requires is a native approval, not an ordinary question or permission to repeat kickoff. Reuse current applicable approval. Never replace a required native approval with an Assumed pick.
 
 1. Publish the full material as a typed Result in this tune Stage. The inputs table has one row for every case with its complete input, expected answer, tag, and provenance. The grader cards show five complete inputs, outputs, grades, and the grader's reasoning. The plan table covers the fields above. Do not replace review material with file pointers or a sample of the case set.

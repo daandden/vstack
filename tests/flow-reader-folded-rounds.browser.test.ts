@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { ENV } from "./support/fixture.ts";
+import { actThroughReader } from "./support/reader-agent.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const question = (ref: string, title: string, previous?: { id: string; reason: string }) => ({
@@ -45,20 +46,33 @@ test("a Stage reads like one block per round with the intervening Result and dec
       [first.refs.retention, 1], [first.refs.audit, 2], [second.refs.report, 3], [second.refs.owner, 4], [second.refs.retry, 5],
     ]);
     const [round1, round2] = shown.stages[0].rounds;
+    const split = await f.browser.newPage();
+    await split.goto(`${opened.live.url}#${round2.id}`);
+    const activeStage = split.getByRole("region", { name: "Research", exact: true });
+    await activeStage.getByRole("heading", { name: /^Round 2 · / }).waitFor();
+    expect(await activeStage.getByRole("button", { name: /^Q3 Wait for the owner/ }).isVisible()).toBe(true);
+    const card = activeStage.locator(`#${second.refs.retry}`);
+    expect(await card.getByRole("heading", { name: "Retain the signed source this time?" }).isVisible()).toBe(true);
+    expect(await card.getByRole("region", { name: "Current outcome" }).getByText("Q1", { exact: true }).isVisible()).toBe(true);
+    await split.close();
+    f.cli(["submit"], [
+      ...[first.refs.audit, second.refs.owner, second.refs.retry].map(question => ({ kind: "answer", question, response: { status: "answered", picks: ["A"] } })),
+      result("closeout", "Retention review complete"),
+    ]);
     const page = await f.browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.goto(`${opened.live.url}#${round2.id}`);
     const stage = page.getByRole("region", { name: "Research", exact: true });
     await stage.waitFor();
-    const headers = stage.getByRole("heading", { name: /^Round [12]$/ });
-    expect(await headers.allTextContents()).toEqual(["Round 1", "Round 2"]);
+    await stage.getByRole("heading", { name: "Retention review complete" }).waitFor();
+    expect(await stage.getByRole("button", { name: /^Earlier in this Stage/ }).getAttribute("aria-expanded")).toBe("true");
+    const headers = stage.getByRole("heading", { name: /^Round [12] · / });
+    expect((await headers.allTextContents()).map(text => text.trim().split(" · ")[0])).toEqual(["Round 1", "Round 2"]);
     const round = page.locator(`#${round2.id}`);
-    expect(await round.innerText()).toMatch(/Round 2.*Q3, Q1/s);
-    expect(await round.innerText()).toMatch(/ago|just now/);
+    expect((await round.innerText()).trim()).toMatch(/^Round 2 · \d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/);
     expect(await round.locator("time").getAttribute("datetime")).toBe(round2.time);
     expect(await stage.locator(`[id="${round1.id}"], [id="${second.refs.report}"], [id="${round2.id}"]`).evaluateAll(els => els.map(el => el.id))).toEqual([round1.id, second.refs.report, round2.id]);
     const questionIds = [first.refs.retention, first.refs.audit, second.refs.owner, second.refs.retry];
     expect(await stage.locator(questionIds.map(id => `[id="${id}"]`).join(", ")).evaluateAll(els => els.map(el => el.id))).toEqual(questionIds);
-    expect(await stage.locator('[title^="First published at position"]').allTextContents()).toEqual(["03"]);
     expect(new URL(page.url()).hash).toBe(`#${round2.id}`);
   } finally { await f.close(); }
 }, 120_000);
@@ -80,7 +94,7 @@ test("folded questions show their own decision provenance and earlier attempts p
     ] }]).refs;
     f.cli(["submit"], [
       { kind: "answer", question: q.picked, response: { status: "answered", picks: ["A"] } },
-      { kind: "answer", question: q.words, response: { status: "answered", text: "Keep the full audit trail." }, reading: { outcome: "resolved", decision: "Retain every audit entry", basis: "The note says to keep all entries." } },
+      { kind: "answer", question: q.words, response: { status: "answered", text: "Keep the `full` audit trail.\n  [No redaction](https://example.test/review)." }, reading: { outcome: "resolved", decision: "Retain every audit entry", basis: "The note says to keep all entries." } },
       { kind: "answer", question: q.concern, response: { status: "answered", text: "Will this publish private details?" }, reading: { outcome: "concern", unresolved: "Check which fields would become public." } },
       { kind: "answer", question: q.timed, response: { status: "timed-out", picks: ["A"] } },
       { kind: "answer", question: q.cancelled, response: { status: "cancelled", picks: ["A"] } },
@@ -99,24 +113,30 @@ test("folded questions show their own decision provenance and earlier attempts p
     const stage = page.getByRole("region", { name: "Research", exact: true });
     await stage.waitFor();
     for (const [ref, status] of Object.entries({
-      picked: "Your pick: A. Keep the record", words: "Agent read your words: Retain every audit entry",
-      concern: "Concern", timed: "Timed out, not your answer", cancelled: "Cancelled, not your answer",
-      empty: "Empty response, not your answer", headless: "Headless, not your answer", retired: "Retired", unsettled: "Not settled",
+      picked: "You: Keep the record", words: "Agent read your words: Retain every audit entry",
+      concern: "Your words, still open · asked again", timed: "retired · not answered: timed out", cancelled: "retired · not answered: cancelled",
+      empty: "retired · not answered: empty", headless: "retired · not answered: nobody was asked", retired: "retired", unsettled: "not settled",
     })) {
       const row = stage.locator(`#${q[ref]}`);
-      expect(await row.innerText()).toContain(status);
+      const summary = row.getByRole("button", { name: /^Q\d/ }).first();
+      expect(await summary.isVisible()).toBe(true);
+      expect(await summary.innerText()).toContain(status);
       expect(await row.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
-      if (ref !== "picked") expect(await row.innerText()).not.toContain("Your pick:");
+      if (ref !== "picked") expect(await summary.innerText()).not.toContain("You:");
     }
     await capture(page, "question-outcomes-folded");
     const picked = stage.locator(`#${q.picked}`);
-    expect(await picked.innerText()).toContain("Q1: Keep a copy of the signed source?");
-    const summary = picked.locator("summary").first();
+    const summary = picked.getByRole("button", { name: /^Q1 Keep a copy of the signed source/ });
     await summary.focus();
     await page.keyboard.press("Enter");
-    expect(await picked.getByRole("heading", { name: /your answer/ }).isVisible()).toBe(true);
+    expect(await picked.getByText("A. Keep the record", { exact: true }).filter({ visible: true }).isVisible()).toBe(true);
     await page.keyboard.press("Space");
     expect(await picked.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
+    const words = stage.locator(`#${q.words}`);
+    await actThroughReader(page, "Q2 Keep the audit trail?", "setOpen", true);
+    const rawWords = words.getByText("Keep the `full` audit trail.", { exact: false }).filter({ visible: true });
+    expect(await rawWords.textContent()).toBe("Keep the `full` audit trail.\n  [No redaction](https://example.test/review).");
+    await stage.locator(`#${q.concern}`).getByRole("button", { name: /^Q3 Publish the route now/ }).click();
     const link = stage.locator(`#${q.concern}`).getByRole("link", { name: /Latest attempt.*Implement/ });
     expect(await link.getAttribute("href")).toBe(`#${latest}`);
     await link.focus();
@@ -164,29 +184,34 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await page.goto(`${opened.live.url}#${opened.stage}`);
     const stage = page.getByRole("region", { name: "Research", exact: true });
     await stage.waitFor();
-    const batches = stage.locator("summary").filter({ hasText: /decisions? the agent made/ });
+    const batches = stage.getByRole("button", { name: /^\d+ decisions? the agent made/ });
     expect(await batches.count()).toBe(2);
     expect(await batches.first().innerText()).toContain("2 decisions the agent made");
-    expect(await batches.last().innerText()).toContain("1 decision the agent made");
-    expect(await batches.first().innerText()).toContain("name it in a picker note");
-    const report = stage.getByRole("heading", { name: "Evidence between the agent decisions" });
+    const separate = stage.getByRole("button", { name: /^1 decision the agent made/ });
+    expect(await separate.isVisible()).toBe(true);
+    expect(await stage.getByText("Not your answers. To reopen one, name it in a picker note.").filter({ visible: true }).count()).toBe(0);
+    const report = stage.getByRole("button", { name: /^Evidence between the agent decisions/ });
     const reportTop = () => report.evaluate(el => el.getBoundingClientRect().top + scrollY);
     const before = await reportTop();
     expect(await batches.first().evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeLessThan(before);
-    expect(await batches.last().evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeGreaterThan(before);
+    expect(await separate.evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeGreaterThan(before);
     const first = stage.getByRole("heading", { name: longTitle });
     const second = stage.getByRole("heading", { name: "Keep Đặng Thị Ngọc Hân's notes" });
     expect(await first.isVisible()).toBe(false);
     expect(await second.isVisible()).toBe(false);
     await capture(page, "stage-folded-1280");
-    await batches.first().click();
+    await actThroughReader(page, "2 decisions the agent made", "setOpen", true);
     expect(await first.isVisible()).toBe(true);
     expect(await second.isVisible()).toBe(true);
     expect(await reportTop()).toBeGreaterThan(before);
     expect(await stage.getByRole("heading", { name: "Use a second review" }).isVisible()).toBe(false);
+    await separate.click();
+    expect(await stage.getByRole("heading", { name: "Use a second review" }).isVisible()).toBe(true);
     const warning = stage.locator(`#${q.archive}`).getByRole("complementary", { name: "Correction notice" });
-    expect(await warning.innerText()).toContain("The archive needs another review.");
-    await warning.getByRole("link", { name: /^Corrected by/ }).click();
+    expect(await warning.innerText()).toContain("Do not rely on this one.");
+    await actThroughReader(page, "Show what revision 1 said", "setOpen", true);
+    expect(await stage.getByText("Reason: The archive needs another review.", { exact: true }).isVisible()).toBe(true);
+    await actThroughReader(page, "Open revision 1, the current one", "press");
     expect(new URL(page.url()).hash).toBe(`#${corrected}`);
     const replacement = page.locator(`#${corrected}`);
     expect(await replacement.getByRole("heading", { name: "Require an archive review" }).isVisible()).toBe(true);
@@ -216,8 +241,9 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await deepLink.getByRole("heading", { name: longTitle }).waitFor();
     expect(new URL(deepLink.url()).hash).toBe(`#${opened.stage}-assumed`);
     const noOverflow = () => deepLink.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 0);
-    for (const theme of ["Light", "Dark"]) {
-      await deepLink.getByRole("button", { name: theme, exact: true }).click();
+    for (const theme of ["light", "dark"] as const) {
+      await deepLink.emulateMedia({ colorScheme: theme });
+      await deepLink.waitForFunction(theme => document.documentElement.dataset.theme === theme, theme);
       for (const width of [320, 1280, 2560]) {
         await deepLink.setViewportSize({ width, height: 900 });
         expect(await noOverflow()).toBe(true);
@@ -256,20 +282,20 @@ test("a migrated Stage keeps retained order, one boundary notice, and old round 
     await page.goto(`${migrated.live.url}#round-legacy-round`);
     const stage = page.getByRole("region", { name: "Research", exact: true });
     await stage.waitFor();
-    expect(await stage.getByText(/exact publication order/i).allTextContents()).toEqual(["Historical content in retained order. Exact publication order is unknown."]);
-    expect(await stage.getByText("First-publication order starts here").count()).toBe(0);
+    expect(await stage.getByRole("heading", { name: "Older entries, order not recorded" }).count()).toBe(1);
+    expect(await stage.getByRole("heading", { name: "In order of publication" }).count()).toBe(0);
     expect(await stage.locator(`#legacy-background, #legacy-round, #legacy-q, #${modern.refs.modern}`).evaluateAll(els => els.map(el => el.id))).toEqual(["legacy-background", "legacy-round", "legacy-q", modern.refs.modern]);
     const round = stage.locator("#legacy-round");
-    expect(await round.getByRole("heading", { name: "Round 1" }).isVisible()).toBe(true);
-    expect(await round.locator("time").getAttribute("datetime")).toBe(time);
-    expect(await round.innerText()).toMatch(/ago/);
+    expect(await stage.getByRole("heading", { name: /^Round 1/ }).count()).toBe(0);
+    expect(await round.evaluate(el => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.top < innerHeight && el.closest("[hidden]") === null; })).toBe(true);
+    expect(new URL(page.url()).hash).toBe("#round-legacy-round");
     const question = page.locator("#legacy-q");
-    expect(await question.innerText()).toContain("Recorded answer: Keep the archive under its old name.");
+    expect(await question.getByRole("button", { name: /^Q1 Keep the previous source/ }).innerText()).toContain("You: Keep the archive under its old name.");
     expect(await question.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
     await page.goto(`${migrated.live.url}#q-legacy-q`);
     await question.getByRole("list", { name: "Choices" }).waitFor();
     expect(new URL(page.url()).hash).toBe("#q-legacy-q");
-    expect(await question.getByRole("region", { name: "Current outcome" }).innerText()).toBe("Recorded answer: Keep the archive under its old name.");
+    expect(await question.getByRole("region", { name: "Current outcome" }).getByText("Recorded answer: Keep the archive under its old name.", { exact: true }).isVisible()).toBe(true);
     expect(await question.getByText("The original evidence is in the archive.").isVisible()).toBe(true);
     expect(await question.getByText("Keep the archive under its old name.", { exact: true }).isVisible()).toBe(true);
     await capture(page, "stage-historical");

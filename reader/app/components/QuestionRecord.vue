@@ -1,40 +1,41 @@
 <script setup lang="ts">
-import { current } from "~/composables/navigation";
+import { questionWait, useReadingClock } from "~/composables/reading-clock";
+import { readerFolds } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
 import { askLabel, foldedQuestionOutcome, type QuestionView } from "~/utils/flow";
 
-const { q } = defineProps<{ q: QuestionView }>();
+const { q, card } = defineProps<{ q: QuestionView; card?: boolean }>();
 const { flow } = useReaderState();
-const disclosure = useTemplateRef<HTMLDetailsElement>("disclosure");
-const expanded = shallowRef(false);
-const rank = computed(() => flow.value!.next.indexOf(q.id));
-const outcome = computed(() => foldedQuestionOutcome(q));
+const rank = computed(() => flow.value!.waiting.rank.get(q.id));
+const fold = computed(() => `${q.id}-fold`);
+const full = computed(() => `${q.id}-full`);
+const clock = useReadingClock();
+const outcome = computed(() => q.open && q.answer.state === "open" ? questionWait(flow.value!.rounds.get(q.round)?.time, clock.value) : foldedQuestionOutcome(q));
 const latest = computed(() => flow.value!.latestAttempt.get(q.id));
-const latestLabel = computed(() => {
-  if (!latest.value) return;
-  const f = flow.value!;
-  const title = askLabel(f, latest.value.id);
-  return latest.value.stage === q.stage ? title : `${title} in ${f.stage.get(latest.value.stage)?.label}`;
-});
-
-watch(() => q.open, open => {
-  expanded.value = !open && (current.value === q.id || disclosure.value?.contains(document.activeElement) === true);
-});
+const status = computed(() => q.answer.correction ? "unresolved" : q.retired || q.asked_again_by.length || (q.answer.response && q.answer.response.status !== "answered") ? "open" : q.answer.state);
 </script>
 
 <template>
-  <article :id="q.id" class="question grid gap-2.5" :data-fold-target="`${q.id}-fold`" :data-state="q.answer.state" :data-next="rank >= 0 ? rank : undefined" :data-retired="q.retired ? '' : undefined" data-stop>
-    <details :id="`${q.id}-fold`" ref="disclosure" data-reading-fold :open="q.open || expanded" @toggle="expanded = !q.open && disclosure?.open === true">
-      <summary v-show="!q.open" class="min-h-8 py-1 [overflow-wrap:anywhere]">
-        <template v-if="!expanded">
-          <span class="text-flow-text"><span class="tabular-nums">Q{{ q.q }}: </span><span v-html="inline(q.title)" /></span>
-          <span class="text-small font-normal text-flow-subtext"> · {{ outcome }}</span>
-          <span v-if="q.context.correction || q.answer.correction" class="text-small text-flow-peach"> · Corrected</span>
-          <template v-if="latest"> · <a :href="`#${latest.id}`" class="text-small font-normal">Latest attempt: {{ latestLabel }}</a></template>
-        </template>
-        <template v-else>Collapse question</template>
-      </summary>
-      <QuestionBlock :q="q" />
-    </details>
+  <article :id="q.id" class="question" :data-state="q.open && q.answer.state === 'open' ? 'waiting' : q.answer.state" :data-next="rank" :data-retired="q.retired ? '' : undefined"
+    :data-fold-target="!card ? `${fold}-toggle` : undefined" :data-reader-fold-target="!card ? full : undefined" data-stop>
+    <QuestionBlock v-if="card" :q="q" />
+    <ReaderFold v-else :id="fold" :label="`Q${q.q} ${q.title}`" :count="`${outcome}${q.asked_again_by.length ? ' · asked again' : ''}${q.context.correction ? ' · corrected' : ''}`"
+      :state="status" :active-stop="q.id" class="question-history" :class="{ 'primary-fold': !q.asked_again_by.length }" reveal-on-link>
+      <template #label><span class="history-number">Q{{ q.q }}</span> {{ q.title }}</template>
+      <div v-if="!readerFolds.has(full)" class="history-answer">
+        <QuestionAnswer :q="q" :anchor="`${q.id}-history-answer`" show-pick compact />
+        <ReaderLink v-if="latest" :href="`#${latest.id}`">Latest attempt: {{ askLabel(flow!, latest.id) }}<template v-if="latest.stage !== q.stage"> in {{ flow!.stage.get(latest.stage)?.label }}</template></ReaderLink>
+      </div>
+      <ReaderFold :id="full" label="Full question" quiet>
+        <QuestionBlock :q="q" />
+      </ReaderFold>
+    </ReaderFold>
   </article>
 </template>
+
+<style scoped>
+.history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
+.question-history :deep(.fold-count) { max-inline-size: 48%; overflow-wrap: anywhere; }
+.question-history :deep(.state-dot) { flex: none; }
+.history-answer { display: grid; gap: var(--spacing-1); padding-block-end: var(--spacing-1); }
+</style>

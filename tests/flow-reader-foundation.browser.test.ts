@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import { stagesButton } from "./support/reader-layout.ts";
+import { setReaderTheme, openReader, stagesButton } from "./support/reader-layout.ts";
+import { actThroughReader } from "./support/reader-agent.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-foundation-")));
@@ -17,9 +18,9 @@ socket.stop(true);
 const proof = process.env.FLOW_READER_EVIDENCE;
 if (proof) mkdirSync(proof, { recursive: true });
 
-function cli(args: string[], items?: object[]) {
+function cli(args: string[], items?: object[], cwd = root) {
   const p = Bun.spawnSync([process.execPath, SCRIPT, ...args, "--home", home, "--session", "01a1c20b-3147-74c5-9dfb-082a101dd15e", "--agent", "impl-431"], {
-    cwd: root, env: { ...ENV, VSTACK_FLOW_PORT: String(port), HOME: join(root, "default-home") },
+    cwd, env: { ...ENV, VSTACK_FLOW_PORT: String(port), HOME: join(root, "default-home") },
     stdin: items ? new TextEncoder().encode(JSON.stringify({ version: 1, items })) : "ignore", stdout: "pipe", stderr: "pipe",
   });
   if (p.exitCode !== 0) throw new Error(`flow-page ${args.join(" ")} exited ${p.exitCode}: ${p.stderr.toString()}`);
@@ -51,36 +52,107 @@ async function capture(page: Page, name: string) {
   writeFileSync(join(proof, `${name}.aria.txt`), await page.locator("body").ariaSnapshot());
 }
 
-test("the reader shows a compact reconnecting notice without dropping the rendered Flow", async () => {
+test("Results offer no comment controls before or after selecting a passage", async () => {
+  const opened = cli(["open", "--skill", "explain", "--title", "Historical findings"]);
+  const sent = cli(["submit"], [{ kind: "result", ref: "report", shape: "document", title: "Import report",
+    sections: [{ heading: "Finding", blocks: [{ prose: "Every saved record survived the import." }] }],
+  }]);
+  for (const colorScheme of ["light", "dark"] as const) {
+    const context = await browser.newContext({ colorScheme });
+    try {
+      const page = await context.newPage();
+      await Promise.all([page.waitForResponse(new URL("versions", opened.live.url).href), page.goto(`${opened.live.url}#${sent.refs.report}-s1`)]);
+      const passage = page.getByText("Every saved record survived the import.", { exact: true });
+      await passage.waitFor();
+      expect(await page.getByRole("region", { name: /Reader comments/ }).count()).toBe(0);
+      await passage.evaluate(el => new Promise<void>(resolve => {
+        document.addEventListener("selectionchange", () => resolve(), { once: true });
+        getSelection()!.selectAllChildren(el);
+      }));
+      expect(await page.evaluate(() => getSelection()?.toString())).toBe("Every saved record survived the import.");
+      expect(await page.getByRole("button", { name: /comment|Copy feedback/i }).count()).toBe(0);
+    } finally { await context.close(); }
+  }
+});
+
+test("the compatibility reader shows loading, an unreadable Flow, and the retried Overview", async () => {
+  const { live } = cli(["open", "--skill", "implement", "--title", "Recover the reader"]);
+  const { allTasksUrl } = await fetch(new URL("content", live.url)).then(response => response.json());
+  const versions = new URL("versions", live.url).href;
+  const assets = process.env.FLOW_READER_ASSETS ?? join(import.meta.dir, "../plugin/skills/flow-page/reader");
+  for (const colorScheme of ["dark", "light"] as const) {
+    const page = await browser.newPage({ colorScheme, viewport: { width: 880, height: 720 } });
+    try {
+      const response = Promise.withResolvers<void>();
+      await page.route(live.url, route => route.fulfill({ path: join(assets, "index.html"), contentType: "text/html" }));
+      await page.route(versions, async route => {
+        await response.promise;
+        await route.fulfill({ status: 503, body: "Unavailable" });
+      });
+      await page.goto(live.url);
+      await page.getByRole("status").filter({ hasText: "Loading the Flow from the Local Flow host" }).waitFor({ timeout: 5000 });
+      const bar = page.getByRole("navigation", { name: "Flow navigation" });
+      const back = bar.getByRole("link", { name: "All tasks", exact: true });
+      expect(await back.getAttribute("href", { timeout: 2000 })).toBe(allTasksUrl);
+      expect(await bar.getByText("Flow", { exact: true }).isVisible()).toBe(true);
+      expect(await bar.getByText("loading", { exact: true }).isVisible()).toBe(true);
+      await capture(page, `loading-${colorScheme}`);
+      response.resolve();
+      await page.getByRole("alert").getByText(/This Flow could not be read:.*503/).waitFor({ timeout: 5000 });
+      expect(await back.getAttribute("href")).toBe(allTasksUrl);
+      expect(await bar.getByText("cannot be read", { exact: true }).isVisible()).toBe(true);
+      expect(await bar.getByText("loading", { exact: true }).count()).toBe(0);
+      await capture(page, `unreadable-${colorScheme}`);
+      await page.unroute(versions);
+      await page.getByRole("heading", { name: "Recover the reader", exact: true }).waitFor({ timeout: 5000 });
+      expect(new URL(page.url()).hash).toBe("");
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+test("a host outage leaves the Flow in place and makes Next a last-seen line until it reconnects", async () => {
   const { live } = cli(["open", "--skill", "implement", "--title", "Reader connection states"]);
   const versions = new URL("versions", live.url).href;
   for (const theme of ["light", "dark"] as const) {
-    const context = await browser.newContext({ colorScheme: theme, viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ colorScheme: theme, viewport: { width: 880, height: 720 } });
     try {
       const page = await context.newPage();
       await Promise.all([page.waitForResponse(versions, { timeout: 5_000 }), page.goto(live.url)]);
       const title = page.getByRole("heading", { name: "Reader connection states" });
+      const catchUp = page.getByLabel("Catch-up").filter({ visible: true }).getByText(/^Last seen:/);
       await title.waitFor({ timeout: 5_000 });
       await page.route(versions, route => route.abort());
       const notice = page.getByRole("status").filter({ hasText: "The Local Flow host stopped answering" });
       await notice.waitFor({ timeout: 5_000 });
-      expect(await notice.evaluate(el => {
-        const css = getComputedStyle(el);
-        return [
-          el.getBoundingClientRect().width, css.paddingInlineStart, css.borderRadius,
-          css.borderInlineStartWidth, css.borderBlockStartWidth, css.borderInlineStartColor, css.backgroundColor,
-        ];
-      })).toEqual([
-        1024, "8px", "4px", "2px", "0px",
-        theme === "light" ? "oklch(0.692 0.204 42.4)" : "oklch(0.824 0.101 52.6)",
-        theme === "light" ? "oklch(0.933 0.009 264.5)" : "oklch(0.216 0.025 284.1)",
-      ]);
+      await catchUp.waitFor({ timeout: 5000 });
+      expect(await page.getByRole("definition").filter({ hasText: "Last seen:" }).getByRole("link").count()).toBe(0);
       expect(await title.isVisible()).toBe(true);
       await capture(page, `reconnecting/${theme}`);
       await page.unroute(versions);
       await notice.waitFor({ state: "hidden", timeout: 5_000 });
+      await catchUp.waitFor({ state: "hidden" });
       expect(await title.isVisible()).toBe(true);
     } finally { await context.close(); }
+  }
+});
+
+test("an empty Stage says what the agent is doing, and empty Topics have no Catch-up", async () => {
+  const opened = cli(["open", "--skill", "prototype", "--title", "Choose a layout"]);
+  const page = await browser.newPage({ viewport: { width: 880, height: 720 } });
+  try {
+    await page.goto(`${opened.live.url}#${opened.stage}`);
+    await page.getByRole("region", { name: "Prototype", exact: true }).waitFor({ timeout: 5000 });
+    await page.getByText("This Stage has just started. Nothing is recorded yet.", { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByText("is starting this Stage", { exact: true }).waitFor();
+    await capture(page, "empty-stage");
+    await page.goto(`${opened.live.url}#topics`);
+    await page.getByText("No Topic notes yet.", { exact: true }).waitFor();
+    await capture(page, "empty-topics");
+    expect(await page.getByLabel("Catch-up").filter({ visible: true }).count()).toBe(0);
+  } finally {
+    await page.close();
   }
 });
 
@@ -100,36 +172,33 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
   ]);
   cli(["close", "--flow", opened.flow]);
   for (const theme of ["light", "dark"] as const) {
-    const context = await browser.newContext({ colorScheme: theme, viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ colorScheme: theme, viewport: { width: 880, height: 720 } });
     try {
       const page = await context.newPage();
       await page.goto(`${opened.live.url}#overview`);
-      const status = page.getByRole("contentinfo").getByText(/^Closed /);
-      await page.locator('[id="overview:progress-row"]').click();
-      await status.waitFor();
-      await page.getByRole("region", { name: "Read-only observations" }).getByText("Git", { exact: true }).waitFor();
-      expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
+      const overview = page.getByRole("region", { name: "Overview", exact: true });
+      await overview.getByText(/^Closed on \d{2}/).waitFor({ timeout: 5000 });
+      await overview.getByText("Nothing is waiting on you", { exact: true }).waitFor();
       await capture(page, `closed/${theme}`);
-      const notes = page.getByText("Context and related notes", { exact: true });
-      await notes.focus();
-      await page.keyboard.press("Enter");
-      const backgrounds = page.getByRole("region", { name: "Backgrounds" });
-      await backgrounds.getByRole("link", { name: "Where the checkout cap applies" }).waitFor();
-      expect(await page.getByRole("region", { name: "Term notes" }).getByText("Cap", { exact: true }).isVisible()).toBe(true);
-      expect(await page.getByRole("region", { name: "Backlinks" }).getByRole("link", { name: "Boundary checks" }).isVisible()).toBe(true);
-      expect(await notes.evaluate(el => getComputedStyle(el.parentElement!).paddingBlockEnd)).toBe("8px");
-      expect(await backgrounds.getByRole("list").evaluate(el => getComputedStyle(el).paddingInlineStart)).toBe("12px");
-      await capture(page, `context/${theme}`);
-      await notes.click();
+      await (await openReader(page)).getByText(/^closed /).waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator('[id="overview:progress-row"]').click();
+      await page.getByRole("region", { name: "Delivery observations and reports" }).getByText(/^Git(?: ·|$)/).waitFor();
+      await page.getByRole("button", { name: /^Wanted end:/ }).click();
+      expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
+      await page.goto(`${opened.live.url}#topics`);
+      expect(await page.getByText("Context and related notes", { exact: true }).count()).toBe(0);
       await stagesButton(page).click();
-      await page.getByRole("tabpanel", { name: "Stages", exact: true }).getByRole("link", { name: "Topics", exact: true }).click();
+      await page.getByRole("dialog", { name: "Stages", exact: true }).getByRole("link", { name: /^Topics\b/ }).click();
       const topics = page.getByRole("region", { name: "Topic notes", exact: true });
-      const topic = topics.getByRole("link", { name: "Per-cart cap", exact: true });
+      await topics.getByRole("heading", { name: "Notes · 1", exact: true }).waitFor();
+      expect(await page.getByLabel("Catch-up").filter({ visible: true }).count()).toBe(0);
+      const topic = topics.getByRole("button", { name: /^Per-cart cap\b/ });
       await topic.waitFor();
-      expect(await topics.getByRole("list").evaluate(el => getComputedStyle(el).paddingInlineStart)).toBe("12px");
       await capture(page, `topics/${theme}`);
-      await topic.click();
-      await page.getByRole("heading", { name: "Per-cart cap", exact: true }).waitFor();
+      await actThroughReader(page, "Per-cart cap", "setOpen", true);
+      await topics.getByRole("heading", { name: "Per-cart cap", exact: true }).waitFor();
+      expect(new URL(page.url()).hash).toBe("#topics");
     } finally { await context.close(); }
   }
   const reopened = cli(["reopen", "--flow", opened.flow, "--skill", "implement", "--parent", opened.stage]);
@@ -138,11 +207,13 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
     try {
       const page = await context.newPage();
       await page.goto(`${reopened.live.url}#overview`);
-      await page.getByRole("contentinfo").getByText(/^Reopened /).waitFor();
+      await (await openReader(page)).getByText(/^reopened /).waitFor();
+      await page.keyboard.press("Escape");
       await page.locator('[id="overview:progress-row"]').click();
+      await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
-      await page.locator('[id="overview:stages-row"]').click();
-      expect(await page.locator(`#overview-${reopened.stage}`).getByRole("link", { name: "Implement", exact: true }).isVisible()).toBe(true);
+      await stagesButton(page).click();
+      expect(await page.getByRole("dialog", { name: "Stages" }).getByRole("region", { name: "Agent working" }).getByRole("link", { name: /^Implement\b/ }).getAttribute("href")).toBe(`#${reopened.stage}`);
       await capture(page, `reopened/${theme}`);
     } finally { await context.close(); }
   }
@@ -178,54 +249,51 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     expect(policy).not.toContain("'unsafe-eval'");
     expect(policy.split("script-src")[1]!.split(";")[0]).not.toContain("'unsafe-inline'");
     const overview = page.getByRole("region", { name: "Overview", exact: true });
-    const disclosures = overview.locator(":scope > details > summary");
-    expect(await disclosures.allTextContents()).toEqual(["Progress", "Changed since your last visit", "All Stages", "Topics"]);
-    expect(await overview.locator(":scope > details[open]").count()).toBe(0);
-    expect(await overview.getByRole("region", { name: "Open decisions", exact: true }).isVisible()).toBe(true);
-    const footer = page.getByRole("contentinfo");
-    expect(await footer.getByText(`Revision ${submitted.revision}`, { exact: true }).isVisible()).toBe(true);
-    await footer.getByRole("group", { name: "Color theme" }).waitFor();
+    const progressRow = overview.getByRole("button", { name: /^Progress/ });
+    expect(await progressRow.getAttribute("aria-expanded")).toBe("false");
+    expect(await overview.getByRole("region", { name: "Needs you · 1" }).isVisible()).toBe(true);
+    expect(await page.getByRole("contentinfo").count()).toBe(0);
+    const settings = await openReader(page);
+    expect(await settings.getByText(`Revision ${submitted.revision}`, { exact: true }).isVisible()).toBe(true);
+    await settings.getByRole("group", { name: "Color theme" }).waitFor();
+    await page.keyboard.press("Escape");
     expect(await page.getByRole("heading", { level: 1, name: "Reader foundation", exact: true }).innerText()).toBe("Reader foundation");
-    await capture(page, "overview-closed-and-footer");
-    await disclosures.filter({ hasText: /^Progress$/ }).click();
+    await progressRow.click();
+    await overview.getByRole("button", { name: /^Wanted end:/ }).click();
     await overview.getByRole("region", { name: "Authored progress", exact: true }).getByText("1 active", { exact: false }).waitFor();
-    expect(await overview.getByRole("region", { name: "Read-only observations", exact: true }).isVisible()).toBe(true);
-    await disclosures.filter({ hasText: /^Changed since your last visit$/ }).focus();
-    await page.keyboard.press("Enter");
+    expect(await overview.getByRole("region", { name: "Delivery observations and reports", exact: true }).isVisible()).toBe(true);
     await overview.getByText("First visit in this browser", { exact: false }).waitFor();
-    await disclosures.filter({ hasText: /^All Stages$/ }).click();
-    const stageList = overview.getByRole("list", { name: "Stages", exact: true });
-    expect(await stageList.getByRole("link", { name: "Implement", exact: true }).getAttribute("href")).toBe(`#${opened.stage}`);
-    await disclosures.filter({ hasText: /^Topics$/ }).click();
-    const topic = overview.getByRole("link", { name: "Compact spacing", exact: true });
-    expect(await topic.getAttribute("href")).toBe(`#${submitted.refs.spacing}`);
+    await stagesButton(page).click();
+    const stageList = page.getByRole("dialog", { name: "Stages" });
+    expect(await stageList.getByRole("link", { name: /^Implement\b/ }).getAttribute("href")).toBe(`#${opened.stage}`);
+    await stageList.getByRole("link", { name: "Topics" }).click();
+    const topic = page.getByRole("region", { name: "Topic notes" }).getByRole("button", { name: /^Compact spacing\b/ });
     await capture(page, "overview-opened-disclosures");
     await topic.click();
-    await page.locator(`#${submitted.refs.spacing}`).waitFor();
+    await page.getByRole("region", { name: "Topic notes" }).getByRole("heading", { name: "Compact spacing", exact: true }).waitFor();
     const authored = cli(["show"]);
     expect(authored.revision).toBe(submitted.revision);
     expect(authored.next).toEqual([submitted.refs.choice]);
     expect(authored.progress.complete).toBe(false);
     await page.goto(`${opened.live.url}#${submitted.refs.choice}`);
+    await page.getByRole("button", { name: "Details", exact: true }).click();
     await page.getByRole("img", { name: "Read then choose" }).locator("svg").waitFor();
     const drawing = await page.getByRole("img", { name: "Read then choose" }).locator("svg").elementHandle();
     const colors: Record<string, string> = {};
     for (const [label, expected] of [["Light", "#eff1f5"], ["Dark", "#1e1e2e"]]) {
-      await page.getByRole("button", { name: label, exact: true }).click();
+      const settings = await openReader(page);
+      const choice = settings.getByRole("button", { name: label, exact: true });
+      await choice.click();
       expect(await bodyColor(page)).toBe(expected);
-      expect(await page.getByRole("button", { name: label, exact: true }).getAttribute("aria-pressed")).toBe("true");
-      expect(await page.getByRole("button", { name: label, exact: true }).evaluate(el => {
-        const css = getComputedStyle(el);
-        return [css.minBlockSize, css.paddingInlineStart, css.borderRadius, css.borderTopColor];
-      })).toEqual(["28px", "8px", "4px", label === "Light" ? "oklch(0.559 0.226 262.1)" : "oklch(0.766 0.111 259.9)"]);
+      expect(await choice.getAttribute("aria-pressed")).toBe("true");
+      await page.keyboard.press("Escape");
       expect(await page.getByRole("heading", { name: "Keep the compact reader?", exact: false }).evaluate(el => {
         const css = getComputedStyle(el);
         const entry = getComputedStyle(el.closest("[data-reading]")!);
         return [css.fontSize, css.lineHeight, entry.paddingBlockStart, entry.paddingBlockEnd];
-      })).toEqual(["17px", "22.95px", "16px", "16px"]);
+      })).toEqual(["18px", "24px", "16px", "16px"]);
       await page.mouse.move(0, 0);
       await page.evaluate(async () => { await Promise.all(document.getAnimations().map((animation) => animation.finished)); });
-      expect(await colorOf(page, ".theme button:first-child", "color")).toBe(label === "Light" ? "#5c5f77" : "#bac2de");
       colors[label!] = await drawing!.evaluate((el) => getComputedStyle(el.querySelector("text")!).fill);
       await capture(page, `${label!.toLowerCase()}-stage`);
       await page.getByRole("navigation", { name: "Flow navigation", exact: true }).locator('a[href="#overview"]').click();
@@ -233,22 +301,18 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
       if (!(await progress.isVisible())) await page.locator('[id="overview:progress-row"]').click();
       await page.locator("#observations").waitFor();
       expect(await page.locator("#progress").innerText()).toContain("1 active");
-      expect(await overview.getByText(/^Keys:/).isVisible()).toBe(true);
-      expect(await page.getByRole("region", { name: "Authored progress" }).evaluate(el => {
-        const css = getComputedStyle(el);
-        return [css.padding, css.borderTopWidth, css.borderRadius, css.boxShadow, el.getBoundingClientRect().width];
-      })).toEqual(["8px", "1px", "4px", "none", 1024]);
+      expect(await overview.getByRole("heading", { name: /Decided ·/ }).isVisible()).toBe(true);
       await capture(page, `${label!.toLowerCase()}-overview`);
       await stagesButton(page).click();
-      await page.getByRole("tabpanel", { name: "Stages", exact: true }).getByRole("link", { name: "Implement", exact: true }).click();
+      await page.getByRole("dialog", { name: "Stages", exact: true }).getByRole("link", { name: /^Implement\b/ }).click();
       await page.getByRole("img", { name: "Read then choose" }).waitFor();
     }
     expect(colors.Light).not.toBe(colors.Dark);
     expect(await drawing!.evaluate((el) => el.isConnected)).toBe(true);
     await page.reload();
-    await page.getByRole("button", { name: "Dark", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Reader", exact: true }).waitFor();
     expect(await bodyColor(page)).toBe("#1e1e2e");
-    await page.getByRole("button", { name: "System", exact: true }).click();
+    await setReaderTheme(page, "System");
     expect(await bodyColor(page)).toBe("#eff1f5");
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === "dark");
@@ -275,20 +339,115 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
   } finally { await context.close(); }
 }, 120_000);
 
-test("Flow lifecycle notices remain outside the identity-only masthead", async () => {
+test("Overview distinguishes active work from Needs you in both themes", async () => {
+  const opened = cli(["open", "--skill", "implement", "--title", "Reader build"]);
+  cli(["submit"], [
+    { kind: "task", title: "Build reader assets", state: "active" },
+    { kind: "check", name: "Run reader browser tests", outcome: "pending" },
+    { kind: "pr", title: "Ship reader assets", url: "https://example.invalid/pull/42", state: "open" },
+    { kind: "blocker", text: "Choose the release date." },
+  ]);
+  const paints: Record<string, Record<string, string | null>> = {};
+  for (const colorScheme of ["light", "dark"] as const) {
+    const context = await browser.newContext({ colorScheme, viewport: { width: 880, height: 900 } });
+    try {
+      const page = await context.newPage();
+      await page.goto(opened.live.url);
+      const overview = page.getByRole("region", { name: "Overview", exact: true });
+      await overview.getByRole("button", { name: /^Progress/ }).click();
+      const progress = overview.getByRole("region", { name: "Authored progress" });
+      const reports = overview.getByRole("list", { name: "Pull requests and checks", exact: true });
+      const rows = {
+        active: progress.getByRole("button", { name: /^Build reader assets\b/ }),
+        pending: reports.getByRole("listitem").filter({ hasText: "Run reader browser tests" }),
+        open: reports.getByRole("button", { name: /^Ship reader assets\b/ }),
+        waiting: page.getByRole("navigation", { name: "Flow navigation" })
+          .getByRole("button", { name: /^Needs you\b/ }),
+      };
+      paints[colorScheme] = {};
+      for (const [state, row] of Object.entries(rows)) {
+        await row.waitFor();
+        paints[colorScheme][state] = await row.evaluate((el) => {
+          const dot = el.querySelector(".state-dot");
+          return dot ? getComputedStyle(dot).backgroundColor : null;
+        });
+      }
+    } finally { await context.close(); }
+  }
+  expect(paints).toEqual({
+    light: { active: "oklch(0.559 0.226 262.1)", pending: "oklch(0.708 0.024 274.6)", open: "oklch(0.559 0.226 262.1)", waiting: "oklch(0.692 0.204 42.4)" },
+    dark: { active: "oklch(0.766 0.111 259.9)", pending: "oklch(0.55 0.034 277.1)", open: "oklch(0.766 0.111 259.9)", waiting: "oklch(0.824 0.101 52.6)" },
+  });
+});
+
+test("observed Progress gives open pull requests and passed and failed checks the authored state colors", async () => {
+  const { live } = cli(["open", "--skill", "implement", "--title", "Check the shipped reader"]);
+  cli(["submit"], [
+    { kind: "pr", title: "Reported PR", url: "https://example.invalid/pull/42", state: "open" },
+    { kind: "check", name: "Reported tests", outcome: "passed", evidence: ["Reader tests exited 0."] },
+    { kind: "check", name: "Reported lint", outcome: "failed", evidence: ["Lint exited 1."] },
+  ]);
+  for (const colorScheme of ["dark", "light"] as const) {
+    const page = await browser.newPage({ colorScheme });
+    try {
+      const observations = {
+        "code-host": { name: "Observed PR", state: "open", url: "https://example.invalid/pull/42" },
+        ci: [{ name: "Observed tests", state: "passed" }, { name: "Observed lint", state: "failed" }],
+      };
+      await page.route(new URL("observations", live.url).href, route => route.fulfill({
+        json: Object.fromEntries(Object.entries(observations).map(([kind, records]) => [kind, {
+          status: "observed", provenance: { adapter: "http-json", source: "fixture" }, records: [records].flat(),
+        }])),
+      }));
+      await page.goto(live.url);
+      await page.getByRole("button", { name: /^Progress/ }).click();
+      const reports = page.getByRole("list", { name: "Pull requests and checks", exact: true });
+      for (const [suffix, state] of [["PR", "open"], ["tests", "passed"], ["lint", "failed"]]) {
+        const button = reports.getByRole("button", { name: `Reported ${suffix} ${state} · reported by the agent`, exact: true });
+        const paint = await button.locator(".state-dot").evaluate(dot => getComputedStyle(dot).backgroundColor);
+        const row = reports.getByRole("listitem").filter({ hasText: new RegExp(`^Observed ${suffix}.*${state}$`) });
+        await row.waitFor();
+        const dot = row.locator(".state-dot");
+        expect(await dot.count(), `${colorScheme} observed ${state} dot`).toBe(1);
+        expect(await dot.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(paint);
+      }
+    } finally { await page.close(); }
+  }
+});
+
+test("a finished Stage has no waiting pill when nothing waits in other tasks", async () => {
+  const project = join(root, "only-finished");
+  mkdirSync(project);
+  expect(Bun.spawnSync(["git", "init", "-q", project]).exitCode).toBe(0);
+  const { live, stage } = cli(["open", "--skill", "prototype", "--title", "Standalone finished Stage"], undefined, project);
+  cli(["submit"], [{ kind: "stage", state: "finished" }], project);
+  const page = await browser.newPage();
+  try {
+    const emptyCount = page.waitForResponse(res => new URL(res.url()).searchParams.has("except"));
+    await page.goto(`${live.url}#${stage}`);
+    const count = await (await emptyCount).json();
+    expect(count.waitingCount).toBe(0);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const bar = page.getByRole("navigation", { name: "Flow navigation" });
+    expect(await bar.getByRole("link", { name: "All tasks", exact: true }).isVisible()).toBe(true);
+    expect(await bar.getByRole("link", { name: /waiting in other tasks/ }).count()).toBe(0);
+  } finally { await page.close(); }
+});
+
+test("Flow lifecycle notices remain outside the Overview goal", async () => {
   const opened = cli(["open", "--skill", "explain", "--title", "Lifecycle notices"]);
   cli(["submit"], [{ kind: "stage", state: "finished" }]);
   const closed = cli(["close", "--flow", opened.flow]);
   const page = await browser.newPage();
   try {
     await page.goto(closed.live.url);
-    const footer = page.getByRole("contentinfo");
-    await footer.getByText(/^Closed\b/).waitFor();
-    expect(await page.locator(".masthead").innerText()).toBe("Lifecycle notices");
+    const settings = await openReader(page);
+    await settings.getByText(/^closed\b/i).waitFor();
+    expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Lifecycle notices");
     const reopened = cli(["reopen", "--flow", opened.flow, "--skill", "explain"]);
-    await footer.getByText(/^Reopened\b/).waitFor();
-    expect(await footer.getByText(`Revision ${reopened.revision}`, { exact: true }).isVisible()).toBe(true);
-    expect(await page.locator(".masthead").innerText()).toBe("Lifecycle notices");
+    await settings.getByText(/^reopened\b/i).waitFor();
+    expect(await settings.getByText(`Revision ${reopened.revision}`, { exact: false }).isVisible()).toBe(true);
+    expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Lifecycle notices");
   } finally {
     await page.close();
   }
@@ -304,8 +463,9 @@ test("the footer theme follows the system on first load and preserves an explici
     try {
       const page = await context.newPage();
       await page.goto(opened.live.url);
-      const system = page.getByRole("contentinfo").getByRole("button", { name: "System", exact: true });
-      const theme = page.getByRole("contentinfo").getByRole("button", { name: new RegExp(`^${picked}$`, "i") });
+      const settings = await openReader(page);
+      const system = settings.getByRole("button", { name: "System", exact: true });
+      const theme = settings.getByRole("button", { name: new RegExp(`^${picked}$`, "i") });
       await system.waitFor();
       expect(await system.getAttribute("aria-pressed")).toBe("true");
       expect(await page.locator("html").getAttribute("data-theme")).toBe(colorScheme);
@@ -314,6 +474,7 @@ test("the footer theme follows the system on first load and preserves an explici
       expect(await bodyColor(page)).toBe(pickedColor);
       expect(await page.evaluate(() => localStorage.getItem("flow-reader:theme"))).toBe(picked);
       await page.reload();
+      await openReader(page);
       await theme.waitFor();
       expect(await theme.getAttribute("aria-pressed")).toBe("true");
       expect(await page.locator("html").getAttribute("data-theme")).toBe(picked);

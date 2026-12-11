@@ -6,6 +6,13 @@ disable-model-invocation: true
 
 Turn something the user can't answer alone into a **questionnaire**: a Markdown document they hand to one person to fill in async, or fill out together over a meeting. The recipient holds knowledge the user lacks; the questionnaire pulls it out of them.
 
+
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
 Grill the send, not the subject. Recover the recipient and requested outcome from the request and earlier decisions. Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) to gaps. Deliver any remaining questions through `ask` under skill://flow-page's "Every ask in a Flow" when enrolled, or plain `ask` in chat. A timeout is not the user's answer. Re-ask an unanswered gate once, using `again` in a Flow. If it times out again, stop without writing the questionnaire and say why. Unavailable questioning leaves the required answers unresolved.
 
 Follow `skill://flow-page`'s "Stage entry/exit line". The recipient and purpose questions below belong to this run.

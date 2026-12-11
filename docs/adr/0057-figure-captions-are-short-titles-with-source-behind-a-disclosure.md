@@ -1,5 +1,7 @@
 # Figure captions are short titles, with their source behind a disclosure
 
+> [ADR 20261202-the-flow-page-opens-on-one-question-at-a-time](20261202-the-flow-page-opens-on-one-question-at-a-time.md) puts the caption in small text under the media, beside Enlarge. The description and the `Source` disclosure sit in the enlarged figure.
+
 > [ADR 20261123-the-flow-page-leads-with-the-open-decision](20261123-the-flow-page-leads-with-the-open-decision.md) caps a question's inline figure beside its options and enlarges it on click. Its caption and description stay with it; its `Source` disclosure moves into the question's closed Sources and context row.
 
 The user chose this in the `flow-diagram-fit-width-d865de` interview on 2026-11-06, in Stage 1's questions 3, 5, 6, 7, 8, and 10. It amends [ADR 0044](0044-structured-flow-data-drives-server-rendered-pages.md) and [ADR 0050](0050-the-flow-reader-draws-diagrams-from-mermaid-source-with-pele.md) where they describe figure captions. These are accepted design decisions, not a claim that the implementation is complete.

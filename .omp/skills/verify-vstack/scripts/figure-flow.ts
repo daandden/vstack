@@ -38,6 +38,7 @@ const now = "The renderer captured the group diagram and the seven-role source."
 const question = { title: "Which order path needs attention?", description: "Disposable fixture, not a real user decision.", needs: [{ need: "Follow the group and child roles.", kind: "context-diagram" }], options: [{ label: "Review", does: "Inspect the group.", gains: ["Visible scope"], costs: ["Time"] }, { label: "Continue", does: "Keep the child meanings.", gains: ["Consistency"], costs: ["No new selection"] }] };
 const brief = {
   unblocks: "Choose which path to inspect.", undo: "Return to either captured figure.", no_recommendation: "The fixture compares how both figures render.",
+  no_as_today: "Both paths open a new review.",
   ask_reason: "explicit-decision-required", evidence_checked: "The renderer produced both source figures. This fixture exercises their display beside a published question.",
 };
 writeFileSync(file, JSON.stringify({ version: 1, items: [
