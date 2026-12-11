@@ -19,15 +19,14 @@ Follow `skill://flow-page`'s "Stage entry/exit line". A subagent reviewer return
 
 ### 1. Pin the fixed point
 
-When the caller passes a pinned fixed point or diff command and commit list, reuse that scope. Also reuse any uncommitted work and untracked paths that the caller names. The PR case below does not run, and you create no worktree, even when the user's words name a PR.
+When the caller passes a pinned fixed point or diff command and commit list, reuse that scope. Also reuse any uncommitted work and untracked paths that the caller names. The PR case below does not run, and you create no checkout, even when the user's words name a PR.
 
 Otherwise, when the user supplies a PR as a number or URL, pin it through these steps:
 
 1. Read `code-host.md` under the vstack root: `docs/vstack/code-host.md` in Standard mode, `<vstack root>/config/code-host.md` in Private mode. If it is missing, stop and tell the user to run `/skill:setup-vstack`. For a CLI config, require a usable `read-pr` command row, not `unsupported`. For an MCP config, read the named server's current tool list, descriptions, and parameter schemas. Select its tool for `read-pr` by what it does and the arguments it accepts, using the recorded project facts. No operation row is needed. If discovery fails, the server is unreachable, or no tool can read the PR, stop and name the server and the failure or missing capability. Tell the user to connect that server or update setup. Never guess the host from the remote or use `ask` for a fixed point available through that host.
 2. Read the PR through that `read-pr` command or selected tool. Use the config's project facts to interpret the response. The fixed point is the target ref's latest commit, the base SHA. The reviewed commit is the source ref's latest commit, the head SHA.
 3. Fetch both exact commits from the repo and remote that the config names. For an MCP config, follow its project facts for fetching the PR's base and head, including a fork's head; do not assume GitHub or GitLab refs. For the GitHub and GitLab CLI configs, fetch the target branch and the PR head ref: `refs/pull/<n>/head` on GitHub, `refs/merge-requests/<n>/head` on GitLab. A fork's head need not be a branch on that remote. Make sure that both full SHAs resolve with `git rev-parse --verify <sha>^{commit}`. If the fetch facts or either commit are unavailable, stop and report the gap rather than reviewing a substitute.
-4. Open one detached checkout at the head SHA through the `skill://vstack-worktree` script, with purpose `code-review-<first 12 characters of the head SHA>` and a record in this run's entry inside the marked `code-review` session folder from `skill://vstack-tmp`. Use the returned `path` and keep the record for cleanup. If creation fails, report the failure and stop the PR review. Leave the user's working tree, index, and current branch unchanged.
-5. When the run ends, also when it stops early, remove this checkout through the script's `remove --record <record.json>` command.
+4. Read PR source from Git objects at the head SHA, never from a checkout: `git show <head-sha>:<path>` reads a file, `git ls-tree -r --name-only <head-sha>` lists files, and `git grep -n <pattern> <head-sha> --` searches them. Read standards sources and callers outside the diff the same way. Create no checkout, and leave the user's working tree, index, and current branch unchanged. Only an executed Blast radius proof needs files on disk; it runs in an omp Isolated clone, as step 4 describes.
 
 Otherwise use the commit SHA, branch, tag, or merge-base that the user supplied. If missing or ambiguous, check the request, branch history, and available comparison metadata. Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) before using `ask` for a fixed point the evidence cannot identify. Follow flow-page's "Every ask in a Flow" when enrolled, or use plain `ask` in chat. Do not review a guessed diff.
 
@@ -35,7 +34,7 @@ Make sure that the ref resolves with `git rev-parse <fixed-point>`.
 
 Capture the review scope once. For committed work, use `git diff <fixed-point>...HEAD`; three-dot compares against the merge-base. When the caller passes uncommitted work, use `git diff <fixed-point>` against the working tree, including staged and unstaged changes, plus the contents of every untracked file the caller names. Capture those untracked paths explicitly; git diff does not include them. Stop for a bad ref or only when this complete scope is empty, not when `...HEAD` alone is empty.
 
-Capture the commit list with `git log <fixed-point>..HEAD --oneline`; it may be empty for uncommitted work. For a PR, use `git diff <base-sha>...<head-sha>` and `git log <base-sha>..<head-sha> --oneline`. The head SHA replaces `HEAD`, and the uncommitted-work case does not apply. Give every reviewer the same diff command, untracked paths and contents, and commit list, and for a PR the worktree's absolute path. Use this complete scope for Blast radius triggers and every axis.
+Capture the commit list with `git log <fixed-point>..HEAD --oneline`; it may be empty for uncommitted work. For a PR, use `git diff <base-sha>...<head-sha>` and `git log <base-sha>..<head-sha> --oneline`. The head SHA replaces `HEAD`, and the uncommitted-work case does not apply. Give every reviewer the same diff command, untracked paths and contents, and commit list, and for a PR the head SHA with the Git object reads from item 4. Use this complete scope for Blast radius triggers and every axis.
 
 For Blast radius, a run exists when the user typed `/skill:code-review` or a user-typed Matt skill runs code-review (for example, implement's review step). The prompt header `[IMPORTANT: User invoked the "code-review" skill` marks a direct user invocation. A child reviewer uses the run fact in its parent's brief. A model-started code-review is not a run.
 
@@ -64,7 +63,7 @@ Record Spec as `skipped` when the evidence establishes that no spec exists, incl
 
 ### 3. Identify the standards sources
 
-Search the repo for every file that documents how code is written. Include `CODING_STANDARDS.md` and `CONTRIBUTING.md` whenever they exist.
+Search the repo for every file that documents how code is written. Include `CODING_STANDARDS.md` and `CONTRIBUTING.md` whenever they exist. For a PR, search and read them at the head SHA through step 1's Git object reads, not in the working tree.
 
 When the diff changes CSS, read skill://good-css. When it changes animation or motion behavior, also read skill://review-animations and its standards before judging. These conditions apply in the coordinator and delegated review work. Motion findings belong to the existing Standards axis, with its blocking decisions and evidence requirements, not a separate gate.
 
@@ -94,7 +93,13 @@ Run Standards. Run Spec only with a readable source from step 2. Run Blast radiu
 
 When Blast radius runs, carry the project Scratch dir and session id through `skill://vstack-fan-out`.
 
-With two or three axes, use this Fan-out line. With only Standards, use the single-subagent line below.
+For a PR, Blast radius runs in its own omp Isolated clone, outside the lines below. Before this step, read skill://vstack-fan-out and follow its isolation prerequisite and WORKER-LIFECYCLE.md. If the prerequisite fails, stop the review: publish Blast radius as blocked through step 5, report code-review as not run, and point at `/skill:setup-vstack`.
+
+Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`: the Blast radius reviewer prompt below, the vstack root, the Scratch dir and session id. Do not wait; keep working. If it cannot be spawned, stop: publish Blast radius as blocked through step 5 and report code-review as not run.
+
+Run the other axes while it works, then `wait()` on its handle. Save its hand-back, proof script, outputs, and the clone helper's reports outside its clone. That saved evidence is the safe trigger: release the child through WORKER-LIFECYCLE.md before step 5, including when the review stops early. Report a clone whose removal is not verified as retained.
+
+Count the axes that run through the lines below, leaving out a PR's Blast radius. With two or three, use this Fan-out line. With only Standards, use the single-subagent line below.
 
 Before this step, read skill://vstack-fan-out.
 
@@ -107,7 +112,7 @@ Spawn one `vstack-explorer` via `task` (`agent: "vstack-explorer"`): the Standar
 The Standards reviewer prompt must include:
 
 - The full diff command, named untracked paths and contents, and commit list.
-- For a PR, the worktree's absolute path from step 1: "Read changed files from this worktree at the head SHA, not from the current checkout."
+- For a PR, the head SHA: "Read changed files, standards sources, and callers from Git objects at this commit with `git show`, `git ls-tree`, and `git grep`, never from the working tree."
 - The list of standards-source files you found in step 3, plus the smell baseline from step 3 pasted in full (the reviewer has no other access to it).
 - For CSS changes, require the reviewer to read skill://good-css. For changed animation or motion behavior, require skill://review-animations and its companion standards. Pass the observed browser evidence and any unavailable checks. The reviewer applies the same conditions independently, ties blocking motion findings to applicable rules and evidence, and reconciles browser-supported exceptions rather than imposing a blanket property ban.
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Give each finding a short title, a label (`issue` for a hard violation, `suggestion` for a judgement call), whether it blocks the merge, its impact, the suggested change, and its evidence, in that order. Open the impact with what a user or caller sees, such as 'When you run X, Y happens instead of Z', then state the decision the user faces. The impact describes behavior only and names no file path; the file and line go in the evidence, for whoever fixes it. Say whether the cited sources settle the change, or why it needs the user's judgement. Under 400 words."
@@ -115,14 +120,14 @@ The Standards reviewer prompt must include:
 The Spec reviewer prompt must include:
 
 - The full diff command, named untracked paths and contents, and commit list.
-- For a PR, the worktree's absolute path from step 1: "Read changed files from this worktree at the head SHA, not from the current checkout."
+- For a PR, the head SHA: "Read changed files and the spec's related code from Git objects at this commit with `git show`, `git ls-tree`, and `git grep`, never from the working tree."
 - The path or fetched contents of the spec.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Give each finding a short title, a label such as `issue` or `suggestion`, whether it blocks the merge, its impact, the suggested change, and its evidence, in that order. Open the impact with what a user or caller sees, such as 'When you run X, Y happens instead of Z', then state the decision the user faces. The impact describes behavior only and names no file path; the file and line go in the evidence, for whoever fixes it. Say whether the spec settles the change, or why it needs the user's judgement, such as a spec line that reads two ways. Under 400 words."
 
 The Blast radius reviewer prompt must include:
 
 - The pinned diff command, named untracked paths and contents, and commit list.
-- For a PR, the worktree's absolute path from step 1: "blast-radius reuses this worktree, runs its step 5 proof against the head SHA in it, and creates no second worktree."
+- For a PR, the head SHA and the canonical Shared checkout toplevel: "You run in your own omp Isolated clone. Read source from Git objects at the head SHA, and run the step 5 proof only through blast-radius's Run a PR proof, using this clone."
 - Every trigger that fired.
 - The run fact from step 1: "A user-started Matt run exists." A child runs Blast radius only when its parent's brief states this fact.
 - The brief: "Run `skill://blast-radius` on this diff and skip its step 6. Return its hand-back in under 400 words, plus the proof script and its output."
@@ -158,7 +163,7 @@ Settling a draft finding does not authorize posting. Follow the [posting rule](.
 
 In a Flow, use flow-page's "Close the Stage" after recording the review decisions or no-question outcome.
 
-With a Flow page, summarize each axis's count and worst issue in chat, or its explicit state and reason, instead of repeating the findings. Without a Flow page, deliver every finding, its evidence and decision, and each axis's state and reason in chat before asking about unresolved findings. For Blast radius include its triggers or skip reason and, when proof ran, whether the safety fact is proven or unproven. Never select a worst issue across axes. Present question links through flow-page's "Every ask in a Flow" contract, not in the completion summary. The caller receives each decided finding plus each question's answer. For a PR, remove the worktree as step 1 says.
+With a Flow page, summarize each axis's count and worst issue in chat, or its explicit state and reason, instead of repeating the findings. Without a Flow page, deliver every finding, its evidence and decision, and each axis's state and reason in chat before asking about unresolved findings. For Blast radius include its triggers or skip reason and, when proof ran, whether the safety fact is proven or unproven. Never select a worst issue across axes. Present question links through flow-page's "Every ask in a Flow" contract, not in the completion summary. The caller receives each decided finding plus each question's answer. For a PR, report the Blast radius clone's release or retention as step 4 says.
 
 ## Why three axes
 

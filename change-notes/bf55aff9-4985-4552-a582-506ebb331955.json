@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Review a PR's source from Git objects at its head commit, and run an executed Blast radius proof in an omp Isolated clone that checks its required inputs first."
+  ]
+}
