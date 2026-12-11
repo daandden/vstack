@@ -3,7 +3,7 @@ import { basename, isAbsolute, parse, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { askFormHtml } from "../../flow-page/scripts/ask-form.ts";
 import type { Option, Question, Receipt } from "../../flow-page/scripts/model.ts";
-import { displayField, FIELD_SEPARATOR } from "./display.ts";
+import { displayField, FIELD_SEPARATOR, formatBytes } from "./display.ts";
 import { isTargetedFingerprint, type Fingerprint } from "./fingerprint.ts";
 
 const CATEGORIES = ["source", "configuration", "scratch", "design", "generated-metadata", "other"] as const;
@@ -15,6 +15,8 @@ type InspectedTarget = {
   readonly verdict: string;
   readonly integrationGap: boolean;
   readonly action: Recommendation;
+  readonly source?: string;
+  readonly unverifiedIgnored: readonly { path: string; files: number; bytes: number }[];
 };
 type ApprovalQuestion = Pick<Question, "title" | "description" | "needs"> & {
   brief: Required<Pick<NonNullable<Question["brief"]>, "unblocks" | "undo" | "no_as_today" | "no_recommendation" | "ask_reason" | "evidence_checked">>;
@@ -24,7 +26,7 @@ type ApprovalQuestion = Pick<Question, "title" | "description" | "needs"> & {
   options: Omit<Option, "recommended" | "preview">[];
 };
 
-export type ApprovalChoice = { letter: string; label: string; path: string; fingerprint: Fingerprint<"targeted">; recommendation: Recommendation };
+export type ApprovalChoice = { letter: string; label: string; path: string; fingerprint: Fingerprint<"targeted">; recommendation: Recommendation; source?: string };
 type ApprovalRound = {
   question_ref: string;
   mapping: ApprovalChoice[];
@@ -68,7 +70,9 @@ function readTargets(value: unknown): InspectedTarget[] {
     if (checkout.outcome === "vanished" || checkout.outcome === "replaced" || checkout.outcome === "inspection failed") {
       throw new Error(`${at}.checkout has a protected ${checkout.outcome} outcome`);
     }
-    if (checkout.verdict !== "unused" || checkout.state !== "dirty" || checkout.automatic !== false) throw new Error(`${at}.checkout must be unused, dirty, and nonautomatic`);
+    const partly = checkout.outcome === "partly deleted" ? partlyDeleted(checkout, at) : undefined;
+    const states = partly ? ["dirty", "clean"] : ["dirty"];
+    if (checkout.verdict !== "unused" || !states.includes(checkout.state as string) || checkout.automatic !== false) throw new Error(`${at}.checkout must be unused, ${states.join(" or ")}, and nonautomatic`);
     empty(checkout.owners, `${at}.checkout.owners`);
     empty(checkout.reasons, `${at}.checkout.reasons`);
     empty(checkout.unique_history, `${at}.checkout.unique_history`);
@@ -93,7 +97,7 @@ function readTargets(value: unknown): InspectedTarget[] {
     text(target.classification, `${at}.classification`);
     text(target.risk, `${at}.risk`);
     text(recommendation.reason, `${at}.recommendation.reason`);
-    return { path, fingerprint, repository, verdict, action, integrationGap: "gap" in rawIntegration };
+    return { path, fingerprint, repository, verdict, action, integrationGap: "gap" in rawIntegration, ...partly, unverifiedIgnored: partly?.unverifiedIgnored ?? [] };
   });
 }
 function pickerName(value: string): string {
@@ -102,6 +106,27 @@ function pickerName(value: string): string {
 
 function pickerField(value: string): string {
   return displayField(value).replace(/^ +| {2,}| +$/g, spaces => "\\u0020".repeat(spaces.length));
+}
+
+function partlyDeleted(checkout: Record<string, unknown>, at: string): { source: string; unverifiedIgnored: InspectedTarget["unverifiedIgnored"] } {
+  const facts = object(checkout.partly_deleted, `${at}.checkout.partly_deleted`);
+  const source = facts.source_checkout ?? checkout.source_git_dir;
+  if (typeof source !== "string" || !isAbsolute(source)) throw new Error(`${at}.checkout needs the comparison source it was inspected against`);
+  const groups = facts.unverified_ignored;
+  if (!Array.isArray(groups)) throw new Error(`${at}.checkout.partly_deleted.unverified_ignored must be an array`);
+  const unverifiedIgnored = groups.map((value, n) => {
+    const group = object(value, `${at}.checkout.partly_deleted.unverified_ignored[${n}]`);
+    if (!Number.isSafeInteger(group.files) || !Number.isSafeInteger(group.bytes)) throw new Error(`${at}.checkout.partly_deleted.unverified_ignored[${n}] needs file and byte counts`);
+    return { path: text(group.path, `${at}.checkout.partly_deleted.unverified_ignored[${n}].path`), files: group.files as number, bytes: group.bytes as number };
+  });
+  return { source, unverifiedIgnored };
+}
+
+function unverifiedCost(groups: InspectedTarget["unverifiedIgnored"]): string | undefined {
+  if (groups.length === 0) return undefined;
+  const files = groups.reduce((sum, group) => sum + group.files, 0);
+  const bytes = groups.reduce((sum, group) => sum + group.bytes, 0);
+  return `Deletes ${files} ignored ${files === 1 ? "file" : "files"} (${formatBytes(bytes)}) that were never compared: ${groups.map(({ path }) => displayField(path)).join(", ")}.`;
 }
 
 function plan(targets: InspectedTarget[]): ApprovalPlan {
@@ -113,10 +138,10 @@ function plan(targets: InspectedTarget[]): ApprovalPlan {
       const number = rounds.length + 1;
       const batch = group.slice(offset, offset + 26);
       let gaps = 0;
-      const mapping = batch.map(({ path, fingerprint, repository, integrationGap }, i) => {
+      const mapping = batch.map(({ path, fingerprint, repository, integrationGap, source }, i) => {
         if (integrationGap) gaps++;
         const label = [`Checkout ${offset + i + 1}: ${pickerName(basename(path)) || "unnamed"}`, pickerName(repository), groupName].filter(Boolean).join(FIELD_SEPARATOR);
-        return { letter: String.fromCharCode(65 + i), label, path, fingerprint, recommendation: action };
+        return { letter: String.fromCharCode(65 + i), label, path, fingerprint, recommendation: action, ...(source ? { source } : {}) };
       });
       const question: ApprovalQuestion = {
         ref: `cleanup-approval-${number}`,
@@ -132,12 +157,15 @@ function plan(targets: InspectedTarget[]): ApprovalPlan {
         },
         needs: [{ need: "Compare the verdicts and recommendations to decide which checkouts to remove.", kind: "prose" }],
         multi: true,
-        options: mapping.map(({ label }, i) => ({
-          label,
-          does: [batch[i]!.path, batch[i]!.repository, batch[i]!.verdict].map(pickerField).join(FIELD_SEPARATOR),
-          gains: ["Frees the checkout directory."],
-          costs: ["Discards local changes in that copy."],
-        })),
+        options: mapping.map(({ label }, i) => {
+          const unverified = unverifiedCost(batch[i]!.unverifiedIgnored);
+          return {
+            label,
+            does: [batch[i]!.path, batch[i]!.repository, batch[i]!.verdict].map(pickerField).join(FIELD_SEPARATOR),
+            gains: ["Frees the checkout directory."],
+            costs: ["Discards local changes in that copy.", ...(unverified ? [unverified] : [])],
+          };
+        }),
       };
       rounds.push({
         contribution: { version: 1, items: [{

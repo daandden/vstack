@@ -253,6 +253,47 @@ test("contents-deferred checkouts count separately until targeted evidence accou
     [discovery, outcome.group])).toEqual([[deferred, "contentsDeferred"], [removed, "removed"], [kept, "notAttempted"]]);
 });
 
+test("partly deleted task copies get their own group with size and owner marker age until removed", () => {
+  const f = fixture();
+  const partly = (name: string, fields: Record<string, unknown>, facts: Record<string, unknown>) => checkout(join(f.home, name, "m"), {
+    kind: "task-isolation", outcome: "partly deleted", state: "not checked", automatic: false, fingerprint: "",
+    partly_deleted: { size_bytes: null, owner_marker: null, ...facts }, ...fields,
+  });
+  const checkouts = [
+    partly("t-a", { verdict: "uncertain", reasons: [`${join(f.home, "t-a")} holds unverified files outside its checkout (notes)`] },
+      { size_bytes: 2_000_000, owner_marker: { modified: "2026-11-06T04:38:00.000Z", age_days: 34 } }),
+    partly("t-b", { verdict: "owned", owners: [{ type: "task", id: "Live1", pid: 42 }] }, {}),
+    partly("t-c", { verdict: "uncertain", reasons: ["cannot establish source repository for t-c/m: propose one"] },
+      { size_bytes: 4096, owner_marker: { modified: "2026-12-09T00:00:00.000Z", age_days: 1 } }),
+    partly("t-d", {}, { size_bytes: 8192 }),
+  ];
+  const [, , , removed] = checkouts;
+  const command = (file: string, json: unknown) => ({ exit_code: 0, file: f.save(file, json) });
+  f.flow(["open", "--skill", "clean-wt", "--title", "Cleanup partly deleted fixture"]);
+
+  const contribution = f.render({
+    phase: "running", inventory: command("inventory.json", { checkouts, evidence_gaps: [] }),
+    removals: [{
+      origin: "picked", targets: [{ path: removed.path, repository: "side" }],
+      output: command("removed.json", { removed: [{ path: removed.path, method: `rm -r ${join(f.home, "t-d")}` }], skipped: [], failed: [] }),
+    }],
+  });
+
+  expect(contribution.items[0]).toMatchObject({
+    summary: "1 removed · 0 needs your pick · 0 skipped · 3 kept",
+    sections: [
+      { heading: "Removed", blocks: [{ list: ["~/t-d/m · side"] }] },
+      { heading: "Partly deleted task copies", blocks: [{ list: [
+        "~/t-a/m · 2.0 MB · owner marker 34 days old · Safety could not be established",
+        "~/t-b/m · size unknown · no owner marker · in use",
+        "~/t-c/m · 4.1 kB · owner marker 1 day old · investigation did not run",
+      ] }] },
+      { heading: "Run status" },
+    ],
+  });
+  f.publish(contribution);
+});
+
 test("guarded skips keep their count and report their actual verification gaps", () => {
   const f = fixture();
   const targets = ["confirmed", "missing", "uncertain", "churned"].map((name) => ({

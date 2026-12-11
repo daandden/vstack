@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { removeEntry } from "../../flow-page/scripts/files.ts";
 import { prepareStorage } from "../../flow-page/scripts/live.ts";
 import { compactFlowDatabase, deleteFlowEntry } from "../../flow-page/scripts/store.ts";
-import { buildRows, DAY, flowStatus, readDeleteEvidence, recheckRowLeases, settleDeleteEvidence, type CleanupContext, type Row, type RowKey } from "./cleanup-rows.ts";
+import { buildRows, DAY, flowStatus, projectGone, readDeleteEvidence, recheckRowLeases, settleDeleteEvidence, type CleanupContext, type Row, type RowKey } from "./cleanup-rows.ts";
 import { isScratchSessionId, scratchRoot, TICKETS_KIND } from "./scratch.ts";
 import { sessionTitles } from "./session-archives.ts";
 
@@ -72,7 +72,9 @@ function parseSnapshot(raw: string): Snapshot {
   usage("--delete needs the unchanged snapshot from a listing, not an entry path");
 }
 function flowIdentity(flow: NonNullable<Row["flow"]>) {
-  return digest([flow.folderIdentity, flow.retention !== "unreadable" ? flow.retention.flow : null]);
+  const retention = flow.retention;
+  if (retention === "unreadable") return digest([flow.folderIdentity, null]);
+  return digest([flow.folderIdentity, retention.closed ? retention.flow : [retention.flow, retention.revision ?? null]]);
 }
 function membersHash(row: Row) {
   return row.flow ? flowIdentity(row.flow)
@@ -86,8 +88,9 @@ function snapshot(row: Row) {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
 function display([repo_key, kind, name]: RowKey, titles: Map<string, string>, row?: Row) {
-  return { repo_key, kind, name, label: kind === "session" ? titles.get(name) ?? name.slice(0, 8) : name,
-    ...(kind === "flow" || kind === TICKETS_KIND ? { path: row?.members[0]?.path } : {}) };
+  const label = kind === "session" ? titles.get(name) ?? name.slice(0, 8)
+    : row?.flow && projectGone(row.flow.retention) ? `${name} · project repository not found` : name;
+  return { repo_key, kind, name, label, ...(kind === "flow" || kind === TICKETS_KIND ? { path: row?.members[0]?.path } : {}) };
 }
 
 const RECHECK_ROUNDS = 3;

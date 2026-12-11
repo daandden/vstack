@@ -90,7 +90,7 @@ A Flow is open until it is closed. The skill that runs its last Stage says when 
 
 `show` prints `open` and the `lifecycle` records, oldest first. The page heading says when the Flow was closed or reopened.
 
-Scratch cleanup never deletes an open Flow. It offers a closed Flow for deletion only after the Flow has been closed for 15 days, and the user still confirms the deletion. Reading the page, `show`, and `find` never move that date. The Flow's data and captured files go together. Its id is never used again, so a later command that names it is refused with the report that its content is gone.
+Scratch cleanup offers a closed Flow for deletion only after the Flow has been closed for 15 days. It keeps an open Flow while the Flow's project repository exists. Commands find a Flow through the repository they run in, so no command can close a Flow whose repository was deleted or moved. Cleanup offers such an open Flow once its newest activity is 15 days old (ADR 20261210-cleanup-offers-open-flows-whose-project-is-gone). The project counts as gone only when its git common dir, which every authoring write records, no longer exists. A removed worktree alone does not count. The user confirms every deletion. Reading the page, `show`, and `find` never move those dates. The Flow's data and captured files go together. Its id is never used again, so a later command that names it is refused with the report that its content is gone.
 
 ## Submit a contribution
 

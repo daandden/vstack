@@ -110,8 +110,12 @@ export function projectCommonDir(cwd: string): string | undefined {
   return realpathSync(commonPath);
 }
 
+export const commonDirHash = (common: string): string => createHash("sha256").update(common).digest("hex").slice(0, 6);
+
+export const projectKeyOf = (main: string, common: string): string => `${basename(main)}-${commonDirHash(common)}`;
+
 /**
- * `<main checkout basename>-<first 6 hex chars of sha256(absolute git common dir)>`, or `_global` outside a repo.
+ * `projectKeyOf(main checkout, absolute git common dir)`, or `_global` outside a repo.
  * Every worktree of a repo shares the common dir, so they share the key.
  */
 export function repoKey(cwd: string): string {
@@ -122,6 +126,5 @@ export function repoKey(cwd: string): string {
   const end = worktrees.indexOf("\0");
   const main = worktrees.startsWith("worktree ") ? worktrees.slice("worktree ".length, end < 0 ? undefined : end) : "";
   if (!isAbsolute(main)) throw new Error("Cannot determine project identity: Git returned no absolute main checkout");
-  const hash = createHash("sha256").update(common).digest("hex").slice(0, 6);
-  return `${basename(main)}-${hash}`;
+  return projectKeyOf(main, common);
 }
