@@ -269,3 +269,69 @@ test("noncanonical path aliases and fingerprint suffixes cannot create another a
     expect(result.stderr).toContain("clean-wt approval:");
   }
 });
+
+function partlyDeletedTarget(root: string, state: "dirty" | "clean", unverified: { path: string; files: number; bytes: number }[]) {
+  const entry = join(root, "home", "t-partly");
+  const path = join(entry, "m");
+  mkdirSync(path, { recursive: true });
+  const source = join(root, "home", "source-repo");
+  return {
+    checkout: {
+      path, entry, kind: "task-isolation", outcome: "partly deleted", verdict: "unused", owners: [], reasons: [],
+      state, automatic: false, unique_history: [], fingerprint: `v1:targeted:${"c".repeat(64)}`,
+      source_git_dir: join(source, ".git"),
+      partly_deleted: { size_bytes: 4096, owner_marker: null, source_checkout: source, unverified_ignored: unverified },
+    },
+    repository: "source-repo",
+    verdict: "Partly deleted task copy; removal deletes node_modules without byte proof.",
+    contents: [{ category: "generated-metadata", detail: "node_modules/local-fix.js, never byte-read" }],
+    integration: { gap: "The copy has no Git metadata; only path-and-blob matches were checked." },
+    classification: "unresolved",
+    risk: "node_modules may hold a hand edit.",
+    recommendation: { action: "keep", reason: "Unverified ignored content remains." },
+  };
+}
+
+test.each(["dirty", "clean"] as const)("a %s partly deleted copy is offered with its source and its unverified ignored content", (state) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "clean-wt-approval-")));
+  roots.push(root);
+  const unverified = state === "dirty" ? [{ path: "node_modules", files: 1, bytes: 11 }, { path: "pkg/.DS_Store", files: 1, bytes: 6148 }] : [];
+  const target = partlyDeletedTarget(root, state, unverified);
+
+  const result = plan({ version: 1, targets: [target] }, root);
+
+  expect(result.stderr).toBe("");
+  expect(result.code).toBe(0);
+  const [round] = JSON.parse(result.stdout).rounds;
+  expect(round.mapping).toEqual([expect.objectContaining({
+    path: target.checkout.path, fingerprint: target.checkout.fingerprint, source: join(root, "home", "source-repo"), recommendation: "keep",
+  })]);
+  const [option] = round.contribution.items[0].questions[0].options;
+  expect(option.costs).toEqual(state === "dirty"
+    ? ["Discards local changes in that copy.", "Deletes 2 ignored files (6.2 kB) that were never compared: node_modules, pkg/.DS_Store."]
+    : ["Discards local changes in that copy."]);
+});
+
+test("a partly deleted copy without a comparison source cannot be offered", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "clean-wt-approval-")));
+  roots.push(root);
+  const target = partlyDeletedTarget(root, "dirty", []);
+  const { source_checkout: _, ...facts } = target.checkout.partly_deleted;
+  const { source_git_dir: __, ...checkout } = { ...target.checkout, partly_deleted: facts };
+
+  const result = plan({ version: 1, targets: [{ ...target, checkout }] }, root);
+
+  expect(result.code).toBe(2);
+  expect(result.stderr).toContain("source");
+});
+
+test("a partly deleted copy without a targeted fingerprint cannot be offered", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "clean-wt-approval-")));
+  roots.push(root);
+  const target = partlyDeletedTarget(root, "dirty", []);
+
+  const result = plan({ version: 1, targets: [{ ...target, checkout: { ...target.checkout, fingerprint: "" } }] }, root);
+
+  expect(result.code).toBe(2);
+  expect(result.stderr).toContain("fingerprint");
+});

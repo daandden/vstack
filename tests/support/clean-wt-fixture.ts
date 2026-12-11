@@ -32,6 +32,13 @@ export interface Checkout {
   automatic?: boolean;
   integration?: { status: string; ref?: string; reason?: string };
   source_git_dir?: string;
+  outcome?: string;
+  failure?: { stage: string; error: string };
+  partly_deleted?: {
+    size_bytes: number | null;
+    owner_marker: { modified: string; age_days: number } | null;
+    unverified_ignored?: { path: string; files: number; bytes: number }[];
+  };
 }
 
 export function writeListedIgnoredTree(path: string) {

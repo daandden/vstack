@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { ApprovalChoice, ApprovalPlan } from "./approval.ts";
-import { displayField, FIELD_SEPARATOR, shortPath } from "./display.ts";
+import { displayField, FIELD_SEPARATOR, formatBytes, shortPath } from "./display.ts";
 import type { Fingerprint } from "./fingerprint.ts";
 import { requireSummaryRecordsVersion, SUMMARY_RECORDS_VERSION } from "./summary-records.ts";
 
@@ -18,6 +18,7 @@ type Checkout = {
   reasons: string[];
   owners: { type: string; id?: string; pid?: number }[];
   unique_history: { ref: string }[];
+  partly_deleted?: { size_bytes: number | null; owner_marker: { age_days: number } | null };
 };
 type Inventory = { checkouts: Checkout[]; evidence_gaps: string[] };
 type Investigation =
@@ -66,6 +67,7 @@ const HEADINGS = {
   replaced: "Replaced",
   inspectionFailed: "Inspection failed",
   contentsDeferred: "Contents deferred",
+  partlyDeleted: "Partly deleted task copies",
   notAttempted: "Kept, no removal attempted",
 } as const;
 type Group = keyof typeof HEADINGS;
@@ -200,6 +202,26 @@ function isUnsafe(checkout: Checkout): boolean {
     && (checkout.kind === "excluded" || checkout.verdict !== "unused" || checkout.state === "unknown" || checkout.reasons.length > 0);
 }
 
+function needsInvestigation(checkout: Checkout): boolean {
+  if (checkout.outcome === "partly deleted") {
+    return checkout.owners.length === 0 && checkout.reasons.every((reason) => reason.startsWith("cannot establish source repository"));
+  }
+  return checkout.verdict === "unused" && checkout.state === "dirty" && !checkout.automatic
+    && checkout.unique_history.length === 0 && checkout.reasons.length === 0;
+}
+
+function partlyDeletedRow(discovery: Checkout, current: Checkout, investigation: CheckoutRecord["investigation"]): string {
+  const facts = discovery.partly_deleted;
+  const size = typeof facts?.size_bytes === "number" ? formatBytes(facts.size_bytes) : "size unknown";
+  const age = facts?.owner_marker ? `owner marker ${facts.owner_marker.age_days} ${facts.owner_marker.age_days === 1 ? "day" : "days"} old` : "no owner marker";
+  const status = current.verdict === "owned" ? "in use"
+    : investigation.status === "failed" ? "investigation did not finish"
+    : investigation.status === "not-run" ? "investigation did not run"
+    : isUnsafe(current) ? safetyReason(current)
+    : "not offered for removal";
+  return [size, age, status].join(FIELD_SEPARATOR);
+}
+
 function ownershipChange(before: Checkout, after: Ownership): string | undefined {
   if (before.verdict !== "owned") return after.verdict === "owned" ? "in use at verification" : undefined;
   if (after.verdict !== "owned") return "no longer in use at verification";
@@ -279,6 +301,7 @@ function classify(record: CheckoutRecord, current: Checkout, { phase, stop }: Pi
   }
   if (pending) return { group: "needsPick", reason: pending };
   if (offer.offered) return { group: "notPicked", reason: "not selected for removal" };
+  if (record.discovery.outcome === "partly deleted") return { group: "partlyDeleted", reason: partlyDeletedRow(record.discovery, current, investigation) };
   if (current.verdict === "owned") {
     const owners = OWNER_TYPES.filter(([type]) => current.owners.some((owner) => owner.type === type)).map(([, label]) => label);
     return { group: "inUse", reason: owners.join(", ") || "in use" };
@@ -335,11 +358,9 @@ function render(records: Records, directory: string, revises?: string) {
 
   const checkouts = inventory.checkouts.map((discovery) => {
     const path = discovery.path;
-    const needsInvestigation = discovery.verdict === "unused" && discovery.state === "dirty" && !discovery.automatic
-      && discovery.unique_history.length === 0 && discovery.reasons.length === 0;
     const record: CheckoutRecord = {
       discovery,
-      investigation: investigations.get(path) ?? (needsInvestigation
+      investigation: investigations.get(path) ?? (needsInvestigation(discovery)
         ? { path, status: "not-run", reason: "No investigation record was saved." } : { status: "not-needed" }),
       offer: offers.get(path) ?? { offered: false, settled: false, picked: false },
       removals: attempts.get(path) ?? [],
@@ -355,7 +376,7 @@ function render(records: Records, directory: string, revises?: string) {
       reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
       counts.set(group, reasons);
     } else {
-      const row = `${shortPath(path)}${FIELD_SEPARATOR}${displayField(reason)}${verificationGap ? FIELD_SEPARATOR + verificationGap : ""}`;
+      const row = `${shortPath(path)}${FIELD_SEPARATOR}${group === "partlyDeleted" ? reason : displayField(reason)}${verificationGap ? FIELD_SEPARATOR + verificationGap : ""}`;
       const groupLines = lines.get(group);
       if (groupLines) groupLines.push(row);
       else lines.set(group, [row]);
@@ -368,6 +389,7 @@ function render(records: Records, directory: string, revises?: string) {
       case "notPicked":
       case "notInvestigated":
       case "notAttempted":
+      case "partlyDeleted":
         kept++;
     }
     return { ...record, outcome };
