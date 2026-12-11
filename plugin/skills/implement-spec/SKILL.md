@@ -105,7 +105,7 @@ Apply [the shared found-defect route](skill://implement/END-STATE.md#found-defec
 
 For a blocking repair, assign the affected ticket's implementation owner a separate isolated repair attempt. If the defect has no ticket owner, assign the same implementer role. Use the step 4 assignment and evidence rules with a local repair work item in place of a tracker ticket. Give it the spec pointer, baseline reproduction, accepted repair scope, and affected proof. Keep its patch and evidence separate from ticket or review-fix hunks. Include any applicable Addon drafting and gate requirements.
 
-Use the step 5 Merger with that local work item as the ticket-mode landing subject. It lands one repair commit through the same branch, scope, and exact-tree proof guards. Record the repair SHA with the defect, not as a completed ticket or closing reference. Hold affected tickets and proof until the repair lands. Recheck the affected work on the repaired tip through the existing landing and proof routes. Preserve held patches and evidence under the worker lifecycle contract.
+Use the step 5 Merger with that local work item as the ticket-mode landing subject. It lands one repair commit through the same branch, scope, and exact-tree proof guards. Record the repair SHA with the defect, not as a completed ticket or closing reference. Hold affected tickets and proof until the repair lands. Then retire superseded repair attempts under [Retire superseded attempts](#retire-superseded-attempts). Recheck the affected work on the repaired tip through the existing landing and proof routes. Preserve held patches and evidence under the worker lifecycle contract.
 
 If a blocking found defect prevented a worker from returning a usable patch because baseline proof failed, record that ticket as held for the repair. Once the separate repair commit lands, put the held ticket back on the frontier once for a fresh attempt on the repaired integration tip. Pass the repair SHA and baseline evidence in its brief. Carry forward its attempt and retry counts without resetting any existing retry limit.
 
@@ -123,7 +123,11 @@ Otherwise, retain the worker's reported changed paths and evidence reference in 
 
 Spawn one `vstack-merger` via `task` (`agent: "vstack-merger"`): the ticket with its spec pointer, the captured patch path, the integration branch name, the worker's recorded base SHA, its reported changed paths, its evidence reference, the absolute shared ledger path and ticket's stable proof context for fallback checks, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: the main agent never merges a ticket itself, so report each unmerged patch path.
 
-Preserve the failed attempt's useful patch, retry inputs, and evidence outside its clone. Retain it while conflict resolution or the retry still needs it. Otherwise release it through the shared lifecycle contract.
+Preserve the failed attempt's useful patch, retry inputs, and evidence outside its clone. Retain it while conflict resolution or the retry still needs it. Otherwise release it through the shared lifecycle contract, and retire its Scratch folder as the next section says.
+
+#### Retire superseded attempts
+
+An attempt's Scratch folder is superseded once a later attempt of the same ticket, repair, or review wave has landed, been held with a stable patch copy, or been abandoned. Before retiring it, check that no later attempt's link, run record entry, held patch, or evidence reference points into the folder. Symlinks count, such as a later attempt's `baseline` link into the earlier attempt. Then run `bun "$(realpath skill://vstack-tmp/scripts/path.ts)" --retire <absolute attempt folder>` and record the retirement in the run record. Keep the final attempt of a landed ticket unretired: the close-out report and the accepted Verdict cite its evidence.
 
 If the Merger returns a branch guard failure or an incomplete rollback, stop the run before another landing or worker starts. For the branch guard, follow shared step 0b. After an incomplete rollback, resume only when the Shared checkout is safely restored.
 
@@ -131,7 +135,7 @@ For another landing failure, put the ticket back on the frontier once for a fres
 
 A ticket is complete when its commit is on the integration branch and no gating question about it is unanswered. Only a complete ticket satisfies a blocker, counts toward the spec, and becomes a closing reference. Keep the Merger's return with the ticket's handle, base SHA, changed paths, evidence reference, seam picks, open questions, patch path, and commit SHA or held patch in the run record.
 
-Once that integration commit has landed and nothing still needs its implementer, release the implementer and verify disappearance through the shared contract. Record the observed outcome beside the commit and preserved patch.
+Once that integration commit has landed and nothing still needs its implementer, release the implementer and verify disappearance through the shared contract. Record the observed outcome beside the commit and preserved patch. Then retire the ticket's superseded attempts under [Retire superseded attempts](#retire-superseded-attempts).
 
 Update the ticket's task only after its integration commit lands with no open gating question. Append a Timeline event with that SHA, the worker's captured red, green, and live proof, its seam record, and the Merger's recorded tree IDs and proof outcome. A held patch, failed worker, or failed merge stays visible with its blocker and evidence; none completes the ticket. Update the delivery table as each result arrives, not only at the final reply.
 
@@ -167,7 +171,7 @@ When skill://vstack-maintain is not loaded, record a stage-only wave with its id
 
 Spawn one `vstack-merger` via `task` (`agent: "vstack-merger"`): the stage-only wave with its conflict pointers, the captured patch path, the integration branch name, the fixer's recorded base SHA, its reported changed paths, its evidence reference, the absolute shared ledger path and wave's stable proof context for fallback checks, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: the main agent never lands this patch itself, so report the unmerged review-fix patch path.
 
-Use step 5's landing failure routes for the wave, including its hard stops and once-only fresh fixer attempt. On success, retain the Merger's common return and staged paths in the run record. Leave the wave staged for shared step 6.
+Use step 5's landing failure routes for the wave, including its hard stops and once-only fresh fixer attempt. On success, retain the Merger's common return and staged paths in the run record, and retire the wave's superseded attempts under [Retire superseded attempts](#retire-superseded-attempts). Leave the wave staged for shared step 6.
 
 When skill://vstack-maintain is loaded, apply the patch through its scoped gate landing rule. A conflict lands nothing. Use the once-only retry above to send the wave to a fresh isolated fixer from the current integration branch tip. Resolve the conflict there and rerun the scoped gate after the final edit before landing the new patch. A second failed apply leaves the fixes open. Never resolve a conflict by editing plugin text in the Shared checkout.
 
@@ -187,7 +191,7 @@ Then run shared step 7 once, up to the settled or capped End state. At close-out
 
 ### 9. Reconcile worker lifecycles
 
-Reconcile every implementer and review fixer, including failed, held, superseded, and retry attempts. Apply `skill://vstack-fan-out/WORKER-LIFECYCLE.md` to each. Release eligible workers without a picker and record the outcome and evidence for the [shared close-out report](skill://implement/END-STATE.md#close-out). Keep integration commits, stable held patches, and evidence outside released clones. This final accounting does not defer the earlier per-result and early-return duties.
+Reconcile every implementer and review fixer, including failed, held, superseded, and retry attempts. Apply `skill://vstack-fan-out/WORKER-LIFECYCLE.md` to each. Release eligible workers without a picker and record the outcome and evidence for the [shared close-out report](skill://implement/END-STATE.md#close-out). Keep integration commits, stable held patches, and evidence outside released clones. Retire each superseded attempt folder still unretired under [Retire superseded attempts](#retire-superseded-attempts). This final accounting does not defer the earlier per-result and early-return duties.
 
 ## Reply
 

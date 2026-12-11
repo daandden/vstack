@@ -196,6 +196,10 @@ _Avoid_: artifact dir, private root
 A vstack output kept under `~/.vstack/tmp/`, grouped by project and by the omp session that wrote it, until vstack-clean deletes it after a retention period. Temporary files a script creates and deletes itself are not Scratch. A later Stage of the same flow can continue a Flow page.
 _Avoid_: temp files, artifacts, tmp output
 
+**Retired Scratch**:
+Scratch of a running omp session that the run owning it has marked as no longer needed, such as a superseded attempt's output. vstack-clean can offer it before the session's other Scratch ages out.
+_Avoid_: stale Scratch, dead attempt, obsolete output
+
 **Flow**:
 Related vstack work on one change, tracker item, or topic across one or more skill runs. A standalone explanation can start a flow without a grill or a tracker item.
 _Avoid_: session, Matt run
