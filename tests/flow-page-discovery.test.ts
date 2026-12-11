@@ -177,7 +177,7 @@ const describeKind = (kind: string) => {
 
 function fromRequired(contract: Contract, path = "$"): unknown {
   if (contract.type === "literal") return contract.values!.includes("prose") ? "prose" : contract.values![0];
-  if (contract.type === "string") return path.endsWith(".title") ? "Which owner?" : `Value for ${path}`;
+  if (contract.type === "string") return path.endsWith(".title") ? "Which owner?" : `Value for ${path.replace(/[^a-z0-9]+/gi, " ")}`;
   if (contract.type === "array") return Array.from({ length: path.endsWith(".options") ? 2 : contract.min! }, (_, i) => fromRequired(contract.items!, `${path}[${i}]`));
   if (contract.type === "object") return Object.fromEntries(contract.required!.map(name => [name, fromRequired(contract.fields![name], `${path}.${name}`)]));
   throw new Error(`Choose a variant before constructing ${path}`);
@@ -229,6 +229,7 @@ test("discovered required non-Result fields validate, diagnose omissions and bad
   const contract = describeKind("round");
   const round = fromRequired(contract) as { questions: Pick<Question, "title" | "description" | "needs" | "options" | "brief">[] };
   round.questions[0]!.brief!.no_recommendation = "Both owners can do the work.";
+  round.questions[0]!.brief!.no_as_today = "Neither team owns the release.";
   expect(run(["open", "--skill", "implement", "--title", "Non-Result discovery"]).code).toBe(0);
   const before = run(["show"]).json;
   expect(run(["validate"], envelope(round))).toMatchObject({ code: 0, json: { ok: true, diagnostics: [] } });
@@ -323,6 +324,7 @@ test("non-Result discovery and validation follow the same changed option constra
   expect(run(["open", "--skill", "implement", "--title", "Changed option constraint"]).code).toBe(0);
   const round = fromRequired(describeKind("round")) as { questions: Pick<Question, "brief">[] };
   round.questions[0]!.brief!.no_recommendation = "Both owners can do the work.";
+  round.questions[0]!.brief!.no_as_today = "Neither team owns the release.";
   const refused = run(["validate"], envelope(round), wrapper);
   expect(refused.code).toBe(1);
   expect(refused.json.diagnostics).toContainEqual(expect.objectContaining({

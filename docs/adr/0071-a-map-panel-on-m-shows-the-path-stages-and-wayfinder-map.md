@@ -1,5 +1,7 @@
 # A Map panel on `m` shows the path, the Stages, and the wayfinder map
 
+> [ADR 20261202-the-flow-page-opens-on-one-question-at-a-time](20261202-the-flow-page-opens-on-one-question-at-a-time.md) replaces the Map panel with the Stages menu, one list on `m`. The Matt flow path moves into the Catch-up, and the ticket map moves to the Overview.
+
 > This amends [ADR 0063](0063-the-flow-page-shows-the-matt-flow-path-and-replies-name-no-next-skill.md): the Matt flow path leaves the top of the page.
 
 > [ADR 20261123-the-flow-page-leads-with-the-open-decision](20261123-the-flow-page-leads-with-the-open-decision.md) makes the Stages tab the full Stage list, with Stages that wait first and finished Stages folded by ticket.

@@ -114,7 +114,7 @@ For example, an invalid option's gains can produce:
 { "ok": false, "diagnostics": [{ "code": "invalid_type", "path": "$.items[0].questions[0].options[0].gains", "message": "must be array of non-empty strings", "allowed": "array of non-empty strings" }] }
 ```
 
-The codes are `required_field`, `unknown_field`, `invalid_type`, `invalid_enum`, `invalid_union`, `too_few_items`, `too_many_items`, `invalid_length`, `out_of_range`, `invalid_value`, `invalid_reference`, and `invalid_json`. Correct every reported field, validate again, then submit the unchanged contribution. `submit` uses the same validator and returns the same diagnostics if the Flow and files have not changed.
+The codes are `required_field`, `unknown_field`, `invalid_type`, `invalid_enum`, `invalid_union`, `too_few_items`, `too_many_items`, `too_many_words`, `invalid_length`, `out_of_range`, `invalid_value`, `invalid_reference`, and `invalid_json`. Correct every reported field, validate again, then submit the unchanged contribution. `submit` uses the same validator and returns the same diagnostics if the Flow and files have not changed.
 
 ## Discover contribution fields
 
@@ -144,9 +144,18 @@ A submit receipt holds the Flow and Stage ids, the committed `revision`, `live`,
 
 `ask.html` is the short form for the picker. Each question has its numbered title, and each option has its lettered label as the control's value. The controls use Flow question ids as names. They are radio buttons unless `multi` calls for checkboxes. A recommended option is checked. When there is no recommendation, nothing is selected. The Decision brief, descriptions, Today facts, figures, and the Flow URL stay off the form.
 
+For dirty checkout approvals, the form also shows the full checkout path, source repository, and investigation verdict beside each checkbox. The submitted value is still the plain lettered label. No checkout is preselected.
+
 `ask.questions` keeps the same ids, titles, labels, `multi` flags, and recommendation indices for checks and answer recording. Both fields follow declared round order, even when a re-ask keeps an earlier Q number. A repeated submit returns the same form, including when the stored receipt predates `ask.html`.
 
 ## Every ask in a Flow
+
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
 
 This contract applies only to enrolled runs. Outside a Flow, use plain `ask` as the Stage entry rule says. Inside a Flow, every ordinary question follows this sequence:
 

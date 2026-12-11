@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, type BigIntStats } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -6,7 +7,7 @@ import { commonDirHash, GLOBAL_KEY, projectKeyOf, repoKey, scratchRoot } from ".
 import { addAliases, aliasesOf, closedAt, SLUG, upgrade, type State } from "./model.ts";
 import { Refusal } from "./fields.ts";
 import { measureEntry, removeEntry, writeAtomic } from "./files.ts";
-import { projectDatabase, and, eq, aliases, bindings, flows, identities, learningProgress, migrations, observationContexts, readerComments } from "./database-runtime.js";
+import { projectDatabase, and, eq, aliases, bindings, flowActivity, flows, identities, learningProgress, migrations, observationContexts, readerComments } from "./database-runtime.js";
 import type { Comments } from "./comments.ts";
 import type { Learning } from "./learning.ts";
 import { authoringContexts, type AuthoringContext, type ProjectRegistration } from "./observations.ts";
@@ -52,8 +53,11 @@ export class FlowStore {
   private row(id: string) { return this.db.select().from(flows).where(eq(flows.id, id)).get(); }
   private folder(id: string): string | undefined {
     const row = this.db.select({ folder: flows.folder }).from(flows).where(eq(flows.id, id)).get();
-    if (!row || !SLUG.test(row.folder)) return undefined;
-    const folder = join(this.dir, row.folder);
+    return row && this.contentFolder(row.folder);
+  }
+  private contentFolder(name: string): string | undefined {
+    if (!SLUG.test(name)) return undefined;
+    const folder = join(this.dir, name);
     if (!existsSync(folder)) return undefined;
     if (this.confined && (!lstatSync(folder).isDirectory() || realpathSync(folder) !== folder || !realpathSync(folder).startsWith(realpathSync(this.dir) + sep))) return undefined;
     return folder;
@@ -73,6 +77,18 @@ export class FlowStore {
   summary(id: string) {
     const row = this.db.select({ id: flows.id, revision: flows.revision }).from(flows).where(eq(flows.id, id)).get();
     return row && this.folder(id) ? { flow: row.id, revision: row.revision, aliases: this.db.select({ alias: aliases.alias }).from(aliases).where(eq(aliases.flow, id)).orderBy(aliases.position).all().map(a => a.alias) } : undefined;
+  }
+  *activities() {
+    const path = join(this.scratch, "flow.db");
+    if (this.confined && lstatSync(path, { throwIfNoEntry: false }) && realpathSync(path) !== path) return;
+    const db = this.db;
+    const { recordedSince } = db.select().from(flowActivity).get()!;
+    for (const { folder, state, revision, revisionAt, stampedRevision } of db.select({
+      folder: flows.folder, state: flows.state, revision: flows.revision, revisionAt: flows.revisionAt, stampedRevision: flows.stampedRevision,
+    }).from(flows).all()) {
+      const at = revision === stampedRevision ? revisionAt : null;
+      if (this.contentFolder(folder)) yield { state: upgrade(state), since: at ?? recordedSince, exact: at !== null };
+    }
   }
   hasId(id: string): boolean { return this.db.select().from(identities).where(eq(identities.id, id)).get() !== undefined; }
   findIds(alias: string): { flow: { id: string } }[] {
@@ -119,10 +135,11 @@ export class FlowStore {
   commit<T>(id: string, fn: (state: State, write: FlowWrite) => T): T {
     return this.migrating(() => {
       const folder = this.requireFolder(id);
-      return fn(upgrade(this.row(id)!.state), this.writer(folder));
+      const state = upgrade(this.row(id)!.state);
+      return fn(state, this.writer(folder, state.revision));
     });
   }
-  private save(folder: string, state: State, captured?: Captured): void {
+  private save(folder: string, state: State, captured?: Captured, revisionAt?: number): void {
     for (const [file, bytes] of captured ?? []) {
       const path = join(folder, "assets", file);
       if (existsSync(path)) continue;
@@ -131,20 +148,23 @@ export class FlowStore {
     }
     const row = { id: state.flow.id, folder: basename(folder), state, revision: state.revision, slug: state.flow.slug, title: state.flow.title, created: state.flow.created, closed: closedAt(state) ?? null };
     this.db.insert(identities).values({ id: state.flow.id }).onConflictDoNothing().run();
-    this.db.insert(flows).values(row).onConflictDoUpdate({ target: flows.id, set: row }).run();
+    const written = revisionAt === undefined ? row : { ...row, revisionAt, stampedRevision: state.revision };
+    this.db.insert(flows).values(written).onConflictDoUpdate({ target: flows.id, set: written }).run();
     for (const [position, alias] of aliasesOf(state).entries()) this.db.insert(aliases).values({ flow: state.flow.id, alias, lookup: lookup(alias), position }).onConflictDoUpdate({ target: [aliases.flow, aliases.alias], set: { position } }).run();
     if (state.migrated) this.registerMigration({ source: state.migrated.from, flow: state.flow.id, sha256: state.migrated.sha256 });
   }
-  private writer(folder: string): FlowWrite {
+  private writer(folder: string, priorRevision = -1): FlowWrite {
+    const save = (dest: string, state: State, captured?: Captured) =>
+      this.save(dest, state, captured, state.revision > priorRevision ? Date.now() : undefined);
     return {
-      save: (state, captured) => this.save(folder, state, captured),
+      save: (state, captured) => save(folder, state, captured),
       move: (state, to) => {
         const from = basename(folder), dest = join(this.dir, to);
         if (dest === folder) throw new Refusal(`Flow ${state.flow.id} is already in ${to}`);
         if (existsSync(dest)) throw new Refusal(`${to} is taken in this project; choose another folder key`);
         try { renameSync(folder, dest); }
         catch (error) { throw new Refusal(`could not move Flow ${state.flow.id} to ${to} (${(error as Error).message}); it stays in ${from}`); }
-        try { addAliases(state, [`folder:${to}`]); this.save(dest, state); }
+        try { addAliases(state, [`folder:${to}`]); save(dest, state); }
         catch (error) { renameSync(dest, folder); throw error; }
         return { flow: state.flow.id, revision: state.revision, moved_from: from };
       },
@@ -153,13 +173,6 @@ export class FlowStore {
   readComments(id: string): Comments {
     this.requireFolder(id);
     return this.db.select().from(readerComments).where(eq(readerComments.flow, id)).get()?.data ?? { version: 1, comments: [] };
-  }
-  updateComments<T>(id: string, fn: (saved: Comments, state: State) => T): T {
-    return this.commit(id, state => {
-      const saved = this.readComments(id), result = fn(saved, state);
-      this.db.insert(readerComments).values({ flow: id, data: saved }).onConflictDoUpdate({ target: readerComments.flow, set: { data: saved } }).run();
-      return result;
-    });
   }
   readLearning(id: string): Learning {
     this.requireFolder(id);
@@ -273,7 +286,7 @@ export class FlowStore {
     const entry = basename(path);
     if (entry.startsWith(".")) return { path, entry, registry: true, folderIdentity: "", size: 0, retention: "unreadable" };
     const row = this.db.select(retentionColumns).from(flows).where(eq(flows.folder, entry)).get();
-    return retentionEntry(path, st, row && indexRetention(this.db, this.key, [row]).get(entry));
+    return retentionEntry(path, st, row && indexRetention(this.connection.sqlite, this.key, [row]).get(entry));
   }
   delete(path: string, recheck: (entry: FlowRetentionEntry) => string | undefined): string | undefined {
     let staged: string | undefined;
@@ -321,7 +334,6 @@ export function hostedStore(home: string, key: string): FlowStore | undefined {
 }
 
 export type FlowRetentionEntry = { path: string; entry: string; registry: boolean; folderIdentity: string; size: number; retention: Retention };
-type Db = ReturnType<typeof projectDatabase>["db"];
 const retentionColumns = { folder: flows.folder, id: flows.id, revision: flows.revision, closed: flows.closed };
 type FlowRow = { folder: string; id: string; revision: number; closed: string | null };
 type IndexedRetention = FlowRow & { project?: FlowProject; lastActive?: string };
@@ -346,23 +358,23 @@ function projectEvidence(key: string, contexts: AuthoringContext[]): FlowProject
   return contexts.some(({ cwd }) => absolute(cwd) && existsSync(cwd) && checkoutOf(key, cwd)) ? "present" : "unidentified";
 }
 
-function newestActivity(db: Db, id: string, contexts: AuthoringContext[]): string | undefined {
+function newestActivity(sqlite: Database, id: string, contexts: AuthoringContext[]): string | undefined {
   try {
-    const s = upgrade(db.select({ state: flows.state }).from(flows).where(eq(flows.id, id)).get()!.state);
+    const s = upgrade(JSON.parse(sqlite.query<{ state: string }, [string]>("SELECT state FROM flows WHERE id = ?").get(id)!.state));
     const times = [s.flow.created, ...s.stages.flatMap(st => [st.opened, st.finished]), ...s.rounds.map(r => r.time), ...s.lifecycle.map(l => l.time), ...contexts.map(c => c.time)];
     const stamps = times.map(t => typeof t === "string" ? Date.parse(t) : NaN).filter(Number.isFinite);
     return stamps.length ? new Date(Math.max(...stamps)).toISOString() : undefined;
   } catch { return undefined; }
 }
 
-function indexRetention(db: Db, key: string, rows: FlowRow[]): Map<string, IndexedRetention> {
+function indexRetention(sqlite: Database, key: string, rows: FlowRow[]): Map<string, IndexedRetention> {
   const out = new Map<string, IndexedRetention>(rows.map(row => [row.folder, row]));
   const open = rows.filter(row => row.closed === null);
   if (!open.length || key === GLOBAL_KEY) return out;
-  const contexts = new Map(db.select().from(observationContexts).all().map(row => [row.flow, authoringContexts(row.data)]));
+  const contexts = new Map(sqlite.query<{ flow: string; data: string }, []>("SELECT flow, data FROM observation_contexts").all().map(row => [row.flow, authoringContexts(JSON.parse(row.data))]));
   const project = projectEvidence(key, [...contexts.values()].flat());
   for (const row of open) {
-    out.set(row.folder, { ...row, project, ...(project === "gone" ? { lastActive: newestActivity(db, row.id, contexts.get(row.id) ?? []) } : {}) });
+    out.set(row.folder, { ...row, project, ...(project === "gone" ? { lastActive: newestActivity(sqlite, row.id, contexts.get(row.id) ?? []) } : {}) });
   }
   return out;
 }
@@ -435,9 +447,9 @@ function indexedRetention(projectScratch: string): Map<string, IndexedRetention>
         throw new Error("Flow database changed during listing");
       }
     }
-    const { db, sqlite } = projectDatabase(copy, true);
+    const sqlite = new Database(copy, { readonly: true, strict: true });
     try {
-      return indexRetention(db, basename(projectScratch), db.select(retentionColumns).from(flows).all());
+      return indexRetention(sqlite, basename(projectScratch), sqlite.query<FlowRow, []>("SELECT folder, id, revision, closed FROM flows").all());
     } finally { sqlite.close(); }
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }

@@ -298,8 +298,8 @@ test("submit returns the same short ask form for a new round, a repeat, and a pr
   const next = round(
     question("commands", {
       multi: true,
-      title: `Use /skill:<name> & "quotes" and 'marks'?`,
-      description: "Read https://example.com/context first.",
+      title: `Use <name> & "quotes" and 'marks'?`,
+      description: "Both forms support custom arguments.",
       today: [{ text: "The old command still runs.", source: "config.ts:1" }],
       needs: [{ need: "See the configured command.", kind: "source-excerpt" }],
       figures: [{ text: "enabled = true", kind: "source-excerpt" }],
@@ -314,7 +314,7 @@ test("submit returns the same short ask form for a new round, a repeat, and a pr
   const questions = [
     {
       id: refs.commands,
-      question: `Q2. Use /skill:<name> & "quotes" and 'marks'?`,
+      question: `Q2. Use <name> & "quotes" and 'marks'?`,
       options: [{ label: "A. Keep defaults" }, { label: `B. Use <custom> & "quoted" 'args'` }],
       multi: true, recommended: 1,
     },
@@ -329,7 +329,7 @@ test("submit returns the same short ask form for a new round, a repeat, and a pr
   expect(ask.html).toBeString();
   expect(ask.html.replace(/>\s+</g, "><")).toBe([
     "<form><fieldset>",
-    "<legend>Q2. Use /skill:&lt;name&gt; &amp; &quot;quotes&quot; and &#x27;marks&#x27;?</legend>",
+    "<legend>Q2. Use &lt;name&gt; &amp; &quot;quotes&quot; and &#x27;marks&#x27;?</legend>",
     `<label><input type="checkbox" name="${refs.commands}" value="A. Keep defaults">A. Keep defaults</label>`,
     `<label><input type="checkbox" name="${refs.commands}" value="B. Use &lt;custom&gt; &amp; &quot;quoted&quot; &#x27;args&#x27;" checked>B. Use &lt;custom&gt; &amp; &quot;quoted&quot; &#x27;args&#x27;</label>`,
     "</fieldset><fieldset>",

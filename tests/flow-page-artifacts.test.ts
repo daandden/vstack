@@ -173,7 +173,7 @@ test("captured figures and option previews survive source changes and serve only
 test("a Mermaid diagram source is captured once, satisfies diagram needs, and is served as the stored text", async () => {
   const home = world();
   const opened = ok(run(home, ["open", "--skill", "grill-me", "--title", "Diagram source"]));
-  const source = 'flowchart TD\n  a1["Read the page"]:::actor --> a2["Answer the question"]:::ok\n  class a2 ok\n  click a1 callback\n  click a2 href "https://example.com"\n';
+  const source = 'flowchart TD\n  a1["Read the page"]:::actor -->|A| a2["Answer the question"]:::ok\n  class a2 ok\n  click a1 callback\n  click a2 href "https://example.com"\n';
   writeFileSync(join(root, "reading.mmd"), source);
   const diagram = { kind: "attachment", ref: "flow", type: "mermaid", caption: "Reading then answering", origin: "Mermaid source reading.mmd", path: "reading.mmd", focus: ["a2"] };
   const round = (figure: object) => ({ kind: "round", now: "The question includes captured media for review.", questions: [{ ref: "order", title: "Which order?", brief: decisionBrief("Which order"), description: "Compare the reading order.", needs: [{ need: "Follow today's reading steps.", kind: "context-diagram" }, { need: "Compare where each option answers.", kind: "option-diagram" }], figures: [{ ...figure, kind: "context-diagram" }, { ...figure, kind: "option-diagram" }], options: [{ label: "Read first", does: "Reads before answering", gains: ["Context"], costs: ["Time"] }] }] });

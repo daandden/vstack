@@ -32,6 +32,8 @@ export const same = (a: string, b: string) => Buffer.byteLength(a) === Buffer.by
 export const capability = (secret: string, key: string, id: string) => createHmac("sha256", secret).update(`flow-read-v1\n${key}\n${id}`).digest("hex");
 export const attest = (control: string, nonce: string, version: string, instance: string) => createHmac("sha256", control).update(`flow-host-proof-v1\n${nonce}\n${version}\n${instance}`).digest("hex");
 export const flowUrl = (port: number, secret: string, key: string, id: string) => `${originOf(port)}/f/${encodeURIComponent(key)}/${id}/${capability(secret, key, id)}/`;
+export const projectCapability = (secret: string, key: string) => createHmac("sha256", secret).update(`flow-project-read-v1\n${key}`).digest("hex");
+export const allTasksPath = (secret: string, key: string) => `/tasks/${encodeURIComponent(key)}/${projectCapability(secret, key)}/`;
 
 export const readerDir = resolve(process.env.FLOW_READER_ASSETS ?? join(import.meta.dir, "..", "reader"));
 

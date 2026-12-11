@@ -1,5 +1,12 @@
 # Create a Design baseline
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+
+
 1. Use the [live targeting and save rules](../SKILL.md) to save any unsaved changes in the named document. Record the full lowercase SHA-256 with `shasum -a 256 "$saved_fig"`.
 2. Use the PikPak folder the user names or the folder recorded with this change's earlier Design baseline. There is no project default. Resolve the destination to a folder ID before the agreement question. Apply the [Settle-or-ask test](../../../rules/vstack-settle-or-ask.md) if the destination is unclear.
 3. Ask one agreement question that names the saved `.fig` path, its full SHA-256, the page and frame node IDs, and the resolved PikPak folder name and ID. The question covers approval of the frames and transfer of those exact bytes to that folder. Use `ask` under `skill://flow-page`'s "Every ask in a Flow" contract, or plain `ask` outside a Flow. Return open questions to the coordinator when delegated. Proceed only after recorded explicit approval. Reuse recorded agreement only if it covers those frames, bytes, and destination. No separate transfer question is needed.
