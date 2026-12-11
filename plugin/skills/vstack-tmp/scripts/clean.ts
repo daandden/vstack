@@ -141,12 +141,18 @@ if (!values.delete) {
   });
   const reasons = new Map<string, number>();
   for (const reason of inventoryIssues) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
-  let kept = 0;
-  for (const { status } of inventory) {
-    if (status.state === "kept") kept++;
-    else if (status.state === "withheld") reasons.set(status.reason, (reasons.get(status.reason) ?? 0) + 1);
+  const keptReasons = new Map<string, { reason: string; count: number; size: number }>();
+  for (const { status, size } of inventory) {
+    if (status.state === "kept") {
+      const group = keptReasons.get(status.reason);
+      if (group) { group.count++; group.size += size; }
+      else keptReasons.set(status.reason, { reason: status.reason, count: 1, size });
+    } else if (status.state === "withheld") reasons.set(status.reason, (reasons.get(status.reason) ?? 0) + 1);
   }
-  await print({ root, older_than: olderThan, rows, kept, withheld: [...reasons].map(([reason, count]) => ({ reason, count })) });
+  const kept_by_reason = [...keptReasons.values()]
+    .sort((a, b) => b.size - a.size || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
+  const kept = kept_by_reason.reduce((total, group) => total + group.count, 0);
+  await print({ root, older_than: olderThan, rows, kept, kept_by_reason, withheld: [...reasons].map(([reason, count]) => ({ reason, count })) });
   process.exit(0);
 }
 
