@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "`/vstack-clean` offers an open Flow whose project repository was deleted or moved, labeled `project repository not found`, once the Flow has been idle longer than the cleanup age, at least 15 days. Each Flow write records its project's git common dir. A removed worktree alone never makes a project gone, and a Flow whose project cannot be identified is withheld (#729, ADR 20261210-cleanup-offers-open-flows-whose-project-is-gone)."
+  ]
+}

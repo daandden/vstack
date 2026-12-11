@@ -15,7 +15,7 @@ The model-free `/vstack-clean [age]` Command opens the Scratch cleanup popup ove
 - `clean-error` a failed listing shows `Scratch cleanup failed` and Retry. An interrupted delete shows `Delete did not finish` and List again. The new list starts unticked.
 - `clean-close` Esc, Close, or focus leaving the popup closes it, in every state including confirmation.
 - `clean-close-during-delete` a delete already started finishes on disk after the popup closes.
-- `clean-open-flow` an open Flow older than the age is never listed; it counts as kept.
+- `clean-open-flow` an open Flow older than the age is never listed while its project repository exists; it counts as kept.
 - `clean-unlinked` with the plugin unlinked, real `/vstack-clean` refuses in omp and opens nothing.
 - `clean-replace` another trigger replaces the open popup rather than adding one.
 - `clean-reload` plugin reload closes stale popup panes.

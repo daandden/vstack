@@ -117,6 +117,15 @@ export function editStoredFlow(home: string, flow: string, edit: (state: State) 
   db.close();
 }
 
+export function editStoredObservation(home: string, flow: string, edit: (registration: any) => any): void {
+  const { db } = stored(home, flow);
+  const saved = db.query<{ data: string }, [string]>("SELECT data FROM observation_contexts WHERE flow = ?").get(flow);
+  const registration = edit(saved ? JSON.parse(saved.data) : undefined);
+  if (registration === undefined) db.query("DELETE FROM observation_contexts WHERE flow = ?").run(flow);
+  else db.query("INSERT INTO observation_contexts (flow, data) VALUES (?, ?) ON CONFLICT(flow) DO UPDATE SET data = excluded.data").run(flow, JSON.stringify(registration));
+  db.close();
+}
+
 export function editStoredComments(home: string, flow: string, edit: (comments: any, state: State) => void): void {
   const { db, row } = stored(home, flow);
   const comments = JSON.parse(db.query<{ data: string }, [string]>("SELECT data FROM reader_comments WHERE flow = ?").get(flow)!.data);
