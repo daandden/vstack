@@ -90,7 +90,7 @@ A Flow is open until it is closed. The skill that runs its last Stage says when 
 
 `show` prints `open` and the `lifecycle` records, oldest first. The page heading says when the Flow was closed or reopened.
 
-Scratch cleanup never deletes an open Flow. It offers a closed Flow for deletion only after the Flow has been closed for 15 days, and the user still confirms the deletion. Reading the page, `show`, and `find` never move that date. The Flow's data and captured files go together. Its id is never used again, so a later command that names it is refused with the report that its content is gone.
+Scratch cleanup offers a Flow for deletion 15 days after its retention starts, and the user still confirms the deletion. A closed Flow's retention starts at its close. An open Flow's starts at its latest Stage finish once the Flow is settled: every Stage is finished with a recorded finish time, no blocker is open, no task is pending or active, and its End state is `none`, reached, or never requested. Any other open Flow is never offered. A new Stage unsettles the Flow until it finishes. Reading the page, `show`, and `find` never move these dates. The Flow's data and captured files go together. Its id is never used again, so a later command that names it is refused with the report that its content is gone.
 
 ## Submit a contribution
 

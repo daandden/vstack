@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ENV, git } from "./support/fixture.ts";
-import { flowMetadataPaths, storedFolder, touchStoredFiles } from "./support/flow-store.ts";
+import { editStoredFlow, flowMetadataPaths, legacyFlowFixture, storedFolder, touchStoredFiles } from "./support/flow-store.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const CLEAN = join(import.meta.dir, "..", "plugin", "skills", "vstack-tmp", "scripts", "clean.ts");
@@ -62,18 +62,103 @@ function finishedFlow(w: ReturnType<typeof world>, session = "s-1") {
   return { ...o, folder: storedFolder(w.at.home, o.flow) };
 }
 const lifecycleTime = (at: At, flow: string): number => Date.parse(ok(run(["show", "--flow", flow], at)).lifecycle.at(-1).time);
+const lastFinish = (at: At, flow: string): string => ok(run(["show", "--flow", flow], at)).stages.map((st: { finished: string }) => st.finished).sort((a: string, b: string) => Date.parse(a) - Date.parse(b)).at(-1);
 
 
-test("an open Flow is never listed or deleted, however old its files are", () => {
+test("a settled Flow becomes eligible 15 days after its latest Stage finishes, whatever its file times say", () => {
   const w = world();
   const f = finishedFlow(w);
-  const opened = Date.now();
-  touchStoredFiles(f.folder, opened - 2000 * DAY);
+  const at = Date.parse(lastFinish(w.at, f.flow));
   expect(ok(run(["show", "--flow", f.flow], w.at)).open).toBe(true);
+  touchStoredFiles(f.folder, at - 1000 * DAY);
 
-  for (const age of ["90d", "1d", "1h"]) expect(listed(clean(w.at, opened, 500, "--older-than", age))).not.toContain(f.folder);
-  expect(existsSync(f.folder)).toBe(true);
+  expect(listed(clean(w.at, at, 14))).not.toContain(f.folder);
+  expect(listed(clean(w.at, at, 16, "--older-than", "30d"))).not.toContain(f.folder);
+  const row = ok(clean(w.at, at, 16)).rows.find((row: { path: string }) => row.path === f.folder);
+  expect(row).toMatchObject({ age_days: 16, settled: lastFinish(w.at, f.flow) });
+  expect(row).not.toHaveProperty("closed");
   expect(ok(run(["show", "--flow", f.flow], w.at)).flow.id).toBe(f.flow);
+});
+
+test("a Flow with a Stage in progress, open work, or an unreached End state is never listed, however old", () => {
+  const w = world();
+  const busy = ok(run(["open", "--title", "Busy", "--skill", "explain"], w.at, "s-busy"));
+  const flows: [string, string, boolean][] = [[storedFolder(w.at.home, busy.flow), "Stage in progress", false]];
+  const resolveLater = (refs: Record<string, string>) => [{ kind: "blocker", blocker: refs.b, resolved: "Owner answered" }, { kind: "end-state", reached: "commit", evidence: ["abc123"] }];
+  const cases: [string, object[], boolean, ((refs: Record<string, string>) => object[])?][] = [
+    ["pending task", [{ kind: "task", title: "Next", state: "pending" }], false],
+    ["active task", [{ kind: "task", title: "Now", state: "active" }], false],
+    ["open blocker", [{ kind: "blocker", text: "Waits on the owner" }], false],
+    ["unreached End state", [{ kind: "end-state", requested: "shipped" }, { kind: "end-state", reached: "commit", evidence: ["abc123"] }], false],
+    ["settled work", [{ kind: "task", ref: "t", title: "Done", state: "done", evidence: ["bun test: 1 pass"] }, { kind: "blocker", ref: "b", text: "Was blocked", tasks: ["t"] }, { kind: "end-state", requested: "commit" }], true, resolveLater],
+    ["no delivery", [{ kind: "task", title: "Skipped", state: "skipped", reason: "Not needed" }, { kind: "end-state", requested: "none" }], true],
+  ];
+  for (const [title, items, settled, then] of cases) {
+    const session = `s-${flows.length}`;
+    const o = ok(run(["open", "--title", title, "--skill", "explain"], w.at, session));
+    const refs = ok(run(["submit"], w.at, session, contribution(...items))).refs;
+    if (then) ok(run(["submit"], w.at, session, contribution(...then(refs))));
+    ok(run(["submit"], w.at, session, contribution(FINISH)));
+    flows.push([storedFolder(w.at.home, o.flow), title, settled]);
+  }
+  for (const [folder] of flows) touchStoredFiles(folder, Date.now() - 2000 * DAY);
+
+  const rows = listed(clean(w.at, Date.now(), 500, "--older-than", "90d"));
+  for (const [folder, title, settled] of flows) expect([title, rows.includes(folder)]).toEqual([title, settled]);
+  for (const [folder] of flows) expect(existsSync(folder)).toBe(true);
+});
+
+test.each([
+  ["missing", undefined],
+  ["unparseable", "not a timestamp"],
+] as const)("Stage finish time (%s) keeps its Flow protected", (_label, finish) => {
+  const w = world();
+  const f = finishedFlow(w);
+  ok(run(["open", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
+  ok(run(["submit"], w.at, "s-2", contribution(FINISH)));
+  const now = Date.now();
+  const selected = snapshotFor(clean(w.at, now, 500), f.folder);
+  editStoredFlow(w.at.home, f.flow, state => { state.stages[1].finished = finish; });
+
+  const listing = ok(clean(w.at, now, 500));
+  expect(listing.rows).toEqual([]);
+  expect(listing.kept).toBe(1);
+  const result = ok(clean(w.at, now, 500, "--delete", selected));
+  expect(result.deleted).toEqual([]);
+  expect(result.skipped).toMatchObject([{ path: f.folder, reason: "Open Flow" }]);
+  expect(existsSync(f.folder)).toBe(true);
+});
+
+test("a settled Flow saved before SQLite is listed by its latest Stage finish and deleted on confirmation", () => {
+  const w = world();
+  const legacy = legacyFlowFixture(w.at.home, w.project);
+  const finished = new Date(Date.now() - 40 * DAY).toISOString();
+  legacy.state.stages = legacy.state.stages.map(st => ({ ...st, state: "finished", finished }));
+  writeFileSync(legacy.source, JSON.stringify(legacy.state));
+
+  const listing = clean(w.at, Date.now(), 0);
+  expect(ok(listing).rows.find((row: { path: string }) => row.path === legacy.folder)).toMatchObject({ settled: finished, age_days: 40 });
+  const result = ok(clean(w.at, Date.now(), 0, "--delete", snapshotFor(listing, legacy.folder)));
+  expect(result.deleted).toMatchObject([{ removed: [legacy.folder] }]);
+  expect(existsSync(legacy.folder)).toBe(false);
+});
+
+test("a settled Flow that gains a Stage after listing is skipped on delete, and its clock restarts at that Stage's finish", () => {
+  const w = world();
+  const f = finishedFlow(w);
+  const at = Date.parse(lastFinish(w.at, f.flow));
+  const selected = snapshotFor(clean(w.at, at, 16), f.folder);
+
+  ok(run(["open", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
+  const result = ok(clean(w.at, at, 16, "--delete", selected));
+  expect(result.deleted).toEqual([]);
+  expect(result.skipped).toMatchObject([{ path: f.folder, reason: "Open Flow" }]);
+  expect(existsSync(f.folder)).toBe(true);
+
+  ok(run(["submit"], w.at, "s-2", contribution(FINISH)));
+  const later = Date.parse(lastFinish(w.at, f.flow));
+  expect(listed(clean(w.at, later, 14))).not.toContain(f.folder);
+  expect(listed(clean(w.at, later, 16))).toContain(f.folder);
 });
 
 test("a closed Flow becomes eligible 15 days after its close, whatever its file times or reads say", () => {
@@ -92,7 +177,9 @@ test("a closed Flow becomes eligible 15 days after its close, whatever its file 
   expect(lifecycleTime(w.at, f.flow)).toBe(at);
   touchStoredFiles(f.folder, at + 15 * DAY);
   const due = ok(clean(w.at, at, 16));
-  expect(due.rows.find((row: { path: string }) => row.path === f.folder).age_days).toBe(16);
+  const row = due.rows.find((row: { path: string }) => row.path === f.folder);
+  expect(row).toMatchObject({ age_days: 16, closed: ok(run(["show", "--flow", f.flow], w.at)).lifecycle.at(-1).time });
+  expect(row).not.toHaveProperty("settled");
   expect(listed(clean(w.at, at, 10, "--older-than", "1d"))).not.toContain(f.folder);
 });
 

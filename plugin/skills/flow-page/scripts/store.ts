@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { repoKey, scratchRoot } from "../../vstack-tmp/scripts/scratch.ts";
 import { addAliases, aliasesOf, closedAt, SLUG, upgrade, type State } from "./model.ts";
+import { settledAt } from "./progress.ts";
 import { Refusal } from "./fields.ts";
 import { measureEntry, removeEntry, writeAtomic } from "./files.ts";
 import { projectDatabase, and, eq, aliases, bindings, flowActivity, flows, identities, learningProgress, migrations, observationContexts, readerComments } from "./database-runtime.js";
@@ -19,7 +20,8 @@ const lookup = (alias: string) => /^(spec|ticket):/.test(alias) ? alias.toLowerC
 export type Binding = { flow: string; stage: string; session: string; agent: string; bound: string };
 type MigrationIdentity = { source: string; flow: string; sha256: string };
 export const CLOSED_RETENTION = 15 * 86_400_000;
-export type Retention = { flow: string; closed?: string } | "unreadable";
+export type RetentionStart = { closed: string } | { settled: string };
+export type Retention = { flow: string; since?: RetentionStart } | "unreadable";
 type Captured = ReadonlyMap<string, Uint8Array>;
 export type FlowWrite = {
   save: (state: State, captured?: Captured) => void;
@@ -280,7 +282,7 @@ export class FlowStore {
   retention(path: string, st: BigIntStats): FlowRetentionEntry {
     const entry = basename(path);
     if (entry.startsWith(".")) return { path, entry, registry: true, folderIdentity: "", size: 0, retention: "unreadable" };
-    const row = this.db.select({ id: flows.id, closed: flows.closed }).from(flows).where(eq(flows.folder, entry)).get();
+    const row = this.db.select({ id: flows.id, closed: flows.closed, state: flows.state }).from(flows).where(eq(flows.folder, entry)).get();
     return retentionEntry(path, st, row);
   }
   delete(path: string, recheck: (entry: FlowRetentionEntry) => string | undefined): string | undefined {
@@ -329,7 +331,13 @@ export function hostedStore(home: string, key: string): FlowStore | undefined {
 }
 
 export type FlowRetentionEntry = { path: string; entry: string; registry: boolean; folderIdentity: string; size: number; retention: Retention };
-type IndexedRetention = { id: string; closed: string | null };
+type IndexedRetention = { id: string; closed: string | null; state: State };
+
+function retentionStart(closed: string | null | undefined, state: State): RetentionStart | undefined {
+  if (closed) return { closed };
+  const settled = settledAt(state);
+  return settled ? { settled } : undefined;
+}
 
 function retentionEntry(path: string, st: BigIntStats, row?: IndexedRetention, allowLegacy = false): FlowRetentionEntry {
   const base = { path, entry: basename(path), registry: false, folderIdentity: `${st.dev}:${st.ino}:${st.birthtimeNs}`, size: 0 };
@@ -337,14 +345,14 @@ function retentionEntry(path: string, st: BigIntStats, row?: IndexedRetention, a
   try {
     let retention: Retention = "unreadable";
     if (row) {
-      retention = { flow: row.id, ...(row.closed === null ? {} : { closed: row.closed }) };
+      retention = { flow: row.id, since: retentionStart(row.closed, row.state) };
     } else if (allowLegacy) {
       const data = join(path, "data");
       if (lstatSync(data, { throwIfNoEntry: false })?.isDirectory()) {
         const source = join(data, "state.json");
         if (lstatSync(source, { throwIfNoEntry: false })?.isFile()) {
           const state = upgrade(JSON.parse(readFileSync(source, "utf8")));
-          if (SLUG.test(state.flow.id)) retention = { flow: state.flow.id, closed: closedAt(state) };
+          if (SLUG.test(state.flow.id)) retention = { flow: state.flow.id, since: retentionStart(closedAt(state), state) };
         }
       }
     }
@@ -398,8 +406,8 @@ function indexedRetention(projectScratch: string): Map<string, IndexedRetention>
     }
     const sqlite = new Database(copy, { readonly: true, strict: true });
     try {
-      const rows = sqlite.query<IndexedRetention & { folder: string }, []>("SELECT folder, id, closed FROM flows").all();
-      return new Map(rows.map(row => [row.folder, row]));
+      const rows = sqlite.query<{ folder: string; id: string; closed: string | null; state: string }, []>("SELECT folder, id, closed, state FROM flows").all();
+      return new Map(rows.map(row => [row.folder, { id: row.id, closed: row.closed, state: JSON.parse(row.state) as State }]));
     } finally { sqlite.close(); }
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }

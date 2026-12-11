@@ -90,9 +90,10 @@ export function flowStatus(entry: FlowRetentionEntry, ctx: CleanupContext): { st
   const retention = entry.retention;
   if (entry.registry) return { age: 0, status: kept("Flow registry") };
   if (retention === "unreadable") return { age: 0, status: withheld("Flow state or files are unreadable") };
-  if (!retention.closed) return { age: 0, status: kept("Open Flow") };
-  const age = ctx.now - Date.parse(retention.closed);
-  if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow close time is unreadable") };
+  const since = retention.since;
+  if (!since) return { age: 0, status: kept("Open Flow") };
+  const age = ctx.now - Date.parse("closed" in since ? since.closed : since.settled);
+  if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow retention start is unreadable") };
   return { age, status: age > Math.max(ctx.ttl, CLOSED_RETENTION) ? offered : kept("Newer than the TTL") };
 }
 
