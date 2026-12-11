@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { removeEntry } from "../../flow-page/scripts/files.ts";
 import { prepareStorage } from "../../flow-page/scripts/live.ts";
 import { compactFlowDatabase, deleteFlowEntry } from "../../flow-page/scripts/store.ts";
-import { buildRows, DAY, flowStatus, parseRetiredName, readDeleteEvidence, recheckRowLeases, settleDeleteEvidence, type CleanupContext, type Row, type RowKey } from "./cleanup-rows.ts";
+import { buildRows, DAY, flowStatus, parseRetiredName, projectGone, readDeleteEvidence, recheckRowLeases, settleDeleteEvidence, type CleanupContext, type Row, type RowKey } from "./cleanup-rows.ts";
 import { isScratchSessionId, scratchRoot, SESSION_MARK, TICKETS_KIND } from "./scratch.ts";
 import { sessionTitles } from "./session-archives.ts";
 
@@ -74,7 +74,9 @@ function parseSnapshot(raw: string): Snapshot {
   usage("--delete needs the unchanged snapshot from a listing, not an entry path");
 }
 function flowIdentity(flow: NonNullable<Row["flow"]>) {
-  return digest([flow.folderIdentity, flow.retention !== "unreadable" ? flow.retention.flow : null]);
+  const retention = flow.retention;
+  if (retention === "unreadable") return digest([flow.folderIdentity, null]);
+  return digest([flow.folderIdentity, retention.closed ? retention.flow : [retention.flow, retention.revision ?? null]]);
 }
 function membersHash(row: Row) {
   return row.flow ? flowIdentity(row.flow)
@@ -91,9 +93,11 @@ function snapshot(row: Row) {
 function display([repo_key, kind, name]: RowKey, titles: Map<string, string>, row?: Row) {
   const retired = kind === "retired" ? parseRetiredName(name) : undefined;
   const session = (id: string) => titles.get(id) ?? id.slice(0, 8);
+  const label = kind === "session" ? session(name)
+    : retired ? `${session(retired.session)} / ${retired.kind}/${retired.inside}`
+    : row?.flow && projectGone(row.flow.retention) ? `${name} · project repository not found` : name;
   return {
-    repo_key, kind, name,
-    label: kind === "session" ? session(name) : retired ? `${session(retired.session)} / ${retired.kind}/${retired.inside}` : name,
+    repo_key, kind, name, label,
     ...(retired ? { session_id: retired.session } : {}),
     ...(kind === "flow" || kind === TICKETS_KIND || retired ? { path: row?.members[0]?.path } : {}),
   };

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "clean-wt reports a legacy task copy whose .git is gone as a partly deleted task copy with its size and owner marker age, compares it with a named source repository, and removes it only after an explicit pick."
+  ]
+}

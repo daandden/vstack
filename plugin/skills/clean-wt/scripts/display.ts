@@ -18,3 +18,17 @@ export function shortPath(path: string): string {
   const short = path === home ? "~" : path.startsWith(homePrefix) ? `~${sep}${path.slice(homePrefix.length)}` : path;
   return displayField(short);
 }
+
+const BYTE_UNITS = ["kB", "MB", "GB", "TB"];
+
+/** A byte count in decimal units with one decimal place, as `du -h --si` and Finder show it. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`;
+  let value = bytes;
+  let unit = -1;
+  while (value >= 1000 && unit < BYTE_UNITS.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  return `${value.toFixed(1)} ${BYTE_UNITS[unit]}`;
+}
