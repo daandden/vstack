@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Add the visible doop Utility for new design work in the user's local Doop through omp. It targets named canvases, pages, and frames by ID, stops on a frame another actor is editing, and reads each change back with get_frame. Before agreement it captures each agreed frame state, as one self-contained HTML file in Standard mode or lossless PNGs in Private mode, then stores those exact bytes by SHA-256. Implement and Verify check the digest before use and need neither Doop nor its credentials (ADR 20261210-local-doop-owns-authoring-not-design-baselines, #723).",
+    "The doop Utility's service script checks local Doop without changing it: running, stopped, missing, not found, or not supported, plus its listener, health, and newest stable release. Its update fetches before stopping Doop, backs up Doop's data and env file, and switches to the newest stable tag (#723).",
+    "setup-vstack adds machine check 15 for local Doop. Every Doop problem only warns. Setup asks once for the install path when no Doop job is loaded and runs an update only after approval (#723).",
+    "open-pencil now only fetches and verifies existing .fig Design baselines. New design work and new Design baselines use doop (#723)."
+  ]
+}

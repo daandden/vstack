@@ -265,13 +265,17 @@ Only an explicit deploy request enters the [confirmed Cloudflare procedure](../p
 
 Use the [frontend-stack Verify recipe](../.omp/skills/verify-vstack/features/frontend-stack.md) for native consumers, generated apps, and public packaging. The controls steps check Select and Switch in Nuxt and Vue with Vite, including Nuxt hydration, with separate proof for keyboard and form behavior and for the agent bridge. The recipe also covers accountless confirmation stops. Its optional throwaway Worker and D1 deploy requires approval for that verification and confirmed teardown. Without approval, name the account-side proof gap. Prose wording assertions are not a substitute for those observations.
 
-### OpenPencil Utility
+### Doop Utility
 
-[`open-pencil`](../plugin/skills/open-pencil/SKILL.md) is a visible vstack original listed under `originals:` and `utility:`. It has no Addon catalog key. It discovers the user's OpenPencil MCP tools and targets named documents, pages, and frames by ID. It neither configures the server nor adds project design-tool configuration. It maps annotated behavior and design tokens to the project's UI SDK components and tokens without changing the project's stack.
+[`doop`](../plugin/skills/doop/SKILL.md) is a visible vstack original listed under `originals:` and `utility:`. It has no Addon catalog key. It owns live design work on the user's local Doop over MCP, Design baseline capture and handoff, and use of a stored Design baseline, under the [local Doop ADR](adr/20261210-local-doop-owns-authoring-not-design-baselines.md). The [create](../plugin/skills/doop/references/create-design-baseline.md) and [use](../plugin/skills/doop/references/use-design-baseline.md) references own the capture, store, and verification rules, and `scripts/design-baseline.ts` implements them. The user owns the Standard mode store's retention and backup.
 
-Under the [OpenPencil ADR](adr/20261126-the-open-pencil-utility-hands-over-a-design-baseline-kept-in-pikpak.md), the Design baseline is the agreed `.fig`, not the live document or a PNG. The Utility creates or reuses the SHA-256-named file in the user's PikPak folder after explicit agreement to the saved bytes. It checks the bytes downloaded by exact file ID before handing the ID, SHA-256, agreed frame node IDs, and mapped requirements to the spec. Handoff, implementation, and Verify use one PikPak `Read & write files` Personal Access Token. vstack stores no token. Verify fetches the recorded ID and renders the exact nodes with strict font resolution without the editor.
+The [local service reference](../plugin/skills/doop/references/local-service.md) and `scripts/doop-service.ts` own the launchd job `design.doop.local`, its release rules, and its update order. setup-vstack's machine check 15 reads that script's `check --json` report and only warns. setup-vstack runs `update` only after the user's approval.
 
-The [OpenPencil Verify recipe](../.omp/skills/verify-vstack/features/open-pencil.md) covers explicit targeting, the unreachable-server branch, and an approved live-account Design baseline round trip. Native model and live-account use need explicit approval.
+The [doop Verify recipe](../.omp/skills/verify-vstack/features/doop.md) covers Utility discovery, the script tests, the machine check, and held native journeys against a run-owned loopback Doop. Native model and live account use need explicit approval.
+
+#### Legacy `.fig` Design baselines
+
+[`open-pencil`](../plugin/skills/open-pencil/SKILL.md) stays a visible original for specs that already record a `.fig` Design baseline under the [OpenPencil ADR](adr/20261126-the-open-pencil-utility-hands-over-a-design-baseline-kept-in-pikpak.md). It fetches the recorded PikPak file ID with the `Read & write files` Personal Access Token, checks the SHA-256, and renders the exact nodes with strict font resolution without the editor. vstack stores no token. It no longer creates Design baselines or edits live documents. The [OpenPencil Verify recipe](../.omp/skills/verify-vstack/features/open-pencil.md) keeps the approved live-account fetch and file-mode journey.
 
 
 ## Decision register
