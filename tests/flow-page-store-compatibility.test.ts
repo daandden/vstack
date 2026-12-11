@@ -72,7 +72,7 @@ test("cleanup offers an expired Flow on the earlier SQLite schema without openin
   const dir = projectStorage(home, project);
   const before = storageSnapshot(home, project);
   const [row] = flowRetentionEntries(dir);
-  expect(row?.retention).toEqual({ flow: state.flow.id, closed: time });
+  expect(row?.retention).toEqual({ flow: state.flow.id, revision: state.revision, closed: time });
   expect(flowStatus(row!, { now: Date.parse("2026-02-01"), ttl: 15 * 86_400_000, root: dir, ompHome: home }).status.state).toBe("offered");
   expect(storageSnapshot(home, project)).toEqual(before);
   expect(existsSync(join(dir, "flow.db-wal"))).toBe(false);
