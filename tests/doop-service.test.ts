@@ -29,6 +29,7 @@ beforeAll(() => {
   mkdirSync(work);
   git(work, "init", "-q");
   writeFileSync(join(work, ".gitignore"), "data/\n.doop-local/\n");
+  writeFileSync(join(work, "shared.txt"), "same in every release\n");
   for (const tag of ORIGIN_TAGS) {
     writeFileSync(join(work, "bun.lock"), `{"release":"${tag}"}\n`);
     writeFileSync(join(work, "VERSION"), `${tag}\n`);
@@ -98,10 +99,21 @@ esac`);
   }
   stub("lsof", `printf '%s\\n' 'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME' "node 4242 doop 20u IPv4 0x1 0t0 TCP $(cat '${state}/listener') (LISTEN)"`);
   stub("curl", `[ -e '${state}/unhealthy' ] && exit 7
+if [ -e '${state}/unhealthy-once' ] && [ ! -e '${state}/health-probed' ]; then
+  : > '${state}/health-probed'
+  printf '%s' '{"ok":false}'
+  exit 0
+fi
 printf '%s' '{"ok":true}'`);
-  stub("bun", `tag=$(cat VERSION)
+  stub("bun", `case "$1" in */doop-service.ts) exec '${process.execPath}' "$@" ;; esac
+tag=$(cat VERSION)
 printf '%s %s\\n' "$1" "$tag" >> '${state}/release-steps'
-[ ! -e "${state}/fail-$1-$tag" ] || { echo "fixture $1 refused at $tag" >&2; exit 66; }`);
+if [ -e "${state}/fail-$1-$tag" ]; then
+  if [ -n "$RELEASE_DIRTY" ]; then printf 'partial build' > "$RELEASE_DIRTY"; fi
+  if [ -n "$LOCK_ROLLBACK" ]; then : > .git/index.lock; fi
+  echo "fixture $1 refused at $tag" >&2
+  exit 66
+fi`);
   stub("git", `[ -e '${state}/fail-fetch' ] && [ "$3" = fetch ] && { echo "fatal: unable to access origin" >&2; exit 128; }
 [ -e '${state}/slow-ls-remote' ] && [ "$3" = ls-remote ] && exec '${Bun.which("sleep")}' 30
 exec '${GIT}' "$@"`);
@@ -111,8 +123,8 @@ exec '${TAR}' "$@"`);
 
   const backups = join(root, "backups");
   const env: Record<string, string> = { DOOP_BACKUP_DIR: backups };
-  const run = (...args: string[]) => {
-    const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], {
+  const exec = (...args: string[]) => {
+    const r = Bun.spawnSync(args, {
       cwd: root,
       stdout: "pipe",
       stderr: "pipe",
@@ -120,6 +132,7 @@ exec '${TAR}' "$@"`);
     });
     return { code: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
   };
+  const run = (...args: string[]) => exec(process.execPath, SCRIPT, ...args);
   const check = (...args: string[]) => {
     const r = run("check", "--json", ...args);
     expect(r.code).toBe(0);
@@ -130,13 +143,13 @@ exec '${TAR}' "$@"`);
   const tagAt = (tag: string) => git(doop, "rev-parse", `refs/tags/${tag}^{commit}`);
   const refs = () => git(doop, "for-each-ref", "--format=%(refname) %(objectname)");
   const job = () => readFileSync(join(state, "job"), "utf8");
-  const flag = (name: "fail-fetch" | "fail-tar" | "fail-bootstrap" | "unhealthy" | "slow-ls-remote" | `fail-${"install" | "run"}-${string}`) =>
+  const flag = (name: "fail-fetch" | "fail-tar" | "fail-bootstrap" | "unhealthy" | "unhealthy-once" | "slow-ls-remote" | `fail-${"install" | "run"}-${string}`) =>
     writeFileSync(join(state, name), "");
   const events = (name: "bootstrap-tags" | "release-steps") => {
     const file = join(state, name);
     return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
   };
-  return { root, doop, plist, envFile, backups, env, run, check, calls, head, tagAt, refs, job, flag, events };
+  return { root, doop, plist, envFile, backups, env, exec, run, check, calls, head, tagAt, refs, job, flag, events };
 }
 
 const steps = (calls: string[]) => calls.flatMap((call) => {
@@ -336,20 +349,32 @@ test.each([true, false])("update reports the outcome of recovery after an archiv
   expect(f.head()).toBe(head);
 });
 
-test.each(["install", "run"] as const)("update rebuilds the previous release before starting it when %s fails", (command) => {
+test.each([
+  ["install fails", "install", null],
+  ["build fails", "run", null],
+  ["build fails after editing bun.lock, which differs between releases", "run", "bun.lock"],
+  ["build fails after editing shared.txt, which is unchanged between releases", "run", "shared.txt"],
+] as const)("update rebuilds the previous release before restarting when %s", (_failure, command, dirty) => {
   const f = install({ job: "loaded" });
   const before = f.head();
-  f.flag(`fail-${command}-${LATEST}`);
+  const fail = `fail-${command}-${LATEST}` as const;
+  f.flag(fail);
+  if (dirty) {
+    f.env.RELEASE_DIRTY = dirty;
+    f.flag("unhealthy-once");
+  }
   const r = f.run("update", "--json");
   expect(r.code).toBe(1);
-  expect(f.events("bootstrap-tags")).toEqual(["v0.17.0"]);
   expect(f.head()).toBe(before);
+  expect(git(f.doop, "status", "--porcelain", "--untracked-files=no")).toBe("");
+  expect(f.events("bootstrap-tags")).toEqual(["v0.17.0"]);
   expect(f.events("release-steps")).toEqual([
     `install ${LATEST}`, ...(command === "run" ? [`run ${LATEST}`] : []), "install v0.17.0", "run v0.17.0",
   ]);
   expect(steps(f.calls())).toEqual([
     "fetch", "bootout", "backup", "switch", "install", ...(command === "run" ? ["build"] : []),
     "switch", "install", "build", "bootstrap", "healthz",
+    ...(dirty ? ["healthz"] : []),
   ]);
   const [backup] = readdirSync(f.backups);
   const archive = join(f.backups, backup, "state.tar.gz");
@@ -357,6 +382,12 @@ test.each(["install", "run"] as const)("update rebuilds the previous release bef
   expect(r.stderr).toContain(archive);
   expect(JSON.parse(r.stdout)).toMatchObject({ backup: archive, error: expect.stringContaining("Doop was started again at v0.17.0") });
   expect(f.job()).toBe(f.plist);
+  if (dirty) {
+    rmSync(join(f.root, "state", fail));
+    const next = f.run("update", "--json");
+    expect(next).toMatchObject({ code: 0 });
+    expect(JSON.parse(next.stdout)).toMatchObject({ result: "updated", from: "v0.17.0", to: LATEST });
+  }
 });
 
 test("update leaves Doop stopped and names the remaining commands when the previous release also fails to build", () => {
@@ -379,6 +410,30 @@ test("update leaves Doop stopped and names the remaining commands when the previ
   expect(outcome.error).toContain("Recovery failed: bun run build failed: fixture run refused at v0.17.0. Doop is stopped");
   expect(outcome.error).toContain(`cd ${f.doop} && bun run build && launchctl bootstrap gui/${UID} ${f.plist}`);
   expect(outcome.error).not.toContain("Doop was started again");
+});
+
+test("update's printed recovery command rolls back a dirty tree after Git stops refusing the switch", () => {
+  const f = install({ job: "loaded" });
+  const before = f.head();
+  f.flag(`fail-run-${LATEST}`);
+  f.env.RELEASE_DIRTY = "bun.lock";
+  f.env.LOCK_ROLLBACK = "1";
+  const r = f.run("update", "--json");
+  expect(r.code).toBe(1);
+  expect(f.head()).toBe(f.tagAt(LATEST));
+  expect(f.job()).toBe("");
+  const { error } = JSON.parse(r.stdout);
+  expect(error).not.toContain("Doop was started again");
+  const [, remedy] = error.split(". Doop is stopped. Run ");
+  expect(remedy).toBeDefined();
+
+  rmSync(join(f.doop, ".git", "index.lock"));
+  const retry = f.exec("/bin/sh", "-c", remedy);
+  expect(retry).toMatchObject({ code: 0 });
+  expect(f.head()).toBe(before);
+  expect(git(f.doop, "status", "--porcelain", "--untracked-files=no")).toBe("");
+  expect(f.job()).toBe(f.plist);
+  expect(retry.stdout).toContain("Health: ok");
 });
 
 test.each([

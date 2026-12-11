@@ -300,8 +300,8 @@ async function update(target: Target, say: (line: string) => void): Promise<Outc
     const h = await waitHealthy(plist);
     return h.ok ? null : unhealthy(h);
   };
-  const releaseCommands = (tag: string) => [
-    ["git", "switch", "--detach", tag],
+  const releaseCommands = (tag: string, ...switchFlags: string[]) => [
+    ["git", "switch", "--detach", ...switchFlags, tag],
     ["bun", "install", "--frozen-lockfile"],
     ["bun", "run", "build"],
   ];
@@ -379,7 +379,7 @@ async function update(target: Target, say: (line: string) => void): Promise<Outc
   say(`Backup saved: ${backup}`);
   const failure = await prepareRelease(releaseCommands(latest)) ?? await start();
   if (failure) {
-    throw new FailedAfterBackup(await recoveryMessage(failure, releaseCommands(current)), backup);
+    throw new FailedAfterBackup(await recoveryMessage(failure, releaseCommands(current, "--discard-changes")), backup);
   }
   say(`Doop ${latest} is running (was ${current}).`);
   return { result: "updated", from: current, to: latest, backup };
