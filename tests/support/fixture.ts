@@ -8,7 +8,9 @@ import type { HouseStyle } from "../../scripts/lib/house-style.ts";
 
 export const SCRIPT = join(import.meta.dir, "..", "..", "scripts", "check-register.ts");
 
-/** Env for git and the script: no user or system git config, no inherited vstack or Actions settings. */
+/** Env for git and the script: no user or system git config, no inherited vstack or Actions settings.
+ *  Automatic maintenance is off: its detached job adds and removes .git/objects/maintenance.lock
+ *  while fixtures copy the repo. */
 export const ENV: Record<string, string> = (() => {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
@@ -19,6 +21,9 @@ export const ENV: Record<string, string> = (() => {
     ...env,
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "maintenance.auto",
+    GIT_CONFIG_VALUE_0: "false",
     GIT_AUTHOR_NAME: "fixture",
     GIT_AUTHOR_EMAIL: "fixture@example.invalid",
     GIT_COMMITTER_NAME: "fixture",
