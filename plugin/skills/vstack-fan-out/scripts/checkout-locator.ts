@@ -7,6 +7,9 @@ const TASK_MARKER = ".omp-isolation-owner.json";
 const TASK_MOUNTS = ["m", "merged"];
 const RETAINED_BACKEND = ".omp-retained-backend.json";
 const FINDER_METADATA = ".DS_Store";
+const RUN_RECORD = ".omp-ovnfs-checkout.json";
+/** The files omp writes into an ovnfs task wrapper: its owner marker and run record. */
+export const OVNFS_WRAPPER_METADATA = [TASK_MARKER, RUN_RECORD];
 
 function run(args: string[], env = process.env, timeout = 15_000) {
   const r = Bun.spawnSync(args, { env, stdout: "pipe", stderr: "pipe", timeout });
@@ -180,7 +183,9 @@ type TaskMarker = { pid?: unknown; id?: unknown; startToken?: unknown };
 
 export function taskMarker(entry: string): { file: string; marker?: TaskMarker; gap?: string } {
   const file = join(entry, TASK_MARKER);
-  if (!lstat(file)) return { file, gap: `${file} is missing, so the run cannot tell whether a task still owns the sandbox` };
+  const st = lstat(file);
+  if (!st) return { file, gap: `${file} is missing, so the run cannot tell whether a task still owns the sandbox` };
+  if (!st.isFile()) return { file, gap: `${file} is not a regular file, so the run cannot tell whether a task still owns the sandbox` };
   try {
     return { file, marker: JSON.parse(readFileSync(file, "utf8")) };
   } catch (e) {
@@ -209,6 +214,8 @@ export interface CheckoutLocation {
   kind: "worktree" | "task-isolation" | "standalone-clone" | "excluded";
   gaps: string[];
   layoutError?: unknown;
+  /** A native entry that omp lists but that holds no checkout layout, such as an ovnfs task wrapper. */
+  unsupportedLayout?: true;
   /** A task wrapper's only mount lost its `.git`, as an interrupted teardown leaves it. */
   partlyDeleted?: true;
 }
@@ -247,7 +254,7 @@ export function scanCheckoutLocations(base: string, listing: { ok: boolean; reas
         }
         const locations = checkoutLocations(path);
         if (locations?.length) out.push(...locations);
-        else exclude(`native omp entry has no supported checkout layout; retain its metadata and contents: ${path}`);
+        else out.push({ path, entry: path, kind: "excluded", gaps: [`native omp entry has no supported checkout layout; retain its metadata and contents: ${path}`], unsupportedLayout: true });
       } catch (error) {
         exclude(`cannot inspect native omp entry layout: ${path}: ${String(error)}`, error);
       }
@@ -418,6 +425,47 @@ export interface OvnfsCleanupLocation {
   name: string;
   source: string;
   record?: string;
+  /** The task wrapper whose run record alone names this checkout. */
+  wrapper?: OvnfsRunRecord;
+}
+
+/** An omp task wrapper's `.omp-ovnfs-checkout.json`. A record without `gap` has a valid command, checkout, and optional start checkout. */
+export interface OvnfsRunRecord {
+  entry: string;
+  file: string;
+  command?: string;
+  checkout?: string;
+  start?: string;
+  gap?: string;
+}
+
+/** How a task wrapper's run record relates to the ovnfs listing. Only a `linked` wrapper joins its checkout's record. */
+export type OvnfsWrapper =
+  | { record: OvnfsRunRecord; link: "linked" }
+  /** `absent`: a successful listing lacks the recorded checkout. `unconfirmed`: the listing, record, or match cannot confirm the link. */
+  | { record: OvnfsRunRecord; link: "absent" | "unconfirmed"; reason: string };
+
+/** Reads a wrapper's run record only when it is a regular file, so a link or FIFO is neither followed nor opened. */
+export function readOvnfsRunRecord(entry: string): OvnfsRunRecord | undefined {
+  const file = join(entry, RUN_RECORD);
+  const st = stat(file);
+  if (!st) return undefined;
+  if (!st.isFile()) return { entry, file, gap: `invalid ovnfs run record: ${file} is not a regular file` };
+  let value;
+  try {
+    value = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    return { entry, file, gap: `invalid ovnfs run record: ${file}: ${String(error)}` };
+  }
+  const text = (field: string) => typeof value?.[field] === "string" && value[field] ? value[field] as string : undefined;
+  const record: OvnfsRunRecord = { entry, file, command: text("command"), checkout: text("checkout"), start: text("start") };
+  if (!record.command || !record.checkout || (value.start !== undefined && !record.start)) record.gap = `invalid ovnfs run record: ${file}`;
+  return record;
+}
+
+/** The entries of a task wrapper beyond omp's ovnfs metadata, which keep it from being retired. */
+export function wrapperArtifacts(entry: string): string[] {
+  return readdirSync(entry).filter((name) => !OVNFS_WRAPPER_METADATA.includes(name)).sort();
 }
 
 export function cleanupOvnfsLocations(
@@ -425,24 +473,41 @@ export function cleanupOvnfsLocations(
   listing: ReturnType<typeof ovnfsListing>,
   sourcePaths: Set<string>,
   ompParentRepos: ReturnType<typeof ompWorktreeListing>["ovnfsParentRepos"],
-): OvnfsCleanupLocation[] {
-  const records = new Map<string, { file: string; gap?: string }>();
+): { locations: OvnfsCleanupLocation[]; wrappers: Map<string, OvnfsWrapper> } {
+  const records: OvnfsRunRecord[] = [];
   let recordsGap: string | undefined;
   try {
     if (stat(base)?.isDirectory()) {
       for (const entry of readdirSync(base, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
-        const file = join(base, entry.name, ".omp-ovnfs-checkout.json");
-        if (!stat(file)?.isFile()) continue;
-        const value = JSON.parse(readFileSync(file, "utf8"));
-        if (typeof value.checkout !== "string") throw new Error(`invalid ovnfs run record: ${file}`);
-        const gap = typeof value.command !== "string" || !value.command ? `invalid ovnfs run record: ${file}` : undefined;
-        records.set(value.checkout, { file, gap });
+        const record = readOvnfsRunRecord(join(base, entry.name));
+        if (record) records.push(record);
       }
     }
   } catch (error) {
     recordsGap = `cannot read shared ovnfs run records: ${String(error)}`;
   }
+  const unnamed = records.filter((record) => !record.checkout);
+  if (unnamed.length) recordsGap ??= `cannot read shared ovnfs run records: ${unnamed.map(({ gap }) => gap).join("; ")}`;
+  const byName = new Map<string, OvnfsRunRecord[]>();
+  for (const record of records) {
+    for (const name of new Set([record.checkout, record.start])) {
+      if (name) byName.set(name, [...byName.get(name) ?? [], record]);
+    }
+  }
+  const listed = new Set(listing.checkouts.map(({ name }) => name));
+  const wrappers = new Map(records.map((record): [string, OvnfsWrapper] => {
+    const { entry, checkout, file, gap } = record;
+    const unconfirmed = (why: string): [string, OvnfsWrapper] => [entry, { record, link: "unconfirmed", reason: `ovnfs task wrapper link cannot be confirmed: ${why}` }];
+    if (gap || !checkout) return unconfirmed(gap ?? `invalid ovnfs run record: ${file}`);
+    const others = [checkout, record.start].flatMap((name) => name ? byName.get(name) ?? [] : []).filter((other) => other !== record);
+    if (others.length) return unconfirmed(`run records ${[...new Set([file, ...others.map((other) => other.file)])].join(", ")} name the same checkout`);
+    if (!listing.ok) return unconfirmed(`the ovnfs listing is unavailable to find ${checkout} for ${entry}`);
+    if (!listed.has(checkout)) {
+      return [entry, { record, link: "absent", reason: `ovnfs task wrapper records a checkout that the ovnfs listing does not include; retain its metadata: ${entry} records ${checkout}` }];
+    }
+    return [entry, { record, link: "linked" }];
+  }));
   const known = new Set(sourcePaths);
   let changed: boolean;
   do {
@@ -454,8 +519,9 @@ export function cleanupOvnfsLocations(
       }
     }
   } while (changed);
-  return listing.checkouts.map((checkout) => {
-    const record = records.get(checkout.name);
+  const locations = listing.checkouts.map((checkout) => {
+    const named = byName.get(checkout.name) ?? [];
+    const record = named.length === 1 ? named[0] : undefined;
     const belongs = known.has(checkout.source);
     const gaps: OvnfsCleanupLocation["gaps"] = [];
     if (!checkout.name.startsWith("omp-")) gaps.push({
@@ -464,15 +530,18 @@ export function cleanupOvnfsLocations(
     if (!belongs) gaps.push({ kind: "origin", message: `cannot establish ovnfs checkout origin: ${checkout.source}` });
     if (!lstat(checkout.path)?.isDirectory()) gaps.push({ kind: "directory", message: `ovnfs checkout directory is missing: ${checkout.path}` });
     if (recordsGap) gaps.push({ kind: "run-record", message: recordsGap });
+    if (named.length > 1) gaps.push({ kind: "run-record", message: `several ovnfs run records name checkout ${checkout.name}: ${named.map(({ file }) => file).join(", ")}` });
     if (record?.gap) gaps.push({ kind: "run-record", message: record.gap });
     if (ompParentRepos.has(checkout.path)) {
       const parentRepo = ompParentRepos.get(checkout.path);
       if (!parentRepo) gaps.push({ kind: "identity", message: `omp lists ovnfs checkout ${checkout.path} without a parentRepo, so it cannot be matched to ovnfs checkout ${checkout.name}` });
       else if (parentRepo !== checkout.source) gaps.push({ kind: "identity", message: `omp lists ovnfs checkout ${checkout.path} from ${parentRepo}, but ovnfs records its source as ${checkout.source}` });
     }
+    const wrapper = record && record.checkout === checkout.name && wrappers.get(record.entry)?.link === "linked" ? record : undefined;
     return {
       path: checkout.path, entry: checkout.path, kind: "ovnfs" as const, name: checkout.name,
-      source: checkout.source, record: record?.file, gaps,
+      source: checkout.source, record: record?.file, gaps, ...(wrapper ? { wrapper } : {}),
     };
   });
+  return { locations, wrappers };
 }

@@ -19,6 +19,7 @@ type Checkout = {
   owners: { type: string; id?: string; pid?: number }[];
   unique_history: { ref: string }[];
   partly_deleted?: { size_bytes: number | null; owner_marker: { age_days: number } | null };
+  wrapper?: { entry: string; reasons: string[] };
 };
 type Inventory = { checkouts: Checkout[]; evidence_gaps: string[] };
 type Investigation =
@@ -29,6 +30,7 @@ type Observation = {
   path: string;
   disk: "present" | "absent" | "unknown";
   entry_disk?: Observation["disk"];
+  wrapper_disk?: Observation["disk"];
   disk_changed?: boolean;
   instance?: "same" | "replaced" | "unknown";
   omp_listed: boolean | null;
@@ -39,7 +41,8 @@ type Observation = {
 type Ownership = Pick<Checkout, "path" | "verdict" | "owners" | "reasons">;
 type Verification = { checkouts: Ownership[]; evidence_gaps: string[]; observations: Observation[] };
 type Offer = { question_ref: string; picked?: string[] };
-type RemovalResult = { path: string; method?: string; reason?: string; error?: string };
+type WrapperResult = { entry: string; outcome: "retired" | "retained" | "failed"; reason?: string; error?: string };
+type RemovalResult = { path: string; method?: string; reason?: string; error?: string; wrapper?: WrapperResult };
 type RemovalReport = Record<"removed" | "skipped" | "failed", RemovalResult[]>;
 type AttemptRecord = { origin: Attempt["origin"]; repository: string; output?: CommandOutput; status?: keyof RemovalReport; outcome?: RemovalResult };
 type CheckoutRecord = {
@@ -75,6 +78,8 @@ type Outcome = { group: Group | "needsPick"; reason: string; verificationGap?: s
 
 const SAFETY_REASONS = [
   "Unsupported checkout layout",
+  "Task wrapper without its checkout",
+  "Task wrapper link unconfirmed",
   "Named or verifier ovnfs checkout",
   "Source in use by ovnfs",
   "Unknown source repository",
@@ -187,14 +192,57 @@ function skipReason(reason: string | undefined, picked: boolean): string {
   return "a removal guard blocked it";
 }
 
-function safetyReason(checkout: Checkout): string {
+function safetyReason(checkout: Checkout): (typeof SAFETY_REASONS)[number] {
   const has = (prefix: string) => checkout.reasons.some((reason) => reason.startsWith(prefix));
-  if (checkout.kind === "excluded" || has("native omp entry has no supported checkout layout")) return SAFETY_REASONS[0];
-  if (has("ovnfs checkout is outside omp cleanup scope")) return SAFETY_REASONS[1];
-  if (has("source for ovnfs checkouts:")) return SAFETY_REASONS[2];
-  if (has("cannot establish source repository") || has("cannot establish ovnfs checkout origin")) return SAFETY_REASONS[3];
-  if (checkout.state === "unknown") return SAFETY_REASONS[4];
-  return SAFETY_REASONS[5];
+  if (has("ovnfs task wrapper records a checkout that the ovnfs listing does not include")) return "Task wrapper without its checkout";
+  if (has("ovnfs task wrapper link cannot be confirmed")) return "Task wrapper link unconfirmed";
+  if (checkout.kind === "excluded" || has("native omp entry has no supported checkout layout")) return "Unsupported checkout layout";
+  if (has("ovnfs checkout is outside omp cleanup scope")) return "Named or verifier ovnfs checkout";
+  if (has("source for ovnfs checkouts:")) return "Source in use by ovnfs";
+  if (has("cannot establish source repository") || has("cannot establish ovnfs checkout origin")) return "Unknown source repository";
+  if (checkout.state === "unknown") return "Git state could not be checked";
+  return "Safety could not be established";
+}
+
+/** Why removal kept a task wrapper, by the first matching reason in this order. */
+const WRAPPER_KEPT: [needles: string[], label: string][] = [
+  [["is in use:"], "it is in use"],
+  [["cannot refresh ownership of task wrapper"], "its use could not be checked"],
+  [["is not a release whose task wrapper use was checked", "cannot read the omp version"], "this omp release was not checked"],
+  [["holds files other than omp's ovnfs task metadata"], "it holds other files"],
+  [["records ovnfs checkouts that are still listed"], "a checkout it records is still listed"],
+  [["is the source for ovnfs checkouts"], "ovnfs checkouts use it as a source"],
+  [["changed after inventory", "was not bound to the checkout's fingerprint", "no longer records checkout"], "it changed after inventory"],
+  [["omp does not list task wrapper", "as an ovnfs checkout", "listing is unavailable", "cannot read omp worktree list"], "the listings could not confirm it"],
+  [["invalid ovnfs run record", "records ovnfs command", "cannot tell whether a task still owns", "names no valid pid"], "its metadata could not be confirmed"],
+];
+
+function wrapperKeptReason(reason = ""): string {
+  return WRAPPER_KEPT.find(([needles]) => needles.some((needle) => reason.includes(needle)))?.[1] ?? "retiring it was not proven safe";
+}
+
+type WrapperRow = { outcome?: "retired" | "kept" | "unverified"; row: string };
+
+/**
+ * A linked task wrapper's row, kept apart from its checkout's row. After the checkout's removal the wrapper has its own
+ * outcome, which the summary line counts. Otherwise it stays with its checkout and shows only where that checkout has a row.
+ */
+function wrapperRow(record: CheckoutRecord, checkoutRow: boolean, phase: Records["phase"], status: VerificationStatus): WrapperRow | undefined {
+  const wrapper = record.removals.findLast(({ status }) => status === "removed")?.outcome?.wrapper;
+  const entry = wrapper?.entry ?? record.discovery.wrapper?.entry;
+  if (!entry) return undefined;
+  const row = (text: string) => `${shortPath(entry)}${FIELD_SEPARATOR}${text}`;
+  if (!wrapper) return checkoutRow ? { row: row("kept with its checkout") } : undefined;
+  if (wrapper.outcome === "failed") {
+    const aside = /it remains at (\S+) because/.exec(wrapper.error ?? "")?.[1];
+    return { outcome: "kept", row: row(aside ? `retiring it failed, and it was left at ${shortPath(aside)}` : "kept, because retiring it failed") };
+  }
+  if (wrapper.outcome !== "retired") return { outcome: "kept", row: row(`kept, because ${wrapperKeptReason(wrapper.reason)}`) };
+  if (phase === "finished") {
+    if (status !== "complete") return { outcome: "unverified", row: row(`retirement reported, but verification ${status === "not-run" ? "did not run" : "did not finish"}`) };
+    if (record.verification.observation?.wrapper_disk !== "absent") return { outcome: "unverified", row: row("retirement reported, but its absence from disk was not verified") };
+  }
+  return { outcome: "retired", row: row("retired after its checkout was removed") };
 }
 
 function isUnsafe(checkout: Checkout): boolean {
@@ -358,6 +406,7 @@ function render(records: Records, directory: string, revises?: string) {
   const counts = new Map<Group, Map<string, number>>();
   const actionable = new Set<string>();
   let kept = 0;
+  const wrappers: WrapperRow[] = [];
 
   const checkouts = inventory.checkouts.map((discovery) => {
     const path = discovery.path;
@@ -372,9 +421,10 @@ function render(records: Records, directory: string, revises?: string) {
     const current = record.investigation.status === "complete" ? record.investigation.checkout : discovery;
     const outcome = classify(record, current, records, verificationStatus, pending.get(path)?.label);
     const { group, reason, verificationGap } = outcome;
+    const checkoutRow = group !== "needsPick" && !(group === "uncertain" || group === "vanished" || group === "replaced" || group === "inspectionFailed" || group === "contentsDeferred"
+      || ((group === "unverified" || group === "ownershipChanged") && isUnsafe(current)));
     if (group === "needsPick") actionable.add(path);
-    else if (group === "uncertain" || group === "vanished" || group === "replaced" || group === "inspectionFailed" || group === "contentsDeferred"
-      || ((group === "unverified" || group === "ownershipChanged") && isUnsafe(current))) {
+    else if (!checkoutRow) {
       const reasons = counts.get(group) ?? new Map<string, number>();
       reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
       counts.set(group, reasons);
@@ -384,6 +434,8 @@ function render(records: Records, directory: string, revises?: string) {
       if (groupLines) groupLines.push(row);
       else lines.set(group, [row]);
     }
+    const wrapper = wrapperRow(record, checkoutRow, records.phase, verificationStatus);
+    if (wrapper) wrappers.push(wrapper);
     switch (group) {
       case "inUse":
       case "ownershipChanged":
@@ -416,6 +468,7 @@ function render(records: Records, directory: string, revises?: string) {
     }
     if (list.length) sections.push(rows(heading, list));
   }
+  if (wrappers.length) sections.push(rows("Task wrappers", wrappers.map(({ row }) => row)));
   if (records.stop) sections.push({ heading: "Run status", blocks: [{ prose: STOP_MESSAGES[records.stop] }] });
   else if (records.phase !== "finished") sections.push({ heading: "Run status", blocks: [{ prose: "Cleanup is in progress." }] });
   else if (!sections.length) sections.push({ heading: "Inventory", blocks: [{ prose: "No checkouts were found." }] });
@@ -425,6 +478,10 @@ function render(records: Records, directory: string, revises?: string) {
   for (const [group, label] of [["vanished", "vanished"], ["replaced", "replaced"], ["inspectionFailed", "inspection failed"], ["contentsDeferred", "contents deferred"]] as const) {
     const count = counts.get(group)?.values().next().value;
     if (count) summary.push(`${count} ${label}`);
+  }
+  for (const outcome of ["retired", "kept", "unverified"] as const) {
+    const count = wrappers.filter((wrapper) => wrapper.outcome === outcome).length;
+    if (count) summary.push(`${count} task ${count === 1 ? "wrapper" : "wrappers"} ${outcome}`);
   }
   return { checkouts, contribution: contribution(summary.join(FIELD_SEPARATOR)) };
 }
