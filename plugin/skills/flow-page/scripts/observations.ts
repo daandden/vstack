@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { repoKey } from "../../vstack-tmp/scripts/scratch.ts";
+import { projectCommonDir, repoKey } from "../../vstack-tmp/scripts/scratch.ts";
 import type { State } from "./model.ts";
 import type { FlowStore } from "./store.ts";
 
@@ -24,13 +24,16 @@ const unknown = (adapter = "none", source = "Not configured"): Observation => ({
 export const unknownObservations = (): Observations => ({ git: unknown("git", "Local checkout unavailable"), "code-host": unknown(), ci: unknown() });
 export const observationVersion = (o: Observations) => createHash("sha256").update(JSON.stringify(o)).digest("hex");
 
-type AuthoringContext = { cwd: string; stage?: string; revision?: number };
+export type AuthoringContext = { cwd: string; stage?: string; revision?: number; common?: string; time?: string };
 export type ProjectRegistration = AuthoringContext & { contexts?: AuthoringContext[] };
+export const authoringContexts = (registration: ProjectRegistration): AuthoringContext[] => registration.contexts ?? [registration];
 export function registerObservation(store: FlowStore, cwd: string, s: State, stage?: string): void {
   let previous: ProjectRegistration | undefined;
   try { previous = store.readObservation(s.flow.id); } catch {}
-  const context = { cwd, ...(stage ? { stage } : {}), revision: s.revision };
-  const prior = previous?.contexts ?? (previous ? [previous] : []);
+  let common: string | undefined;
+  try { common = projectCommonDir(cwd); } catch {}
+  const context = { cwd, ...(stage ? { stage } : {}), revision: s.revision, ...(common ? { common } : {}), time: new Date().toISOString() };
+  const prior = previous ? authoringContexts(previous) : [];
   const contexts = [context, ...prior.filter((c) => c.cwd !== cwd || c.stage !== stage)];
   store.saveObservation(s.flow.id, { ...context, contexts });
 }
@@ -113,7 +116,7 @@ export function observations(store: FlowStore, key: string, s: { flow: { id: str
   let cwd: string, dir: string, stage: string | undefined;
   try {
     const registration = store.readObservation(s.flow.id);
-    const contexts = registration.contexts ?? [registration];
+    const contexts = authoringContexts(registration);
     let selected: { context: AuthoringContext; project: { root: string; common: string; expires: number } } | undefined;
     for (const context of contexts) {
       const candidate = context.cwd;

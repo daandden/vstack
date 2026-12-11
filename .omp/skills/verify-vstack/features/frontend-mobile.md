@@ -18,6 +18,12 @@ Apple-derived web judgment and mobile platform guidance have visible Utility des
 
 ## Driving it with native omp and the browser
 
+### Readiness
+
+Step `frontend-mobile-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `mobile-native` and [browser controls](../READINESS.md#browser-controls) for the mobile viewport the recipe names. Record viewport and backend in the correct fixture; the decoy must lack the named form. The disposable HTML probe needs no Restore. Resolve the recipe's app launcher and workspace dependencies separately before running an app drive. Close the probe tabs and remove its data.
+
+### Journey
+
 Preconditions:
 
 - Follow [frontend guidance](frontend-guidance.md)'s Doctor, fresh native RPC, Session model, credential, isolation, and capture procedure. Reuse its driver interface rather than copying a second native runner.

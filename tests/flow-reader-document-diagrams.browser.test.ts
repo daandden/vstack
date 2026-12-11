@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,23 +54,27 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
   const context = await browser.newContext({ colorScheme: "light", viewport: { width: 320, height: 800 } });
   try {
     const page = await context.newPage();
-    await page.goto(`${opened.live.url}#${submitted.refs.doc}`);
+    await page.goto(`${opened.live.url}#${submitted.refs.doc}-s1`);
     const diagram = page.getByRole("img", { name: "Checkout decision diagram 1", exact: true });
     await diagram.locator("svg").waitFor();
-    const figure = page.locator('[data-shape="document"] .doc-section > figure').first();
-    expect(await figure.locator("figcaption").count()).toBe(0);
-    expect(await figure.locator(".figure-title").count()).toBe(0);
-    const disclosure = figure.locator("details.source");
-    expect(await disclosure.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
-    expect(await disclosure.locator("pre").isVisible()).toBe(false);
-    await disclosure.locator("summary").focus();
-    await page.keyboard.press("Enter");
-    expect(await disclosure.locator("pre code").textContent()).toBe(source);
-    expect(await disclosure.innerText()).toContain("docs/spec.md:12");
+    const figure = page.locator('[data-shape="document"] .doc-section figure').first();
+    expect(await figure.getByRole("button", { name: "Source", exact: true }).count()).toBe(0);
+    const enlarge = figure.getByRole("button", { name: "Enlarge figure: Checkout decision diagram 1" });
+    await enlarge.press("Enter", { timeout: 4000 });
+    const dialog = page.getByRole("dialog", { name: "Checkout decision diagram 1" });
+    await dialog.getByRole("img", { name: "Checkout decision diagram 1" }).waitFor();
+    expect(await dialog.getByRole("button", { name: "150%" }).isVisible()).toBe(true);
+    const disclosure = dialog.getByRole("button", { name: "Source", exact: true });
+    expect(await disclosure.getAttribute("aria-expanded")).toBe("false");
+    await disclosure.press("Enter");
+    await dialog.locator("pre").waitFor();
+    expect(await dialog.locator("pre code").textContent()).toBe(source);
+    expect(await dialog.innerText()).toContain("docs/spec.md:12");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.keyboard.press("Enter");
-    expect(await disclosure.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
-    expect(await page.locator('[data-shape="document"] .doc-section > figure.code[data-language="text"] pre code').textContent()).toBe(plain);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    expect(await enlarge.evaluate(el => document.activeElement === el)).toBe(true);
+    expect(await page.locator('[data-shape="document"] .doc-section figure.code[data-language="text"] pre code').textContent()).toBe(plain);
     expect(await page.locator("figure.code figcaption").innerText()).toBe("text · docs/example.txt:1");
     const paints = () => diagram.evaluate((host) => {
       const root = host.shadowRoot!;
@@ -103,7 +108,7 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
     expect(light.strokes.some((color) => near(color, [254, 100, 11]))).toBe(true);
     expect(light.focus).not.toContain("[data-id=");
     await diagram.evaluate((host) => { (window as any).documentDiagram = host.shadowRoot!.querySelector("svg"); });
-    await page.getByRole("button", { name: "Dark", exact: true }).click();
+    await setReaderTheme(page, "Dark");
     const dark = await paints();
     expect(dark.mapped).toBe("rgb(166, 227, 161)");
     expect(dark.border).toBe("rgb(203, 166, 247)");
@@ -127,11 +132,11 @@ test("Document Sankey keeps authored node paints when the shared role pass refus
   const context = await browser.newContext({ colorScheme: "light" });
   try {
     const page = await context.newPage();
-    await page.goto(`${opened.live.url}#${submitted.refs.doc}`);
+    await page.goto(`${opened.live.url}#${submitted.refs.doc}-s1`);
     const diagram = page.getByRole("img", { name: "Authored endpoints diagram 1", exact: true });
     await diagram.locator("svg").waitFor();
     for (const theme of ["Light", "Dark"] as const) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       const seen = await diagram.evaluate((host) => {
         const svg = host.shadowRoot!.querySelector("svg")!;
         const fill = (selector: string) => getComputedStyle(svg.querySelector(selector)!).fill;

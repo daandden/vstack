@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "`/vstack-clean` now offers an open Flow 15 days after its last Stage finishes when nothing is left open in it: every Stage finished, no open blocker, no pending or active task, and no unreached End state. Flows with work in progress stay protected, and each listed Flow row says whether a `closed` or `settled` time started its clock (#728)."
+  ]
+}

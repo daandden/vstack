@@ -1,5 +1,7 @@
 # web-fullstack recommends UI SDK, and the Flow reader keeps its Reka controls for now
 
+> Amended by [ADR 20261202-the-flow-reader-moves-its-controls-to-ui-sdk](20261202-the-flow-reader-moves-its-controls-to-ui-sdk.md). The reader's Reka exception ends.
+
 > Amended by [ADR 20261127-vstack-designs-with-openpencil-and-the-reader-theme-holds-the-compact-design](20261127-vstack-designs-with-openpencil-and-the-reader-theme-holds-the-compact-design.md). vstack no longer uses Doop. `reader/app/assets/theme.css` and the reader's components define the compact design.
 
 > Amended by [ADR 20261210-local-doop-owns-authoring-not-design-baselines](20261210-local-doop-owns-authoring-not-design-baselines.md). New vstack design work uses the user's local Doop again through the Doop Utility. The reader's compact design stays in `reader/app/assets/theme.css` and its components.

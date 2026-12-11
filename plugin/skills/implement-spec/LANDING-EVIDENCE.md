@@ -29,6 +29,10 @@ Use the following source checks in worker proof and in the Merger's fallback vie
 
 Capture the command, exit code, and output. After the check, recompute the tree with a fresh temporary index and require the same ID. Record the source checks and their observations for each command. If a command mutates source, or you cannot establish which source it used, omit passing proof. Never use the final index, patch, branch tip, or an after-the-fact hash as the check's input identity.
 
+## Check views
+
+Run every check and build that needs a copy of the checkout in the attempt's own Isolated clone, or in the Merger's disposable view. The step that makes the Merger view removes it before the attempt returns. Scratch keeps this evidence record, command outputs, tree IDs, source-input evidence, hashes, patches, and screenshots. Reusable proof rests on those files alone, never on a kept copy.
+
 ## Passing proof
 
 Add `passing_proof` only when captured results show the typecheck and all scoped tests passed on one tree. Record `tested_tree` and `checks`. Each check entry has `command`, `exit_code`, and absolute paths to its `stdout`, `stderr`, and `source_inputs` evidence. Proof without that source evidence is unavailable for reuse. A broader worker run can supply proof only if its captured results establish that the plan's checks passed on that tree. Keep red and other outcomes separately. They are provenance, not passing proof.

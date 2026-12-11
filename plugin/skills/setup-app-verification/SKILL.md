@@ -28,6 +28,7 @@ Read the code and docs before any question through `ask`. Find:
 - The repo's documented build and launch commands, ports, environment, seed data, and auth.
 - For Python, the project's package manager and lockfile. Identify which settings can redirect its environment, including inherited overrides and active environments.
 - The repo's own driving harness. Use it first. Otherwise use omp `browser` for web and Electron, acting by ARIA role and name. Use bash with `pty` for CLI and TUI, and `curl` for services. Add helper scripts only for a step those tools cannot express.
+- Each recipe's first executable, required Restore, controller discovery and supported events, target identity and guard, disposable fixture, and credential-free route. Reuse a proven shared probe only for recipes that use that path.
 - The evidence that proves the action and resulting state, including side effects.
 - Whether isolated instances can run side by side. Refuse to double-drive a shared instance when ports, data, or profiles cannot be isolated.
 
@@ -75,7 +76,21 @@ The README indexes the features and states baseline preconditions, driving conve
 
 If the seed data lacks a precondition that a journey needs, the journey reports a failure, and that feature's `Gotchas` names the reason. Never weaken the journey to make it pass. Keep implementation details out of the map. A proof through one entry point does not prove another listed entry point.
 
+### Readiness in every recipe
+
+Add a `### Readiness` section under Drive. Place it before the journey. Give each required probe an exact command, a short deadline, and a passing observation. A section can reference shared commands and observations, then name the recipe's own inputs and targets:
+
+1. Resolve the executables and checkout-relative entry points the recipe runs, including required Restore. Give the supported Restore command and a cheap proof that the restored runtime belongs to the checkout. If the app needs no Restore, say so.
+2. Start the same controller the journey uses. Discover the tool, command, or control the journey needs. For forms, drive one real request and response and read back the result. A process handshake alone does not prove form handling. For a route without forms, name the controller event it does use and prove its result.
+3. Probe the correct target and a disposable wrong target through the same guard. Require positive identity evidence and a refusal or non-match that leaves the wrong target unchanged.
+4. Create and read back the smallest disposable fixture the journey needs. Remove only what the probe created and prove that the fixture is gone and the evidence remains. Include cleanup after failure.
+5. Start with no real credentials. Use local services and fixture data where possible. For a real service, credential, account, or paid quota, use the [Costly use contract](../tdd/references/costly-use.md). A real-account probe with no covering claim stays unrun.
+
+Keep these probes short. Readiness catches a broken recipe before a long journey starts. Passing readiness never replaces a required journey. Keep both sets of proof IDs.
+
 ## 4. Prove the generated skill
+
+Claim each readiness probe and the separate journey under the [Costly use contract](../tdd/references/costly-use.md). Run the Readiness section of every generated recipe on the actual controller. Save command resolution and Restore, discovery and event results, both target observations, fixture cleanup, and any refusal. Run Doctor where it can run before classifying a failure. Wrong app behavior is a product finding. A required Restore failure is a refusal.
 
 Run its instructions end to end once: launch, Doctor, drive one mapped feature, capture evidence, and clean up. Make sure that evidence still exists at its named location after cleanup. Fix failed instructions and run cleanup after every failed iteration. Do not strand processes or ports. Stop on broken app behavior instead of editing product code. An unexecuted Verify skill is not a deliverable.
 
@@ -89,6 +104,6 @@ On a committing run, take the title from the repo's convention. Read `git log --
 
 ## 6. Report
 
-Report the skill path, changed files, the commit or the caller that commits the output, surfaces, feature map, proof paths, and any stand-in setup steps that stay unverified. Private-mode output stays untracked, including the link and exclude file. Upkeep uses `skill://maintain-app-verification`. State a cadence only when the user requests one.
+Report the skill path, changed files, the commit or the caller that commits the output, surfaces, feature map, readiness and journey proof paths, and any unverified stand-in setup. Private-mode output stays untracked, including the link and exclude file. Upkeep uses `skill://maintain-app-verification`. State a cadence only when the user requests one.
 
 Publish a delivery table of surfaces, feature coverage, changed files, commit ownership, and proof. Append the actual launch, Doctor, drive, correction, cleanup, and commit outcomes to a Timeline. Attach the logs and browser evidence. Use a Document for stand-in setup and unavailable target proof. A generated skill alone does not complete live-proof coverage. A standalone committing run records requested commit before committing and reached commit only after success.

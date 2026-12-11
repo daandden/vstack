@@ -284,7 +284,7 @@ function darwinProcessIdentity(pid: number): Identity | undefined {
   };
 }
 
-function processIdentity(pid: number): Identity | undefined {
+export function processIdentity(pid: number): Identity | undefined {
   if (LINUX) return linuxProcessIdentity(pid);
   if (process.platform === "darwin") return darwinProcessIdentity(pid);
 }

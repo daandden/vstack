@@ -15,6 +15,12 @@ The visible `open-pencil` Utility serves specs that already record a `.fig` Desi
 
 ## Driving it with native omp and the PikPak proof launcher
 
+### Readiness
+
+Step `open-pencil-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `open-pencil`. Resolve the [PikPak proof launcher](../scripts/pikpak-launchers/README.md) source and its `test-launchers.ts` with `realpath`, and require `test -r` on both. This route uses no form and no MCP connection, and needs no Restore. Record whether `pikpak` and `openpencil` are on PATH. Their absence is a gap only for the account drive. The PikPak account route stays unrun without its own claim.
+
+### Journey
+
 Preconditions: The drive is a Costly seam. Before writing a real-account test or running the drive, record the maintainer's approval and allowance for the account operations and fresh real-model sessions. For missing approval, follow `skill://tdd`'s Costly seam rule and use `ask` under `skill://flow-page`'s "Every ask in a Flow" contract, or plain `ask` outside a Flow. Workers return the question to the coordinator. Require the official `pikpak` and `openpencil` CLIs, PikPak access, the fixture fonts, and one `Read & write files` Personal Access Token. Check that the privately supplied token file is present and mode `0600` without reading it in the model session. Missing approval or the token file leaves the real-account test unrun. Do not use a cached login.
 
 ### Scope the account drive

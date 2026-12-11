@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { ENV, git } from "./support/fixture.ts";
+import { actThroughReader } from "./support/reader-agent.ts";
+import { editStoredFlow } from "./support/flow-store.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 
@@ -63,6 +65,7 @@ test("eight parked readers release HTTP/1.1 capacity and retain their place thro
       await Bun.sleep(750);
       await route.fulfill({ response });
     });
+    await selected.getByRole("region", { name: "Earlier evidence", exact: true }).getByRole("button", { name: "Context", exact: true }).click();
     const endViewport = await selected.locator(`#${seed.refs.selected}`).evaluate((el) => Math.ceil(
       document.documentElement.scrollHeight - (el.getBoundingClientRect().top + scrollY)
       + parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart) + 6,
@@ -174,7 +177,7 @@ async function liveReader() {
   await page.goto(`${opened.live.url}#${seed.refs.reading}`);
   await page.locator(`#${seed.refs.reading}`).waitFor();
   return {
-    page, opened, other, seed, submit,
+    page, browser, home, opened, other, seed, submit, cli,
     async close() {
       await browser.close();
       cli(["host", "stop"]);
@@ -190,7 +193,7 @@ const pagePosition = (page: Page) => page.evaluate(() => ({
 }));
 async function indexedStop(page: Page) {
   await page.keyboard.press("g");
-  const jump = page.getByRole("dialog", { name: "Jump", exact: true });
+  const jump = page.getByRole("dialog", { name: "Contents", exact: true });
   const target = await jump.locator('a[aria-current="location"]').getAttribute("href");
   await page.keyboard.press("Escape");
   await jump.waitFor({ state: "hidden" });
@@ -206,16 +209,16 @@ test("live questions select and reveal only the Focused Stage, even from another
     submit(other.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("parallel", "Parallel ticket question")] }]);
     await renderedUpdate(page, other.stage, "Parallel ticket question");
     expect(await pagePosition(page)).toEqual(before);
+    await page.getByRole("button", { name: /^Needs you · [12] of 2$/ }).waitFor({ timeout: 5000 });
 
     const fresh = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("new", "New focused question")] }]);
     await renderedUpdate(page, opened.stage, "New focused question");
-    await page.getByRole("navigation", { name: "Flow navigation", exact: true }).locator(`a[href="#${fresh.refs.new}"][aria-current="location"]`).waitFor({ timeout: 5000 });
+    await page.getByRole("heading", { name: "New focused question", exact: true }).waitFor({ timeout: 5000 });
     expect(await selectedStop(page)).toBe(`#${fresh.refs.new}`);
     expect(await page.evaluate((id) => {
       const box = document.getElementById(id)!.getBoundingClientRect();
       return box.top >= document.querySelector(".bar")!.getBoundingClientRect().bottom - 1 && box.top < innerHeight;
     }, fresh.refs.new)).toBe(true);
-    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(before.scroll);
     expect(await page.locator("#picker-presence").count()).toBe(0);
 
     await page.goto(`${opened.live.url}#${seed.refs.reading}`);
@@ -239,9 +242,9 @@ test("typing holds new questions and outside fragment navigation, then applies o
   try {
     const parallel = submit(other.stage, [documentResult("parallel-target")]).refs["parallel-target"];
     await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-    await page.getByRole("textbox").fill("My draft");
+    const input = page.locator(`#${seed.refs.lesson}`).getByRole("textbox", { name: "Answer", exact: true, includeHidden: true });
+    await input.fill("My draft");
     const before = await pagePosition(page);
-    const input = page.getByRole("textbox", { includeHidden: true });
     const fresh = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("held", "Held while typing")] }]).refs.held;
     await renderedUpdate(page, opened.stage, "Held while typing");
     expect(await pagePosition(page)).toEqual(before);
@@ -284,7 +287,8 @@ for (const field of ["textarea", "select", "contenteditable"]) {
     try {
       const parallel = submit(other.stage, [documentResult("parallel-target")]).refs["parallel-target"];
       await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-      await page.locator(`#${seed.refs.lesson}`).evaluate((lesson, tag) => {
+      const addEditor = () => page.locator(`#${seed.refs.lesson}`).evaluate((lesson, tag) => {
+        lesson.querySelector("#draft-editor")?.remove();
         const editor = document.createElement(tag === "contenteditable" ? "div" : tag);
         editor.id = "draft-editor";
         if (tag === "select") editor.innerHTML = "<option>Keep this draft</option><option>Another draft</option>";
@@ -295,6 +299,7 @@ for (const field of ["textarea", "select", "contenteditable"]) {
         lesson.prepend(editor);
         editor.focus();
       }, field);
+      await addEditor();
       await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
       const before = await pagePosition(page);
       const input = page.locator("#draft-editor");
@@ -313,7 +318,7 @@ for (const field of ["textarea", "select", "contenteditable"]) {
       expect(await selectedStop(page)).toBe(`#${latest}`);
 
       await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-      await input.focus();
+      await addEditor();
       const typing = await pagePosition(page);
       await page.goto(`${opened.live.url}#${parallel}`);
       expect(await pagePosition(page)).toEqual(typing);
@@ -353,7 +358,7 @@ test("answers, superseded asks, and retirement updates leave the reading place u
       ] },
       { kind: "stage", state: "finished", retire: [{ question: "retired", reason: "Deferred until another ticket." }] },
     ]);
-    await page.locator(`#${settled.refs.retired}[data-retired]`).waitFor();
+    await page.locator(`#${settled.refs.retired}[data-retired]`).waitFor({ state: "attached" });
     const retryLink = page.locator(`#${seed.refs.existing}`).getByRole("link", { name: /Latest attempt/ });
     expect(await retryLink.getAttribute("href")).toBe(`#${settled.refs.superseding}`);
     expect((await pagePosition(page)).tab).toBe(before.tab);
@@ -363,3 +368,75 @@ test("answers, superseded asks, and retirement updates leave the reading place u
     await f.close();
   }
 }, 60_000);
+
+test("an answer keeps its card in place while Next and the pill go to a blocker and n goes to the remaining question", async () => {
+  const f = await liveReader();
+  const { browser, home, opened, seed, submit, cli } = f;
+  try {
+    const waiting = submit(opened.stage, [{ kind: "blocker", ref: "release", text: "Supply the release window." }]);
+    const remaining = submit(opened.stage, [{
+      kind: "round", now: "One question and the release window still need you.",
+      questions: [question("follow-up", "Keep the second release?")],
+    }]);
+    editStoredFlow(home, opened.flow, state => {
+      state.rounds[0]!.time = "2026-01-01T00:00:00Z";
+      state.progress!.blockers[0]!.opened = "2026-01-01T00:00:01Z";
+      state.rounds[1]!.time = "2026-01-01T00:00:02Z";
+    });
+    const page = await browser.newPage({ viewport: { width: 880, height: 720 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(`${opened.live.url}#${seed.refs.existing}`);
+    const heading = page.getByRole("heading", { name: "existing", exact: true });
+    await heading.waitFor();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    const dark = await browser.newPage({ viewport: { width: 880, height: 720 }, colorScheme: "dark" });
+    await dark.goto(`${opened.live.url}#${seed.refs.existing}`);
+    await dark.getByRole("heading", { name: "existing", exact: true }).waitFor();
+    const top = (await heading.boundingBox())!.y;
+    const next = page.getByLabel("Catch-up").filter({ visible: true }).getByRole("link", { name: "Supply the release window.", exact: true });
+    submit(opened.stage, [{ kind: "answer", question: seed.refs.existing, response: { status: "answered", picks: ["A"] } }]);
+    await page.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).waitFor({ timeout: 5000 });
+    await dark.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).waitFor();
+    const arrived = await Promise.all([page, dark].map(p => p.getByRole("navigation", { name: "Flow navigation" }).getByText("your answer just arrived", { exact: true }).isVisible()));
+    expect(arrived).toEqual([true, true]);
+    expect((await heading.boundingBox())!.y).toBeCloseTo(top, 0);
+    expect(new URL(page.url()).hash).toBe(`#${seed.refs.existing}`);
+    await next.waitFor({ timeout: 5000 });
+    expect(await next.getAttribute("href")).toBe(`#${waiting.refs.release}`);
+    await actThroughReader(page, "Supply the release window.", "press");
+    await page.getByRole("region", { name: "Overview", exact: true }).waitFor();
+    expect(new URL(page.url()).hash).toBe(`#${waiting.refs.release}`);
+    await page.goBack();
+    await heading.waitFor();
+    await actThroughReader(page, "Needs you · 1 of 2", "press");
+    await page.getByRole("region", { name: "Overview", exact: true }).waitFor();
+    expect(new URL(page.url()).hash).toBe(`#${waiting.refs.release}`);
+    for (const view of [opened.stage, "overview", "topics"]) {
+      await page.goto(`${opened.live.url}#${view}`);
+      await page.locator(`#${view}`).waitFor();
+      await page.keyboard.press("n");
+      await page.waitForURL(`**/#${remaining.refs["follow-up"]}`, { timeout: 5000 });
+    }
+    const darkHeading = dark.getByRole("heading", { name: "existing", exact: true });
+    const readStop = async () => darkHeading.evaluate(el => ({
+      y: Math.round(el.getBoundingClientRect().top), url: location.href, loaded: performance.timeOrigin,
+    }));
+    const beforeOutage = await readStop();
+    const stopped = dark.getByRole("navigation", { name: "Flow navigation" }).getByText("host stopped answering", { exact: true });
+    cli(["host", "stop"]);
+    await stopped.waitFor();
+    const duringOutage = await readStop();
+    expect({ url: duringOutage.url, loaded: duringOutage.loaded }).toEqual({ url: beforeOutage.url, loaded: beforeOutage.loaded });
+    expect(await darkHeading.isVisible()).toBe(true);
+    expect(cli(["show", "--flow", opened.flow]).live.url).toBe(opened.live.url);
+    await stopped.waitFor({ state: "hidden" });
+    expect(await readStop()).toEqual(beforeOutage);
+    expect(await dark.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).isVisible()).toBe(true);
+    await dark.close();
+  } finally {
+    await f.close();
+  }
+});

@@ -2,6 +2,7 @@
   color-scheme: light dark;
   --color-base: light-dark(oklch(95.8% 0.006 264.5), oklch(24.3% 0.030 283.9));
   --color-mantle: light-dark(oklch(93.3% 0.009 264.5), oklch(21.6% 0.025 284.1));
+  --color-scrim: oklch(18.3% 0.020 284.2 / 55%);
   --color-surface0: light-dark(oklch(85.7% 0.014 268.5), oklch(32.4% 0.032 282.0));
   --color-surface1: light-dark(oklch(80.8% 0.017 271.2), oklch(40.4% 0.032 280.2));
   --color-overlay0: light-dark(oklch(70.8% 0.024 274.6), oklch(55.0% 0.034 277.1));
@@ -19,10 +20,12 @@
   --color-sky: light-dark(oklch(68.2% 0.145 235.4), oklch(84.7% 0.083 210.3));
   --color-pink: light-dark(oklch(72.6% 0.174 338.4), oklch(87.0% 0.075 336.3));
   --color-line: color-mix(in oklch, var(--color-surface1) 60%, transparent);
-  --text-title: 15px;
-  --text-question-title: 1.0625rem;
-  --text-body: 13px;
+  --text-title: 18px;
+  --text-question-title: var(--text-title);
+  --text-body: 14px;
   --text-small: 12px;
+  --leading-small: 16px;
+  --indent: 14px;
   --font-weight-semibold: 600;
   --font-weight-heading: 650;
   --font-weight-bold: 700;
@@ -32,8 +35,7 @@
   --spacing-3: calc(3 * var(--spacing-1));
   --spacing-4: calc(4 * var(--spacing-1));
   --spacing-6: calc(6 * var(--spacing-1));
-  scrollbar-gutter: stable;
-  --bar: 44px;
+  --bar: 36px;
   scroll-padding-block-start: calc(var(--bar) + 0.75rem);
   text-wrap: pretty;
   overflow-wrap: break-word;
@@ -60,12 +62,13 @@
 @layer base {
   [data-state="picked"], [data-state="written"] { --state: var(--color-yellow); }
   [data-state="resolved"] { --state: var(--color-teal); }
-  [data-state="unresolved"] { --state: var(--color-red); }
-  [data-state="open"], [data-state="retired"], [data-state="not-started"] { --state: var(--color-overlay0); }
-  [data-state="finished"], [data-state="closed"] { --state: var(--color-green); }
-  [data-state="in-progress"], [data-state="reopened"] { --state: var(--color-peach); }
+  [data-state="failed"], [data-state="blocked"], [data-state="unresolved"] { --state: var(--color-red); }
+  [data-state="unproven"], [data-state="waiting"] { --state: var(--color-peach); }
+  [data-state="skipped"], [data-state="unknown"], [data-state="suggested"], [data-state="open"], [data-state="retired"], [data-state="not-started"] { --state: var(--color-overlay0); }
+  [data-state="confirmed"], [data-state="cleared"], [data-state="succeeded"], [data-state="finished"], [data-state="closed"] { --state: var(--color-green); }
+  [data-state="agent-decided"] { --state: var(--color-mauve); }
+  [data-state="noted"], [data-state="in-progress"], [data-state="reopened"], [data-task="active"], [data-pr="open"] { --state: var(--color-blue); }
   [data-task="done"], [data-check="passed"], [data-pr="merged"] { --state: var(--color-green); }
-  [data-task="active"], [data-check="pending"], [data-pr="open"] { --state: var(--color-peach); }
-  [data-task="pending"], [data-task="skipped"], [data-task="inapplicable"], [data-pr="closed"] { --state: var(--color-overlay0); }
+  [data-task="pending"], [data-task="skipped"], [data-task="inapplicable"], [data-check="pending"], [data-pr="closed"] { --state: var(--color-overlay0); }
   [data-check="failed"], [data-blocked] { --state: var(--color-red); }
 }

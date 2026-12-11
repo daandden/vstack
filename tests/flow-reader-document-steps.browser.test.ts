@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import { stagesButton } from "./support/reader-layout.ts";
+import { setReaderTheme, stagesButton } from "./support/reader-layout.ts";
 
 const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 
@@ -38,7 +38,7 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", e => errors.push(e.message));
-    await page.goto(`${opened.live.url}#${seeded.refs.runbook}`);
+    await page.goto(`${opened.live.url}#${seeded.refs.runbook}-s1`);
     const procedure = page.locator(`#${seeded.refs.runbook}`).getByRole("list", { name: "Procedure steps", exact: true });
     await procedure.waitFor();
     const steps = procedure.getByRole("listitem");
@@ -48,39 +48,31 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     expect(await steps.nth(0).locator("code").allTextContents()).toEqual(["service", "service status"]);
     expect(await steps.nth(0).getByRole("link", { name: "the runbook" }).getAttribute("href")).toBe("https://example.com/runbook");
     expect(await steps.nth(1).locator("p").allTextContents()).toEqual(["Restart the worker [1].", "Confirm that requests succeed."]);
-    const marker = (index: number) => steps.nth(index).getByText(String(index + 1), { exact: true });
-    const firstMarker = (await marker(0).boundingBox())!;
-    const nextMarker = (await marker(1).boundingBox())!;
-    const connector = steps.nth(0).locator('[aria-hidden="true"]');
-    expect(await connector.count()).toBe(1);
-    const joint = (await connector.boundingBox())!;
-    expect(await connector.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
-    expect(joint.width).toBe(1);
-    expect(joint.height).toBeGreaterThan(0);
-    expect(joint.y).toBeCloseTo(firstMarker.y + firstMarker.height);
-    expect(joint.y + joint.height).toBeCloseTo(nextMarker.y);
-    expect(joint.x + joint.width / 2).toBeCloseTo(firstMarker.x + firstMarker.width / 2, 0);
-    expect(nextMarker.x + nextMarker.width / 2).toBeCloseTo(firstMarker.x + firstMarker.width / 2);
-    expect(await steps.nth(1).locator('[aria-hidden="true"]').count()).toBe(0);
+    const heading = steps.nth(0).getByRole("heading", { name: "Inspect service" });
+    const description = steps.nth(0).locator("p").first();
+    expect((await description.boundingBox())!.y).toBeCloseTo((await heading.boundingBox())!.y);
     expect(await steps.nth(1).getByRole("link", { name: "Citation 1" }).count()).toBe(1);
-    expect(await page.locator(`#${seeded.refs.runbook}`).getByRole("link", { name: "Cited in Restore service" }).count()).toBe(1);
+    await page.locator(`#${seeded.refs.runbook}-citations`).click();
+    expect(await page.locator(`#${seeded.refs.runbook}`).getByRole("link", { name: "cited in Restore service" }).count()).toBe(1);
+    await page.locator(`#${seeded.refs.legacy}-s1`).click();
     const legacy = page.locator(`#${seeded.refs.legacy}`);
     expect(await legacy.locator("p code").textContent()).toBe("text");
     expect(await legacy.locator("li").allTextContents()).toEqual(["Keep the worker", "Read the log"]);
     expect(await legacy.locator("pre").textContent()).toBe("const saved = true;");
     expect(await legacy.locator("ol").evaluate(el => getComputedStyle(el).listStyleType)).toBe("decimal");
-    expect(await page.getByRole("region", { name: "Citations", exact: true }).locator("ol").evaluate(el => getComputedStyle(el).listStyleType)).toBe("decimal");
+    expect(await page.locator(`#${seeded.refs.runbook}-citations-row`).getByText("[1]", { exact: false }).count()).toBeGreaterThan(0);
     await stagesButton(page).click();
-    const stages = page.getByRole("tabpanel", { name: "Stages", exact: true });
-    expect(await stages.getByText("In progress · 0 open", { exact: true }).isVisible()).toBe(true);
+    const stages = page.getByRole("dialog", { name: "Stages", exact: true });
+    expect(await stages.getByText("active now", { exact: true }).isVisible()).toBe(true);
     await page.keyboard.press("Escape");
     await stages.waitFor({ state: "hidden" });
     const proof = process.env.FLOW_READER_EVIDENCE;
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        if (width === 320) expect((await description.boundingBox())!.y).toBeGreaterThan((await heading.boundingBox())!.y);
         if (proof) {
           mkdirSync(proof, { recursive: true });
           await page.screenshot({ path: join(proof, `steps-${theme.toLowerCase()}-${width}.png`), fullPage: true });
@@ -92,10 +84,13 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     await page.reload();
     await procedure.waitFor();
     expect(await steps.count()).toBe(2);
+    await page.getByRole("button", { name: /^One step\b/ }).click();
+    await page.locator(`#${seeded.refs.single}-s1`).click();
     expect(await page.locator(`#${seeded.refs.single}`).getByRole("listitem").count()).toBe(1);
-    expect(await page.locator(`#${seeded.refs.single}`).getByRole("listitem").locator('[aria-hidden="true"]').count()).toBe(0);
     const large = cli(["submit"], [{ kind: "result", ref: "large", shape: "document", title: "Long recovery procedure", sections: [{ heading: "Restore partitions", blocks: [{ steps: Array.from({ length: 1000 }, (_, i) => ({ title: `Restore partition ${i + 1}`, text: "Confirm the partition is healthy." })) }] }] }]);
-    await page.goto(`${opened.live.url}#${large.refs.large}`);
+    const largeRow = page.locator(`#${large.refs.large}-s1`);
+    await largeRow.waitFor({ state: "attached" });
+    await page.goto(`${opened.live.url}#${large.refs.large}-s1`);
     const largeSteps = page.locator(`#${large.refs.large}`).getByRole("listitem");
     await largeSteps.nth(999).waitFor({ state: "attached" });
     expect(await largeSteps.count()).toBe(1000);

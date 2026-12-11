@@ -196,9 +196,17 @@ _Avoid_: artifact dir, private root
 A vstack output kept under `~/.vstack/tmp/`, grouped by project and by the omp session that wrote it, until vstack-clean deletes it after a retention period. Temporary files a script creates and deletes itself are not Scratch. A later Stage of the same flow can continue a Flow page.
 _Avoid_: temp files, artifacts, tmp output
 
+**Retired Scratch**:
+Scratch of a running omp session that the run owning it has marked as no longer needed, such as a superseded attempt's output. vstack-clean can offer it before the session's other Scratch ages out.
+_Avoid_: stale Scratch, dead attempt, obsolete output
+
 **Flow**:
 Related vstack work on one change, tracker item, or topic across one or more skill runs. A standalone explanation can start a flow without a grill or a tracker item.
 _Avoid_: session, Matt run
+
+**Settled Flow**:
+An open Flow with at least one Stage, whose Stages are all finished at a recorded time, with no open blocker, no unfinished task, and no unreached End state. Scratch cleanup counts its retention from its latest Stage finish, as for a closed Flow.
+_Avoid_: finished Flow, done Flow, implicitly closed Flow
 
 **Flow page**:
 The document one Flow keeps across all its Stages, including questions, answers, Result blocks, shared explanations, and workflow progress. It is Scratch.
@@ -216,9 +224,17 @@ _Avoid_: current Stage, active Stage, followed Stage
 The Local Flow host's short-lived record of the ask or Ratchet approval that owns an omp session's Flow panel, with its Stage and asked questions. It is not Flow content.
 _Avoid_: open ask, asking state, active ask
 
-**Map panel**:
-The Flow page dialog that the `m` key opens. It lists Stages waiting for an answer first, then in-progress Stages without open questions, then finished Stages grouped by ticket. Its other tabs show the Matt flow path and the Wayfinder ticket graph when present.
-_Avoid_: Stage tree, Stages popup, path banner
+**Stages menu**:
+The Flow page menu that the `m` key opens. It lists the Flow's Overview and Topics, then its Stages: those that need the user first, then those an agent is working on, those not started, and finished Stages grouped by ticket.
+_Avoid_: Map panel, Stage tree, Stages popup, path banner
+
+**Catch-up**:
+The lines at the top of the Flow page's Overview and Stage views, and of an opened row on the All tasks page, that restore the big picture: Goal, Now, Next, and on the Overview the Matt flow path. Now says what is settled, and Next says who acts next.
+_Avoid_: masthead, status header, summary block
+
+**All tasks page**:
+The Local Flow host's page that lists every Flow: those with questions or blockers waiting on the user first, oldest first, then those an agent is working on, stalled ones, and quiet ones.
+_Avoid_: dashboard, inbox, home page
 
 **Local Flow host**:
 The detached local server for one operating-system user that serves live Flow pages, runs captured prototypes on a separate origin, and observes git, the Code host, and the CI service read-only. The normal host uses the user's home namespace, while an explicit isolated `--home` namespace has its own host identity.
@@ -235,10 +251,6 @@ _Avoid_: step, phase, section
 **Result block**:
 A Stage's output on the Flow page, such as a research document, a prototype comparison, review findings, or run results. Result is its authoring short form.
 _Avoid_: Report block, stage result, report section
-
-**Reader comment**:
-A note a reader attaches to text or a block of one Result revision on the Flow page, saved to the Flow. It is never an answer and never consent.
-_Avoid_: feedback, annotation, Flow comment, review comment
 
 **Correction**:
 Content that a later Stage publishes to correct an earlier block of the same Flow, such as a Result, a Background, or an answer reading, linked to that block. The earlier block stays as published and shows where it was corrected.
@@ -272,9 +284,13 @@ _Avoid_: question brief, decision context, why-now block
 A shared explanation of one concept that questions in any Stage can reference. It differs from a Term note, which defines one name on one question.
 _Avoid_: explain block, glossary entry
 
-**Jump row**:
-A list of links to content in a Flow page reading view, following that view's reading order, that the reader opens on demand.
-_Avoid_: Q row, question nav, navigation
+**Contents menu**:
+The Flow page menu that the `g` key opens, listing links to the parts of the current view in its reading order.
+_Avoid_: Jump row, Q row, question nav, navigation
+
+**As-today option**:
+The option of a Flow question that leaves things as they are. Every new question marks it or records that none exists.
+_Avoid_: status quo option, default option, no-op choice
 
 **Term note**:
 A one-line definition on one question of the Flow page, for a name that a newcomer may not know, such as a glossary term, a skill or file name, or an ADR number. A concept that several questions need is a Topic note instead.
@@ -313,7 +329,7 @@ A Visual kind that runs one concrete case through each option, step by step, to 
 _Avoid_: example (when a run through the options is meant)
 
 **Costly seam**:
-A test seam whose test reaches a real service beyond localhost, needs a real credential, account, or paid quota, or runs a test command for more than 300 seconds. It is the only kind of test seam that needs the user's approval before use.
+A test seam whose test reaches a real service beyond localhost, or needs a real credential, account, or paid quota. It is the only kind of test seam that needs the user's approval before use. A test's duration alone never makes it costly.
 _Avoid_: expensive test, heavy seam
 
 **Bookkeeping list**:

@@ -22,6 +22,12 @@ The policy is [ADR 0053](../../../../docs/adr/0053-architecture-agreement-belong
 
 ## Driving it with actual skill evaluations
 
+### Readiness
+
+Step `architecture-agreement-readiness`: Use [native discovery](../READINESS.md#native-omp-discovery) for `grill-with-docs` and resolve `scripts/flow-questions-tui.py` and the checkout's `flow-page.ts`. On the native-form route, also use the [Flow form readiness](./flow-page.md#readiness), with its unbound local provider and wrong-project rejection. No dependency Restore is needed. Keep the isolated overlay and form evidence; remove the disposable fixture. The approved model journey and live consent remain separate.
+
+### Journey
+
 Preconditions: the user-visible Matt-run seam is confirmed by the spec or user. Read `$CHECKOUT/plugin/skills/skill-creator/references/evaluation.md` and use its isolated evaluation procedure, Session model/thinking discovery, skill snapshot, and runtime isolation. Use its Headless batch protocol for non-interactive cases. Use the actual TUI procedure below for cancellation, timeout, and empty responses. Keep the real `HOME` for credentials. The stub home's Doctor and `scripts/drive.ts` are not this recipe's launcher. No model substitution, package installation, production tracker writes, or source implementation is authorized by this recipe.
 
 1. Step `architecture-agreement-inputs`: Create a new evidence directory under the supplied Scratch dir. Snapshot the pre-change grill before editing when available. Record when no pre-change behavioral run exists. Create independent scenario inputs containing the change, surrounding context, and applicable prior decisions, not expected answers. Preserve an input checksum inventory.

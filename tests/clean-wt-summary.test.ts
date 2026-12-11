@@ -253,6 +253,47 @@ test("contents-deferred checkouts count separately until targeted evidence accou
     [discovery, outcome.group])).toEqual([[deferred, "contentsDeferred"], [removed, "removed"], [kept, "notAttempted"]]);
 });
 
+test("partly deleted task copies get their own group with size and owner marker age until removed", () => {
+  const f = fixture();
+  const partly = (name: string, fields: Record<string, unknown>, facts: Record<string, unknown>) => checkout(join(f.home, name, "m"), {
+    kind: "task-isolation", outcome: "partly deleted", state: "not checked", automatic: false, fingerprint: "",
+    partly_deleted: { size_bytes: null, owner_marker: null, ...facts }, ...fields,
+  });
+  const checkouts = [
+    partly("t-a", { verdict: "uncertain", reasons: [`${join(f.home, "t-a")} holds unverified files outside its checkout (notes)`] },
+      { size_bytes: 2_000_000, owner_marker: { modified: "2026-11-06T04:38:00.000Z", age_days: 34 } }),
+    partly("t-b", { verdict: "owned", owners: [{ type: "task", id: "Live1", pid: 42 }] }, {}),
+    partly("t-c", { verdict: "uncertain", reasons: ["cannot establish source repository for t-c/m: propose one"] },
+      { size_bytes: 4096, owner_marker: { modified: "2026-12-09T00:00:00.000Z", age_days: 1 } }),
+    partly("t-d", {}, { size_bytes: 8192 }),
+  ];
+  const [, , , removed] = checkouts;
+  const command = (file: string, json: unknown) => ({ exit_code: 0, file: f.save(file, json) });
+  f.flow(["open", "--skill", "clean-wt", "--title", "Cleanup partly deleted fixture"]);
+
+  const contribution = f.render({
+    phase: "running", inventory: command("inventory.json", { checkouts, evidence_gaps: [] }),
+    removals: [{
+      origin: "picked", targets: [{ path: removed.path, repository: "side" }],
+      output: command("removed.json", { removed: [{ path: removed.path, method: `rm -r ${join(f.home, "t-d")}` }], skipped: [], failed: [] }),
+    }],
+  });
+
+  expect(contribution.items[0]).toMatchObject({
+    summary: "1 removed · 0 needs your pick · 0 skipped · 3 kept",
+    sections: [
+      { heading: "Removed", blocks: [{ list: ["~/t-d/m · side"] }] },
+      { heading: "Partly deleted task copies", blocks: [{ list: [
+        "~/t-a/m · 2.0 MB · owner marker 34 days old · Safety could not be established",
+        "~/t-b/m · size unknown · no owner marker · in use",
+        "~/t-c/m · 4.1 kB · owner marker 1 day old · investigation did not run",
+      ] }] },
+      { heading: "Run status" },
+    ],
+  });
+  f.publish(contribution);
+});
+
 test("guarded skips keep their count and report their actual verification gaps", () => {
   const f = fixture();
   const targets = ["confirmed", "missing", "uncertain", "churned"].map((name) => ({
@@ -327,8 +368,8 @@ test("planner labels and order survive whole-summary links as settled pick rows 
   expect(pickSummary.items[0].summary).toBe("0 removed · 3 needs your pick · 0 skipped · 0 kept");
   expect(pickSummary.items[0].sections.slice(0, 3)).toEqual([
     { heading: "Needs your pick", blocks: [{ prose: "Select only the checkouts you want removed." }] },
-    { heading: "Agent says remove", blocks: [{ code: plan.rounds[0].mapping.map(({ label }: any) => label).join("\n") }] },
-    { heading: "Agent says keep", blocks: [{ list: plan.rounds[1].mapping.map(({ label }: any) => label) }] },
+    { heading: "Agent says remove", blocks: [{ code: plan.rounds[0].mapping.map(({ label }: any, i: number) => `${label} · ${plan.rounds[0].contribution.items[0].questions[0].options[i].does}`).join("\n") }] },
+    { heading: "Agent says keep", blocks: [{ list: plan.rounds[1].mapping.map(({ label }: any, i: number) => `${label} · ${plan.rounds[1].contribution.items[0].questions[0].options[i].does}`) }] },
   ]);
   expect(JSON.stringify(pickSummary)).not.toContain("PRIVATE");
 
@@ -613,12 +654,14 @@ test("separator characters in checkout fields do not make distinct choices look 
   const receipt = f.publish(linked);
   const [question] = receipt.ask.questions;
   const labels = [
-    "~/wt-alpha · demo \\u00b7 upstream · current \\u00b7 draft · Agent says keep",
-    "~/wt-alpha \\u00b7 demo · upstream \\u00b7 current · draft · Agent says keep",
-    "~/wt-alpha \\\\u00b7 demo · upstream \\u00b7 current · draft · Agent says keep",
+    "Checkout 1: wt alpha · demo upstream · Agent says keep",
+    "Checkout 2: wt alpha demo · upstream current · Agent says keep",
+    "Checkout 3: wt alpha u00b7 demo · upstream current · Agent says keep",
   ];
   expect(question.options.map(({ label }: { label: string }) => label)).toEqual(labels.map((label, i) => `${"ABC"[i]}. ${label}`));
-  expect(summary.items[0].sections).toContainEqual({ heading: "Agent says keep", blocks: [{ list: labels }] });
+  const rows = summary.items[0].sections.find((s: any) => s.heading === "Agent says keep").blocks[0].list;
+  expect(rows).toEqual(labels.map((label, i) => `${label} · ${plan.rounds[0].contribution.items[0].questions[0].options[i].does}`));
+  expect(rows[0]).toContain(`${targets[0]!.checkout.path} · demo \\u00b7 upstream · current \\u00b7 draft`);
 
   const { checkout: { path }, repository } = targets[1];
   f.publish({ version: 1, items: [{ kind: "answer", question: question.id, response: { status: "answered", picks: ["B"] } }] });

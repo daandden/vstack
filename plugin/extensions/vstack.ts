@@ -8,6 +8,7 @@ import catalogFile from "../../addon-questions.json";
 import { addonJudgeState, briefJudgeState, briefQuestions, parseAddonCatalog, type AddonCatalog, type AddonQuestion } from "./addon-catalog.ts";
 import { mattSkillNames, type MattSkillRow } from "./matt-skills.ts";
 import { cleanBrief, preprocessTinyMessage } from "./prompt-cleaner.ts";
+import { registerSessionTicket, typedSkill } from "./session-ticket.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as fs from "node:fs";
 import { homedir } from "node:os";
@@ -19,6 +20,7 @@ export default function vstack(pi: ExtensionAPI): void {
   registerCleanCommand(pi);
   registerFlowContext(pi);
   registerFlowQuestions(pi);
+  registerSessionTicket(pi);
 }
 
 const flowScript = fileURLToPath(new URL("../skills/flow-page/scripts/flow-page.ts", import.meta.url));
@@ -576,10 +578,10 @@ function registerAddonSelection(pi: ExtensionAPI): void {
         return picksMessage(await pickAddons(ctx, briefJudgeState(catalog, request), briefQuestions(catalog), signal));
       });
     }
-    const header = /^\[IMPORTANT: User invoked the "([^"]+)" skill/.exec(event.prompt);
-    const startsRun = header && mattSkills.has(header[1]!);
+    const skill = typedSkill(event.prompt);
+    const startsRun = skill !== undefined && mattSkills.has(skill);
     if (!startsRun) return;
-    const build = header[1] === "implement" || header[1] === "implement-spec";
+    const build = skill === "implement" || skill === "implement-spec";
     return { message: {
       customType: "vstack-addon-instruction", display: true, attribution: "agent" as const,
       content: build

@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { fields, Refusal, refuse, text } from "./fields.ts";
 import type { FlowStore } from "./store.ts";
 import type { State } from "./model.ts";
 
@@ -26,60 +24,4 @@ function inferVersions(saved: Comments, state: State | undefined): Comments {
 
 export function readComments(store: FlowStore, id: string): Comments {
   return inferVersions(store.readComments(id), store.read(id));
-}
-
-export async function comments(store: FlowStore, id: string, req: Request): Promise<{ status: number; body: unknown }> {
-  try {
-    if (req.method === "GET") return { status: 200, body: readComments(store, id) };
-    if (req.method !== "POST") return { status: 405, body: { error: "Only GET and POST are supported" } };
-    const reader = req.body?.getReader();
-    const parts: Uint8Array[] = [];
-    let size = 0;
-    if (reader) for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 262144) { await reader.cancel(); return { status: 413, body: { error: "Comment is too large" } }; }
-      parts.push(value);
-    }
-    const raw = JSON.parse(Buffer.concat(parts).toString());
-    if (raw?.action === "edit" || raw?.action === "remove") {
-      const edit = raw.action === "edit";
-      const o = fields(raw, "comment", edit ? ["version", "action", "id", "text"] : ["version", "action", "id"]);
-      if (o.version !== 1) refuse("comment", "needs version 1");
-      const commentId = text(o, "id", "comment");
-      const body = edit ? text(o, "text", "comment") : "";
-      if (body.length > 4096) refuse("comment", "text is too long, maximum 4096 characters");
-      return await store.updateComments(id, (saved, state) => {
-        inferVersions(saved, state);
-        const index = saved.comments.findIndex((c) => c.id === commentId);
-        if (index < 0) refuse("comment", "names no saved Reader comment");
-        if (edit) saved.comments[index] = { ...saved.comments[index]!, text: body };
-        else saved.comments.splice(index, 1);
-        return { status: 200, body: saved };
-      });
-    }
-    const o = fields(raw, "comment", ["version", "result", "revision", "edit", "anchor", "text"]);
-    if (o.version !== 1 || !Number.isInteger(o.revision) || (o.revision as number) < 1) refuse("comment", "needs version 1 and a positive Result revision");
-    if (o.edit !== null && (!Number.isInteger(o.edit) || (o.edit as number) < 1)) refuse("comment", "edit must be a positive Flow revision, or null for an unedited Result");
-    const resultId = text(o, "result", "comment");
-    const body = text(o, "text", "comment");
-    if (body.length > 4096) refuse("comment", "text is too long, maximum 4096 characters");
-    const a = fields(o.anchor, "comment.anchor", ["kind"], ["entry", "quote"]);
-    let anchor: CommentAnchor;
-    if (a.kind === "block" && a.entry === undefined && a.quote === undefined) anchor = { kind: "block" };
-    else if (a.kind === "entry" && a.quote === undefined) anchor = { kind: "entry", entry: text(a, "entry", "comment.anchor") };
-    else if (a.kind === "text" && a.entry === undefined) anchor = { kind: "text", quote: text(a, "quote", "comment.anchor") };
-    else return refuse("comment.anchor", "needs a block, entry, or text anchor");
-    return await store.updateComments(id, (saved, s) => {
-      const result = [...s.results, ...s.history].find((r) => r.id === resultId && (r.revision ?? 1) === o.revision && (r.edit ?? null) === o.edit) ?? refuse("comment", "names no captured Result version");
-      if (anchor.kind === "entry" && !result.entries.some((e) => e.id === anchor.entry)) refuse("comment.anchor", "names no entry in this Result revision");
-      inferVersions(saved, s);
-      saved.comments.push({ id: randomUUID(), stage: result.stage, result: result.id, revision: o.revision as number, edit: o.edit as number | null, anchor, text: body, time: new Date().toISOString() });
-      return { status: 200, body: saved };
-    });
-  } catch (error) {
-    if (error instanceof Refusal || error instanceof SyntaxError) return { status: 400, body: { error: error.message } };
-    throw error;
-  }
 }

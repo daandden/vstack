@@ -25,6 +25,12 @@ The twelve Emil-derived Utility skills expose UI guidance through their visible 
 
 ## Driving it with native omp, the browser, and public CLIs
 
+### Readiness
+
+Step `frontend-guidance-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc) and [native discovery](../READINESS.md#native-omp-discovery) for one of the selected Utilities. Resolve `scripts/frontend-maintenance.ts`, `scripts/check-register.ts`, and the declared Pins. For the cache route require the pinned commit with `git -C "$CACHE/emil" rev-parse --verify "$PIN^{commit}"`, and refuse the same lookup in a fresh empty Git decoy. Keep the source readbacks and remove the decoy. The packaged discovery probe needs no Restore. Hold missing remote cache inputs and native model use for their own Costly claims.
+
+### Journey
+
 Preconditions:
 
 - Obtain explicit approval before any remote native-model or judge evaluation. Without approval, skip those cases and report selection and instruction following as unproven. Mechanical checks remain available.
@@ -101,7 +107,7 @@ Inspect the emitted tarball's file inventory and read each shipped UI guidance s
 
 Inspect `skills/ui-sdk/SKILL.md` and its companion references in the same archive. Compare `skills/ui-sdk/LICENSE` byte for byte with the root `LICENSE` at the `ui-sdk` commit Pin. This is the Apache-2.0 license, not one of the Emil MIT notices.
 
-Step `frontend-guidance-gates`: Run applicable public-interface tests, focused catalog checks, changed-skill validation, and load smoke. The load summary must put all twelve UI Utility skills in `listedSkills` and `skillCommands`, with none in `hiddenSkills`. Inspect every selected skill's SKILL.md and LICENSE in the package. Check the required companions: emil-design-eng, apple-design, and mobile-native references; break-ui/CATALOG.md; animate/RECIPES.md; review-animations/STANDARDS.md; improve-animations/AUDIT.md and PLAN-TEMPLATE.md; and choreograph/RECIPES.md. Include animation-performance, find-animation-opportunities, remove-animations, and gestures in the inventory. Interrogate must also be listed and command-visible, without an Addon catalog key. Run final `vstack-maintain gates --scratch "$VERIFY_RUN_DIR"` after all edits. Keep every stage name, `ok` value, and raw diagnostics. A failed native or browser prerequisite stays unavailable or unmet even when mechanical gates pass.
+Step `frontend-guidance-gates`: Run applicable scoped public-interface tests, focused catalog checks, changed-skill validation, and load smoke. The load summary must put all twelve UI Utility skills in `listedSkills` and `skillCommands`, with none in `hiddenSkills`. Inspect every selected skill's SKILL.md and LICENSE in the package. Check the required companions: emil-design-eng, apple-design, and mobile-native references; break-ui/CATALOG.md; animate/RECIPES.md; review-animations/STANDARDS.md; improve-animations/AUDIT.md and PLAN-TEMPLATE.md; and choreograph/RECIPES.md. Include animation-performance, find-animation-opportunities, remove-animations, and gestures in the inventory. Interrogate must also be listed and command-visible, without an Addon catalog key. The author runs the full maintainer gate before review. Keep each check outcome and its raw diagnostics. A failed native or browser prerequisite stays unavailable or unmet even when mechanical gates pass.
 
 ### Native Utility discovery
 

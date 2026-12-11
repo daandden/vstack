@@ -28,6 +28,12 @@ Each tab's existing Flow page also follows the most recently focused omp session
 
 ## Driving it with tern-verify
 
+### Readiness
+
+Step `vstack-flow-readiness`: Run [Tern controls](../READINESS.md#tern-controls). Use the valid owned shell pane and the wrong control socket for the target probe. On the link route, print a local fixture URL using `"$V" type "$RUN"` and require the expected link in `ctl tree`; do not click or open a browser outside the owned window. On the picker route, use the local [Flow form readiness](./flow-page.md#readiness). The linked plugin and fixture need no Restore. Remove the owned window and daemon after capturing both results. The isolated HOME needs no Stencil account.
+
+### Journey
+
 Preconditions:
 
 - Set `V="$SKILL_DIR/scripts/tern-verify"` and `RUN="$VERIFY_RUN_DIR"`.
@@ -68,7 +74,7 @@ Use a fresh run, not the link-routing run. This fixture makes real native omp se
 6. Step `vstack-flow-follow-other-tab`: Create a second tab with `tern new tab`, then explicitly open and release a page of `FLOW#SA` beside that tab's shell. Save its block as `OTHER_PAGE`. Record its URL before every following case and require it to remain unchanged afterward.
 7. Step `vstack-flow-follow-focus`: `flow-follow-focus`. Focus A, then B, then A. After each change, require PAGE's URL to end in that session's Stage fragment within eight seconds. Assert no pane was created. Run `tern ls` and `ctl state` to prove membership and focus.
 8. Step `vstack-flow-follow-picker`: `flow-follow-picker`. Select B. Run `bun "$F" target "$RUN" "$BF"` and require its Stage target. Navigate PAGE to `FLOW#SA` so the reader's own question following cannot satisfy this check. Run `bun "$F" picker "$RUN" "$BF" open fixture-round-1`. Without another pane-focus action, require PAGE to reach B's seeded question. The read-only `target` receipt must include that question's URL and `picker: fixture-round-1`. Run `bun "$F" picker "$RUN" "$BF" clear fixture-round-1`, navigate away, and open `fixture-round-2` for the same question. Require another move. Retain elapsed time as an observation, not a 500 ms acceptance limit. The fixture sends presence only to its isolated authenticated host, not to an omp session.
-9. Step `vstack-flow-follow-hold`: `flow-follow-hold`. Navigate PAGE to B's seeded quiz Result fragment. Poll browser `snapshot` for the Answer textbox, then use browser `act` with `action: fill`, its ref, and `text: My draft`. Read the selected `.bar .jump-row a[aria-current]`, `scrollY`, active element, active input value, and selection with browser `eval`. Measure `document.activeElement.value`, not the first input in the document, since other Stages have inputs too. Open a new picker token with the fixture's `picker` command. The URL fragment changes but the selected block, scroll, input focus, selection, and draft stay unchanged. Press Tab with browser `act`, `action: press`, the textbox ref, and `keys: Tab`. Poll until the selected Jump link reaches the asked question and the draft remains.
+9. Step `vstack-flow-follow-hold`: `flow-follow-hold`. Navigate PAGE to B's seeded Quiz Result fragment. Poll browser `snapshot` for the Answer textbox, then use browser `act` with `action: fill`, its ref, and `text: My draft`. Read the open card's `[data-stage-card]` reading ID, `scrollY`, active element, input value, and selection with browser `eval`. Open a new picker token with the fixture's `picker` command. The URL fragment changes but the card, scroll, input focus, selection, and draft stay unchanged. Press Tab with browser `act`, `action: press`, the textbox ref, and `keys: Tab`. Poll until the card is the asked question and the draft remains when you revisit the Quiz.
 
    Repeat while PAGE's URL already names the held question. A new picker for that same question must preserve the input and draft until blur, rather than reload the document. Also scroll away from a question without changing its fragment, open a new picker for it, and require selection and scroll to return to it.
 
@@ -86,6 +92,6 @@ Use a fresh run, not the link-routing run. This fixture makes real native omp se
 - The link lens proves clicked-link routing for native links. The native omp panel link and raw terminal OSC 8 links remain separate entry points, untested by this recipe.
 - A page that the plugin opens shows Tern's `agent` website data chip, while Tern's own link opens show `Share`. Tern picks the store for pages opened through browser automation; the plugin cannot choose it.
 - ACP conversations expose no selected-session signal. This recipe covers ordinary native omp panes, not conversation switching inside an ACP pane.
-- Browser `eval` and `act` can mark a page driven. Release it after inspection when checking ordinary link ownership. Reading only its URL does not prove the typing hold; retain the selected Jump link, scroll, active input, and draft as well.
+- Browser `eval` and `act` can mark a page driven. Release it after inspection when checking ordinary link ownership. To prove the typing hold, retain the open card's reading ID, scroll, active input, and draft as well as the URL.
 - An omp session file may not exist before its first message. `appendEntry` alone does not force that first write. The fixture extension writes the runtime's own header and entries, without creating any model conversation.
 - Keep native run paths short. macOS rejects control-socket paths beyond its Unix socket path limit.

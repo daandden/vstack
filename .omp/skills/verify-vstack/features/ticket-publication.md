@@ -16,6 +16,12 @@ To-tickets publishes an approved batch through its Bun API or CLI, saves a resum
 
 ## Driving it with Bun
 
+### Readiness
+
+Step `ticket-publication-readiness`: Run [checkout readiness](../READINESS.md#checkout-and-fixture) and resolve the helper and publisher script below. In the disposable MCP fixture discover `tools/list` through its actual client. Require the approved tool in the valid fixture and the missing binding refusal in the decoy without any ticket start. The publisher API has no form event and no Restore. Save the binding and provider fixture results, then remove the temporary data. Never make a real tracker request for this probe.
+
+### Journey
+
 Preconditions:
 
 - The baseline from `README.md` and Doctor pass.

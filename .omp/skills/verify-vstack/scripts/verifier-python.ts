@@ -135,5 +135,15 @@ const fixture = { case: scenario, shared: realpathSync(shared), verify, base, he
 writeJSON(fixturePath, fixture);
 writeJSON(join(run, "inputs.json"), scenario === "declared-environment" ? [".venv"] : []);
 writeJSON(join(run, "expected.json"), { head_sha: head, base_sha: base, patch_id, required_steps: [fixtureStep], human_needed_steps: [] });
+const step = (command: object) => ({ step: fixtureStep, ...command });
+writeJSON(join(run, "plan.json"), {
+  target: { paths: ["src/vstack_verify_fixture.py"] },
+  commands: [
+    ...(scenario === "unsafe-restore" ? [step({ kind: "executable", name: "uv" })]
+      : [step({ kind: "executable", name: "sh" }), step({ kind: "path", path: ".verify/restore.sh" })]),
+    step({ kind: "path", path: ".verify/check.py" }),
+    ...(scenario === "outside-prefix" ? [step({ kind: "helper", path: join(outsideEnv, "bin/python") })] : []),
+  ],
+});
 writeJSON(join(run, "env-before.json"), environments());
 console.log(JSON.stringify(fixture));

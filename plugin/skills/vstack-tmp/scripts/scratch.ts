@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { dlopen } from "bun:ffi";
 
 /** The key for Scratch made outside any git repo. */
@@ -12,18 +12,47 @@ export const KIND = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const TICKETS_KIND = "to-tickets";
 export const SESSION_MARK = ".vstack-scratch-session";
+export const RETIRED_MARK = ".vstack-scratch-retired";
 
 export function isScratchSessionId(id: string | undefined): id is string {
   return id?.length === 36 && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 }
 
+function holdsMark(dir: string, mark: string, id: string): boolean {
+  const path = join(dir, mark);
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  return !!stat?.isFile() && stat.size === id.length + 1 && readFileSync(path, "utf8") === `${id}\n`;
+}
+
 export function readScratchSession(path: string, entry = lstatSync(path, { throwIfNoEntry: false })): string | undefined {
   if (!entry?.isDirectory()) return undefined;
   const id = basename(path);
-  if (!isScratchSessionId(id)) return undefined;
-  const mark = join(path, SESSION_MARK);
-  const stat = lstatSync(mark, { throwIfNoEntry: false });
-  if (stat?.isFile() && stat.size === id.length + 1 && readFileSync(mark, "utf8") === `${id}\n`) return id;
+  if (isScratchSessionId(id) && holdsMark(path, SESSION_MARK, id)) return id;
+}
+
+export const isRetiredScratch = (dir: string, session: string): boolean => holdsMark(dir, RETIRED_MARK, session);
+
+/** Marks a folder below a marked session folder as Retired Scratch and returns its path. */
+export function retireScratch(folder: string): string {
+  if (!isAbsolute(folder)) throw new Error(`needs an absolute folder path, got ${JSON.stringify(folder)}`);
+  const target = resolve(folder);
+  const st = lstatSync(target, { throwIfNoEntry: false });
+  if (!st?.isDirectory()) throw new Error(`${target} is not a directory`);
+  if (readScratchSession(target, st)) throw new Error(`${target} is a session folder`);
+  let session: string | undefined;
+  for (let parent = dirname(target); !session; parent = dirname(parent)) {
+    const stat = lstatSync(parent, { throwIfNoEntry: false });
+    if (!stat?.isDirectory() || parent === dirname(parent)) throw new Error(`${target} is not inside a marked Scratch session folder`);
+    session = readScratchSession(parent, stat);
+  }
+  try {
+    writeFileSync(join(target, RETIRED_MARK), `${session}\n`, { flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !isRetiredScratch(target, session)) {
+      throw new Error(`${target} already has a retirement mark for another session`);
+    }
+  }
+  return target;
 }
 
 function publishScratchSession(source: string, target: string): boolean {
@@ -110,8 +139,12 @@ export function projectCommonDir(cwd: string): string | undefined {
   return realpathSync(commonPath);
 }
 
+export const commonDirHash = (common: string): string => createHash("sha256").update(common).digest("hex").slice(0, 6);
+
+export const projectKeyOf = (main: string, common: string): string => `${basename(main)}-${commonDirHash(common)}`;
+
 /**
- * `<main checkout basename>-<first 6 hex chars of sha256(absolute git common dir)>`, or `_global` outside a repo.
+ * `projectKeyOf(main checkout, absolute git common dir)`, or `_global` outside a repo.
  * Every worktree of a repo shares the common dir, so they share the key.
  */
 export function repoKey(cwd: string): string {
@@ -122,6 +155,5 @@ export function repoKey(cwd: string): string {
   const end = worktrees.indexOf("\0");
   const main = worktrees.startsWith("worktree ") ? worktrees.slice("worktree ".length, end < 0 ? undefined : end) : "";
   if (!isAbsolute(main)) throw new Error("Cannot determine project identity: Git returned no absolute main checkout");
-  const hash = createHash("sha256").update(common).digest("hex").slice(0, 6);
-  return `${basename(main)}-${hash}`;
+  return projectKeyOf(main, common);
 }

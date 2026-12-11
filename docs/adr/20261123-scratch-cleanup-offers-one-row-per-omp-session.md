@@ -25,3 +25,4 @@ This also amends [ADR 0009](0009-private-verify-skill-lives-under-the-vstack-roo
 - Listing takes about 14 seconds on a machine with 19 GB of session archives while older Scratch remains. New Scratch needs no search.
 - Ownership by latest archive activity can move an old entry to another session between listing and delete, and the row check then skips that row.
 - Lease detection does not work on Windows, so no session row is offered there.
+- Amended by [ADR 20261210-scratch-cleanup-offers-retired-attempt-folders-of-a-running-session](20261210-scratch-cleanup-offers-retired-attempt-folders-of-a-running-session.md). Retired attempt folders have their own rows, and deleting a session row keeps unticked retired folders.

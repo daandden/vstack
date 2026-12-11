@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { createHash } from "node:crypto";
-import { checkoutEntry, checkoutInstance, cleanupOvnfsLocations, defaultCheckoutBase, listNativeCheckoutsForCleanup, listOvnfsCheckoutsForCleanup, ompWorktreeListing, ovnfsListing, taskMarker, type CheckoutLocation, type ListedCheckoutInstance, type OvnfsCleanupLocation } from "../../vstack-fan-out/scripts/checkout-locator.ts";
+import { checkoutEntry, cleanupOvnfsLocations, defaultCheckoutBase, listNativeCheckoutsForCleanup, listOvnfsCheckoutsForCleanup, locationInstance, ompWorktreeListing, ovnfsListing, taskMarker, type CheckoutLocation, type ListedCheckoutInstance, type OvnfsCleanupLocation } from "../../vstack-fan-out/scripts/checkout-locator.ts";
 import { isOvnfsRemote, removeOvnfsCheckoutForCleanup } from "../../vstack-worktree/scripts/ovnfs.ts";
 import { readSessionLeases, sessionLeaseName, sessionOwnersDir } from "../../vstack-tmp/scripts/session-leases.ts";
 import { fingerprintKind, makeFingerprint, type Fingerprint } from "./fingerprint.ts";
@@ -27,6 +27,7 @@ try {
       target: { type: "string", multiple: true },
       "prepare-source": { type: "string", multiple: true },
       "source-facts": { type: "string" },
+      source: { type: "string", multiple: true },
       verify: { type: "string" },
       progress: { type: "boolean" },
     },
@@ -38,12 +39,13 @@ const { values, positionals } = parsed;
 const command = positionals[0];
 if (command !== "inventory" && command !== "remove") usage("the first argument must be inventory or remove");
 if (command === "inventory" && (positionals.length > 1 || values.approve)) usage("inventory takes only the evidence flags");
-if (values.verify !== undefined && (command !== "inventory" || values.target || values["prepare-source"] || values["source-facts"])) {
+if (values.verify !== undefined && (command !== "inventory" || values.target || values["prepare-source"] || values["source-facts"] || values.source)) {
   usage("--verify requires inventory and cannot accompany integration evidence flags");
 }
 if (command === "remove" && (values.target || values["prepare-source"] || values["source-facts"])) usage("integration evidence options belong to inventory");
-if (values.target && (!values["source-facts"] || values["prepare-source"])) usage("--target requires --source-facts and cannot accompany --prepare-source");
+if (values.target && (!(values["source-facts"] || values.source) || values["prepare-source"])) usage("--target requires --source-facts or --source and cannot accompany --prepare-source");
 if (values["source-facts"] && !values.target) usage("--source-facts requires --target");
+if (values.source && command === "inventory" && !values.target) usage("--source requires --target or remove");
 
 function run(cmd: string[], cwd?: string, env?: Record<string, string | undefined>): { code: number; out: string; err: string } {
   const r = Bun.spawnSync(cmd, { cwd, env, stdout: "pipe", stderr: "pipe" });
@@ -255,6 +257,34 @@ const sources = new Map<string, Source | null | Error>();
 const plainInventory = command === "inventory" && !values.target && !values["prepare-source"] && values.verify === undefined;
 let listedInstances = new Map<string, ListedCheckoutInstance>();
 let evidenceGaps: string[] = [];
+let sourceOverrides = new Map<string, string>();
+
+/** With `refusals`, a source that does not apply to its target's current state refuses that target alone. */
+function parseSourceOverrides(targets: Set<string>, refusals?: Map<string, string>): Map<string, string> {
+  const overrides = new Map<string, string>();
+  for (const arg of values.source ?? []) {
+    const at = arg.indexOf("=");
+    if (at <= 0 || at === arg.length - 1) usage(`--source ${arg} is not <checkout>=<repository>`);
+    const path = realpath(arg.slice(0, at)) || resolve(arg.slice(0, at));
+    const repository = realpath(arg.slice(at + 1)) || resolve(arg.slice(at + 1));
+    if (!targets.has(path)) usage(`--source ${path} names no checkout in this command`);
+    if (overrides.has(path) || refusals?.has(path)) usage(`--source names ${path} more than once`);
+    const refuse = (message: string) => {
+      if (!refusals) usage(message);
+      refusals.set(path, message);
+    };
+    const location = nativeLocations.find((candidate) => candidate.path === path && candidate.partlyDeleted);
+    if (!location) {
+      refuse(`--source applies only to a partly deleted task copy: ${path}`);
+      continue;
+    }
+    const source = sourceResult(repository);
+    if (!source || source instanceof Error) refuse(`--source repository is not a readable Git repository: ${repository}${source instanceof Error ? ` (${source.message})` : ""}`);
+    else if (inside(repository, location.entry) || inside(source.commonDir, location.entry)) refuse(`--source cannot name the task copy itself: ${repository}`);
+    else overrides.set(path, repository);
+  }
+  return overrides;
+}
 
 /** Why the run cannot trust a free lease: it must see its own session's held lease and session file, and every held lease's session. */
 function leaseDetectionGap(): string | undefined {
@@ -357,7 +387,7 @@ interface Owner {
 type Kind = "linked-worktree" | "orphaned-worktree" | "task-isolation" | "standalone-clone" | "ovnfs" | "excluded";
 type Verdict = "owned" | "uncertain" | "unused";
 type State = "clean" | "dirty" | "unknown" | "not checked";
-type Outcome = "inspected" | "protected" | "contents deferred" | "inspection failed" | "vanished" | "replaced";
+type Outcome = "inspected" | "protected" | "contents deferred" | "inspection failed" | "vanished" | "replaced" | "partly deleted";
 type Failure = { stage: "layout" | "source resolution" | "inspection"; error: string };
 
 interface Checkout {
@@ -383,6 +413,14 @@ interface Checkout {
   git_common_dir?: string;
   branch_ref?: string;
   ovnfs?: { name: string; source: string; record?: string };
+  partly_deleted?: PartlyDeleted;
+}
+
+interface PartlyDeleted {
+  size_bytes: number | null;
+  owner_marker: { modified: string; age_days: number } | null;
+  source_checkout?: string | null;
+  unverified_ignored?: UnverifiedIgnored[];
 }
 
 /** An owner keeps a checkout. Without one, any missing evidence keeps it as uncertain. */
@@ -639,13 +677,10 @@ interface WorkState {
   stamp: unknown[] | null;
 }
 
-async function contentStamp(file: string, st: ReturnType<typeof lstat>, slot: number): Promise<string> {
+/** Streams one regular file into `hash` through the shared content buffers and counters; throws when it cannot be read. */
+async function hashFile(file: string, hash: ReturnType<typeof createHash>, slot: number): Promise<string> {
   let handle: FileHandle | undefined;
   try {
-    if (!st) return "missing";
-    if (st.isSymbolicLink()) return `link:${readlinkSync(file)}`;
-    if (!st.isFile()) return "unverified";
-    const hash = createHash("sha256");
     handle = await open(file, "r");
     contentReads.files++;
     peakOpenContentFiles = Math.max(peakOpenContentFiles, ++openContentFiles);
@@ -657,8 +692,6 @@ async function contentStamp(file: string, st: ReturnType<typeof lstat>, slot: nu
       hash.update(buf.subarray(0, bytesRead));
     }
     return hash.digest("hex");
-  } catch {
-    return "unverified";
   } finally {
     if (handle) {
       try {
@@ -667,6 +700,17 @@ async function contentStamp(file: string, st: ReturnType<typeof lstat>, slot: nu
         openContentFiles--;
       }
     }
+  }
+}
+
+async function contentStamp(file: string, st: ReturnType<typeof lstat>, slot: number): Promise<string> {
+  try {
+    if (!st) return "missing";
+    if (st.isSymbolicLink()) return `link:${readlinkSync(file)}`;
+    if (!st.isFile()) return "unverified";
+    return await hashFile(file, createHash("sha256"), slot);
+  } catch {
+    return "unverified";
   }
 }
 
@@ -770,13 +814,19 @@ interface Tip {
   sha: string;
 }
 
+/** The ids among `ids` that name an object of `type` in the repository `gitArgs` selects. */
+function presentObjects(gitArgs: string[], ids: string[], type: "commit" | "blob"): Set<string> {
+  const check = Bun.spawnSync(["git", ...gitArgs, "cat-file", "--batch-check=%(objectname) %(objecttype)"], { stdin: Buffer.from(`${ids.join("\n")}\n`), stdout: "pipe", stderr: "pipe" });
+  if (check.exitCode !== 0) throw new Error(check.stderr.toString().trim() || `git cat-file exit ${check.exitCode}`);
+  return new Set(check.stdout.toString().split("\n").filter((line) => line.endsWith(` ${type}`)).map((line) => line.split(" ")[0]));
+}
+
 function unreached(gitArgs: string[], tips: Tip[], not: string[]): Set<string> {
   const shas = [...new Set(tips.map((t) => t.sha))];
   if (shas.length === 0) return new Set();
-  const check = Bun.spawnSync(["git", ...gitArgs, "cat-file", "--batch-check=%(objectname) %(objecttype)"], { stdin: Buffer.from(`${shas.join("\n")}\n`), stdout: "pipe", stderr: "pipe" });
-  if (check.exitCode !== 0) throw new Error(check.stderr.toString().trim() || `git cat-file exit ${check.exitCode}`);
-  const present = check.stdout.toString().split("\n").filter((l) => l.endsWith(" commit")).map((l) => l.split(" ")[0]);
-  const missing = shas.filter((s) => !present.includes(s));
+  const found = presentObjects(gitArgs, shas, "commit");
+  const present = shas.filter((s) => found.has(s));
+  const missing = shas.filter((s) => !found.has(s));
   if (present.length === 0) return new Set(missing);
   const listed = new Set(requireGit(run(["git", ...gitArgs, "rev-list", ...present, "--not", ...not]), "rev-list").split("\n"));
   return new Set([...missing, ...present.filter((s) => listed.has(s))]);
@@ -1006,14 +1056,9 @@ function removeTree(entry: string) {
 type Location = CheckoutLocation | OvnfsCleanupLocation;
 type Instance = { id: string } | { error: unknown };
 
-function observeInstance({ path, kind }: { path: string; kind: Location["kind"] | Kind }): Instance {
+function observeInstance(location: Pick<CheckoutLocation, "path" | "entry" | "partlyDeleted"> & { kind: string }): Instance {
   try {
-    if (kind === "excluded") {
-      const directory = lstatSync(path);
-      if (!directory.isDirectory() || !directory.ino) throw new Error(`cannot establish checkout identity: ${path}`);
-      return { id: `${directory.dev}:${directory.ino}:${directory.birthtimeMs}` };
-    }
-    return { id: checkoutInstance(path) };
+    return { id: locationInstance(location) };
   } catch (error) {
     return { error };
   }
@@ -1083,11 +1128,16 @@ async function inspectLocatedCheckout(location: Location, instance: string, insp
       }
     }
   }
+  const partlyDeleted = location.kind === "task-isolation" && location.partlyDeleted === true;
+  const override = partlyDeleted ? sourceOverrides.get(path) : undefined;
   const source = kind === "excluded" || (registered?.exists === false && !listing.parentRepos.has(entry))
-    ? null : sourceRepository(path);
+    ? null : sourceRepository(override ?? path);
+  const sourceGap = kind === "excluded" || source ? undefined : partlyDeleted
+    ? `cannot establish source repository for ${path}: the task copy has no .git, parentRepo, or session ancestry to an existing folder; propose its repository and run inventory --target ${path} --source ${path}=<repository>`
+    : `cannot establish source repository for ${path}: missing or unreadable parentRepo, source chain, session ancestry, or Git alternates`;
   const gaps = [
     ...(kind === "ovnfs" ? location.gaps.map(({ message }) => message) : location.gaps),
-    ...(kind !== "excluded" && !source ? [`cannot establish source repository for ${path}: missing or unreadable parentRepo, source chain, session ancestry, or Git alternates`] : []),
+    ...(sourceGap ? [sourceGap] : []),
     ...(dependents.length ? [`source for ovnfs checkouts: ${dependents.join(", ")}`] : []),
   ];
   atStage("inspection");
@@ -1102,11 +1152,207 @@ async function inspectLocatedCheckout(location: Location, instance: string, insp
   if (kind === "worktree") {
     return registered!.exists ? inspect(path, entry, "linked-worktree", source, instance, [], gaps, inspection) : inspectOrphan(path, registered!.gitdir, gaps, inspection);
   }
+  if (partlyDeleted) return inspectPartlyDeleted(path, entry, source, instance, gaps, inspection);
   if (kind === "task-isolation") {
     const { owner, gap } = taskOwner(entry);
     return inspect(path, entry, kind, source, instance, owner ? [owner] : [], [...(gap ? [gap] : []), ...gaps], inspection);
   }
   return inspect(path, entry, kind, source, instance, [], gaps, inspection);
+}
+
+function partlyDeletedFacts(entry: string, source: Source | null): PartlyDeleted {
+  const marker = lstat(taskMarker(entry).file);
+  const du = run(["du", "-sk", entry]);
+  const kib = du.code === 0 ? Number(du.out.split("\t")[0]) : NaN;
+  return {
+    size_bytes: Number.isSafeInteger(kib) ? kib * 1024 : null,
+    owner_marker: marker ? { modified: new Date(marker.mtimeMs).toISOString(), age_days: Math.floor((Date.now() - marker.mtimeMs) / 86_400_000) } : null,
+    ...(source ? { source_checkout: source.checkout } : {}),
+  };
+}
+
+async function inspectPartlyDeleted(path: string, entry: string, source: Source | null, instance: string, gaps: string[], inspection: Inspection): Promise<Checkout> {
+  progress("checkout", { stage: "ownership", path });
+  const { sessions, moved } = sessionLinks(entry);
+  const task = taskOwner(entry);
+  const owners = ownersOf(entry, task.owner ? [task.owner] : [], sessions);
+  const { verdict, reasons } = verdictOf(owners, [...evidenceGaps, ...(task.gap ? [task.gap] : []), ...gaps]);
+  const common = {
+    path, entry, kind: "task-isolation", outcome: "partly deleted", verdict, reasons, owners, unique_history: [], branch: null,
+    automatic: false, sessions, moved_sessions: moved, ...(source ? { source_git_dir: source.commonDir } : {}),
+  } satisfies Partial<Checkout>;
+  const facts = partlyDeletedFacts(entry, source);
+  if (verdict !== "unused" || !source || inspection.kind !== "targeted") {
+    progress("checkout", { stage: "protected", path, blockers: reasons, owners });
+    return { ...common, state: "not checked", changes: {}, fingerprint: "", partly_deleted: facts };
+  }
+  progress("checkout", { stage: "contents", path });
+  const before = { ...contentReads };
+  const remaining = await compareRemaining(path, source);
+  progress("contents", { stage: "complete", path, files: contentReads.files - before.files, bytes: contentReads.bytes - before.bytes });
+  const fingerprint = makeFingerprint("targeted", [instance, source.commonDir, source.checkout, remaining.stamp]);
+  progress("checkout", { stage: "complete", path, state: remaining.state, automatic: false, blockers: remaining.changes.unreadable ?? [] });
+  return { ...common, state: remaining.state, changes: remaining.changes, fingerprint, partly_deleted: { ...facts, unverified_ignored: remaining.unverified } };
+}
+
+function ignoredBySource(checkout: string | null, rels: string[]): Set<string> {
+  if (!checkout || rels.length === 0) return new Set();
+  const r = Bun.spawnSync(["git", "check-ignore", "--no-index", "-z", "--stdin"], { cwd: checkout, stdin: Buffer.from(`${rels.join("\0")}\0`), stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0 && r.exitCode !== 1) throw new Error(r.stderr.toString().trim() || `git check-ignore exit ${r.exitCode}`);
+  return new Set(r.stdout.toString().split("\0").filter(Boolean));
+}
+
+function listRemaining(root: string, checkout: string | null) {
+  const files: string[] = [];
+  const disposableDirs: string[] = [];
+  const unreadable: string[] = [];
+  let frontier = [""];
+  while (frontier.length > 0) {
+    const next: string[] = [];
+    const candidates: string[] = [];
+    for (const dir of frontier) {
+      let entries;
+      try {
+        entries = readdirSync(join(root, dir), { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1);
+      } catch {
+        unreadable.push(dir || ".");
+        continue;
+      }
+      for (const entry of entries) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (!entry.isDirectory()) files.push(rel);
+        else (isDisposableIgnoredName(entry.name) ? candidates : next).push(rel);
+      }
+    }
+    const ignored = ignoredBySource(checkout, candidates.map((rel) => `${rel}/`));
+    for (const rel of candidates) (ignored.has(`${rel}/`) ? disposableDirs : next).push(rel);
+    frontier = next;
+  }
+  return { files, disposableDirs, unreadable };
+}
+
+function listTree(root: string, rel: string, files: [rel: string, size: number, mode: number][], unreadable: string[]) {
+  let entries;
+  try {
+    entries = readdirSync(join(root, rel), { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1);
+  } catch {
+    unreadable.push(rel);
+    return;
+  }
+  for (const entry of entries) {
+    const child = `${rel}/${entry.name}`;
+    if (entry.isDirectory()) listTree(root, child, files, unreadable);
+    else {
+      const st = lstat(join(root, child));
+      if (st) files.push([child, st.size, st.mode]);
+      else unreadable.push(child);
+    }
+  }
+}
+
+async function blobEntry(file: string, st: ReturnType<typeof lstat>, algorithm: string, slot: number): Promise<string | undefined> {
+  if (st?.isSymbolicLink()) {
+    const text = readlinkSync(file, { encoding: "buffer" });
+    return `120000 ${createHash(algorithm).update(`blob ${text.length}\0`).update(text).digest("hex")}`;
+  }
+  if (!st?.isFile()) return undefined;
+  try {
+    return `file ${await hashFile(file, createHash(algorithm).update(`blob ${st.size}\0`), slot)}`;
+  } catch {
+    return undefined;
+  }
+}
+
+function reachedBlobs(commonDir: string, entries: Map<string, string>): Set<string> {
+  const ids = [...new Set([...entries.values()].map((entry) => entry.slice(entry.indexOf(" ") + 1)))];
+  if (ids.length === 0) return new Set();
+  const present = presentObjects([`--git-dir=${commonDir}`], ids, "blob");
+  const candidates = [...entries].filter(([, entry]) => present.has(entry.slice(entry.indexOf(" ") + 1))).map(([rel]) => rel);
+  const reached = new Set<string>();
+  for (let offset = 0; offset < candidates.length; offset += 200) {
+    const out = requireGit(run(["git", "--literal-pathspecs", `--git-dir=${commonDir}`, "log", "-m", "--root", "--no-renames", "--raw", "--no-abbrev", "-z", "--format=", ...ALL_REFS_EXCEPT_OVNFS, "--", ...candidates.slice(offset, offset + 200)]), "log --raw");
+    const tokens = out.split("\0");
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i].replace(/^\n+/, "");
+      if (!token.startsWith(":")) continue;
+      const rel = tokens[++i];
+      const [, mode, , blob] = token.slice(1).split(" ");
+      if (entries.get(rel) === `${mode === "120000" ? "120000" : "file"} ${blob}`) reached.add(rel);
+    }
+  }
+  return reached;
+}
+
+interface UnverifiedIgnored {
+  path: string;
+  files: number;
+  bytes: number;
+}
+
+async function compareRemaining(root: string, source: Source): Promise<{ state: WorkState["state"]; changes: Record<string, string[]>; unverified: UnverifiedIgnored[]; stamp: unknown[] }> {
+  const { files, disposableDirs, unreadable } = listRemaining(root, source.checkout);
+  const ignored = ignoredBySource(source.checkout, files);
+  const groups = new Map<string, UnverifiedIgnored>();
+  const unverifiedStamp: unknown[] = [];
+  const addUnverified = (group: string, [rel, size, mode]: [string, number, number]) => {
+    const totals = groups.get(group) ?? { path: group, files: 0, bytes: 0 };
+    totals.files++;
+    totals.bytes += size;
+    groups.set(group, totals);
+    unverifiedStamp.push([rel, size, mode]);
+  };
+  for (const dir of disposableDirs) {
+    const listed: [string, number, number][] = [];
+    listTree(root, dir, listed, unreadable);
+    for (const file of listed) addUnverified(dir, file);
+  }
+  const compared: string[] = [];
+  const ignoredCompared: string[] = [];
+  for (const rel of files) {
+    if (!ignored.has(rel)) {
+      compared.push(rel);
+      continue;
+    }
+    const segments = rel.split("/");
+    const disposable = segments.findIndex(isDisposableIgnoredName);
+    if (disposable < 0) {
+      ignoredCompared.push(rel);
+      continue;
+    }
+    const st = lstat(join(root, rel));
+    if (st) addUnverified(segments.slice(0, disposable + 1).join("/"), [rel, st.size, st.mode]);
+    else unreadable.push(rel);
+  }
+  const algorithm = requireGit(run(["git", `--git-dir=${source.commonDir}`, "rev-parse", "--show-object-format"]), "rev-parse --show-object-format").trim() === "sha256" ? "sha256" : "sha1";
+  const paths = [...compared, ...ignoredCompared];
+  const stamps = new Array<unknown>(paths.length);
+  const blobs = new Map<string, string>();
+  const ignoredResults = new Map<string, IgnoredPreservation[0]>();
+  await readInOrder(paths, async (rel, slot, index) => {
+    const file = join(root, rel);
+    const st = lstat(file);
+    if (index < compared.length) {
+      const blob = await blobEntry(file, st, algorithm, slot);
+      if (blob) blobs.set(rel, blob);
+      stamps[index] = [rel, st?.size, st?.mode, blob ?? "unreadable"];
+      return;
+    }
+    const content = await contentStamp(file, st, slot);
+    const preservation = await compareIgnored(root, source.checkout, rel, st, content, slot);
+    ignoredResults.set(rel, preservation[0]);
+    stamps[index] = [rel, st?.size, st?.mode, content, preservation];
+  });
+  const reached = reachedBlobs(source.commonDir, blobs);
+  const changes: Record<string, string[]> = {
+    unmatched: compared.filter((rel) => blobs.has(rel) && !reached.has(rel)),
+    ignored_unique: ignoredCompared.filter((rel) => ignoredResults.get(rel) === "unique"),
+    ignored_unverified: ignoredCompared.filter((rel) => ignoredResults.get(rel) === "unverified"),
+    unreadable: [...unreadable, ...compared.filter((rel) => !blobs.has(rel))].sort(),
+  };
+  for (const key of Object.keys(changes)) if (changes[key].length === 0) delete changes[key];
+  const unverified = [...groups.values()].sort((a, b) => a.path < b.path ? -1 : 1);
+  const state = changes.unreadable ? "unknown" : Object.keys(changes).length > 0 || unverified.length > 0 ? "dirty" : "clean";
+  return { state, changes, unverified, stamp: [stamps, [...reached].sort(), unverifiedStamp, changes.unreadable ?? []] };
 }
 
 function missingPath(path: string): boolean {
@@ -1229,6 +1475,8 @@ async function removeAll() {
     return { path, entry, fingerprint, kind, listingBlocker: listedInstanceBlocker(path, entry) };
   });
   for (const p of approved) if (!targetPaths.has(p)) usage(`--approve ${p} names no checkout in this removal`);
+  const sourceRefusals = new Map<string, string>();
+  sourceOverrides = parseSourceOverrides(targetPaths, sourceRefusals);
 
   const removed: { path: string; method: string }[] = [];
   const skipped: { path: string; reason: string }[] = [];
@@ -1236,15 +1484,18 @@ async function removeAll() {
   for (const t of targets) {
     refreshLocalCheckoutEvidence();
     const blocker = t.listingBlocker ?? listedInstanceBlocker(t.path, t.entry);
-    if (!t.entry || blocker) {
-      const reason = !t.entry || missingPath(t.path) ? unavailableTarget(t.path, t.entry) : blocker!;
+    if (!t.entry || blocker || sourceRefusals.has(t.path)) {
+      const reason = !t.entry || missingPath(t.path) ? unavailableTarget(t.path, t.entry) : blocker ?? sourceRefusals.get(t.path)!;
       progress("remove", { stage: "skipped", path: t.path, blocker: reason });
       skipped.push({ path: t.path, reason });
       continue;
     }
     let inspection: Inspection = discoveryInspection;
     let refreshed: ReturnType<typeof refreshRemoteDefault>;
-    if (t.kind === "targeted") {
+    const overridden = sourceOverrides.has(t.path);
+    if (t.kind === "targeted" && overridden) {
+      inspection = { kind: "targeted", remoteFact: () => "remote-default facts do not apply to a partly deleted task copy" };
+    } else if (t.kind === "targeted") {
       refreshed = refreshRemoteDefault(t.path);
       refreshLocalCheckoutEvidence();
       inspection = {
@@ -1260,7 +1511,7 @@ async function removeAll() {
     else if (c.outcome === "inspection failed" || c.outcome === "replaced") reason = c.reasons.join("; ");
     else if (c.verdict === "owned") reason = `it is in use now: ${c.owners.map((o) => [o.type, o.id, o.pid].filter((v) => v !== undefined && v !== null).join(" ")).join(", ")}`;
     else if (c.verdict !== "unused") reason = `its ownership is uncertain: ${c.reasons.join("; ")}`;
-    else if (t.kind === "targeted" && c.source_git_dir && c.source_git_dir !== refreshed?.commonDir) {
+    else if (t.kind === "targeted" && !overridden && c.source_git_dir && c.source_git_dir !== refreshed?.commonDir) {
       reason = "the source repository could not be refreshed before removal";
     }
     else if (c.fingerprint !== t.fingerprint) reason = "it changed since the inventory";
@@ -1315,7 +1566,11 @@ async function removeAll() {
   return { removed, skipped, failed };
 }
 
-type VerificationTarget = Pick<Checkout, "path" | "entry" | "kind" | "instance_id" | "branch" | "branch_ref" | "git_common_dir" | "ovnfs">;
+type VerificationTarget = Pick<Checkout, "path" | "entry" | "kind" | "outcome" | "instance_id" | "branch" | "branch_ref" | "git_common_dir" | "ovnfs">;
+
+function observeTarget(target: VerificationTarget): Instance {
+  return observeInstance({ ...target, ...(target.outcome === "partly deleted" ? { partlyDeleted: true as const } : {}) });
+}
 
 function verificationTargets(file: string): VerificationTarget[] {
   try {
@@ -1392,7 +1647,7 @@ function verification(file: string) {
     const directory = diskDirectory(path);
     return {
       path: directory, entry: entry === path ? undefined : diskDirectory(entry),
-      instance: directory ? observeInstance(target) : undefined,
+      instance: directory ? observeTarget(target) : undefined,
     };
   });
   progress("evidence", { stage: "native listing" });
@@ -1453,7 +1708,7 @@ function verification(file: string) {
     const named = target.ovnfs && virtualNames.get(target.ovnfs.name);
     const mappingChanged = target.kind === "ovnfs" &&
       ((mounted !== undefined && mounted !== target.ovnfs?.name) || (named !== undefined && named !== path));
-    const instance = verificationInstance(target.instance_id, initialDisk[i].instance, pathAfter ? observeInstance(target) : undefined, mappingChanged);
+    const instance = verificationInstance(target.instance_id, initialDisk[i].instance, pathAfter ? observeTarget(target) : undefined, mappingChanged);
     const changed = diskChanged(initialDisk[i].path, pathAfter) || diskChanged(initialDisk[i].entry, entryAfter);
     return {
       path, ...facts, disk: diskPresence(pathAfter), instance,
@@ -1480,25 +1735,28 @@ else if (values["prepare-source"]) {
   });
   print({ base, evidence_gaps: evidenceGaps, checkouts: [], source_facts });
 } else if (values.target) {
-  try {
-    const prepared = JSON.parse(readFileSync(values["source-facts"]!, "utf8"));
-    if (!Array.isArray(prepared.source_facts)) throw new Error("expected a source_facts array");
-    for (const fact of prepared.source_facts) {
-      if (typeof fact.source_git_dir !== "string") throw new Error("source_git_dir must be a string");
-      if (typeof fact.reason === "string") remoteDefaults.set(fact.source_git_dir, fact.reason);
-      else {
-        if (![fact.remote, fact.url, fact.ref, fact.sha].every((v) => typeof v === "string" && v.length > 0) || !/^refs\/heads\/.+/.test(fact.ref) || !/^[0-9a-f]{40,64}$/.test(fact.sha)) throw new Error("invalid remote-default fact");
-        remoteDefaults.set(fact.source_git_dir, { source_git_dir: fact.source_git_dir, remote: fact.remote, url: fact.url, ref: fact.ref, sha: fact.sha });
+  if (values["source-facts"]) {
+    try {
+      const prepared = JSON.parse(readFileSync(values["source-facts"], "utf8"));
+      if (!Array.isArray(prepared.source_facts)) throw new Error("expected a source_facts array");
+      for (const fact of prepared.source_facts) {
+        if (typeof fact.source_git_dir !== "string") throw new Error("source_git_dir must be a string");
+        if (typeof fact.reason === "string") remoteDefaults.set(fact.source_git_dir, fact.reason);
+        else {
+          if (![fact.remote, fact.url, fact.ref, fact.sha].every((v) => typeof v === "string" && v.length > 0) || !/^refs\/heads\/.+/.test(fact.ref) || !/^[0-9a-f]{40,64}$/.test(fact.sha)) throw new Error("invalid remote-default fact");
+          remoteDefaults.set(fact.source_git_dir, { source_git_dir: fact.source_git_dir, remote: fact.remote, url: fact.url, ref: fact.ref, sha: fact.sha });
+        }
       }
+    } catch (e) {
+      usage(`cannot read --source-facts: ${(e as Error).message}`);
     }
-  } catch (e) {
-    usage(`cannot read --source-facts: ${(e as Error).message}`);
   }
   const targets = [...new Set(values.target.map((p) => realpath(p) || resolve(p)))].map((path) => {
     const entry = entryFor(path);
     if (!entry) usage(`${path} is not a checkout under ${base}`);
     return { path, entry };
   });
+  sourceOverrides = parseSourceOverrides(new Set(targets.map(({ path }) => path)));
   const checkouts: Checkout[] = [];
   for (const { path, entry } of targets) {
     const checkout = await rescan(entry, path, targetedInspection);

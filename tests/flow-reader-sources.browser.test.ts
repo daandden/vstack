@@ -9,7 +9,7 @@ import { repoKey, scratchRoot } from "../plugin/skills/vstack-tmp/scripts/scratc
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 
-test("historical Today facts stay visible and new questions fold Today facts with their sources", async () => {
+test("Today facts and their sources stay available in separate folds for new and stored questions", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-sources-")));
   const home = join(root, "home");
   mkdirSync(home);
@@ -56,28 +56,28 @@ test("historical Today facts stay visible and new questions fold Today facts wit
     }] });
     cli(["host", "stop"]);
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    for (const [flow, id, brief] of [[migrated.flow, "old-capacity", false], [opened.flow, seeded.refs.capacity, true]] as const) {
+    for (const [flow, id] of [[migrated.flow, "old-capacity"], [opened.flow, seeded.refs.capacity]] as const) {
       const resumed = cli(["show", "--flow", flow]);
       await page.goto(`${resumed.live.url}#${id}`);
       const record = page.locator(`#${id}`);
       await record.waitFor();
-      expect(await record.getByRole("region", { name: "Decision brief" }).count()).toBe(Number(brief));
-      const summary = record.getByText("Sources and context", { exact: true });
-      const disclosure = summary.locator("..");
-      const checkVisibility = async (open: boolean) => {
-        expect(await disclosure.getAttribute("open") !== null).toBe(open);
+      const details = record.getByRole("button", { name: "Details", exact: true });
+      const sources = record.getByRole("button", { name: /^Sources/ });
+      const checkVisibility = async (showFacts: boolean, showSources: boolean) => {
         for (const fact of facts) {
-          expect(await record.getByText(fact.text, { exact: true }).isVisible()).toBe(open || !brief);
-          expect(await disclosure.getByText(fact.source, { exact: true }).isVisible()).toBe(open);
-          expect(await disclosure.getByText(fact.text, { exact: true }).count()).toBe(Number(brief));
+          expect(await record.getByText(fact.text, { exact: true }).isVisible()).toBe(showFacts);
+          expect(await record.getByText(fact.source, { exact: true }).isVisible()).toBe(showSources);
         }
       };
-      await checkVisibility(false);
-      await summary.focus();
+      await checkVisibility(false, false);
+      await details.focus();
       await page.keyboard.press("Enter");
-      await checkVisibility(true);
+      await checkVisibility(true, false);
+      await sources.focus();
+      await page.keyboard.press("Enter");
+      await checkVisibility(true, true);
       await page.keyboard.press("Space");
-      await checkVisibility(false);
+      await checkVisibility(true, false);
       expect(cli(["show", "--flow", flow]).revision).toBe(resumed.revision);
     }
   } finally {

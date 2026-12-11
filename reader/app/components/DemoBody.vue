@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { Condition, Demo, DemoLiteral, Effect, Transition } from "#flow/model.ts";
-import Button from "~/components/ui/Button.vue";
+import { Button } from "@ui-sdk/vue/button";
 import { useReaderState } from "~/composables/reader";
 const { flow } = useReaderState();
 import type { ResultView } from "~/utils/flow";
 
-const demoControl = "demo-control border border-flow-line bg-flow-muted text-small font-medium text-flow-text";
+const demoControl = "demo-control border border-flow-line bg-flow-muted text-small text-flow-text";
 const props = defineProps<{ r: ResultView; demo: Demo }>();
 const id = computed(() => `${props.r.anchor}-demo`);
 const key = computed(() => `flow-page:demo:${flow.value!.flow.id}:${props.r.id}:r${props.r.revision}`);
@@ -42,7 +42,7 @@ onMounted(() => {
     if (fits(saved)) now.value = saved;
   } catch {}
 });
-const stateLabel = computed(() => props.demo.states.find((s) => s.name === now.value.state)?.label);
+const state = computed(() => props.demo.states.find((s) => s.name === now.value.state));
 function run(action: Demo["actions"][number]) {
   const after = next(action, now.value);
   if (!after) return;
@@ -66,59 +66,52 @@ function cond(c: Condition): string {
 const effect = (name: string, e: Effect) =>
   "add" in e ? `${label.value.get(name)} ${e.add < 0 ? "−" : "+"} ${Math.abs(e.add)}` : "toggle" in e ? `${label.value.get(name)} flips` : `${label.value.get(name)} becomes ${demoValue(e.set)}`;
 function rule(t: Transition): string {
-  const from = t.from ? `From ${t.from.map((s) => label.value.get(s)).join(" or ")}` : "From any state";
+  const from = t.from ? `from ${t.from.map((s) => label.value.get(s)).join(" or ")}` : "from any state";
   const when = t.when ? `, when ${cond(t.when)}` : "";
   const to = t.to ? `go to ${label.value.get(t.to)}` : "stay";
   const set = t.set ? `; ${Object.entries(t.set).map(([k, e]) => effect(k, e)).join(", ")}` : "";
-  return `${from}${when}: ${to}${set}`;
+  return `${from}${when}, ${to}${set}.`;
 }
 </script>
 
 <template>
-  <div :id="id" class="demo grid justify-items-start gap-1 rounded-md border border-flow-line bg-flow-muted p-2">
-    <div class="grid gap-1" aria-live="polite">
-      <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1"><span class="font-semibold text-flow-subtext">State</span> <strong :id="`${id}-state`" class="text-title text-flow-mauve">{{ stateLabel }}</strong></p>
-      <template v-for="s in demo.states" :key="s.name">
-        <div v-if="s.description && s.name === now.state" class="grid gap-1" v-html="prose(s.description)" />
+  <div :id="id" class="demo grid gap-3">
+    <dl class="grid grid-cols-[min(7rem,32%)_minmax(0,1fr)] items-start gap-y-1">
+      <dt class="text-small text-flow-subtext">State</dt>
+      <dd aria-live="polite" class="ms-0"><strong :id="`${id}-state`" class="font-normal">{{ state?.label }}</strong><template v-if="state?.description">. <span v-html="inline(state.description)" /></template></dd>
+      <template v-for="v in demo.values" :key="v.name">
+        <dt class="text-small text-flow-subtext">{{ v.label }}</dt><dd :id="`${id}-v-${v.name}`" class="ms-0 tabular-nums">{{ demoValue(now.values[v.name]!) }}</dd>
       </template>
-      <dl v-if="demo.values.length" class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-3 gap-y-1">
-        <template v-for="v in demo.values" :key="v.name"><dt class="text-small font-semibold text-flow-toned">{{ v.label }}</dt><dd :id="`${id}-v-${v.name}`" class="ms-0 text-flow-teal tabular-nums">{{ demoValue(now.values[v.name]!) }}</dd></template>
-      </dl>
-    </div>
+    </dl>
     <div class="flex flex-wrap gap-2" role="group" aria-label="Actions">
-      <Button v-for="a in demo.actions" :key="a.name" variant="bare" :data-action="a.name" :aria-disabled="!next(a, now)" :class="demoControl" @click="run(a)">{{ a.label }}</Button>
-      <Button variant="bare" :class="demoControl" data-reset @click="reset">Reset</Button>
+      <Button v-for="a in demo.actions" :key="a.name" :data-action="a.name" :disabled="!next(a, now)" data-reader-button="normal" :class="demoControl" @click="run(a)">{{ a.label }}</Button>
+      <Button data-reader-button="quiet" data-reset @click="reset">Reset</Button>
     </div>
-    <p class="text-small text-flow-subtext">Runs in this browser only. What you do here stays here: it answers no question and records no work.</p>
-    <details :id="`${id}-instructions`" class="text-small open:grid open:gap-1 [&>:not(summary)]:text-body">
-      <summary>How it works</summary>
-      <dl class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-3 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0">
-        <template v-for="a in demo.actions" :key="a.name">
-          <dt>{{ a.label }}</dt>
-          <dd><ul class="grid list-disc gap-0.5 ps-5 marker:text-flow-dimmed"><li v-for="(t, i) in a.transitions" :key="i">{{ rule(t) }}</li></ul></dd>
+    <ReaderFold :id="`${id}-instructions`" label="How it works" class="border-bs border-flow-line pbs-2">
+      <ul class="bullets">
+        <template v-for="(a, actionIndex) in demo.actions" :key="a.name">
+          <li v-for="(t, i) in a.transitions" :key="i">{{ a.label }}: {{ rule(t) }}<template v-if="actionIndex === demo.actions.length - 1 && i === a.transitions.length - 1"> Otherwise unavailable.</template></li>
         </template>
-      </dl>
-      <p class="text-small text-flow-subtext">The first line that applies runs; with none, the action is unavailable. Reset returns to {{ label.get(demo.start) }} with every starting value.</p>
-    </details>
+      </ul>
+    </ReaderFold>
   </div>
 </template>
 
 <style scoped>
-.demo-control:active {
+.demo-control[data-reader-button] { padding-inline: calc(var(--spacing-3) - 1px); }
+
+.demo-control:active:not([data-disabled]) {
   background-color: var(--color-surface1);
   color: var(--color-lavender);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .demo-control:hover {
+  .demo-control:hover:not([data-disabled]) {
     color: var(--color-lavender);
   }
 }
 
-.demo-control[aria-disabled="true"] {
-  background-color: var(--color-base);
-  border-style: dashed;
-  color: var(--color-overlay0);
+.demo-control[data-disabled] {
   cursor: not-allowed;
 }
 </style>

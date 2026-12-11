@@ -39,14 +39,17 @@ The Tern plugin recipes use `scripts/tern-verify`, ported from `tern-plugins`. I
 
 ## Proof step IDs
 
-Every required proof step starts with the word Step, its ID in code formatting, and a colon. A caller copies the IDs it requires into `expected.json`, and the Verifier reports one `proof_steps` outcome per ID, as `skill://ship/references/verdict-record.md` describes. `features/README.md` defines the feature-step convention and the uniqueness check. This file owns four shared steps:
+Every required proof step starts with the word Step, its ID in code formatting, and a colon. A caller copies the IDs it requires into `expected.json`, and the Verifier reports one `proof_steps` outcome per ID, as `skill://ship/references/verdict-record.md` describes. `features/README.md` defines the feature-step convention and the uniqueness check. This file owns three shared steps:
 
 - `reader-build`: Launch's reader build, when the change touches `reader/`.
-- `tests`: `bun run test` in `CHECKOUT`, as Gotchas says.
 - `doctor`: the Doctor check.
 - `cleanup`: every Cleanup item.
 
 Parent-versus-head comparisons are feature steps with their own IDs, such as `ticket-publication-parent-vs-head`.
+
+## Readiness
+
+Before a selected recipe's journey, execute its Readiness step and the shared commands it references in [Readiness probes](READINESS.md). Record how the real controller behaved and whether the correct and wrong targets took the expected paths. Run only credential-free probes by default. Keep a required readiness check and its journey as separate proof.
 
 ## Launch
 
@@ -60,13 +63,13 @@ bun "$SKILL_DIR/scripts/drive.ts" --plugin "$CHECKOUT/plugin" --run "$VERIFY_RUN
 - `<drive>` names the evidence dir `$VERIFY_RUN_DIR/<drive>/`. Use the feature ID. The dir must be new. If it exists, the script exits 2 and writes nothing, so the earlier proof stays as it was. To retry a drive, give a new name such as `<feature>-retry1`, or start a new run dir. Never delete the old dir to reuse its name.
 - Each RPC command is one JSON object from the omp RPC protocol, for example `'{"type":"get_state"}'` or `'{"type":"prompt","message":"/skill:vstack-tmp"}'`. The protocol reference is `omp://rpc.md`.
 - `--replies` is a JSON array of what the stub model answers, in order: `{"text": "..."}` or `{"tool": "<tool name>", "args": {...}}`. With no replies left, it answers the text `stub: no reply left`.
-- `--ui-replies` is a JSON array that answers the dialogs omp sends as `extension_ui_request` frames (`select`, `confirm`, `input`, `editor`), in order: `{"value": "<exact answer>"}`, `{"pick": "<text>"}` (the first `select` option that contains the text), `{"confirmed": true}` or `false`, or `{"cancelled": true}`. With no UI reply left, the script cancels the dialog. Each answer goes to `ui-responses.jsonl`, and `summary.json` counts the dialogs in `ui_requests`. A `pick` that matches no option cancels the dialog and fails the drive.
+- `--ui-replies` answers `extension_ui_request` dialogs in order. Use `{"value": "<exact answer>"}`, `{"pick": "<text>"}` (the first matching `select` option), `{"confirmed": true}` or `false`, or `{"cancelled": true}`. For a whole `form` request, use `{"data": {"<control name>": "<answer>"}}`. With no reply, the drive cancels the dialog. Each answer and its request go to `ui-responses.jsonl`.
 
-Readiness: the script waits for the response to each command, and for the `prompt_result` of a prompt, a Command such as `/vstack-clean` included. It prints a summary JSON. `"ok": true` with exit 0 means omp started and every command completed. Exit 1 means a command failed or waited 90 seconds without a result. The summary then names that command. Exit 2 is a usage error. A Command that waits for a dialog with no `--ui-replies` item gets it cancelled, so it does not hang.
+The ordinary drive waits for each command response and a prompt's `prompt_result`. A command without a response times out after 90 seconds. The summary names the failed command. Exit 2 is a usage error. For the short controller check instead, use `--readiness --rpc-ui` as [Readiness probes](READINESS.md#omp-rpc) shows.
 
 Teardown: the script stops its own omp process and stub server. If it was killed before that, `scripts/cleanup.sh` stops what it left (see Cleanup).
 `--no-ui` passes the same flag to `omp --mode rpc`. Extensions get `ctx.hasUI: false`. omp drops extension UI notifications, so a missing warning is a product finding when the feature requires an observable refusal.
-`--rpc-ui` starts `omp --mode rpc-ui`. omp 18.13 registers the `ask` tool only in that mode; in `--mode rpc`, a stub `ask` call fails with `Tool ask not found`. Each `ask` question reaches the drive as an `extension_ui_request` `select` frame whose options end with `Other (type your own)`. Picking that option opens an `editor` frame for the custom words. `--ui-replies` answers both like any other dialog. Use it for every drive whose model calls `ask`.
+`--rpc-ui` starts `omp --mode rpc-ui` and exposes the `ask` tool. Read the actual request method before choosing the fixture reply. Current omp sends a whole `form` request for `ask`. A plain `--mode rpc` does not expose `ask`.
 `--session` drops the `--no-session` flag that a drive passes by default. omp then writes the session file under `$VERIFY_RUN_DIR/data/home/.omp/agent/sessions/` and holds its lease under `$VERIFY_RUN_DIR/data/home/.omp/run/session-owners/` while the drive runs. Tool calls get `PI_SESSION_ID` in both modes, but only with `--session` does a session file and a held lease back it. Use it for a skill whose script checks the running session, such as clean-wt.
 
 For actual-model non-consent cases, run the controller through eval without a stub provider:
@@ -172,6 +175,7 @@ All paths are relative to `SKILL_DIR`.
 - `scripts/cleanup.sh <run dir>`: stops this run's recorded processes and deletes `data/` and the temp working directory. See Cleanup.
 - `scripts/figures.ts <checkout> <new evidence directory>`: renders the named figure inputs and refusals, retains raw CLI proof, and writes the browser consumer. Use `features/figure-render.md`.
 - `scripts/figure-audit.js`: evaluate its complete text in the figure consumer with `await tab.evaluate(await Bun.file(SKILL_DIR + "/scripts/figure-audit.js").text())`. It returns browser-computed paint and geometry checks.
+- `scripts/verify-recipe-fixture.ts <checkout> <new case directory> <setup|missing|stale>`: creates the disposable CLI app and case baselines for [Verify recipe readiness](features/verify-recipe-readiness.md).
 - `scripts/figure-flow.ts <checkout> <verify run> <own session> <own agent>`: captures historical SVG, role-marked Mermaid, and a Document Mermaid code block in a labelled disposable isolated-home Flow. Follow the figure recipe's authenticated host stop and export steps before Cleanup.
 - `scripts/figure-reader-audit.js`: evaluate its complete text in that live Flow after explicitly selecting Light or Dark. It checks seven 22% role fills, ordinary labels, border-only focus, step edges, Base edge-label boxes, and cluster-label outlines. Use `features/figure-render.md`.
 - `scripts/worker-lifecycle.ts <checkout> <new verify run>`: drives real isolated implementer and review-fixer patch landing, retention, and release in a fresh throwaway omp session. Use `features/worker-lifecycle.md`.
@@ -187,7 +191,7 @@ All paths are relative to `SKILL_DIR`.
 
 - A drive starts a new omp process, so it sees the plugin files as they are on disk now, uncommitted edits included. Your own session does not.
 - `omp plugin link` in the run's home replaces the link each drive. To compare two checkouts, use two run dirs.
-- Step `tests`: Run tests with `bun run test`, or pass `--timeout 30000` when naming files. Bun's default 5000 ms timeout fails slow cases that pass under the repo's declared command.
+- The author runs the checkout's full suite before review. For a targeted test command in a journey, keep the recipe's file selection and timeout.
 - The stub model does not think. It answers with `--replies` in order, one per model request. A tool call needs a second reply for the turn after the tool result.
 - Startup tool-routing compression requests are logged but do not consume `--replies`. The helper recognizes only tool-less requests whose user text starts with `Compress into one routing hint`.
 - `get_state` holds the whole system prompt (about 40 KB). The summary shows only its size. Read fields from `rpc.jsonl` with `jq`.

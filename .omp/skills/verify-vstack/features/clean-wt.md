@@ -23,12 +23,19 @@
 - `cwt-approval-plan` the approval planner turns investigated eligible targets into bounded Flow contributions and preserves their inspected path and fingerprint. Planning never publishes, selects, or deletes targets.
 - `cwt-summary` the summary renderer groups current outcomes and links each question to one Result that keeps its id across revisions. The page shows no raw evidence.
 - `cwt-source-guard` every entry in the full ovnfs listing protects its native, task-wrapper, or ovnfs source, including sources of named and verifier dependents. Removal refreshes this evidence. A stale fingerprint or dirty-work approval cannot override a new dependent.
+- `cwt-partly-deleted` a legacy task wrapper whose mount lost `.git` is reported as `partly deleted` with its size and owner marker age, not as `inspection failed`. Targeted inventory with `--source` lists unmatched files and never-compared ignored groups. Removal needs `--approve` and the same `--source`, and deletes the wrapper.
 
 ## How to get to it (user POV)
 
 - Type `/skill:clean-wt` in an omp session. The agent runs `bun "$(realpath skill://clean-wt/scripts/clean-wt.ts)" inventory` and `remove ...` with the bash tool of that session, which sets `PI_SESSION_ID`.
 
 ## Driving it with drive.ts
+
+### Readiness
+
+Step `clean-wt-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc), discover `skill:clean-wt` in the RPC command list, and resolve `git`, `ovnfs`, and the checkout's cleanup script. No dependency Restore is needed. For the Git route, initialize a probe Git fixture and use `git -C "$F" worktree list --porcelain` to require its canonical path; repeat with a plain decoy dir and require refusal. For the ovnfs route, query only the recipe's isolated daemon with `ovnfs --json status` as configured below. Remove the probe fixture, retain both readbacks, and leave all real worktrees untouched.
+
+### Journey
 
 Preconditions:
 
@@ -111,6 +118,46 @@ Run these commands through the session's bash tool with the fixture's explicit `
 Step `clean-wt-phased-stale-source`: For stale-source evidence, change the remote's advertised HEAD after targeted comparison. Removal with that old fingerprint must skip the target, even with `--approve`. Passing source facts to inventory never replaces removal's independent remote check.
 
 Step `clean-wt-phased-hidden-index`: For hidden-index safety, make ordinary shared clones with tracked configuration, set each flag on that configuration, and leave a separate integrated tracked draft. Obtain targeted fingerprints while configuration still matches its index. Replace the flagged bytes afterward. Automatic removal must skip both clones and preserve those unique bytes. Repeat initial inventory with unique hidden bytes and with unreadable hidden contents. They must remain nonautomatic or unknown, respectively.
+
+## Drive a partly deleted task copy
+
+Preconditions: the Journey's preconditions, including Doctor, the owned ovnfs daemon at `$O`, `g`, and `CW`. Use a separate fixture `F3="$VERIFY_RUN_DIR/data/partly"` with base `B3="$F3/wt"`.
+
+Step `clean-wt-partly-fixture`: Build a task wrapper whose mount lost `.git`, beside a clean linked worktree. The owner marker names the PID of a shell that has already exited:
+
+```sh
+git init -q -b main "$F3/repo"
+printf 'base\n' > "$F3/repo/README.md"
+printf 'node_modules/\n' > "$F3/repo/.gitignore"
+g "$F3/repo" add . && g "$F3/repo" commit -qm base
+mkdir -p "$B3/t-partly"
+printf '{"pid":%s,"id":"partly"}' "$(sh -c 'echo $$')" > "$B3/t-partly/.omp-isolation-owner.json"
+git clone -q "$F3/repo" "$B3/t-partly/m" && rm -rf "$B3/t-partly/m/.git"
+printf 'unshipped\n' > "$B3/t-partly/m/notes.md"
+mkdir "$B3/t-partly/m/node_modules" && printf 'hand patch\n' > "$B3/t-partly/m/node_modules/local-fix.js"
+printf 'finder\n' > "$B3/t-partly/.DS_Store"
+g "$F3/repo" worktree add -q -b keep-br "$B3/wt-linked"
+P="$B3/t-partly/m"
+jq -n --arg cwd "$F3/repo" --arg inv "$CW inventory --base $B3" \
+  --arg target "$CW inventory --base $B3 --target $P --source $P=$F3/repo" \
+  --arg refused "$CW inventory --base $B3 --target $B3/wt-linked --source $B3/wt-linked=$F3/repo; echo exit=\$?" \
+  --arg skip "$CW remove --base $B3 --source $P=$F3/repo $P=\$($CW inventory --base $B3 --target $P --source $P=$F3/repo | jq -r '.checkouts[0].fingerprint')" \
+  --arg appr "$CW remove --base $B3 --approve $P --source $P=$F3/repo $P=\$($CW inventory --base $B3 --target $P --source $P=$F3/repo | jq -r '.checkouts[0].fingerprint')" \
+  '[{tool:"bash",args:{command:$inv,cwd:$cwd}},{tool:"bash",args:{command:$target,cwd:$cwd}},{tool:"bash",args:{command:$refused,cwd:$cwd}},{tool:"bash",args:{command:$skip,cwd:$cwd}},{tool:"bash",args:{command:$appr,cwd:$cwd}},{text:"done"}]' \
+  > "$VERIFY_RUN_DIR/clean-wt-partly-replies.json"
+```
+
+Step `clean-wt-partly-drive`: Run `bun "$SKILL_DIR/scripts/drive.ts" --plugin "$CHECKOUT/plugin" --run "$VERIFY_RUN_DIR" --name clean-wt-partly --session --replies "$VERIFY_RUN_DIR/clean-wt-partly-replies.json" '{"type":"prompt","message":"/skill:clean-wt"}'`. Exit 0 with `model_requests` 6. Save the tool results as in `clean-wt-remove`, to `$VERIFY_RUN_DIR/clean-wt-partly-tools.txt`. The five results, in order:
+
+1. Step `clean-wt-partly-inventory`: `evidence_gaps` is `[]`. The `$P` record has `kind: "task-isolation"`, `outcome: "partly deleted"`, `verdict: "uncertain"`, `fingerprint: ""`, and no `failure`. Its only reason starts with `cannot establish source repository` and names the `--source` command. No reason mentions `.DS_Store`. `partly_deleted.size_bytes` is a number and `partly_deleted.owner_marker.age_days` is `0`. `wt-linked` is `unused` and `clean`.
+2. Step `clean-wt-partly-targeted`: The one record has `verdict: "unused"`, `state: "dirty"`, `automatic: false`, and a `v1:targeted:` fingerprint. `changes` is exactly `{"unmatched": ["notes.md"]}`. `partly_deleted.unverified_ignored` is `[{"path": "node_modules", "files": 1, "bytes": 11}]`. `partly_deleted.source_checkout` is `$F3/repo`.
+3. Step `clean-wt-partly-refused`: stderr says `--source applies only to a partly deleted task copy: <B3>/wt-linked`, stdout is empty, and the tool prints `exit=2`.
+4. Step `clean-wt-partly-skip`: `removed` is `[]`, and `skipped` holds `$P` with `it holds dirty work, and removing it needs --approve`.
+5. Step `clean-wt-partly-approved`: `removed` holds `$P` with method `rm -r <B3>/t-partly`.
+
+Step `clean-wt-partly-after`: Save `ls -A "$B3"` and `git -C "$F3/repo" worktree list --porcelain | grep '^worktree'` as `$VERIFY_RUN_DIR/clean-wt-partly-after.txt`. `$B3` holds only `wt-linked`, which is still registered.
+
+Step `clean-wt-partly-parent-vs-head`: Before the drive, run plain inventory on the same fixture from a detached checkout of the parent commit, with the same `OVNFS_STATE`, `OVNFS_MOUNT`, and `--base "$B3"`, and save its stdout. The parent reports `$P` as `outcome: "inspection failed"` with `failure.stage: "layout"` and an `ENOENT` error naming `m/.git`. The head's step `clean-wt-partly-inventory` reports `partly deleted` instead.
 
 ## Drive real ovnfs leftovers
 
@@ -233,13 +280,13 @@ This journey uses the real model, real investigators, the ordinary omp picker, a
    Use the checkout's clean-wt and dependency skills. Keep the preflight's base and ovnfs environment. In the fixture prompt require that every Flow command use `--home "$F/flow-home"` and the new session's own identity. Let the CLI create `.vstack/tmp` inside that home at its canonical path. Keep it a real directory: the reader refuses Flow folders reached through a symlink. Keep run diagnostics in a separate evidence directory. Leave the normal HOME host and binding untouched. This setup tests ordinary `ask` and the linked page, not the Flow panel.
 3. Step `clean-wt-summary-live-picker`: Verify that `task` and the checkout's `vstack-scout` are available. In the new TUI, enter `/skill:clean-wt`. Save the native invocation, initial summary and receipt, and the `task` call and investigator's targeted inventory and result. A direct inventory in the main agent does not prove delegation.
 
-   At the ordinary picker, compare each choice with the actual draft. Match the choice to its summary row and group. Require one untrimmed string with no line breaks: the short path (`~` for HOME), repository, plain verdict, and keep or remove recommendation. The string may soft-wrap at the viewport. No option is preselected.
+   At the ordinary picker, compare each checkbox with the actual draft and its summary row. Require a distinct numbered label with the recommendation. Beside the label, require the full checkout path, source repository, and investigation verdict. The checkbox value stays the lettered label. No option is preselected. A missing fact gives no permission to remove that checkout.
 
    To pass, observe and record the user's own pick, empty submission, or cancellation. An empty submission or cancellation proves non-consent, not deletion with a pick. A picker timeout is not the user's answer. On timeout, record this step as `unavailable`.
 
 4. Step `clean-wt-summary-live-page`: Read the receipt's live content and open its URL in the Verify browser. Follow the question's link to the entire summary. Capture the ARIA tree and a lossless WebP before and after the picker closes.
 
-   While the question is open, require each choice and its matching summary row to show the same complete string as the picker. Check that each is one string with no line breaks or trimming. The string may soft-wrap at the viewport.
+   While the question is open, compare the option details and matching summary row with the picker. Require the same full path, source repository, and verdict in all three places. Text can wrap to the viewport without hiding any of those facts.
 
    Require the counts before the outcome lists, one Result id across revisions, no stale pending rows at the end, and no evidence attachments or process notes. Compare the final summary with the actual verification, Scratch files, and disk, Git, and ovnfs after-state. Capture command and session records and the final chat reply.
 5. Step `clean-wt-summary-live-cleanup`: Preserve logs and native session records outside `data/`. Close only the fixture Flow and browser tab. Stop the owned Flow host with `host stop --home "$F/flow-home"`, and stop ovnfs with the same explicit fresh `--state` and `--mount` as launch. Confirm both owned processes exited. Keep failure evidence. Never stop the shared host or daemon.

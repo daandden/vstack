@@ -15,3 +15,10 @@ export function readingAge(time: number, now: number): string | undefined {
   if (Math.abs(time - now) < 60_000) return "just now";
   return formatTimeAgoIntl(new Date(time), { locale: "en", relativeTimeFormatOptions: { numeric: "always" } }, now);
 }
+
+export function questionWait(time: string | undefined, now: number): string {
+  const age = time && readingAge(Date.parse(time), now);
+  return age
+    ? `waiting ${age.replace(/ ago$/, "").replace(/ minutes?$/, " min").replace(/ hours?$/, " h").replace(/ days?$/, " d")}`
+    : "waiting";
+}

@@ -1,5 +1,7 @@
 # The agent picks test seams and asks only for costly ones
 
+> [ADR 20261209-costly-uses-are-real-services-and-approval-follows-the-effective-use](20261209-costly-uses-are-real-services-and-approval-follows-the-effective-use.md) amends this decision. A Costly seam is one that reaches a real service beyond localhost, needs a real credential or account, or spends paid quota; duration alone no longer makes it Costly. An approval covers the effective use and its number of starts. The rest of this ADR still stands.
+
 Matt's tdd and to-spec make the user confirm every test seam before a test is written, and vstack kept that rule in to-spec, implement, implement-spec, and tdd. In the user's 50 newest omp sessions, the user picked the agent's recommended seam in 16 of 16 seam questions, with no notes. vstack's history records no run that tested at a wrong seam; its seam issues fixed ordering and consent. So the agent now picks test seams itself, records each pick with what the seam catches and misses, and keeps working. The user's pushback on a recorded pick reopens it.
 
 The agent picks by Matt's rule with a small footprint. A seam is an existing public interface where a caller sees the changed behavior. The agent prefers an existing seam to a new one, the highest seam that shows the behavior, and as few seams as possible. For a bug, the seam is where the real bug pattern happens. Real code runs behind the seam, and stand-ins replace only system boundaries, local before remote.

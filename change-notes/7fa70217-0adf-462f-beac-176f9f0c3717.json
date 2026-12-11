@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "The Scratch cleanup CLI listing adds `kept_by_reason`, which splits kept rows by reason with each reason's count and logical size, so you can see why cleanup frees nothing."
+  ]
+}
