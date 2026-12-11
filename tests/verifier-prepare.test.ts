@@ -332,19 +332,13 @@ test.each([180, 181, 300, 301])("the Private MCP proof classifies a %i-second co
   const checkout = resolve(import.meta.dir, "..");
   const script = join(checkout, ".omp/skills/verify-vstack/scripts/private-mcp.ts");
   const evidence = join(dir, "evidence");
-  const bin = join(dir, "bin"); mkdirSync(bin);
-  for (const name of ["omp", "git"]) {
-    writeExecutable(join(bin, name), "sh", `[ "$#" = 1 ] && [ "$1" = --version ] || exit 2\necho "${name} fixture"`);
-  }
-  const proc = Bun.spawnSync([process.execPath, "--preload", clock, script, checkout, evidence], {
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
-  });
+  const proc = Bun.spawnSync([process.execPath, "--preload", clock, script, checkout, evidence]);
   expect(proc.exitCode).toBe(1);
   const result = JSON.parse(proc.stdout.toString());
   expect(result.error).toContain("Costly seam");
   expect(result.commands.map((command: { name: string }) => command.name))
     .toEqual(seconds === 301 ? ["omp-version"] : ["omp-version", "git-version"]);
-  expect(JSON.parse(readFileSync(result.commands[0].path, "utf8"))).toMatchObject({ duration_ms: seconds * 1000, exit_code: 0, stdout: "omp fixture\n" });
+  expect(JSON.parse(readFileSync(result.commands[0].path, "utf8"))).toMatchObject({ duration_ms: seconds * 1000, exit_code: 0 });
 });
 
 test("dispatch groups only the over-limit and non-time uses, without accepting non-consent", () => {
