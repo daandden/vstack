@@ -34,6 +34,7 @@ export interface Checkout {
   source_git_dir?: string;
   outcome?: string;
   failure?: { stage: string; error: string };
+  wrapper?: { entry: string; reasons: string[] };
   partly_deleted?: {
     size_bytes: number | null;
     owner_marker: { modified: string; age_days: number } | null;

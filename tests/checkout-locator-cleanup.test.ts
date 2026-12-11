@@ -77,13 +77,13 @@ test("every native ovnfs entry is visible while named, verifier, foreign and mis
   mkdirSync(join(base, "t-supported"));
   writeFileSync(record, JSON.stringify({ checkout: "omp-supported", command: "ovnfs" }));
 
-  const locations = cleanupOvnfsLocations(base, { ok: true, checkouts }, new Set([source]), new Map());
+  const { locations } = cleanupOvnfsLocations(base, { ok: true, checkouts }, new Set([source]), new Map());
   expect(locations.map((location) => location.name)).toEqual([
     "omp-supported", "personal", "verifier-507", "omp-foreign", "omp-unknown", "omp-missing",
   ]);
   expect(locations[0]).toEqual({
     path: checkouts[0]!.path, entry: checkouts[0]!.path, kind: "ovnfs", name: "omp-supported",
-    source, record, gaps: [],
+    source, record, gaps: [], wrapper: { entry: join(base, "t-supported"), file: record, command: "ovnfs", checkout: "omp-supported" },
   });
   for (const location of locations.slice(1)) {
     expect(location.gaps.length).toBeGreaterThan(0);

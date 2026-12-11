@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "clean-wt counts an omp task wrapper and its ovnfs checkout once, reports why an unlinked wrapper stays, and retires a metadata-only wrapper only after its checkout's verified removal."
+  ]
+}

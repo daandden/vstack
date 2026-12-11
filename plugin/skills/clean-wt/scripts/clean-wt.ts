@@ -1,10 +1,10 @@
-import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { createHash } from "node:crypto";
-import { checkoutEntry, cleanupOvnfsLocations, defaultCheckoutBase, listNativeCheckoutsForCleanup, listOvnfsCheckoutsForCleanup, locationInstance, ompWorktreeListing, ovnfsListing, taskMarker, type CheckoutLocation, type ListedCheckoutInstance, type OvnfsCleanupLocation } from "../../vstack-fan-out/scripts/checkout-locator.ts";
+import { createHash, randomBytes } from "node:crypto";
+import { checkoutEntry, cleanupOvnfsLocations, defaultCheckoutBase, listNativeCheckoutsForCleanup, listOvnfsCheckoutsForCleanup, locationInstance, ompWorktreeListing, OVNFS_WRAPPER_METADATA, ovnfsListing, readOvnfsRunRecord, taskMarker, wrapperArtifacts, type CheckoutLocation, type ListedCheckoutInstance, type OvnfsCleanupLocation, type OvnfsRunRecord } from "../../vstack-fan-out/scripts/checkout-locator.ts";
 import { isOvnfsRemote, removeOvnfsCheckoutForCleanup } from "../../vstack-worktree/scripts/ovnfs.ts";
 import { readSessionLeases, sessionLeaseName, sessionOwnersDir } from "../../vstack-tmp/scripts/session-leases.ts";
 import { fingerprintKind, makeFingerprint, type Fingerprint } from "./fingerprint.ts";
@@ -250,6 +250,8 @@ let cwds: { ok: boolean; reason?: string; list: ProcessCwd[] } = { ok: false, li
 let listing: ReturnType<typeof ompWorktreeListing> = { ok: false, paths: new Set(), parentRepos: new Map(), ovnfsParentRepos: new Map(), kindConflicts: new Map() };
 let ovnfs: ReturnType<typeof ovnfsListing> = { ok: false, checkouts: [] };
 let ovnfsLocations: OvnfsCleanupLocation[] = [];
+/** The task wrapper identity and metadata digests each ovnfs checkout's fingerprint binds, by checkout path. */
+const wrapperBindings = new Map<string, WrapperBinding>();
 /** Reasons for each checkout that omp lists as ovnfs and ovnfs cannot confirm, by path. */
 let unconfirmedOvnfs = new Map<string, string>();
 let nativeLocations: CheckoutLocation[] = [];
@@ -364,7 +366,14 @@ function refreshLocalCheckoutEvidence() {
     const result = sourceResult(source);
     if (result && !(result instanceof Error)) sourcePaths.add(source);
   }
-  ovnfsLocations = cleanupOvnfsLocations(base, ovnfs, sourcePaths, listing.ovnfsParentRepos);
+  const located = cleanupOvnfsLocations(base, ovnfs, sourcePaths, listing.ovnfsParentRepos);
+  ovnfsLocations = located.locations;
+  // A linked wrapper is accounted for by its checkout's record; another keeps its own record with the reason its link failed.
+  nativeLocations = nativeLocations.flatMap((location) => {
+    const wrapper = location.unsupportedLayout ? located.wrappers.get(location.entry) : undefined;
+    if (!wrapper) return [location];
+    return wrapper.link === "linked" ? [] : [{ ...location, gaps: [wrapper.reason] }];
+  });
   const virtualPaths = new Set(ovnfs.checkouts.map(({ path }) => path));
   unconfirmedOvnfs = new Map([...listing.ovnfsParentRepos.keys()].filter((path) => !virtualPaths.has(path)).map((path) => [path, ovnfs.ok
     ? `omp lists ovnfs checkout ${path}, but ovnfs does not list it`
@@ -413,6 +422,8 @@ interface Checkout {
   git_common_dir?: string;
   branch_ref?: string;
   ovnfs?: { name: string; source: string; record?: string };
+  /** The task wrapper of a linked ovnfs checkout, with the reasons it cannot be retired after the checkout's removal. */
+  wrapper?: { entry: string; reasons: string[] };
   partly_deleted?: PartlyDeleted;
 }
 
@@ -1003,7 +1014,103 @@ function integrated(path: string, commonDir: string, work: WorkState, fact: Remo
   return { status: "verified", default: fact, ref: fact.ref, paths };
 }
 
-async function inspect(path: string, entry: string, kind: Kind, source: Source | null, instance: string, entryOwners: Owner[], entryGaps: string[], inspection: Inspection, ovnfsIdentity?: Checkout["ovnfs"]): Promise<Checkout> {
+interface WrapperBinding {
+  entry: string;
+  /** The wrapper directory's identity, tied to the native listing that named it. */
+  instance: string | null;
+  /** A digest of each omp metadata file, or `missing`. */
+  metadata: Record<string, string>;
+}
+
+/** omp releases whose source reads a task wrapper only to release its checkouts. */
+const RETIREMENT_CHECKED_OMP = new Set(["19.2.1", "19.4.11", "19.5.0", "19.5.1"]);
+
+/** Why the running omp is not a checked release, read once per command; null until read. */
+let uncheckedOmpReason: string | undefined | null = null;
+
+function uncheckedOmp(): string | undefined {
+  if (uncheckedOmpReason !== null) return uncheckedOmpReason;
+  let result: ReturnType<typeof run>;
+  try {
+    result = run(["omp", "--version"]);
+  } catch (error) {
+    result = { code: -1, out: "", err: String(error) };
+  }
+  const version = result.code === 0 ? /^omp\/(\S+)$/.exec(result.out.trim())?.[1] : undefined;
+  uncheckedOmpReason = !version
+    ? `cannot read the omp version (${(result.err || result.out).trim() || `exit ${result.code}`}), so its use of task wrappers is unchecked`
+    : RETIREMENT_CHECKED_OMP.has(version) ? undefined : `omp ${version} is not a release whose task wrapper use was checked`;
+  return uncheckedOmpReason;
+}
+
+const describeOwner = (owner: Owner) => [owner.type, owner.id, owner.pid, owner.command].filter((v) => v !== undefined && v !== null && v !== "").join(" ");
+
+/** The live task, processes, and live sessions that work in task wrapper `entry`, or in `dir` where it was moved. */
+function wrapperUsers(entry: string, task: Owner | undefined, dir = entry): Owner[] {
+  const users = ownersOf(entry, task ? [task] : [], sessionLinks(entry).sessions);
+  return dir === entry ? users : [...users, ...ownersOf(dir, [], [])];
+}
+
+const inUse = (entry: string, users: Owner[]) => `task wrapper ${entry} is in use: ${users.map(describeOwner).join(", ")}`;
+
+/**
+ * Why a linked task wrapper must stay after its checkout's removal. Cleanup retires only an unused wrapper that holds
+ * nothing but omp's metadata, on a checked omp release, once fresh listings show every checkout it records gone.
+ * `checkoutRemoved` adds the wrapper's own checkout to that check; inventory leaves it out because the checkout is still there.
+ */
+function wrapperReasons(record: OvnfsRunRecord, native: typeof listing, virtual: typeof ovnfs, checkoutRemoved: boolean): string[] {
+  const { entry } = record;
+  const reasons = record.gap ? [record.gap] : [];
+  const omp = uncheckedOmp();
+  if (omp) reasons.push(omp);
+  const { owner, gap } = taskOwner(entry);
+  if (gap) reasons.push(gap);
+  const users = wrapperUsers(entry, owner);
+  if (users.length) reasons.push(inUse(entry, users));
+  try {
+    const artifacts = wrapperArtifacts(entry);
+    if (artifacts.length) reasons.push(`task wrapper ${entry} holds files other than omp's ovnfs task metadata (${artifacts.join(", ")})`);
+  } catch (error) {
+    reasons.push(`cannot read task wrapper ${entry}: ${String(error)}`);
+  }
+  if (!native.ok) reasons.push(native.reason ?? `the native omp listing is unavailable to identify task wrapper ${entry}`);
+  else if (!native.paths.has(entry)) reasons.push(`omp does not list task wrapper ${entry}`);
+  else if (native.ovnfsParentRepos.has(entry) || native.kindConflicts.has(entry)) reasons.push(`omp lists task wrapper ${entry} as an ovnfs checkout`);
+  const dependents = [
+    ...virtual.checkouts.filter((checkout) => inside(checkout.source, entry)).map(({ name }) => name),
+    ...[...native.ovnfsParentRepos, ...native.kindConflicts].filter(([, parentRepo]) => parentRepo && inside(parentRepo, entry)).map(([path]) => path),
+  ];
+  if (dependents.length) reasons.push(`task wrapper ${entry} is the source for ovnfs checkouts: ${[...new Set(dependents)].join(", ")}`);
+  if (!virtual.ok) {
+    reasons.push(`the ovnfs listing is unavailable to confirm the checkouts that task wrapper ${entry} records`);
+    return reasons;
+  }
+  const command = record.command && Bun.which(record.command);
+  const same = (a: string, b: string) => (realpath(a) || a) === (realpath(b) || b);
+  if (record.command && (!command || !virtual.command || !same(command, virtual.command))) {
+    reasons.push(`task wrapper ${entry} records ovnfs command ${record.command}, which is not the ${virtual.command} that lists its checkouts`);
+  }
+  const listed = [record.start, ...checkoutRemoved ? [record.checkout] : []].filter((name) => name && virtual.checkouts.some((checkout) => checkout.name === name));
+  if (listed.length) reasons.push(`task wrapper ${entry} records ovnfs checkouts that are still listed: ${listed.join(", ")}`);
+  return reasons;
+}
+
+async function wrapperMetadata(dir: string): Promise<Record<string, string>> {
+  const metadata: Record<string, string> = {};
+  for (const name of OVNFS_WRAPPER_METADATA) metadata[name] = await contentStamp(join(dir, name), lstat(join(dir, name)), 0);
+  return metadata;
+}
+
+async function wrapperEvidence(record: OvnfsRunRecord): Promise<{ report: NonNullable<Checkout["wrapper"]>; binding: WrapperBinding }> {
+  const { entry } = record;
+  const listed = listedInstances.get(entry);
+  const instance = listed && listed !== "replaced" && "id" in listed ? listed.id : null;
+  const reasons = wrapperReasons(record, listing, ovnfs, false);
+  if (!instance && listing.ok && listing.paths.has(entry)) reasons.push(`task wrapper ${entry} identity could not be tied to the omp listing`);
+  return { report: { entry, reasons }, binding: { entry, instance, metadata: await wrapperMetadata(entry) } };
+}
+
+async function inspect(path: string, entry: string, kind: Kind, source: Source | null, instance: string, entryOwners: Owner[], entryGaps: string[], inspection: Inspection, ovnfsIdentity?: Checkout["ovnfs"], wrapper?: WrapperBinding): Promise<Checkout> {
   progress("checkout", { stage: "ownership", path });
   const branch: string | null = null;
   const { sessions, moved } = sessionLinks(entry);
@@ -1041,6 +1148,7 @@ async function inspect(path: string, entry: string, kind: Kind, source: Source |
   const fingerprint = makeFingerprint(inspection.kind, [
     instance, head, common.branch, work.stamp, unique_history, remoteFact, integration,
     ovnfsIdentity, ovnfsIdentity?.record ? await contentStamp(ovnfsIdentity.record, lstat(ovnfsIdentity.record), 0) : null,
+    ...wrapper ? [wrapper] : [],
   ]);
   const source_git_dir = source.commonDir;
   progress("checkout", { stage: "complete", path, state: work.state, automatic, blockers: [...(work.changes.unreadable ?? []), ...(integration?.reason ? [integration.reason] : []), ...unique_history.map(tip => `unique history: ${tip.ref}`)] });
@@ -1111,6 +1219,7 @@ function protectedLocation(location: Location, outcome: "protected" | "replaced"
     verdict: "uncertain", reasons, owners: [], state: "not checked", changes: {}, unique_history: [],
     fingerprint: "", automatic: false, branch: null, sessions: [], moved_sessions: [],
     ...(kind === "ovnfs" ? { ovnfs: { name: location.name, source: location.source, record: location.record } } : {}),
+    ...(kind === "ovnfs" && location.wrapper ? { wrapper: { entry: location.wrapper.entry, reasons: wrapperReasons(location.wrapper, listing, ovnfs, false) } } : {}),
   };
 }
 
@@ -1145,8 +1254,14 @@ async function inspectLocatedCheckout(location: Location, instance: string, insp
     const recordEntry = location.record ? dirname(location.record) : undefined;
     const task = recordEntry && lstat(join(recordEntry, ".omp-isolation-owner.json")) ? taskOwner(recordEntry) : {};
     const ovnfsIdentity = { name: location.name, source: location.source, record: location.record };
-    const checkout = await inspect(path, entry, kind, source, instance, task.owner ? [task.owner] : [], [...gaps, ...(task.gap ? [task.gap] : [])], inspection, ovnfsIdentity);
+    wrapperBindings.delete(path);
+    const wrapper = location.wrapper ? await wrapperEvidence(location.wrapper) : undefined;
+    const checkout = await inspect(path, entry, kind, source, instance, task.owner ? [task.owner] : [], [...gaps, ...(task.gap ? [task.gap] : [])], inspection, ovnfsIdentity, wrapper?.binding);
     checkout.ovnfs = ovnfsIdentity;
+    if (wrapper) {
+      checkout.wrapper = wrapper.report;
+      wrapperBindings.set(path, wrapper.binding);
+    }
     return checkout;
   }
   if (kind === "worktree") {
@@ -1456,6 +1571,92 @@ function listedInstanceBlocker(path: string, entry?: string): string | undefined
   if (instance && "error" in instance) return String(instance.error);
 }
 
+type WrapperOutcome = { entry: string; outcome: "retired" } | { entry: string; outcome: "retained"; reason: string } | { entry: string; outcome: "failed"; error: string };
+
+/**
+ * After ovnfs removed a linked checkout, retire its task wrapper only if it is still the wrapper the checkout's
+ * fingerprint bound and nothing in `wrapperReasons` keeps it. Retirement never repeats the checkout's removal. A new run
+ * reuses an ordinary wrapper's path, so the wrapper moves aside only while it keeps the bound identity. The moved
+ * directory is checked again, with fresh ownership evidence because a process working in the wrapper moves with it, and
+ * moves back if anything changed. A failed deletion restores the metadata it already removed.
+ */
+async function retireWrapper(c: Checkout): Promise<WrapperOutcome> {
+  const { entry, reasons: inventoried } = c.wrapper!;
+  const keep = (reason: string): WrapperOutcome => {
+    progress("remove", { stage: "wrapper retained", path: c.path, wrapper: entry, blocker: reason });
+    return { entry, outcome: "retained", reason };
+  };
+  if (inventoried.length) return keep(inventoried.join("; "));
+  const bound = wrapperBindings.get(c.path);
+  if (!bound?.instance || bound.entry !== entry) return keep(`task wrapper ${entry} was not bound to the checkout's fingerprint`);
+  const record = readOvnfsRunRecord(entry);
+  if (!record || record.checkout !== c.ovnfs?.name) return keep(`task wrapper ${entry} no longer records checkout ${c.ovnfs?.name}`);
+  const reasons = wrapperReasons(record, ompWorktreeListing(base), ovnfsListing(), true);
+  if (reasons.length) return keep(reasons.join("; "));
+  const changed = `task wrapper ${entry} changed after inventory`;
+  const current = observeInstance({ path: entry, entry, kind: "excluded" });
+  if (!("id" in current) || current.id !== bound.instance) return keep(changed);
+  const parked = join(dirname(entry), `${basename(entry)}.retiring-${randomBytes(4).toString("hex")}`);
+  try {
+    renameSync(entry, parked);
+  } catch (error) {
+    return { entry, outcome: "failed", error: `cannot move task wrapper ${entry} aside: ${String(error)}` };
+  }
+  /** Moves the wrapper back unless another directory took its path. Returns why it stays aside, if it does. */
+  const moveBack = (): string | undefined => {
+    if (existsSync(entry)) return `it remains at ${parked} because another directory now occupies ${entry}`;
+    try {
+      renameSync(parked, entry);
+    } catch (error) {
+      return `it remains at ${parked} because moving it back failed: ${String(error)}`;
+    }
+  };
+  const failed = (problem: string): WrapperOutcome => ({ entry, outcome: "failed", error: `${problem}; ${moveBack() ?? "it was moved back"}` });
+  const metadata: { name: string; bytes: Buffer; mode: number }[] = [];
+  let blocker: string | undefined;
+  try {
+    const ownershipGap = gatherOwnership() ?? leaseDetectionGap() ?? (cwds.ok ? undefined : cwds.reason);
+    const users = ownershipGap ? [] : wrapperUsers(entry, taskOwner(parked).owner, parked);
+    for (const name of OVNFS_WRAPPER_METADATA) {
+      const st = lstat(join(parked, name));
+      if (!st?.isFile()) break;
+      const bytes = readFileSync(join(parked, name));
+      if (createHash("sha256").update(bytes).digest("hex") === bound.metadata[name]) metadata.push({ name, bytes, mode: st.mode & 0o7777 });
+    }
+    if (ownershipGap) blocker = `cannot refresh ownership of task wrapper ${entry}: ${ownershipGap}`;
+    else if (users.length) blocker = inUse(entry, users);
+    else if (locationInstance({ path: parked, entry: parked, kind: "excluded" }) !== bound.instance || wrapperArtifacts(parked).length ||
+      metadata.length !== OVNFS_WRAPPER_METADATA.length) blocker = changed;
+  } catch (error) {
+    return failed(`cannot check task wrapper ${entry} after moving it aside: ${String(error)}`);
+  }
+  if (blocker) {
+    const stuck = moveBack();
+    return stuck ? { entry, outcome: "failed", error: `${blocker}; ${stuck}` } : keep(blocker);
+  }
+  const deleted: typeof metadata = [];
+  try {
+    for (const file of metadata) {
+      unlinkSync(join(parked, file.name));
+      deleted.push(file);
+    }
+    rmdirSync(parked);
+  } catch (error) {
+    const lost = deleted.filter(({ name, bytes, mode }) => {
+      try {
+        writeFileSync(join(parked, name), bytes, { flag: "wx" });
+        chmodSync(join(parked, name), mode);
+        return false;
+      } catch {
+        return true;
+      }
+    }).map(({ name }) => name);
+    return failed(`cannot retire task wrapper ${entry}: ${String(error)}${lost.length ? `; ${lost.join(", ")} could not be restored` : ""}`);
+  }
+  progress("remove", { stage: "wrapper retired", path: c.path, wrapper: entry });
+  return { entry, outcome: "retired" };
+}
+
 async function removeAll() {
   if (positionals.length < 2) usage("remove needs at least one <path>=<fingerprint>");
   const approved = new Set((values.approve ?? []).map((p) => realpath(p) || resolve(p)));
@@ -1478,7 +1679,7 @@ async function removeAll() {
   const sourceRefusals = new Map<string, string>();
   sourceOverrides = parseSourceOverrides(targetPaths, sourceRefusals);
 
-  const removed: { path: string; method: string }[] = [];
+  const removed: { path: string; method: string; wrapper?: WrapperOutcome }[] = [];
   const skipped: { path: string; reason: string }[] = [];
   const failed: { path: string; error: string }[] = [];
   for (const t of targets) {
@@ -1558,7 +1759,8 @@ async function removeAll() {
         removeTree(c.entry);
       }
       if (!missingPath(c.entry)) throw new Error("the directory's absence could not be verified after removal");
-      removed.push({ path: c.path, method });
+      const wrapper = c.wrapper && await retireWrapper(c).catch((error): WrapperOutcome => ({ entry: c.wrapper!.entry, outcome: "failed", error: String(error) }));
+      removed.push({ path: c.path, method, ...(wrapper ? { wrapper } : {}) });
     } catch (e) {
       failed.push({ path: c.path, error: (e as Error).message });
     }
@@ -1566,7 +1768,7 @@ async function removeAll() {
   return { removed, skipped, failed };
 }
 
-type VerificationTarget = Pick<Checkout, "path" | "entry" | "kind" | "outcome" | "instance_id" | "branch" | "branch_ref" | "git_common_dir" | "ovnfs">;
+type VerificationTarget = Pick<Checkout, "path" | "entry" | "kind" | "outcome" | "instance_id" | "branch" | "branch_ref" | "git_common_dir" | "ovnfs" | "wrapper">;
 
 function observeTarget(target: VerificationTarget): Instance {
   return observeInstance({ ...target, ...(target.outcome === "partly deleted" ? { partlyDeleted: true as const } : {}) });
@@ -1585,7 +1787,8 @@ function verificationTargets(file: string): VerificationTarget[] {
     for (const checkout of checkouts) {
       if (!checkout || typeof checkout.path !== "string" || !isAbsolute(checkout.path) ||
         typeof checkout.entry !== "string" || !isAbsolute(checkout.entry) ||
-        typeof checkout.kind !== "string" || targets.has(checkout.path)) {
+        typeof checkout.kind !== "string" || targets.has(checkout.path) ||
+        (checkout.wrapper !== undefined && (typeof checkout.wrapper?.entry !== "string" || !isAbsolute(checkout.wrapper.entry)))) {
         throw new Error("expected distinct discovery checkouts with absolute paths and entries");
       }
       targets.set(checkout.path, checkout);
@@ -1660,7 +1863,7 @@ function verification(file: string) {
   const virtualPaths = new Map(virtual.checkouts.map((checkout) => [checkout.path, checkout.name]));
   const virtualNames = new Map(virtual.checkouts.map((checkout) => [checkout.name, checkout.path]));
   const virtualLocations = new Map(virtual.ok && virtual.checkouts.length
-    ? cleanupOvnfsLocations(base, virtual, new Set(), native.ovnfsParentRepos).map((location) => [location.path, location]) : []);
+    ? cleanupOvnfsLocations(base, virtual, new Set(), native.ovnfsParentRepos).locations.map((location) => [location.path, location]) : []);
   const checkouts: Pick<Checkout, "path" | "verdict" | "owners" | "reasons">[] = [];
   const registrations = new Map<string, Set<string> | null>();
   const branches = new Map<string, Set<string> | null>();
@@ -1713,6 +1916,7 @@ function verification(file: string) {
     return {
       path, ...facts, disk: diskPresence(pathAfter), instance,
       ...(entry === path ? {} : { entry_disk: diskPresence(entryAfter) }),
+      ...(target.wrapper ? { wrapper_disk: diskPresence(diskDirectory(target.wrapper.entry)) } : {}),
       ...(changed ? { disk_changed: true } : {}),
     };
   });

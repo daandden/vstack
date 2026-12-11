@@ -12,6 +12,10 @@ if (args.join(" ") === "config get worktree.base" && process.env.FAKE_OMP_BASE !
   console.log(process.env.FAKE_OMP_BASE);
   process.exit(0);
 }
+if (args.join(" ") === "--version") {
+  console.log(process.env.FAKE_OMP_VERSION ?? "omp/19.5.1");
+  process.exit(0);
+}
 if (args.join(" ") !== "worktree list --json" || process.env.FAKE_OMP_FAIL) {
   console.error(`fake omp cannot run: ${args.join(" ")}`);
   process.exit(1);
