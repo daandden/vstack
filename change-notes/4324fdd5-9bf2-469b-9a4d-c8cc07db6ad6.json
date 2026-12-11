@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Triage runs PR and issue repros in a run-only omp Isolated clone, detached to the fetched full head commit for a PR, and records a missing runtime input as skipped runtime proof."
+  ]
+}
