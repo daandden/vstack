@@ -36,7 +36,7 @@ Step `worker-lifecycle-drive`: Run:
 bun "$SKILL_DIR/scripts/worker-lifecycle.ts" "$CHECKOUT" "$VERIFY_RUN_DIR"
 ```
 
-The helper uses `drive.ts` with one serialized provider-reply queue. It starts a fresh parent session with the plugin linked and a committed disposable integration repository. All worker edits, patch capture, task mergers, commits, and release calls run through real omp tools. The stub replaces only the model provider.
+The helper uses `drive.ts` with one serialized provider-reply queue. It starts a fresh parent session with the plugin linked and a committed disposable integration repository. All worker edits, patch capture, non-isolated mergers, commits, and release calls run through real omp tools. The stub replaces only the model provider.
 
 A successful command prints `lifecycle: passed`. Check these files before Cleanup:
 
@@ -73,7 +73,8 @@ Step `worker-lifecycle-parent-vs-head`: Compare `.omp/skills/verify-vstack/scrip
 ## Gotchas
 
 - `process.execPath` inside omp's JavaScript eval is the omp executable, not Bun. Invoke the status script with `bun`.
-- The eval-spawned workers and `task` mergers have no result schema. End their turns with text so omp completes the child and gives the queue back to the parent. The parent uses omp's patch capture notice, not a structured `yield` result.
+- Keep each foreground bash and eval call under 60 seconds. Since omp 19.4.10, RPC has no setting to extend that window. If a cell moves to the background or returns before its merger finishes, the parent can consume the merger's next reply.
+- The parent waits for each worker and non-isolated merger with `agent().wait()`. End their turns with text so omp completes the child and gives the queue back to the parent. The parent uses omp's patch capture notice, not a structured `yield` result.
 - omp standardizes equivalent `/private/var` and `/var` source paths on macOS before computing run-record identity. The status CLI must match that spelling while keeping listing paths canonical.
 - On omp 18.15.0 and 18.17.0, a settled child's expired job row can make `proc://<id>/kill` report not found even while its checkout survives. Record the failed operation and surviving checkout, preserve useful work, and report the host prerequisite for settled-agent release after job-row expiry. Do not revive a child just to kill it or delete the checkout directly.
 - On omp 19.2.1, stopping a worker's named service wakes the settled worker with `Supervised process <name> failed with exit code 143.` In a stub drive, that wake takes a model reply. The helper lands the implementer's patch, runs `processes`, answers the wake with one text reply, waits for that reply in the worker's session file, and then runs `processes` again before release, so the reply queue stays in order.
