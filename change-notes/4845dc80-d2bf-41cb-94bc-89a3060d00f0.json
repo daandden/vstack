@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Wayfinder lands Standard-mode research through a fresh omp landing child: the parent validates the commit, creates `research/<name>`, and pushes only to a configured remote, instead of opening a vstack-worktree checkout."
+  ]
+}
