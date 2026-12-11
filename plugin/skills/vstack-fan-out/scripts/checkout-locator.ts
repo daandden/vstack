@@ -6,6 +6,7 @@ import { listOvnfsCheckouts, readOvnfsStatus, resolveOvnfs } from "../../vstack-
 const TASK_MARKER = ".omp-isolation-owner.json";
 const TASK_MOUNTS = ["m", "merged"];
 const RETAINED_BACKEND = ".omp-retained-backend.json";
+const FINDER_METADATA = ".DS_Store";
 
 function run(args: string[], env = process.env, timeout = 15_000) {
   const r = Bun.spawnSync(args, { env, stdout: "pipe", stderr: "pipe", timeout });
@@ -208,6 +209,8 @@ export interface CheckoutLocation {
   kind: "worktree" | "task-isolation" | "standalone-clone" | "excluded";
   gaps: string[];
   layoutError?: unknown;
+  /** A task wrapper's only mount lost its `.git`, as an interrupted teardown leaves it. */
+  partlyDeleted?: true;
 }
 
 export function checkoutLocations(path: string): CheckoutLocation[] | undefined {
@@ -216,11 +219,12 @@ export function checkoutLocations(path: string): CheckoutLocation[] | undefined 
   const mounts = TASK_MOUNTS.filter((m) => stat(join(path, m))?.isDirectory());
   if (stat(join(path, TASK_MARKER)) || mounts.length > 0) {
     const multiMount = mounts.length > 1 ? `${path} holds both m and merged, and removing one would delete the other; check both before removing the sandbox by hand` : undefined;
-    const known = new Set([...TASK_MOUNTS, TASK_MARKER, RETAINED_BACKEND]);
+    const partlyDeleted = mounts.length === 1 && !stat(join(path, mounts[0], ".git"));
+    const known = new Set([...TASK_MOUNTS, TASK_MARKER, RETAINED_BACKEND, ...(partlyDeleted ? [FINDER_METADATA] : [])]);
     const artifacts = readdirSync(path).filter((name) => !known.has(name));
     const wrapperGap = artifacts.length > 0 ? `${path} holds unverified files outside its checkout (${artifacts.join(", ")})` : undefined;
     const gaps = [retainedMountGap(path), multiMount, wrapperGap].filter((g): g is string => !!g);
-    return mounts.map((mount) => ({ path: join(path, mount), entry: path, kind: "task-isolation", gaps }));
+    return mounts.map((mount) => ({ path: join(path, mount), entry: path, kind: "task-isolation", gaps, ...(partlyDeleted ? { partlyDeleted: true } : {}) }));
   }
   if (git?.isDirectory()) return [{ path, entry: path, kind: "standalone-clone", gaps: [] }];
   return undefined;
@@ -271,7 +275,7 @@ export function checkoutEntry(path: string, base: string, listing: { ok: boolean
   const entry = TASK_MOUNTS.includes(basename(path)) && listing.paths.has(dirname(path)) ? dirname(path) : path;
   const relative = entry.slice(base.length + 1).split(sep);
   if (relative.length > 2 || !lstat(entry)?.isDirectory() || (listing.ok && !listing.paths.has(entry))) return undefined;
-  return lstat(join(path, ".git")) ? entry : undefined;
+  return lstat(join(path, ".git")) || (entry !== path && lstat(path)?.isDirectory()) ? entry : undefined;
 }
 
 export function checkoutInstance(path: string): string {
@@ -281,6 +285,13 @@ export function checkoutInstance(path: string): string {
     throw new Error(`cannot establish checkout identity: ${path}`);
   }
   return `${instanceStamp(dir)}:${instanceStamp(git)}`;
+}
+
+/** A checkout's identity: its directory and `.git`, or only directories where the layout has no `.git` to bind. */
+export function locationInstance({ path, entry, kind, partlyDeleted }: Pick<CheckoutLocation, "path" | "entry" | "partlyDeleted"> & { kind: string }): string {
+  if (kind === "excluded") return directoryInstance(path);
+  if (partlyDeleted) return `${directoryInstance(entry)}:${directoryInstance(path)}`;
+  return checkoutInstance(path);
 }
 
 type DirectoryInstances = { directory: string; checkout?: string };
@@ -312,10 +323,10 @@ function rememberInstance(instances: Map<string, DirectoryInstances>, path: stri
   instances.set(path, { directory, checkout });
 }
 
-function bindListedInstance(path: string, before: string | undefined, directoryOnly = false): ListedCheckoutInstance {
+function bindListedInstance(path: string, before: string | undefined, observe: () => string): ListedCheckoutInstance {
   let after: string;
   try {
-    after = directoryOnly ? directoryInstance(path) : checkoutInstance(path);
+    after = observe();
   } catch (error) {
     return { error };
   }
@@ -363,11 +374,16 @@ export function listNativeCheckoutsForCleanup(base: string) {
     ...listing,
     paths: new Set([...listing.paths].filter((path) => !listing.ovnfsParentRepos.has(path) && !listing.kindConflicts.has(path))),
   });
-  const instances = collectListedInstances(locations, ({ path, entry, kind }) => {
+  const instances = collectListedInstances(locations, (location) => {
+    const { path, entry, kind, partlyDeleted } = location;
     const original = paths.original.get(entry) ?? entry;
-    const observed = original ? before.get(join(original, path.slice(entry.length))) : undefined;
-    const excluded = kind === "excluded";
-    return bindListedInstance(path, excluded ? observed?.directory : observed?.checkout, excluded);
+    const observed = (at: string) => original ? before.get(join(original, at.slice(entry.length))) : undefined;
+    const wrapper = observed(entry)?.directory;
+    const mount = observed(path)?.directory;
+    const recorded = kind === "excluded" ? mount
+      : partlyDeleted ? (wrapper && mount ? `${wrapper}:${mount}` : undefined)
+      : observed(path)?.checkout;
+    return bindListedInstance(path, recorded, () => locationInstance(location));
   });
   return { listing, locations, instances };
 }
@@ -390,7 +406,7 @@ export function listOvnfsCheckoutsForCleanup() {
     }
   }, paths.normalize);
   const instances = collectListedInstances(listing.checkouts, ({ path }) =>
-    bindListedInstance(path, before.get(paths.original.get(path)!)?.checkout));
+    bindListedInstance(path, before.get(paths.original.get(path)!)?.checkout, () => checkoutInstance(path)));
   return { listing, instances };
 }
 
