@@ -4,16 +4,12 @@ import {
   type Column, type ColumnDef, type FilterFn, type SortingFn,
 } from "@tanstack/vue-table";
 import { defaultDocument, useEventListener } from "@vueuse/core";
-import Button from "~/components/ui/Button.vue";
-import Input from "~/components/ui/Input.vue";
-import Select from "~/components/ui/Select.vue";
-import Table from "~/components/ui/Table.vue";
-import { useReaderState } from "~/composables/reader";
-import { askLabel, type ResultView } from "~/utils/flow";
+import { Button } from "@ui-sdk/vue/button";
+import { Input } from "@ui-sdk/vue/input";
+import type { ResultView } from "~/utils/flow";
 
 type Entry = ResultView["entries"][number];
 const props = defineProps<{ r: ResultView }>();
-const { flow } = useReaderState();
 const search = shallowRef("");
 const filtersOpen = shallowRef(false);
 const labels = computed(() => (props.r.columns ?? []).map((c, i) => ({
@@ -21,8 +17,6 @@ const labels = computed(() => (props.r.columns ?? []).map((c, i) => ({
 })));
 const cells = (entry: Entry) => entry.cells as string[];
 const linked = computed(() => props.r.entries.some(e => e.questions.length));
-const askName = (id: string) => askLabel(flow.value!, id);
-const ask = (id: string) => flow.value?.question.get(id);
 const numberSort: SortingFn<Entry> = (a, b, id) => {
   const x = a.getValue<string>(id);
   const y = b.getValue<string>(id);
@@ -52,8 +46,9 @@ const columns = computed<ColumnDef<Entry>[]>(() => [
 const statuses = computed(() => labels.value.filter(c => c.type === "status").map(c => ({
   id: c.id,
   label: `Filter ${c.label}`,
+  title: c.label,
   items: [
-    { label: "All values", value: allStatuses },
+    { label: "all values", value: allStatuses },
     ...[...new Set(props.r.entries.map(e => cells(e)[c.index]!))].sort()
       .map(value => ({ label: value || "(empty)", value: `:${value}` })),
   ],
@@ -81,25 +76,21 @@ function statusValue(id: string) {
   const value: unknown = table.getColumn(id)?.getFilterValue();
   return typeof value === "string" ? value : allStatuses;
 }
-function setStatus(id: string, value: string | undefined) {
-  table.getColumn(id)?.setFilterValue(value === allStatuses ? undefined : value);
+function setStatus(id: string, value: string | null) {
+  table.getColumn(id)?.setFilterValue(value === allStatuses ? undefined : value ?? undefined);
 }
 
 const filename = /^(?:[^\s/\\`]+[/\\])*[^\s/\\`]+\.[a-z][a-z\d]*$/i;
-function valueClass(value: string | undefined, type: string | undefined) {
-  if (!value) return;
-  if (type !== "status") {
-    const plain = value.startsWith("`") && value.endsWith("`") ? value.slice(1, -1) : value;
-    return filename.test(plain) ? "whitespace-nowrap" : undefined;
-  }
-  switch (value.trim().toLowerCase()) {
-    case "finished": case "passed": case "closed": case "merged": return "text-flow-green";
-    case "active": case "pending": case "reopened": return "text-flow-peach";
-    case "failed": case "blocked": case "unresolved": return "text-flow-red";
-    case "picked": return "text-flow-yellow";
-    case "interpreted": return "text-flow-teal";
-    case "open": case "retired": case "not started": return "text-flow-dimmed";
-  }
+const valueClass = (value = "") => filename.test(value.startsWith("`") && value.endsWith("`") ? value.slice(1, -1) : value) ? "whitespace-nowrap" : undefined;
+const STATUS_STATES: Readonly<Record<string, string>> = {
+  works: "succeeded", finished: "finished", passed: "succeeded", closed: "closed", merged: "finished",
+  active: "in-progress", open: "in-progress", reopened: "reopened", waiting: "waiting", pending: "unknown",
+  failed: "failed", blocked: "blocked", unresolved: "unresolved", picked: "picked", interpreted: "resolved",
+  retired: "retired", "not started": "not-started", skipped: "skipped", unknown: "unknown",
+};
+function statusState(value = "") {
+  const key = value.trim().toLowerCase();
+  if (Object.hasOwn(STATUS_STATES, key)) return STATUS_STATES[key];
 }
 
 useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
@@ -113,38 +104,40 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-2">
+  <div class="grid min-w-0 gap-1">
     <div class="flex items-center justify-between gap-2 text-small">
       <p role="status" aria-live="polite" aria-atomic="true" class="text-flow-subtext tabular-nums">{{ count }} of {{ r.entries.length }} rows</p>
-      <Button class="filter-toggle" :aria-expanded="filtersOpen" :aria-controls="`${r.anchor}-filters`" @click="filtersOpen = !filtersOpen">
-        <span :class="filtersOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-right'" aria-hidden="true" />
+      <Button class="filter-toggle order-first" :aria-expanded="filtersOpen" :aria-controls="`${r.anchor}-filters`" @click="filtersOpen = !filtersOpen">
+        <span class="filter-chevron i-lucide-chevron-right" aria-hidden="true" />
         Filters
       </Button>
     </div>
-    <div v-show="filtersOpen" :id="`${r.anchor}-filters`" class="flex flex-wrap items-start gap-2 justify-self-end rounded-sm border border-flow-line bg-flow-muted p-2 text-small">
-      <div class="grid w-45 max-w-full gap-1">
-        <label :for="`${r.anchor}-search`">Filter rows</label>
+    <div v-show="filtersOpen" :id="`${r.anchor}-filters`" class="flex flex-wrap items-center gap-2 mbe-1 ps-[var(--indent)] text-small">
+      <div class="w-75 max-w-full">
         <Input
           :id="`${r.anchor}-search`"
-          :model-value="search"
+          v-model="search"
           type="text"
           placeholder="Search this table"
           class="table-search"
-          @update:model-value="search = String($event ?? '')"
+          aria-label="Filter rows"
         />
       </div>
-      <div v-for="c in statuses" :key="c.id" class="grid w-45 max-w-full gap-1">
-        <label :for="`${r.anchor}-${c.id}`">{{ c.label }}</label>
-        <Select
+      <div v-for="c in statuses" :key="c.id" class="w-50 max-w-full">
+        <ReaderSelect
           :id="`${r.anchor}-${c.id}`"
-          :aria-label="c.label"
+          :label="c.label"
+          :prefix="`${c.title}: `"
+          class="table-status w-full"
           :model-value="statusValue(c.id)"
           :items="c.items"
           @update:model-value="setStatus(c.id, $event)"
         />
       </div>
+      <Button v-if="search || statuses.some(c => statusValue(c.id) !== allStatuses)" data-reader-button="quiet" @click="search = ''; table.resetColumnFilters()">Clear</Button>
     </div>
-    <Table class="border-collapse tabular-nums">
+    <div class="w-full overflow-auto mbs-1">
+    <table class="w-full border-collapse tabular-nums">
       <caption data-slot="table-caption" class="sr-only">{{ r.title }}</caption>
       <thead data-slot="table-header" class="result-head">
         <tr v-for="group in table.getHeaderGroups()" :key="group.id" data-slot="table-row">
@@ -155,53 +148,87 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
             scope="col"
             :aria-sort="column.getCanSort() ? sortState(column) : undefined"
             class="result-cell text-flow-subtext"
-            :class="{ 'result-number': labels[i]?.type === 'number' }"
+            :class="{ 'result-number': labels[i]?.type === 'number', 'status-column': labels[i]?.type === 'status', 'asked-column': column.id === 'questions' }"
           >
-            <Button v-if="column.getCanSort()" variant="ghost" class="sort-button" :aria-label="`Sort by ${column.columnDef.header}`" @click="column.toggleSorting()">
+            <Button v-if="column.getCanSort()" class="sort-button" :aria-label="`Sort by ${column.columnDef.header}`" @click="column.toggleSorting()">
               <span v-html="inline(String(column.columnDef.header))" />
-              <span aria-hidden="true">{{ column.getIsSorted() === 'asc' ? '↑' : column.getIsSorted() === 'desc' ? '↓' : '↕' }}</span>
+              <span v-if="column.getIsSorted()" class="sort-mark" aria-hidden="true">{{ column.getIsSorted() === 'asc' ? '↑' : '↓' }}</span>
             </Button>
             <template v-else>{{ column.columnDef.header }}</template>
           </th>
         </tr>
       </thead>
       <tbody data-slot="table-body">
-        <tr v-for="row in rows" :key="row.id" data-slot="table-row" class="result-row">
-          <td v-for="(cell, i) in row.getVisibleCells()" :key="cell.id" data-slot="table-cell" class="result-cell" :class="{ 'result-number': labels[i]?.type === 'number' }">
-            <template v-if="cell.column.id === 'questions'">
-              <template v-for="(id, j) in row.original.questions" :key="id">{{ j ? '; ' : '' }}<a :href="`#${id}`">{{ askName(id) }}</a>: <span v-html="inline(ask(id)?.title ?? '')" /></template>
-            </template>
-            <div v-else-if="i === 0" :id="row.id" class="min-h-[1lh]">
-              <CorrectionNotice :notice="row.original" />
-              <span :class="valueClass(cell.getValue<string>(), labels[i]?.type)" v-html="inline(cell.getValue<string>() ?? '')" />
-            </div>
-            <span v-else :class="valueClass(cell.getValue<string>(), labels[i]?.type)" v-html="inline(cell.getValue<string>() ?? '')" />
-          </td>
-        </tr>
+        <template v-for="row in rows" :key="row.id">
+          <tr v-if="row.original.correction" data-slot="table-row" class="result-row">
+            <td :id="row.id" :colspan="columns.length" data-slot="table-cell" class="result-cell">
+              <CorrectedContent :id="row.id" :notice="row.original">
+                <dl class="grid gap-1">
+                  <template v-for="cell in row.getVisibleCells()" :key="cell.id">
+                    <template v-if="cell.column.id !== 'questions'">
+                      <dt class="quiet">{{ cell.column.columnDef.header }}</dt>
+                      <dd v-html="inline(cell.getValue<string>() ?? '')" />
+                    </template>
+                  </template>
+                </dl>
+                <EntryAsks :questions="row.original.questions" :stage="r.stage" />
+              </CorrectedContent>
+            </td>
+          </tr>
+          <tr v-else data-slot="table-row" class="result-row">
+            <td v-for="(cell, i) in row.getVisibleCells()" :key="cell.id" data-slot="table-cell" class="result-cell" :class="{ 'result-number': labels[i]?.type === 'number' }">
+              <template v-if="cell.column.id === 'questions'">
+                <EntryAsks :questions="row.original.questions" :stage="r.stage" in-table />
+              </template>
+              <div v-else :id="i === 0 ? row.id : undefined" :class="{ 'min-h-[1lh]': i === 0 }">
+                <CorrectionNotice v-if="i === 0" :notice="row.original" />
+                <span v-if="labels[i]?.type === 'status'" class="result-status" :data-state="statusState(cell.getValue<string>())">
+                  <span v-if="statusState(cell.getValue<string>())" class="state-dot" aria-hidden="true" />
+                  <span v-html="inline(cell.getValue<string>() ?? '')" />
+                </span>
+                <span v-else :class="valueClass(cell.getValue<string>())" v-html="inline(cell.getValue<string>() ?? '')" />
+              </div>
+            </td>
+          </tr>
+        </template>
         <tr v-if="!rows.length" data-slot="table-row">
-          <td :colspan="columns.length" data-slot="table-cell" class="py-1 px-2 text-center text-body leading-body text-flow-subtext">No matching rows.</td>
+          <td :colspan="columns.length" data-slot="table-cell" class="py-1 text-start text-small leading-small text-flow-subtext">No matching rows.</td>
         </tr>
       </tbody>
-    </Table>
+    </table>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  color: var(--color-subtext1);
+  font-size: var(--text-body);
   background: transparent;
   font-weight: var(--font-weight-semibold);
 }
+.filter-toggle[aria-expanded=true] { color: var(--color-text); }
+
+.filter-chevron {
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  color: var(--color-overlay0);
+}
+
+.filter-toggle[aria-expanded=true] .filter-chevron { rotate: 90deg; }
 
 .table-search {
   font-size: var(--text-small);
 }
+.table-search:not(:focus), :deep(.table-status:not(:focus, [data-open])) { border-color: var(--color-surface1); }
+:deep(.table-status) { font-size: var(--text-body); }
 
 .result-head {
-  border-block-end: 1px solid var(--color-overlay0);
-}
-
-.result-row + .result-row {
-  border-block-start: 1px solid var(--color-line);
+  border-block-end: 1px solid var(--color-surface0);
 }
 
 .result-row:has(:target) {
@@ -217,9 +244,25 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   text-align: start;
   overflow-wrap: break-word;
 }
+.result-cell:not(.result-number) { padding-inline-start: 0; }
+
+.asked-column { width: 30%; }
+.status-column { width: 20%; }
+.result-head tr:has(.asked-column, .status-column) > :first-child:not(.status-column) { width: 27.5%; }
+
+.result-status {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  vertical-align: top;
+  color: var(--color-subtext1);
+  font-size: var(--text-small);
+}
 
 .result-head .result-cell {
   font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-weight: normal;
 }
 
 .result-number {
@@ -234,8 +277,8 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 
 .sort-button {
   justify-content: start;
-  margin-inline-start: calc(-1 * var(--spacing-2));
   gap: var(--spacing-1);
   white-space: normal;
 }
+.sort-mark { margin-inline-start: 1ch; }
 </style>

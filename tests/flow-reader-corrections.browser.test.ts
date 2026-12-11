@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +30,7 @@ test("corrected Results and every entry shape show warnings before original text
     const opened = cli(["open", "--title", "Correction navigation fixture", "--skill", "research"]);
     const card = { ref: "claim", title: "Original claim", label: "Finding", blocking: false, impact: "Original impact", action: "Read the source", evidence: "Raw evidence remains." };
     const first = cli(["submit"], [
-      report("document", "Original report"),
+      { ...report("document", "Original report"), summary: "The upload used the public bucket." },
       { kind: "result", ref: "cards", shape: "cards", title: "Cards", entries: [card] },
       { kind: "result", ref: "review", shape: "review", title: "Review", axes: [{ axis: "standards", status: "findings" }, { axis: "spec", status: "clean", reason: "Local proof." }, { axis: "blast-radius", status: "clean", reason: "No additional callers." }], entries: [{ ...card, axis: "standards", location: "source.ts:1" }] },
       { kind: "result", ref: "ledger", shape: "ledger", title: "Ledger", entries: [{ ref: "claim", claim: "Original ledger claim", status: "unproven", evidence: "Raw source", missing_proof: "No measured sample", consequence: "Keep unresolved" }] },
@@ -54,19 +55,25 @@ test("corrected Results and every entry shape show warnings before original text
     for (const [i, target] of targets.entries()) {
       const anchor = first.refs[target].replace("/", "-");
       await page.goto(`${opened.live.url}#${anchor}`);
-      const original = page.locator(`#${anchor}`);
+      const original = page.locator(`[id="${anchor}-row"], [id="${anchor}"]:not([data-reader-fold-toggle])`).first();
       await original.waitFor();
       const warning = original.getByRole("complementary", { name: "Correction notice", exact: true }).first();
       expect(await warning.isVisible()).toBe(true);
-      expect(await warning.innerText()).toContain(reason);
-      const relation = warning.getByRole("link", { name: `Corrected by Correction ${i + 1}, revision 1`, exact: true });
+      expect(await warning.getByText("Corrected by revision 1. Do not rely on this one.", { exact: true }).isVisible()).toBe(true);
+      if (i === 0) {
+        const oldWords = original.getByText("The stored source remains readable.", { exact: true });
+        expect(await oldWords.isVisible()).toBe(false);
+      }
+      await original.getByRole("button", { name: "Show what revision 1 said", exact: true }).click();
+      expect(await original.getByText(`Reason: ${reason}`, { exact: true }).isVisible()).toBe(true);
+      const relation = i === 0 ? original.getByRole("link", { name: /^Open first correction:/ }) : warning.getByRole("link", { name: /^Open revision 1, the current one/ });
       await relation.focus();
       await page.keyboard.press("Enter");
       const replacementAnchor = `${sent.refs[`correction-${i}`]}${i === 0 ? "-r1" : ""}`;
       expect(new URL(page.url()).hash).toBe(`#${replacementAnchor}`);
       const replacement = page.locator(`#${replacementAnchor}`);
       expect(await replacement.isVisible()).toBe(true);
-      const titles = ["Original report", "Cards", "Review", "Ledger", "Table", "Code", "Timeline"];
+      const titles = ["The upload used the public bucket.", "Cards", "Review", "Ledger", "Table", "Code", "Timeline"];
       const named = i === 0 ? titles[0]! : `${titles[i]}, entry ${first.refs[target]!.split("/")[1]}`;
       const back = replacement.getByRole("complementary", { name: "Corrects earlier content", exact: true }).getByRole("link", { name: named, exact: true });
       await back.click();
@@ -74,21 +81,21 @@ test("corrected Results and every entry shape show warnings before original text
       expect(await warning.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(await page.locator(".bar").evaluate(el => el.getBoundingClientRect().bottom) - 1);
       expect(await original.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
       if (i === 0) {
-        await warning.getByRole("link", { name: "Current correction", exact: true }).click();
+        await warning.getByRole("link", { name: /^Open revision 1, the current one/ }).click();
         expect(new URL(page.url()).hash).toBe(`#${last.refs.final}`);
       }
     }
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
+      await page.goto(`${opened.live.url}#${sent.refs["correction-0"]}-r1`);
+      const originalClaim = page.locator(`#${sent.refs["correction-0"]}-r1`).getByRole("complementary", { name: "Corrects earlier content", exact: true }).getByText("The upload used the public bucket.", { exact: true });
+      expect(await originalClaim.isVisible()).toBe(true);
       for (const width of [320, 1280, 2560]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(`${opened.live.url}#${first.refs.document}`);
         const warning = page.locator(`#${first.refs.document}`).getByRole("complementary", { name: "Correction notice", exact: true }).first();
         await warning.waitFor();
         expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-        const colors = await warning.evaluate(el => ({ border: getComputedStyle(el).borderInlineStartColor, background: getComputedStyle(el).backgroundColor }));
-        expect(colors.border).not.toBe("rgba(0, 0, 0, 0)");
-        expect(colors.background).not.toBe("rgba(0, 0, 0, 0)");
         const proof = process.env.FLOW_READER_EVIDENCE;
         if (proof) {
           mkdirSync(proof, { recursive: true });

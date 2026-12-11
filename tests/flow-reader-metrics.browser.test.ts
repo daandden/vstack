@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -70,14 +71,14 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     expect(captionPositions).toEqual([["Latency trend", true], ["Memory relation", true], ["Latency distribution", true]]);
     expect(await result.innerText()).toContain("Main (baseline)");
     expect(await result.innerText()).toContain("95% CI");
-    expect(await result.innerText()).toContain("-3 ms");
-    expect(await result.innerText()).toContain("-2 ms");
+    expect(await result.getByRole("cell", { name: /^-3 \(/ }).first().isVisible()).toBe(true);
+    expect(await result.getByRole("cell", { name: /^-2 \(/ }).first().isVisible()).toBe(true);
     const scalar = result.getByRole("region", { name: "Scalar latency (ms)" });
-    const branchValue = scalar.getByRole("row", { name: /Branch/ }).getByRole("cell", { name: "8 ms" });
-    const scalarBar = branchValue.locator("progress");
-    expect(await scalarBar.count()).toBe(1);
-    expect(await scalarBar.evaluate((bar: HTMLProgressElement) => ({ position: bar.position, width: bar.getBoundingClientRect().width })))
-      .toEqual({ position: 0.8, width: 96 });
+    const branchValue = scalar.getByRole("row", { name: /Branch/ }).getByRole("cell", { name: "8", exact: true });
+    expect(await branchValue.isVisible()).toBe(true);
+    const baseline = (await scalar.getByText("10 ms", { exact: true }).boundingBox())!.x;
+    const branch = (await scalar.getByText("8 ms", { exact: true }).boundingBox())!.x;
+    expect(branch).toBeLessThan(baseline);
     expect(await scalar.getByRole("progressbar").count()).toBe(0);
     const baselinePaint = (chart: number) => charts.nth(chart).evaluate(el => {
       const base = getComputedStyle(document.body).backgroundColor;
@@ -127,7 +128,7 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     }
     let previousColor = "";
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       const paint = await Promise.all([baselinePaint(0), baselinePaint(1)]);
       const current = paint[1].seriesColor;
       if (previousColor) expect(current).not.toBe(previousColor);
@@ -178,7 +179,7 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     expect(await result.getByRole("status").allTextContents()).toContainEqual(expect.stringMatching(/, 1 sample$/));
     expect(await result.locator("script").count()).toBe(0);
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

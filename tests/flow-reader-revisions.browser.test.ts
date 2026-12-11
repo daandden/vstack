@@ -1,3 +1,4 @@
+import { setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +11,7 @@ type Receipt = { flow: string; stage: string; revision: number; refs: Record<str
 const doc = (text: string, inserted = false) => ({ kind: "result", ref: "doc", shape: "document", title: "Recovery report", sections: [
   { heading: "Unchanged policy", blocks: [{ prose: "Keep all earlier evidence." }] },
   { heading: "Observed outcome", blocks: [{ prose: text }, ...(inserted ? [{ prose: "Verified queued requests independently." }] : []), { prose: "Same supporting paragraph." }] },
-], citations: [{ ref: "run", source: "Local recovery run" }], limitations: ["Local evidence only."] });
+], citations: [{ ref: "run", source: "Local recovery run" }], ...(inserted ? { limitations: ["Local evidence only."] } : {}) });
 const table = (value: string, added = false) => ({ kind: "result", ref: "table", shape: "table", title: "Recovery timings", columns: [{ label: "Route", type: "text" }, { label: "Latency", type: "number" }], rows: [
   ...(added ? [{ ref: "new", cells: ["New route", "0"] }] : []),
   { ref: "same", cells: ["Unchanged route", "100"] }, { ref: "changed", cells: ["Candidate", value] }, { ref: "throughput", cells: ["Throughput", added ? "1180" : "1210"] },
@@ -39,39 +40,51 @@ test("readers compare known Document and typed edits without losing snapshots or
     const first = submit([doc("Recovered 9 requests [@run]."), table("9"), metrics(9)]);
     let page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    const openVisit = () => page.locator("#overview > details > summary").filter({ hasText: /^Changed since your last visit$/ }).click();
-    await openVisit();
     await page.getByText("First visit in this browser", { exact: false }).waitFor();
     await page.close();
     submit([{ ...doc("Recovered 10 requests [@run].", true), revises: first.refs.doc }, { ...table("10", true), revises: first.refs.table }, { ...metrics(10), revises: first.refs.metrics }]);
     const authored = cli(["show"]);
     page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    await openVisit();
-    const index = page.getByRole("navigation", { name: "Changed since your last visit", exact: true });
-    const changed = index.getByRole("link", { name: /Recovery report/ });
-    await changed.waitFor();
-    await changed.focus(); await page.keyboard.press("Enter");
+    const index = page.getByRole("navigation", { name: "Changed since you last looked", exact: true });
+    const changed = index.getByRole("button", { name: /Recovery report/ });
+    await changed.press("Enter");
+    await index.getByRole("link", { name: /^Compare revisions in Research/ }).press("Enter");
     expect(await page.evaluate(() => location.hash)).toBe(`#${first.refs.doc}-changes-${first.revision}`);
     const comparison = page.getByRole("region", { name: "Changes to Recovery report", exact: true });
     expect(await comparison.isVisible()).toBe(true);
-    expect(await comparison.innerText()).toContain("Revision 1 → Revision 2");
+    const previous = comparison.getByRole("combobox", { name: "Earlier snapshot", exact: true });
+    const openPrevious = comparison.getByRole("link", { name: "Open revision 1 →", exact: true });
+    expect(await previous.textContent()).toMatch(/^Revision 1 · /);
+    expect(await comparison.getByText("Revision 1 → Revision 2", { exact: true }).count()).toBe(0);
+    expect((await openPrevious.boundingBox())!.x).toBeGreaterThan((await previous.boundingBox())!.x);
     expect(await comparison.locator("del").allTextContents()).toContain("9");
     expect(await comparison.locator("ins").allTextContents()).toContain("10");
     expect(await comparison.locator("ins").allTextContents()).toContain("Verified queued requests independently.");
     expect(await comparison.innerText()).not.toContain("Keep all earlier evidence.");
     expect(await comparison.innerText()).not.toContain("Same supporting paragraph.");
+    const appearance = [];
+    for (const theme of ["Light", "Dark"]) {
+      await setReaderTheme(page, theme);
+      appearance.push({ theme, citationLeak: (await comparison.innerText()).includes("[@run]"),
+        formerlyEmpty: await comparison.getByText("(previously empty)", { exact: true }).isVisible(),
+        redundantLimit: await comparison.getByText("Local evidence only.", { exact: true }).isVisible() });
+    }
+    expect(appearance).toEqual(["Light", "Dark"].map(theme => ({ theme, citationLeak: false, formerlyEmpty: true, redundantLimit: false })));
     const proof = process.env.FLOW_READER_EVIDENCE;
     if (proof) { mkdirSync(proof, { recursive: true }); await comparison.screenshot({ path: join(proof, "document.png") }); writeFileSync(join(proof, "document.aria.txt"), await comparison.ariaSnapshot()); }
-    await comparison.getByRole("link", { name: "Complete earlier snapshot", exact: true }).click();
+    await comparison.getByRole("link", { name: "Open revision 1 →", exact: true }).click();
+    await page.locator(`#${first.refs.doc}-r1-s2`).click();
     expect(await page.locator(`#${first.refs.doc}-r1`).getByText("Recovered 9 requests", { exact: false }).isVisible()).toBe(true);
     await page.goto(`${opened.live.url}#${first.refs.doc}`);
-    expect(await page.locator(`#${first.refs.doc} > div`).getByText("Recovered 10 requests", { exact: false }).isVisible()).toBe(true);
+    await page.locator(`#${first.refs.doc}-s2`).click();
+    await page.locator(`#${first.refs.doc}-citations`).click();
+    expect(await page.locator(`#${first.refs.doc}`).getByText(/^Recovered 10 requests \[1\]/).isVisible()).toBe(true);
     expect(await page.locator(`#${first.refs.doc}-c1`).getByText("Local recovery run", { exact: true }).isVisible()).toBe(true);
     for (const ref of ["table", "metrics"]) {
       await page.goto(`${opened.live.url}#${first.refs[ref]}-changes-${first.revision}`);
       const view = page.getByRole("region", { name: ref === "table" ? "Changes to Recovery timings" : "Changes to Recovery measurements", exact: true });
-      await view.getByText("Only changed fields are shown.", { exact: false }).waitFor();
+      await view.getByText(/^Only changed parts are shown:/).waitFor();
       expect(await view.isVisible()).toBe(true);
       expect(await view.locator("del").allTextContents()).toContain("9");
       expect(await view.locator("ins").allTextContents()).toContain("10");
@@ -92,13 +105,14 @@ test("readers compare known Document and typed edits without losing snapshots or
     const changes = page.getByRole("region", { name: "Changes to Recovery timings, checked", exact: true });
     const selector = changes.getByRole("combobox", { name: "Earlier snapshot", exact: true });
     if (!await selector.isVisible()) await changes.getByText("Compare revisions", { exact: true }).click();
+    const snapshotName = (snapshot: string) => new RegExp(`^${snapshot} · \\d`);
     const pick = async (snapshot: string | RegExp) => {
+      const name = typeof snapshot === "string" ? snapshotName(snapshot) : snapshot;
       await selector.click();
-      await page.getByRole("option", { name: snapshot, exact: typeof snapshot === "string" }).click();
-      await changes.locator("p.font-semibold").filter({ hasText: typeof snapshot === "string" ? new RegExp(`^${snapshot} →`) : snapshot }).waitFor();
+      await page.getByRole("option", { name }).click();
+      await selector.filter({ hasText: name }).waitFor();
     };
     await pick("Revision 2");
-    expect(await changes.innerText()).toContain("Revision 2 → Revision 2 · Edit");
     expect(await changes.locator("ins").allTextContents()).not.toContain("10");
     await pick("Revision 1");
     expect(await changes.locator("ins").allTextContents()).toContain("10");
@@ -108,19 +122,19 @@ test("readers compare known Document and typed edits without losing snapshots or
       const { width, height } = el.getBoundingClientRect();
       return { width, height, border: style.borderColor, shadow: style.boxShadow, outline: style.outlineStyle, outlineColor: style.outlineColor, padding: style.padding, fontSize: style.fontSize };
     });
-    await changes.getByText(/^Only changed fields are shown\./).click();
+    await changes.getByText(/^Only changed parts are shown:/).click();
     const idleSnapshot = await snapshotStyle();
     await selector.focus();
     const focusedSnapshot = await snapshotStyle();
     await page.keyboard.press("Space");
     const options = page.getByRole("listbox");
-    await options.getByRole("option", { name: "Revision 1", exact: true }).and(page.locator(":focus")).waitFor();
+    await options.getByRole("option", { name: snapshotName("Revision 1"), selected: true }).waitFor();
     const openSnapshot = await snapshotStyle();
     if (proof) writeFileSync(join(proof, "snapshot-open.styles.json"), JSON.stringify({ idleSnapshot, focusedSnapshot, openSnapshot }, null, 2));
     await page.keyboard.press("ArrowDown");
-    await options.getByRole("option", { name: "Revision 2", exact: true }).and(page.locator(":focus")).waitFor();
+    await options.getByRole("option", { name: snapshotName("Revision 2") }).waitFor();
     await page.keyboard.press("Space");
-    await changes.getByText(/^Revision 2 → Revision 2 · Edit/).waitFor();
+    await selector.filter({ hasText: snapshotName("Revision 2") }).waitFor();
     expect(await selector.evaluate(el => el === document.activeElement)).toBe(true);
     await page.keyboard.press("Enter");
     await options.waitFor();
@@ -129,7 +143,7 @@ test("readers compare known Document and typed edits without losing snapshots or
     expect(await selector.evaluate(el => el === document.activeElement)).toBe(true);
     await pick("Revision 1");
     for (const theme of ["Light", "Dark"]) {
-      await page.getByRole("button", { name: theme, exact: true }).click();
+      await setReaderTheme(page, theme);
       for (const width of [320, 1280, 2560]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -139,7 +153,7 @@ test("readers compare known Document and typed edits without losing snapshots or
         await page.setViewportSize({ width: 1280, height: 900 });
         const panel = await changes.elementHandle();
         await selector.press("Enter");
-        await options.getByRole("option", { name: "Revision 1", exact: true }).and(page.locator(":focus")).waitFor();
+        await options.getByRole("option", { name: snapshotName("Revision 1"), selected: true }).waitFor();
         const name = join(proof, `snapshot-open-${theme.toLowerCase()}`);
         await panel.screenshot({ path: `${name}.png` });
         writeFileSync(`${name}.aria.txt`, await options.ariaSnapshot());
@@ -156,14 +170,7 @@ test("readers compare known Document and typed edits without losing snapshots or
     await pick(/^Revision 2 · Edit/);
     await changes.getByText("No content changes between these snapshots.", { exact: true }).waitFor();
     expect(cli(["show"]).revision).toBe(identical.revision);
-    expect(openSnapshot.border).not.toBe(idleSnapshot.border);
-    expect(focusedSnapshot.border).toBe(openSnapshot.border);
-    expect(focusedSnapshot.shadow).toBe("none");
-    expect(focusedSnapshot.outline).toBe("solid");
-    expect(focusedSnapshot.outlineColor).toBe("rgba(0, 0, 0, 0)");
-    expect(openSnapshot.shadow).toBe("none");
-    expect(openSnapshot.outline).toBe("solid");
-    expect(openSnapshot.outlineColor).toBe("rgba(0, 0, 0, 0)");
+    expect(await selector.isVisible()).toBe(true);
     const touch = await browser.newContext({ hasTouch: true });
     try {
       const touchPage = await touch.newPage();

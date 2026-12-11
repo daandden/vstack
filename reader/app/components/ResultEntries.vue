@@ -7,6 +7,8 @@ const shown = computed(() => new Map(props.r.shown.map((a) => [a.id, a])));
 const str = (v: unknown) => v as string;
 const figures = (v: unknown) => v as Figure[] | undefined;
 const attachments = (v: unknown) => ((v as string[] | undefined) ?? []).map((id) => shown.value.get(id)).filter((a) => a !== undefined);
+const eventLabel = (e: ResultView["entries"][number], i: number, time: (iso: string, previous?: string) => string = eventTime) =>
+  `${str(e.title)} · ${e.time ? time(str(e.time), props.r.entries[i - 1]?.time as string | undefined) : 'time not recorded'}`;
 </script>
 
 <template>
@@ -14,51 +16,56 @@ const attachments = (v: unknown) => ((v as string[] | undefined) ?? []).map((id)
   <ol v-else-if="r.shape === 'code'" class="grid list-none gap-3 ps-0">
     <CodeEntry v-for="e in r.entries" :key="e.anchor" :e="e" />
   </ol>
-  <ol v-else-if="r.shape === 'timeline'" class="grid list-decimal ps-4">
-    <li v-for="e in r.entries" :id="e.anchor" :key="e.anchor" class="event border-s border-flow-line pbs-0 pbe-4 ps-3 [&>*+*]:mbs-1.5 marker:text-[var(--outcome)] marker:tabular-nums target:bg-flow-accented" :class="e.outcome === 'succeeded' ? '[--outcome:var(--color-green)]' : e.outcome === 'failed' ? '[--outcome:var(--color-red)]' : e.outcome === 'blocked' ? '[--outcome:var(--color-peach)]' : e.outcome === 'noted' ? '[--outcome:var(--color-blue)]' : '[--outcome:var(--color-subtext0)]'" :data-outcome="e.outcome">
-      <CorrectionNotice :notice="e" />
-      <p class="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 text-small text-flow-subtext">
-        <time v-if="e.time" :datetime="str(e.time)">{{ eventTime(str(e.time)) }}</time><span v-else class="font-semibold text-flow-dimmed">Time not recorded</span>
-        <span class="font-semibold text-[var(--outcome)]">{{ OUTCOME_LABELS[str(e.outcome)] }}</span>
-      </p>
-      <h3><span class="me-2 font-bold uppercase tabular-nums">{{ e.id }}</span><span class="sr-only">: </span><span v-html="inline(str(e.title))" /></h3>
-      <div v-if="e.detail" class="grid gap-1.5" v-html="prose(str(e.detail))" />
-      <dl v-if="e.evidence" class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-4 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0"><dt>Evidence</dt><dd v-html="inline(str(e.evidence))" /></dl>
+  <div v-else-if="r.shape === 'timeline'">
+    <ReaderFold v-for="(e,i) in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${i + 1} ${eventLabel(e, i)}`" :count="OUTCOME_LABELS[str(e.outcome)]" :state="str(e.outcome)" reveal-on-link class="result-entry primary-fold">
+      <template #label><span class="result-row-id">{{ i + 1 }}</span>{{ ' ' + eventLabel(e, i, eventRowTime) }}</template>
+      <CorrectedContent :id="e.anchor" :notice="e">
+      <div v-if="e.detail" class="grid gap-1.5 text-flow-toned" v-html="prose(str(e.detail))" />
+      <dl v-if="e.evidence" class="result-details"><dt>Evidence</dt><dd class="text-flow-toned" v-html="inline(str(e.evidence))" /></dl>
       <div v-if="attachments(e.attachments).length" class="grid gap-2.5">
         <AttachmentFigure v-for="a in attachments(e.attachments)" :key="a.id" :a="a" :anchor="`${e.anchor}-${a.id}`" />
       </div>
       <EntryAsks :questions="e.questions" />
-    </li>
-  </ol>
-  <ol v-else-if="r.shape === 'ledger'" class="grid list-none gap-3 ps-0">
-    <li v-for="e in r.entries" :id="e.anchor" :key="e.anchor" class="claim grid gap-1.5 border-be border-flow-line pbe-2 last:border-be-0 last:pbe-0 target:bg-flow-accented" :data-status="e.status">
-      <CorrectionNotice :notice="e" />
-      <h3><span class="me-2 font-bold uppercase tabular-nums">{{ e.id }}</span><span class="sr-only">: </span><span v-html="inline(str(e.claim))" /></h3>
-      <p class="text-small font-semibold" :class="e.status === 'confirmed' || e.status === 'cleared' ? 'text-flow-green' : 'text-flow-peach'">{{ CLAIM_LABELS[str(e.status)] }}</p>
-      <dl class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-4 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0">
+      </CorrectedContent>
+    </ReaderFold>
+  </div>
+  <div v-else-if="r.shape === 'ledger'">
+    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${entryTag(r.shape, e.id)}  ${str(e.claim)}`" :count="CLAIM_LABELS[str(e.status)]" :state="e.status === 'unproven' || e.status === 'cleared' ? 'unknown' : str(e.status)" reveal-on-link class="result-entry primary-fold">
+      <template #label><span class="result-row-id">{{ entryTag(r.shape, e.id) }}</span>{{ ' ' + str(e.claim) }}</template>
+      <CorrectedContent :id="e.anchor" :notice="e">
+      <dl class="result-details">
         <dt>Evidence</dt><dd v-html="inline(str(e.evidence))" />
         <dt>Missing proof</dt><dd v-html="inline(str(e.missing_proof))" />
         <dt>Consequence</dt><dd v-html="inline(str(e.consequence))" />
       </dl>
       <EntryAsks :questions="e.questions" />
-    </li>
-  </ol>
-  <ol v-else class="grid list-none gap-3 ps-0">
-    <li v-for="e in r.entries" :id="e.anchor" :key="e.anchor" class="card grid gap-1.5 border-be border-flow-line pbe-2 last:border-be-0 last:pbe-0 target:bg-flow-accented" :data-blocking="e.blocking ? '' : undefined">
-      <CorrectionNotice :notice="e" />
-      <h3><span class="me-2 font-bold uppercase tabular-nums">{{ e.id }}</span><span class="sr-only">: </span><span v-html="inline(str(e.title))" /></h3>
-      <p class="text-small font-semibold" :class="e.blocking ? 'text-flow-red' : 'text-flow-subtext'"><span v-html="inline(str(e.label))" /> ({{ e.blocking ? "blocking" : "non-blocking" }})</p>
-      <dl class="grid grid-cols-[fit-content(12rem)_1fr] items-baseline gap-x-4 gap-y-1 [&_dt]:text-small [&_dt]:font-semibold [&_dt]:text-flow-toned [&_dd]:ms-0">
+      </CorrectedContent>
+    </ReaderFold>
+  </div>
+  <div v-else>
+    <ReaderFold v-for="e in r.entries" :id="`${e.anchor}-row`" :toggle-id="e.anchor" :key="e.anchor" :label="`${entryTag(r.shape, e.id)}  ${str(e.title)}`" :count="e.blocking ? 'blocking' : 'suggested'" :state="e.blocking ? 'blocked' : 'suggested'" reveal-on-link class="result-entry primary-fold">
+      <template #label><span class="result-row-id">{{ entryTag(r.shape, e.id) }}</span>{{ ' ' + str(e.title) }}</template>
+      <CorrectedContent :id="e.anchor" :notice="e">
+      <p v-if="!/^finding$/i.test(str(e.label))" class="quiet" v-html="inline(str(e.label))" />
+      <dl class="result-details">
         <dt>Impact</dt><dd v-html="inline(str(e.impact))" />
         <dt>Action</dt><dd v-html="inline(str(e.action))" />
         <template v-if="r.shape === 'review'">
-          <dt>Axis</dt><dd>{{ AXIS_LABELS[str(e.axis)] }}</dd>
-          <dt>Location</dt><dd v-html="inline(str(e.location))" />
+          <dt>Axis</dt><dd class="text-flow-toned">{{ AXIS_LABELS[str(e.axis)] }}</dd>
+          <dt>Where</dt><dd class="text-flow-toned" v-html="inline(str(e.location))" />
         </template>
+        <dt>Evidence</dt><dd :id="`${e.anchor}-evidence`" class="text-flow-toned" v-html="inline(str(e.evidence))" />
       </dl>
-      <details :id="`${e.anchor}-evidence`" class="text-small open:grid open:gap-1.5 [&>:not(summary)]:text-body"><summary>Evidence</summary><p v-html="inline(str(e.evidence))" /></details>
       <FigureList :figures="figures(e.figures)" />
       <EntryAsks :questions="e.questions" />
-    </li>
-  </ol>
+      </CorrectedContent>
+    </ReaderFold>
+  </div>
 </template>
+
+<style scoped>
+.result-row-id { display: inline-block; min-inline-size: calc(2 * var(--indent) - var(--text-body) / 2); font-size: var(--text-small); font-weight: normal; color: var(--color-subtext0); }
+.result-entry > :deep(.fold-panel:not([hidden])) { display: grid; gap: var(--spacing-1); padding-block-end: var(--spacing-2); }
+.result-details { display: grid; grid-template-columns: min(7rem, 32%) minmax(0, 1fr); row-gap: var(--spacing-1); }
+.result-details > dt { font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-subtext0); }
+</style>

@@ -50,33 +50,55 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export function formatTime(iso: string): string {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  return m ? `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]}` : iso;
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]}` : iso;
+}
+
+export function shortReadingTime(iso: string): string {
+  const match = iso.match(/^\d{4}-(\d{2})-0?(\d{1,2})T(\d{2}:\d{2})/);
+  return match ? `${match[2]} ${MONTHS[Number(match[1]) - 1]} ${match[3]}` : iso;
+}
+
+const eventClock = /^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+function eventParts(iso: string) {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+  if (!m) return;
+  const t = m[4]!.match(eventClock);
+  return { year: m[1]!, day: `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}`, clock: t && `${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""}`, offset: t?.[4] };
 }
 
 export function eventTime(iso: string): string {
-  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
-  if (!m) return iso;
-  const date = `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
-  const t = m[4]!.match(/^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/);
-  if (!t) return date;
-  return `${date}, ${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""} ${t[4] === "Z" ? "UTC" : t[4]}`;
+  const p = eventParts(iso);
+  if (!p) return iso;
+  return p.clock ? `${p.day} ${p.year}, ${p.clock} ${p.offset === "Z" ? "UTC" : p.offset}` : `${p.day} ${p.year}`;
 }
 
-export const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+/** A Timeline row names the day only when it changes, and an offset only when it is not UTC. */
+export function eventRowTime(iso: string, previous?: string): string {
+  const p = eventParts(iso);
+  if (!p) return iso;
+  if (!p.clock) return `${p.day} ${p.year}`;
+  if (previous?.startsWith(iso.slice(0, 10)) && previous.slice(10).match(eventClock)?.[4] === p.offset) return p.clock;
+  return `${p.day} ${p.clock}${p.offset === "Z" ? "" : ` ${p.offset}`}`;
+}
+
+export const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Number((n / 1024).toFixed(1))} KB` : `${Number((n / 1024 / 1024).toFixed(1))} MB`);
 export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 export const demoValue = (v: number | boolean | string) => (typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
 
 export const STATE_LABELS: Record<string, string> = { "not-started": "Not started", "in-progress": "In progress", finished: "Finished" };
-export const CLAIM_LABELS: Record<string, string> = { confirmed: "Confirmed", cleared: "Cleared", unproven: "Unproven" };
+export const CLAIM_LABELS: Record<string, string> = { confirmed: "confirmed", cleared: "cleared", unproven: "unproven" };
 export const TYPE_LABELS: Record<string, string> = { image: "Image", video: "Video", svg: "SVG figure", mermaid: "Mermaid diagram", file: "File", trace: "Trace", evidence: "Captured evidence", artifact: "Runnable artifact" };
 export const TASK_LABELS: Record<string, string> = { pending: "To do", active: "Active", done: "Done", skipped: "Skipped", inapplicable: "Does not apply" };
 export const END_LABELS: Record<string, string> = { commit: "Commit", "merge-ready": "Merge-ready", shipped: "Shipped" };
 export const PR_LABELS: Record<string, string> = { open: "Open", merged: "Merged", closed: "Closed" };
 export const CHECK_LABELS: Record<string, string> = { passed: "Passed", failed: "Failed", pending: "Pending" };
-export const OUTCOME_LABELS: Record<string, string> = { succeeded: "Succeeded", failed: "Failed", blocked: "Blocked", skipped: "Skipped", unknown: "Outcome unknown", noted: "Noted" };
+export const OUTCOME_LABELS: Record<string, string> = { succeeded: "succeeded", failed: "failed", blocked: "blocked", skipped: "skipped", unknown: "outcome unknown", noted: "noted" };
 export const AXIS_LABELS: Record<string, string> = { standards: "Standards", spec: "Spec", "blast-radius": "Blast radius" };
-export const REVIEW_LABELS: Record<string, string> = { findings: "Findings", clean: "Clean", skipped: "Skipped", unavailable: "Unavailable", blocked: "Blocked" };
-export const VERDICT_LABELS: Record<string, string> = { chosen: "Chosen", tie: "Tie", inconclusive: "Inconclusive" };
-export const MEASURE_LABELS: Record<string, string> = { better: "Reported better", worse: "Reported worse", "no-difference": "Reported no measurable difference", inconclusive: "Reported inconclusive" };
+export const REVIEW_LABELS: Record<string, string> = { findings: "findings", clean: "clean", skipped: "skipped", unavailable: "unavailable", blocked: "blocked" };
+export const VERDICT_LABELS: Record<string, string> = { chosen: "chosen", tie: "tie", inconclusive: "inconclusive" };
+export const MEASURE_LABELS: Record<string, string> = { better: "reported better", worse: "reported worse", "no-difference": "reported no measurable difference", inconclusive: "reported inconclusive" };
+const ENTRY_LETTERS: Record<string, string> = { code: "C", ledger: "L", review: "F", cards: "F" };
+export const entryTag = (shape: string, id: string) => `${ENTRY_LETTERS[shape] ?? "E"}${id.slice(1)}`;
 export const PROVENANCE: Record<string, string> = { picked: "your pick", written: "your recorded words", resolved: "read from your words", unresolved: "not your answer", open: "not answered" };
 export const SHAPE_LABELS: Record<string, string> = { cards: "Cards", review: "Review", ledger: "Ledger", table: "Table", document: "Document", code: "Code", timeline: "Timeline", prototype: "Prototype", comparison: "Comparison", metrics: "Metrics", quiz: "Quiz", demo: "Demo" };

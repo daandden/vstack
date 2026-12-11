@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
-import { storedFolder } from "./support/flow-store.ts";
+import { editStoredFlow, pendingDatabase, projectStorage, seedStoredComments, storedActivity, storedFolder } from "./support/flow-store.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 
-import { secrets } from "../plugin/skills/flow-page/scripts/live.ts";
+import { allTasksPath, secrets } from "../plugin/skills/flow-page/scripts/live.ts";
+import { newFlow, openStage } from "../plugin/skills/flow-page/scripts/model.ts";
+import { repoKey } from "../plugin/skills/vstack-tmp/scripts/scratch.ts";
 const SKILLS = join(import.meta.dir, "..", "plugin", "skills");
 const SCRIPT = join(SKILLS, "flow-page", "scripts", "flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-page-host-")));
@@ -103,6 +105,125 @@ const page = async (url: string) => {
   const r = await fetch(url);
   return { status: r.status, html: await r.text() };
 };
+
+test("All tasks opens a project on the earlier SQLite schema before any Flow read", async () => {
+  const w = world();
+  git(w.cwd, "init", "-q");
+  const time = "2026-01-01T00:00:00Z";
+  const seeded = newFlow("previous-schema", "previous-schema", "Previously saved task", time);
+  openStage(seeded, "implement", undefined, time);
+  pendingDatabase(w.home, w.cwd, seeded);
+  const anotherProject = world({ home: w.home, port: w.port });
+  const live = ok(open(anotherProject)).live.url;
+  const url = new URL(allTasksPath(secrets(w.home).read, repoKey(w.cwd)), live);
+  const shell = await page(url.href);
+  const data = await fetch(new URL("content", url));
+  expect([shell.status, data.status]).toEqual([200, 200]);
+  expect(shell.html).toContain(seeded.flow.title);
+  const { groups } = await data.json() as any;
+  expect(groups.working).toMatchObject([{ id: seeded.flow.id, activity: { exact: false } }]);
+  expect(ok(run(["show", "--flow", seeded.flow.id], w)).revision).toBe(seeded.revision);
+});
+
+test("All tasks breaks same-second ties by publication order in either direction", async () => {
+  const w = world();
+  for (const blockerFirst of [true, false]) {
+    const session = blockerFirst ? "blocker-first" : "question-first";
+    const task = ok(open(w, session, session));
+    const ask = round(question("launch"));
+    const blocker = { kind: "blocker", ref: "approval", text: "Confirm the deployment approval." };
+    const items = blockerFirst ? [blocker, ask] : [ask, blocker];
+    const receipt = ok(run(["submit"], w, { session, stdin: contribution(...items) }));
+    editStoredFlow(w.home, task.flow, state => {
+      const sameSecond = "2026-01-01T00:00:00Z";
+      state.progress!.blockers[0]!.opened = state.rounds[0]!.time = sameSecond;
+    });
+    const content = await contentOf(task.live.url);
+    const feed = new URL("content", new URL(content.allTasksUrl, task.live.url));
+    const data = await fetch(feed);
+    expect(data.status).toBe(200);
+    const { groups } = await data.json() as any;
+    const row = groups.needsYou.find((item: any) => item.id === task.flow);
+    expect(row.waiting).toMatchObject({ count: 2, oldest: { id: receipt.refs[blockerFirst ? "approval" : "launch"] } });
+  }
+});
+
+test("All tasks is a project-capability read with revision-based activity", async () => {
+  const w = world();
+  const otherDir = join(root, "other-all-tasks-project");
+  mkdirSync(otherDir);
+  git(w.cwd, "init", "-q");
+  git(otherDir, "init", "-q");
+  const waiting = ok(open(w, "all-tasks-wait", "Choose the rollout"));
+  const queued = ok(run(["submit"], w, { session: "all-tasks-wait", stdin: contribution(round(question("window"))) }));
+  const stalled = ok(open(w, "all-tasks-stall", "Prepare the release"));
+  const unknown = ok(open(w, "all-tasks-unknown", "Review the launch plan"));
+  const working = ok(open(w, "all-tasks-work", "Write the guide"));
+  const quiet = ok(open(w, "all-tasks-quiet", "Archive the proposal"));
+  ok(run(["submit"], w, { session: "all-tasks-quiet", stdin: contribution({ kind: "stage", state: "finished" }) }));
+  const other = ok(open({ ...w, cwd: otherDir }, "all-tasks-other", "Separate project"));
+
+  const flowPage = await fetch(waiting.live.url);
+  expect(flowPage.status).toBe(200);
+  const content = await contentOf(waiting.live.url);
+  expect(content.allTasksUrl).toBeString();
+  const shell = new URL(content.allTasksUrl, waiting.live.url);
+  const data = new URL("content", shell);
+  const [, , key, projectCap] = shell.pathname.split("/");
+  const flowCap = new URL(waiting.live.url).pathname.split("/")[4]!;
+  for (const url of [shell, data]) {
+    for (const cap of ["0".repeat(64), flowCap]) {
+      expect((await fetch(url.href.replace(projectCap!, cap))).status).toBe(404);
+    }
+    const otherKey = new URL(other.live.url).pathname.split("/")[2]!;
+    expect((await fetch(url.href.replace(`/${key}/`, `/${otherKey}/`))).status).toBe(404);
+    expect((await fetch(url, { method: "POST" })).status).toBe(405);
+  }
+  expect((await fetch(waiting.live.url.replace(flowCap, projectCap!))).status).toBe(404);
+
+  const now = Date.now();
+  storedActivity(w.home, waiting.flow, now - 90 * 60_000);
+  storedActivity(w.home, stalled.flow, now - 60 * 60_000);
+  storedActivity(w.home, unknown.flow, null, now - 60 * 60_000);
+  storedActivity(w.home, working.flow, now - 59 * 60_000);
+  const storage = join(projectStorage(w.home, w.cwd), "flow.db");
+  const bytes = () => [storage, `${storage}-wal`].map(path => Bun.file(path).exists().then(exists => exists ? Bun.file(path).text() : null));
+  const before = await Promise.all(bytes());
+  const projectPage = await page(shell.href);
+  expect(projectPage.status).toBe(200);
+  expect(projectPage.html).toContain("All tasks");
+  const summary = async () => {
+    const response = await fetch(data);
+    expect(response.status).toBe(200);
+    return await response.json() as any;
+  };
+  const snapshot = await summary();
+  expect(snapshot.groups.needsYou.map((row: any) => [row.id, row.waiting.count, row.waiting.oldest.id])).toEqual([[waiting.flow, 1, queued.refs.window]]);
+  expect(snapshot.groups.stalled.map((row: any) => [row.id, row.activity.since, row.activity.exact])).toEqual([
+    [stalled.flow, now - 60 * 60_000, true],
+    [unknown.flow, now - 60 * 60_000, false],
+  ].sort(([a], [b]) => String(a).localeCompare(String(b))));
+  expect(snapshot.groups.working.map((row: any) => row.id)).toEqual([working.flow]);
+  expect(snapshot.groups.quiet.map((row: any) => row.id)).toEqual([quiet.flow]);
+  expect(snapshot.groups.stalled.find((row: any) => row.id === stalled.flow).activity.since).toBe(now - 60 * 60_000);
+  expect(await Promise.all(bytes())).toEqual(before);
+
+  const aliased = ok(run(["alias", "ticket:701", "--flow", stalled.flow], w));
+  expect(aliased.revision).toBeGreaterThan(stalled.revision);
+  const afterAlias = await summary();
+  expect(afterAlias.groups.stalled.map((row: any) => row.id)).toEqual([unknown.flow]);
+  const resumed = afterAlias.groups.working.find((row: any) => row.id === stalled.flow);
+  expect(resumed.activity).toMatchObject({ exact: true });
+  expect(resumed.activity.since).toBeGreaterThanOrEqual(now);
+  ok(run(["alias", "ticket:701", "--flow", stalled.flow], w));
+  expect((await summary()).groups.working.find((row: any) => row.id === stalled.flow).activity).toEqual(resumed.activity);
+
+  editStoredFlow(w.home, stalled.flow, state => { state.revision++; });
+  const afterOldWriter = await summary();
+  expect(afterOldWriter.groups.stalled.find((row: any) => row.id === stalled.flow)?.activity).toEqual({
+    since: now - 60 * 60_000, exact: false,
+  });
+});
 /** Every file the reader shell loads, by its URL path, read from the served shell itself. */
 async function shellResources(html: string): Promise<string[]> {
   const found: string[] = [];
@@ -773,6 +894,33 @@ test("control routes keep exact paths and methods rather than Nuxt's trailing-sl
     await result.body?.cancel();
   }
   expect((await contentOf(opened.live.url)).flow.id).toBe(opened.flow);
+});
+
+test("retired comment writes return not found and leave saved history and authored content unchanged", async () => {
+  const w = world();
+  const opened = ok(open(w));
+  const sent = ok(run(["submit"], w, { session: "s-1", stdin: contribution({
+    kind: "result", ref: "report", shape: "document", title: "Report",
+    sections: [{ heading: "Finding", blocks: [{ prose: "The import retains history." }] }],
+  }) }));
+  const saved = {
+    id: "historical-comment", stage: opened.stage, result: sent.refs.report, revision: 1, edit: null,
+    anchor: { kind: "text" as const, quote: "retains history" }, text: "Keep this finding.", time: "2026-11-16T00:00:00Z",
+  };
+  seedStoredComments(w.home, opened.flow, [saved]);
+  const show = () => ok(run(["show", "--flow", opened.flow], w));
+  const before = show();
+  expect(before.reader_comments).toEqual([saved]);
+  const url = new URL(opened.live.url);
+  const cookie = (await fetch(url)).headers.get("set-cookie")!.split(";")[0]!;
+  const missing = await fetch(new URL("unregistered", url));
+  const post = await fetch(new URL("comments", url), {
+    method: "POST", headers: { cookie, origin: url.origin, "content-type": "application/json" },
+    body: JSON.stringify({ version: 1, result: sent.refs.report, revision: 1, edit: null, anchor: { kind: "block" }, text: "New comment." }),
+  });
+  expect(post.status).toBe(404);
+  expect(await post.text()).toBe(await missing.text());
+  expect(show()).toEqual(before);
 });
 
 test("Flow endpoint aliases and unknown paths preserve the capability-scoped method refusals", async () => {

@@ -309,15 +309,18 @@ function render(records: Records, directory: string, revises?: string) {
   }
 
   const plan = records.approval_plan ? readJson(directory, records.approval_plan) as ApprovalPlan : undefined;
-  const pending = new Map<string, ApprovalChoice>();
+  const pending = new Map<string, Pick<ApprovalChoice, "label" | "recommendation">>();
   const offers = new Map<string, CheckoutRecord["offer"]>();
   const recordedOffers = new Map(records.offers?.map((offer) => [offer.question_ref, offer]));
-  for (const { question_ref, mapping } of plan?.rounds ?? []) {
+  for (const { question_ref, mapping, contribution } of plan?.rounds ?? []) {
     const received = recordedOffers.get(question_ref);
     const picked = new Set(received?.picked);
-    for (const choice of mapping) {
+    for (const [i, choice] of mapping.entries()) {
       const { path } = choice;
-      if (records.phase === "picking" && received?.picked === undefined) pending.set(path, choice);
+      if (records.phase === "picking" && received?.picked === undefined) {
+        const details = contribution?.items[0].questions[0].options[i]?.does;
+        pending.set(path, { label: details ? `${choice.label}${FIELD_SEPARATOR}${details}` : choice.label, recommendation: choice.recommendation });
+      }
       if (received) offers.set(path, { question_ref, offered: true, settled: received.picked !== undefined, picked: picked.has(path) });
     }
   }

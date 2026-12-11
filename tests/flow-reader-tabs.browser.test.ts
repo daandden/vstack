@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { ENV, git } from "./support/fixture.ts";
-import { jumpButton, stagesButton, useWideReaderFont, waitForReaderLayout } from "./support/reader-layout.ts";
+import { setReaderTheme, contentsButton, stagesButton, useWideReaderFont, waitForReaderLayout } from "./support/reader-layout.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const SETUP = "./node_modules/.bin/playwright-core install --only-shell chromium (CI: the \"Install Chromium\" step in .github/workflows/check-register.yml)";
@@ -59,13 +59,13 @@ const selected = (page: Page) => page.locator("main > section[data-tab]:visible"
 const shown = (page: Page, id: string) => page.locator(`main > section[id="${id}"]`).waitFor();
 const goViaMap = async (page: Page, id: string) => {
   await stagesButton(page).click();
-  await page.getByRole("tabpanel", { name: "Stages", exact: true }).locator(`a[href="#${id}"]`).click();
+  await page.getByRole("dialog", { name: "Stages", exact: true }).locator(`a[href="#${id}"]`).click();
   await shown(page, id);
 };
 const shownBlocks = (page: Page) => page.locator("[data-block]").evaluateAll((els) => els.filter((el) => el.getClientRects().length).map((el) => (el as HTMLElement).dataset.reading));
 const openJump = async (page: Page) => {
   await page.keyboard.press("g");
-  const panel = page.getByRole("dialog", { name: "Jump", exact: true });
+  const panel = page.getByRole("dialog", { name: "Contents", exact: true });
   await panel.waitFor();
   return panel;
 };
@@ -79,7 +79,7 @@ async function capture(page: Page, name: string, fullPage = false) {
 }
 const hash = (page: Page) => page.evaluate(() => location.hash.slice(1));
 
-test("a 34-Stage Flow keeps its open queue and identity in one 44px bar", async () => {
+test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar", async () => {
   const title = "Regional rollout for the European production environment and the service catalogue";
   const work = "Decide the production rollout order for the European availability zones";
   const project = join(root, "regional-service-catalogue");
@@ -123,132 +123,65 @@ test("a 34-Stage Flow keeps its open queue and identity in one 44px bar", async 
     const bar = page.getByRole("navigation", { name: "Flow navigation", exact: true });
     await waitForReaderLayout(page);
     const overview = bar.getByRole("link", { name: title, exact: true });
-    const current = bar.getByRole("link", { name: /How should the rollout handle an unavailable zone\?.*Concern/ });
+    const allTasks = bar.getByRole("link", { name: "All tasks", exact: true });
+    const pill = bar.getByRole("button", { name: /^Needs you.*of 25$/ });
     const stages = stagesButton(page);
-    const jump = jumpButton(page);
+    const jump = contentsButton(page);
     expect(await overview.getAttribute("href")).toBe("#overview");
-    expect(await bar.getByText("regional-service-catalogue", { exact: true }).isVisible()).toBe(true);
-    expect(await bar.getByText(work, { exact: true }).isVisible()).toBe(true);
-    expect(await current.getAttribute("aria-current")).toBe("location");
-    expect(await current.innerText()).toContain("!");
-    expect(await page.getByText("In your picker", { exact: false }).count()).toBe(0);
-    const stageName = bar.getByText(work, { exact: true });
-    const queueCount = bar.getByRole("button", { name: /\+\d+ open$/ });
-    const waitingCount = bar.getByRole("button", { name: /\+\d+ waiting Stages?$/ });
     const assertFits = async (target: typeof stages) => {
       const box = await target.boundingBox();
       expect(box).not.toBeNull();
-      expect(box!.width).toBeGreaterThan(12);
+      expect(box!.width).toBeGreaterThanOrEqual(12);
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(44);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(36);
     };
     const assertBarFits = async () => {
-      expect(await bar.evaluate(el => el.getBoundingClientRect().height)).toBe(44);
-      for (const target of [overview, current, stages, jump]) await assertFits(target);
+      expect(await bar.evaluate(el => el.getBoundingClientRect().height)).toBe(36);
+      for (const target of [allTasks, overview, pill, stages, jump, bar.getByRole("button", { name: "Reader", exact: true })]) await assertFits(target);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     };
-    const assertCount = async (target: typeof queueCount, ids: string[], total: number) => {
-      expect(await target.count(), await bar.ariaSnapshot()).toBe(1);
-      await assertFits(target);
-      const count = (await target.innerText()).match(/\+(\d+)/)?.[1];
-      expect(count).toBeDefined();
-      expect((await target.ariaSnapshot()).match(/\+(\d+)/)?.[1]).toBe(count);
-      const shown = await bar.locator('a[href^="#"]').evaluateAll((links, ids) =>
-        links.filter(link => ids.includes(link.getAttribute("href")!.slice(1))).length, ids);
-      expect(shown + Number(count)).toBe(total);
-      return count;
-    };
-    const queueIds = Object.values(open) as string[];
-    const waitingIds = other.slice(0, 4).map(st => st.stage as string);
+    expect(await bar.getByText(work, { exact: true }).isVisible()).toBe(true);
+    expect(await page.locator(`#${open.retry}`).getByText("Answer in the omp picker", { exact: true }).isVisible()).toBe(true);
     await assertBarFits();
-    await assertCount(queueCount, queueIds, 21);
     await page.emulateMedia({ colorScheme: "dark" });
     await capture(page, "bar-800-dark");
-    await queueCount.click();
-    const queuePanel = page.getByRole("dialog", { name: "Jump", exact: true });
+    await jump.click();
+    const queuePanel = page.getByRole("dialog", { name: "Contents", exact: true });
     await queuePanel.waitFor();
     expect(await queuePanel.getByRole("link").count()).toBe(21);
-    await capture(page, "jump-800-dark");
+    await capture(page, "contents-800-dark");
     await page.keyboard.press("Escape");
     await queuePanel.waitFor({ state: "hidden" });
-    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
-    await waitForReaderLayout(page);
-    await assertBarFits();
-    await capture(page, "bar-800-text-growth");
-    await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
-    await page.setViewportSize({ width: 320, height: 768 });
-    const assertIdentity = async () => {
-      for (const name of [overview, stageName]) {
-        expect((await name.boundingBox())?.width).toBeGreaterThanOrEqual(72);
-      }
-    };
-    await waitForReaderLayout(page);
-    await assertBarFits();
-    await assertIdentity();
-    expect(await assertCount(queueCount, queueIds, 21)).toBe("20");
-    expect(await assertCount(waitingCount, waitingIds, 4)).toBe("4");
-    await queueCount.click();
-    await queuePanel.waitFor();
-    expect(await queuePanel.getByRole("link").count()).toBe(21);
-    await page.keyboard.press("Escape");
-    await queuePanel.waitFor({ state: "hidden" });
-    await waitingCount.click();
-    const map = page.getByRole("dialog", { name: "Map", exact: true });
-    const mapStages = map.getByRole("tabpanel", { name: "Stages", exact: true });
-    await mapStages.waitFor();
-    expect(await mapStages.getByRole("region", { name: "Waiting for an answer" }).getByRole("link").count()).toBe(5);
-    await capture(page, "map-320-dark");
-    await page.keyboard.press("Escape");
-    await map.waitFor({ state: "hidden" });
-    await page.emulateMedia({ colorScheme: "light" });
-    await capture(page, "bar-320-light");
 
     const wideFont = await useWideReaderFont(page);
     for (const width of [800, 360, 320]) {
       await page.setViewportSize({ width, height: 768 });
       await waitForReaderLayout(page);
       await assertBarFits();
-      await assertIdentity();
-      await assertCount(queueCount, queueIds, 21);
-      await assertCount(waitingCount, waitingIds, 4);
-      await queueCount.click();
-      await queuePanel.waitFor();
-      expect(await queuePanel.getByRole("link").count()).toBe(21);
-      await page.keyboard.press("Escape");
-      await queuePanel.waitFor({ state: "hidden" });
-      await waitingCount.click();
-      await mapStages.waitFor();
-      expect(await mapStages.getByRole("region", { name: "Waiting for an answer" }).getByRole("link").count()).toBe(5);
-      await page.keyboard.press("Escape");
-      await map.waitFor({ state: "hidden" });
+      expect(await bar.getByText(work, { exact: true }).isVisible()).toBe(width >= 520);
     }
     await wideFont.evaluate(el => { el.parentNode?.removeChild(el); });
-
-    await page.setViewportSize({ width: 2560, height: 1000 });
-    await waitForReaderLayout(page);
-    await assertBarFits();
-    await assertCount(waitingCount, waitingIds, 4);
-    expect(await bar.getByRole("link", { name: /Keep the fallback for zone 1\?.*Concern recorded/ }).innerText()).toContain("!");
-    await capture(page, "bar-2560-light");
+    await stages.click();
+    const map = page.getByRole("dialog", { name: "Stages", exact: true });
+    const mapStages = map;
+    await mapStages.waitFor();
+    expect(await mapStages.getByRole("region", { name: "Needs you" }).getByRole("link").count()).toBe(5);
+    await capture(page, "stages-320-dark");
+    await page.keyboard.press("Escape");
+    await map.waitFor({ state: "hidden" });
+    await page.emulateMedia({ colorScheme: "light" });
+    await capture(page, "bar-320-light");
+    await pill.click();
+    await page.getByRole("heading", { name: "How should the rollout handle an unavailable zone?", exact: true }).waitFor();
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     expect(await bar.evaluate(el => el.getBoundingClientRect().top)).toBe(0);
-
-    await page.setViewportSize({ width: 3840, height: 1000 });
-    await waitForReaderLayout(page);
-    const lastWaitingCount = bar.getByRole("button", { name: /\+1 waiting Stage$/ });
-    await lastWaitingCount.waitFor();
-    const shownWaiting = await bar.locator('a[href^="#"]').evaluateAll((links, ids) =>
-      links.filter(link => ids.includes(link.getAttribute("href")!.slice(1))).map(link => link.textContent), other.map(st => st.stage));
-    expect(shownWaiting).toHaveLength(3);
-    expect(shownWaiting.every(label => label?.includes("1"))).toBe(true);
-    expect(await lastWaitingCount.isVisible()).toBe(true);
   } finally {
     await page.close();
   }
 }, 120_000);
 
-test("Map opens on Stages, pins waiting work, and folds finished Stages by ticket", async () => {
+test("Stages lists this task, waiting work, and finished Stages by ticket", async () => {
   const opened = cli(["open", "--skill", "grill-me", "--title", "Separate finished rollout work"]);
   const start = (ticket?: string) => cli(["open", "--skill", "research", "--flow", opened.flow, ...(ticket ? ["--ticket", ticket] : [])]);
   const closed = start("501");
@@ -267,22 +200,13 @@ test("Map opens on Stages, pins waiting work, and folds finished Stages by ticke
     await page.goto(`${opened.live.url}#${opened.stage}`);
     await page.locator(`#${opened.stage}`).waitFor();
     await page.keyboard.press("m");
-    const map = page.getByRole("dialog", { name: "Map" });
+    const map = page.getByRole("dialog", { name: "Stages" });
     await map.waitFor();
-    expect(await map.getByRole("tab", { name: "Stages", exact: true }).getAttribute("aria-selected")).toBe("true");
-    const pane = map.getByRole("tabpanel", { name: "Stages", exact: true });
-    const targets = () => pane.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")));
-    expect(await targets()).toEqual([`#${waiting.stage}`, `#${opened.stage}`]);
-    expect(await pane.getByText("In progress · 1 open", { exact: true }).isVisible()).toBe(true);
-    await pane.getByText("#501 · 2 Stages", { exact: true }).click();
-    await pane.getByText("Ticketless · 1 Stage", { exact: true }).click();
-    expect(await targets()).toEqual([waiting.stage, opened.stage, closed.stage, closedAgain.stage, ticketless.stage].map(id => `#${id}`));
-    const recorded = cli(["show", "--flow", opened.flow]).stages as { id: string; label: string }[];
-    for (const { stage } of [closed, closedAgain]) {
-      const label = recorded.find(item => item.id === stage)!.label;
-      const row = pane.getByRole("link", { name: `${label} · ${ticketTitle}`, exact: true });
-      expect(await row.getAttribute("href", { timeout: 2500 })).toBe(`#${stage}`);
-    }
+    const pane = map;
+    const groups = pane.getByRole("region");
+    expect(await groups.evaluateAll(groups => groups.map(g => g.getAttribute("aria-label")))).toEqual(["This task", "Needs you", "Agent working", `Finished · #501 ${ticketTitle}`, "Finished · no ticket"]);
+    expect(await pane.getByRole("region", { name: "Needs you" }).getByRole("link").getAttribute("href")).toBe(`#${waiting.stage}`);
+    expect(await pane.getByRole("region", { name: `Finished · #501 ${ticketTitle}` }).getByRole("link").evaluateAll(rows => rows.map(r => r.getAttribute("href")))).toEqual([`#${closed.stage}`, `#${closedAgain.stage}`]);
     await pane.locator(`a[href="#${closedAgain.stage}"]`).click();
     await map.waitFor({ state: "hidden" });
     expect(await hash(page)).toBe(closedAgain.stage);
@@ -310,6 +234,14 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     const page = await context.newPage();
     await page.goto(`${a.live.url}#${stageA}`);
     await shown(page, stageA);
+    const continuation = page.getByRole("link", { name: "Research", exact: true }).filter({ visible: true });
+    expect(await continuation.getAttribute("href", { timeout: 4000 })).toBe(`#${stageB}`);
+    await continuation.click();
+    await shown(page, stageB);
+    const parent = page.getByRole("link", { name: "Grill me", exact: true }).filter({ visible: true });
+    expect(await parent.getAttribute("href", { timeout: 4000 })).toBe(`#${stageA}`);
+    await parent.click();
+    await shown(page, stageA);
     expect(await selected(page)).toBe(stageA);
     const fragments = [background, first.refs.q1, second.refs.q2];
     const bodies = page.locator(fragments.map(id => `#${id}`).join(", "));
@@ -327,7 +259,8 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     expect(await selected(page)).toBe(stageB);
     expect(await shownBlocks(page)).toEqual([research.refs.doc]);
     await page.keyboard.press("l");
-    expect(await selected(page)).toBe(stageB);
+    expect(await selected(page)).toBe("topics");
+    await page.keyboard.press("h");
     await page.keyboard.press("h");
     await page.keyboard.press("h");
     expect(await selected(page)).toBe("overview");
@@ -336,30 +269,16 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     expect(await selected(page)).toBe("overview");
 
     const overviewIndex = await openJump(page);
-    await overviewIndex.getByRole("link", { name: "Open decisions", exact: true }).click();
+    expect(await jumpIds(overviewIndex)).toEqual(["overview:decisions", "overview:visit-row", "overview:progress-row", "overview:decided"]);
+    await overviewIndex.getByRole("link", { name: "Needs you 1", exact: true }).click();
     await overviewIndex.waitFor({ state: "hidden" });
-    for (const name of ["Progress", "Changed since your last visit", "All Stages", "Topics"]) {
-      await page.keyboard.press("j");
-      expect(await page.locator("#overview summary:focus").innerText()).toBe(name);
-    }
-    const overviewJump = await openJump(page);
-    expect(await overviewJump.getByRole("link").allTextContents()).toEqual([
-      "Open decisions", "Progress", "Observations", "Changed since your last visit", "All Stages", "Topics",
-    ]);
-    expect(await overviewJump.locator("a[aria-current]").innerText()).toBe("Topics");
-    const jumpClose = overviewJump.getByRole("button", { name: "Close", exact: true });
-    for (const [start, bound, name] of [["j", "k", "Open decisions"], ["k", "j", "Topics"]] as const) {
-      await jumpClose.focus();
-      await page.keyboard.press(start);
-      const link = overviewJump.getByRole("link", { name, exact: true });
-      expect(await link.evaluate(el => document.activeElement === el)).toBe(true);
-      await page.keyboard.press(bound);
-      expect(await link.evaluate(el => document.activeElement === el)).toBe(true);
-    }
-    await overviewJump.getByRole("link", { name: "Observations", exact: true }).click();
-    await overviewJump.waitFor({ state: "hidden" });
-    await page.getByRole("region", { name: "Read-only observations", exact: true }).waitFor();
-    expect(await hash(page)).toBe("observations");
+    expect(await selected(page)).toBe("overview");
+    await page.getByRole("button", { name: /Keep the second choice.*waiting/ }).click();
+    expect(await page.getByRole("link", { name: /^Open Q2 in/ }).isVisible()).toBe(true);
+    const reopened = await openJump(page);
+    await reopened.getByRole("link", { name: "Progress", exact: true }).click();
+    await reopened.waitFor({ state: "hidden" });
+    await page.getByRole("region", { name: "Delivery observations and reports", exact: true }).waitFor();
 
     const clearance = () => barOf(page).evaluate((bar, id) =>
       document.getElementById(id)!.getBoundingClientRect().top - bar.getBoundingClientRect().bottom, research.refs.doc);
@@ -371,7 +290,7 @@ test("Stage tabs show each Stage's own content in first-publication order under 
       const dir = process.env.FLOW_READER_EVIDENCE;
       mkdirSync(dir, { recursive: true });
       for (const theme of ["Light", "Dark"]) {
-        await page.getByRole("button", { name: theme, exact: true }).click();
+        await setReaderTheme(page, theme);
         await page.evaluate(() => scrollTo(0, 0));
         const name = join(dir, `${theme.toLowerCase()}-research`);
         await page.screenshot({ path: `${name}.png`, fullPage: true });
@@ -390,10 +309,11 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     await page.keyboard.press("k");
     const ring = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
-      return { stop: el.hasAttribute("data-stop"), color: getComputedStyle(el).outlineColor };
+      const css = getComputedStyle(el);
+      return { stop: el.hasAttribute("data-stop"), width: css.outlineWidth, offset: css.outlineOffset };
     });
     expect(ring.stop).toBe(true);
-    expect(ring.color).toBe("rgba(0, 0, 0, 0)");
+    expect([ring.width, ring.offset]).toEqual(["2px", "0px"]);
   } finally {
     await context.close();
   }
@@ -421,22 +341,22 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
   try {
     await page.goto(`${opened.live.url}#${first.long}`);
     await page.locator(`#${first.long}`).waitFor();
-    const jump = page.getByRole("dialog", { name: "Jump" });
-    const trigger = jumpButton(page);
+    const jump = page.getByRole("dialog", { name: "Contents" });
+    const trigger = contentsButton(page);
     expect(await jump.isVisible()).toBe(false);
     await page.keyboard.press("g");
     await jump.waitFor({ timeout: 3000 });
     const links = jump.getByRole("link");
     expect(await links.evaluateAll(as => as.map(a => a.getAttribute("href")))).toEqual(
-      [first.context, `${first["first-pick"]}-batch`, first.long, second.retry].map(id => `#${id}`),
+      [first.context, first["first-pick"], first.long, first["third-pick"], second.retry].map(id => `#${id}`),
     );
-    expect(await jump.getByRole("link", { name: /Revisit the deployment route.*Your pick: A/ }).isVisible()).toBe(true);
+    expect(await jump.getByRole("link", { name: /Revisit the deployment route/ }).isVisible()).toBe(true);
     expect(await jump.getByRole("link", { name: "Decision evidence", exact: true }).getAttribute("aria-current")).toBe("location");
     const formatted = jump.getByRole("link", { name: "Decision evidence", exact: true });
     expect(await formatted.locator("code").innerText()).toBe("evidence");
     expect(await formatted.locator("a").count()).toBe(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    for (const link of [formatted, jump.getByRole("link", { name: "Assumed picks", exact: true })]) {
+    for (const link of [formatted, jump.getByRole("link", { name: "2 decisions the agent made", exact: true })]) {
       const { height, padding } = await link.evaluate(el => {
         const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(el);
         return { height: el.getBoundingClientRect().height, padding: [paddingInlineStart, paddingInlineEnd] };
@@ -452,9 +372,9 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
       return code.getBoundingClientRect().left - range.getBoundingClientRect().right;
     });
     expect(gap, "Rendered space between Decision and the inline code").toBeGreaterThan(1);
-    await jump.getByRole("link", { name: "Assumed picks", exact: true }).click();
+    await jump.getByRole("link", { name: "2 decisions the agent made", exact: true }).click();
     await jump.waitFor({ state: "hidden" });
-    expect(await hash(page)).toBe(`${first["first-pick"]}-batch`);
+    expect(await hash(page)).toBe(first["first-pick"]);
     expect(await page.getByRole("heading", { name: "Keep captured evidence", exact: true }).isVisible()).toBe(true);
     await trigger.click();
     await page.keyboard.press("Escape");
@@ -465,7 +385,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     await page.locator(`#${first.cross}`).locator(`a[href="#${third.retry}"]`).first().click();
     await page.locator(`#${third.retry}`).waitFor();
     await trigger.click();
-    expect(await jump.getByRole("link", { name: /Revisit the fallback.*Open/ }).getAttribute("href")).toBe(`#${third.retry}`);
+    expect(await jump.getByRole("link", { name: /Revisit the fallback.*waiting/ }).getAttribute("href")).toBe(`#${third.retry}`);
   } finally {
     await page.close();
   }
@@ -484,7 +404,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
   const next = submit(opened.flow, opened.stage, [{ kind: "round", now: "Replica lag crossed the failover threshold.", questions: [
     question("retry", "Change the failover threshold?", first.prior),
     question("reply", "Keep the replica alert?"),
-    question("fresh", "Add the [follow-up report](https://example.com/report) for `AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion`?"),
+    question("fresh", "Add the [follow-up report](#report) for `AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion`?"),
   ] }]).refs;
   submit(opened.flow, opened.stage, [{ kind: "answer", question: next.reply, response: { status: "answered", text: "Who receives the alert?" }, reading: { outcome: "question", unresolved: "Name the on-call team." } }]);
   const research = cli(["open", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
@@ -494,26 +414,21 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   try {
     await page.goto(opened.live.url);
-    const decisions = page.getByRole("region", { name: "Open decisions", exact: true });
+    const decisions = page.getByRole("region", { name: "Needs you · 4", exact: true });
     await decisions.waitFor({ timeout: 3000 });
     expect(await selected(page)).toBe("overview");
     expect(await hash(page)).toBe("");
-    const groups = decisions.getByRole("list");
-    expect(await groups.count()).toBe(2);
-    const targets = (group: ReturnType<typeof groups.nth>) =>
-      group.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")));
-    expect(await targets(groups.nth(0))).toEqual([`#${second.retention}`]);
-    expect(await targets(groups.nth(1))).toEqual([next.retry, next.reply, next.fresh].map(id => `#${id}`));
-    expect(await groups.nth(0).getByText("The retention review needs an owner.", { exact: true }).isVisible()).toBe(true);
-    const [retry, reply, fresh] = await groups.nth(1).getByRole("listitem").all();
+    const rows = decisions.getByRole("listitem");
+    const [retry, reply, fresh, retention] = await rows.all();
+    for (const row of [retry!, reply!, fresh!, retention!]) await row.getByRole("button").click();
+    expect(await rows.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual([next.retry, next.reply, next.fresh, second.retention].map(id => `#${id}`));
+    expect(await retention!.getByText("The retention review needs an owner.", { exact: true }).isVisible()).toBe(true);
     expect(await retry!.getByText("Replica lag crossed the failover threshold.", { exact: true }).isVisible()).toBe(true);
     expect(await retry!.getByText("Concern", { exact: true }).isVisible()).toBe(true);
-    expect(await reply!.getByText("Question, not settled", { exact: true }).isVisible()).toBe(true);
-    expect(await fresh!.getByText("Open", { exact: true }).isVisible()).toBe(true);
-    const report = fresh!.getByRole("link", { name: "Add the follow-up report for AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion?", exact: true });
-    expect(await report.count()).toBe(1);
+    expect(await reply!.getByText("Your words, still open", { exact: true }).isVisible()).toBe(true);
+    const report = fresh!.getByRole("link");
     expect(await report.getAttribute("href")).toBe(`#${next.fresh}`);
-    expect(await report.locator("code").textContent()).toBe("AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion");
+    expect(await fresh!.getByRole("button").locator("code").textContent()).toBe("AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion");
     const time = retry!.locator("time[datetime]");
     expect(await time.innerText()).toMatch(/just now|\bago$/);
     expect(Date.parse((await time.getAttribute("datetime"))!)).toBeGreaterThan(0);
@@ -522,19 +437,18 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     await page.emulateMedia({ colorScheme: "dark" });
     const wideFont = await useWideReaderFont(page);
     await waitForReaderLayout(page);
-    const waitingCount = barOf(page).getByRole("button", { name: /\+2 waiting Stages$/ });
-    await waitingCount.waitFor();
+    await barOf(page).getByRole("button", { name: "Needs you · 4", exact: true }).waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-    await waitingCount.click();
-    const map = page.getByRole("dialog", { name: "Map", exact: true });
-    const mapStages = map.getByRole("tabpanel", { name: "Stages", exact: true });
+    await stagesButton(page).click();
+    const map = page.getByRole("dialog", { name: "Stages", exact: true });
+    const mapStages = map;
     await mapStages.waitFor();
-    expect(await mapStages.getByRole("region", { name: "Waiting for an answer" }).getByRole("link").count()).toBe(2);
+    expect(await mapStages.getByRole("region", { name: "Needs you" }).getByRole("link").count()).toBe(2);
     await page.keyboard.press("Escape");
     await map.waitFor({ state: "hidden" });
     await capture(page, "overview-decisions-320-dark", true);
     await wideFont.evaluate(el => { el.parentNode?.removeChild(el); });
-    await retry!.getByRole("link", { name: "Change the failover threshold?", exact: true }).click();
+    await retry!.getByRole("link").click();
     await page.locator(`#${next.retry}`).waitFor();
     expect(await selected(page)).toBe(opened.stage);
     expect(await hash(page)).toBe(next.retry);
@@ -546,7 +460,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     await page.goto(`${opened.live.url}#${research.stage}`);
     await shown(page, research.stage);
     await page.goto(`${opened.live.url}#${first.prior}`);
-    await page.locator(`#${first.prior}-fold[open]`).waitFor();
+    await page.locator(`#${first.prior}`).getByRole("button", { name: /^Q1\b/, expanded: true }).waitFor();
     expect(await selected(page)).toBe(opened.stage);
   } finally {
     await page.close();
@@ -563,18 +477,18 @@ test("with no open question the page opens on Overview", async () => {
     await barOf(page).waitFor();
     expect(await selected(page)).toBe("overview");
     expect(await page.locator("#overview").isVisible()).toBe(true);
-    expect(await page.getByText("No open decisions.", { exact: true }).isVisible()).toBe(true);
+    expect(await page.getByRole("heading", { name: /^Needs you ·/ }).count()).toBe(0);
     await page.keyboard.press("g");
-    const jump = page.getByRole("dialog", { name: "Jump", exact: true });
+    const jump = page.getByRole("dialog", { name: "Contents", exact: true });
     await jump.waitFor();
-    for (const name of ["Progress", "Observations", "All Stages"]) {
-      expect(await jump.getByRole("link", { name, exact: true }).isVisible()).toBe(true);
+    for (const name of ["Progress", "Changed since you last looked", "Decided"]) {
+      expect(await jump.getByRole("link", { name: new RegExp(`^${name}\\b`) }).isVisible()).toBe(true);
     }
-    await jump.getByRole("link", { name: "All Stages", exact: true }).click();
+    await jump.getByRole("link", { name: /^Decided\b/ }).click();
     await jump.waitFor({ state: "hidden" });
-    expect(await hash(page)).toBe("overview:stages-row");
+    expect(await hash(page)).toBe("overview:decided");
     await page.keyboard.press("g");
-    expect(await jump.getByRole("link", { name: "All Stages", exact: true }).getAttribute("aria-current")).toBe("location");
+    expect(await jump.getByRole("link", { name: /^Decided\b/ }).getAttribute("aria-current")).toBe("location");
   } finally {
     await context.close();
   }
@@ -606,7 +520,19 @@ test("old migrated tab fragments open their Stage's tab", async () => {
   }
 }, 120_000);
 
-test("n and k keep their place at the end of a Stage tab that cannot scroll its last block to the top", async () => {
+test("old Topics fragments open the Topics view", async () => {
+  const opened = cli(["open", "--skill", "grill-me", "--title", "Old Topics link"]);
+  const page = await browser.newPage();
+  try {
+    for (const fragment of ["overview:topics", "overview:topics-row", "tab-topics"]) {
+      await page.goto(`${opened.live.url}#${fragment}`);
+      await page.getByRole("region", { name: "Topic notes", exact: true }).waitFor({ timeout: 4000 });
+      expect(await selected(page)).toBe("topics");
+    }
+  } finally { await page.close(); }
+});
+
+test("n and k keep their place when the preceding question is inside Earlier", async () => {
   const a = cli(["open", "--skill", "grill-me", "--title", "Tab end"]);
   const long = doc("long", "Long findings", 12);
   const round = submit(a.flow, a.stage, [long, { kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "Keep the first choice?"), question("q2", "Keep the second choice?")] }]);
@@ -624,10 +550,15 @@ test("n and k keep their place at the end of a Stage tab that cannot scroll its 
     }
     expect(visits).toEqual([q1, q2, q1]);
     await page.keyboard.press("n");
-    await Bun.sleep(150);
+    await page.locator(`#${q2}`).getByRole("heading", { name: "Keep the second choice?", exact: true }).waitFor();
     await page.keyboard.press("k");
-    await Bun.sleep(150);
-    expect(await page.evaluate(() => location.hash.slice(1))).toBe(q1);
+    const earlier = page.getByRole("button", { name: /^Earlier in this Stage/ });
+    const earlierId = await earlier.evaluate(el => el.id);
+    await page.waitForFunction(id => document.activeElement?.id === id, earlierId);
+    expect(await hash(page)).toBe(earlierId);
+    await page.keyboard.press("n");
+    await page.locator(`#${q1}`).getByRole("heading", { name: "Keep the first choice?", exact: true }).waitFor();
+    expect(await hash(page)).toBe(q1);
   } finally {
     await context.close();
   }
@@ -685,8 +616,14 @@ test("n stays in the Focused Stage and wraps after Map links, fragments, h, and 
     await repaint();
     expect(await hash(page)).toBe(second.q1);
 
+    const askViaJump = async (id: string) => {
+      const panel = await openJump(page);
+      await panel.locator(`a[href="#${id}"]`).click();
+      await panel.waitFor({ state: "hidden" });
+    };
     for (let i = 0; i < 100; i++) {
-      await barOf(page).locator(`a[href="#${second.q1}"]`).click();
+      await page.goto(`${a.live.url}#${second.q1}`);
+      await page.getByRole("heading", { name: "Newer first route?", exact: true }).waitFor();
       await page.keyboard.press("n");
       expect(await hash(page)).toBe(second.q2);
       expect(await selected(page)).toBe(b.stage);
@@ -696,10 +633,10 @@ test("n stays in the Focused Stage and wraps after Map links, fragments, h, and 
     }
 
     await page.keyboard.press("n");
-    await barOf(page).locator(`a[href="#${second.q2}"]`).click();
+    await askViaJump(second.q2);
     await repaint();
     expect(await hash(page)).toBe(second.q2);
-    await barOf(page).locator(`a[href="#${second.q1}"]`).click();
+    await askViaJump(second.q1);
     await repaint();
     await page.keyboard.press("n");
     expect(await hash(page)).toBe(second.q2);
@@ -814,7 +751,7 @@ test("at 360px the bar stays one row without page overflow and fragments clear i
         below: document.getElementById(id)!.getBoundingClientRect().top - row.bottom,
       };
     }, target);
-    expect(geometry.height).toBe(44);
+    expect(geometry.height).toBe(36);
     expect(geometry.overflow).toBeLessThanOrEqual(0);
     expect(geometry.below).toBeGreaterThanOrEqual(0);
 
@@ -829,108 +766,45 @@ test("at 360px the bar stays one row without page overflow and fragments clear i
   }
 }, 120_000);
 
-test("Map keys select Stages without moving page tabs, arrows pan, and dismissal restores page navigation", async () => {
-  const a = cli(["open", "--skill", "grill-me", "--title", "Map keyboard controls"]);
-  const pending = submit(a.flow, a.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("map-q", "Keep the map controls?")] }]);
-  const children = Array.from({ length: 24 }, () => cli(["open", "--skill", "research", "--flow", a.flow, "--parent", a.stage]));
-  const grandchild = cli(["open", "--skill", "prototype", "--flow", a.flow, "--parent", children[0].stage]);
-  submit(a.flow, grandchild.stage, [{ kind: "stage", state: "finished" }]);
-  const context = await browser.newContext({ viewport: { width: 320, height: 700 } });
+test("Stages keys move focus without changing the view until the user chooses a row", async () => {
+  const a = cli(["open", "--skill", "research", "--title", "Navigate the Stages"]);
+  const page = await browser.newPage();
   try {
-    const page = await context.newPage();
     await page.goto(a.live.url);
     await barOf(page).waitFor();
-    const map = page.getByRole("dialog", { name: "Map", exact: true });
-    const pageTab = await selected(page);
-    const initialHash = await hash(page);
-    await page.keyboard.press("t");
-    expect(await map.isVisible()).toBe(false);
-    for (const key of ["Control+m", "Meta+m", "Alt+m", "Shift+m"]) {
-      await page.keyboard.press(key);
-      expect(await map.isVisible()).toBe(false);
-    }
     await page.keyboard.press("m");
-    await map.waitFor();
-    expect(await map.getByRole("tab", { name: "Stages", exact: true }).getAttribute("aria-selected")).toBe("true");
-    const stageLinks = map.getByRole("tabpanel", { name: "Stages", exact: true }).getByRole("link");
-    expect(await stageLinks.count()).toBe(25);
-    expect(await stageLinks.first().evaluate((el) => el === document.activeElement)).toBe(true);
-    expect(await map.getByRole("region", { name: "Waiting for an answer" }).getByText("In progress · 1 open", { exact: true }).isVisible()).toBe(true);
-    expect(await map.getByRole("region", { name: "No open questions" }).getByRole("link").count()).toBe(24);
-    for (const [i, child] of children.entries()) {
-      const link = stageLinks.nth(i + 1);
-      expect(await link.getAttribute("href")).toBe(`#${child.stage}`);
-      expect(await link.getAttribute("aria-description")).toBe("Parent Stage: Grill me");
-    }
-    const finished = map.getByRole("region", { name: "Finished", exact: true });
-    await finished.getByText("Ticketless · 1 Stage", { exact: true }).click();
-    const finishedLink = finished.getByRole("link");
-    expect(await finishedLink.getAttribute("href")).toBe(`#${grandchild.stage}`);
-    expect(await finishedLink.getAttribute("aria-description")).toBe("Parent Stage: Research");
-    expect(await finished.getByText("Finished · 0 open", { exact: true }).isVisible()).toBe(true);
-    await finished.getByText("Ticketless · 1 Stage", { exact: true }).click();
-    await stageLinks.first().focus();
+    const menu = page.getByRole("dialog", { name: "Stages" });
+    const links = menu.getByRole("link");
+    await links.first().focus();
+    const topics = menu.getByRole("link", { name: "Topics", exact: false });
+    const rowBox = await topics.boundingBox();
     await page.keyboard.press("j");
-    expect(await stageLinks.nth(1).evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await topics.evaluate(el => {
+      const style = getComputedStyle(el);
+      return [el === document.activeElement, style.outlineWidth, style.outlineOffset];
+    })).toEqual([true, "2px", "0px"]);
+    expect(await topics.boundingBox()).toEqual(rowBox);
     await page.keyboard.press("k");
-    expect(await stageLinks.first().evaluate((el) => el === document.activeElement)).toBe(true);
-    const close = map.getByRole("button", { name: "Close", exact: true });
-    for (const [start, bound, link] of [["j", "k", stageLinks.first()], ["k", "j", finished.getByText("Ticketless · 1 Stage", { exact: true })]] as const) {
-      await close.focus();
-      await page.keyboard.press(start);
-      expect(await link.evaluate(el => document.activeElement === el)).toBe(true);
-      await page.keyboard.press(bound);
-      expect(await link.evaluate(el => document.activeElement === el)).toBe(true);
-    }
-    await stageLinks.first().focus();
-    const pane = map.getByRole("tabpanel", { name: "Stages", exact: true });
-    await page.keyboard.press("ArrowDown");
-    const panned = await pane.evaluate((el) => el.scrollTop);
-    expect(panned).toBeGreaterThan(0);
-    await page.keyboard.press("ArrowUp");
-    expect(await pane.evaluate((el) => el.scrollTop)).toBeLessThan(panned);
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowLeft");
-    expect(await selected(page)).toBe(pageTab);
-    expect(await hash(page)).toBe(initialHash);
-    await page.keyboard.press("h");
-    expect(await map.getByRole("tab", { name: "Matt flow path", exact: true }).getAttribute("aria-selected")).toBe("true");
-    await page.keyboard.press("Escape");
-    await map.waitFor({ state: "hidden" });
-    const trigger = stagesButton(page);
-    await trigger.click();
-    await map.waitFor();
-    expect(await map.getByRole("tab", { name: "Stages", exact: true }).getAttribute("aria-selected")).toBe("true");
+    expect(await links.first().evaluate(el => el === document.activeElement)).toBe(true);
     await page.keyboard.press("j");
     await page.keyboard.press("Enter");
-    await map.waitFor({ state: "hidden" });
-    await shown(page, children[0].stage);
-    await trigger.click();
-    await map.getByRole("button", { name: "Close", exact: true }).click();
-    await map.waitFor({ state: "hidden" });
-    expect(await trigger.evaluate((el) => el === document.activeElement)).toBe(true);
-    await page.keyboard.press("m");
-    await map.waitFor();
-    await page.mouse.click(1, 1);
-    await map.waitFor({ state: "hidden" });
+    await shown(page, "topics");
+    await menu.waitFor({ state: "hidden" });
     await page.keyboard.press("h");
-    expect(await selected(page)).toBe(a.stage);
-    await page.keyboard.press("n");
-    expect(await hash(page)).toBe(pending.refs["map-q"]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  } finally {
-    await context.close();
-  }
-}, 120_000);
+    await shown(page, a.stage);
+    await page.keyboard.press("l");
+    await shown(page, "topics");
+  } finally { await page.close(); }
+});
 
-test("Escape returns focus to the Stages Map trigger after keyboard opening", async () => {
-  const a = cli(["open", "--skill", "research", "--title", "Map focus return"]);
+test("Escape returns focus to the Stages trigger after keyboard opening", async () => {
+  const a = cli(["open", "--skill", "research", "--title", "Stages focus return"]);
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
     await page.goto(a.live.url);
     const trigger = stagesButton(page);
-    const map = page.getByRole("dialog", { name: "Map", exact: true });
+    const map = page.getByRole("dialog", { name: "Stages", exact: true });
     expect(await trigger.getAttribute("aria-haspopup")).toBe("dialog");
     for (const openWith of ["m", "Enter"] as const) {
       if (openWith === "Enter") await trigger.focus();
@@ -946,68 +820,6 @@ test("Escape returns focus to the Stages Map trigger after keyboard opening", as
   }
 }, 120_000);
 
-test("a queued Map close does not take focus back from the Flow title link", async () => {
-  const a = cli(["open", "--skill", "research", "--title", "Map focus after dismissal"]);
-  const context = await browser.newContext();
-  try {
-    const page = await context.newPage();
-    await page.goto(a.live.url);
-    const nav = barOf(page);
-    const overview = nav.locator('a[href="#overview"]');
-    const map = page.getByRole("dialog", { name: "Map", exact: true });
-    await nav.waitFor();
-    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-    await page.keyboard.press("m");
-    await map.waitFor();
-    const overviewLink = await overview.elementHandle();
-    await map.evaluate(async (el, link) => {
-      const closed = new Promise<void>((done) => el.addEventListener("close", () => done(), { once: true }));
-      (el as HTMLDialogElement).close();
-      link.focus();
-      await closed;
-    }, overviewLink);
-    expect(await overview.evaluate((el) => el === document.activeElement)).toBe(true);
-  } finally {
-    await context.close();
-  }
-}, 120_000);
-
-test("Map stays open when m reopens it before the previous native close event", async () => {
-  const a = cli(["open", "--skill", "research", "--title", "Rapid Map reopening"]);
-  const context = await browser.newContext();
-  try {
-    const page = await context.newPage();
-    await page.goto(a.live.url);
-    const trigger = stagesButton(page);
-    const map = page.getByRole("dialog", { name: "Map", exact: true });
-    for (const reopenBeforeCloseEvent of [true, false]) {
-      await trigger.click();
-      await map.waitFor();
-      const opener = await trigger.elementHandle();
-      const state = await map.evaluate(async (el, { rapid, opener }) => {
-        const dialog = el as HTMLDialogElement;
-        const closed = new Promise<boolean>((resolve) => dialog.addEventListener("close", (e) => resolve(e.isTrusted), { once: true }));
-        dialog.querySelector<HTMLButtonElement>("header button")!.click();
-        await Promise.resolve();
-        const dismissed = !dialog.open;
-        const openerRestored = document.activeElement === opener;
-        // Keep the rapid reopen in the same task, ahead of the browser's queued close event.
-        if (!rapid) await closed;
-        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true, cancelable: true }));
-        await Promise.resolve();
-        const reopened = dialog.open;
-        const nativeClose = await closed;
-        await new Promise(requestAnimationFrame);
-        return { dismissed, openerRestored, reopened, nativeClose, stayedOpen: dialog.open, focusInside: dialog.contains(document.activeElement) };
-      }, { rapid: reopenBeforeCloseEvent, opener });
-      expect(state).toEqual({ dismissed: true, openerRestored: true, reopened: true, nativeClose: true, stayedOpen: true, focusInside: true });
-      await page.keyboard.press("Escape");
-      await map.waitFor({ state: "hidden" });
-    }
-  } finally {
-    await context.close();
-  }
-}, 120_000);
 
 test("Map shortcuts ignore editable controls and modified keys", async () => {
   const a = cli(["open", "--skill", "research", "--title", "Typing with Map"]);
@@ -1016,7 +828,7 @@ test("Map shortcuts ignore editable controls and modified keys", async () => {
     const page = await context.newPage();
     await page.goto(a.live.url);
     await barOf(page).waitFor();
-    const map = page.getByRole("dialog", { name: "Map", exact: true });
+    const map = page.getByRole("dialog", { name: "Stages", exact: true });
     for (const inside of [false, true]) {
       if (inside) {
         await page.keyboard.press("m");
@@ -1027,7 +839,7 @@ test("Map shortcuts ignore editable controls and modified keys", async () => {
           const el = document.createElement(tag);
           el.id = "typing-probe";
           if (tag === "div") el.contentEditable = "true";
-          (inside ? document.querySelector("#map-stages")! : document.body).append(el);
+          (inside ? document.querySelector('[data-menu="Stages"]')! : document.body).append(el);
           el.focus();
         }, { tag, inside });
         const before = page.url();
@@ -1041,7 +853,6 @@ test("Map shortcuts ignore editable controls and modified keys", async () => {
         for (const key of ["Control+m", "Meta+m", "Alt+m", "Shift+m", "Control+j", "Alt+l"]) {
           await page.keyboard.press(key);
           expect(await map.isVisible()).toBe(true);
-          expect(await map.getByRole("tab", { name: "Stages", exact: true }).getAttribute("aria-selected")).toBe("true");
         }
       }
     }

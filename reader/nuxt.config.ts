@@ -16,7 +16,8 @@ export default defineNuxtConfig({
   buildDir: fileURLToPath(new URL("./.nuxt", import.meta.url)),
   // Fragment navigation belongs to the reader. A delayed router commit can overwrite the next keyboard selection.
   experimental: { appManifest: false, navigationRepaint: false },
-  modules: ["@unocss/nuxt", "@nuxtjs/color-mode", "@vueuse/nuxt"],
+  modules: ["@unocss/nuxt", "@nuxtjs/color-mode", "@vueuse/nuxt", "@ui-sdk/vue"],
+  uiSdk: { prefix: "Sdk" },
   unocss: {
     configFile: fileURLToPath(new URL("./uno.config.ts", import.meta.url)),
     wind3: false,
@@ -26,7 +27,7 @@ export default defineNuxtConfig({
   colorMode: { preference: "system", fallback: "light", classSuffix: "", dataValue: "theme", storageKey: "flow-reader:theme", disableTransition: true },
   css: ["~/assets/main.css"],
   // Bun resolves omptype's TypeScript export. Bundle it before Nitro's Rollup pass.
-  build: { transpile: ["@oh-my-pi/omptype", "reka-ui"] },
+  build: { transpile: ["@oh-my-pi/omptype"] },
   alias: {
     "#flow": join(sourceRoot, "plugin/skills/flow-page/scripts"),
     "#figures": join(sourceRoot, "plugin/skills/vstack-figures/scripts"),

@@ -7,12 +7,11 @@ import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
-import type { ReaderComment } from "../plugin/skills/flow-page/scripts/comments.ts";
 
 type Receipt = { flow: string; stage: string; revision: number; live: { state: string; url?: string; error?: string }; refs: Record<string, string> };
 type Versions = { revision: number; hostGeneration: string; readerGeneration: string };
 
-test("served generation swaps refresh unchanged content and reload readers without submitting or retargeting drafts", async () => {
+test("generation swaps refresh unchanged content and restore the reading position and disclosures without writes", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-reload-")));
   const home = join(root, "home"), project = join(root, "project"), skills = join(root, "plugin/skills");
   mkdirSync(project, { recursive: true });
@@ -57,7 +56,7 @@ test("served generation swaps refresh unchanged content and reload readers witho
     const table = { kind: "result", ref: "evidence", shape: "table", title: "Restart evidence", columns: ["Check"], rows: [{ ref: "restart", cells: ["Host restart"] }] };
     const seed = cli(["submit"], { version: 1, items: [
       table,
-      { kind: "result", shape: "document", title: "Long reading context", sections: [{ heading: "Evidence", blocks: [{ prose: "Keep reading the captured evidence. ".repeat(1000) }] }] },
+      { kind: "result", ref: "context", shape: "document", title: "Long reading context", sections: [{ heading: "Evidence", blocks: [{ prose: "Keep reading the captured evidence. ".repeat(1000) }] }] },
       { kind: "round", now: "The saved draft is ready for review.", questions: [{
         title: "Retain the draft after replacement?",
         ref: "prior",
@@ -78,68 +77,69 @@ test("served generation swaps refresh unchanged content and reload readers witho
     const url = opened.live.url;
     if (!url) throw new Error("serving receipt lacks live.url");
     const versions = async () => (await (await fetch(new URL("versions", url))).json()) as Versions;
-    const comments = async () => (await (await page.request.get(new URL("comments", url).href)).json()) as { comments: ReaderComment[] };
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
-    let navigations = 0, contentLoads = 0, commentWrites = 0;
+    let navigations = 0, contentLoads = 0, readerWrites = 0;
     page.on("request", request => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations++;
       if (request.url() === new URL("content", url).href) contentLoads++;
-      if (request.url() === new URL("comments", url).href && request.method() === "POST") commentWrites++;
+      if (request.method() === "POST") readerWrites++;
     });
     const bare = await browser.newPage({ viewport: { width: 360, height: 500 } });
     await bare.goto(url);
     const overview = bare.getByRole("region", { name: "Overview", exact: true });
-    await overview.getByRole("link", { name: "Keep the original draft?" }).waitFor();
+    await overview.getByRole("button", { name: /Keep the original draft/ }).waitFor();
+    const tasks = await browser.newPage();
+    const tasksPath = await bare.getByRole("link", { name: "All tasks", exact: true }).getAttribute("href");
+    await tasks.goto(new URL(tasksPath!, url).href);
+    const taskRow = tasks.getByRole("button", { name: "Automatic reader replacement", exact: true });
+    await taskRow.click();
+    expect(await tasks.getByRole("link", { name: "Open the task" }).isVisible()).toBe(true);
     const progress = bare.getByRole("region", { name: "Authored progress", exact: true });
-    const progressRow = overview.locator(":scope > details > summary").filter({ hasText: /^Progress$/ });
+    const progressRow = overview.getByRole("button", { name: /^Progress/ });
     await progressRow.focus();
     await bare.keyboard.press("Enter");
     await progress.waitFor();
     expect(new URL(bare.url()).hash).toBe("");
     const attempts = await browser.newPage();
     await attempts.goto(`${url}#${retry}`);
-    const summary = attempts.locator(`#${retry}`).getByText("Earlier attempt", { exact: true });
-    await summary.focus();
-    await attempts.keyboard.press("Enter");
-    expect(await summary.evaluate(el => (el.parentElement as HTMLDetailsElement).open)).toBe(true);
+    const retryCard = attempts.locator(`#${retry}`);
+    await retryCard.getByRole("button", { name: "Details", exact: true }).click();
+    const summary = retryCard.getByRole("button", { name: /^Earlier attempt\b/ });
+    await summary.press("Enter");
+    const priorAttempt = retryCard.getByRole("link", { name: /asked earlier/ });
+    await priorAttempt.waitFor();
     const closedEvidence = await browser.newPage();
     await closedEvidence.goto(`${url}#${retry}-evidence`);
-    const evidenceSummary = closedEvidence.locator(`#${retry}-evidence`);
-    await evidenceSummary.locator("..").and(closedEvidence.locator("details[open]")).waitFor();
-    await evidenceSummary.click();
-    expect(await evidenceSummary.evaluate(el => (el.parentElement as HTMLDetailsElement).open)).toBe(false);
+    const sources = closedEvidence.locator(`#${retry}`).getByRole("button", { name: /^Sources\b/ });
+    await closedEvidence.locator(`#${retry}`).getByRole("button", { name: /^Sources\b/, expanded: true }).click();
+    expect(await sources.getAttribute("aria-expanded")).toBe("false");
     const closedChoices = await browser.newPage();
     await closedChoices.goto(`${url}#${seed.refs.prior}-choices`);
     const choices = closedChoices.locator(`#${seed.refs.prior}-choices`);
     await choices.waitFor();
-    await closedChoices.getByText("Collapse question", { exact: true }).click();
+    await closedChoices.locator(`#${seed.refs.prior}`).getByRole("button", { name: /^Q1 Retain the draft after replacement\?/ }).click();
     await choices.waitFor({ state: "hidden" });
     await page.goto(`${url}#${seed.refs.evidence}`);
-    const region = page.getByRole("region", { name: "Reader comments on Restart evidence" }).first();
-    await region.getByRole("button", { name: "Add Reader comment" }).click();
-    await region.getByRole("combobox", { name: "Comment target" }).click();
-    await page.getByRole("option", { name: "e1: Host restart", exact: true }).click();
-    const draft = "Đặng Thị Ngọc Hân: keep <script>literal</script> & **draft**, not consent.\nCheck the original entry.";
-    await region.getByRole("textbox", { name: "Comment" }).fill(draft);
     cli(["submit"], { version: 1, items: [{ ...table, revises: seed.refs.evidence, summary: "A later captured revision." }] });
     await page.getByRole("paragraph").filter({ hasText: /^A later captured revision\.$/ }).waitFor();
-    await page.getByText("Earlier revisions (1)", { exact: true }).click();
-    const historical = page.locator(`#${seed.refs.evidence}-r1`).getByRole("region", { name: "Reader comments on Restart evidence" });
-    await historical.getByRole("button", { name: "Select text to comment", exact: true }).click();
-    await historical.getByRole("textbox", { name: "Result text for selection" }).focus();
-    await page.keyboard.press("ControlOrMeta+A");
-    await page.keyboard.press("ArrowRight");
-    for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+ArrowLeft");
-    await historical.getByRole("button", { name: "Comment on selected text", exact: true }).click();
-    await historical.getByRole("textbox", { name: "Comment" }).fill("Keep this historical passage attached to revision one.");
-    const whole = page.getByRole("region", { name: "Reader comments on Long reading context" });
-    await whole.getByRole("button", { name: "Add Reader comment", exact: true }).click();
-    await whole.getByRole("textbox", { name: "Comment" }).fill("Whole block draft, still unsent.");
+    await page.getByRole("button", { name: /^Compare revisions/ }).click();
+    await page.getByRole("link", { name: "Open revision 1 →" }).click();
+    const historical = page.locator(`#${seed.refs.evidence}-r1`).getByRole("heading", { name: "Restart evidence" });
+    await historical.waitFor();
+    const earlier = page.getByRole("button", { name: /^Earlier in this Stage/ });
+    if (await earlier.getAttribute("aria-expanded") === "false") await earlier.click();
+    const context = page.getByRole("button", { name: /^Long reading context/ });
+    await context.click();
+    const longResult = page.locator(`#${seed.refs.context}`);
+    const evidenceSection = longResult.getByRole("button", { name: "Evidence", exact: true });
+    await evidenceSection.click();
     await page.evaluate(() => scrollTo(0, 1200));
     const position = await page.evaluate(() => ({ hash: location.hash, y: scrollY }));
+    expect(position.y).toBe(1200);
+    expect(await longResult.getByText(/^Keep reading the captured evidence/).isVisible()).toBe(true);
     const before = await versions(), loads = contentLoads;
     appendFileSync(join(skills, "flow-page/scripts/fields.ts"), "\n;\n");
     seal();
@@ -150,59 +150,50 @@ test("served generation swaps refresh unchanged content and reload readers witho
     for (const end = Date.now() + 5000; Date.now() < end && contentLoads <= loads;) await Bun.sleep(100);
     expect(contentLoads).toBeGreaterThan(loads);
     expect(navigations).toBe(1);
-    expect(await region.getByRole("textbox", { name: "Comment" }).inputValue()).toBe(draft);
-    const legacyText = "Keep the comment on the earlier revision.";
-    const legacyComment = async (focus: string) => {
-      const legacy = await browser.newPage();
-      const report = seed.refs.evidence;
-      // The pre-cutover reader stored Earlier revisions as ordinal 4.
-      await legacy.addInitScript(({ report, stage, text, focus }) => {
-        sessionStorage.setItem(`flow-reader:reload:${location.pathname}`, JSON.stringify({
-          place: {
-            hash: `#${report}`, tab: stage, current: report, y: 0, anchor: report,
-            details: [0, 4], folds: [], focus, selection: [9, 16],
-          },
-          [`comment:${report}-r1`]: { target: "", draft: text, editing: "", passage: "", revision: 1, edit: null },
-        }));
-      }, { report, stage: opened.stage, text: legacyText, focus });
-      await legacy.goto(`${url}#${report}`);
-      const editor = legacy.locator(`#${report}-r1`).getByRole("textbox", { name: "Comment", includeHidden: true });
-      await legacy.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
-      const restored = {
-        visible: await editor.isVisible(),
-        draft: await editor.inputValue(),
-        focusAndSelection: await editor.evaluate((el: HTMLTextAreaElement) =>
-          [document.activeElement === el, el.selectionStart, el.selectionEnd]),
-        compareOpen: await legacy.getByText("Compare revisions", { exact: true }).evaluate(el => (el.parentElement as HTMLDetailsElement).open),
-        unrelatedOpen: await legacy.locator(`#${retry}-evidence`).evaluate(el => (el.parentElement as HTMLDetailsElement).open),
-      };
-      await legacy.close();
-      return restored;
-    };
-    const identifiedDraft = await legacyComment(`${seed.refs.evidence}-r1-comment`);
-    const generatedFocus = await legacyComment("v-6");
-
+    expect(await historical.isVisible()).toBe(true);
     const linkedQuestion = seed.refs.prior;
-    const legacyQuestion = async (anchor: string) => {
+    const legacyQuestion = async (anchor: string, saved: { focus: string; details: number[]; folds: string[] } | { focusKey: string; openDetails: string[] }) => {
       const legacy = await browser.newPage();
-      await legacy.addInitScript(({ anchor, stage, current }) => {
-        sessionStorage.setItem(`flow-reader:reload:${location.pathname}`, JSON.stringify({
-          place: { hash: `#${anchor}`, tab: stage, current, y: 0, anchor, details: [0], folds: [] },
-        }));
-      }, { anchor, stage: opened.stage, current: linkedQuestion });
+      await legacy.addInitScript(place => {
+        sessionStorage.setItem(`flow-reader:reload:${location.pathname}`, JSON.stringify({ place }));
+      }, { hash: `#${anchor}`, tab: opened.stage, current: linkedQuestion, y: 0, anchor, ...saved });
       await legacy.goto(`${url}#${anchor}`);
       await legacy.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
       const restored = [
         await legacy.locator(`#${linkedQuestion}-choices`).isVisible(),
-        await legacy.locator(`#${linkedQuestion}-evidence`).evaluate(el => (el.parentElement as HTMLDetailsElement).open),
+        await legacy.locator(`#${linkedQuestion}-evidence`).getAttribute("aria-expanded") === "true",
+        await legacy.locator(`#${linkedQuestion}-evidence`).evaluate(el => el === document.activeElement),
       ];
       await legacy.close();
       return restored;
     };
-    const legacyChoices = await legacyQuestion(linkedQuestion);
-    const legacyEvidence = await legacyQuestion(`${linkedQuestion}-evidence`);
+    const evidence = `${linkedQuestion}-evidence`;
+    expect(await legacyQuestion(linkedQuestion, { details: [0], folds: [], focus: "v-6" })).toEqual([true, false, false]);
+    expect(await legacyQuestion(evidence, { details: [0], folds: [], focus: evidence })).toEqual([true, true, true]);
+    const questionFold = `${linkedQuestion}-fold`;
+    expect(await legacyQuestion(evidence, { openDetails: [questionFold], focusKey: `id:${evidence}` })).toEqual([true, false, true]);
+    expect(await legacyQuestion(evidence, { openDetails: [questionFold, `${linkedQuestion}-sources-context`], focusKey: `id:${evidence}` })).toEqual([true, true, true]);
     await attempts.evaluate(() => document.fonts.ready.then(() => undefined));
     const attemptPosition = await attempts.evaluate(() => ({ hash: location.hash, y: scrollY }));
+    const waitingPages = await Promise.all((["dark", "light"] as const).map(async colorScheme => {
+      const waiting = await browser.newPage({ colorScheme, viewport: { width: 880, height: 720 } });
+      await waiting.goto(`${url}#${retry}`);
+      await waiting.getByRole("heading", { name: "Keep the original draft?", exact: true }).waitFor({ timeout: 5000 });
+      await waiting.evaluate(() => {
+        let accepted = 0, rejected = 6 * 1024 * 1024;
+        while (accepted + 1 < rejected) {
+          const length = Math.floor((accepted + rejected) / 2);
+          try {
+            sessionStorage.setItem("reader-fixture-quota", "x".repeat(length));
+            accepted = length;
+          } catch (error) {
+            if (!(error instanceof DOMException) || error.name !== "QuotaExceededError") throw error;
+            rejected = length;
+          }
+        }
+      });
+      return { waiting, colorScheme };
+    }));
     const stable = await versions();
     const reader = join(skills, "flow-page/reader/index.html"), good = readFileSync(reader, "utf8");
     writeFileSync(reader, good + "\n<!-- incomplete update -->\n");
@@ -215,34 +206,42 @@ test("served generation swaps refresh unchanged content and reload readers witho
       const loaded = document.querySelector<HTMLMetaElement>('meta[name="flow-reader-generation"]')?.content;
       return loaded && loaded !== old;
     };
-    await Promise.all([page, bare, attempts, closedEvidence, closedChoices].map(async tab => {
+    const proof = process.env.FLOW_READER_EVIDENCE;
+    await Promise.all(waitingPages.map(async ({ waiting, colorScheme }) => {
+      await waiting.getByRole("status").filter({ hasText: "A reader update is waiting until this page can save where you were." }).waitFor({ timeout: 10_000 });
+      expect(await waiting.locator('meta[name="flow-reader-generation"]').getAttribute("content")).toBe(before.readerGeneration);
+      expect(new URL(waiting.url()).hash).toBe(`#${retry}`);
+      expect(await waiting.getByRole("heading", { name: "Keep the original draft?", exact: true }).isVisible()).toBe(true);
+      if (proof) {
+        mkdirSync(proof, { recursive: true });
+        await waiting.evaluate(() => scrollTo(0, 0));
+        const png = await waiting.screenshot();
+        await Bun.write(join(proof, `update-waiting-${colorScheme}.webp`), await new Bun.Image(png).webp({ lossless: true }).bytes());
+        writeFileSync(join(proof, `update-waiting-${colorScheme}.aria.txt`), await waiting.locator("body").ariaSnapshot());
+      }
+      await waiting.evaluate(() => sessionStorage.removeItem("reader-fixture-quota"));
+    }));
+    await Promise.all([page, bare, attempts, closedEvidence, closedChoices, ...waitingPages.map(({ waiting }) => waiting)].map(async tab => {
       await tab.waitForFunction(generationChanged, before.readerGeneration, { timeout: 20_000 });
       await tab.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
     }));
+    await tasks.waitForFunction(generationChanged, before.readerGeneration, { timeout: 7500 });
+    await tasks.getByRole("link", { name: "Open the task" }).waitFor({ timeout: 4000 });
     expect({
-      identifiedDraft,
-      generatedFocus: { ...generatedFocus, focusAndSelection: generatedFocus.focusAndSelection[0] },
-      legacyChoices,
-      legacyEvidence,
-      attempt: await summary.evaluate(el => [(el.parentElement as HTMLDetailsElement).open, document.activeElement === el]),
-      closedEvidence: await evidenceSummary.evaluate(el => (el.parentElement as HTMLDetailsElement).open),
+      attempt: [await priorAttempt.isVisible(), await summary.evaluate(el => document.activeElement === el)],
+      closedEvidence: await sources.getAttribute("aria-expanded"),
       closedChoices: !(await choices.isVisible()),
     }).toEqual({
-      identifiedDraft: { visible: true, draft: legacyText, focusAndSelection: [true, 9, 16], compareOpen: false, unrelatedOpen: false },
-      generatedFocus: { visible: false, draft: legacyText, focusAndSelection: false, compareOpen: false, unrelatedOpen: false },
-      legacyChoices: [true, false],
-      legacyEvidence: [true, true],
       attempt: [true, true],
-      closedEvidence: false,
+      closedEvidence: "false",
       closedChoices: true,
     });
     expect(await attempts.evaluate(() => location.hash)).toBe(attemptPosition.hash);
     expect(Math.abs(await attempts.evaluate(() => scrollY) - attemptPosition.y)).toBeLessThan(4);
     await progress.waitFor();
     expect(new URL(bare.url()).hash).toBe("");
-    expect(await bare.getByRole("region", { name: "Open decisions", exact: true }).isVisible()).toBe(true);
-    await bare.waitForFunction(() => document.activeElement?.matches("summary") && document.activeElement.textContent?.trim() === "Progress", undefined, { timeout: 4000 });
-    const proof = process.env.FLOW_READER_EVIDENCE;
+    expect(await bare.getByRole("region", { name: /^Needs you ·/ }).isVisible()).toBe(true);
+    await bare.waitForFunction(() => document.activeElement?.id === "overview:progress-row", undefined, { timeout: 4000 });
     if (proof) {
       mkdirSync(proof, { recursive: true });
       writeFileSync(join(proof, "overview-generation-restored.aria.txt"), await bare.locator("body").ariaSnapshot());
@@ -252,27 +251,11 @@ test("served generation swaps refresh unchanged content and reload readers witho
     expect((await versions()).revision).toBe(before.revision);
     expect((await versions()).readerGeneration).not.toBe(before.readerGeneration);
     expect(errors).toEqual([]);
-    expect(await region.getByRole("textbox", { name: "Comment" }).inputValue()).toBe(draft);
-    expect(await region.getByRole("combobox", { name: "Comment target" }).textContent()).toContain("e1: Host restart");
-    expect(await historical.getByRole("textbox", { name: "Comment" }).inputValue()).toBe("Keep this historical passage attached to revision one.");
-    expect(await historical.locator("form blockquote").textContent()).toBe("Host restart");
-    expect(await whole.getByRole("textbox", { name: "Comment" }).inputValue()).toBe("Whole block draft, still unsent.");
-    expect(await whole.getByRole("textbox", { name: "Comment" }).evaluate(el => document.activeElement === el)).toBe(true);
-    expect(await whole.getByRole("combobox", { name: "Comment target" }).textContent()).toContain("Whole Result block");
+    expect(await historical.isVisible()).toBe(true);
+    expect(await longResult.getByText(/^Keep reading the captured evidence/).isVisible()).toBe(true);
     expect(await page.evaluate(() => location.hash)).toBe(position.hash);
     expect(Math.abs(await page.evaluate(() => scrollY) - position.y)).toBeLessThan(4);
-    expect(commentWrites).toBe(0);
-    expect((await comments()).comments).toEqual([]);
-    await region.getByRole("button", { name: "Save comment", exact: true }).click();
-    await historical.getByText(draft, { exact: true }).waitFor();
-    expect((await comments()).comments).toMatchObject([{ result: seed.refs.evidence, revision: 1, edit: null, anchor: { kind: "entry", entry: "e1" }, text: draft }]);
-    expect(commentWrites).toBe(1);
-    await historical.getByRole("button", { name: "Save comment", exact: true }).click();
-    await historical.getByText("Keep this historical passage attached to revision one.", { exact: true }).waitFor();
-    expect((await comments()).comments).toMatchObject([
-      { result: seed.refs.evidence, revision: 1, edit: null, anchor: { kind: "entry", entry: "e1" }, text: draft },
-      { result: seed.refs.evidence, revision: 1, edit: null, anchor: { kind: "text", quote: "Host restart" }, text: "Keep this historical passage attached to revision one." },
-    ]);
+    expect(readerWrites).toBe(0);
   } finally {
     await browser.close();
     cli(["host", "stop"]);

@@ -16,6 +16,12 @@ Accept the caller's chain facts. Follow these rules in skill://implement/END-STA
 
 Follow `skill://flow-page`'s "Stage entry/exit line" and "Every ask in a Flow" for all user questions through `ask`, including Flow CLI publication and separate answer recording. Follow END-STATE.md's "Publish delivery progress" and track verification and landing tasks per PR.
 
+Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+
+Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
+
+Use `bigger` for a bigger decision. Use `clears` when the question stands in for a blocker. A blocker's text says what it waits for and how to clear it. A figure on a Result about a decision shows what was chosen, not the choices again.
+
 ## 0. Establish the frontier
 
 For a fresh standalone ship run, [initialize one ledger](../tdd/references/costly-use.md#initialize-once) for the stack in this run's Scratch entry. On resume use the recorded path. In a chained run, use the delivery caller's recorded ledger instead. Hold affected proof if the original is unavailable.

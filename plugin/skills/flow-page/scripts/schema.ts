@@ -14,7 +14,13 @@ export const flows = sqliteTable("flows", {
   title: text("title").notNull(),
   created: text("created").notNull(),
   closed: text("closed"),
+  revisionAt: integer("revision_at"),
+  stampedRevision: integer("stamped_revision"),
 }, table => [index("flows_closed").on(table.closed), index("flows_folder").on(table.folder)]);
+export const flowActivity = sqliteTable("flow_activity", {
+  id: integer("id").primaryKey(),
+  recordedSince: integer("recorded_since").notNull(),
+});
 export const identities = sqliteTable("identities", { id: text("id").primaryKey() });
 export const aliases = sqliteTable("aliases", {
   flow: text("flow").notNull(),
