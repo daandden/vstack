@@ -61,7 +61,7 @@ async function doopCheck(target: DoopTarget): Promise<Result> {
   });
   const { stdout, stderr, code, timedOut } = await runCommand(
     [Bun.which("bun") ?? process.execPath, DOOP_SERVICE, "check", "--json", ...args],
-    { timeout: DOOP_CHECK_MS },
+    { timeout: DOOP_CHECK_MS, termGrace: 250 },
   );
   if (timedOut) return warnUnreported(`it did not finish within ${DOOP_CHECK_MS / 1000} seconds`);
   if (code !== 0) return warnUnreported(`exit ${code}: ${stderr.trim() || stdout.trim()}`);

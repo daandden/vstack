@@ -300,22 +300,43 @@ async function update(target: Target, say: (line: string) => void): Promise<Outc
     const h = await waitHealthy(plist);
     return h.ok ? null : unhealthy(h);
   };
-  const recoveryMessage = async (message: string) => {
+  const releaseCommands = (tag: string) => [
+    ["git", "switch", "--detach", tag],
+    ["bun", "install", "--frozen-lockfile"],
+    ["bun", "run", "build"],
+  ];
+  const prepareRelease = async (commands: string[][]) => {
+    while (commands.length) {
+      const cmd = commands[0]!;
+      const result = cmd[0] === "git"
+        ? await git(dir, ...cmd.slice(1))
+        : await run(cmd, { cwd: dir, timeout: UPDATE_COMMAND_MS });
+      if (result.code !== 0) return `${cmd.join(" ")} failed: ${result.stderr.trim()}`;
+      commands.shift();
+    }
+    return null;
+  };
+  const recoveryMessage = async (message: string, restore?: string[][]) => {
     const bootstrap = `launchctl bootstrap ${domain()} ${quote(plist)}`;
+    const remaining = () => [
+      ...(restore?.length ? [`cd ${quote(dir)}`, ...restore.map((cmd) => cmd.map(quote).join(" "))] : []),
+      bootstrap,
+      `bun ${quote(SCRIPT)} check --plist ${quote(plist)}`,
+    ].join(" && ");
     const stillLoaded = (failure: string) =>
-      `${message}. Could not stop the job after its health check failed. ${failure}. Run launchctl bootout ${job()}, then ${bootstrap}`;
-    if (loaded) {
+      `${message}. Could not stop the job after its health check failed. ${failure}. Run launchctl bootout ${job()} && ${remaining()}`;
+    if (loaded || restore) {
       const reset = bootstrapped ? await stop() : null;
       if (reset) return stillLoaded(reset);
-      const failure = await start();
-      if (!failure) return `${message}. Doop was started again.`;
+      const failure = (restore ? await prepareRelease(restore) : null) ?? await start();
+      if (!failure) return `${message}. Doop was started again${restore ? ` at ${current}` : ""}.`;
       message += `. Recovery failed: ${failure}`;
     }
     if (bootstrapped) {
       const failure = await stop();
       if (failure) return stillLoaded(failure);
     }
-    return `${message}. Doop is stopped. Run ${bootstrap}`;
+    return `${message}. Doop is stopped. Run ${remaining()}`;
   };
 
   if (latest === current) {
@@ -356,17 +377,9 @@ async function update(target: Target, say: (line: string) => void): Promise<Outc
     throw new Error(await recoveryMessage(`backup failed: ${archived.stderr.trim()}. The release was not changed`));
   }
   say(`Backup saved: ${backup}`);
-  const step = (what: string, result: { code: number; stderr: string }) => {
-    if (result.code !== 0) throw new Error(`${what} failed: ${result.stderr.trim()}`);
-  };
-  try {
-    step(`git switch --detach ${latest}`, await git(dir, "switch", "--detach", latest));
-    step("bun install --frozen-lockfile", await run(["bun", "install", "--frozen-lockfile"], { cwd: dir, timeout: UPDATE_COMMAND_MS }));
-    step("bun run build", await run(["bun", "run", "build"], { cwd: dir, timeout: UPDATE_COMMAND_MS }));
-    const failure = await start();
-    if (failure) throw new Error(failure);
-  } catch (error) {
-    throw new FailedAfterBackup(await recoveryMessage((error as Error).message), backup);
+  const failure = await prepareRelease(releaseCommands(latest)) ?? await start();
+  if (failure) {
+    throw new FailedAfterBackup(await recoveryMessage(failure, releaseCommands(current)), backup);
   }
   say(`Doop ${latest} is running (was ${current}).`);
   return { result: "updated", from: current, to: latest, backup };

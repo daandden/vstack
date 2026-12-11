@@ -28,6 +28,7 @@ bash:
 `;
 const KEY = { TYPESAFE_API_KEY: "fake-typesafe-key" };
 const DOOP_SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "doop", "scripts", "doop-service.ts");
+const RUN_COMMAND = join(import.meta.dir, "..", "plugin", "skills", "doop", "scripts", "run-command.ts");
 const DOOP_PLIST = "/Users/maintainer/doop/.doop-local/design.doop.local.plist";
 const DOOP_HEALTHY = {
   state: "running",
@@ -77,7 +78,7 @@ function machineFixture(options: {
   const doopLog = join(root, "doop.log");
   const doopReport = typeof options.doop === "string" ? "" : JSON.stringify(options.doop ?? DOOP_HEALTHY);
   const doopBody = options.doop === "crash" ? "echo 'doop-service crashed' >&2; exit 3"
-    : options.doop === "stall" ? `echo "$$" > '${doopLog}.pid'; exec '${Bun.which("sleep")}' 40`
+    : options.doop === "stall" ? `echo "$$" > '${doopLog}.pid'; exec '${process.execPath}' '${join(root, "nested.ts")}'`
     : options.doop === "service" ? `exec '${process.execPath}' "$@"`
     : `printf '%s\\n' '${doopReport}'`;
   writeFileSync(join(bin, "bun"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${doopLog}'\n${doopBody}\n`, { mode: 0o755 });
@@ -437,16 +438,33 @@ test("a stalled lsof cannot outlive the real Doop check", () => {
   }
 }, 30_000);
 
-test("a Doop check that stalls past its deadline warns instead of hanging setup", () => {
+test("the Doop deadline warns and stops even a separately detached probe", () => {
   const f = machineFixture({ doop: "stall" });
+  const probePid = join(f.root, "probe.pid");
+  writeFileSync(join(f.root, "nested.ts"), `
+    import { runCommand } from ${JSON.stringify(RUN_COMMAND)};
+    await runCommand(["/bin/sh", "-c", ${JSON.stringify(`echo "$$" > '${probePid}'; trap '' TERM; exec '${Bun.which("sleep")}' 40`)}], { timeout: 40_000 });
+  `);
   const started = performance.now();
-  const r = f.invoke(["--json"]);
-  const elapsed = performance.now() - started;
-  expect(elapsed).toBeGreaterThanOrEqual(20_000);
-  expect(elapsed).toBeLessThan(30_000);
-  expect(r.code).toBe(0);
-  expect(JSON.parse(r.stdout).checks.find((c: Check) => c.id === 15)).toMatchObject({ id: 15, name: "local Doop", status: "warn" });
-  expect(processExists(Number(readFileSync(join(f.root, "doop.log.pid"), "utf8")))).toBe(false);
+  try {
+    const r = f.invoke(["--json"]);
+    const elapsed = performance.now() - started;
+    expect(elapsed).toBeGreaterThanOrEqual(20_000);
+    expect(elapsed).toBeLessThan(30_000);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout).checks.find((c: Check) => c.id === 15)).toMatchObject({
+      id: 15, name: "local Doop", status: "warn", detail: expect.stringContaining("did not finish within 20 seconds"),
+    });
+    expect(processExists(Number(readFileSync(join(f.root, "doop.log.pid"), "utf8")))).toBe(false);
+    const pid = readFileSync(probePid, "utf8").trim();
+    const state = Bun.spawnSync(["/bin/ps", "-o", "state=", "-p", pid]).stdout.toString().trim();
+    expect(state === "" || state.startsWith("Z")).toBe(true);
+  } finally {
+    if (existsSync(probePid)) {
+      const pid = Number(readFileSync(probePid, "utf8"));
+      if (processExists(pid)) process.kill(pid, "SIGKILL");
+    }
+  }
 }, 35_000);
 
 test.each([

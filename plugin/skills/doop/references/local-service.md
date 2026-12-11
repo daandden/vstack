@@ -34,4 +34,6 @@ Update refuses a missing, not-found, or not-supported install, a loaded job from
 3. Back up `<install>/data` and the env file to `${DOOP_BACKUP_DIR:-$HOME/.local/share/doop-backups}/doop-<release>-<unique>/state.tar.gz`.
 4. Switch the checkout to the tag, run `bun install --frozen-lockfile` and `bun run build`, start the job from the plist, and wait for `/healthz`.
 
-A failure after the backup names the backup. The script supersedes a hand-installed `.doop-local/update.sh`. Removing that copy is the user's action.
+A failure after the backup names the backup. If switching, installing, building, or starting the new release fails, update switches back to the previous release and rebuilds it before starting Doop. A restart counts as successful only when `/healthz` passes. If recovery fails, update prints the remaining commands and does not leave an unhealthy job running if it can stop it.
+
+The script supersedes a hand-installed `.doop-local/update.sh`. Removing that copy is the user's action.
