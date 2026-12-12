@@ -55,7 +55,7 @@ A required step starts with the word Step, its ID in code formatting, and a colo
 An ID is unique across the map and `../SKILL.md`. Keep an ID when its step's wording changes. Give a new step a new ID, and never reuse a removed ID for another action. A caller copies the IDs it requires into `expected.json` under `skill://ship/references/verdict-record.md`. List every ID, and check that none repeats:
 
 ```sh
-grep -ho 'Step `[^`]*`' "$SKILL_DIR/SKILL.md" "$SKILL_DIR"/features/*.md | sort | uniq -d
+grep -Eho 'Step `[^`]+`:' "$SKILL_DIR/SKILL.md" "$SKILL_DIR"/features/*.md | sed 's/:$//' | sort | uniq -d
 ```
 
 Drop `| uniq -d` to print the full list. The check prints nothing when every ID is unique.
