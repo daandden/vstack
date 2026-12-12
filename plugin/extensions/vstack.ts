@@ -414,7 +414,7 @@ function readMattSkills(addons: Iterable<string>): Set<string> {
 const JUDGE_DEADLINE_MS = 4000;
 const INTENT_LIMIT = 10_000;
 const PRECEDENCE = " When a principle conflicts with the steps of the running Matt skill or its Addons, those steps win.";
-const JUDGED_AGENTS = new Set(["vstack-explorer", "vstack-worker", "vstack-verifier"]);
+const JUDGED_AGENTS = new Set(["vstack-explorer", "vstack-reviewer", "vstack-worker", "vstack-verifier"]);
 
 function isVisibleSkillStart(entry: any): boolean {
   return entry.type === "custom_message" && entry.customType === "skill-prompt" && entry.display !== false;

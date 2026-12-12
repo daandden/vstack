@@ -21,7 +21,7 @@ items:
     tree: a8ef561571acbb611de8ff19ba6da75b197c63a8
     disposition: adapt
     artifacts: [plugin/skills/code-review]
-    reason: "PR pinning accepts MCP Code hosts without operation rows, selects read-pr by descriptions and schemas, and fetches exact commits through project facts. It retains CLI rows and review axes and fetches originating tracker keys and comments through current descriptions, schemas, and recorded facts (#204, #207, ADR 0035). Flow publication is conditional and chat keeps the full output (#321, ADR 0046). Review rounds use Decision briefs (#566). PR review reads source from Git objects at the head commit and runs executed Blast radius in an omp Isolated clone (#638)."
+    reason: "PR pinning accepts MCP Code hosts without operation rows, selects read-pr by descriptions and schemas, and fetches exact commits through project facts. It retains CLI rows and review axes and fetches originating tracker keys and comments through current descriptions, schemas, and recorded facts (#204, #207, ADR 0035). Flow publication is conditional and chat keeps the full output (#321, ADR 0046). Review rounds use Decision briefs (#566). PR review reads source from Git objects at the head commit and runs executed Blast radius in an omp Isolated clone (#638). Each axis runs on vstack-reviewer, so review has its own model key (#743)."
   - id: matt/codebase-design
     upstream: matt
     kind: skill
@@ -1409,6 +1409,7 @@ originals:
   - plugin/skills/open-pencil
   - plugin/LICENSE-cloudflare-skills
   - plugin/skills/doop
+  - plugin/agents/vstack-reviewer.md
 utility:
   - plugin/skills/unslop
   - plugin/skills/technical-writing

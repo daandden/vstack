@@ -69,6 +69,35 @@ Read-only motion audits reach [improve-animations](plugin/skills/improve-animati
 
 Use [`/skill:in-your-own-words`](plugin/skills/in-your-own-words/SKILL.md) to clarify a request without starting the task. It restates your intent, teaches expert terms with checked sources, and uses those terms to rewrite your description without widening its scope. The rewrite stays separate from the restatement.
 
+## Subagent models
+
+vstack's agents set no model. Each subagent runs on the model of the session that starts it, the Session model, unless `task.agentModelOverrides` in your omp settings has a key for its agent name. An agent with a key passes that model on to the subagents it starts that have no key of their own. `/skill:setup-vstack` prints every `vstack-` key as a note in its check 3.
+
+| Agent | Work |
+| --- | --- |
+| `vstack-explorer` | Routine fact-finding: grilling facts, how and explain, forensics parsing, implement-spec exploration notes, maintain-app-verification feature reads, and improve-codebase-architecture and improve-animations audits. It also runs Design It Twice designs, compare-attempts' cross-judge, skill-creator's blind-comparison analysis, figure eval judges, the draft checks of to-spec, to-tickets, and wayfinder, tune-llm-flow hypothesis analysis, and interrogate replays. |
+| `vstack-reviewer` | Each code-review axis: Standards, Spec, and Blast radius. When only Standards runs, code-review starts one reviewer. Otherwise it starts one fresh reviewer per axis in one batch. |
+| `vstack-worker` | Writing in its own tree: implementation, review fixes, Hand edit drafts, compare-attempts and hillclimb runs, research, wayfinder research, forensics live runs, figure eval drawings, and interrogate adversaries. |
+| `vstack-verifier` | Final proof of a committed head through the project's Verify skill. |
+| `vstack-merger` | Landing implement-spec patches on the integration branch. |
+| `vstack-scout` | clean-wt and clean-adr investigations. |
+| `vstack-comment-critic` | prune-comments. |
+
+One key still sets one model for every kind of work its agent does. A `vstack-explorer` key moves routine fact-finding together with designs, judging, and draft checks. That key also sets the model of each `vstack-explorer` that a `vstack-worker`, `vstack-verifier`, or `vstack-comment-critic` starts, because a subagent's own key wins over the model its parent passes on. A `vstack-worker` key moves implementation together with research and adversaries. The figure eval procedure sets a session-only `vstack-explorer` key for its judges, which also moves that session's fact-finding.
+
+### Give code review its own model
+
+Before `vstack-reviewer`, code-review's reviewers ran as `vstack-explorer`, so one `vstack-explorer` key set both models. Now, when only `vstack-explorer` has a key, code review runs on the Session model of the session that runs code-review. vstack never changes your settings.
+
+To keep your current review model and move exploration to `@smol`:
+
+1. Read your keys with `omp config get task.agentModelOverrides`. `omp config set` replaces the whole map, so keep every key you see in the commands below.
+2. Copy the `vstack-explorer` value to `vstack-reviewer`. For a `vstack-explorer` value of `@task`, run `omp config set task.agentModelOverrides '{"vstack-explorer":"@task","vstack-reviewer":"@task"}'`.
+3. Change `vstack-explorer` to `@smol` with `omp config set task.agentModelOverrides '{"vstack-explorer":"@smol","vstack-reviewer":"@task"}'`.
+4. Start a new omp session and run `/skill:setup-vstack`. Its check 3 note names `vstack-explorer (@smol)` and `vstack-reviewer (@task)`.
+
+To return code review to the Session model, remove the `vstack-reviewer` key.
+
 ## Documentation
 
 - [Maintainer guide](docs/maintainer.md): layout, checks, Upstreams, Updates, and versioning.

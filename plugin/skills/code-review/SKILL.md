@@ -9,7 +9,7 @@ Review the supplied change scope against the fixed point on separate axes:
 - Spec checks the originating issue or spec.
 - Blast radius runs blast-radius only in a run when the diff touches what outside code depends on, or the user requests it.
 
-Each axis runs in a fresh context window so that findings from one do not mask another.
+Each axis runs in its own fresh `vstack-reviewer` so that findings from one do not mask another.
 
 Resolve the absolute vstack root through the Private-mode rule once. Read `docs/vstack/issue-tracker.md` under that root in Standard mode, or `<vstack root>/config/issue-tracker.md` in Private mode. If it is missing, stop and tell the user to run `/skill:setup-vstack`. Subagents use the supplied root, never resolve it again.
 
@@ -103,11 +103,11 @@ Count the axes that run through the lines below, leaving out a PR's Blast radius
 
 Before this step, read skill://vstack-fan-out.
 
-Fan-out (skill://vstack-fan-out): parts: one per axis that runs. One `task` call; `tasks[]` has one item per part, each with `agent: "vstack-explorer"`. Each `task`: that axis's reviewer prompt below, the vstack root, the Scratch dir and session id. Wait for every result. If they cannot start, stop: publish the affected axes as blocked through step 5 and report code-review as not run.
+Fan-out (skill://vstack-fan-out): parts: one per axis that runs. One `task` call; `tasks[]` has one item per part, each with `agent: "vstack-reviewer"`. Each `task`: that axis's reviewer prompt below, the vstack root, the Scratch dir and session id. Wait for every result. If they cannot start, stop: publish the affected axes as blocked through step 5 and report code-review as not run.
 
 Issue the reviewer calls together in the foreground and aggregate every returned report.
 
-Spawn one `vstack-explorer` via `task` (`agent: "vstack-explorer"`): the Standards reviewer prompt below, the vstack root. Wait for its result. If it cannot be spawned, stop: publish Standards as blocked through step 5 and report code-review as not run.
+Spawn one `vstack-reviewer` via `task` (`agent: "vstack-reviewer"`): the Standards reviewer prompt below, the vstack root. Wait for its result. If it cannot be spawned, stop: publish Standards as blocked through step 5 and report code-review as not run.
 
 The Standards reviewer prompt must include:
 

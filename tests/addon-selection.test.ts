@@ -99,6 +99,13 @@ describe("Principle picks in subagent sessions", () => {
     expect(judge.calls).toHaveLength(1);
     expect(judge.calls[0]!.signal?.aborted).toBe(true);
   }, 6000);
+  test("a code-review reviewer in a Matt run gets principle picks from its brief", async () => {
+    judgeAnswers({ "principle-prove-it-works": .9 });
+    await registerMainSession(fakeHost(running));
+    const [result]: any = await child("vstack-reviewer").emit("before_agent_start", { prompt: brief("Review the Standards axis of the pinned diff") });
+    expect(result.message.customType).toBe("vstack-addons");
+    expect(result.message.content).toContain("skill://principle-prove-it-works");
+  });
   test("the comment critic, omp's own agents, and /tan clones get no picks", async () => {
     judgeAnswers({ "principle-prove-it-works": .9 });
     await registerMainSession(fakeHost(running));

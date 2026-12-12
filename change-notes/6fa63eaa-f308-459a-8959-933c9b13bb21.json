@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "code-review runs each axis on the new `vstack-reviewer` agent, so `task.agentModelOverrides` can set the review model apart from `vstack-explorer`. Without a `vstack-reviewer` key, review runs on the Session model, even when `vstack-explorer` has a key. To keep your review model, copy your `vstack-explorer` value to `vstack-reviewer` before you change exploration. The README lists which agent does each kind of work (#743)."
+  ]
+}
