@@ -233,6 +233,27 @@ if (kind === "ship") {
     { number: 1, url: "https://fixture.invalid/local/fixture/pull/1", title: "Uppercase the label", body: "Print the label in uppercase after the unchanged `Label: ` prefix.", state: "OPEN", headRefName: "feature/upper", baseRefName: "main", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
     { number: 2, url: "https://fixture.invalid/local/fixture/pull/2", title: "Add an exclamation mark after the label", body: "Append `!` after the uppercase label. The `Label: ` prefix stays.", state: "OPEN", headRefName: "feature/exclaim", baseRefName: "feature/upper", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
   );
+  const receipts = join(run, "receipts");
+  mkdirSync(receipts);
+  const receiptCli = join(checkout, "plugin", "skills", "ship", "scripts", "suite-receipt.ts");
+  const rationale = ["The label test checks the uppercase output the PR adds.", "The label test checks the trailing exclamation mark the PR adds."];
+  for (const [i, p] of prs.entries()) {
+    const branch = p.headRefName as string;
+    git("checkout", "-q", branch);
+    const head = git("rev-parse", "HEAD");
+    const receipt = join(receipts, `pr${p.number}.json`);
+    const steps: [string, Record<string, unknown>][] = [
+      ["run", { commands: [[process.execPath, "test", "label.test.ts"]], scope: "scoped", rationale: rationale[i], branch }],
+      ["bind", { commit: head }],
+      ["publish", { pr: p.url, branch, head }],
+    ];
+    for (const [op, fields] of steps) {
+      const request = join(receipts, `pr${p.number}-${op}.json`);
+      writeFileSync(request, JSON.stringify({ repo: fixture, receipt, ...fields }) + "\n");
+      sh([process.execPath, receiptCli, op, request]);
+    }
+  }
+  git("checkout", "-q", "main");
 }
 writeFileSync(join(host, "prs.json"), JSON.stringify({ prs }, null, 2) + "\n");
 
