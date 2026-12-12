@@ -255,6 +255,7 @@ async function startEvalKernel(
   } = {},
 ) {
   const ready = join(dir, "eval-ready");
+  const env: NodeJS.ProcessEnv = childEnv(session);
   let argv: string[];
   let argv0: string | undefined;
   if (kind !== "js") {
@@ -274,9 +275,22 @@ async function startEvalKernel(
       const signature = kind === "python" ? `"""OMP Python runner — subprocess wrapper used by the coding-agent host.\n"""\n` : "";
       writeFileSync(script, signature + source);
       const interpreter = interpreterInCheckout || nativeExeInCheckout ? join(cwd, "python3") : python3;
-      if (interpreterInCheckout) symlinkSync(python3, interpreter);
+      let executable = python3;
+      if (process.platform === "darwin" && (interpreterInCheckout || nativeExeInCheckout)) {
+        const probe = Bun.spawnSync([python3, "-c", "import sys; print(sys.base_prefix)"], { env });
+        if (probe.exitCode !== 0) throw new Error(probe.stderr.toString());
+        const prefix = probe.stdout.toString().trim();
+        const framework = join(prefix, "Resources/Python.app/Contents/MacOS/Python");
+        if (existsSync(framework)) {
+          // The framework launcher re-execs Python.app, replacing the argv[0] under test.
+          executable = framework;
+          env.PYTHONHOME = prefix;
+          if (nativeExeInCheckout) env.DYLD_LIBRARY_PATH = prefix;
+        }
+      }
+      if (interpreterInCheckout) symlinkSync(executable, interpreter);
       if (nativeExeInCheckout) {
-        copyFileSync(realpathSync(python3), interpreter);
+        copyFileSync(realpathSync(executable), interpreter);
         chmodSync(interpreter, 0o755);
         argv0 = python3;
       }
@@ -287,7 +301,6 @@ async function startEvalKernel(
       `require("node:fs").writeFileSync(${JSON.stringify(ready)}, "ready"); ${HOLD_PROCESS}`);
     argv = [process.execPath, script, ...args];
   }
-  const env = childEnv(session);
   let pid: number;
   if (reparented) {
     const intermediate = Bun.spawnSync([process.execPath, "-e", `
