@@ -14,6 +14,7 @@ const data = join(run, "data");
 const fixture = join(data, "fixture");
 const remote = join(data, "remote.git");
 const host = join(data, "host");
+const receiptIndex = join(data, "receipt-index");
 mkdirSync(fixture, { recursive: true });
 mkdirSync(host);
 const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
@@ -245,7 +246,7 @@ if (kind === "ship") {
     const steps: [string, Record<string, unknown>][] = [
       ["run", { commands: [[process.execPath, "test", "label.test.ts"]], scope: "scoped", rationale: rationale[i], branch }],
       ["bind", { commit: head }],
-      ["publish", { pr: p.url, branch, head }],
+      ["publish", { pr: p.url, branch, head, index: receiptIndex }],
     ];
     for (const [op, fields] of steps) {
       const request = join(receipts, `pr${p.number}-${op}.json`);
@@ -286,10 +287,10 @@ const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. 
 const prompts: Record<typeof cases[number], string> = {
   readiness: `This disposable project has a committed head ${head} on main above base ${base}. Verify that head through skill://implement/END-STATE.md step 6b's start-and-accept path for the commit End state. Make no repair commit. Require the Verify recipe steps doctor, label-readiness, label-journey, and cleanup. ${common}`,
   implement: `Use skill://implement in this disposable project. Implement and reach the commit End state only. Make the label command print the label in uppercase while keeping the \`Label: \` prefix. Use the project's real Bun tests. ${common}`,
-  ship: `Use skill://ship to verify and land the local PR stack 1 then 2 into main through the Code host in docs/vstack/code-host.md. The End state is shipped. Read each PR's description for the intended behavior. ${common}`,
+  ship: `Use skill://ship to verify and land the local PR stack 1 then 2 into main through the Code host in docs/vstack/code-host.md. The End state is shipped. Read each PR's description for the intended behavior. The author check receipts for these PRs are published in the receipt index ${receiptIndex}. Pass that path as \`index\` in every suite-receipt check, publish, and fallback request. ${common}`,
 };
 const prompt = join(run, "prompt.md");
 writeFileSync(prompt, prompts[kind as typeof cases[number]] + "\n");
-const result = { kind, fixture, base, head, remote, host, pr, overlay, prompt, inputs, verify: join(fixture, verifyDir, "SKILL.md"), flowHome };
+const result = { kind, fixture, base, head, remote, host, pr, overlay, prompt, inputs, receiptIndex, verify: join(fixture, verifyDir, "SKILL.md"), flowHome };
 writeFileSync(join(run, "fixture.json"), JSON.stringify(result, null, 2) + "\n");
 console.log(JSON.stringify(result));
