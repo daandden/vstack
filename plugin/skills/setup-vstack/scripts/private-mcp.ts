@@ -1,33 +1,8 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
+import { creatorGit, fail, git, isExcluded, isTracked, namedHookSettings, requireRegularDirectory, shell } from "./private-guards.ts";
 
-function creatorGit() {
-  const executable = Bun.which("git");
-  if (!executable) fail("Git is absent from the creator's PATH. Select Git 2.54 or later and rerun Private MCP setup.");
-  const version = Bun.spawnSync([executable, "--version"], { stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
-  const match = /^git version (\d+)\.(\d+)(?:\.|$)/.exec(version);
-  let supported = !!match && (+match[1]! > 2 || (+match[1]! === 2 && +match[2]! >= 54));
-  if (supported) {
-    const dir = mkdtempSync(join(tmpdir(), "vstack-git-hook-probe-"));
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
-    Object.assign(env, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
-    try {
-      const init = Bun.spawnSync([executable, "init", "-q", dir], { env, stdout: "pipe", stderr: "pipe" });
-      const probe = Bun.spawnSync([executable, "-c", "hook.vstack-capability.event=post-checkout", "-c", "hook.vstack-capability.command=printf vstack-config-hook-supported", "hook", "run", "--ignore-missing", "post-checkout", "--", "0".repeat(40), "0".repeat(40), "1"], { cwd: dir, env, stdout: "pipe", stderr: "pipe" });
-      supported = init.exitCode === 0 && probe.exitCode === 0 && probe.stderr.toString() === "vstack-config-hook-supported";
-    } finally { rmSync(dir, { recursive: true, force: true }); }
-  }
-  return { executable, version, supported, remedy: supported ? null : "Select configuration-hook-capable Git 2.54 or later in the worktree creator's PATH, then rerun setup. Machine-wide Git selection was not changed." };
-}
-
-function fail(message: string): never { throw new Error(message); }
-function git(root: string, ...args: string[]) {
-  const p = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, GIT_LITERAL_PATHSPECS: "1" } });
-  if (p.exitCode !== 0) fail(`Git failed while checking repository metadata (${args[0]}).`);
-  return p.stdout.toString().trim();
-}
 function paths() {
   const root = realpathSync(git(process.cwd(), "rev-parse", "--show-toplevel"));
   const common = realpathSync(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"));
@@ -36,10 +11,7 @@ function paths() {
   return { root, common, main, destination: join(main, ".omp/mcp.json"), shared: join(common, "vstack/mcp/mcp.json"), exclude: join(common, "info/exclude") };
 }
 function localDirectory(path: string) {
-  try {
-    const st = lstatSync(path);
-    if (!st.isDirectory() || st.isSymbolicLink()) fail(`Private MCP parent is not a regular directory: ${path}. Existing configuration preserved.`);
-  } catch (error: any) { if (error.code !== "ENOENT") throw error; }
+  requireRegularDirectory(path, `Private MCP parent is not a regular directory: ${path}. Existing configuration preserved.`);
 }
 function localMetadata(p: ReturnType<typeof paths>) {
   for (const directory of [join(p.common, "vstack"), dirname(p.shared), dirname(p.exclude)]) localDirectory(directory);
@@ -109,7 +81,6 @@ function atomic(path: string, bytes: string) {
   finally { if (existsSync(temp)) unlinkSync(temp); }
 }
 const HOOK = "hook.vstack-private-mcp";
-function shell(value: string) { return "'" + value.replaceAll("'", "'\\''") + "'"; }
 function hookCommand(common: string) {
   return `${shell(process.execPath)} ${shell(import.meta.path)} hook --common ${shell(common)}`;
 }
@@ -124,9 +95,7 @@ function initialWorktrees(root: string) {
     .filter(line => line.startsWith("worktree ")).map(line => worktreeIdentity(line.slice(9)));
 }
 function hookSettings(root: string, local: boolean) {
-  const result = Bun.spawnSync(["git", "config", ...(local ? ["--local"] : []), "--null", "--get-regexp", "^hook\\.vstack-private-mcp\\."], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0 && result.exitCode !== 1) fail("Cannot inspect Private MCP hook settings. Existing configuration preserved.");
-  return result.stdout.toString().split("\0").filter(Boolean).sort();
+  return namedHookSettings(root, HOOK, local, "Cannot inspect Private MCP hook settings. Existing configuration preserved.");
 }
 function ownedRegistration(p: ReturnType<typeof paths>) {
   const record = registrationPath(p.common); const input = snapshot(record);
@@ -169,17 +138,10 @@ function runHook(common: string, args: string[]) {
   mkdirSync(dirname(destination), { recursive: true }); symlinkSync(p.shared, destination);
 }
 function tracked(root: string) {
-  if (git(root, "ls-files", "--", ".omp/mcp.json")) return true;
-  const head = Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  if (head.exitCode === 1) return false;
-  if (head.exitCode !== 0) fail("Cannot inspect HEAD while checking the tracked MCP destination.");
-  return !!git(root, "ls-tree", "--name-only", "HEAD", "--", ".omp/mcp.json");
+  return isTracked(root, ".omp/mcp.json", "Cannot inspect HEAD while checking the tracked MCP destination.");
 }
 function requireExcluded(root: string) {
-  const result = Bun.spawnSync(["git", "check-ignore", "--no-index", "--quiet", "--", ".omp/mcp.json"], {
-    cwd: root, env: { ...process.env, GIT_LITERAL_PATHSPECS: "0" }, stdout: "pipe", stderr: "pipe",
-  });
-  if (result.exitCode !== 0) {
+  if (!isExcluded(root, ".omp/mcp.json")) {
     fail("Private MCP exclusion is ineffective. Settle higher-priority repository ignore rules for .omp/mcp.json separately, then rerun setup. Tracked ignores and global settings were not changed.");
   }
 }

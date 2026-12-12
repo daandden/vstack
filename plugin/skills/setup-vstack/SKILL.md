@@ -80,6 +80,7 @@ Run `project.ts state`. It prints JSON:
 - `missing_landing_method`: true when the mode's config directory has `code-host.md` and that file does not have exactly one `- Landing method: <method>` line that names one of its Code host's methods: `squash`, `merge`, or `rebase` for GitHub, `squash`, `merge`, `rebase_merge`, or `ff` for GitLab, and any lowercase method name for another host. An invalid line or a second line also makes it true. False when the one valid line is there or `code-host.md` is missing.
 - `block_file`: `CLAUDE.md` when it exists, else `AGENTS.md` when it exists, else null. `block_exists`: that file already holds a `## vstack` block. `block_file_dirty`: that file has uncommitted changes.
 - `private_mcp`: null outside Private mode. In Private mode, `pending` stays true until the main MCP link, canonical shared JSON, owned checkout hook, creator-selected Git capability, and narrow local exclusion are complete. `diagnostic` names an unresolved prerequisite without configuration values.
+- `private_skills`: null outside Private mode. In Private mode, `pending` stays true until every available checkout's untracked `.omp/config.yml` names the shared skill directory, the narrow local exclusion is in place, the user-level skill directories stay visible, and the owned checkout hook and creator-selected Git capability are complete. `name_conflicts` lists local skills that omp lists under a shared skill's name.
 
 Keep `block_file_dirty` from this first read for step 7. Edits that this run's Migration makes to the block file do not count.
 
@@ -95,7 +96,7 @@ Keep only Migration plan JSON files and the Private MCP `mcp-plan.json` and `mcp
 
 ### 3. Mode
 
-When `mode` is set, or Migration settled the mode, tell the user the mode and keep it. In Private mode, follow [references/private-mcp.md](references/private-mcp.md) before considering any shortcut below. That procedure reconciles raw configuration through explicit conflict choices and reports incomplete setup when a prerequisite remains. Then take the first branch that applies:
+When `mode` is set, or Migration settled the mode, tell the user the mode and keep it. In Private mode, follow [references/private-mcp.md](references/private-mcp.md) and then [references/private-skills.md](references/private-skills.md) before considering any shortcut below. The MCP procedure reconciles raw configuration through explicit conflict choices. The skills procedure configures shared skill discovery in every checkout. Each reports incomplete setup when a prerequisite remains. Then take the first branch that applies:
 
 - `missing_config` is empty, `missing_default_end_state` and `missing_landing_method` are false, and this run's Migration changed nothing: tell the user that every config file exists and that they can edit any of them directly. Skip to step 8.
 - `missing_config` is empty, `missing_default_end_state` and `missing_landing_method` are false, and this run's Migration changed files, in Standard mode: skip steps 4 and 5. Draft only the `## vstack` block in step 6. Go on to the commit in step 7.
@@ -105,7 +106,7 @@ When `mode` is set, or Migration settled the mode, tell the user the mode and ke
 When `mode` is null, call `ask` with one question and two options:
 
 - Standard (Recommended): the config is tracked in `docs/vstack/`, with a `## vstack` block in `CLAUDE.md` or `AGENTS.md`, and setup-vstack commits and pushes it.
-- Private: the config lives in `<vstack_root>/config/`, inside the git common dir, so every worktree of this repo shares it and git never tracks it. Setup also reconciles native MCP JSON into shared private storage, links the main checkout, and installs a repository-local named checkout hook for future worktrees. This requires creator-selected Git 2.54 or later with configuration-hook support. It adds only the MCP link's local exclusion, preserves existing hooks, and commits nothing. The `vstack-private-mode` rule sends every vstack skill to the shared root.
+- Private: the config lives in `<vstack_root>/config/`, inside the git common dir, so every worktree of this repo shares it and git never tracks it. Setup also reconciles native MCP JSON into shared private storage and links the main checkout. It lets omp discover every skill under `<vstack_root>/skills/` through each existing checkout's untracked `.omp/config.yml`. Two repository-local named checkout hooks cover future worktrees. This requires creator-selected Git 2.54 or later with configuration-hook support. It adds only the MCP link's and settings file's local exclusions, preserves existing hooks and settings, and commits nothing. The `vstack-private-mode` rule sends every vstack skill to the shared root.
 
 ### 4. Explore
 
@@ -286,8 +287,8 @@ Standard mode:
 Private mode:
 
 1. Write each drafted config file to `<vstack_root>/config/`: `issue-tracker.md`, `code-host.md`, `ci.md`, `triage-labels.md`, and `domain.md`, or only the missing ones on a re-run plus Section C's `code-host.md` cutover and the chosen default End state line and Landing method changes in an existing `code-host.md`. Creating that directory turns Private mode on for every worktree of this repo.
-2. Write no `## vstack` block, change no tracked file, and commit or push nothing. The only ignore-write exception is the narrow repository-local MCP-link exclusion in the Private MCP procedure. Leave every tracked ignore file and unrelated local exclusion unchanged.
-3. Follow [references/private-mcp.md](references/private-mcp.md) if this run has not completed it. Fresh setup runs it after step 1 creates the Private config directory.
+2. Write no `## vstack` block, change no tracked file, and commit or push nothing. The only ignore-write exceptions are the narrow repository-local exclusions in the Private MCP and Private skills procedures. Leave every tracked ignore file and unrelated local exclusion unchanged.
+3. Follow [references/private-mcp.md](references/private-mcp.md) and [references/private-skills.md](references/private-skills.md) if this run has not completed them. Fresh setup runs them after step 1 creates the Private config directory.
 
 In both modes, check each config that this run or its Migration wrote. For a CLI config, run its read-only Check command once. For an MCP config, call its pinned read-only Check tool exactly once with the recorded arguments. A config with no tool or an unsupported Check gets a reported gap, not an invented call.
 
@@ -298,6 +299,8 @@ On failure, print `WARN <config name>: <named tool or command and observed failu
 In the final chat reply, tell the user whether setup is complete, the mode, and the config paths. Repeat every machine line that still fails verbatim. Report the Migration outcome: applied and skipped items, remaining manual hits, and notices. When the user set up beside the Matt files, name the Matt files that remain. State any remaining failures, skipped sections with their reasons, and the next action.
 
 In Private mode, include the MCP procedure's outcome, canonical file path, recoverable-original paths, and inspected creator Git identity. A pending MCP prerequisite leaves setup incomplete even when every Markdown config exists. Tell the user to edit the canonical shared JSON file and run `/mcp reload`. Native project-scoped add, removal, enable, and disable commands can replace the link and are outside the sharing guarantee. Existing worktree MCP files stay outside this migration.
+
+Also include the skills procedure's outcome: the shared skill directory, each checkout's status, every conflict with its remedy, and every name conflict. A pending skills prerequisite also leaves setup incomplete. Tell the user that a skill added under `<vstack_root>/skills/` appears in the next omp session of every configured checkout, and that a checkout created without the hook needs this skill again.
 
 List the skills that read the config:
 
