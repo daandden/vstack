@@ -19,6 +19,9 @@ function seed(root: string) {
   writeFileSync(join(shared, "calc.ts"), "base\n");
   writeFileSync(join(shared, "deleted.txt"), "base\n");
   writeFileSync(join(shared, ".gitignore"), "input.*\n");
+  mkdirSync(join(shared, "shape", "nested"), { recursive: true });
+  writeFileSync(join(shared, "shape", "child"), "base\n");
+  writeFileSync(join(shared, "shape", "nested", "child"), "base\n");
   git(shared, "add", ".");
   git(shared, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline");
   git(root, "init", "-q", "--separate-git-dir", cloneGit, clone);
@@ -117,6 +120,34 @@ test("refuses intent-to-add before restoring a different staged and untracked st
   expect(result.exit).toBe(2);
   expect(JSON.parse(result.stdout)).toMatchObject({ state: "unavailable", error: expect.stringContaining("intent-to-add") });
   expect(statSync(join(f.clone, "intent"), { throwIfNoEntry: false })).toBeUndefined();
+}));
+
+function stageDirectoryReplacement(f: ReturnType<typeof seed>) {
+  git(f.shared, "rm", "-qr", "shape");
+  const file = join(f.shared, "shape");
+  writeFileSync(file, "staged\n");
+  git(f.shared, "add", "shape");
+  writeFileSync(file, "working\r\n");
+  chmodSync(file, 0o751);
+  capture(f);
+}
+
+test("restores a staged directory-to-file replacement with separate working bytes and mode", () => fixture(f => {
+  stageDirectoryReplacement(f);
+  expect(f.invoke("check", f.clone)).toMatchObject({ exit: 1 });
+  expect(f.invoke("restore", f.clone)).toMatchObject({ exit: 0, stdout: expect.stringContaining('"state":"restored"') });
+  expect(f.invoke("check", f.clone)).toMatchObject({ exit: 0, stdout: expect.stringContaining('"state":"match"') });
+  expect(git(f.clone, "write-tree")).toBe(git(f.shared, "write-tree"));
+  expect(readFileSync(join(f.clone, "shape"), "utf8")).toBe("working\r\n");
+  expect(statSync(join(f.clone, "shape")).mode & 0o777).toBe(0o751);
+}));
+
+test.each(["extra", "input.ignored"])("preserves unrecorded %s under a directory being replaced", name => fixture(f => {
+  stageDirectoryReplacement(f);
+  const extra = join(f.clone, "shape", "nested", name);
+  writeFileSync(extra, "keep\n");
+  expect(f.invoke("restore", f.clone)).toMatchObject({ exit: 2, stdout: expect.stringContaining('"state":"unavailable"') });
+  expect(readFileSync(extra, "utf8")).toBe("keep\n");
 }));
 
 test("captures and restores a staged file-to-directory replacement", () => fixture(f => {
