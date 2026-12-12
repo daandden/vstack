@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "When `/vstack-clean` partly deletes a session that keeps Retired Scratch, the report lists the entries it removed and names the entry that failed."
+  ]
+}

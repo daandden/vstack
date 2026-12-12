@@ -734,6 +734,34 @@ test.skipIf(process.platform === "win32")("selecting an ended session leaves nes
   }
 });
 
+test.skipIf(process.platform === "win32")("a partial session deletion reports removed and failing siblings beside retired Scratch", async () => {
+  const witness = await holdSessionLease(WITNESS, { home });
+  try {
+    const { attempt, oldFile } = retiredAttempts();
+    file(`shop/implement-spec/${SESSION}/run/695/attempt-3/out.txt`, "third", 2);
+    const parent = dirname(attempt);
+    const [first, second] = readdirSync(parent).map(name => join(parent, name)).filter(path => path !== attempt);
+    const args = ["--home", home, ...leaseArgs(), "--older-than", "1d"];
+    const session = clean(...args).json.rows.find((row: Listed) => row.kind === "session");
+    const result = runClean([...args, "--delete", session.snapshot], "remove", join(second!, "out.txt"));
+
+    expect(result.code).toBe(0);
+    expect(existsSync(first!)).toBe(false);
+    expect(existsSync(second!)).toBe(true);
+    expect(readFileSync(oldFile, "utf8")).toBe("old");
+    expect(readFileSync(join(attempt, ".vstack-scratch-retired"), "utf8")).toBe(`${SESSION}\n`);
+    const mark = join(root, "shop", "implement-spec", SESSION, ".vstack-scratch-session");
+    expect(readFileSync(mark, "utf8")).toBe(`${SESSION}\n`);
+    expect(result.json.deleted).toEqual([]);
+    expect(result.json.skipped).toEqual([]);
+    expect(result.json.partial).toEqual([expect.objectContaining({
+      kind: "session", removed: [first], failed_entries: [{ path: second, reason: "Injected removal failure" }],
+    })]);
+  } finally {
+    await stopSessionLeaseHolders([witness]);
+  }
+});
+
 test.skipIf(process.platform === "win32")("a newer retired folder does not reset the session row's age", async () => {
   const witness = await holdSessionLease(WITNESS, { home });
   try {
