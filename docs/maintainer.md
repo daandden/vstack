@@ -572,7 +572,7 @@ Pass file paths to `bun run test` to run only those files. The runner refuses th
 bun run test tests/flow-reader-foundation.browser.test.ts
 ```
 
-Direct `bun test` bypasses candidate preparation. It is suitable for focused non-browser tests, not evidence that a reader change works. `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` select the prepared app only for isolated `--home` hosts. Both are refused for the normal host. Reader changes still require `bun run reader:build`, the full maintainer gate before review, and independent verification of the committed head.
+Direct `bun test` bypasses candidate preparation. It is suitable for focused non-browser tests, not evidence that a reader change works. `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` select the prepared app only for isolated `--home` hosts. Both are refused for the normal host. For reader changes, run `bun run reader:build` and follow [implement's check selection](../plugin/skills/implement/END-STATE.md#check-selection) before review. The committed head still requires independent verification.
 
 The script runs every `*.browser.test.ts` file in its own Bun process after the other tests. Bun 1.3.14 closes Playwright's extra Chromium stdio descriptors a second time during garbage collection, and a later test's subprocess can own those numbers by then ([microsoft/playwright#42692](https://github.com/microsoft/playwright/issues/42692)). On Linux this throws `EBADF` in an unrelated test or leaves its subprocess wait hanging.
 

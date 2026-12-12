@@ -20,7 +20,7 @@ The delivery coordinator owns check selection for implement and implement-spec. 
 
 - Plan the checks before editing. Run them on the completed change after the last edit. Where omp forbids a run before or during the edit, record that limit instead of a red or green run. Record only red evidence that a run produced.
 - For a behavior-preserving change, such as a rename, run the project's static check. Without one, run the narrowest permitted focused test.
-- For a behavior change, run the named commands and cases that omp permits, the tests of affected callers, and tests of the changed behavior. Exercise named edge cases and required UI behavior.
+- For a behavior change, run the named commands that omp permits and test the changed behavior and affected callers. Cover every named case, including edge cases and required UI behavior, in the author check receipt. Prefer durable assertions at the affected seam. A separate smoke check cannot fill a gap in the receipt.
 - Run the full suite only when no narrower check covers the change and omp permits it.
 - When no permitted check meets a real requirement, keep the gap. Report exactly what stays unchecked and why, and count that proof as missing.
 - Route failures outside the change and its authorized scope through [Found defects](#found-defects).

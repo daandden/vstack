@@ -57,9 +57,18 @@ function existingEvidence(value: unknown, field: string): string {
   if (!existsSync(path) || !lstatSync(path).isFile()) throw new Error(`Missing ${field} evidence at ${path}.`);
   return path;
 }
-function argv(value: unknown, field: string): string[] {
+function nonemptyArray(value: unknown, field: string): unknown[] {
   if (!Array.isArray(value) || value.length === 0) throw new Error(`Set ${field} to a nonempty array.`);
-  return value.map(item => text(item, field));
+  return value;
+}
+function argv(value: unknown, field: string): string[] {
+  const args = nonemptyArray(value, field);
+  text(args[0], `${field} executable`);
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i];
+    if (typeof arg !== "string" || arg.includes("\0")) throw new Error(`Set ${field}[${i}] to a string without NUL.`);
+  }
+  return args as string[];
 }
 function oid(value: unknown, field: string): string {
   const id = text(value, field);
@@ -209,7 +218,7 @@ function review(value: unknown, from: string, to: string, receipt: Receipt): Rev
       throw new Error("A version 1 receipt records each later change with typecheck and covering-test evidence. For a change that only a static check covers, run a fresh author check receipt for the whole change instead.");
     }
     return { from_tree: from, to_tree: to, typecheck: existingEvidence(r.typecheck, "typecheck"),
-      tests: argv(r.tests, "covering tests").map(path => existingEvidence(path, "covering test")) };
+      tests: nonemptyArray(r.tests, "covering tests").map(path => existingEvidence(path, "covering test")) };
   }
   return { from_tree: from, to_tree: to, scope: scopeOf(r.scope, "reviewed scope"),
     rationale: text(r.rationale, "reviewed rationale"), checks: passedChecks(r.checks, "reviewed checks") };
@@ -259,21 +268,23 @@ async function runSuite(repo: string, path: string, request: Request, head?: str
   };
   writeJSON(path, { ...base, result: "incomplete", checks: [] } satisfies CheckReceipt, true);
   const checks: Check[] = [];
+  let problem: string | undefined;
   for (const [index, command] of commands.entries()) {
     const check = await runCheck(repo, command, `${path}.${index + 1}.stdout`, `${path}.${index + 1}.stderr`);
     checks.push(check);
     writeJSON(path, { ...base, result: "incomplete", checks } satisfies CheckReceipt);
-    if (check.exit_code !== 0) break;
-  }
-  let problem: string | undefined;
-  const stopped = checks.find(check => check.signal);
-  if (stopped) problem = `Check ${JSON.stringify(stopped.command)} stopped on ${stopped.signal} before it exited. Diagnose the interruption before a fresh run.`;
-  try {
-    if (git(repo, ["rev-parse", "HEAD"]) !== start ||
-        (localBranch && git(repo, ["symbolic-ref", "--short", "HEAD"]) !== localBranch) ||
-        snapshot(repo, dirname(path), inputs, head !== undefined) !== tested) problem = "Check inputs changed during the run.";
-  } catch (error) {
-    problem = String(error);
+    if (check.signal) {
+      problem = `Check ${JSON.stringify(check.command)} stopped on ${check.signal} before it exited. Diagnose the interruption before a fresh run.`;
+      break;
+    }
+    try {
+      if (git(repo, ["rev-parse", "HEAD"]) !== start ||
+          (localBranch && git(repo, ["symbolic-ref", "--short", "HEAD"]) !== localBranch) ||
+          snapshot(repo, dirname(path), inputs, head !== undefined) !== tested) problem = "Check inputs changed during the run.";
+    } catch (error) {
+      problem = String(error);
+    }
+    if (problem || check.exit_code !== 0) break;
   }
   const passed = checks.length === commands.length && checks.every(check => check.exit_code === 0);
   const record: CheckReceipt = {

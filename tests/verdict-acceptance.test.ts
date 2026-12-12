@@ -206,6 +206,30 @@ test("ship fallback suites read the observed PR head without including or moving
   expect(existsSync(result.result.checkout.path)).toBe(false);
 });
 
+test("scoped checks receive exact arguments and keep them through binding and readback", () => {
+  const f = suiteFixture();
+  const head = f.commit("args.ts", "console.log(JSON.stringify(Bun.argv.slice(2)));\n");
+  const inputs = ["", ":value", " \t ", " padded "];
+  const command = [process.execPath, "args.ts", ...inputs];
+  const gate = f.run("run", { branch: "delivery", ...selection([command]) });
+  expect(gate.code, JSON.stringify(gate.result)).toBe(0);
+  expect(JSON.parse(readFileSync(gate.result.record.checks[0].stdout, "utf8"))).toEqual(inputs);
+  expect(f.run("bind", { commit: head }).code).toBe(0);
+  expect(f.run("publish", { branch: "delivery", pr, head }).code).toBe(0);
+  const checked = f.run("check", { branch: "delivery", pr, head });
+  expect(checked.result.record).toMatchObject({ scope: "scoped", bound_commit: head, checks: [{ command }] });
+});
+
+test("invalid executables and arguments are refused before a check starts", () => {
+  const f = suiteFixture();
+  for (const command of [[], [""], [" \t"], [null], ["bun\0"], ["bun", 1], ["bun", "a\0b"]]) {
+    const refused = f.run("run", { branch: "delivery", ...selection([]), commands: [command] });
+    expect(refused.code).toBe(2);
+    expect(refused.result.error).toContain("commands argv");
+    expect(existsSync(f.receipt)).toBe(false);
+  }
+});
+
 test("a scoped receipt records its selection and binds a static-only review fix, but not an unproven change", () => {
   const f = suiteFixture();
   const integrated = f.commit("app", "feature\n");
@@ -239,6 +263,21 @@ test("a scoped receipt records its selection and binds a static-only review fix,
   const { check } = fixture();
   expect(check(passing(), { ...expected, author_suite: checked.result.author_suite }).result.author_suite).toEqual(checked.result.author_suite);
   expect(check(passing(), { ...expected, author_suite: { ...checked.result.author_suite, scope: "partial" } }).result.valid).toBe(false);
+});
+
+test("a later command cannot restore changed inputs to earn a passing receipt", () => {
+  const f = suiteFixture();
+  const gate = f.run("run", { branch: "delivery", ...selection([
+    [process.execPath, "-e", "await Bun.write('app', 'generated')"],
+    [process.execPath, "-e", "if (await Bun.file('app').text() !== 'generated') process.exit(1)"],
+    [process.execPath, "-e", "await Bun.write('app', 'base\\n')"],
+  ]) });
+  expect(gate).toMatchObject({ code: 2, result: {
+    record: { result: "unavailable", checks: [{ exit_code: 0 }] }, error: expect.stringContaining("inputs changed"),
+  } });
+  expect(gate.result.record.checks).toHaveLength(1);
+  expect(readFileSync(join(f.repo, "app"), "utf8")).toBe("generated");
+  expect(f.run("bind", { commit: f.base }).result.error).toContain("did not pass");
 });
 
 test("a failing check stops the selection, a signal stop is unavailable, and a cut-off run stays incomplete", async () => {
@@ -291,6 +330,7 @@ test("a legacy full-suite receipt keeps its version and legacy review evidence w
   expect(advance(f.delta(bound, fix, "static")).result.error).toContain("version 1");
   const typecheck = join(f.dir, "typecheck.log"), testLog = join(f.dir, "tests.log");
   writeFileSync(typecheck, "passed\n"); writeFileSync(testLog, "passed\n");
+  expect(advance({ from_tree: f.tree(bound), to_tree: f.tree(fix), typecheck, tests: [testLog, " "] }).result.error).toContain("covering test");
   expect(advance({ from_tree: f.tree(bound), to_tree: f.tree(fix), typecheck, tests: [testLog] }).code).toBe(0);
   expect(f.run("publish", { branch: "delivery", pr, head: fix }).code).toBe(0);
   expect(f.run("check", { branch: "delivery", pr, head: fix }).result.author_suite).toEqual({ receipt: f.receipt, tested_tree: f.tree(bound) });

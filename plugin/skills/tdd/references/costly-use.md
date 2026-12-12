@@ -78,7 +78,9 @@ Immediately before starting, require a successful caller-side [admission](../../
 
 ## Claim and measure execution
 
-Immediately before a command or journey, run `bun <tdd skill directory>/scripts/costly-use.ts claim <ledger> <execution.json>`. For a development check, supply `{ "execution": "<run-unique ID>", "use": <actual use object> }`. For final proof, include `"attempt": "<stable attempt ID>"` and `"phase": "initial"`. Use `"phase": "recovery"` only when the corresponding initial use was claimed and the existing rule permits an infrastructure rerun. The ledger permits one recovery start per attempt and proof step, even when the step has several activities.
+Prepare the run-owned working and evidence directories before claiming a start. Leave paths the command must create absent. Immediately before a command or journey, run `bun <tdd skill directory>/scripts/costly-use.ts claim <ledger> <execution.json>`. For a development check, supply `{ "execution": "<run-unique ID>", "use": <actual use object> }`. For final proof, include `"attempt": "<stable attempt ID>"` and `"phase": "initial"`.
+
+Use `"phase": "recovery"` only for a permitted infrastructure rerun of a claimed initial use. Copy its `attempt`, `crew`, `step`, `activity`, `effect`, and `triggers` unchanged. Give the rerun a fresh `execution` ID and record the actual command. The ledger permits one recovery start per attempt and proof step, even when the step has several activities.
 
 With an open run journal, coordinator claims include `lease`. The coordinator passes its current lease in the brief of every worker it starts while the journal is open, and that worker includes it in its development-check claims. A claim with a superseded lease or none is refused; return it to the coordinator. Final-proof claims include `verifier` from the attempt's private binding instead. Replacing the coordinator never changes the scope, allowance, or the active Verifier's credential.
 

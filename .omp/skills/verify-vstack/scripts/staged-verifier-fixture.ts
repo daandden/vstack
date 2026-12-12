@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const cases = ["readiness", "implement", "ship"] as const;
 const [checkoutArg, runArg, kind, ...rest] = Bun.argv.slice(2);
@@ -8,6 +8,7 @@ if (!checkoutArg || !runArg || !cases.includes(kind as typeof cases[number]) || 
 }
 const checkout = realpathSync(checkoutArg);
 const run = resolve(runArg);
+mkdirSync(dirname(run), { recursive: true });
 mkdirSync(run);
 const data = join(run, "data");
 const fixture = join(data, "fixture");

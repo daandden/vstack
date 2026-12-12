@@ -9,9 +9,9 @@ An author check receipt records the checks that covered a delivery's change befo
 3. Claim each check's actual use in the delivery ledger. Run `run` without an outer tool deadline. Preserve the commands' own deadlines. Supply:
    - `commands`: the selected checks as an array of exact argv arrays, in run order.
    - `scope`: `static`, `scoped`, or `full`. Use `full` only for the project's complete suite.
-   - `rationale`: why this selection covers the change, naming the changed behavior, affected callers, and edge cases it exercises.
+   - `rationale`: why the checks cover the changed behavior and affected callers. Map each required case, including every named edge case, to the assertion that checks its expected result.
    - `branch` as the recorded remote branch, `local_branch` as the recorded local branch when they differ, plus `receipt` and `repo` as above.
-4. Require `ok: true` before review. Keep `tested_tree`, each check's output, and the receipt in the run record. In vstack preserve the maintainer gate report, whose `testFiles` shows a scoped selection.
+4. Before review, require `ok: true` and confirm that each mapped assertion ran and passed in a recorded check. A separate probe or a rationale alone cannot prove a case. Report any missing case as a proof gap. Keep `tested_tree`, each check's output, and the receipt in the run record. In vstack preserve the maintainer gate report, whose `testFiles` shows a scoped selection.
 
 `run` records the Git tree of the actual working source with a temporary index, before and after execution. It does not move HEAD or stage the checkout's working changes. It writes the receipt as `incomplete` before the first check and runs the checks in order, stopping at the first failure. The receipt records the starting commit, delivery branch, scope, rationale, inputs, tested tree, and each check's command, exit status, signal, and output paths. It starts unbound.
 
