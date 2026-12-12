@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Private mode setup now lets omp discover every skill under the shared vstack skills directory in the main checkout, existing worktrees, and future worktrees, without a link per skill. It configures each checkout's untracked `.omp/config.yml`, installs a named checkout hook, and reports tracked or conflicting settings and same-name local skills without changing them (#654)."
+  ]
+}
