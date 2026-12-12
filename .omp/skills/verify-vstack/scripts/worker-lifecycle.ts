@@ -108,12 +108,12 @@ var parentSession=(await tool.bash({i:"Reading the parent session file",command:
 var implSession=parentSession.slice(0,-".jsonl".length)+"/"+implementer.id+".jsonl";
 for(var deadline=Date.now()+45000;!(fs.existsSync(implSession)&&fs.readFileSync(implSession,"utf8").includes(${JSON.stringify(SERVICE_ACK)}));){check(Date.now()<deadline,"implementer was not woken by its stopped service");await Bun.sleep(200);}
 var implRecheck=await processes(implementer.id,"implementer-processes-recheck","implementer-before");check(implRecheck.candidates.every(c=>c.owner==="omp"&&c.outcome==="omp-managed"),"implementer has non-omp candidates after its wake: "+JSON.stringify(implRecheck.candidates));
-save("implementer-service-wake",{session:implSession,acknowledged:true,recheck:implRecheck});`);
-replies.push({ text: SERVICE_ACK });
-cell(`var implHash=Bun.hash(fs.readFileSync(implPatch)).toString(16);
+save("implementer-service-wake",{session:implSession,acknowledged:true,recheck:implRecheck});
+var implHash=Bun.hash(fs.readFileSync(implPatch)).toString(16);
 var implRelease=await tool.write({path:"proc://"+implementer.id+"/kill",content:""});
-save("implementer-release-reply",{id:implementer.id,release:implRelease});
-var implAfter=status(implementer.id,"implementer-after","implementer-before");check(implAfter.state==="absent","implementer survived release");check(Bun.hash(fs.readFileSync(implPatch)).toString(16)===implHash,"implementation patch changed");
+save("implementer-release-reply",{id:implementer.id,release:implRelease});`);
+replies.push({ text: SERVICE_ACK });
+cell(`var implAfter=status(implementer.id,"implementer-after","implementer-before");check(implAfter.state==="absent","implementer survived release");check(Bun.hash(fs.readFileSync(implPatch)).toString(16)===implHash,"implementation patch changed");
 for(var waitedGone=0;implProcs.candidates.some(c=>alive(c));waitedGone+=200){check(waitedGone<10000,"a candidate outlived release: "+JSON.stringify(implProcs.candidates.filter(c=>alive(c))));await Bun.sleep(200);}
 check(status(protectedWorker.id,"protected-after-implementer").state==="present","unrelated owned work was removed");
 save("implementer-release",{id:implementer.id,commit:implCommit,release:implRelease,before:implBefore,processes:implProcs,after:implAfter,patch:implPatch,patch_hash:implHash,parent_alive:true});
