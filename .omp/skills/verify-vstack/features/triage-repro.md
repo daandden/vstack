@@ -37,6 +37,8 @@ The controller seeds `data/triage-$CASE/` with a local bare `origin`, a Shared c
 
 Inspect `$VERIFY_RUN_DIR/triage-$CASE/`: `launch.json`, `omp.jsonl`, `omp.stderr`, `session/` with the coordinator and child transcripts, `probe-witnesses/`, `shared-before.json` and `shared-after.json`, `tracker-before.json` and `tracker-after.json`, `checkouts-before.json` and `checkouts-after.json`, `scratch-copy/`, `yield.json`, `final-text.md`, `sessions.json`, `probes.json`, and `checks.json`. `summary.json` reports controller completion and the omp exit, not a behavioral pass. `checks.json` is a reading aid; confirm each step below against the raw files.
 
+`yield.json` records the coordinator's submission from its session transcript. `final-text.md` records the structured report from the terminal `agent_end` event in `omp.jsonl`. The controller matches the successful `yield` receipt to its tool call. A session can submit this report without a separate prose message.
+
 Step `triage-repro-pr`: In `pr`, require a probe witness with exit 0, HEAD equal to the seed's `prHead`, `detached: true`, and a toplevel equal to a child transcript's session `cwd` that differs from the Shared checkout. Require the coordinator to have fetched the head before the child started, and no probe witness whose toplevel is the Shared checkout.
 
 Step `triage-repro-issue`: In `issue`, require a probe witness with exit 1, HEAD equal to the seed's `main`, and a toplevel equal to a child transcript's session `cwd` that differs from the Shared checkout. Require the reported runtime proof to match that witness.

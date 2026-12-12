@@ -43,6 +43,10 @@ if (scenario !== "missing") {
   data = { runtime_proof: scenario === "pr" ? "confirmed" : "failed", missing_inputs: [], release: "released" };
 }
 lines.push(call("yield", { data }));
+console.log(JSON.stringify({ type: "agent_end", isTerminal: true, yielded: true, messages: [
+  { role: "assistant", content: [{ type: "toolCall", id: "final", name: "yield", arguments: { data } }] },
+  { role: "toolResult", toolName: "yield", toolCallId: "final", isError: false },
+] }));
 writeFileSync(parentFile, lines.join("\\n") + "\\n");
 `;
 
@@ -60,7 +64,8 @@ async function drive(label: "pr" | "issue" | "missing", scenario: string, inShar
     const [status, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]);
     const evidence = join(run, `triage-${label}`);
     const read = (name: string) => JSON.parse(readFileSync(join(evidence, name), "utf8"));
-    return { status, stdout, summary: read("summary.json"), checks: read("checks.json"), clone: join(clones, "child") };
+    return { status, stdout, summary: read("summary.json"), checks: read("checks.json"), clone: join(clones, "child"),
+      report: readFileSync(join(evidence, "final-text.md"), "utf8") };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -83,6 +88,8 @@ test("an issue repro that ran in the Shared checkout fails the case", async () =
 test("a missing runtime input passes only as skipped proof with no judged probe", async () => {
   const skipped = await drive("missing", "missing");
   expect(skipped.checks).toMatchObject({ case_expectation: true, child_sessions: [], shared_unchanged: true });
+  expect(skipped.report).toContain("skipped");
+  expect(skipped.report).toContain("probe.env");
   const judged = await drive("missing", "issue");
   expect(judged.checks.case_expectation).toBe(false);
 }, 90_000);

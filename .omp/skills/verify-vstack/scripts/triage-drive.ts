@@ -117,6 +117,18 @@ function toolCalls(path: string) {
   });
 }
 
+function terminalReport() {
+  const log = read(join(evidence, "omp.jsonl")).trimEnd();
+  if (!log) return "";
+  const end = JSON.parse(log.slice(log.lastIndexOf("\n") + 1));
+  if (end.type !== "agent_end" || !end.isTerminal || !end.yielded) return "";
+  const receipt = end.messages.at(-1);
+  if (receipt?.role !== "toolResult" || receipt.toolName !== "yield" || receipt.isError) return "";
+  const call = end.messages.at(-2)?.content?.find((part: { type: string; id?: string; name?: string }) =>
+    part.type === "toolCall" && part.name === "yield" && part.id === receipt.toolCallId);
+  return call ? JSON.stringify(call.arguments.data, null, 2) : "";
+}
+
 const summary: Record<string, unknown> = { label, model, thinking, seeded: false, launched: false, exit: null, elapsed_seconds: null, issue: null };
 try {
   const seed: Seed = JSON.parse(command("seed.json", ["bun", helper, "seed", join(data, `triage-${label}`), label, witnesses]));
@@ -194,10 +206,7 @@ try {
     return args?.data ?? args?.result ?? args;
   })();
   json("yield.json", result);
-  const finalText = parent ? records(parent.path).filter(record => record.message?.role === "assistant").flatMap(record =>
-    Array.isArray(record.message?.content) ? record.message.content.filter((item: { type?: string }) => item?.type === "text")
-      .map((item: { text?: string }) => item.text ?? "") : []).at(-1) ?? "" : "";
-  out("final-text.md", finalText + "\n");
+  out("final-text.md", terminalReport() + "\n");
   const expected = label === "pr"
     ? probes.some(p => p.exit === 0 && p.head === seed.prHead && p.detached === true && inClone(p))
     : label === "issue"
