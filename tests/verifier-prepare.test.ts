@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -337,7 +338,7 @@ const accountUse = (overrides: Partial<ProofUse> = {}) => proofUse(5, {
   effect: { operation: "read records", service: "fixture API", route: "fixture/A", resource: "fixture project", quota: "fixture read quota" },
   triggers: ["service", "account", "paid-quota"], ...overrides,
 });
-const allowance = (use: ProofUse, starts: number) => ({ use, starts });
+const allowance = (use: ProofUse, starts?: number) => (starts === undefined ? { use } : { use, starts });
 const answer = (allowances: ReturnType<typeof allowance>[], source = "fixture-flow/answer-1") =>
   ({ channel: "flow", decision: "approved", answer: source, allowances });
 const initial = (use: ProofUse, attempt: string, execution: string) => ({ use, attempt, execution, phase: "initial" });
@@ -445,7 +446,63 @@ test("preview groups real effects and the ledger refuses non-consent", () => {
   for (const use of effects) expect(f.action("claim", { execution: use.activity, use })).toMatchObject(approvalNeeded);
 });
 
-test("approval covers a corrected command on a later attempt and holds expanded scope or exhausted starts", () => {
+test("an approval without a start count covers repairs, later attempts, and resume of the same use only", () => {
+  const f = deliveryFixture();
+  const use = accountUse();
+  const approval = answer([allowance(use)]);
+  expect(f.action("approve", approval)).toMatchObject({ code: 0, record: { recorded: true } });
+  expect(f.action("preview", [use, { ...use, activity: "repair read" }]).record).toMatchObject({ ready: true, decisions: [
+    { status: "covered", approval: { answer: approval.answer, starts: null, remaining: null } }, { status: "covered" },
+  ] });
+  for (const attempt of ["verifier/1", "verifier/2", "verifier/3"]) {
+    expect(f.action("claim", initial(use, attempt, attempt))).toMatchObject({ code: 0, record: { status: "covered", remaining: null } });
+  }
+  const repair = { ...use, crew: "repair/1", step: "tests", command: "bun drive.ts --account fixture" };
+  expect(f.action("claim", { execution: "repair check", use: repair })).toMatchObject({ code: 0, record: { status: "covered" } });
+  expect(f.action("claim", initial(use, "verifier/1", "verifier/1"))).toMatchObject(alreadyClaimed);
+  const otherAccount = { ...use, effect: { ...use.effect, route: "fixture/B" } };
+  expect(f.action("claim", initial(otherAccount, "verifier/4", "other account"))).toMatchObject(approvalNeeded);
+
+  const recover = (u: ProofUse, execution: string) => f.action("claim", { ...initial(u, "verifier/1", execution), phase: "recovery" });
+  const otherActivity = { ...use, activity: "repair read" };
+  expect(f.action("claim", initial(otherActivity, "verifier/1", "other activity")).code).toBe(0);
+  expect(recover(use, "recovery-1").code).toBe(0);
+  expect(f.action("approve", answer([allowance(use)], "fixture-flow/answer-2")).code).toBe(0);
+  expect(recover(otherActivity, "recovery-2")).toMatchObject({ code: 2, record: { code: "recovery-used" } });
+  expect(f.action("approve", answer([allowance(use, 5)]))).toMatchObject({ code: 2, record: { code: "answer-changed" } });
+});
+
+test("a legacy count-limited grant stays capped until a new answer covers the use", () => {
+  const f = deliveryFixture();
+  const use = accountUse();
+  expect(f.action("approve", answer([allowance(use, 1)], "fixture-flow/legacy")).code).toBe(0);
+  expect(f.action("claim", initial(use, "verifier/1", "first"))).toMatchObject({ code: 0, record: { remaining: 0 } });
+  const next = initial(use, "verifier/2", "next");
+  expect(f.action("claim", next)).toMatchObject(approvalNeeded);
+  expect(f.action("approve", answer([allowance(use)], "fixture-flow/legacy"))).toMatchObject({ code: 2, record: { code: "answer-changed" } });
+  expect(f.action("claim", next)).toMatchObject(approvalNeeded);
+  expect(f.action("approve", answer([allowance(use)], "fixture-flow/repair-answer")).code).toBe(0);
+  expect(f.action("claim", next)).toMatchObject({
+    code: 0, record: { remaining: null, approval: { answer: "fixture-flow/repair-answer", starts: null } },
+  });
+});
+
+test("a ledger created before uncounted approvals keeps its version and records them on the next approval", () => {
+  const f = deliveryFixture();
+  const db = new Database(f.ledger);
+  db.exec("DROP TABLE uncounted_approvals");
+  db.close();
+  const use = accountUse();
+  expect(f.action("preview", [use])).toMatchObject({ code: 0, record: { ready: false } });
+  expect(f.action("approve", answer([allowance(use)])).code).toBe(0);
+  expect(f.action("claim", initial(use, "verifier/1", "after upgrade"))).toMatchObject({ code: 0, record: { status: "covered", remaining: null } });
+  const reopened = new Database(f.ledger, { readonly: true });
+  try {
+    expect(reopened.query("PRAGMA user_version").get()).toEqual({ user_version: 1 });
+  } finally { reopened.close(); }
+});
+
+test("approval covers a corrected command on a later attempt and holds expanded scope or an exhausted explicit limit", () => {
   const f = deliveryFixture();
   const use = accountUse();
   const approval = answer([allowance(use, 2)]);

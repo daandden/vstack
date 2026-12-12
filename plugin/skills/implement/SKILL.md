@@ -43,13 +43,13 @@ Before the first code change, pick and record seams by skill://tdd's "Seams: whe
 
 ## 2. Red then green per slice
 
-Implement the work described by the user in the spec or tickets, one slice at a time through skill://tdd. Each slice goes red at its seam before its first code change, then gets only the code that turns it green. Follow tdd's seam rule for any Costly seam.
+Implement the work described by the user in the spec or tickets, one slice at a time through skill://tdd. Plan each slice's red and green checks at its seam before its first code change, as END-STATE.md's [Check selection](END-STATE.md#check-selection) says. Run the red check before the change only where omp permits that run, then write only the code that turns it green. Follow tdd's seam rule for any Costly seam.
 
-Publish each slice's red and green commands, observed outcomes, and captured proof through END-STATE.md's "Publish delivery progress". Prose-only work may have no meaningful failing behavior test; state that limit instead of adding guidance-string assertions. Keep the slice task active until its actual completion criterion holds.
+Publish each slice's red and green commands, observed outcomes, and captured proof through END-STATE.md's "Publish delivery progress". Where omp forbade a red run, publish that limit instead. Prose-only work may have no meaningful failing behavior test; state that limit instead of adding guidance-string assertions. Keep the slice task active until its actual completion criterion holds.
 
 ## 3. Run checks
 
-During implementation, run typechecking and the tests that cover the changed paths. Shared step 4 owns the full suite.
+After the last edit of the implementation, run the development checks that [Check selection](END-STATE.md#check-selection) picks for the changed paths. Shared step 4 checks the integrated change before review.
 
 When you find a defect the change did not cause, follow [Found defects](END-STATE.md#found-defects). The implementer owns an in-scope blocking repair. Keep its hunks separate for step 6. If an Addon requires an isolated drafting worker, keep that route for the repair.
 
@@ -59,6 +59,6 @@ If the tracker closes work through PRs, pass each ticket whose acceptance criter
 
 ## Reply
 
-Report the requested and reached End state, commits, PR URLs and observed status, development checks with evidence paths, each accepted Verdict with its verifier identity, patch id, and evidence paths, Blast radius findings, open prune-comments work, and every skipped step or blocker. Do not claim a PR, readiness, merge, or End state that the chain did not observe.
+Report the requested and reached End state, commits, PR URLs and observed status, development checks with their scope, unchecked gaps, and evidence paths, each accepted Verdict with its verifier identity, patch id, and evidence paths, Blast radius findings, open prune-comments work, and every skipped step or blocker. Do not claim a PR, readiness, merge, or End state that the chain did not observe.
 
 Include the [found-defect outcomes](END-STATE.md#found-defects) from the run record, even if the run stopped before step 7.

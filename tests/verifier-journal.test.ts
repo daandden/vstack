@@ -42,6 +42,22 @@ function start(f: ReturnType<typeof fixture>, lease: string, attempt = "try-1") 
   return f.run("start", { lease, attempt, lane: "pr-17", evidence: join(f.dir, attempt), proof });
 }
 
+test("a completed recovery releases its proof for the repair cycle's fresh attempt, but an active recovery does not", () => {
+  const f = fixture();
+  try {
+    const { lease } = f.run("open", { owner: "coordinator" });
+    expect(start(f, lease).ok).toBe(true);
+    expect(f.run("loss", { lease, attempt: "try-1", reason: "Worker job vanished", evidence: join(f.dir, "try-1.log") }).ok).toBe(true);
+    const recovered = f.run("recover", { lease, lane: "pr-17", proof, attempt: "try-2", replaces: "try-1", evidence: join(f.dir, "try-2"),
+      repair: "Rebuilt the owned clone inputs.", reconciliation: "Lost worker retained." });
+    expect(recovered.ok).toBe(true);
+    expect(f.run("start", { lease, attempt: "beside-recovery", lane: "pr-17-other", evidence: join(f.dir, "beside-recovery"), proof }))
+      .toMatchObject({ ok: false, code: "recovery-required" });
+    expect(f.run("append", { verifier: recovered.verifier, attempt: "try-2", type: "complete" }).ok).toBe(true);
+    expect(start(f, lease, "after-drift-repair").ok).toBe(true);
+  } finally { f.dispose(); }
+});
+
 test("a live coordinator wakes for the pending form and the waiting controller consumes its recorded answer once", async () => {
   const f = fixture();
   try {
@@ -119,6 +135,26 @@ test("watch reports silence and native kernel exit, but not PID reuse or the exi
     await Promise.all([kernel.exited, controller.exited, recycled.exited]);
     f.dispose();
   }
+});
+
+test("a lost attempt gets one recovery in its own lane and no restart under another lane or attempt ID", () => {
+  const f = fixture();
+  try {
+    const { lease } = f.run("open", { owner: "coordinator" });
+    expect(start(f, lease).ok).toBe(true);
+    const lose = (attempt: string) => f.run("loss", { lease, attempt, reason: "Worker job vanished", evidence: join(f.dir, `${attempt}.log`) });
+    expect(lose("try-1").ok).toBe(true);
+    const relabel = (attempt: string, lane: string) => f.run("start", { lease, attempt, lane, evidence: join(f.dir, attempt), proof });
+    expect(relabel("fresh-worker", "pr-17-retry")).toMatchObject({ ok: false, code: "recovery-required" });
+    const recovery = { lease, lane: "pr-17", proof, repair: "Rebuilt the owned clone inputs.", reconciliation: "Lost worker retained." };
+    expect(f.run("recover", { ...recovery, attempt: "try-2", replaces: "try-1", evidence: join(f.dir, "try-2") }).ok).toBe(true);
+    expect(lose("try-2").ok).toBe(true);
+    expect(f.run("recover", { ...recovery, attempt: "try-3", replaces: "try-2", evidence: join(f.dir, "try-3") }))
+      .toMatchObject({ ok: false, code: "recovery-used" });
+    expect(relabel("after-resume", "pr-17-resumed")).toMatchObject({ ok: false, code: "recovery-required" });
+    expect(f.run("start", { lease, attempt: "repaired-head", lane: "pr-18", evidence: join(f.dir, "repaired-head"),
+      proof: { ...proof, head: "repaired-head" } }).ok).toBe(true);
+  } finally { f.dispose(); }
 });
 
 test("a superseded coordinator loses write authority without stopping the active Verifier's claims", () => {

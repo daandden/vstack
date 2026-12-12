@@ -7,6 +7,7 @@ The Verifier writes progress outside its Isolated clone. The delivery coordinato
 - `relay`: A waiting controller receives the current coordinator's recorded answer exactly once.
 - `lease`: The previous coordinator cannot publish or answer after takeover.
 - `loss`: The watcher reports the exit of the actual Verifier eval kernel without manufacturing independent proof.
+- `relabel`: A lost attempt gets one recovery in its own lane. Another lane, attempt ID, or resume cannot restart the same proof until that recovery completes.
 
 ## How to get to it (user POV)
 
@@ -25,6 +26,7 @@ Preconditions: Use the baseline from [the feature index](README.md). Require the
 
 - Step `verifier-journal-relay`: Run `bun "$SKILL_DIR/scripts/verifier-journal.ts" "$CHECKOUT" "$VERIFY_RUN_DIR"`. Read `journal/pending.json` for the actual kernel start identity and the pending form before a response. Read `journal/superseded-publication.json` and `journal/superseded-answer.json` for old-lease refusals. Compare `journal/coordinator-answer.json` with `${VERIFY_RUN_DIR}-app/waiting-app/ui-responses.jsonl`. Require the actual controller to receive the recorded submitted value, `journal/settled.json` to show delivery and completion, and `journal/relay-completion.json` to retain omp's separate isolation notice.
 - Step `verifier-journal-lost`: Read `journal/lost.json` for the recorded start and the watcher stop with `reason: "dead-kernel"` for that same PID and native start identity. No `complete` event or usable Verdict should appear for the lost attempt.
+- Step `verifier-journal-relabel`: Run `bun test --timeout 30000 tests/verifier-journal.test.ts -t 'a lost attempt gets one recovery|a completed recovery releases'` from `CHECKOUT`. Require a refusal for a fresh start of the lost proof in another lane, one accepted recovery in its own lane, `recovery-used` after that recovery is lost, a refusal for a restart after resume, and a fresh start for a repaired head. Require a refusal beside an active recovery and a fresh start with the same proof after that recovery completes. This CLI case uses the real journal and ledger, not a model.
 - Cleanup: Retain the two drives' actual RPC, scripted provider, run journal, and completion evidence. Run `bash "$SKILL_DIR/scripts/cleanup.sh" "${VERIFY_RUN_DIR}-app"` and `bash "$SKILL_DIR/scripts/cleanup.sh" "$VERIFY_RUN_DIR"`. Only release isolated workers under the worker lifecycle contract. If the supported route does not establish release, preserve the checkout identity and report it retained.
 
 ## Gotchas

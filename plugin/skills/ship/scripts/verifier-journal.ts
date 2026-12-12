@@ -141,6 +141,9 @@ function start(db: Database, ledger: string, input: Record<string, unknown>, rec
     replaces = previous.id;
   } else {
     requireState(previous?.state !== "lost", "recovery-required", "Use the single own-run recovery for a lost attempt.");
+    requireState(!db.query(`SELECT 1 FROM journal_attempts l WHERE l.proof = ? AND l.state = 'lost'
+      AND NOT EXISTS (SELECT 1 FROM journal_attempts r WHERE r.replaces = l.id AND r.state = 'complete')`).get(proof), "recovery-required",
+      "An attempt with this proof was lost and no completed recovery replaces it. Recover it once in its own lane; another lane or attempt ID grants no extra retry.");
   }
   const time = now();
   db.run(`INSERT INTO journal_attempts(id, lane, verifier, evidence, proof, state, heartbeat, replaces)

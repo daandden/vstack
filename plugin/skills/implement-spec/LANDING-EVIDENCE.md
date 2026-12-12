@@ -7,7 +7,7 @@ The implementer or non-maintain review fixer saves one JSON evidence record per 
 Record `scoped_checks` with these fields:
 
 - `typecheck`: the repository-root command for the project's typecheck. If unavailable, use `null` and give the reason in `typecheck_unavailable`. A fallback cannot pass without the required typecheck.
-- `tests`: the repository-root commands for the ticket's or wave's own tests, with their test selection already specified. If there are no scoped tests for prose-only work, use `[]` and record why in `no_scoped_tests`.
+- `tests`: the repository-root commands for the ticket's or wave's own tests, with their test selection already specified. Select them under skill://implement/END-STATE.md's "Check selection". For prose-only work, or a behavior-preserving change that the typecheck covers, use `[]` and record why in `no_scoped_tests`.
 - `runtime_inputs`: checkout-relative paths of required untracked dependencies or other runtime inputs. Use `[]` if none are needed. Do not declare source or any path that overlaps the patch's affected paths.
 - `costly_uses`: the Costly use objects for the recorded commands, in order with typechecking first if available. Use the caller's stable `crew`. Save the claims and elapsed measurements with the attempt evidence, outside `passing_proof`. A fresh execution needs its own claim even when it uses the same scope.
 

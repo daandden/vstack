@@ -89,7 +89,7 @@ Stop when the target and attempt floor are both met, or when remaining ideas are
 
 ## 8. Return to implement
 
-After the loop, implement resumes its End state chain. Keep accepted wins in separate commits and in landing order. Run code-review once after the last work commit. That review starts only after the author suite gate in [shared step 4](../implement/END-STATE.md#4-prepare-the-verify-skill-and-run-development-checks) passes on the integrated tree. Put review fixes in new commits. The Verifier in shared step 6b checks the final committed head, including cleanup and Verify maintenance.
+After the loop, implement resumes its End state chain. Keep accepted wins in separate commits and in landing order. Run code-review once after the last work commit. That review starts only after the author check gate in [shared step 4](../implement/END-STATE.md#4-prepare-the-verify-skill-and-run-development-checks) passes on the integrated tree. Put review fixes in new commits. The Verifier in shared step 6b checks the final committed head, including cleanup and Verify maintenance.
 
 ## Reply
 

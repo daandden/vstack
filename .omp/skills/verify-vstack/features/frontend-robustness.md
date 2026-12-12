@@ -60,7 +60,7 @@ Step `frontend-robustness-register`: Use the public current-Pin planner, registe
 
 Step `frontend-robustness-package`: Inspect `package/skills/break-ui/SKILL.md`, `CATALOG.md`, and `LICENSE` in the actual tarball. Compare the notice bytes against the real Pin's MIT license. Check no rejected contribution entered the archive; the existing vstack prototype is expected and must remain byte-unchanged. A fresh load must put break-ui in `listedSkills` and `skillCommands`, not `hiddenSkills`. Run focused catalog positive and negative cases, without broadening principle-only build or Brief selection.
 
-Step `frontend-robustness-gates`: Run applicable scoped public-interface tests after final edits. The author runs the full maintainer gate before review. Keep raw diagnostics and separate native and browser outcomes. These checks do not erase unavailable proof or stochastic catalog failures.
+Step `frontend-robustness-gates`: Run applicable scoped public-interface tests after final edits. Before review, the author follows [implement's check selection](../../../../plugin/skills/implement/END-STATE.md#check-selection). Keep raw diagnostics and separate native and browser outcomes. These checks do not erase unavailable proof or stochastic catalog failures.
 
 ## Gotchas
 

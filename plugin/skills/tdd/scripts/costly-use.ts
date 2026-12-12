@@ -100,6 +100,9 @@ const scope = (u: Use) => JSON.stringify([u.effect, u.triggers]);
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 export const SCHEMA_VERSION = 1;
+const uncountedApprovalsTable = `
+  CREATE TABLE IF NOT EXISTS uncounted_approvals(source TEXT NOT NULL, scope TEXT NOT NULL, PRIMARY KEY (scope, source));
+`;
 const schema = `
   PRAGMA user_version = ${SCHEMA_VERSION};
   CREATE TABLE approvals(source TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -112,6 +115,7 @@ const schema = `
     measured REAL, attempt_activity TEXT UNIQUE, recovery_step TEXT UNIQUE
   );
   CREATE INDEX claims_scope ON claims(scope, source);
+  ${uncountedApprovalsTable}
 `;
 
 function requireAbsolute(path: string) {
@@ -173,15 +177,26 @@ function decision(db: Database, u: Use, key: string, reserved = 0) {
   ).get(key)?.measured ?? null;
   let approval = null;
   if (u.triggers.length) {
-    const grants = db.query<{ source: string; channel: string; answer: string; starts: number; remaining: number }, [string]>(`
+    type Grant = { source: string; channel: string; answer: string; starts: number | null; remaining: number | null };
+    const hasUncounted = db.query("SELECT 1 FROM sqlite_schema WHERE name = 'uncounted_approvals' AND type = 'table'").get();
+    const grants = db.query<Grant & { position: number }, [string]>(`
       SELECT a.source,
         json_extract(p.body, '$.channel') AS channel, json_extract(p.body, '$.answer') AS answer,
-        a.starts, a.starts - (SELECT COUNT(*) FROM claims c WHERE c.source = a.source AND c.scope = a.scope) AS remaining
+        a.starts, a.starts - (SELECT COUNT(*) FROM claims c WHERE c.source = a.source AND c.scope = a.scope) AS remaining,
+        p.rowid AS position
       FROM allowances a JOIN approvals p USING (source)
-      WHERE a.scope = ?
-      ORDER BY p.rowid
+      WHERE a.scope = ?1
+      ${hasUncounted ? `UNION ALL
+      SELECT u.source, json_extract(p.body, '$.channel'), json_extract(p.body, '$.answer'), NULL, NULL, p.rowid
+      FROM uncounted_approvals u JOIN approvals p USING (source)
+      WHERE u.scope = ?1` : ""}
+      ORDER BY position
     `);
-    for (const grant of grants.iterate(key)) {
+    for (const { position: _position, ...grant } of grants.iterate(key)) {
+      if (grant.remaining === null) {
+        approval = grant;
+        break;
+      }
       if (grant.remaining > reserved) {
         approval = { ...grant, remaining: grant.remaining - reserved };
         break;
@@ -214,15 +229,16 @@ function approve(path: string, value: unknown) {
     throw new CostlyRefusal("no-consent", "Record only explicit interactive approval from the caller's Flow or chat.");
   }
   const source = text(answer, "immutable answer reference");
-  if (!Array.isArray(allowances) || !allowances.length) throw new Error("Name each approved use and its limits.");
+  if (!Array.isArray(allowances) || !allowances.length) throw new Error("Name each approved effective use.");
   const grants = allowances.map(value => {
-    const grant = object(value, "use", "starts");
-    if (typeof grant.starts !== "number" || !Number.isSafeInteger(grant.starts) || grant.starts < 1) {
-      throw new Error("Name the positive number of approved starts for each use.");
+    const grant = object(value, "use", ...(has(value, "starts") ? ["starts"] : []));
+    if (grant.starts !== undefined &&
+        (typeof grant.starts !== "number" || !Number.isSafeInteger(grant.starts) || grant.starts < 1)) {
+      throw new Error("Record a start limit only when the answer sets one, as a positive whole number.");
     }
     const approved = use(grant.use);
     if (!approved.triggers.length) throw new Error("Ordinary uses do not need approval.");
-    return { scope: scope(approved), starts: grant.starts };
+    return { scope: scope(approved), starts: grant.starts === undefined ? null : grant.starts as number };
   });
   if (new Set(grants.map(g => g.scope)).size !== grants.length) throw new Error("List each approved effective use once in the answer.");
   grants.sort((a, b) => a.scope < b.scope ? -1 : a.scope > b.scope ? 1 : 0);
@@ -235,8 +251,10 @@ function approve(path: string, value: unknown) {
       return { ok: true, source, recorded: false };
     }
     db.run("INSERT INTO approvals VALUES (?, ?)", [source, body]);
+    db.exec(uncountedApprovalsTable);
     for (const g of grants) {
-      db.run("INSERT INTO allowances VALUES (?, ?, ?)", [source, g.scope, g.starts]);
+      if (g.starts === null) db.run("INSERT INTO uncounted_approvals VALUES (?, ?)", [source, g.scope]);
+      else db.run("INSERT INTO allowances VALUES (?, ?, ?)", [source, g.scope, g.starts]);
     }
     return { ok: true, source, recorded: true };
   });
@@ -278,7 +296,7 @@ function claim(path: string, value: unknown) {
     const d = decision(db, u, key);
     if (d.status === "approval-needed") return { ok: false, code: d.status, ...d };
     db.run("INSERT INTO claims VALUES (?, ?, ?, NULL, ?, ?)", [id, key, d.approval?.source ?? null, activity, recoveryStep]);
-    return { ok: true, claim: id, ...d, remaining: d.approval ? d.approval.remaining - 1 : null };
+    return { ok: true, claim: id, ...d, remaining: d.approval?.remaining == null ? null : d.approval.remaining - 1 };
   });
 }
 

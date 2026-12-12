@@ -6,7 +6,7 @@ type ExpectedRecord = {
   patch_id: string;
   required_steps: string[];
   human_needed_steps: string[];
-  author_suite?: { receipt: string; tested_tree: string };
+  author_suite?: { receipt: string; tested_tree: string; scope?: "full" | "scoped" | "static" };
 };
 
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
@@ -44,11 +44,14 @@ export function parseExpectedRecord(source: string): ExpectedRecord {
   }
   let suite: ExpectedRecord["author_suite"];
   if (author_suite !== undefined) {
-    const { receipt, tested_tree } = (author_suite ?? {}) as Record<string, unknown>;
+    const { receipt, tested_tree, scope } = (author_suite ?? {}) as Record<string, unknown>;
     if (!text(receipt) || !isAbsolute(receipt) || !sha(tested_tree)) {
-      throw new Error("Set author_suite to the absolute suite receipt path and full tested_tree ID.");
+      throw new Error("Set author_suite to the absolute author check receipt path and full tested_tree ID.");
     }
-    suite = { receipt, tested_tree };
+    if (scope !== undefined && scope !== "full" && scope !== "scoped" && scope !== "static") {
+      throw new Error("Copy author_suite.scope from the author check receipt's check result: full, scoped, or static. Omit it for a version 1 receipt.");
+    }
+    suite = { receipt, tested_tree, ...(scope === undefined ? {} : { scope }) };
   }
   return { head_sha, base_sha, patch_id, required_steps, human_needed_steps, author_suite: suite };
 }

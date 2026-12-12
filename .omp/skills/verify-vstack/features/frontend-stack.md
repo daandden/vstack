@@ -163,7 +163,7 @@ Step `frontend-stack-package`: From `$CHECKOUT/plugin`, run:
 npm pack --ignore-scripts --json --pack-destination "$VERIFY_RUN_DIR" --cache "$VERIFY_RUN_DIR/data/npm-cache"
 ```
 
-Step `frontend-stack-finish`: Read the actual tarball inventory and the skill and references in it. Inspect fresh native discovery and the load-smoke inventory for visible `web-fullstack`, with no Addon catalog key. Preserve Pins and the rejected Emil picker row. For the author gate, use implement's pre-review full maintainer gate after final edits. Preserve the stage names, outcomes, and output. A passing author gate does not replace a failed native or browser criterion.
+Step `frontend-stack-finish`: Read the actual tarball inventory and the skill and references in it. Inspect fresh native discovery and the load-smoke inventory for visible `web-fullstack`, with no Addon catalog key. Preserve Pins and the rejected Emil picker row. After final edits and before review, the author follows [implement's check selection](../../../../plugin/skills/implement/END-STATE.md#check-selection). Preserve the stage names, outcomes, and output. A passing author gate does not replace a failed native or browser criterion.
 
 ## Gotchas
 

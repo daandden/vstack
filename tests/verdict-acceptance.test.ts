@@ -73,13 +73,25 @@ function suiteFixture() {
     const p = Bun.spawnSync([process.execPath, receiptScript, op, request], { cwd, env: { ...env, ...extraEnv } });
     return { code: p.exitCode, result: p.stdout.length ? JSON.parse(p.stdout.toString()) : p.stderr.toString() };
   }
-  function suite(fail = false) {
-    return run("run", { branch: "delivery", command: [process.execPath, "-e", fail ? "process.exit(5)" : "console.log(await Bun.file('app').text())"] });
+  function suite(fail = false, scope = "full") {
+    return run("run", { branch: "delivery", ...selection([[process.execPath, "-e", fail ? "process.exit(5)" : "console.log(await Bun.file('app').text())"]], scope) });
   }
+  let logs = 0;
+  function delta(from: string, to: string, scope = "scoped") {
+    const checks = [`${scope} check`].map(name => {
+      const stdout = join(dir, `delta-${++logs}.stdout`), stderr = join(dir, `delta-${logs}.stderr`);
+      writeFileSync(stdout, `${name} passed\n`); writeFileSync(stderr, "");
+      return { command: ["bun", "run", scope === "static" ? "typecheck" : "test"], exit_code: 0, stdout, stderr };
+    });
+    return { from_tree: tree(from), to_tree: tree(to), scope, rationale: `The ${scope} check covers this change.`, checks };
+  }
+  const tree = (commit: string) => git("rev-parse", `${commit}^{tree}`);
   git("init", "-b", "delivery"); git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.test");
   const base = commit("app", "base\n"); git("branch", "target");
-  return { base, repo, dir, git, commit, receipt, run, suite, index };
+  return { base, repo, dir, git, commit, receipt, run, suite, delta, tree, index };
 }
+const selection = (commands: string[][], scope = "scoped") =>
+  ({ commands, scope, rationale: `The ${scope} selection covers the changed app file and its only caller.` });
 const pr = "https://code.example/example/project/pull/716";
 const stackedPr = "https://code.example/example/project/pull/717";
 
@@ -87,7 +99,7 @@ test("an integrated tree with uncommitted Verify setup binds only the eventual c
   const f = suiteFixture();
   const integrated = f.commit("app", "feature\n");
   const exact = { receipt: join(f.dir, "integrated-suite.json"), branch: "delivery" };
-  expect(f.run("run", { ...exact, command: [process.execPath, "-e", "if ((await Bun.file('app').text()).trim() !== 'feature') process.exit(1)"] }).code).toBe(0);
+  expect(f.run("run", { ...exact, ...selection([[process.execPath, "-e", "if ((await Bun.file('app').text()).trim() !== 'feature') process.exit(1)"]]) }).code).toBe(0);
   expect(f.run("bind", { ...exact, commit: integrated }).result.record.bound_commit).toBe(integrated);
   writeFileSync(join(f.repo, "verify.md"), "committed by step 6, not the integration commit\n");
   const gate = f.suite();
@@ -98,14 +110,12 @@ test("an integrated tree with uncommitted Verify setup binds only the eventual c
   f.commit("verify.md", "committed by step 6, not the integration commit\n");
   const final = f.commit("review", "review fix\n");
   expect(f.run("bind", { commit: final }).code).toBe(2);
-  const typecheck = join(f.dir, "typecheck.log"), testLog = join(f.dir, "tests.log");
-  writeFileSync(typecheck, "passed\n"); writeFileSync(testLog, "passed\n");
-  const reviewed = { from_tree: tested_tree, to_tree: f.git("rev-parse", `${final}^{tree}`), typecheck, tests: [testLog] };
+  const reviewed = { ...f.delta(integrated, final, "static"), from_tree: tested_tree };
   expect(f.run("bind", { commit: final, reviewed }).result.record.bound_commit).toBe(final);
   expect(f.run("publish", { branch: "delivery", pr, head: final }).result.record.lineage.pr).toBe(pr);
   const fresh = join(f.dir, "fresh");
   f.git("worktree", "add", "--detach", fresh, final);
-  expect(f.run("check", { receipt: undefined, branch: "delivery", pr, head: final }, fresh).result.author_suite).toEqual({ receipt: f.receipt, tested_tree });
+  expect(f.run("check", { receipt: undefined, branch: "delivery", pr, head: final }, fresh).result.author_suite).toEqual({ receipt: f.receipt, tested_tree, scope: "full" });
 });
 
 test("ship accepts checked repair and clean Code host base updates, not unrelated lineage or commits", () => {
@@ -121,16 +131,12 @@ test("ship accepts checked repair and clean Code host base updates, not unrelate
   expect(rewritten.code).toBe(2);
   expect(rewritten.result.error).toContain("not an ancestor");
   const failedReceipt = join(f.dir, "failed.json");
-  expect(f.run("run", { receipt: failedReceipt, branch: "delivery", command: [process.execPath, "-e", "process.exit(5)"] }).result.record.result).toBe("failed");
+  expect(f.run("run", { receipt: failedReceipt, branch: "delivery", ...selection([[process.execPath, "-e", "process.exit(5)"]]) }).result.record.result).toBe("failed");
   expect(f.run("check", { receipt: failedReceipt, branch: "delivery", pr, head: bound }).result.error).toContain("did not pass");
 
   const repair = f.commit("app", "repaired feature\n");
   expect(f.run("check", { branch: "delivery", pr, head: repair }).result.error).toContain("Unrecorded commit");
-  const typecheck = join(f.dir, "typecheck.log"), testLog = join(f.dir, "tests.log");
-  writeFileSync(typecheck, "passed\n"); writeFileSync(testLog, "passed\n");
-  expect(f.run("advance", { branch: "delivery", pr, previous: bound, head: repair, kind: "scoped", reviewed: {
-    from_tree: f.git("rev-parse", `${bound}^{tree}`), to_tree: f.git("rev-parse", `${repair}^{tree}`), typecheck, tests: [testLog],
-  } }).code).toBe(0);
+  expect(f.run("advance", { branch: "delivery", pr, previous: bound, head: repair, kind: "scoped", reviewed: f.delta(bound, repair) }).code).toBe(0);
   f.git("switch", "target");
   const base = f.commit("upstream", "upstream change\n");
   f.git("switch", "delivery"); f.git("merge", "--no-ff", "--no-edit", base);
@@ -150,12 +156,13 @@ test("a suite run declares gitignored and unignored untracked inputs without tes
   mkdirSync(join(f.repo, ".omp")); writeFileSync(join(f.repo, ".omp", "state"), "runtime\n");
   mkdirSync(join(f.repo, "vendor")); writeFileSync(join(f.repo, "vendor", "lib"), "dependency\n");
   const inputs = join(f.dir, "inputs.json"); writeFileSync(inputs, JSON.stringify([".omp", "vendor"]));
-  const gate = f.run("run", { branch: "delivery", inputs, command: [process.execPath, "-e",
-    "console.log((await Bun.file('.omp/state').text()) + (await Bun.file('vendor/lib').text()))"] });
+  const gate = f.run("run", { branch: "delivery", inputs, ...selection([[process.execPath, "-e",
+    "console.log((await Bun.file('.omp/state').text()) + (await Bun.file('vendor/lib').text()))"]]) });
   expect(gate.code, JSON.stringify(gate.result)).toBe(0);
   expect(gate.result.record.result).toBe("passed");
   expect(gate.result.record.tested_tree).toBe(f.git("rev-parse", `${head}^{tree}`));
-  expect(readFileSync(gate.result.record.stdout, "utf8")).toBe("runtime\ndependency\n\n");
+  expect(gate.result.record.inputs).toEqual([".omp", "vendor"]);
+  expect(readFileSync(gate.result.record.checks[0].stdout, "utf8")).toBe("runtime\ndependency\n\n");
 });
 
 test("ship fallback suites read the observed PR head without including or moving dirty Shared files", () => {
@@ -176,19 +183,19 @@ test("ship fallback suites read the observed PR head without including or moving
   const env = { PATH: `${bin}:${process.env.PATH}`, FAKE_OVNFS_ROOT: f.dir, FAKE_GIT: gitBin };
   const inputs = join(f.dir, "inputs.json"); writeFileSync(inputs, "[]");
   const request = { branch: "delivery", pr, head, inputs, checkout: join(f.dir, "exact-head.json"),
-    command: [process.execPath, "-e", `
+    ...selection([[process.execPath, "-e", `
       if (await Bun.file('scratch').exists() || await Bun.file('ignored-shadow').exists()) process.exit(10);
       const contents = await Bun.file('app').text();
       if (contents !== 'published feature\\n') process.exit(11);
       console.log(contents.trim());
-    `] };
+    `]]) };
   expect(f.run("check", { receipt: undefined, branch: "delivery", pr, head }).code).toBe(2);
   const result = f.run("fallback", request, f.repo, env);
   expect(result.code, JSON.stringify(result.result)).toBe(0);
   expect(result.result.record.tested_tree).toBe(f.git("rev-parse", `${head}^{tree}`));
   expect(result.result.record.bound_commit).toBe(head);
   expect(result.result.record.lineage.pr).toBe(pr);
-  expect(readFileSync(result.result.record.stdout, "utf8")).toBe("published feature\n");
+  expect(readFileSync(result.result.record.checks[0].stdout, "utf8")).toBe("published feature\n");
   expect(f.run("check", { receipt: undefined, branch: "delivery", pr, head }).code).toBe(0);
   expect(f.git("status", "--porcelain=v1")).toBe(dirty);
   expect(f.git("write-tree")).toBe(indexTree);
@@ -197,6 +204,139 @@ test("ship fallback suites read the observed PR head without including or moving
   expect(readFileSync(join(f.repo, "ignored-shadow"), "utf8")).toBe("ignored local edits\n");
   expect(readFileSync(join(f.repo, "scratch"), "utf8")).toBe("untracked local edits\n");
   expect(existsSync(result.result.checkout.path)).toBe(false);
+});
+
+test("scoped checks receive exact arguments and keep them through binding and readback", () => {
+  const f = suiteFixture();
+  const head = f.commit("args.ts", "console.log(JSON.stringify(Bun.argv.slice(2)));\n");
+  const inputs = ["", ":value", " \t ", " padded "];
+  const command = [process.execPath, "args.ts", ...inputs];
+  const gate = f.run("run", { branch: "delivery", ...selection([command]) });
+  expect(gate.code, JSON.stringify(gate.result)).toBe(0);
+  expect(JSON.parse(readFileSync(gate.result.record.checks[0].stdout, "utf8"))).toEqual(inputs);
+  expect(f.run("bind", { commit: head }).code).toBe(0);
+  expect(f.run("publish", { branch: "delivery", pr, head }).code).toBe(0);
+  const checked = f.run("check", { branch: "delivery", pr, head });
+  expect(checked.result.record).toMatchObject({ scope: "scoped", bound_commit: head, checks: [{ command }] });
+});
+
+test("invalid executables and arguments are refused before a check starts", () => {
+  const f = suiteFixture();
+  for (const command of [[], [""], [" \t"], [null], ["bun\0"], ["bun", 1], ["bun", "a\0b"]]) {
+    const refused = f.run("run", { branch: "delivery", ...selection([]), commands: [command] });
+    expect(refused.code).toBe(2);
+    expect(refused.result.error).toContain("commands argv");
+    expect(existsSync(f.receipt)).toBe(false);
+  }
+});
+
+test("a scoped receipt records its selection and binds a static-only review fix, but not an unproven change", () => {
+  const f = suiteFixture();
+  const integrated = f.commit("app", "feature\n");
+  const gate = f.run("run", { branch: "delivery", ...selection([
+    [process.execPath, "-e", "if ((await Bun.file('app').text()).trim() !== 'feature') process.exit(1)"],
+    [process.execPath, "-e", "console.log('caller passed')"],
+  ]) });
+  expect(gate.code, JSON.stringify(gate.result)).toBe(0);
+  expect(gate.result.record).toMatchObject({
+    version: 2, result: "passed", scope: "scoped", rationale: expect.stringContaining("caller"), inputs: [],
+    checks: [{ exit_code: 0 }, { exit_code: 0, command: [process.execPath, "-e", "console.log('caller passed')"] }],
+  });
+  expect(f.run("bind", { commit: integrated }).code).toBe(0);
+  const renamed = f.commit("app", "feature with renamed helper\n");
+  const advance = (reviewed: object) => f.run("advance", { branch: "delivery", previous: integrated, head: renamed, kind: "scoped", reviewed });
+  const failed = f.delta(integrated, renamed, "static");
+  failed.checks[0]!.exit_code = 1;
+  expect(advance(failed).result.error).toContain("exited 0");
+  expect(advance({ ...f.delta(integrated, renamed, "static"), checks: [] }).result.error).toContain("nonempty");
+  expect(advance({ ...f.delta(integrated, renamed), scope: "unlabeled" }).result.error).toContain("full, scoped, or static");
+  const log = join(f.dir, "typecheck.log"); writeFileSync(log, "passed\n");
+  expect(advance({ from_tree: f.tree(integrated), to_tree: f.tree(renamed), typecheck: log, tests: [log] }).result.error).toContain("scoped, or static");
+  expect(advance(f.delta(integrated, renamed, "static")).code).toBe(0);
+  expect(f.run("publish", { branch: "delivery", pr, head: renamed }).code).toBe(0);
+  const checked = f.run("check", { branch: "delivery", pr, head: renamed });
+  expect(checked.result.author_suite).toEqual({ receipt: f.receipt, tested_tree: gate.result.record.tested_tree, scope: "scoped" });
+  expect(checked.result.record.later_commits).toMatchObject([{ commit: renamed, reviewed: { scope: "static" } }]);
+  const unproven = f.commit("app", "unchecked behavior\n");
+  expect(f.run("check", { branch: "delivery", pr, head: unproven }).result.error).toContain(`Unrecorded commit ${unproven}`);
+
+  const { check } = fixture();
+  expect(check(passing(), { ...expected, author_suite: checked.result.author_suite }).result.author_suite).toEqual(checked.result.author_suite);
+  expect(check(passing(), { ...expected, author_suite: { ...checked.result.author_suite, scope: "partial" } }).result.valid).toBe(false);
+});
+
+test("a later command cannot restore changed inputs to earn a passing receipt", () => {
+  const f = suiteFixture();
+  const gate = f.run("run", { branch: "delivery", ...selection([
+    [process.execPath, "-e", "await Bun.write('app', 'generated')"],
+    [process.execPath, "-e", "if (await Bun.file('app').text() !== 'generated') process.exit(1)"],
+    [process.execPath, "-e", "await Bun.write('app', 'base\\n')"],
+  ]) });
+  expect(gate).toMatchObject({ code: 2, result: {
+    record: { result: "unavailable", checks: [{ exit_code: 0 }] }, error: expect.stringContaining("inputs changed"),
+  } });
+  expect(gate.result.record.checks).toHaveLength(1);
+  expect(readFileSync(join(f.repo, "app"), "utf8")).toBe("generated");
+  expect(f.run("bind", { commit: f.base }).result.error).toContain("did not pass");
+});
+
+test("a failing check stops the selection, a signal stop is unavailable, and a cut-off run stays incomplete", async () => {
+  const f = suiteFixture();
+  const head = f.commit("app", "feature\n");
+  const marker = join(f.dir, "second-check-ran");
+  const failed = f.run("run", { receipt: join(f.dir, "failed.json"), branch: "delivery", ...selection([
+    [process.execPath, "-e", "process.exit(3)"], [process.execPath, "-e", `await Bun.write(${JSON.stringify(marker)}, "ran")`],
+  ]) });
+  expect(failed).toMatchObject({ code: 2, result: { record: { result: "failed", checks: [{ exit_code: 3 }] } } });
+  expect(failed.result.record.checks).toHaveLength(1);
+  expect(existsSync(marker)).toBe(false);
+  const stopped = f.run("run", { receipt: join(f.dir, "stopped.json"), branch: "delivery",
+    ...selection([[process.execPath, "-e", "process.kill(process.pid, 'SIGTERM')"]]) });
+  expect(stopped).toMatchObject({ code: 2, result: {
+    record: { result: "unavailable", checks: [{ exit_code: null, signal: "SIGTERM" }] }, error: expect.stringContaining("SIGTERM"),
+  } });
+
+  const cut = join(f.dir, "cut.json"), started = join(f.dir, "check-started"), request = join(f.dir, "cut-request.json");
+  writeFileSync(request, JSON.stringify({ repo: f.repo, receipt: cut, branch: "delivery", ...selection([
+    [process.execPath, "-e", `await Bun.write(${JSON.stringify(started)}, "started"); await Bun.sleep(2000)`],
+  ]) }));
+  const cli = Bun.spawn([process.execPath, receiptScript, "run", request], {
+    cwd: f.repo, stdout: "ignore", stderr: "ignore", env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
+  });
+  const deadline = Date.now() + 10_000;
+  while (!existsSync(started) && Date.now() < deadline) await Bun.sleep(20);
+  cli.kill("SIGKILL");
+  await cli.exited;
+  expect(JSON.parse(readFileSync(cut, "utf8"))).toMatchObject({ version: 2, result: "incomplete", checks: [] });
+  expect(f.run("bind", { receipt: cut, commit: head }).result.error).toContain("incomplete");
+  for (const receipt of ["failed.json", "stopped.json"]) {
+    expect(f.run("bind", { receipt: join(f.dir, receipt), commit: head }).result.error).toContain("did not pass");
+  }
+  expect(f.run("run", { receipt: cut, branch: "delivery", ...selection([[process.execPath, "-e", ""]]) }).result.error).toContain("fresh attempt path");
+});
+
+test("a legacy full-suite receipt keeps its version and legacy review evidence without gaining a scope", () => {
+  const f = suiteFixture();
+  const bound = f.commit("app", "feature\n");
+  const stdout = join(f.dir, "legacy.stdout"), stderr = join(f.dir, "legacy.stderr");
+  writeFileSync(stdout, "suite passed\n"); writeFileSync(stderr, "");
+  writeFileSync(f.receipt, JSON.stringify({
+    version: 1, result: "passed", tested_tree: f.tree(bound), start_commit: bound, lineage: { branch: "delivery" },
+    command: ["bun", "run", "test"], stdout, stderr, exit_code: 0, later_commits: [],
+  }));
+  expect(f.run("bind", { commit: bound }).code).toBe(0);
+  const fix = f.commit("app", "review fix\n");
+  const advance = (reviewed: object) => f.run("advance", { branch: "delivery", previous: bound, head: fix, kind: "scoped", reviewed });
+  expect(advance(f.delta(bound, fix, "static")).result.error).toContain("version 1");
+  const typecheck = join(f.dir, "typecheck.log"), testLog = join(f.dir, "tests.log");
+  writeFileSync(typecheck, "passed\n"); writeFileSync(testLog, "passed\n");
+  expect(advance({ from_tree: f.tree(bound), to_tree: f.tree(fix), typecheck, tests: [testLog, " "] }).result.error).toContain("covering test");
+  expect(advance({ from_tree: f.tree(bound), to_tree: f.tree(fix), typecheck, tests: [testLog] }).code).toBe(0);
+  expect(f.run("publish", { branch: "delivery", pr, head: fix }).code).toBe(0);
+  expect(f.run("check", { branch: "delivery", pr, head: fix }).result.author_suite).toEqual({ receipt: f.receipt, tested_tree: f.tree(bound) });
+  const stored = JSON.parse(readFileSync(f.receipt, "utf8"));
+  expect(stored).toMatchObject({ version: 1, command: ["bun", "run", "test"] });
+  expect(stored).not.toHaveProperty("scope");
 });
 
 test("contrary branch-race proof cannot pass in notes or be replaced by a corrective follow-up", () => {

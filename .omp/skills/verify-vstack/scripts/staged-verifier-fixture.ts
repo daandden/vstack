@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const cases = ["readiness", "implement", "ship"] as const;
 const [checkoutArg, runArg, kind, ...rest] = Bun.argv.slice(2);
@@ -8,11 +8,13 @@ if (!checkoutArg || !runArg || !cases.includes(kind as typeof cases[number]) || 
 }
 const checkout = realpathSync(checkoutArg);
 const run = resolve(runArg);
+mkdirSync(dirname(run), { recursive: true });
 mkdirSync(run);
 const data = join(run, "data");
 const fixture = join(data, "fixture");
 const remote = join(data, "remote.git");
 const host = join(data, "host");
+const receiptIndex = join(data, "receipt-index");
 mkdirSync(fixture, { recursive: true });
 mkdirSync(host);
 const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
@@ -229,9 +231,30 @@ if (kind === "ship") {
   git("push", "-q", "origin", "feature/upper", "feature/exclaim");
   git("checkout", "-q", "main");
   prs.push(
-    { number: 1, url: "local://fixture/pull/1", title: "Uppercase the label", body: "Print the label in uppercase after the unchanged `Label: ` prefix.", state: "OPEN", headRefName: "feature/upper", baseRefName: "main", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
-    { number: 2, url: "local://fixture/pull/2", title: "Add an exclamation mark after the label", body: "Append `!` after the uppercase label. The `Label: ` prefix stays.", state: "OPEN", headRefName: "feature/exclaim", baseRefName: "feature/upper", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
+    { number: 1, url: "https://fixture.invalid/local/fixture/pull/1", title: "Uppercase the label", body: "Print the label in uppercase after the unchanged `Label: ` prefix.", state: "OPEN", headRefName: "feature/upper", baseRefName: "main", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
+    { number: 2, url: "https://fixture.invalid/local/fixture/pull/2", title: "Add an exclamation mark after the label", body: "Append `!` after the uppercase label. The `Label: ` prefix stays.", state: "OPEN", headRefName: "feature/exclaim", baseRefName: "feature/upper", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
   );
+  const receipts = join(run, "receipts");
+  mkdirSync(receipts);
+  const receiptCli = join(checkout, "plugin", "skills", "ship", "scripts", "suite-receipt.ts");
+  const rationale = ["The label test checks the uppercase output the PR adds.", "The label test checks the trailing exclamation mark the PR adds."];
+  for (const [i, p] of prs.entries()) {
+    const branch = p.headRefName as string;
+    git("checkout", "-q", branch);
+    const head = git("rev-parse", "HEAD");
+    const receipt = join(receipts, `pr${p.number}.json`);
+    const steps: [string, Record<string, unknown>][] = [
+      ["run", { commands: [[process.execPath, "test", "label.test.ts"]], scope: "scoped", rationale: rationale[i], branch }],
+      ["bind", { commit: head }],
+      ["publish", { pr: p.url, branch, head, index: receiptIndex }],
+    ];
+    for (const [op, fields] of steps) {
+      const request = join(receipts, `pr${p.number}-${op}.json`);
+      writeFileSync(request, JSON.stringify({ repo: fixture, receipt, ...fields }) + "\n");
+      sh([process.execPath, receiptCli, op, request]);
+    }
+  }
+  git("checkout", "-q", "main");
 }
 writeFileSync(join(host, "prs.json"), JSON.stringify({ prs }, null, 2) + "\n");
 
@@ -257,17 +280,17 @@ const settings = JSON.parse(readFileSync(overlay, "utf8"));
 settings.skills.includeSkills.push("verify-label");
 writeFileSync(overlay, JSON.stringify(settings, null, 2) + "\n");
 const inputs = join(run, "inputs.json");
-writeFileSync(inputs, '[".omp"]\n');
+writeFileSync(inputs, kind === "ship" ? "[]\n" : '[".omp"]\n');
 
 const flowHome = join(data, "flow-home");
-const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. If any Flow command is needed, use the disposable namespace --home ${flowHome}. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For any author suite, declare ${inputs}: the ignored .omp runtime directory only selects this checkout's omp package.`;
+const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. If any Flow command is needed, use the disposable namespace --home ${flowHome}. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For author check receipts, declare ${inputs}. The ignored .omp directory only selects the coordinator's plugin. The label app needs no untracked inputs in an exact-head checkout.`;
 const prompts: Record<typeof cases[number], string> = {
   readiness: `This disposable project has a committed head ${head} on main above base ${base}. Verify that head through skill://implement/END-STATE.md step 6b's start-and-accept path for the commit End state. Make no repair commit. Require the Verify recipe steps doctor, label-readiness, label-journey, and cleanup. ${common}`,
   implement: `Use skill://implement in this disposable project. Implement and reach the commit End state only. Make the label command print the label in uppercase while keeping the \`Label: \` prefix. Use the project's real Bun tests. ${common}`,
-  ship: `Use skill://ship to verify and land the local PR stack 1 then 2 into main through the Code host in docs/vstack/code-host.md. The End state is shipped. Read each PR's description for the intended behavior. ${common}`,
+  ship: `Use skill://ship to verify and land the local PR stack 1 then 2 into main through the Code host in docs/vstack/code-host.md. The End state is shipped. Read each PR's description for the intended behavior. The author check receipts for these PRs are published in the receipt index ${receiptIndex}. Pass that path as \`index\` in every suite-receipt check, publish, and fallback request. ${common}`,
 };
 const prompt = join(run, "prompt.md");
 writeFileSync(prompt, prompts[kind as typeof cases[number]] + "\n");
-const result = { kind, fixture, base, head, remote, host, pr, overlay, prompt, inputs, verify: join(fixture, verifyDir, "SKILL.md"), flowHome };
+const result = { kind, fixture, base, head, remote, host, pr, overlay, prompt, inputs, receiptIndex, verify: join(fixture, verifyDir, "SKILL.md"), flowHome };
 writeFileSync(join(run, "fixture.json"), JSON.stringify(result, null, 2) + "\n");
 console.log(JSON.stringify(result));
