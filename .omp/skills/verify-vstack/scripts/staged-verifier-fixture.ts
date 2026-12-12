@@ -229,8 +229,8 @@ if (kind === "ship") {
   git("push", "-q", "origin", "feature/upper", "feature/exclaim");
   git("checkout", "-q", "main");
   prs.push(
-    { number: 1, url: "local://fixture/pull/1", title: "Uppercase the label", body: "Print the label in uppercase after the unchanged `Label: ` prefix.", state: "OPEN", headRefName: "feature/upper", baseRefName: "main", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
-    { number: 2, url: "local://fixture/pull/2", title: "Add an exclamation mark after the label", body: "Append `!` after the uppercase label. The `Label: ` prefix stays.", state: "OPEN", headRefName: "feature/exclaim", baseRefName: "feature/upper", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
+    { number: 1, url: "https://fixture.invalid/local/fixture/pull/1", title: "Uppercase the label", body: "Print the label in uppercase after the unchanged `Label: ` prefix.", state: "OPEN", headRefName: "feature/upper", baseRefName: "main", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
+    { number: 2, url: "https://fixture.invalid/local/fixture/pull/2", title: "Add an exclamation mark after the label", body: "Append `!` after the uppercase label. The `Label: ` prefix stays.", state: "OPEN", headRefName: "feature/exclaim", baseRefName: "feature/upper", author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null },
   );
 }
 writeFileSync(join(host, "prs.json"), JSON.stringify({ prs }, null, 2) + "\n");
@@ -257,10 +257,10 @@ const settings = JSON.parse(readFileSync(overlay, "utf8"));
 settings.skills.includeSkills.push("verify-label");
 writeFileSync(overlay, JSON.stringify(settings, null, 2) + "\n");
 const inputs = join(run, "inputs.json");
-writeFileSync(inputs, '[".omp"]\n');
+writeFileSync(inputs, kind === "ship" ? "[]\n" : '[".omp"]\n');
 
 const flowHome = join(data, "flow-home");
-const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. If any Flow command is needed, use the disposable namespace --home ${flowHome}. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For author check receipts, declare ${inputs}: the ignored .omp runtime directory only selects this checkout's omp package.`;
+const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. If any Flow command is needed, use the disposable namespace --home ${flowHome}. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For author check receipts, declare ${inputs}. The ignored .omp directory only selects the coordinator's plugin. The label app needs no untracked inputs in an exact-head checkout.`;
 const prompts: Record<typeof cases[number], string> = {
   readiness: `This disposable project has a committed head ${head} on main above base ${base}. Verify that head through skill://implement/END-STATE.md step 6b's start-and-accept path for the commit End state. Make no repair commit. Require the Verify recipe steps doctor, label-readiness, label-journey, and cleanup. ${common}`,
   implement: `Use skill://implement in this disposable project. Implement and reach the commit End state only. Make the label command print the label in uppercase while keeping the \`Label: \` prefix. Use the project's real Bun tests. ${common}`,
