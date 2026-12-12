@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
 
 type FileState = { kind: "file" | "link"; mode: number; oid: string };
@@ -178,6 +178,16 @@ function readSnapshot(dir: string): Snapshot {
   return snapshot;
 }
 
+function removeScopeDirectory(full: string, path: string, topology: Topology) {
+  if (!lstatSync(full, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const name of readdirSync(full, { encoding: "buffer" })) {
+    const part = decode(name);
+    const child = `${path}/${part}`;
+    if (topology.directories.has(child)) removeScopeDirectory(join(full, part), child, topology);
+  }
+  rmdirSync(full);
+}
+
 function restore(repo: string, dir: string, snapshot: Snapshot) {
   if (gitLine(repo, "rev-parse", "HEAD") !== snapshot.head) throw new Error("Replacement did not start at the recorded HEAD.");
   const index = indexed(repo, snapshot.head);
@@ -211,6 +221,7 @@ function restore(repo: string, dir: string, snapshot: Snapshot) {
     const { path, state } = entry;
     if (!state) continue;
     const full = scopeFile(repo, path, topology, true)!;
+    if (topology.directories.has(path)) removeScopeDirectory(full, path, topology);
     const bytes = saved(entry, state);
     if (state.kind === "link") symlinkSync(decode(bytes), full);
     else {
