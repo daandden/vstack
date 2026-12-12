@@ -141,7 +141,7 @@ The subagent that lands one patch on implement-spec's integration branch. It com
 _Avoid_: merge agent, lander, reviewer (for this)
 
 **Reviewer**:
-The read-only subagent that runs one code-review axis on a pinned change in a fresh context and returns that axis's findings. It sees no other axis's findings.
+The subagent that runs one code-review axis on a pinned change in a fresh context and returns that axis's findings. It changes no tracked file, except that a PR's Blast radius reviewer prepares its own Isolated clone at the PR head for the proof. It sees no other axis's findings.
 _Avoid_: explorer (for this)
 
 **Headless run**:

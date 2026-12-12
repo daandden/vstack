@@ -76,7 +76,7 @@ vstack's agents set no model. Each subagent runs on the model of the session tha
 | Agent | Work |
 | --- | --- |
 | `vstack-explorer` | Routine fact-finding: grilling facts, how and explain, forensics parsing, implement-spec exploration notes, maintain-app-verification feature reads, and improve-codebase-architecture and improve-animations audits. It also runs Design It Twice designs, compare-attempts' cross-judge, skill-creator's blind-comparison analysis, figure eval judges, the draft checks of to-spec, to-tickets, and wayfinder, tune-llm-flow hypothesis analysis, and interrogate replays. |
-| `vstack-reviewer` | Each code-review axis: Standards, Spec, and Blast radius. When only Standards runs, code-review starts one reviewer. Otherwise it starts one fresh reviewer per axis in one batch. |
+| `vstack-reviewer` | Each code-review axis: Standards, Spec, and Blast radius. code-review starts one fresh reviewer per axis, and starts two or more in one batch. On a PR, the Blast radius reviewer instead runs first and alone in its own Isolated clone, which it may prepare at the PR head to run its proof. The remaining axes start after it. |
 | `vstack-worker` | Writing in its own tree: implementation, review fixes, Hand edit drafts, compare-attempts and hillclimb runs, research, wayfinder research, forensics live runs, figure eval drawings, and interrogate adversaries. |
 | `vstack-verifier` | Final proof of a committed head through the project's Verify skill. |
 | `vstack-merger` | Landing implement-spec patches on the integration branch. |

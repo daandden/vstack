@@ -41,8 +41,8 @@ function command(name: string, argv: string[], cwd = checkout, allowFailure = fa
 
 const presentation = new Set(["setWidget", "notify", "setStatus", "setTitle"]);
 const ROLES = ["default", "slow", "vision", "tiny", "task", "smol", "advisor", "commit", "judge", "plan", "web", "ALT", "FABLE"];
-const AGENTS = ["vstack-explorer", "vstack-worker", "vstack-verifier", "vstack-comment-critic", "vstack-diagram-drawer", "vstack-merger",
-  "vstack-scout", "vstack-wt-investigator", "architectural-modeler", "seance", "task", "explore", "plan", "reviewer"];
+const AGENTS = ["vstack-explorer", "vstack-reviewer", "vstack-worker", "vstack-verifier", "vstack-comment-critic", "vstack-diagram-drawer",
+  "vstack-merger", "vstack-scout", "vstack-wt-investigator", "architectural-modeler", "seance", "task", "explore", "plan", "reviewer"];
 
 let seeded = false, prompted = false, completed = false;
 let rpcExit: number | null = null, issue: string | null = null, sessionFile: string | undefined;
