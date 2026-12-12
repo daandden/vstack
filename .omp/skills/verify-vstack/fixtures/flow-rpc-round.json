@@ -1,0 +1,40 @@
+{
+	"version": 1,
+	"items": [{
+		"kind": "round",
+		"now": "The disposable routes are ready. No real release will run.",
+		"questions": [{
+			"ref": "route",
+			"title": "Which route should the preview use?",
+			"description": "Choose the preview audience.",
+			"brief": {
+				"ask_reason": "explicit-decision-required",
+				"evidence_checked": "The fixture offers two routes and requires a submitted label.",
+				"unblocks": "Record the preview route.",
+				"undo": "Rerun the fixture to change the route.",
+				"no_recommendation": "Both routes are disposable."
+			},
+			"needs": [{"need": "Compare preview audiences.", "kind": "prose"}],
+			"options": [
+				{"label": "Alpha", "as_today": true, "does": "Invite the team.", "gains": ["Limit exposure."], "costs": ["Get fewer reports."]},
+				{"label": "Beta", "does": "Invite all testers.", "gains": ["Get broader feedback."], "costs": ["Expose unfinished work."]}
+			]
+		}, {
+			"ref": "note",
+			"title": "When should the preview start?",
+			"description": "Choose a time or name a prerequisite.",
+			"brief": {
+				"ask_reason": "explicit-decision-required",
+				"evidence_checked": "The fixture needs a reply outside the listed times.",
+				"unblocks": "Record when the preview can start.",
+				"undo": "Rerun the fixture to change the timing.",
+				"no_recommendation": "No real schedule applies."
+			},
+			"needs": [{"need": "Compare start times.", "kind": "prose"}],
+			"options": [
+				{"label": "Start today", "as_today": true, "does": "Open the preview now.", "gains": ["Collect feedback sooner."], "costs": ["Skip another review."]},
+				{"label": "Start tomorrow", "does": "Wait one day.", "gains": ["Allow another review."], "costs": ["Delay feedback."]}
+			]
+		}]
+	}]
+}
