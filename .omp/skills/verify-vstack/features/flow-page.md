@@ -308,9 +308,42 @@ Step `flow-page-questions-cleanup`: The helper exports state even on failure. It
 
 ### RPC ordinary ask gates (`flow-session`)
 
-Keep RPC and native PTY evidence distinct. An ordinary `ask` call in `drive.ts` without `--rpc-ui` returns `Tool ask not found`. With `--rpc-ui`, ask delegates to RPC `select` frames and an `editor` frame for Other words. `ui-responses.jsonl` and the tool result prove that RPC path only. They do not prove native keyboard handling or visible chat ordering in the TUI.
+Step `flow-page-rpc-ask`: Run one native `ask` with two questions through `--rpc-ui`. Plain RPC does not expose `ask`. Expect one `extension_ui_request` with method `form`, not a dialog per answer. Send both values in one `data` object. Other text needs no editor reply.
 
-Step `flow-page-rpc-ask`: Use `--ui-replies` to choose a label or Other, then inspect raw tool details and later Flow answers. State that the stub authored any normalization. Preserve headless non-consent and the separate Ratchet `r.approve` exception.
+Use the isolated home and free port from Preconditions. Set `SESSION` and `AGENT` to the executing caller's identities. Publish a disposable round and use the receipt's HTML unchanged. Its question IDs are the control names.
+
+```sh
+R="$VERIFY_RUN_DIR"
+rpc_flow() { bun "$SCRIPT" "$@" --home "$H" --session "$SESSION" --agent "$AGENT"; }
+rpc_flow open --skill grilling --title "Disposable RPC answers" > "$R/open.json"
+rpc_flow submit "$SKILL_DIR/fixtures/flow-rpc-round.json" > "$R/round.json"
+jq '[{tool:"ask",args:{html:.ask.html}},{text:"Done"}]' "$R/round.json" > "$R/model.json"
+jq '[{data:{(.refs.route):"B. Beta",(.refs.note):"Wait for the audit"}}]' \
+  "$R/round.json" > "$R/ui.json"
+bun "$SKILL_DIR/scripts/drive.ts" --plugin "$CHECKOUT/plugin" --run "$R" \
+  --name flow-page-rpc-ask --rpc-ui --replies "$R/model.json" --ui-replies "$R/ui.json" \
+  '{"type":"prompt","message":"Ask both fixture questions."}'
+```
+
+Require a successful drive. Compare the form request in `rpc.jsonl` with the response in `ui-responses.jsonl`. Require one matching ID and the exact submitted `data`. Read the actual `User answers:` result before recording anything. Stop on cancellation, timeout, missing values or a mismatch.
+
+```sh
+D="$R/flow-page-rpc-ask"
+jq -es '[.[] | select(.type=="tool_execution_end" and .toolName=="ask")] |
+  select(length==1) | .[0].result.content[0].text |
+  capture("^User answers:\\s*(?<data>.*)$";"m").data | fromjson' \
+  "$D/rpc.jsonl" > "$R/raw.json"
+jq -e --slurpfile ui "$R/ui.json" '. == $ui[0][0].data' "$R/raw.json" &&
+jq --slurpfile raw "$R/raw.json" '.refs as $q | {version:1,items:[
+  {kind:"answer",question:$q.route,response:{status:"answered",picks:["B"]}},
+  {kind:"answer",question:$q.note,response:{status:"answered",text:$raw[0][$q.note]},
+   reading:{outcome:"resolved",decision:"Wait for the audit.",basis:"The reply explicitly asks to wait."}}
+]}' "$R/round.json" > "$R/answers.json" &&
+rpc_flow submit "$R/answers.json" > "$R/recorded.json" &&
+rpc_flow show > "$R/show.json"
+```
+
+In `show.json`, match both answers by question ID. Require pick B for `B. Beta`. Require `Wait for the audit` verbatim with no pick and a separate reading. Retain the request, response, raw result and stored answers. The scripted stub and its fixture supply the normalization, not omp. This proves RPC transport and recording, not model judgment, native keyboard behavior or human consent. Headless results remain non-consent. Ratchet still uses `r.approve`.
 
 Step `flow-page-rpc-presentation`: Use the stock native baseline and the native outcome cases for presentation. Completed and aborted turns add no automatic Flow card. Retrying a committed round opens a fresh native form using the original receipt. RPC replies do not prove native gestures or link presentation.
 
