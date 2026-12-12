@@ -1,6 +1,6 @@
 ---
 name: vstack-explorer
-description: vstack's read-only subagent. Its prompt gives the role (fact-finder, reviewer, designer, investigator, judge); it reads, runs read-only commands, and reports. Read-only is a prompt contract, not a tool limit.
+description: vstack's read-only subagent. Its prompt gives the role (fact-finder, designer, investigator, draft checker, judge); it reads, runs read-only commands, and reports. code-review's axes use vstack-reviewer instead. Read-only is a prompt contract, not a tool limit.
 spawns: vstack-explorer
 ---
 

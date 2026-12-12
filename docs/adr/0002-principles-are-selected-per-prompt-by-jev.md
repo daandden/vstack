@@ -10,7 +10,7 @@
 
 > [ADR 0024](0024-shared-judge-text-goes-in-the-jev-state-once.md) amends this decision. The shared judging text sits once in the jev state as `preamble`, not in each question, and the request leaves out every Addon already delivered in the session. The selection threshold is 0.70, not 0.75.
 
-> [ADR 0025](0025-subagents-get-principle-picks-from-their-own-brief.md) amends this decision. During a Matt run, the subagent sessions of `vstack-explorer`, `vstack-worker`, and `vstack-verifier` get principle picks from their own brief. A skill no longer has to name the principles for each brief.
+> [ADR 0025](0025-subagents-get-principle-picks-from-their-own-brief.md) amends this decision. During a Matt run, the subagent sessions of the agents that ADR 0025 lists get principle picks from their own brief. A skill no longer has to name the principles for each brief.
 
 > [ADR 0036](0036-the-addon-judge-runs-through-omps-judge-role.md) amends this decision. The extension calls omp's judge chain for the `judge` role instead of `POST /v1/systemone` to `jev-latest`, and any native judge model in that role picks Addons. A judge role whose first candidate is not native still gets no picks.
 

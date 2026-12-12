@@ -140,6 +140,10 @@ _Avoid_: sandbox, worktree (for this), isolated checkout
 The subagent that lands one patch on implement-spec's integration branch. It commits a ticket or stages a non-maintain review-fix wave for the later shared commit. It owns path scope, conflict resolution, and checks on unproven trees. Content review belongs to code-review.
 _Avoid_: merge agent, lander, reviewer (for this)
 
+**Reviewer**:
+The subagent that runs one code-review axis on a pinned change in a fresh context and returns that axis's findings. It changes no tracked file, except that a PR's Blast radius reviewer prepares its own Isolated clone at the PR head for the proof. It sees no other axis's findings.
+_Avoid_: explorer (for this)
+
 **Headless run**:
 A run of a skill under test, or of its blind judge, in its own omp process that sees only what the test gives it. It is not a subagent, so it is never Fan-out, but it uses the Session model.
 _Avoid_: eval subagent, runner (unqualified)

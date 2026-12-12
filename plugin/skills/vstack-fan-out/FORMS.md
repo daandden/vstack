@@ -5,7 +5,7 @@ This file is the single source of the lines vstack skill text uses to start suba
 Slots:
 
 - `<unit>`: what one part is (a file, a review axis, a design, a PR, a hypothesis).
-- `vstack-<role>`: an agent the plugin ships. `vstack-explorer` reads, `vstack-worker` writes, `vstack-verifier` runs checks.
+- `vstack-<role>`: an agent the plugin ships. `vstack-explorer` reads, `vstack-reviewer` runs one code-review axis, `vstack-worker` writes, `vstack-verifier` runs checks. The user sets a model per agent name in `task.agentModelOverrides`, so every step that names one agent shares its model.
 - `<role brief>`: what the subagent does and returns, from the skill's text.
 - `<reason>`: what the stop reports, beyond the undone parts and why the subagents did not start.
 - When the subagent writes Scratch, add `, the Scratch dir and session id` after `the vstack root`. Forward both values unchanged. If the id is missing, the subagent writes no Scratch and returns it as an open question.

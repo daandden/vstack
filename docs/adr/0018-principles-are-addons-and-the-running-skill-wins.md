@@ -8,7 +8,7 @@
 
 > [ADR 0024](0024-shared-judge-text-goes-in-the-jev-state-once.md) amends this decision. jev reads the user's words as `request`, beside the catalog's `preamble`, in one state object. The selection threshold is 0.70, not 0.75.
 
-> [ADR 0025](0025-subagents-get-principle-picks-from-their-own-brief.md) amends this decision. During a Matt run, the subagent sessions of `vstack-explorer`, `vstack-worker`, and `vstack-verifier` get principle picks from their own brief, with no sentence about which rule wins.
+> [ADR 0025](0025-subagents-get-principle-picks-from-their-own-brief.md) amends this decision. During a Matt run, the subagent sessions of the agents that ADR 0025 lists get principle picks from their own brief, with no sentence about which rule wins.
 
 > [ADR 0026](0026-every-matt-run-start-sends-a-smol-restatement-to-jev.md) amends this decision. A fresh Matt run start also gets a `smol` restatement of the user's words, so the judge reads that restatement on every run start.
 
