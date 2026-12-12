@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Recognize omp 19.5.1 worker process tags, which append `@<omp PID>` to the session id, so the worker process check stops a released worker's own leftovers instead of holding them as another session's (#720)."
+  ]
+}
