@@ -23,7 +23,7 @@ writeFileSync(join(evidence, "ovnfs-status.json"), JSON.stringify({ command: sta
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const ovnfsWrapper = join(run, "data", "ovnfs");
 writeFileSync(ovnfsWrapper, `#!/bin/sh\nexport OVNFS_STATE=${quote(state)}\nexport OVNFS_MOUNT=${quote(mount)}\nexec ${quote(ovnfs)} "$@"\n`, { mode: 0o755 });
-for (const [key, value] of [["task.isolation.enabled", "true"], ["isolation.backend", "auto"], ["ovnfs.path", ovnfsWrapper], ["worktree.base", base], ["async.enabled", "false"], ["eval.js", "true"], ["tools.approvalMode", "yolo"]]) {
+for (const [key, value] of [["task.isolation.enabled", "true"], ["isolation.backend", "auto"], ["ovnfs.path", ovnfsWrapper], ["worktree.base", base], ["eval.js", "true"], ["tools.approvalMode", "yolo"]]) {
   const configured = Bun.spawnSync(["omp", "config", "set", key!, value!], { env, stdout: "pipe", stderr: "pipe" });
   if (configured.exitCode !== 0) throw new Error(configured.stderr.toString());
 }
@@ -45,9 +45,11 @@ const leaveProcesses = (path: string, content: string) => {
 };
 // omp wakes the settled implementer when processes stops its named service; this reply answers that turn.
 const SERVICE_ACK = "The parent stopped the lifecycle-svc fixture; nothing to do.";
-const spawn = (name: string, task: string) => `await agent(${JSON.stringify(task + " " + shared)}, {agent:"vstack-worker", label:${JSON.stringify(name)}, isolated:true, apply:false, merge:false})`;
-const merger = (role: string) => `
-await tool.task({context:${JSON.stringify(shared)},tasks:[{name:"Land${role}",agent:"vstack-worker",solutionSpace:"One disposable patch landing with commit, paths supplied",task:${JSON.stringify(`Act as implement-spec's merger. Read ${join(evidence, role + "-handoff.json")}. Apply only its patch with git apply --3way, verify lifecycle.txt equals its expected value, then commit. Return the SHA. This fixture repository has no build step. ` + shared)}}]});`;
+const spawn = (name: string, task: string, isolated = true) => `await agent(${JSON.stringify(task + " " + shared)}, {agent:"vstack-worker", label:${JSON.stringify(name)}, isolated:${isolated}, apply:false, merge:false})`;
+const merger = (role: string) => {
+  const task = `Act as implement-spec's merger. Read ${join(evidence, role + "-handoff.json")}. Apply only its patch with git apply --3way, verify lifecycle.txt equals its expected value, then commit. Return the SHA. This fixture repository has no build step.`;
+  return `\nawait (${spawn("Land" + role, task, false)}).wait();`;
+};
 const mergeCell = (role: string) => {
   cell(`var h = JSON.parse(await Bun.file(${JSON.stringify(join(evidence, role + "-handoff.json"))}).text());
 var applied = Bun.spawnSync(["git","apply","--3way","--",h.patch],{cwd:h.repo,stdout:"pipe",stderr:"pipe"});
@@ -104,14 +106,14 @@ check(stopped.every(c=>c.owner==="worker"&&c.service===false&&(c.outcome==="term
 check(stopped.every(c=>!alive(c)),"a stopped leftover is still alive");
 var parentSession=(await tool.bash({i:"Reading the parent session file",command:"printf %s \\"$PI_SESSION_FILE\\""})).text.trim();check(parentSession.endsWith(".jsonl"),"parent session file unknown: "+parentSession);
 var implSession=parentSession.slice(0,-".jsonl".length)+"/"+implementer.id+".jsonl";
-for(var waited=0;!(fs.existsSync(implSession)&&fs.readFileSync(implSession,"utf8").includes(${JSON.stringify(SERVICE_ACK)}));waited+=200){check(waited<60000,"implementer was not woken by its stopped service");await Bun.sleep(200);}
+for(var deadline=Date.now()+45000;!(fs.existsSync(implSession)&&fs.readFileSync(implSession,"utf8").includes(${JSON.stringify(SERVICE_ACK)}));){check(Date.now()<deadline,"implementer was not woken by its stopped service");await Bun.sleep(200);}
 var implRecheck=await processes(implementer.id,"implementer-processes-recheck","implementer-before");check(implRecheck.candidates.every(c=>c.owner==="omp"&&c.outcome==="omp-managed"),"implementer has non-omp candidates after its wake: "+JSON.stringify(implRecheck.candidates));
-save("implementer-service-wake",{session:implSession,acknowledged:true,recheck:implRecheck});`);
-replies.push({ text: SERVICE_ACK });
-cell(`var implHash=Bun.hash(fs.readFileSync(implPatch)).toString(16);
+save("implementer-service-wake",{session:implSession,acknowledged:true,recheck:implRecheck});
+var implHash=Bun.hash(fs.readFileSync(implPatch)).toString(16);
 var implRelease=await tool.write({path:"proc://"+implementer.id+"/kill",content:""});
-save("implementer-release-reply",{id:implementer.id,release:implRelease});
-var implAfter=status(implementer.id,"implementer-after","implementer-before");check(implAfter.state==="absent","implementer survived release");check(Bun.hash(fs.readFileSync(implPatch)).toString(16)===implHash,"implementation patch changed");
+save("implementer-release-reply",{id:implementer.id,release:implRelease});`);
+replies.push({ text: SERVICE_ACK });
+cell(`var implAfter=status(implementer.id,"implementer-after","implementer-before");check(implAfter.state==="absent","implementer survived release");check(Bun.hash(fs.readFileSync(implPatch)).toString(16)===implHash,"implementation patch changed");
 for(var waitedGone=0;implProcs.candidates.some(c=>alive(c));waitedGone+=200){check(waitedGone<10000,"a candidate outlived release: "+JSON.stringify(implProcs.candidates.filter(c=>alive(c))));await Bun.sleep(200);}
 check(status(protectedWorker.id,"protected-after-implementer").state==="present","unrelated owned work was removed");
 save("implementer-release",{id:implementer.id,commit:implCommit,release:implRelease,before:implBefore,processes:implProcs,after:implAfter,patch:implPatch,patch_hash:implHash,parent_alive:true});

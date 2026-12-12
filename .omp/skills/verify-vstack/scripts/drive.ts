@@ -143,6 +143,9 @@ const server = Bun.serve({
     const toolLess = body?.tools === undefined || (Array.isArray(body.tools) && body.tools.length === 0);
     const routingHint = toolLess &&
       typeof lastUser?.content === "string" && lastUser.content.startsWith("Compress into one routing hint");
+    const system = body?.messages?.[0];
+    const ticketLookup = toolLess && system?.role === "system" && typeof system.content === "string" &&
+      system.content.startsWith("You find the ticket or spec id that a build run works on.");
     const capabilityProbe = toolLess && body?.messages?.length === 1 &&
       typeof lastUser?.content === "string" && lastUser.content.trim() === "What is 17 times 23? Answer with only the number.";
     if (readiness && Array.isArray(body.tools)) {
@@ -150,6 +153,7 @@ const server = Bun.serve({
     }
     const reply: Reply = routingHint ? { text: "Use this tool when its description matches the task." }
       : capabilityProbe ? { text: "391" }
+      : ticketLookup ? { text: "NONE" }
       : replies[next++] ?? { text: "stub: no reply left" };
     const message = "tool" in reply
       ? { role: "assistant", content: null, tool_calls: [{ index: 0, id: `call_${next}`, type: "function", function: { name: reply.tool, arguments: JSON.stringify(reply.args ?? {}) } }] }

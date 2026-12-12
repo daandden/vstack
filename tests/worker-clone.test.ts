@@ -209,6 +209,29 @@ test("processes holds every candidate when one belongs to another session", asyn
   expect(running(foreign.pid)).toBe(true);
 });
 
+test.each([`@${process.pid}`, "@1", "@2147483647"])("processes stops a child tagged with the worker session and omp PID %s", async (suffix) => {
+  const fixture = processWorker("PidTag");
+  const { pid } = await startCandidate(fixture.path, `${fixture.session}${suffix}`);
+  expect(processes(fixture)).toMatchObject({ scan: { ok: true }, workers: [{
+    session: fixture.session, release: "proceed", candidates: [{ pid, owner: "worker", outcome: "terminated" }],
+  }] });
+  expect(running(pid)).toBe(false);
+});
+
+test.each([
+  "another-session", `another-session@${process.pid}`, `prefix-{s}@${process.pid}`, `{s}-child`, `{s}x@${process.pid}`,
+  "{s}@", "{s}@0", "{s}@0123", "{s}@-1", "{s}@+1", "{s}@1a", "{s}@1@1", "{s}@ 1", "{s}@１", "{s}@2147483648",
+  "{s}@99999999999999999999",
+])("processes holds a child tagged %s", async (form) => {
+  const fixture = processWorker("BadTag");
+  const { pid } = await startCandidate(fixture.path, form.replace("{s}", fixture.session));
+  expect(processes(fixture)).toMatchObject({ scan: { ok: true }, workers: [{
+    session: fixture.session, release: "hold", reason: expect.stringContaining("another session"),
+    candidates: [{ pid, owner: "other", outcome: "held" }],
+  }] });
+  expect(running(pid)).toBe(true);
+});
+
 test("processes holds a candidate without a session tag", async () => {
   const fixture = processWorker("Untagged");
   const { pid } = await startCandidate(fixture.path);

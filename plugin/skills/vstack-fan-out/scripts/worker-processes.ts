@@ -368,6 +368,15 @@ function isOmpEvalKernel(argv: string[], parent: number, { cwd, exe }: ProcessPa
   return hasPythonRunnerHeader(realRunner);
 }
 
+// omp 19.5.1 tags a session's processes `<session>@<omp PID>`; earlier releases used the bare session.
+function ownTag(tag: string, session: string): boolean {
+  if (tag === session) return true;
+  const prefix = `${session}@`;
+  if (!tag.startsWith(prefix)) return false;
+  const pid = tag.slice(prefix.length);
+  return /^[1-9][0-9]{0,9}$/.test(pid) && Number(pid) <= 0x7fff_ffff;
+}
+
 function discoveryIdentity(pid: number): Match["identity"] {
   try { return processIdentity(pid); } catch { return "unreadable"; }
 }
@@ -390,7 +399,7 @@ function inspectCandidate(pid: number, discovered: Match["identity"], session: s
         const ompKernel = sameParent && args?.tag === undefined && args?.argv && isOmpEvalKernel(args.argv, parent, paths, checkout, real);
         const confirmed = processIdentity(pid);
         if (confirmed && !confirmed.zombie && confirmed.started === identity.started) {
-          if (session && args?.tag !== undefined) return { identity, owner: args.tag === session ? "worker" : "other", outcome: "held" };
+          if (session && args?.tag !== undefined) return { identity, owner: ownTag(args.tag, session) ? "worker" : "other", outcome: "held" };
           if (ompKernel && confirmed.ppid === parent) return { identity, owner: "omp", outcome: "held" };
         }
       }
