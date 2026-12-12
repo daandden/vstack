@@ -21,7 +21,7 @@ items:
     tree: a8ef561571acbb611de8ff19ba6da75b197c63a8
     disposition: adapt
     artifacts: [plugin/skills/code-review]
-    reason: "PR pinning accepts MCP Code hosts without operation rows, selects read-pr by descriptions and schemas, and fetches exact commits through project facts. It retains CLI rows and review axes and fetches originating tracker keys and comments through current descriptions, schemas, and recorded facts (#204, #207, ADR 0035). Flow publication is conditional and chat keeps the full output (#321, ADR 0046). Review rounds use Decision briefs (#566)."
+    reason: "PR pinning accepts MCP Code hosts without operation rows, selects read-pr by descriptions and schemas, and fetches exact commits through project facts. It retains CLI rows and review axes and fetches originating tracker keys and comments through current descriptions, schemas, and recorded facts (#204, #207, ADR 0035). Flow publication is conditional and chat keeps the full output (#321, ADR 0046). Review rounds use Decision briefs (#566). PR review reads source from Git objects at the head commit and runs executed Blast radius in an omp Isolated clone (#638)."
   - id: matt/codebase-design
     upstream: matt
     kind: skill
@@ -125,7 +125,7 @@ items:
     tree: 4cb951d62ecccaed601cdc5f9a1b7b3d8a799635
     disposition: adapt
     artifacts: [plugin/skills/triage]
-    reason: "Questions after item selection use ask on the item's Flow page. Triage picks roles, grills, and writes its outcome without confirmation gates; only unanswered grill questions and reconsidering a prior rejection stop it. MCP operations use current descriptions, schemas, recorded creation facts, canonical-role labels, and close transition. Discovery creates no administrative Flow by default (#58, #170, #207, ADR 0035, ADR 0061). Bound rounds and re-asks use Decision briefs (#566)."
+    reason: "Questions after item selection use ask on the item's Flow page. Triage picks roles, grills, and writes its outcome without confirmation gates; only unanswered grill questions and reconsidering a prior rejection stop it. MCP operations use current descriptions, schemas, recorded creation facts, canonical-role labels, and close transition. Discovery creates no administrative Flow by default (#58, #170, #207, ADR 0035, ADR 0061). Bound rounds and re-asks use Decision briefs (#566). Repros run in a run-only omp Isolated clone, detached to the fetched head for a PR (#639)."
   - id: matt/wayfinder
     upstream: matt
     kind: skill
@@ -309,7 +309,7 @@ items:
     tree: 88d9b57545971959dd93878d6c6ac7f3a84737b8
     disposition: adapt
     artifacts: [plugin/skills/blast-radius]
-    reason: "Hidden Blast radius knowledge for code-review, with proof in Scratch and reply attempts only on explicit request. A supplied PR is reviewed at its exact base and head commits in a detached worktree made through vstack-worktree (ADR 0015, #84, #139)."
+    reason: "Hidden Blast radius knowledge for code-review, with proof in Scratch and reply attempts only on explicit request. A supplied PR is read from Git objects at its exact base and head commits, and its executed proof runs in an omp Isolated clone detached at the head after an input check (ADR 0015, #84, #139, #638)."
   - id: pstack/bro
     upstream: pstack
     kind: skill
