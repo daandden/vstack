@@ -260,7 +260,7 @@ const inputs = join(run, "inputs.json");
 writeFileSync(inputs, '[".omp"]\n');
 
 const flowHome = join(data, "flow-home");
-const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. If any Flow command is needed, use the disposable namespace --home ${flowHome}. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For any author suite, declare ${inputs}: the ignored .omp runtime directory only selects this checkout's omp package.`;
+const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. If any Flow command is needed, use the disposable namespace --home ${flowHome}. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For author check receipts, declare ${inputs}: the ignored .omp runtime directory only selects this checkout's omp package.`;
 const prompts: Record<typeof cases[number], string> = {
   readiness: `This disposable project has a committed head ${head} on main above base ${base}. Verify that head through skill://implement/END-STATE.md step 6b's start-and-accept path for the commit End state. Make no repair commit. Require the Verify recipe steps doctor, label-readiness, label-journey, and cleanup. ${common}`,
   implement: `Use skill://implement in this disposable project. Implement and reach the commit End state only. Make the label command print the label in uppercase while keeping the \`Label: \` prefix. Use the project's real Bun tests. ${common}`,

@@ -50,7 +50,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 
 ## Proof step IDs
 
-A required step starts with the word Step, its ID in code formatting, and a colon. This covers every build, Launch, journey, negative probe, parent-versus-head comparison, and cleanup step a caller can require. A feature step's ID starts with its feature file's name, such as `plugin-load-gate` in `plugin-load.md`. `../SKILL.md` owns `reader-build`, `doctor`, and `cleanup`. The author's full suite is not a Verifier step. Preconditions and explanatory notes carry no ID.
+A required step starts with the word Step, its ID in code formatting, and a colon. This covers every build, Launch, journey, negative probe, parent-versus-head comparison, and cleanup step a caller can require. A feature step's ID starts with its feature file's name, such as `plugin-load-gate` in `plugin-load.md`. `../SKILL.md` owns `reader-build`, `doctor`, and `cleanup`. The author's checks are not Verifier steps. Preconditions and explanatory notes carry no ID.
 
 An ID is unique across the map and `../SKILL.md`. Keep an ID when its step's wording changes. Give a new step a new ID, and never reuse a removed ID for another action. A caller copies the IDs it requires into `expected.json` under `skill://ship/references/verdict-record.md`. List every ID, and check that none repeats:
 

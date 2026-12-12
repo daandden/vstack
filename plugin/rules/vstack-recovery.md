@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Recover own-run failures
 
-For an infrastructure failure, apply this rule before a skill's failure stop or skip clause. Repair only what this run owns, then retry the failed step once. Keep the failure, repair, consumed retry, and observed outcome in the run record so another worker or resumed step does not reset the allowance.
+For an infrastructure failure, apply this rule before a skill's failure stop or skip clause. Repair only what this run owns, then retry the failed step once. Keep the failure, repair, consumed retry, and observed outcome in the run record so another worker, a new approval, a new attempt label, or a resumed step does not reset the allowance.
 
 Recoverable cases include:
 

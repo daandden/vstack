@@ -5,23 +5,39 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { readInputs, refuseCommittedOverlap } from "../../vstack-worktree/scripts/inputs.ts";
 
 type Request = Record<string, unknown>;
-type Reviewed = { from_tree: string; to_tree: string; typecheck: string; tests: string[] };
+type Scope = "full" | "scoped" | "static";
+type Check = { command: string[]; exit_code: number | null; signal?: string; stdout: string; stderr: string };
+type LegacyDelta = { from_tree: string; to_tree: string; typecheck: string; tests: string[] };
+type Delta = { from_tree: string; to_tree: string; scope: Scope; rationale: string; checks: Check[] };
+type Reviewed = LegacyDelta | Delta;
 type Advance = { commit: string; kind: "scoped"; reviewed: Reviewed } | { commit: string; kind: "base-update"; base: string; evidence: string };
-type Receipt = {
-  version: 1;
-  result: "passed" | "failed" | "unavailable";
+type Lineage = {
   tested_tree: string;
   start_commit: string;
   local_branch?: string;
   lineage: { branch: string; pr?: string };
-  command: string[];
-  stdout: string;
-  stderr: string;
-  exit_code: number;
   bound_commit?: string;
   reviewed?: Reviewed;
   later_commits: Advance[];
 };
+type LegacyReceipt = Lineage & {
+  version: 1;
+  result: "passed" | "failed" | "unavailable";
+  command: string[];
+  stdout: string;
+  stderr: string;
+  exit_code: number;
+};
+type CheckReceipt = Lineage & {
+  version: 2;
+  result: "passed" | "failed" | "unavailable" | "incomplete";
+  scope: Scope;
+  rationale: string;
+  inputs: string[];
+  checks: Check[];
+};
+type Receipt = LegacyReceipt | CheckReceipt;
+const SCOPES = new Set<unknown>(["full", "scoped", "static"]);
 
 const object = (value: unknown, field: string): Request => {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`Set ${field} to an object.`);
@@ -135,7 +151,7 @@ function snapshot(repo: string, scratch: string, inputs: string[], exact = false
     }
     function inspectInput(path: string) {
       const stat = lstatSync(path);
-      if (stat.isSymbolicLink() && !inside(repo, realpathSync(path))) throw new Error(`Runtime input link escapes the suite checkout: ${path}.`);
+      if (stat.isSymbolicLink() && !inside(repo, realpathSync(path))) throw new Error(`Runtime input link escapes the checked checkout: ${path}.`);
       if (stat.isDirectory()) for (const entry of readdirSync(path)) inspectInput(join(path, entry));
     }
     for (const input of inputs) {
@@ -144,79 +160,127 @@ function snapshot(repo: string, scratch: string, inputs: string[], exact = false
       else lstatSync(path);
     }
     const ignored = names(git(repo, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ".", ...exclusions]));
-    if (ignored.length) throw new Error(`Undeclared ignored input ${ignored[0]} could change suite behavior.`);
+    if (ignored.length) throw new Error(`Undeclared ignored input ${ignored[0]} could change check behavior.`);
     return tested;
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
+function scopeOf(value: unknown, field: string): Scope {
+  if (!SCOPES.has(value)) throw new Error(`Set ${field} to full, scoped, or static.`);
+  return value as Scope;
+}
+function passedChecks(value: unknown, field: string): Check[] {
+  if (!Array.isArray(value) || value.length === 0) throw new Error(`Set ${field} to the nonempty list of checks that ran.`);
+  return value.map(item => {
+    const check = object(item, field);
+    if (check.exit_code !== 0 || check.signal !== undefined) throw new Error(`Every check in ${field} must have exited 0.`);
+    return { command: argv(check.command, `${field} command`), exit_code: 0,
+      stdout: existingEvidence(check.stdout, `${field} stdout`), stderr: existingEvidence(check.stderr, `${field} stderr`) };
+  });
+}
 function passing(path: string): Receipt {
   const data = readJSON(path);
-  if (data.version !== 1 || data.result !== "passed" || data.exit_code !== 0) throw new Error("Suite receipt did not pass.");
+  if (data.result === "incomplete") throw new Error("Author check receipt is incomplete: its run stopped before recording an outcome. Diagnose the interruption before a fresh run.");
+  if (data.result !== "passed") throw new Error("Author check receipt did not pass.");
+  if (data.version === 1) {
+    if (data.exit_code !== 0) throw new Error("Author check receipt did not pass.");
+    existingEvidence(data.stdout, "receipt stdout");
+    existingEvidence(data.stderr, "receipt stderr");
+  } else if (data.version === 2) {
+    scopeOf(data.scope, "scope");
+    text(data.rationale, "rationale");
+    if (!Array.isArray(data.inputs) || !data.inputs.every(input => typeof input === "string")) throw new Error("Missing author check receipt inputs.");
+    passedChecks(data.checks, "checks");
+  } else throw new Error("Unknown author check receipt version.");
   oid(data.tested_tree, "tested_tree");
   oid(data.start_commit, "start_commit");
   const lineage = object(data.lineage, "lineage");
   text(lineage.branch, "lineage.branch");
-  existingEvidence(data.stdout, "suite stdout");
-  existingEvidence(data.stderr, "suite stderr");
-  if (!Array.isArray(data.later_commits)) throw new Error("Missing suite receipt commit history.");
+  if (!Array.isArray(data.later_commits)) throw new Error("Missing author check receipt commit history.");
   return data as unknown as Receipt;
 }
-function review(value: unknown, from: string, to: string): Reviewed {
+function review(value: unknown, from: string, to: string, receipt: Receipt): Reviewed {
   const r = object(value, "reviewed");
-  if (r.from_tree !== from || r.to_tree !== to) throw new Error("Scoped checks must cover the change from the tested tree to the committed tree.");
-  return { from_tree: from, to_tree: to, typecheck: existingEvidence(r.typecheck, "typecheck"),
-    tests: argv(r.tests, "covering tests").map(path => existingEvidence(path, "covering test")) };
+  if (r.from_tree !== from || r.to_tree !== to) throw new Error("Checks must cover the change from the tested tree to the committed tree.");
+  if (receipt.version === 1) {
+    if (r.typecheck === undefined) {
+      throw new Error("A version 1 receipt records each later change with typecheck and covering-test evidence. For a change that only a static check covers, run a fresh author check receipt for the whole change instead.");
+    }
+    return { from_tree: from, to_tree: to, typecheck: existingEvidence(r.typecheck, "typecheck"),
+      tests: argv(r.tests, "covering tests").map(path => existingEvidence(path, "covering test")) };
+  }
+  return { from_tree: from, to_tree: to, scope: scopeOf(r.scope, "reviewed scope"),
+    rationale: text(r.rationale, "reviewed rationale"), checks: passedChecks(r.checks, "reviewed checks") };
 }
 function validateBinding(repo: string, receipt: Receipt) {
   const bound = commit(repo, receipt.bound_commit, "bound_commit");
   ancestor(repo, commit(repo, receipt.start_commit, "start_commit"), bound);
   const boundTree = tree(repo, bound);
-  if (boundTree !== receipt.tested_tree) review(receipt.reviewed, receipt.tested_tree, boundTree);
+  if (boundTree !== receipt.tested_tree) review(receipt.reviewed, receipt.tested_tree, boundTree, receipt);
   return bound;
 }
 
-async function runSuite(repo: string, path: string, request: Request, head?: string) {
-  if (existsSync(path)) throw new Error(`Suite receipt already exists at ${path}. Use a fresh attempt path.`);
-  const command = argv(request.command, "command argv");
-  const branch = text(request.branch, "branch");
-  const localBranch = head ? undefined : text(request.local_branch ?? branch, "local_branch");
-  const inputs = request.inputs === undefined ? [] : readInputs(absolute(request.inputs, "inputs"));
-  if (localBranch && git(repo, ["symbolic-ref", "--short", "HEAD"]) !== localBranch) throw new Error(`Suite must run on the recorded branch ${localBranch}.`);
-  const start = git(repo, ["rev-parse", "HEAD"]);
-  mkdirSync(dirname(path), { recursive: true });
-  const tested = snapshot(repo, dirname(path), inputs, head !== undefined);
-  if (head && (start !== head || tested !== tree(repo, head))) throw new Error(`Suite inputs are not the observed PR head ${head}.`);
-  const stdout = `${path}.stdout`, stderr = `${path}.stderr`;
+async function runCheck(repo: string, command: string[], stdout: string, stderr: string): Promise<Check> {
   const out = openSync(stdout, "wx", 0o600);
-  let exit_code: number;
   try {
     const err = openSync(stderr, "wx", 0o600);
     try {
-      exit_code = await Bun.spawn(command, { cwd: repo, env: gitEnv, stdin: "ignore", stdout: out, stderr: err }).exited;
+      const child = Bun.spawn(command, { cwd: repo, env: gitEnv, stdin: "ignore", stdout: out, stderr: err });
+      await child.exited;
+      return { command, exit_code: child.exitCode, ...(child.signalCode ? { signal: String(child.signalCode) } : {}), stdout, stderr };
     } finally {
       closeSync(err);
     }
   } finally {
     closeSync(out);
   }
+}
+
+async function runSuite(repo: string, path: string, request: Request, head?: string) {
+  if (existsSync(path)) throw new Error(`Author check receipt already exists at ${path}. Use a fresh attempt path.`);
+  if (!Array.isArray(request.commands) || request.commands.length === 0) throw new Error("Set commands to a nonempty array of argv arrays.");
+  const commands = request.commands.map(command => argv(command, "commands argv"));
+  const scope = scopeOf(request.scope, "scope");
+  const rationale = text(request.rationale, "rationale");
+  const branch = text(request.branch, "branch");
+  const localBranch = head ? undefined : text(request.local_branch ?? branch, "local_branch");
+  const inputs = request.inputs === undefined ? [] : readInputs(absolute(request.inputs, "inputs"));
+  if (localBranch && git(repo, ["symbolic-ref", "--short", "HEAD"]) !== localBranch) throw new Error(`Checks must run on the recorded branch ${localBranch}.`);
+  const start = git(repo, ["rev-parse", "HEAD"]);
+  mkdirSync(dirname(path), { recursive: true });
+  const tested = snapshot(repo, dirname(path), inputs, head !== undefined);
+  if (head && (start !== head || tested !== tree(repo, head))) throw new Error(`Check inputs are not the observed PR head ${head}.`);
+  const base = {
+    version: 2 as const, tested_tree: tested, start_commit: start,
+    lineage: { branch, ...(head ? { pr: prId(request.pr) } : {}) }, ...(localBranch ? { local_branch: localBranch } : {}),
+    scope, rationale, inputs, later_commits: [],
+  };
+  writeJSON(path, { ...base, result: "incomplete", checks: [] } satisfies CheckReceipt, true);
+  const checks: Check[] = [];
+  for (const [index, command] of commands.entries()) {
+    const check = await runCheck(repo, command, `${path}.${index + 1}.stdout`, `${path}.${index + 1}.stderr`);
+    checks.push(check);
+    writeJSON(path, { ...base, result: "incomplete", checks } satisfies CheckReceipt);
+    if (check.exit_code !== 0) break;
+  }
   let problem: string | undefined;
+  const stopped = checks.find(check => check.signal);
+  if (stopped) problem = `Check ${JSON.stringify(stopped.command)} stopped on ${stopped.signal} before it exited. Diagnose the interruption before a fresh run.`;
   try {
     if (git(repo, ["rev-parse", "HEAD"]) !== start ||
         (localBranch && git(repo, ["symbolic-ref", "--short", "HEAD"]) !== localBranch) ||
-        snapshot(repo, dirname(path), inputs, head !== undefined) !== tested) problem = "Suite inputs changed during the run.";
+        snapshot(repo, dirname(path), inputs, head !== undefined) !== tested) problem = "Check inputs changed during the run.";
   } catch (error) {
     problem = String(error);
   }
-  const record: Receipt = {
-    version: 1, result: problem ? "unavailable" : exit_code === 0 ? "passed" : "failed", tested_tree: tested,
-    start_commit: start, lineage: { branch, ...(head ? { pr: prId(request.pr) } : {}) },
-    ...(localBranch ? { local_branch: localBranch } : {}),
-    command, stdout, stderr, exit_code, later_commits: [],
-    ...(head && !problem && exit_code === 0 ? { bound_commit: head } : {}),
+  const passed = checks.length === commands.length && checks.every(check => check.exit_code === 0);
+  const record: CheckReceipt = {
+    ...base, result: problem ? "unavailable" : passed ? "passed" : "failed", checks,
+    ...(head && !problem && passed ? { bound_commit: head } : {}),
   };
-  writeJSON(path, record, true);
+  writeJSON(path, record);
   return { ok: record.result === "passed", receipt: path, record, ...(problem ? { error: problem } : {}) };
 }
 
@@ -229,16 +293,16 @@ async function fallback(repo: string, path: string, request: Request) {
   function view(operation: string, args: string[]) {
     const child = Bun.spawnSync([process.execPath, tool, operation, "--record", checkout, ...args],
       { cwd: repo, env: gitEnv, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    if (child.exitCode !== 0) throw new Error(child.stdout.toString().trim() || child.stderr.toString().trim() || `Could not ${operation} the suite checkout.`);
-    return object(JSON.parse(child.stdout.toString()), "suite checkout record");
+    if (child.exitCode !== 0) throw new Error(child.stdout.toString().trim() || child.stderr.toString().trim() || `Could not ${operation} the fallback checkout.`);
+    return object(JSON.parse(child.stdout.toString()), "fallback checkout record");
   }
   const opened = view("open", ["--repo", repo, "--purpose", "ship-suite", "--commit", head, "--inputs", inputs]);
   let suite: Awaited<ReturnType<typeof runSuite>>;
   let closed = opened;
   let cleanup_error: string | undefined;
   try {
-    const clean = realpathSync(absolute(opened.path, "suite checkout path"));
-    if (clean === repo || inside(repo, clean) || inside(clean, repo)) throw new Error("Suite checkout is not an independent exact-head view.");
+    const clean = realpathSync(absolute(opened.path, "fallback checkout path"));
+    if (clean === repo || inside(repo, clean) || inside(clean, repo)) throw new Error("Fallback checkout is not an independent exact-head view.");
     suite = await runSuite(clean, path, request, head);
   } finally {
     try {
@@ -261,7 +325,7 @@ function publish(repo: string, path: string, request: Request) {
   const branch = text(request.branch, "branch");
   const head = commit(repo, request.head, "head");
   const record = passing(path);
-  if (record.lineage.pr && record.lineage.pr !== pr) throw new Error("Suite receipt belongs to another PR.");
+  if (record.lineage.pr && record.lineage.pr !== pr) throw new Error("Author check receipt belongs to another PR.");
   record.lineage.pr = pr;
   validateLineage(repo, record, pr, branch, head);
   const pointer = outside(repo, indexedPath(request, pr), "PR receipt index");
@@ -271,7 +335,7 @@ function publish(repo: string, path: string, request: Request) {
 }
 
 function validateLineage(repo: string, record: Receipt, pr: string | undefined, branch: string, head: string) {
-  if (record.lineage.pr !== pr || record.lineage.branch !== branch) throw new Error("Suite receipt is for another PR or branch lineage.");
+  if (record.lineage.pr !== pr || record.lineage.branch !== branch) throw new Error("Author check receipt is for another PR or branch lineage.");
   const bound = validateBinding(repo, record);
   ancestor(repo, bound, head);
   if (head === bound) return;
@@ -279,22 +343,22 @@ function validateLineage(repo: string, record: Receipt, pr: string | undefined, 
   let current = head;
   while (current !== bound) {
     const event = advances.get(current);
-    if (!event) throw new Error(`Unrecorded commit ${current} after the suite binding.`);
-    current = validateAdvance(repo, event, current);
+    if (!event) throw new Error(`Unrecorded commit ${current} after the receipt binding.`);
+    current = validateAdvance(repo, event, current, record);
   }
 }
-function validateAdvance(repo: string, event: Advance, current: string): string {
+function validateAdvance(repo: string, event: Advance, current: string, receipt: Receipt): string {
   const [, parent, second, extra] = git(repo, ["rev-list", "--parents", "-n", "1", current]).split(" ");
-  if (!parent || extra) throw new Error("Later suite receipt history requires a normal commit or a two-parent base update.");
+  if (!parent || extra) throw new Error("Later receipt history requires a normal commit or a two-parent base update.");
   if (event.kind === "scoped" && !second) {
-    review(event.reviewed, tree(repo, parent), tree(repo, current));
+    review(event.reviewed, tree(repo, parent), tree(repo, current), receipt);
   } else if (event.kind === "base-update" && second && second === event.base) {
     existingEvidence(event.evidence, "conflict-free Code host update and readback");
     const merge = gitProcess(repo, ["merge-tree", "--write-tree", parent, second]);
     if (merge.exitCode !== 0 || merge.stdout.toString().trim() !== tree(repo, current)) {
       throw new Error("Base update is not the conflict-free merge of the recorded head and base.");
     }
-  } else throw new Error("Later change is neither a scoped-checked commit nor a conflict-free base update.");
+  } else throw new Error("Later change is neither a checked commit nor a conflict-free base update.");
   return parent;
 }
 
@@ -312,12 +376,12 @@ try {
     const receipt = path();
     const record = passing(receipt);
     const bound = commit(repo, request.commit, "commit");
-    if (record.bound_commit && record.bound_commit !== bound) throw new Error("Suite receipt is already bound to another commit.");
+    if (record.bound_commit && record.bound_commit !== bound) throw new Error("Author check receipt is already bound to another commit.");
     if (git(repo, ["rev-parse", `refs/heads/${record.local_branch ?? record.lineage.branch}`]) !== bound) throw new Error("Bind to the recorded branch tip.");
     const boundTree = tree(repo, bound);
     if (boundTree !== record.tested_tree) {
-      if (request.reviewed === undefined) throw new Error("Commit differs from the tested tree. Supply scoped-check evidence or bind the exact tested tree.");
-      record.reviewed = review(request.reviewed, record.tested_tree, boundTree);
+      if (request.reviewed === undefined) throw new Error("Commit differs from the tested tree. Supply passing check evidence for the difference or bind the exact tested tree.");
+      record.reviewed = review(request.reviewed, record.tested_tree, boundTree, record);
     }
     record.bound_commit = bound;
     validateBinding(repo, record);
@@ -338,15 +402,15 @@ try {
       validateLineage(repo, record, pr, branch, previous);
       const event: Advance = request.kind === "base-update"
         ? { commit: head, kind: "base-update", base: commit(repo, request.base, "base"), evidence: existingEvidence(request.evidence, "Code host update and readback") }
-        : { commit: head, kind: "scoped", reviewed: review(request.reviewed, tree(repo, previous), tree(repo, head)) };
-      if (validateAdvance(repo, event, head) !== previous) throw new Error("Change does not extend the previously observed PR head.");
-      if (record.later_commits.some(change => change.commit === head)) throw new Error("Suite receipt already records this later commit.");
+        : { commit: head, kind: "scoped", reviewed: review(request.reviewed, tree(repo, previous), tree(repo, head), record) };
+      if (validateAdvance(repo, event, head, record) !== previous) throw new Error("Change does not extend the previously observed PR head.");
+      if (record.later_commits.some(change => change.commit === head)) throw new Error("Author check receipt already records this later commit.");
       record.later_commits.push(event);
       writeJSON(receipt, record);
     }
     validateLineage(repo, record, pr, branch, head);
-    result = { ok: true, author_suite: { receipt, tested_tree: record.tested_tree }, record };
-  } else throw new Error(`Unknown suite receipt command: ${operation}.`);
+    result = { ok: true, author_suite: { receipt, tested_tree: record.tested_tree, ...(record.version === 2 ? { scope: record.scope } : {}) }, record };
+  } else throw new Error(`Unknown author check receipt command: ${operation}.`);
   console.log(JSON.stringify(result));
   if (!result.ok) process.exitCode = 2;
 } catch (error) {

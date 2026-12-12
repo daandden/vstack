@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "implement and implement-spec run the smallest checks that omp permits and that cover the integrated change before review, and the full suite only when no narrower check covers it. Version 2 author check receipts record each selection's scope, reason, commands, outcomes, inputs, and tested tree, separate interrupted runs from failing checks, and accept a static-only review fix. Version 1 receipts keep their format and their typecheck-and-tests review evidence (#755).",
+    "In implement and implement-spec deliveries, chained ship included, one Costly use approval covers the same effective use for the rest of the delivery without a start count. Standalone workflows keep start counts, approvals recorded with a start limit keep it, and a new approval, worker, resume, attempt ID, or proof lane adds no retry (#755)."
+  ]
+}

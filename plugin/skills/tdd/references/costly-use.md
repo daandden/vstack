@@ -37,14 +37,14 @@ Save one use per command or journey. Here is a Costly use:
 - `crew` names a stable proof context, such as a PR lineage or a ticket's development checks. Keep it across changes of head and retries. `step` is the proof step ID, and `activity` distinguishes commands in that step.
 - `command` records the actual command for evidence. Omit secrets.
 - `effect` names the operation, service, account or credential route, resource, and quota. Use `null` for an inapplicable field other than `operation`. Include the limits that affect the operation or resource. Keep these fields the same when only spelling, checkout path, or head changes.
-- `triggers` lists the actual Costly effects. Use `service` for a real service beyond localhost, `credential` or `account` for a real credential or account, and `paid-quota` for paid quota. Name the corresponding effect field for every trigger. Use `[]` when none apply, including for long local tests.
+- `triggers` lists the actual Costly effects, including external calls that a local command makes. Use `service` for a real service beyond localhost, `credential` or `account` for a real credential or account, and `paid-quota` for paid quota. Name the corresponding effect field for every trigger. Use `[]` when none apply, including for long local tests.
 - `seconds` records the estimate, or `null` if unknown. Time is evidence, not an approval criterion or an execution deadline.
 
 ## Preview and record approval
 
 Run `bun <tdd skill directory>/scripts/costly-use.ts preview <ledger> <uses.json>` on an array of uses. Each decision is `ordinary`, `covered`, or `approval-needed`. Preview accounts for one start per listed use without spending any.
 
-Group known uncovered gating uses in one question. Name each effect and the number of starts requested. Keep optional activities separate under skill://implement/END-STATE.md's "Question timing". Apply provider point-of-risk approvals separately. A ledger allowance cannot grant provider permission.
+Group known uncovered gating uses in one question. Name each effect and the number of starts requested. In a delivery, ask under [Delivery approval](#delivery-approval) instead. Keep optional activities separate under skill://implement/END-STATE.md's "Question timing". Apply provider point-of-risk approvals separately. A ledger allowance cannot grant provider permission.
 
 Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
 
@@ -60,6 +60,14 @@ On a delivery with an open [run journal](../../ship/references/verifier-journal.
 
 The ledger matches approvals by `effect` and `triggers` within the delivery. A corrected command or another attempt does not change the scope. A different route, wider effect, or exhausted allowance needs a new answer. Replaying an answer cannot add starts. Record reuse as an Assumed pick with the original answer and remaining allowance. An allowance changes neither the proof requirements nor the retry limits.
 
+### Delivery approval
+
+These rules apply to an implement or implement-spec delivery, including its chained ship and every worker and Verifier that it starts. Standalone tdd, ship, setup-app-verification, and maintain-app-verification keep the start counts above.
+
+- Before the first Costly use, group the known uncovered required uses in one question. Name each effect's operation, service, account or credential route, resource, and quota. Say that permitted repairs can spend more than the first attempt. Ask for no start count.
+- Record each approved use without `starts` unless the answer itself sets a limit. That approval covers every start of the same effective use for the rest of the delivery, including permitted repairs, resume, other workers, and chained ship.
+- Ask again only for a new effect, a new delivery, or a spent explicit limit. A grant recorded with `starts`, because the answer set a limit or it was approved before this rule, keeps that limit. Replaying its answer can neither raise nor remove the limit.
+
 ## Prepare final verification
 
 Save one `expected.json` per attempt under the [Verdict contract](../../ship/references/verdict-record.md). Assign a unique attempt ID in the run record and keep it across resume. Keep genuinely human-needed steps in `expected.json`. Costly approval cannot replace a required human action.
@@ -74,6 +82,6 @@ Immediately before a command or journey, run `bun <tdd skill directory>/scripts/
 
 With an open run journal, coordinator claims include `lease`. The coordinator passes its current lease in the brief of every worker it starts while the journal is open, and that worker includes it in its development-check claims. A claim with a superseded lease or none is refused; return it to the coordinator. Final-proof claims include `verifier` from the attempt's private binding instead. Replacing the coordinator never changes the scope, allowance, or the active Verifier's credential.
 
-Run only when the claim exits 0 with `ok: true`. Save the receipt first. A covered claim atomically consumes one start and returns the remaining allowance. An uncertain start still consumes its claim. Keep the original execution ID on resume. Give a permitted rerun its own execution ID. The Verifier reports held steps to its caller. The caller handles approvals. Run mandatory teardown even if the ledger is unavailable.
+Run only when the claim exits 0 with `ok: true`. Save the receipt first. A covered claim atomically consumes one start and returns the remaining allowance, or `null` for a delivery approval without `starts`. An uncertain start still consumes its claim. Keep the original execution ID on resume. Give a permitted rerun its own execution ID. The Verifier reports held steps to its caller. The caller handles approvals. Run mandatory teardown even if the ledger is unavailable.
 
 After execution, including a failure or stop, retain the command evidence and elapsed time. Run `bun <tdd skill directory>/scripts/costly-use.ts measure <ledger> <measurement.json>` with `{ "claim": "<claim receipt>", "seconds": <elapsed seconds> }`. Preserve the receipt. A claim or measurement does not prove the step passed.

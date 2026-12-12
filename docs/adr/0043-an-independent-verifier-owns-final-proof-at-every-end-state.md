@@ -1,5 +1,7 @@
 # An independent Verifier owns final proof at every End state
 
+> [ADR 20261212-implementation-checks-follow-omp-and-costly-approval-covers-the-use](20261212-implementation-checks-follow-omp-and-costly-approval-covers-the-use.md) replaces the full-suite requirement below for implement and implement-spec. Independent proof remains mandatory.
+
 > [ADR 20261209-the-author-suite-gates-review-and-one-staged-verifier-drives-each-attempt](20261209-the-author-suite-gates-review-and-one-staged-verifier-drives-each-attempt.md) amends this decision. The author's full suite runs once in the Shared checkout and must pass before review. The Verifier runs no test suite; one staged Verifier per attempt proves the committed head through the build, Doctor, readiness checks, and journeys. The rest of this ADR still stands.
 
 Every End state requires an independent Verifier's accepted Verdict on the committed work. The author keeps development tests, targeted smoke checks, and Verify skill setup or repair, without a mandatory full live-proof pass. The Verifier runs after commit, and the chain reuses its accepted Verdict for an unchanged patch or verifies a changed patch before declaring merge-ready or shipped. Running full live proof as both the author and an independent Verifier duplicates work. We accept that full proof arrives after review and commit so that an unchanged patch needs only one full run. Review still uses development checks and targeted Blast radius proof. A commit or green PR alone does not mean that the requested End state was reached.

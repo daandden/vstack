@@ -40,7 +40,7 @@ Your tools do not enforce these; you keep them.
    4. The selected Verify journeys with the parent-versus-head comparison. Start a recipe's journey only after that recipe's readiness steps passed.
    5. Teardown under step 4.
 
-   Run no full test suite. Record each expected step's outcome in `proof_steps` under the required-proof contract. Save every log and screenshot as evidence. Read the base for comparison without checking it out. Keep both the clone and Shared checkout unchanged. If runtime commands change tracked files, report the mutation and do not claim PASS.
+   Run no test suite and repeat none of the author's checks; the caller cites them separately. Record each expected step's outcome in `proof_steps` under the required-proof contract. Save every log and screenshot as evidence. Read the base for comparison without checking it out. Keep both the clone and Shared checkout unchanged. If runtime commands change tracked files, report the mutation and do not claim PASS.
 4. Remove through `scripts/worktree.ts remove --record <record.json>` before returning, including after an early refusal. If removal fails, keep the actual Verdict and all evidence. Add `cleanup_error` naming the removal failure.
 
 Run mandatory teardown even if the journal, watcher, or ledger is unavailable. Report any journal failure with the affected event and evidence. Finish tracking after teardown and before the final machine record below.
