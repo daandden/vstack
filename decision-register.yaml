@@ -1400,7 +1400,6 @@ originals:
   - plugin/rules/vstack-dependencies.md
   - plugin/agents/vstack-merger.md
   - plugin/rules/vstack-settle-or-ask.md
-  - plugin/skills/open-pencil
   - plugin/LICENSE-cloudflare-skills
   - plugin/skills/doop
   - plugin/agents/vstack-reviewer.md
@@ -1434,7 +1433,6 @@ utility:
   - plugin/skills/gestures
   - plugin/skills/web-fullstack
   - plugin/skills/ui-sdk
-  - plugin/skills/open-pencil
   - plugin/skills/doop
   - plugin/skills/agents-sdk
   - plugin/skills/basin

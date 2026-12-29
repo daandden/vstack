@@ -7,7 +7,7 @@ The visible `doop` Utility designs in the user's local Doop through its MCP serv
 - `doop-utility-discovery`: a fresh omp session lists `doop` by description and command, outside the Addon catalog.
 - `doop-scripts`: `design-baseline.ts` stores only agreed digests, reuses, refuses, verifies, and checks offline files, including font substitution, and `doop-service.ts` reports service states and updates in a safe order, against disposable fixtures.
 - `doop-machine-check`: `machine.ts --json` reports check 15 from the service check's report, warns for every Doop problem or a stalled check, and carries the path flag into its remedies.
-- `doop-verifier-input`: Verifier preparation carries a declared `.design-baseline/` copy into the head checkout, refuses a missing copy before opening a checkout, refuses changed bytes before comparison, and hands a `.fig` record to the OpenPencil fetch.
+- `doop-verifier-input`: Verifier preparation carries a declared `.design-baseline/` copy into the head checkout, refuses a missing copy before opening a checkout, and refuses changed bytes before comparison.
 - `doop-setup`: held native setup-vstack journeys around check 15: one path question with a rerun, Leave it without an update, and Update it with a rerun.
 - `doop-live`: held native journeys against a run-owned local Doop on loopback: explicit frame targeting, missing or refused authorization, an unreachable endpoint, a frame mid-edit, and Standard and Private Design baseline handoffs and use.
 
@@ -47,8 +47,6 @@ Step `doop-verifier-input-accepted`: From the clone, run `bun "$CHECKOUT/plugin/
 Step `doop-verifier-input-missing`: Delete `.design-baseline/` from the clone only. Run preflight again with a new record path. Require exit 2, an error naming `.design-baseline` as not carried from the Shared checkout, and no new record or head checkout.
 
 Step `doop-verifier-input-changed`: Copy the stored object to a temporary path, append one byte, and run `design-baseline.ts verify --sha256 <digest>` on it. Require exit 1 with the file and both digests in stderr. A Verifier stops here, before any render or comparison.
-
-Step `doop-verifier-input-fig`: For a spec record that names a `.fig` file in PikPak, require the Verifier's declaration to omit `.design-baseline` and the record to go to [OpenPencil's](open-pencil.md) `open-pencil-baseline-offline` step. Without that drive's approval, name it as a proof gap.
 
 Remove the clone with `ovnfs rm <run>-clone` and the disposable `F` and store after these steps.
 

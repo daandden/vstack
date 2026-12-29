@@ -13,7 +13,6 @@ For standalone result-producing work, follow `skill://flow-page`'s "Stage entry/
 
 - To capture agreed frames, get agreement, and hand over the exact bytes, follow [Create a Design baseline](references/create-design-baseline.md).
 - To build or verify against a Doop Design baseline, follow [Use a Design baseline](references/use-design-baseline.md). Start there even when Doop is stopped.
-- A spec that records a `.fig` Design baseline in PikPak goes to `skill://open-pencil`'s fetch reference.
 - To check or update the local Doop service, follow [Check and update the local Doop service](references/local-service.md). setup-vstack runs its check as machine check 15. Doop's own [self-hosting instructions](https://github.com/doop-design/doop#readme) cover installing Doop.
 
 ## Work on the live canvas
