@@ -125,6 +125,8 @@ test("missing_default_end_state is true only when code-host.md lacks a valid def
   const cases: [string, Record<string, string>, boolean][] = [
     ["no line", { "code-host.md": codeHost("") }, true],
     ["a valid line", { "code-host.md": codeHost("- Default End state: merge-ready\n") }, false],
+    ["Open PR", { "code-host.md": codeHost("- Default End state: open-pr\n") }, false],
+    ["unknown PR value", { "code-host.md": codeHost("- Default End state: pr-opened\n") }, true],
     ["an invalid value", { "code-host.md": codeHost("- Default End state: deploy\n") }, true],
     ["no code-host.md", { "domain.md": "# Domain\n" }, false],
   ];

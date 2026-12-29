@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ASK_REASONS, isObj, Refusal, VISUAL_KINDS, type Obj } from "./fields.ts";
+import { END_STATES } from "./progress.ts";
 
 export type Diagnostic = { code: string; path: string; message: string; allowed?: readonly unknown[] | string };
 export type Contract = {
@@ -250,7 +251,7 @@ export const contributionKinds: Record<string, Contract> = {
   wayfinder: item({ tickets: array(object({ id: string, title: string, url: string, state: enumeration("resolved", "frontier", "blocked", "claimed", "out-of-scope"), blockers: array(string, 0) }), 0) }),
   task: update("task", item({ title: string }, { ref, state: taskStates, evidence: strings, reason: string }), item({ task: ref }, { state: taskStates, evidence: strings, reason: string })),
   blocker: update("blocker", item({ text: string }, { ref, tasks: strings }), item({ blocker: ref, resolved: string })),
-  "end-state": item({}, { requested: enumeration("commit", "merge-ready", "shipped", "none"), reached: enumeration("commit", "merge-ready", "shipped"), evidence: strings }),
+  "end-state": item({}, { requested: enumeration(...END_STATES, "none"), reached: enumeration(...END_STATES), evidence: strings }),
   pr: update("pr", item({ url: string, state: prStates }, { ref, title: string }), item({ pr: ref, state: prStates })),
   check: update("check", item({ name: string, outcome: checkOutcomes }, { ref, evidence: strings }), item({ check: ref, outcome: checkOutcomes }, { evidence: strings })),
 };

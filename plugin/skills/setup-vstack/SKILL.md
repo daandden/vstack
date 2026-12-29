@@ -76,7 +76,7 @@ Run `project.ts state`. It prints JSON:
 - `root`: this checkout. `common_dir`: the git common dir that every worktree of the repo shares. `vstack_root`: `<common_dir>/vstack`.
 - `mode`: `private` when `<vstack_root>/config/` exists, `standard` when `docs/vstack/` holds config, else null.
 - `missing_config`: the config files that the mode's config directory does not have yet, from `issue-tracker.md`, `code-host.md`, `triage-labels.md`, `domain.md`, and `ci.md`.
-- `missing_default_end_state`: true when the mode's config directory has `code-host.md` and that file has no line `- Default End state: <commit|merge-ready|shipped>` with one of those three values exactly. False when the line is there or `code-host.md` is missing; a missing file is already in `missing_config`.
+- `missing_default_end_state`: true when the mode's config directory has `code-host.md` and that file has no line `- Default End state: <commit|open-pr|merge-ready|shipped>` with one of those four values exactly. False when the line is there or `code-host.md` is missing; a missing file is already in `missing_config`.
 - `missing_landing_method`: true when the mode's config directory has `code-host.md` and that file does not have exactly one `- Landing method: <method>` line that names one of its Code host's methods: `squash`, `merge`, or `rebase` for GitHub, `squash`, `merge`, `rebase_merge`, or `ff` for GitLab, and any lowercase method name for another host. An invalid line or a second line also makes it true. False when the one valid line is there or `code-host.md` is missing.
 - `block_file`: `CLAUDE.md` when it exists, else `AGENTS.md` when it exists, else null. `block_exists`: that file already holds a `## vstack` block. `block_file_dirty`: that file has uncommitted changes.
 - `private_mcp`: null outside Private mode. In Private mode, `pending` stays true until the main MCP link, canonical shared JSON, owned checkout hook, creator-selected Git capability, and narrow local exclusion are complete. `diagnostic` names an unresolved prerequisite without configuration values.
@@ -154,7 +154,7 @@ For Other with a CLI, read its `--help` for the relevant command groups. Draft t
 
 Section B, Code host.
 
-> Explainer: The Code host is the service that holds this repo's remote and its PRs. implement's PR chain (open-pr, babysit, ship), code-review, blast-radius, why, and session run every PR operation through `code-host.md`. A repo without it can only commit, and code-review and blast-radius cannot review a PR. The Code host is a separate choice from the issue tracker. For example, a Bitbucket repo can track its issues in Jira.
+> Explainer: The Code host is the service that holds this repo's remote and its PRs. The open-pr, babysit, and ship skills in implement's PR chain run every PR operation through `code-host.md`. So do code-review, blast-radius, why, and session. A repo without it can only commit, and code-review and blast-radius cannot review a PR. The Code host is a separate choice from the issue tracker. For example, a Bitbucket repo can track its issues in Jira.
 
 Use the only project remote as the Code host candidate unless discovery points elsewhere for PRs. When several plausible remotes remain, show their host and repo in chat and use `ask` to settle which one holds this repo's PRs.
 
@@ -170,11 +170,11 @@ For Other with a CLI, read its `--help` output for each command group. Write one
 
 For Other with an MCP server, follow MCP discovery. Draft `code-host.md` with the host and one pin, Check. Its project facts are the repo, the review reference in commit titles, and how to obtain and fetch the PR's exact base and head commits, including a fork's head. Bitbucket uses Other; there is no Bitbucket template.
 
-Ask for the project's default End state even when the Code host is an Assumed pick. Offer commit, merge-ready, and shipped. Recommend shipped in Standard mode and commit in Private mode.
+Ask for the project's default End state even when the Code host is an Assumed pick. Offer commit, Open PR (`open-pr`), merge-ready, and shipped. Recommend shipped in Standard mode and commit in Private mode.
 
-> Explainer: implement, implement-spec, and hillclimb take this End state, with no question, when your words and the ticket name none. Commit stays on the current branch. Merge-ready opens a PR and drives it until it can merge. Shipped also merges it into the default branch.
+> Explainer: implement, implement-spec, hillclimb, and tune-llm-flow take this End state, with no question, when your words and the ticket name none. Commit stays on the current branch. Open PR opens a ready PR for the verified work and stops without waiting for checks or reviews. Merge-ready drives the PR until it can merge. Shipped also merges it into the default branch.
 
-Add the answer to the drafted `code-host.md`'s facts list, beside Host and Repo, as the line `- Default End state: <commit|merge-ready|shipped>`. The line is the same in the CLI shape and the MCP short shape. When `code-host.md` already exists and `missing_default_end_state` is true, ask this question alone and draft the existing file with only that line added. If Section C's cutover also revises `code-host.md`, add the line to that draft.
+Add the answer to the drafted `code-host.md`'s facts list, beside Host and Repo, as the line `- Default End state: <commit|open-pr|merge-ready|shipped>`. The line is the same in the CLI shape and the MCP short shape. When `code-host.md` already exists and `missing_default_end_state` is true, ask this question alone and draft the existing file with only that line added. If Section C's cutover also revises `code-host.md`, add the line to that draft.
 
 Then ask for the project's Landing method in its own round. Run the drafted `merge-methods` operation once: its command row, or the read-only tool that MCP discovery matches to it for an MCP Code host. Offer each Landing method that it allows now, with the Code host's own name, as the template's `merge-methods` row describes. Discovery establishes the allowed methods, not the user's landing history choice. On GitHub, recommend `merge` when it is allowed, because GitHub can refuse to rebase a PR branch that the chain updated by merging the default branch in (ADR 0060). On another host, recommend the allowed method that lands without squash, such as the GitLab project's `merge_method`. Recommend nothing when the method to recommend is not allowed. If `merge-methods` is unsupported or fails, name the gap and skip this question. The line stays out, ship keeps squash first, and a later re-run asks again.
 
@@ -305,8 +305,8 @@ Also include the skills procedure's outcome: the shared skill directory, each ch
 List the skills that read the config:
 
 - `issue-tracker.md`: to-spec, to-tickets, triage, wayfinder, code-review, why, implement-spec, and session.
-- `code-host.md`: implement and its PR chain (open-pr, babysit, and ship), implement-spec, hillclimb, code-review, blast-radius, why, and session. Without it, implement offers only End state commit, and code-review and blast-radius cannot review a PR. Its default End state is the End state that implement, implement-spec, and hillclimb take when the user's words and the ticket name none. Its Landing method is how ship lands each PR.
-- `ci.md`: implement, babysit, and wizard. Without it, implement offers only End state commit. Logs, build reruns, secrets, and variables use this file.
+- `code-host.md`: implement, the open-pr, babysit, and ship skills in its PR chain, implement-spec, hillclimb, tune-llm-flow, code-review, blast-radius, why, and session. Without it, implement offers only End state commit, and code-review and blast-radius cannot review a PR. Its default End state is the End state that implement, implement-spec, hillclimb, and tune-llm-flow take when the user's words and the ticket name none. Its Landing method is how ship lands each PR.
+- `ci.md`: implement, babysit, and wizard. Without it, implement can reach End state open-pr if the Code host supports it, but not merge-ready or shipped. Logs, build reruns, secrets, and variables use this file.
 - `triage-labels.md`: triage, to-spec, and to-tickets.
 - `domain.md` and the domain docs: domain-modeling, grill-with-docs, improve-codebase-architecture, codebase-design, diagnosing-bugs, tdd, and wait-what.
 

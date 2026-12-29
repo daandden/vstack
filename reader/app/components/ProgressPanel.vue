@@ -55,7 +55,7 @@ function provenance(kind: keyof Observations) {
 
 <template>
   <section id="progress" class="progress" data-stop aria-label="Authored progress" :data-complete="p.complete ? '' : undefined">
-    <ReaderFold id="progress-reached-evidence" :label="`Wanted end: ${!p.requested ? 'not chosen' : p.requested.value === 'none' ? 'none' : END_LABELS[p.requested.value]?.toLowerCase()}`"
+    <ReaderFold id="progress-reached-evidence" :label="`Wanted end: ${!p.requested ? 'not chosen' : p.requested.value === 'none' ? 'none' : inlineEndLabel(p.requested.value)}`"
       :count="p.requested?.value === 'none' ? 'does not apply' : p.reached ? END_LABELS[p.reached.value] : 'not reached'" :state="p.reached ? 'finished' : 'not-started'" class="progress-detail">
       <p>{{ verdict }} {{ taskLine }}. {{ p.stages.finished }} of {{ p.stages.total }} Stages finished.</p>
       <p v-for="[label, stamp] in [['Requested', p.requested], ['Reached', p.reached]] as const" :key="label">

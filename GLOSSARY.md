@@ -165,7 +165,7 @@ The maintainer-run step that folds the Change notes pending when it is prepared 
 _Avoid_: release (unqualified), version bump, cutting a version
 
 **End state**:
-How far a flow that produces a commit goes before it stops: commit, merge-ready, or shipped. Commit stays on the run's branch. Merge-ready opens a PR and drives it until it can merge. Shipped means every PR in the run is merged into the default branch; deploys and releases are not part of it. The flow settles it once, before it starts: from the user's words or the ticket, else from the project's default End state, which the user chose once for the project.
+How far a flow that produces a commit goes before it stops: commit, Open PR, merge-ready, or shipped. Commit stays on the run's branch. Open PR, stored as `open-pr`, opens a PR for the verified work and stops without waiting for checks or reviews. Merge-ready opens a PR and drives it until it can merge. Shipped means every PR in the run is merged into the default branch; deploys and releases are not part of it. The flow settles it once, before it starts: from the user's words or the ticket, else from the project's default End state, which the user chose once for the project.
 _Avoid_: goal, target, finish line
 
 **Code host**:

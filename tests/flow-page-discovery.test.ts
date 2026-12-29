@@ -221,7 +221,9 @@ test("contribution discovery covers nested questions, readings, closes, Stage st
   expect(describeKind("task").variants.create.fields.state.values).toEqual(["pending", "active", "done", "skipped", "inapplicable"]);
   expect(describeKind("pr").variants.create.fields.state.values).toEqual(["open", "merged", "closed"]);
   expect(describeKind("check").variants.create.fields.outcome.values).toEqual(["passed", "failed", "pending"]);
-  expect(describeKind("end-state").fields.requested.values).toEqual(["commit", "merge-ready", "shipped", "none"]);
+  const endState = describeKind("end-state").fields;
+  expect(endState.requested.values).toEqual(["commit", "open-pr", "merge-ready", "shipped", "none"]);
+  expect(endState.reached.values).toEqual(["commit", "open-pr", "merge-ready", "shipped"]);
   expect(existsSync(join(home, ".vstack"))).toBe(false);
 });
 
@@ -295,7 +297,7 @@ test("discovered progress creation and update contracts support a complete workf
   const blocker = { ...fromRequired(blockerContract.variants.create) as Record<string, unknown>, ref: "blocked", tasks: ["work"] };
   const pr = { ...fromRequired(prContract.variants.create) as Record<string, unknown>, ref: "review", url: "https://example.com/pr/1" };
   const check = { ...fromRequired(checkContract.variants.create) as Record<string, unknown>, ref: "proof", outcome: "pending" };
-  const requested = { ...fromRequired(describeKind("end-state")) as Record<string, unknown>, requested: "commit" };
+  const requested = { ...fromRequired(describeKind("end-state")) as Record<string, unknown>, requested: "open-pr" };
   expect(run(["validate"], envelope(task, blocker, pr, check, requested)).code).toBe(0);
   const created = run(["submit"], envelope(task, blocker, pr, check, requested));
   expect(created.code).toBe(0);
@@ -304,7 +306,7 @@ test("discovered progress creation and update contracts support a complete workf
     { ...fromRequired(blockerContract.variants.update) as Record<string, unknown>, blocker: created.json.refs.blocked, resolved: "The prerequisite is available." },
     { ...fromRequired(prContract.variants.update) as Record<string, unknown>, pr: created.json.refs.review, state: "merged" },
     { ...fromRequired(checkContract.variants.update) as Record<string, unknown>, check: created.json.refs.proof, outcome: "passed", evidence: ["CLI accepted the discovered fields."] },
-    { ...fromRequired(describeKind("end-state")) as Record<string, unknown>, reached: "commit", evidence: ["The requested revision is committed."] },
+    { ...fromRequired(describeKind("end-state")) as Record<string, unknown>, reached: "open-pr", evidence: ["PR #1 opened for the verified revision."] },
   ];
   expect(run(["validate"], envelope(...updates)).code).toBe(0);
   expect(run(["submit"], envelope(...updates)).code).toBe(0);

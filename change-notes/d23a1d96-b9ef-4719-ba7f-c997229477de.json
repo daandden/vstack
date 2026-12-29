@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Ask to open a PR to stop at a ready, independently verified PR without waiting for checks or reviews. Ask for merge-ready or shipped to go further.",
+    "You can save Open PR as the default End state in setup-vstack. The Flow page shows it as requested or reached.",
+    "Without `ci.md`, a run that requests merge-ready or shipped can still open a PR. It reports the missing config and keeps the original request."
+  ]
+}

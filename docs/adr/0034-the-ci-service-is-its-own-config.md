@@ -16,5 +16,6 @@ This amends [ADR 0006](0006-vstack-owns-its-project-config-paths.md) and [ADR 00
 ## Consequences
 
 - A repo without `ci.md` gets only the commit End state until setup runs again. On that re-run, setup drafts `ci.md` from the old CI, secret, and variable rows, removes them from `code-host.md`, and shows both drafts for one confirmation. Migration does not seed `ci.md`.
+- Amended by [ADR 20261229-open-pr-is-an-end-state-between-commit-and-merge-ready](20261229-open-pr-is-an-end-state-between-commit-and-merge-ready.md). A repo without `ci.md` can also reach the open-pr End state, which needs only Code host operations.
 - babysit reads PR checks through the Code host and takes the exact job and build or run from a failed check's link. It reads logs and reruns that failure through the CI service. With no link, it reports the gap and does neither. A job path alone cannot identify the failed build: the job's last build can belong to a newer push, and rerunning a guessed build breaks babysit's rule that it reruns the failure it saw. So `ci.md` has no PR job fact for finding builds. The cost is small, because Jenkins on GitHub and GitLab posts a link in the usual setup.
 - GitHub Actions and GitLab CI have shipped CLI templates. Jenkins uses the user's MCP server through setup's Other path, without a shipped Jenkins template.

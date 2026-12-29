@@ -59,6 +59,42 @@ test("a delivery Flow is complete only when its tasks are settled and it reached
   expect(progressOf(flow).complete).toBe(true);
 });
 
+for (const [requested, met] of [["commit", true], ["open-pr", true], ["merge-ready", false], ["shipped", false]] as const) {
+  test(`reaching open-pr ${met ? "meets" : "falls short of"} a request for ${requested}`, () => {
+    openFlow("s-1", "implement");
+    const { flow } = submit("s-1",
+      task("code", { state: "done", evidence: ["commit abc123"] }),
+      { kind: "end-state", requested, reached: "open-pr", evidence: ["Ready PR #1 at abc123"] },
+    ).json;
+    const progress = progressOf(flow);
+    expect(progress.end_state).toMatchObject({ requested, reached: "open-pr", met });
+    expect(progress.complete).toBe(met);
+  });
+}
+
+test("a verified commit falls short of an open-pr request even with settled tasks", () => {
+  openFlow("s-1", "implement");
+  const { flow } = submit("s-1",
+    task("code", { state: "done", evidence: ["commit abc123"] }),
+    { kind: "end-state", requested: "open-pr", reached: "commit", evidence: ["Verdict PASS at abc123"] },
+  ).json;
+  const progress = progressOf(flow);
+  expect(progress.end_state).toMatchObject({ requested: "open-pr", reached: "commit", met: false });
+  expect(progress.complete).toBe(false);
+});
+
+test("an open blocker keeps an open-pr delivery incomplete even with settled tasks", () => {
+  openFlow("s-1", "implement");
+  const { flow } = submit("s-1",
+    task("code", { state: "done", evidence: ["commit abc123"] }),
+    { kind: "end-state", requested: "open-pr", reached: "open-pr", evidence: ["Ready PR #1 at abc123"] },
+    { kind: "blocker", text: "Ticket closure awaits merge." },
+  ).json;
+  const progress = progressOf(flow);
+  expect(progress.end_state.met).toBe(true);
+  expect(progress.complete).toBe(false);
+});
+
 test("a non-delivery Flow completes without a commit or PR, and its skipped and inapplicable steps are not left work", () => {
   openFlow("s-1", "explain");
   const r = submit(

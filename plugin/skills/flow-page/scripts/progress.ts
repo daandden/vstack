@@ -4,7 +4,7 @@ import type { State } from "./model.ts";
 export const TASK_STATES = ["pending", "active", "done", "skipped", "inapplicable"] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 /** End states in the order a delivery goes through them; `none` requests no delivery at all. */
-export const END_STATES = ["commit", "merge-ready", "shipped"] as const;
+export const END_STATES = ["commit", "open-pr", "merge-ready", "shipped"] as const;
 export type EndState = (typeof END_STATES)[number];
 const REQUESTS = [...END_STATES, "none"] as const;
 const PR_STATES = ["open", "merged", "closed"] as const;

@@ -90,7 +90,8 @@ export const STATE_LABELS: Record<string, string> = { "not-started": "Not starte
 export const CLAIM_LABELS: Record<string, string> = { confirmed: "confirmed", cleared: "cleared", unproven: "unproven" };
 export const TYPE_LABELS: Record<string, string> = { image: "Image", video: "Video", svg: "SVG figure", mermaid: "Mermaid diagram", file: "File", trace: "Trace", evidence: "Captured evidence", artifact: "Runnable artifact" };
 export const TASK_LABELS: Record<string, string> = { pending: "To do", active: "Active", done: "Done", skipped: "Skipped", inapplicable: "Does not apply" };
-export const END_LABELS: Record<string, string> = { commit: "Commit", "merge-ready": "Merge-ready", shipped: "Shipped" };
+export const END_LABELS: Record<string, string> = { commit: "Commit", "open-pr": "Open PR", "merge-ready": "Merge-ready", shipped: "Shipped" };
+export const inlineEndLabel = (value: string) => END_LABELS[value]?.replace(/^./, first => first.toLowerCase());
 export const PR_LABELS: Record<string, string> = { open: "Open", merged: "Merged", closed: "Closed" };
 export const CHECK_LABELS: Record<string, string> = { passed: "Passed", failed: "Failed", pending: "Pending" };
 export const OUTCOME_LABELS: Record<string, string> = { succeeded: "succeeded", failed: "failed", blocked: "blocked", skipped: "skipped", unknown: "outcome unknown", noted: "noted" };

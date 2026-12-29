@@ -30,7 +30,7 @@ Every subagent uses the Session model unless the user set a model for that agent
 
 Before starting isolated work, read skill://vstack-fan-out/WORKER-LIFECYCLE.md. Record every implementer and review fixer by agent id, role, ticket or review wave, clone path, patch and evidence paths, and lifecycle decision. Apply that contract after each result and before every early return, including partial starts, missing patches, failed workers or mergers, and unanswered questions. Retain running or still-needed workers with concrete reasons; preserve useful unapplied work before releasing any settled worker.
 
-Run shared steps 0a–0b once, before step 1. 0a finds the Flow by the spec alias and opens an implement-spec Stage. Add `alias run:<run-id>` and retain the Flow and Stage ids in the run record. Every question round of this run belongs to that Stage: the End state when 0a asks it, any Costly seam, each implementer question that step 5 relays, and the Verify skill choice. 0a settles one End state for the whole spec. If the issue tracker closes work through PRs and 0a asks, say in the End state question's description that End state commit leaves those tickets open.
+Run shared steps 0a–0b once, before step 1. 0a finds the Flow by the spec alias and opens an implement-spec Stage. Add `alias run:<run-id>` and retain the Flow and Stage ids in the run record. Every question round of this run belongs to that Stage: the End state when 0a asks it, any Costly seam, each implementer question that step 5 relays, and the Verify skill choice. 0a settles one End state for the whole spec. If the issue tracker closes work through PRs and 0a asks, explain in the question's description that commit leaves those tickets open and Open PR leaves them open until the PR merges.
 
 ## Steps
 
@@ -185,7 +185,7 @@ Update the affected development checks. Then run shared step 6. It commits the r
 
 Resolve tickets and the spec only after shared step 6b accepts the Verdict. A ticket must meet its acceptance criteria and be complete under step 5 before resolution. Use the configured tracker close operation without a routine confirmation, as the [Settle-or-ask rule](../../rules/vstack-settle-or-ask.md) says. Read back the tracker state before reporting a ticket or spec closed. Report a failed, unsupported, or unconfirmed closure with its reason. Preserve any required draft-first consent for a comment.
 
-The spec is done only when every ticket is complete in this run or was closed before it. On a tracker that closes work directly, leave the spec open if any ticket remains open or its closure is unconfirmed. If the tracker closes work through PRs, pass the complete tickets to open-pr in shared step 7 as closing references instead, and add the spec only when it is done. At End state commit, tickets that close through a PR and their spec stay open.
+The spec is done only when every ticket is complete in this run or was closed before it. On a tracker that closes work directly, leave the spec open if any ticket remains open or its closure is unconfirmed. If the tracker closes work through PRs, pass the complete tickets to skill://open-pr in shared step 7 as closing references instead, and add the spec only when it is done. At End state commit, tickets that close through a PR and their spec stay open. At End state open-pr, report each closing reference as `closing through the PR`.
 
 Then run shared step 7 once, up to the settled or capped End state. At close-out, run step 9 before the shared delivery report.
 
