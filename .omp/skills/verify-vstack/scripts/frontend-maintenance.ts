@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -65,7 +65,7 @@ git('future-ref', ['update-ref', 'refs/heads/main', future]);
 git('future-head', ['symbolic-ref', 'HEAD', 'refs/heads/main']);
 const fixture = join(evidence, 'checkout');
 mkdirSync(fixture);
-for (const path of ['pins.yaml', 'decision-register.yaml', 'house-style.yaml', 'addon-questions.json', 'sample-prompts.json', 'sample-briefs.json', 'CHANGELOG.md', 'plugin']) cpSync(join(checkout, path), join(fixture, path), { recursive: true });
+run('fixture-copy', ['cp', '-R', 'pins.yaml', 'decision-register.yaml', 'house-style.yaml', 'addon-questions.json', 'sample-prompts.json', 'sample-briefs.json', 'CHANGELOG.md', 'plugin', fixture]);
 run('fixture-init', ['git', 'init', '-q', '-b', 'main'], fixture);
 run('fixture-add', ['git', 'add', '.'], fixture);
 run('fixture-baseline', ['git', 'commit', '-qm', 'Bootstrap fixture only'], fixture);
