@@ -7,7 +7,7 @@ description: "Use when coordinating several web animations, staggered entrances,
 
 Apply this guidance when several elements move in response to the same event. Keep the current task's stack and scope. The existing vstack owner retains implementation, planning, review, verification, and evidence. An audit remains read-only until its owner obtains an explicit selection. This Utility skill starts no executor, plan-status system, or separate review gate.
 
-Adapted from [Emil Kowalski's choreograph](https://github.com/emilkowalski/skills/tree/64eb3deb9a5fbfa041faf783e0bc3fd635872e9c/skills/choreograph). The [MIT notice](LICENSE) ships here. Read skill://animate for a single effect's purpose, easing, duration, and origin. Use skill://find-animation-opportunities or skill://remove-animations when deciding whether motion belongs at all.
+Adapted from [Emil Kowalski's choreograph](https://github.com/emilkowalski/skills/tree/eb6314c1d9843e030db9bf23ce69b6185baaa3e4/skills/choreograph). The [MIT notice](LICENSE) ships here. Read skill://emil-design-eng for a single effect's purpose, easing, duration, and origin. Use the find guide in skill://improve-animations for missing motion and the remove guide for excess motion.
 
 ## Inventory before choosing delays
 
@@ -65,4 +65,4 @@ Record the timing plan before editing. A table of element, role, start, duration
 
 Observe the final UI, ordinary input, keyboard, rapid reversal, cancellation, unmount, and reduced motion through the existing Verify owner. Slow playback or inspect frames for overlap and ordering, then restore production timings. Code inspection does not prove the group reads correctly, and one engine does not prove every browser or device.
 
-Under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css, which amends ADR 0051, Emil-derived guidance holds over good-css for CSS and animation. Reconcile disagreements among Emil skills through browser-specific behavior and observed evidence. Preserve skill://review-animations' blocking verdicts when an applicable rule and evidence justify them. Do not replace the owner's review or final Verifier.
+Under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css, which amends ADR 0051, Emil-derived guidance holds over good-css for CSS and animation. Reconcile disagreements among Emil skills through browser-specific behavior and observed evidence. Preserve blocking verdicts under the review guide in skill://improve-animations when an applicable rule and evidence justify them. Do not replace the owner's review or final Verifier.

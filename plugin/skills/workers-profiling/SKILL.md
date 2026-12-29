@@ -5,7 +5,7 @@ description: Profile or debug CPU usage and memory allocation in deployed Cloudf
 
 # Workers profiling
 
-**Modified by vstack from `cloudflare/skills` at `ff191de7d903788eceaf516a514ae7d3b56b924a`.**
+**Modified by vstack from `cloudflare/skills` at `632f781b4a1f889050af7dbf70e83375135ba1ad`.**
 
 Use `ask` under `skill://flow-page`'s "Every ask in a Flow" contract when enrolled, or plain `ask` outside a Flow, for every question this skill puts to the user, including confirmations and approval waits.
 
@@ -23,7 +23,7 @@ Workers and Durable Objects profiling works.
 3. For a Durable Object, also confirm its owning Worker, namespace, and instance.
 4. Choose CPU or heap profiling from the current guide's supported types and meanings.
 
-Where possible, use the [`cf` CLI](https://developers.cloudflare.com/cf/index.md) to capture profiles. If the user requests `cf`, inspect the installed version's command help and schema where available.
+Where possible, use the [`cf` CLI](https://developers.cloudflare.com/cf/index.md) (1.0) to capture profiles, and inspect the installed version's command help and schema where available.
 
 If `cf` isn't available, consider prompting the user whether they would like to install it.
 

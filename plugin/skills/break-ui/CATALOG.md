@@ -13,7 +13,7 @@ Select cases for the rendered values mapped in [SKILL.md](SKILL.md). Each exampl
 | `王秀英` | No spaces; initials and CJK wrapping |
 | `نور الهدى عبد الرحمن` | Mixed-direction text and punctuation; consider `dir="auto"` for user content |
 | `Seán O'Brien-Ó Súilleabháin` | Apostrophes, escaping, searching |
-| `🦊 Fox`, `👩🏽‍💻 Priya` | Surrogates and joined emoji require grapheme-aware handling |
+| `"\u{1F98A} Fox"`, `"\u{1F469}\u{1F3FD}\u200D\u{1F4BB} Priya"` | Decode these JavaScript strings before testing. Surrogate pairs and the joined woman technologist sequence require grapheme-aware handling. |
 | `  Sam   Lee `, missing name | Whitespace handling and an intentional fallback |
 
 ## Emails, URLs, and identifiers

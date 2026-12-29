@@ -1,59 +1,28 @@
 ---
 name: emil-design-eng
-description: "Use when building, polishing, or reviewing frontend controls, component interactions, immediate feedback, or purposeful UI motion."
+description: "Use when building or polishing a web control, deciding whether it should move, or implementing one animation, transition, hover, or press state."
 ---
 
-# Design engineering
+# Build and polish one interaction
 
-Apply Emil Kowalski's design-engineering guidance to the frontend task already in progress. This is reference knowledge, not another entry flow. The running vstack skill and its workers retain edits, planning, review, verification, and evidence ownership. Keep the project's stack and the user's scope.
+Adapted from [Emil Kowalski's emil-design-eng](https://github.com/emilkowalski/skills/tree/eb6314c1d9843e030db9bf23ce69b6185baaa3e4/skills/emil-design-eng). The [MIT notice](LICENSE) ships here.
 
-Adapted from [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/64eb3deb9a5fbfa041faf783e0bc3fd635872e9c/skills/emil-design-eng). The [MIT notice](LICENSE) ships with this skill.
+Work inside the current task. Its owner retains planning, edits, review, Verify, and evidence. Keep the user's scope and stack. Use skill://choreograph for several coordinated effects, skill://gestures for direct manipulation, skill://mobile-native for mobile web, and skill://apple-design for Apple-style materials, typography, and feedback. For existing motion across a diff or app, use the review or audit guide in skill://improve-animations respectively.
 
-## Decide before adding motion
+## Decide in order
 
-Explain the interaction's frequency and purpose before choosing an effect. A functional state change must remain immediate and usable while an effect runs.
+1. **Frequency.** Keyboard actions and interactions used 100 or more times daily, including command palettes, stay instant. For tens per day, such as list navigation, use little or no motion. Occasional dialogs, drawers, and notifications can use short transitions. Reserve expressive moments for rare or first-time events.
+2. **Purpose.** Name feedback, spatial continuity, state indication, avoiding a jarring change, explanation in marketing or onboarding, or rare delight. Do not move data people are reading or acting on for decoration. If either test fails, give the reason and use instant feedback or a static cue. Otherwise choose one approach and explain it briefly.
+3. **Tool.** Reuse the project's accessible component or a semantic control. Library choice belongs to skill://web-fullstack. Install nothing for motion. Use CSS transitions for toggles, color, hover, and press. Try `@starting-style` for supported entry lifecycles. Use CSS keyframes for predetermined one-shot playback, WAAPI for programmatic control, and an existing library for springs, coordinated layout, exit ownership, or gesture values. Check installed versions and matching docs first.
+4. **Properties.** Start with transform and opacity when visually equivalent. Name each property. Omitting it implies `all`. An anchored panel scales from its trigger, a centered modal from its center. Prefer 0.9 to 0.97 scale with opacity zero over `scale(0)`. Scaling distorts text and does not reflow adjacent content. A disclosure can need height, a reveal can use `clip-path`, and a crossfade can use a small measured blur. Check target-engine behavior. Neither property spelling nor library name proves compositing.
+5. **Timing.** Reuse project tokens. Read sections 2 and 4 of [the shared motion rules](../improve-animations/RULES.md) for exact curves, budgets, exceptions, and spring settings. Define every variable you use. Avoid a slow ease-in start. Use ease-out for entry and exit, ease-in-out for movement, ease for hover or color, and linear for progress. Match the component and product. Routine dashboards rarely need bounce.
+6. **Interruption and exit.** Retarget from the displayed value. Restarted entry keyframes can jump. Preserve spring velocity during gesture reversal. Exit through the same edge, usually faster, such as 200ms after a 250ms entrance. A deliberate hold takes longer than its reset. Keep functional state immediate. Restore focus and prevent closed content from accepting clicks or focus. Opacity alone is insufficient. Make closing content inert as appropriate, transition `visibility` to `hidden` at exit completion or unmount it, and cancel stale cleanup on reopen.
+7. **Input and accessibility.** Give presses immediate feedback. Preserve names, visible focus, keyboard control, announcements, cancellation, and honest pending state. Gate hover with `@media (hover: hover) and (pointer: fine)`. Under reduced motion remove movement, scaling, and decorative stagger. An instant change is valid. Keep brief opacity or color feedback where useful. Branch scripted effects too. Match the specificity of start and end selectors. Restate the whole transition when changing properties so durations and `allow-discrete` stay paired.
 
-| Frequency | Default |
-| --- | --- |
-| Hundreds of times daily, such as keyboard shortcuts and command palettes | Instant. Omit opening and closing motion. |
-| Tens of times daily, such as list navigation and hover | Omit or greatly reduce motion. |
-| Occasional dialogs, drawers, and notifications | Short motion can explain the change. |
-| Rare onboarding or explanatory moments | More expressive motion can help when it serves the content. |
+## Build and observe
 
-Keep keyboard-initiated actions instant. Decoration alone does not justify delaying a repeated action. Useful purposes include spatial continuity, a changed state, an explanation, and feedback confirming a press. For example, a toast should enter and leave from a consistent direction, and a drag dismissal should continue that direction.
+Read [RECIPES.md](RECIPES.md) for press, popover, tooltip, modal, drawer, toast, accordion, stagger, hold, tab, reveal, comparison slider, drag dismissal, crossfade, or programmatic playback. Read [TECHNIQUES.md](TECHNIQUES.md) for component polish, transforms, clipping, 3D, blur, springs, rendering cost, or debugging. Inspect a working interface when uncertain. Reuse the reason for its behavior rather than copying its look.
 
-### Easing and timing
+Emil guidance takes precedence over good-css for CSS and motion under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css. Resolve disagreements using target-browser evidence under ADR 0051. Preserve evidence-backed blocking decisions under the review guide in skill://improve-animations. A blanket property rule cannot block a supported clip-path or intrinsic-size technique.
 
-When choosing easing or duration, read the Easing and Duration sections of skill://review-animations/STANDARDS.md. Apply their shared curves, component budgets, and qualified exceptions to the actual interaction.
-
-- Once a tooltip is open, adjacent tooltips should appear without the first tooltip's delay or animation. Avoid accidental activation on the first hover.
-- A deliberate hold can take longer than its release. A hold-to-delete fill might take 2s linear, with a 200ms ease-out reset. Provide an accessible keyboard alternative to a pointer hold.
-
-A fast effect cannot make a slow operation complete sooner. Keep real pending state visible and controls honest. Perceived responsiveness comes from immediate feedback and avoiding unnecessary waits.
-
-## Build the whole interaction
-
-Read [component details](references/components.md) when implementing controls, popovers, enter/exit states, clipping, or coordinated motion. Read [gestures and rendering](references/gestures-and-rendering.md) for springs, drag, performance, or animation diagnosis. These are conditional references, not extra workflows.
-
-Polish includes reliable behavior users rarely notice. Preserve focus, input, cancellation, empty states, and interrupted interactions. Choose useful defaults rather than exposing every visual parameter. Keep visual rhythm, timing, and component personality consistent. A professional dashboard usually benefits from crisp responses; an occasional playful interaction can tolerate bounce.
-
-For touch-facing web controls, viewport height, safe areas, hover gating, or mobile inputs, read skill://mobile-native. For direct manipulation, interruptible motion, materials, or Apple-derived typography and feedback, read skill://apple-design. Apply only the guidance relevant to the current interaction.
-
-Study a relevant working interface when the design is uncertain. Inspect what makes its interaction effective rather than copying its appearance wholesale. Test the actual result, including rapid reversal and keyboard use. A fresh look or slow playback can reveal defects, but do not delay the current delivery waiting for a next-day review.
-
-## Accessibility and authority
-
-Emil-derived guidance takes precedence wherever it conflicts with good-css, for CSS and animation under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css, which amends ADR 0051. Resolve disagreements within Emil's guidance with browser-specific behavior and observed evidence. Preserve skill://review-animations' blocking verdicts when the applicable rule and evidence justify them. Transform and opacity are preferred starting points, not proof that every other animated property is forbidden or that every transform is composited.
-
-- Under `prefers-reduced-motion: reduce`, remove movement, positional effects, decorative stagger, and scaling feedback. A brief opacity or color change can remain when it helps comprehension and respects the user's preference. An instant change is valid.
-- Gate hover effects with `@media (hover: hover) and (pointer: fine)`.
-- Give pressable controls immediate feedback. A subtle `scale(0.95)` to `scale(0.98)` is useful only where motion is appropriate; provide nonmoving feedback for reduced-motion and repeated keyboard use.
-- Keep controls operable during effects. Preserve semantic controls, focus-visible indication, accessible names, and status announcements.
-
-Before using a library API, inspect the application's installed dependency and version, then consult documentation for that version. The references describe patterns, not a requirement to install Motion, Base UI, Sonner, or another library. Check browser support against the project's target engines. A successful observation proves only that browser and scenario.
-
-## Review and proof
-
-Use the existing review owner's finding format and severity rules. For a suggested UI change, a `Before | After | Why` table can make the comparison concrete. Attach file locations and observed behavior. A blocking motion finding needs an applicable rule and evidence, not just an unqualified transform-and-opacity-only claim.
-
-Exercise the resulting UI through the project's Verify workflow. Observe the ordinary path, keyboard path, reduced motion, and relevant interruption or touch behavior. Retain actions and outcomes with the owner's browser evidence. Code inspection and a loaded skill alone do not prove the interaction works.
+For advice alone leave code untouched. Give a `Before | After | Why` table with locations and observations unless the review owner requires its own format. For authorized work implement the choice, then report frequency, purpose, driver, properties, timing, interruption, and reduced motion briefly. Check ordinary use, keyboard, cancellation, rapid reversal, reduced motion, and relevant touch behavior through the project's Verify owner. Keep actions and outcomes with that owner's evidence. Name untested scenarios. Reading code does not prove the interaction works.

@@ -1,5 +1,7 @@
 # Emil-derived skills are visible Utility skills and hold over good-css
 
+> Amended by [ADR 20261229-motion-skills-follow-the-ui-upstream-into-two](20261229-motion-skills-follow-the-ui-upstream-into-two.md). Five of the skills counted here now live inside `emil-design-eng` and `improve-animations`.
+
 The skills derived from the UI upstream, including choreograph and gestures, are visible Utility skills. They load from their own descriptions in any session, and the user can start each one by name. They have no Addon catalog question. Where their guidance and good-css disagree or repeat each other, the Emil text holds and good-css loses its copy. This covers animation and CSS alike, including logical positioning, fluid type, overflow, overscroll, and resets. good-css stays a Utility skill for the CSS techniques that no Emil skill covers, without pointers between it and the Emil skills. The user chose this after comparing 14 conflicts and 10 repeated rules side by side. One owner per rule removes contradictory guidance, and visible descriptions reach UI work outside a Matt run.
 
 ## Considered options

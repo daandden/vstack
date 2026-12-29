@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "level": "major",
+  "entries": [
+    "Removed `animate`. Use `emil-design-eng` to decide whether and how to build one interaction.",
+    "Removed `review-animations`, `find-animation-opportunities`, `remove-animations`, and `animation-performance`. Use the `review`, `find`, `remove`, and `performance` guides in `improve-animations`, respectively. It also covers audits and interrupted motion.",
+    "Start a new session after updating. The five removed skill commands disappear from the command list in new sessions.",
+    "Added `fix-layout-shift` for measured jumps during load and interaction, and `ui-research` for comparing existing interfaces. Corrected gesture release, hold cancellation, toolbar contrast, and mobile guidance.",
+    "Updated good-css vertical centering, UI SDK layers, agent tools and pinned browser URLs, and Cloudflare documentation, webhook verification, and cf 1.0 migration guidance."
+  ]
+}

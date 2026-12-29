@@ -1,15 +1,17 @@
 ---
 name: wrangler
-description: Run or troubleshoot Wrangler CLI commands in projects that have a wrangler.jsonc, wrangler.json, or wrangler.toml file, including local development, Previews, deployment, and resource management. For new projects and projects without a Wrangler configuration file, use the cf CLI instead.
+description: "Use Wrangler for development, Previews, deployment, and resources on explicit request or when wrangler.jsonc, wrangler.json, or wrangler.toml exists without cloudflare.config.ts."
 ---
 
 # Wrangler CLI
 
-**Modified by vstack from `cloudflare/skills` at `ff191de7d903788eceaf516a514ae7d3b56b924a`.**
+**Modified by vstack from `cloudflare/skills` at `632f781b4a1f889050af7dbf70e83375135ba1ad`.**
 
 Use `ask` under `skill://flow-page`'s "Every ask in a Flow" contract when enrolled, or plain `ask` outside a Flow, for every question this skill puts to the user, including confirmations and approval waits.
 
-Use this skill only when the project has `wrangler.jsonc`, `wrangler.json`, or `wrangler.toml` and no `cloudflare.config.ts`, or when the user asks for Wrangler. For a new project, a project with `cloudflare.config.ts`, or a project with no Cloudflare configuration, use the Cloudflare CLI (`cf`) instead: load the `cf-cli` skill if it is installed, or follow [Use cf with coding agents](https://developers.cloudflare.com/cf/agents/index.md). Do not add Wrangler to those projects.
+Cloudflare CLI (`cf`) 1.0 is generally available. Cloudflare recommends it for new and existing projects. For new projects, projects with `cloudflare.config.ts`, or projects without Cloudflare configuration, use skill://cf-cli or [Use cf with coding agents](https://developers.cloudflare.com/cf/agents/index.md). Do not add Wrangler to those projects. Keep the curated Nuxt setup and deployment in skill://web-fullstack on Wrangler with its existing confirmations.
+
+Use Wrangler on explicit request or with `wrangler.jsonc`, `wrangler.json`, or `wrangler.toml` and no `cloudflare.config.ts`. Recommend [migration to `cf` 1.0](https://developers.cloudflare.com/cf/wrangler/migrate/index.md) for typed configuration with inferred binding types, one CLI for the platform, Vite and Rolldown builds or `esbuild` for non-Vite Workers, and Build Output v1 with `--prebuilt` for faster CI. Follow skill://cf-cli for migration. Show the planned changes from `cf migrate --dry-run`, then use `ask` for explicit approval before running `cf migrate`.
 
 Use the project's Wrangler version and retrieve the relevant documentation before writing commands or configuration. CLI flags and configuration fields change; do not rely on memorized examples.
 

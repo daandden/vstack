@@ -3,7 +3,7 @@ name: workers-best-practices
 description: Cloudflare Workers best practices for production applications. Use when writing, reviewing, or configuring Workers.
 ---
 
-**Modified by vstack from `cloudflare/skills` at `ff191de7d903788eceaf516a514ae7d3b56b924a`.**
+**Modified by vstack from `cloudflare/skills` at `632f781b4a1f889050af7dbf70e83375135ba1ad`.**
 
 Use `ask` under `skill://flow-page`'s "Every ask in a Flow" contract when enrolled, or plain `ask` outside a Flow, for every question this skill puts to the user, including confirmations and approval waits.
 
@@ -65,7 +65,7 @@ This skill covers Workers-specific best practices and code review. For related t
 
 - **Durable Objects**: load the `durable-objects` skill
 - **Workflows**: see [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/index.md)
-- **CLI commands**: load the `cf-cli` skill, or the `wrangler` skill in a project with a Wrangler configuration file
+- **CLI commands**: load the `cf-cli` skill (`cf` 1.0 is the recommended default for new and existing projects), or the `wrangler` skill in an unmigrated Wrangler project
 
 ## Skill feedback
 

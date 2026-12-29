@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -42,7 +42,7 @@ const git = (name: string, args: string[], input?: string) => run(name, ['git', 
 const source = run('fixture-origin', ['git', '-C', join(cache, 'emil'), 'remote', 'get-url', 'origin']);
 git('fixture-pin', ['fetch', '--no-tags', source, `${pin}:refs/vstack/pins/${pin}`]);
 const oldSkill = git('old-skill', ['show', `${pin}:skills/emil-design-eng/SKILL.md`]);
-const changedSkill = oldSkill.replace('100-160ms', '110-160ms');
+const changedSkill = oldSkill.replace('100–160ms', '110–160ms');
 assert(changedSkill !== oldSkill, 'The fixture must change an actual upstream timing recommendation.');
 const blob = git('future-blob', ['hash-object', '-w', '--stdin'], changedSkill + '\n');
 function replaceTree(name: string, tree: string, path: string, sha: string) {
@@ -65,7 +65,7 @@ git('future-ref', ['update-ref', 'refs/heads/main', future]);
 git('future-head', ['symbolic-ref', 'HEAD', 'refs/heads/main']);
 const fixture = join(evidence, 'checkout');
 mkdirSync(fixture);
-for (const path of ['pins.yaml', 'decision-register.yaml', 'house-style.yaml', 'addon-questions.json', 'sample-prompts.json', 'sample-briefs.json', 'CHANGELOG.md', 'plugin']) cpSync(join(checkout, path), join(fixture, path), { recursive: true });
+run('fixture-copy', ['cp', '-R', 'pins.yaml', 'decision-register.yaml', 'house-style.yaml', 'addon-questions.json', 'sample-prompts.json', 'sample-briefs.json', 'CHANGELOG.md', 'plugin', fixture]);
 run('fixture-init', ['git', 'init', '-q', '-b', 'main'], fixture);
 run('fixture-add', ['git', 'add', '.'], fixture);
 run('fixture-baseline', ['git', 'commit', '-qm', 'Bootstrap fixture only'], fixture);
