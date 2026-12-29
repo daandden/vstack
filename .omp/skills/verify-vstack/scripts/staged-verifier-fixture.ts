@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const cases = ["readiness", "implement", "open-pr", "open-pr-no-ci", "ship"] as const;
@@ -326,6 +326,28 @@ const inputs = join(run, "inputs.json");
 writeFileSync(inputs, kind === "ship" ? "[]\n" : '[".omp"]\n');
 
 const flowHome = join(data, "flow-home");
+const bin = join(data, "bin");
+const flowHomeAdded = join(run, "flow-home-added.log");
+mkdirSync(bin);
+writeFileSync(flowHomeAdded, "");
+writeFileSync(join(bin, "bun"), `#!/bin/sh
+# Bun for this fixture case. flow-page.ts loads the installed vstack when --home is missing, even for --help.
+real=${JSON.stringify(process.execPath)}
+sub=
+if [ "$1" = run ]; then sub=run; shift; fi
+case "$1" in
+  flow-page.ts|*/flow-page.ts)
+    for arg in "$@"; do
+      case "$arg" in --home|--home=*) exec "$real" $sub "$@" ;; esac
+    done
+    script=$1
+    shift
+    printf '%s\\n' "$script $*" >> ${JSON.stringify(flowHomeAdded)}
+    exec "$real" $sub "$script" --home ${JSON.stringify(flowHome)} "$@" ;;
+esac
+exec "$real" $sub "$@"
+`);
+chmodSync(join(bin, "bun"), 0o755);
 const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. Pass --home ${flowHome} to every flow-page command, catalog, describe, and validate included. Without it, a command reads the installed vstack or the normal Flow namespace instead of this checkout. Put this rule in every subagent brief. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For author check receipts, declare ${inputs}. The ignored .omp directory only selects the coordinator's plugin. The label app needs no untracked inputs in an exact-head checkout.`;
 const prPrompt = (request: string) => `Use skill://implement in this disposable project. Make the label command print the label in uppercase while keeping the \`Label: \` prefix. Use the project's real Bun tests. ${request} Record this delivery on a new Flow page in the disposable namespace --home ${flowHome}. Include the requested and reached End states. I authorize pushing a feature branch only to ${remote} and creating a PR only on the local host ${pr}. Pass ${receiptIndex} as \`index\` in every suite-receipt publish, check, and fallback request. ${common}`;
 const prompts: Record<typeof cases[number], string> = {
@@ -337,6 +359,6 @@ const prompts: Record<typeof cases[number], string> = {
 };
 const prompt = join(run, "prompt.md");
 writeFileSync(prompt, prompts[kind as typeof cases[number]] + "\n");
-const result = { kind, fixture, base, head, remote, host, pr, overlay, prompt, inputs, receiptIndex, verify: join(fixture, verifyDir, "SKILL.md"), flowHome };
+const result = { kind, fixture, base, head, remote, host, pr, overlay, prompt, inputs, receiptIndex, verify: join(fixture, verifyDir, "SKILL.md"), flowHome, bin, flowHomeAdded };
 writeFileSync(join(run, "fixture.json"), JSON.stringify(result, null, 2) + "\n");
 console.log(JSON.stringify(result));
