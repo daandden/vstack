@@ -181,11 +181,17 @@ tern.route.link(function(link, cx)
 		end)
 		cx.layout:focus(page)
 	else
-		cx.browser:call({ op = "open", owner = owner, url = link.url, how = "beside" }):next(function(result, err, later)
+		-- Tern refuses to open a docked web page when its web links go to the default browser, so open it parked first.
+		cx.browser:call({ op = "open", owner = owner, url = link.url, show = false }):next(function(result, err, later)
 			report("Could not open the Flow page", result, err, later)
 			local block = result and result.ok and result.ok.block
 			if block and later then
-				later.browser:call({ op = "release", block = block })
+				if later.layout:move(block, owner, "right") then
+					later.browser:call({ op = "release", block = block })
+				else
+					later.layout:close(block)
+					later:toast("error", "Could not open the Flow page", "The pane that held the link is gone")
+				end
 			end
 		end)
 	end
