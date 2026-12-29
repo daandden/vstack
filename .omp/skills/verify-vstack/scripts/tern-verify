@@ -106,7 +106,13 @@ start)
 		[ $tries -le 60 ] || die "no window control after 30 s, see $run/window.log"
 		sleep 0.5
 	done
-	ctl ready >/dev/null || die "no shell prompt, see $run/window.log"
+	# Tern 1.0.7 can hold the first `ctl ready` until it times out, although the shell already shows its prompt.
+	tries=0
+	until [ "$(ctl state | jq -r '.focused.prompt')" = true ]; do
+		tries=$((tries + 1))
+		[ $tries -le 40 ] || die "no shell prompt after 20 s, see $run/window.log"
+		sleep 0.5
+	done
 	socket_owner "$daemon_sock" >"$data/daemon.pid"
 	[ -s "$data/daemon.pid" ] || die "no session daemon on $daemon_sock, see $run/window.log"
 	if [ -n "${TERN_VERIFY_HOME:-}" ]; then

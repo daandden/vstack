@@ -89,6 +89,7 @@ Use a fresh run, not the link-routing run. This fixture makes real native omp se
 - `flow-not-claimed` and a red run before the plugin exists hand the link to the default browser, which opens a tab there. Name that in `notes.md`.
 - A Cmd+⌥ chord written as one `cmd+alt` token is read as part of the selector and clicks nothing.
 - Control shots show a browser pane's cover, not the page's pixels. Read the page's URL from `blocks`, not from a shot.
+- Tern 1.0.7 refuses a docked browser `open` of a web URL when `link_target` is `Browser`, with a toast that starts `web links open in the default browser here`. `flow-open` needs that setting to catch the refusal.
 - The link lens proves clicked-link routing for native links. The native omp panel link and raw terminal OSC 8 links remain separate entry points, untested by this recipe.
 - A page that the plugin opens shows Tern's `agent` website data chip, while Tern's own link opens show `Share`. Tern picks the store for pages opened through browser automation; the plugin cannot choose it.
 - ACP conversations expose no selected-session signal. This recipe covers ordinary native omp panes, not conversation switching inside an ACP pane.

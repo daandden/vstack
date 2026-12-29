@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Cmd-click on a Flow link opens the page beside the pane again when Tern is set to open web links in the default browser. Tern 1.0.7 refused the way the vstack-flow plugin opened it."
+  ]
+}
