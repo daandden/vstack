@@ -79,29 +79,32 @@ The chain facts are what step 7 passes to each chained skill:
 
 Follow `skill://flow-page`'s "Stage entry/exit line" for the caller's implement or implement-spec run. Record the Flow id, Stage id, and URL in the run record and chain facts. Follow [Publish delivery progress](#publish-delivery-progress) throughout the run.
 
-Settle the End state once, before any work: commit, merge-ready, or shipped. Commit stays on the current branch. Merge-ready opens a PR and drives it until it can merge. Shipped merges it into the default branch. Reuse an already settled caller End state rather than settling it again. Otherwise settle it in this order:
+Settle the End state once, before any work: commit, open-pr, merge-ready, or shipped. Commit stays on the current branch. Open PR opens a ready PR for the verified work and stops without waiting for checks, reviews, or conflicts. Merge-ready drives the PR until it can merge. Shipped merges it into the default branch. Reuse an already settled caller End state rather than settling it again. Otherwise settle it in this order:
 
-1. If the user's words or the ticket name an End state, use that. Words that only ask to open a PR settle merge-ready.
-2. Otherwise, if `code-host.md`'s project facts hold the line `- Default End state: <commit|merge-ready|shipped>` with one of those three values exactly, take that project default with no question.
+1. If the user's words or the ticket name an End state, use that. Words that only ask for a PR, such as "open a PR", settle End state open-pr. This also counts as naming it in a Headless prompt.
+2. Otherwise, if `code-host.md`'s project facts hold the line `- Default End state: <commit|open-pr|merge-ready|shipped>` with one of those four values exactly, take that project default with no question.
 3. Otherwise apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) after checking which End states the project supports. If only commit is supported, record that basis and ask nothing. For a remaining choice, recommend commit and use `ask` under skill://flow-page's "Every ask in a Flow" contract when enrolled, or plain `ask` in chat.
 
 Before work, say which End state the run took and where it came from: the words, the ticket, the project default, supported operations, or the answer.
 
 Submit `{ "kind": "end-state", "requested": "<requested End state>" }` once the choice is settled. Keep that requested value even when unsupported operations cap the effective chain. Record the ceiling and its reason in the run record and a Document Result. A ceiling is not a reached End state. Record the source of a choice as an answer or cited Assumed pick; a default or Headless choice is not user consent.
 
-Offer only the End states whose needed operations the two config files support:
+Offer only the End states whose needed operations the project supports:
 
-- merge-ready needs `default-branch`, `list-prs`, `create-pr`, `read-pr`, `required-checks`, `review-threads`, and `reply-thread` from `code-host.md`, plus `ci-logs` from `ci.md`.
+- End state open-pr needs `default-branch`, `list-prs`, `create-pr`, and `read-pr` from `code-host.md`. It needs no CI service operation.
+- merge-ready needs those four operations plus `required-checks`, `review-threads`, and `reply-thread` from `code-host.md`, and `ci-logs` from `ci.md`.
 - shipped needs the merge-ready operations plus `merge-methods`, `merge-pr`, and `comment-pr` from `code-host.md`.
 - A stack of PRs also needs `retarget-pr`.
 
-At the start of every run, read the current tool list, descriptions, and parameter schemas of each MCP server named by the configs this step reads, `code-host.md` included. Match every needed operation to a tool by what it does and the arguments its schema accepts, using the recorded project facts. A saved MCP operation row or tool name is not proof of current support. Keep Check and the CI rerun pinned; resolve other operations from the server's descriptions. If tool-list discovery fails or a server is unreachable, offer only commit and name that server and the observed failure. Tell the user to connect the named MCP server before starting a PR chain.
+At the start of every run, read the current tool list, descriptions, and parameter schemas of each MCP server named by the configs this step reads, `code-host.md` included. Match every needed operation to a tool by what it does and the arguments its schema accepts, using the recorded project facts. A saved MCP operation row or tool name is not proof of current support. Keep Check and the CI rerun pinned; resolve other operations from the server's descriptions. If tool-list discovery fails or a server is unreachable, offer only commit, even for a configured CI server. Name that server and the observed failure. Tell the user to connect the named MCP server before starting a PR chain.
 
-Every other operation, including `rerun-ci`, is optional. Chained skills resolve Code host operation ids through the same rule: choose an MCP tool from the named server's current descriptions and parameter schemas, using the project facts; a missing operation row does not mean unsupported. An optional MCP operation is unsupported when no live tool matches it. For a CLI config, use its command row, where `unsupported` keeps its meaning. A step whose optional operation is unsupported skips that action and reports the gap. If either `code-host.md` or `ci.md` is missing, offer only commit and tell the user to run `/skill:setup-vstack` to add the missing Code host or CI service config. If the user's words, the ticket, or the project default name an End state that the configs do not support, cap it at the furthest End state on offer and name the missing files or operations.
+Every other operation, including `edit-pr` and `rerun-ci`, is optional. Chained skills resolve Code host operation ids through the same rule: choose an MCP tool from the named server's current descriptions and parameter schemas, using the project facts; a missing operation row does not mean unsupported. An optional MCP operation is unsupported when no live tool matches it. For a CLI config, use its command row, where `unsupported` keeps its meaning. A step whose optional operation is unsupported skips that action and reports the gap.
+
+Missing `code-host.md` limits the run to commit. Missing `ci.md` limits it to End state open-pr if the Code host supports it. Name each missing file and point to `/skill:setup-vstack`. Cap an unsupported request at the furthest supported End state and name the missing operations or config.
 
 An interactive timeout does not settle the End state. Re-ask the unanswered gate once through the same contract, with `again` on the Flow-authored question before `ask`. If it times out again, stop before work, branching, or committing. Cancellation also stops before those actions. If the picker lost or never showed the question, apply the own-run recovery rule before stopping for unavailability. A recorded timeout, cancellation, or empty response follows the existing re-ask rules, not infrastructure recovery. A Headless run skips the project default. It takes the End state that its prompt names, or else commit, and says so. This Headless choice is not user consent. Tool absence is not a timed-out answer.
 
-The End state authorizes every step up to it: merge-ready authorizes babysit in drive mode; shipped authorizes ship to merge the verified run into the default branch. Deploys and releases are outside this flow.
+The effective End state authorizes every step up to it. End state open-pr authorizes the guarded push and PR creation, not babysit. Merge-ready authorizes babysit in drive mode. Shipped authorizes ship to merge the verified run into the default branch. Deploys and releases are outside this flow.
 
 ## 0b. Branch
 
@@ -128,7 +131,7 @@ Before a push, compare the branch tip with its last recorded commit SHA, as the 
 
 Run skill://prune-comments over the whole diff before development checks and review, at every End state. Make direct fixes only. Report any fix that needs a new shape as open. Keep accepted fixes for step 6, without staging unrelated changes. If the critic is unavailable or its second report is rejected, keep accepted fixes, list prune-comments as open, and continue. Its failure never blocks the chain.
 
-Record "prune-comments already run" for open-pr even when the pass stopped, together with its open work; open-pr must not repeat this pass.
+Record "prune-comments already run" for skill://open-pr even when the pass stopped, together with its open work. The skill must not repeat this pass.
 
 ## 4. Prepare the Verify skill and run development checks
 
@@ -162,7 +165,7 @@ code-review's result is each finding that it decided, plus the user's answer to 
 
 Check the review fixes under [Check selection](#check-selection). Record the before and checked trees, the scope and its reason, and the evidence in the run record. When vstack-maintain is loaded, follow its scoped gate and landing rules.
 
-Carry the Blast radius findings and the final-diff proof to open-pr: the proven or unproven safety fact, confirmed risks, cleared items, proof paths, and the base and diff that they cover. open-pr reuses the Blast radius findings only when they cover its final diff and base.
+Carry the Blast radius findings and the final-diff proof to skill://open-pr: the proven or unproven safety fact, confirmed risks, cleared items, proof paths, and the base and diff that they cover. The skill reuses the Blast radius findings only when they cover its final diff and base.
 
 ## 6. Commit
 
@@ -179,6 +182,8 @@ The approved environment fixes from skill://session get one commit per approved 
 ## 6b. Verify the committed head
 
 At every End state, commit included, an independent Verifier checks the committed head after step 6 (ADR 0043). The author's checks from step 4 are not independent verification. The Verifier checks only committed work: the base SHA from step 0a and the local branch's tip, `git rev-parse <local branch>`, or the PR's base and head SHAs from `read-pr` when step 7 or ship runs this step. Compute your own patch id for comparison as the first field of `git diff <base_sha>...<head_sha> | git patch-id --stable`.
+
+Before opening each PR in a stack, verify its branch with the parent branch's exact tip as base and its own tip as head. Keep a separate author check receipt and accepted Verdict for each branch.
 
 Resolve your own `git rev-parse --show-toplevel` to an absolute path. Include `Shared checkout: <absolute Git toplevel>` in every Verifier brief, including retries and calls from ship. Give the Verifier the full base and head SHAs, the PR number when one exists, the relevant build and runtime checks, and the Verify skill's name or absolute path from step 4. Require parent-versus-head proof of the real changed surface, not only a successful launch.
 
@@ -246,15 +251,25 @@ ship starts and accepts each PR's attempt through [the attempt path](#start-and-
 
 Run the chain once, after all the work of the invocation, not once per ticket. At commit, stop after step 6b.
 
-For merge-ready or shipped, run skill://open-pr with the chain facts from step 0a. Retain the PR URL, observed status and head SHA, and last pushed SHA. Stop on an unavailable or mismatched published head rather than advancing on an assumed PR.
+For every later End state, run skill://open-pr with the chain facts from step 0a. Each PR needs its own author check receipt and accepted step 6b Verdict before it opens. If the skill returns a changed diff, check, review, commit, and verify it before continuing. Cite the accepted Verdict in the PR body.
 
-Bind the author check receipt to the observed PR URL, head branch, and head SHA before handing it to babysit. Account for every later repair or review-fix commit with its passing checks. Retain the separate receipts and proof for each PR in a stack.
+For each PR, use the skill's `read-pr` result. Require an open, non-draft PR whose head SHA equals the last SHA this run pushed to its head branch. Save the URL, observed status, branches, base and head SHAs, and pushed SHA. If creation or readback fails, the head differs, or the PR is closed or still a draft, stop and report the blocker. The accepted commit remains the furthest End state reached. A step 0b branch guard or tip-check failure still reaches no End state.
 
-Then run skill://babysit in drive mode with the chain facts and PR frontier. After babysit reports merge-ready, read the PR's base and head SHAs through `read-pr` and compute its current three-dot patch id. Reuse the accepted Verdict only when that patch id matches and its recorded passing steps cover the current required proof set. Record current SHAs beside the verified ones. Otherwise run step 6b on the new head. Push each step 6b repair commit with the step 0b push and run babysit again. A stack keeps one Verdict per PR, checked against its own base, head, and required set. Post each accepted Verdict through `comment-pr` from a Scratch file, with its SHAs, patch id, expected proof set, per-step outcomes, evidence paths, notes, and Verifier identity. Unsupported `comment-pr` is a reported, nonblocking gap for merge-ready.
+Before reusing proof, [bind the author check receipt](../ship/references/suite-receipt.md#bind-the-commit-and-pr) to the observed PR URL, head branch, and head SHA. Account for every later repair or review-fix commit with its passing checks.
+
+Verdict reuse check: fetch the exact base and head commits and compute the PR's three-dot patch id as in step 6b. Reuse the accepted Verdict only if the patch id matches and its passing steps cover the current required proof set. Record the current SHAs beside the verified ones.
+
+If the patch differs or coverage falls short, run step 6b on the PR head under its existing repair and retry limits. Without an accepted Verdict, stop at commit and report the blocker. Push any accepted repair through step 0b's guard, read the PR again, and repeat the status, head, receipt, and proof checks. Do not start babysit for this repair.
+
+If the PR body lacks the current Verdict or cites older proof, refresh it through `edit-pr` using the body file contract in skill://open-pr. Do this again whenever a later Verdict replaces it. If the host cannot update it, report the missing or stale citation without blocking End state open-pr.
+
+Only after every PR in the run passes these checks, publish `reached: "open-pr"` with each PR's URL, observed head, and Verdict evidence. Pending or failing PR checks do not block this End state. If this is the effective stop, go to close-out without a separate Verdict comment, babysit, or ship. Otherwise continue to merge-ready.
+
+Then run skill://babysit in drive mode with the chain facts and PR frontier. After babysit reports merge-ready, read each PR's base and head SHAs through `read-pr` and repeat the Verdict reuse check above. If the check fails, run step 6b on the current PR head. Push any accepted repair through step 0b's guard and run babysit again. A stack keeps one Verdict per PR. Post each accepted Verdict through `comment-pr` from a Scratch file, with its SHAs, patch id, expected proof set, per-step outcomes, evidence paths, notes, and Verifier identity. Unsupported `comment-pr` is a reported, nonblocking gap for merge-ready.
 
 If a chained skill returns a found defect, apply [Found defects](#found-defects). After a repair commit, use the guarded push and current-head proof routes above. Keep the original failed check and any consumed retry in the run record.
 
-Publish `reached: "merge-ready"` only after both current-head readiness and accepted proof cover the final patch. For shipped, run skill://ship with those facts and accepted Verdicts. open-pr and babysit return to this caller. Neither starts the next link. Stop at the effective End state or a reported blocker and report what was actually reached.
+Publish `reached: "merge-ready"` only after both current-head readiness and accepted proof cover the final patch. For shipped, run skill://ship with those facts and accepted Verdicts. Both skill://open-pr and skill://babysit return to this caller. Neither starts the next link. Stop at the effective End state or a reported blocker and report what was actually reached.
 
 Conflict owner: babysit reports each conflict and each stale base here. ship reports each branch that `update-branch` cannot update and each step 2 move. The reported branch can be any branch of the run's stack. Fetch it and check it out, and fetch its target: the PR's base branch from `read-pr`, or the default branch for a step 2 move. For a step 2 move, first retarget the PR to the default branch through `retarget-pr`. Pass step 0b's branch guard against the reported branch before running `git merge <remote>/<target>`, because the merge can commit automatically. Resolve each conflict once. Resolve mechanical conflicts and behavior already decided by the ticket and spec. Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) to an unresolved behavior choice. If it needs the user's decision, run `git merge --abort`. Use `ask` under skill://flow-page's "Every ask in a Flow" when enrolled, or plain `ask` in chat. In a worker, return the question to the parent instead. Without the user's answer, leave the merge aborted and record a blocker. With the answer, merge again and apply it. Reconcile the reported caller drift, and pass the same guard before an explicit merge commit. Record the resulting commit through step 0b's post-commit check. Push it as a fast-forward to the PR's head branch with the step 0b push. Then check out the recorded local branch again. If the reported branch is the run's remote branch, record the new last pushed SHA, and record the merged target tip as the new base SHA. Then run babysit again, or return a moved PR to ship for its fresh verdict. If the diff changed, re-establish the affected proof and Blast radius findings.
 
@@ -265,6 +280,8 @@ Run close-out when delivery stops at the effective End state or a blocker. Route
 Before the final report, reconcile every Isolated clone the run owns through `skill://vstack-fan-out/WORKER-LIFECYCLE.md`. implement-spec runs local step 9 for its implementers and review fixers. Release eligible workers through omp without a new confirmation. Keep any surviving clone if the supported operation is unavailable or fails. If the lifecycle check cannot verify removal, report it as retained and `not verified`, never released. For an expired job row, preserve the failure and report the host prerequisite named in the lifecycle contract. Do not delete clone files directly or act on another run's checkouts.
 
 Follow the caller's completion and configured tracker rules without a routine confirmation for closing proved tickets. Missing required proof leaves a ticket open. Preserve `plugin/rules/vstack-posting.md` for draft-first posting where required and the existing consent check for deleting unrecoverable work.
+
+When the effective stop is End state open-pr and the run reaches it, report each PR link and say "The run did not wait for checks or reviews." Leave tickets that close through the PR open and report them as `closing through the PR`. Keep the Flow open while any such ticket is open.
 
 When the run stops, at the effective End state, at commit, or at a blocker, publish a table Result on the caller's Stage with the columns Ticket, Status, Commit, and Proof. Write one row per ticket, or one row for unticketed work. Add a row for step 6 review fixes and for each step 6b Verifier repair commit:
 
@@ -281,7 +298,7 @@ Finish the caller's Stage through flow-page after publishing its Results and ret
 
 ## Publish delivery progress
 
-This is the common publication contract for implement, implement-spec, tdd, pr, open-pr, babysit, ship, and Verify setup and maintenance. Read `skill://flow-page` for the typed fields and receipts. Keep canonical run records, PR body files, Verify skills, and machine verdicts as real deliverables. Publish their human-facing Results on the same Flow, never a separate report page.
+This is the common publication contract for implement, implement-spec, tdd, pr, skill://open-pr, babysit, ship, and Verify setup and maintenance. Read `skill://flow-page` for the typed fields and receipts. Keep canonical run records, PR body files, Verify skills, and machine verdicts as real deliverables. Publish their human-facing Results on the same Flow, never a separate report page.
 
 Follow `skill://flow-page`'s "Stage entry/exit line". A nested tdd cycle is part of the existing implementation run, not an independent result-producing run. ship publishes its validated human summary.
 
@@ -304,6 +321,13 @@ Publish a delivery table with named rows and evidence links plus a Document for 
 
 Record observed PR URLs and states with `pr` items, then update those ids after later reads. Record checks with `check` items and evidence tied to the queried head and exact build. A pending check stays pending. Unknown, cancelled, skipped, unsupported, or unavailable provider states belong in the Timeline and Document, not a fabricated passed or failed check. Authored facts remain reported facts; the strip's read-only observations from the separate Code host and CI configurations remain separate. Never execute observation configuration or infer authorization, readiness, or End state from the strip.
 
-Only the owning chain updates `end-state.reached`: commit after step 6b accepts proof of the committed head, merge-ready after babysit's current-head conditions and final patch coverage pass, and shipped after ship confirms every requested PR merged into the default branch with accepted proof. Attach the establishing evidence. Nested verification and PR drafting preserve the caller's requested End state. A standalone non-delivery draft or Verify-maintenance run uses `requested: "none"` only when it delivers no commit or PR.
+Only the owning chain updates `end-state.reached`. Attach the establishing evidence at each step:
+
+- `commit` after step 6b accepts proof of the committed head.
+- `open-pr` after step 7 confirms every PR is open, ready for review, at the pushed head, and covered by accepted proof of its current patch.
+- `merge-ready` after babysit's current-head conditions and final patch coverage pass.
+- `shipped` after ship confirms every requested PR merged into the default branch with accepted proof.
+
+Nested verification and PR drafting preserve the caller's requested End state. A standalone non-delivery draft or Verify-maintenance run uses `requested: "none"` only when it delivers no commit or PR.
 
 Publish Results before finishing the Stage, including when blocked. Return all original hand-back fields and concrete evidence paths to the caller. Publication supplements the hand-back and grants no execution, tracker, PR, or merge permission.

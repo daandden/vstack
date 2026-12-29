@@ -15,7 +15,7 @@ const CONFIG_FILES = ["issue-tracker.md", "code-host.md", "triage-labels.md", "d
 const CONFIG = CONFIG_FILES.map((f) => `docs/vstack/${f}`);
 const BLOCK_FILES = ["CLAUDE.md", "AGENTS.md"];
 const BLOCK_HEADING = "## vstack";
-const DEFAULT_END_STATE = /^- Default End state: (commit|merge-ready|shipped)$/;
+const DEFAULT_END_STATE = /^- Default End state: (commit|open-pr|merge-ready|shipped)$/;
 const LANDING_METHOD = /^- Landing method: ([a-z][a-z0-9_-]*)$/;
 const HOST_LANDING_METHODS: [RegExp, string[]][] = [
   [/^- Host: GitHub\b/, ["squash", "merge", "rebase"]],

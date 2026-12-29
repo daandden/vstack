@@ -10,7 +10,7 @@ const progress = computed(() => {
   if (p.skipped) parts.push({ label: `${p.skipped} skipped or not applicable` });
   if (f.progress.prs.some(pr => pr.state === "merged")) parts.push({ label: "PR merged", detail: true });
   if (f.progress.reached) {
-    const label = END_LABELS[f.progress.reached.value]?.toLowerCase();
+    const label = inlineEndLabel(f.progress.reached.value);
     if (label) parts.push({ label, detail: true });
   }
   return parts;

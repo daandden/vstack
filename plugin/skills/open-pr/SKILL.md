@@ -73,9 +73,9 @@ Create a stack only on request, and only when `code-host.md` supports `retarget-
 
 ## 8. Read the PR before reporting status
 
-Read the PR through `read-pr`: its URL, title, draft state, state, base branch, head branch, and head SHA. If it is a draft, run `mark-ready` and read it again. If `mark-ready` is unsupported, report the draft. Make sure that its head SHA is the final tip pushed in step 4. Report a mismatch or unavailable status instead of claiming that the final diff is published.
+Read the PR through `read-pr`: its URL, title, draft state, state, base and head branches, and base and head SHAs. If it is a draft, run `mark-ready` and read it again. If `mark-ready` is unsupported, report the draft. Make sure that its head SHA is the final tip pushed in step 4. Report a mismatch or unavailable status instead of claiming that the final diff is published.
 
-Publish the observed PR as a `pr` item only after this read, preserving a head mismatch or unavailable status in the Document and Timeline. Capture the body file and proof as attachments. Use a delivery table with PR, Status, Head, and Proof columns and a Timeline of push, create or edit, and read outcomes. An open or ready-for-review PR does not establish merge-ready. Leave the requested End state unchanged.
+Publish the observed PR as a `pr` item only after this read, preserving a head mismatch or unavailable status in the Document and Timeline. Capture the body file and proof as attachments. Use a delivery table with PR, Status, Head, and Proof columns and a Timeline of push, create or edit, and read outcomes. Return the readback to the caller. Only the caller checks proof against the PR, records End state open-pr, and decides where to stop. Leave the requested End state unchanged.
 
 ## Reply
 

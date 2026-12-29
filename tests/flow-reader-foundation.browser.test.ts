@@ -219,6 +219,28 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
   }
 });
 
+test("Overview, Progress, and All tasks keep PR capitalized in the End state", async () => {
+  const opened = cli(["open", "--skill", "implement", "--title", "Open a review"]);
+  cli(["submit"], [
+    { kind: "task", title: "Verify the patch", state: "done", evidence: ["Verdict PASS"] },
+    { kind: "end-state", requested: "open-pr", reached: "open-pr", evidence: ["Ready PR #1"] },
+    { kind: "stage", state: "finished" },
+  ]);
+  const page = await browser.newPage();
+  try {
+    await page.goto(`${opened.live.url}#overview`);
+    const progress = page.getByRole("button", { name: /^Progress/ });
+    expect(await progress.innerText()).toContain("open PR");
+    await progress.click();
+    const end = await page.getByRole("button", { name: /^Wanted end:/ }).innerText();
+    expect(end).toContain("Wanted end: open PR");
+    expect(end).toContain("Open PR");
+    await page.getByRole("link", { name: "All tasks", exact: true }).click();
+    const quiet = page.getByRole("region", { name: /^Quiet\b/ });
+    expect(await quiet.getByRole("button", { name: "Open a review", exact: true }).innerText()).toContain("open PR");
+  } finally { await page.close(); }
+});
+
 test("the offline reader foundation keeps Catppuccin shell, navigation and diagrams under the host CSP", async () => {
   const opened = cli(["open", "--skill", "implement", "--title", "Reader foundation"]);
   writeFileSync(join(root, "reader.mmd"), 'flowchart LR\n  reader["Read the Flow"] --> choice["Choose deliberately"]\n');

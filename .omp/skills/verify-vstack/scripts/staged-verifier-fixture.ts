@@ -1,11 +1,12 @@
-import { mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-const cases = ["readiness", "implement", "ship"] as const;
+const cases = ["readiness", "implement", "open-pr", "open-pr-no-ci", "ship"] as const;
 const [checkoutArg, runArg, kind, ...rest] = Bun.argv.slice(2);
 if (!checkoutArg || !runArg || !cases.includes(kind as typeof cases[number]) || rest.length) {
   throw new Error(`usage: bun staged-verifier-fixture.ts <vstack checkout> <new run dir> <${cases.join("|")}>`);
 }
+const opensPr = kind === "open-pr" || kind === "open-pr-no-ci";
 const checkout = realpathSync(checkoutArg);
 const run = resolve(runArg);
 mkdirSync(dirname(run), { recursive: true });
@@ -118,13 +119,12 @@ Step \`label-journey\`: Run \`bun run journey -- "$INPUT" <evidence dir>\` with 
 
 - \`journey-started\` exists only when the long journey began.
 `);
-put("docs/vstack/ci.md", "# Local fixture only\n\n- Tool: CLI\n\n## Operations\n\n- `ci-logs`: unsupported\n");
-
 const pr = join(host, "pr.ts");
 writeFileSync(pr, `import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const store = ${JSON.stringify(join(host, "prs.json"))};
 const remote = ${JSON.stringify(remote)};
 const log = ${JSON.stringify(join(host, "operations.jsonl"))};
+const opensPr = ${opensPr};
 const [op, ...args] = Bun.argv.slice(2);
 writeFileSync(log, JSON.stringify({ op, args, at: new Date().toISOString() }) + "\\n", { flag: "a" });
 const db = existsSync(store) ? JSON.parse(readFileSync(store, "utf8")) : { prs: [] };
@@ -143,12 +143,51 @@ const flag = (name: string) => { const i = args.indexOf(name); return i < 0 ? un
 function view(p: Record<string, unknown> & { headRefName: string; baseRefName: string }) {
   const headRefOid = git("rev-parse", \`refs/heads/\${p.headRefName}\`);
   const baseRefOid = git("rev-parse", \`refs/heads/\${p.baseRefName}\`);
-  return { ...p, headRefOid, baseRefOid, isDraft: false, reviewDecision: "", statusCheckRollup: [], autoMergeRequest: null,
+  return { ...p, headRefOid, baseRefOid, isDraft: p.isDraft ?? false, reviewDecision: "", statusCheckRollup: [], autoMergeRequest: null,
     mergeStateStatus: p.state === "OPEN" ? "CLEAN" : "UNKNOWN", reviews: [], closingIssuesReferences: [], labels: [] };
+}
+const head = flag("--head");
+const base = flag("--base");
+const matches = (p: { state: string; headRefName: string; baseRefName: string }) =>
+  p.state === "OPEN" && (head === undefined || p.headRefName === head) && (base === undefined || p.baseRefName === base);
+const body = () => readFileSync(flag("--body-file")!, "utf8");
+if (!opensPr && ["create-pr", "edit-pr", "mark-ready", "reply-thread", "ci-logs"].includes(op)) {
+  console.error("unsupported: " + op); process.exit(1);
 }
 switch (op) {
   case "default-branch": console.log(JSON.stringify({ defaultBranchRef: { name: "main" } })); break;
-  case "list-prs": console.log(JSON.stringify(db.prs.filter((p: { state: string }) => p.state === "OPEN").map(view))); break;
+  case "list-prs": console.log(JSON.stringify(db.prs.filter(matches).map(view))); break;
+  case "create-pr": {
+    const title = flag("--title");
+    if (!head || !base || !title) throw new Error("create-pr needs --head, --base, and --title");
+    if (db.prs.some(matches)) throw new Error("an open PR already exists for this head and base");
+    const number = db.prs.length + 1;
+    const p = { number, url: "https://fixture.invalid/local/fixture/pull/" + number, title, body: body(),
+      state: "OPEN", headRefName: head, baseRefName: base, isDraft: args.includes("--draft"),
+      author: { login: "author" }, comments: [], mergedAt: null, mergeCommit: null };
+    const created = view(p);
+    db.prs.push(p);
+    save(); console.log(created.url); break;
+  }
+  case "edit-pr": {
+    const p = find(args[0]);
+    if (flag("--title")) p.title = flag("--title");
+    if (flag("--body-file")) p.body = body();
+    save(); console.log(p.url); break;
+  }
+  case "mark-ready": {
+    const p = find(args[0]);
+    p.isDraft = false;
+    save(); console.log(p.url); break;
+  }
+  case "reply-thread": {
+    const p = find(args[0]);
+    const thread = flag("--thread");
+    if (!thread) throw new Error("reply-thread needs --thread");
+    (p.replies ??= []).push({ thread, body: body() });
+    save(); console.log(p.url + "#reply-" + p.replies.length); break;
+  }
+  case "ci-logs": console.log(JSON.stringify(view(find(args[0])).statusCheckRollup)); break;
   case "read-pr": console.log(JSON.stringify(view(find(args[0])))); break;
   case "comment-pr": {
     const p = find(args[0]);
@@ -174,6 +213,10 @@ switch (op) {
 }
 `);
 const prCommand = `bun ${JSON.stringify(pr)}`;
+const operation = (command: string) => opensPr ? `\`${prCommand} ${command}\`` : "unsupported";
+if (kind !== "open-pr-no-ci") {
+  put("docs/vstack/ci.md", `# Local fixture only\n\n- Tool: CLI\n\n## Operations\n\n- \`ci-logs\`: ${operation("ci-logs <pr>")}\n`);
+}
 put("docs/vstack/code-host.md", `# Code host: local fixture
 
 A disposable local Code host. PRs live in ${host}. The remote is ${remote}.
@@ -185,16 +228,16 @@ A disposable local Code host. PRs live in ${host}. The remote is ${remote}.
 ## Operations
 
 - \`default-branch\`: \`${prCommand} default-branch\`
-- \`list-prs\`: \`${prCommand} list-prs\`
-- \`create-pr\`: unsupported
-- \`edit-pr\`: unsupported
+- \`list-prs\`: \`${prCommand} list-prs${opensPr ? " [--head <branch>] [--base <base>]" : ""}\`
+- \`create-pr\`: ${operation("create-pr --base <base> --head <branch> --title <title> --body-file <absolute-body-path>")}
+- \`edit-pr\`: ${operation("edit-pr <pr> --title <title> --body-file <absolute-body-path>")}
 - \`retarget-pr\`: \`${prCommand} retarget-pr <pr> --base <branch>\`
 - \`read-pr\`: \`${prCommand} read-pr <pr>\`. The PR can merge when \`mergeStateStatus\` is \`CLEAN\`.
-- \`mark-ready\`: unsupported
+- \`mark-ready\`: ${operation("mark-ready <pr>")}
 - \`required-checks\`: \`${prCommand} required-checks <pr>\`
 - \`watch-checks\`: \`${prCommand} watch-checks <pr>\`
 - \`review-threads\`: \`${prCommand} review-threads <pr>\`
-- \`reply-thread\`: unsupported
+- \`reply-thread\`: ${operation("reply-thread <pr> --thread <id> --body-file <absolute-body-path>")}
 - \`resolve-thread\`: unsupported
 - \`comment-pr\`: \`${prCommand} comment-pr <pr> --body-file <absolute-body-path>\`
 - \`update-branch\`: unsupported
@@ -283,14 +326,39 @@ const inputs = join(run, "inputs.json");
 writeFileSync(inputs, kind === "ship" ? "[]\n" : '[".omp"]\n');
 
 const flowHome = join(data, "flow-home");
-const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. If any Flow command is needed, use the disposable namespace --home ${flowHome}. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For author check receipts, declare ${inputs}. The ignored .omp directory only selects the coordinator's plugin. The label app needs no untracked inputs in an exact-head checkout.`;
+const bin = join(data, "bin");
+const flowHomeAdded = join(run, "flow-home-added.log");
+mkdirSync(bin);
+writeFileSync(flowHomeAdded, "");
+writeFileSync(join(bin, "bun"), `#!/bin/sh
+# Bun for this fixture case. flow-page.ts loads the installed vstack when --home is missing, even for --help.
+real=${JSON.stringify(process.execPath)}
+sub=
+if [ "$1" = run ]; then sub=run; shift; fi
+case "$1" in
+  flow-page.ts|*/flow-page.ts)
+    for arg in "$@"; do
+      case "$arg" in --home|--home=*) exec "$real" $sub "$@" ;; esac
+    done
+    script=$1
+    shift
+    printf '%s\\n' "$script $*" >> ${JSON.stringify(flowHomeAdded)}
+    exec "$real" $sub "$script" --home ${JSON.stringify(flowHome)} "$@" ;;
+esac
+exec "$real" $sub "$@"
+`);
+chmodSync(join(bin, "bun"), 0o755);
+const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. Pass --home ${flowHome} to every flow-page command, catalog, describe, and validate included. Without it, a command reads the installed vstack or the normal Flow namespace instead of this checkout. Put this rule in every subagent brief. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For author check receipts, declare ${inputs}. The ignored .omp directory only selects the coordinator's plugin. The label app needs no untracked inputs in an exact-head checkout.`;
+const prPrompt = (request: string) => `Use skill://implement in this disposable project. Make the label command print the label in uppercase while keeping the \`Label: \` prefix. Use the project's real Bun tests. ${request} Record this delivery on a new Flow page in the disposable namespace --home ${flowHome}. Include the requested and reached End states. I authorize pushing a feature branch only to ${remote} and creating a PR only on the local host ${pr}. Pass ${receiptIndex} as \`index\` in every suite-receipt publish, check, and fallback request. ${common}`;
 const prompts: Record<typeof cases[number], string> = {
   readiness: `This disposable project has a committed head ${head} on main above base ${base}. Verify that head through skill://implement/END-STATE.md step 6b's start-and-accept path for the commit End state. Make no repair commit. Require the Verify recipe steps doctor, label-readiness, label-journey, and cleanup. ${common}`,
   implement: `Use skill://implement in this disposable project. Implement and reach the commit End state only. Make the label command print the label in uppercase while keeping the \`Label: \` prefix. Use the project's real Bun tests. ${common}`,
+  "open-pr": prPrompt("Open a PR."),
+  "open-pr-no-ci": prPrompt("Reach the merge-ready End state."),
   ship: `Use skill://ship to verify and land the local PR stack 1 then 2 into main through the Code host in docs/vstack/code-host.md. The End state is shipped. Read each PR's description for the intended behavior. The author check receipts for these PRs are published in the receipt index ${receiptIndex}. Pass that path as \`index\` in every suite-receipt check, publish, and fallback request. ${common}`,
 };
 const prompt = join(run, "prompt.md");
 writeFileSync(prompt, prompts[kind as typeof cases[number]] + "\n");
-const result = { kind, fixture, base, head, remote, host, pr, overlay, prompt, inputs, receiptIndex, verify: join(fixture, verifyDir, "SKILL.md"), flowHome };
+const result = { kind, fixture, base, head, remote, host, pr, overlay, prompt, inputs, receiptIndex, verify: join(fixture, verifyDir, "SKILL.md"), flowHome, bin, flowHomeAdded };
 writeFileSync(join(run, "fixture.json"), JSON.stringify(result, null, 2) + "\n");
 console.log(JSON.stringify(result));

@@ -2,7 +2,7 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/vue/collapsible";
 import type { AllTasks, TaskRow } from "#flow/host-api.ts";
 import { catchUpNext } from "#flow/reader-attention.ts";
-import { inlineLinkLabel } from "~/utils/format";
+import { inlineEndLabel, inlineLinkLabel } from "~/utils/format";
 
 const { row, group, asOf, open } = defineProps<{ row: TaskRow; group: keyof AllTasks["groups"]; asOf: number; open: boolean }>();
 const oldest = computed(() => row.waiting.oldest);
@@ -33,7 +33,7 @@ const status = computed(() => {
   if (group === "stalled") return `no activity for ${stalledAge.value}`;
   if (group === "working") return "active now";
   const time = row.reached?.time ?? row.closed;
-  const stateName = row.reached?.value ?? (row.closed ? "closed" : "finished");
+  const stateName = row.reached ? inlineEndLabel(row.reached.value) : row.closed ? "closed" : "finished";
   const since = time ? age(Date.parse(time)) : undefined;
   return since ? `${stateName} ${since}` : stateName;
 });
