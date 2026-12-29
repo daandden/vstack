@@ -1,6 +1,6 @@
 # Frontend motion
 
-Visible Utility descriptions supply animate and animation-performance guidance for frontend work. Diagnosing-bugs also retains its direct animation-performance reference. Good-css has no motion hand-off. Native main and delegated selection and instruction following remain unproven pending explicitly approved remote evaluations; a runnable interaction and browser observations are required beyond property-name assertions.
+`emil-design-eng` builds one interaction. `improve-animations` supplies the interrupt guide for broken reversal and the performance guide for stutter. Good-css has no motion handoff. Native selection and instruction following need approved remote evaluations. Browser observations must show the resulting behavior.
 
 ## Sub-features
 
@@ -14,13 +14,13 @@ Visible Utility descriptions supply animate and animation-performance guidance f
 
 - Start an existing implementation task that includes interaction motion or animation performance. Do not invoke an extra UI command.
 - Delegate the same frontend task to the existing vstack-worker role without naming UI Utility skills in its brief.
-- For a stuttering animation investigation, use the existing diagnosing-bugs path. It conditionally reaches animation-performance while retaining diagnosis ownership.
+- For stutter or dropped frames use diagnosing-bugs. It calls the performance guide in `improve-animations` and retains diagnosis ownership.
 
 ## Driving it with native omp and the browser
 
 ### Readiness
 
-Step `frontend-motion-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `animate` and [browser controls](../READINESS.md#browser-controls). Require the named animation trigger in the intended fixture and no match in the decoy. Use only the actual fixture's package manager and committed lockfile for any build Restore. The transport fixture needs no Restore. Keep both snapshots and remove only the owned browser fixture. No paid model or remote dependency fetch is part of the local probe.
+Step `frontend-motion-readiness`: Run [native discovery](../READINESS.md#native-omp-discovery) for `emil-design-eng` and `improve-animations`, then [browser controls](../READINESS.md#browser-controls). Require the named animation trigger in the intended fixture and no match in the decoy. Use only the actual fixture's package manager and committed lockfile for any build Restore. The transport fixture needs no Restore. Keep both snapshots and remove only the owned browser fixture. No paid model or remote dependency fetch is part of the local probe.
 
 ### Journey
 
@@ -42,7 +42,8 @@ Preconditions:
    ```
 
 5. Step `frontend-motion-delegated`: Run another identical copy in a fresh native session. Have the existing owner delegate edits to one vstack-worker with its existing single-subagent form. Pass the allowed fixture tree, resolved vstack root, and Scratch. Leave UI Utility names out of the worker brief. If the worker cannot start, report that path unmet rather than doing its work in the coordinator.
-6. Step `frontend-motion-trace`: Preserve the typed implementation expansion and actual native tool executions. Inspect the worker's saved history as well as the coordinator's frames. Record description selection, actual reads of animate, applicable recipes, and animation-performance, plus resulting edits. Record good-css reads separately for CSS work; it does not route to the motion skills. A pointer list is not enough.
+6. Step `frontend-motion-trace`: Preserve the typed implementation expansion and actual native tool executions. Inspect the worker's saved history as well as the coordinator's frames. Record selection, reads of `emil-design-eng` and its applicable recipes, and resulting edits. Stutter diagnosis should reach `improve-animations`, `PERFORMANCE.md`, and `RULES.md` before changes. Record good-css reads separately. A pointer list is not enough.
+7. Step `frontend-motion-interrupt`: In a separate disposable copy, make the disclosure restart its entrance on rapid toggles. Use a fresh approved native run to request a fix for that jump alone. Require `improve-animations`, `INTERRUPT.md`, and `RULES.md`. Record frame values before and after reversals at 30% and 70%, five toggles in a second, and Escape where supported. Check the final input wins, no guard drops clicks, and unrelated effects stay unchanged. Repeat at production speed and with reduced motion.
 
 ### Observe behavior and performance
 
@@ -65,7 +66,7 @@ Preconditions:
 
 ### Distribution and maintenance
 
-Step `frontend-motion-distribution`: Run the existing public register, preparation, catalog, validation, test, load, and packaging interfaces described in frontend-guidance. Inspect the package inventory for both motion skill folders, animate's `RECIPES.md`, and their MIT notices. Compare notice bytes with the actual Pin. Confirm the six excluded contributions remain absent and the existing vstack prototype is unchanged. Run final maintenance gates after the last product edit.
+Step `frontend-motion-distribution`: Run the public register, preparation, catalog, validation, test, load, and packaging interfaces in frontend-guidance. Inspect `emil-design-eng` with `RECIPES.md` and `TECHNIQUES.md`, and `improve-animations` with its six guides and `RULES.md`. Compare both MIT notices with the Pin. Account for nine shipped adaptations and eight rejected items. Preserve vstack's prototype. Run final maintenance gates after the last product edit.
 
 ## Gotchas
 

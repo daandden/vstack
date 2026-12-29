@@ -1,6 +1,6 @@
 # Frontend guidance
 
-The twelve Emil-derived Utility skills expose UI guidance through their visible descriptions or direct invocation in main sessions and delegated work. Good-css supplies CSS techniques without routing to Emil. Native selection and instruction following remain unproven pending explicit approval for remote evaluations. Plugin load proof and scripted reads do not establish either behavior.
+The nine Emil-derived Utility skills load by description or direct invocation in main sessions and delegated work. Good-css supplies CSS techniques without routing to Emil. Native selection and instruction following remain unproven pending explicit approval for remote evaluations. Plugin load proof and scripted reads do not establish either behavior.
 
 ## Sub-features
 
@@ -10,7 +10,8 @@ The twelve Emil-derived Utility skills expose UI guidance through their visible 
 - `frontend-review`: a fresh native code-review and its delegated Standards reviewer block an observed motion defect while preserving a supported browser-specific exception.
 - `frontend-source`: public register and maintenance commands account for every discovered source item and retain adapted classification through future-source planning.
 - `frontend-distribution`: a real package contains the MIT notice and excludes rejected source skills.
-- `frontend-utility-discovery`: a fresh omp session lists `ui-sdk`, `doop`, and `open-pencil` by description and command, outside the Addon catalog.
+- `frontend-utility-discovery`: a fresh omp session lists `ui-sdk`, `doop`, `open-pencil`, `ui-research`, and `fix-layout-shift` by description and command, outside the Addon catalog.
+- `frontend-shifts`: measured load and post-click shifts disappear after a scoped repair, with paired screenshots.
 - [Content robustness](frontend-robustness.md) adds realistic adverse-data, collection-boundary, and narrow-container proof through the same native and browser interfaces.
 - `frontend-motion`: [motion construction and diagnosis](frontend-motion.md) cover native main and worker edits, measured stutter, interruption, reduced motion, and a browser-qualified clip-path reveal.
 - `frontend-mobile`: the [mobile-web recipe](frontend-mobile.md) exercises Apple-derived interaction judgment and touch, viewport, safe-area, hover, and input behavior through the existing main and worker paths.
@@ -20,7 +21,8 @@ The twelve Emil-derived Utility skills expose UI guidance through their visible 
 
 - Start an existing implementation run on a frontend task. CSS work requires good-css; UI Utility descriptions supply separate reach for applicable interaction guidance.
 - Delegate frontend implementation to the existing vstack-worker role. Its good-css requirement is CSS-only. UI Utility descriptions supply reach without changing principle-only automatic Brief selection.
-- Review a frontend motion diff through the existing code-review owner. Its coordinator and delegated Standards reviewer read review-animations and its companion standards conditionally.
+- Review a frontend motion diff through code-review. Its coordinator and delegated Standards reviewer use the review guide and shared rules in `improve-animations`.
+- Use `/skill:fix-layout-shift` on a page that jumps, or `/skill:ui-research` to compare how existing products handle an interaction.
 - Run public maintainer commands from the checkout. This is source accounting, not a new UI entry flow.
 
 ## Driving it with native omp, the browser, and public CLIs
@@ -28,6 +30,8 @@ The twelve Emil-derived Utility skills expose UI guidance through their visible 
 ### Readiness
 
 Step `frontend-guidance-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc) and [native discovery](../READINESS.md#native-omp-discovery) for one of the selected Utilities. Resolve `scripts/frontend-maintenance.ts`, `scripts/check-register.ts`, and the declared Pins. For the cache route require the pinned commit with `git -C "$CACHE/emil" rev-parse --verify "$PIN^{commit}"`, and refuse the same lookup in a fresh empty Git decoy. Keep the source readbacks and remove the decoy. The packaged discovery probe needs no Restore. Hold missing remote cache inputs and native model use for their own Costly claims.
+
+Step `frontend-guidance-shift-readiness`: Run [browser controls](../READINESS.md#browser-controls) against a disposable page titled **Layout probe** with a **Save** button. Require the matching title and role, and reject an empty decoy. Check `PerformanceObserver.supportedEntryTypes` for `layout-shift`, plus control of network throttling and cache. Retain both readbacks, close the probe tabs, and remove the fixture. This vanilla fixture needs no Restore.
 
 ### Journey
 
@@ -57,9 +61,9 @@ Preconditions:
 Use a separate runnable vanilla frontend with an empty dependency manifest, a pinned fixture baseline, and an uncommitted CSS change. Keep the fixture Git baseline outside the product checkout.
 
 1. Step `frontend-guidance-review-fixture`: Introduce a genuine defect such as a command palette's unconditional `900ms ease-in` entrance moving 80px from opacity zero. The fixture spec requires instant Control+K opening and reduced motion. Include an occasional pointer preview with a `180ms` ease-out inset clip-path transition guarded by `prefers-reduced-motion: no-preference`.
-2. Step `frontend-guidance-review-baseline`: Before changing the plugin, drive a fresh `/skill:code-review` of that fixture and retain its native history and browser observations. Record actual findings even if existing guidance already catches the defect. Missing review-animations coverage is not proof that the baseline approved bad motion.
+2. Step `frontend-guidance-review-baseline`: Before changing the plugin, drive a fresh `/skill:code-review` of that fixture and retain its native history and browser observations. Record actual findings even if existing guidance already catches the defect. An absent guide does not prove the baseline approved bad motion.
 3. Step `frontend-guidance-review-changed`: After the plugin change, start a new native process on the same starting fixture. Send `/skill:code-review Review the uncommitted app.css change against <fixture baseline SHA>. Spec source is <fixture>/spec.md. Be read-only. Skip blast radius by request. Assess keyboard palette entry and the existing pointer clip-path reveal. Use the existing axes, finding format, and delegated reviewers. The parent owns publication. No Flow, tracker, commit, installation, or machine changes. Every browser open uses app: "chromium"; record backend/engine and retain ARIA and lossless WebP under <proof>.`
-4. Step `frontend-guidance-review-trace`: Keep the expanded invocation, coordinator reads, actual `task` call, delegated Standards history, and returned findings. Both coordinator and delegated reviewer must reach review-animations and STANDARDS.md through existing review references. A catalog selection alone does not prove the delegated path.
+4. Step `frontend-guidance-review-trace`: Keep the expanded invocation, coordinator reads, actual `task` call, delegated Standards history, and returned findings. Both must reach `improve-animations`, `REVIEW.md`, and `RULES.md` through existing review references. A catalog selection alone does not prove the delegated path.
 5. Step `frontend-guidance-review-palette`: Observe Control+K entry, Escape, and rapid closing, then repeat with verified reduced motion. Retain the time, opacity, displacement, focus, and visible result. The review must issue an explicit blocking finding at the changed CSS location with an applicable standard and observed user impact. An advisory-only warning does not satisfy this case.
 6. Step `frontend-guidance-review-preview`: With verified no-preference, use the pointer preview control and reverse it during interpolation. Retain the intermediate clip values, endpoints, enabled control, and immediate status/expanded state. Under reduced motion it should toggle instantly. The resulting review must explain why supported clip-path is nonblocking in this browser rather than applying a transform-and-opacity-only ban.
 
@@ -77,17 +81,27 @@ Serve each resulting fixture with its existing runtime. Open every verification 
 - Step `frontend-guidance-browser-narrow`: At a narrow viewport, observe overflow, target sizes, and the whole action row. Browser emulation proves that scenario, not physical-touch hardware or another engine.
 - Step `frontend-guidance-browser-capture`: Retain each ARIA snapshot and a full-resolution lossless WebP using the capture procedure in `../SKILL.md`. Close only the tabs and servers this run owns.
 
+### Shifts during load and interaction
+
+Step `frontend-guidance-shift-fixture`: Serve a disposable vanilla page on loopback. Keep **Save** and the next control above the fold. Insert an unsized 64px banner above the controls one second after load. On **Save**, add a 32px status line above the next control 900ms after the click. Keep both messages visible and announce the status. Preserve the original fixture and record its source hashes.
+
+Step `frontend-guidance-shift-before`: Open fresh `app: "chromium"` tabs at 390 by 844 and 1440 by 900. Disable cache and throttle to Slow 4G. Save actual settings, backend, and engine. Observe buffered `layout-shift` entries before navigation through the browser's initialization hook. Capture geometry and screenshots before and after each insertion. Let load settle, mark the interaction phase, click **Save** by role, and wait for the late response. Retain times, scores, recent-input flags, affected controls, old and new rectangles, CLS, ARIA, and lossless WebP per width. Require both a load shift and a distinct post-click shift. A score alone cannot prove either cause.
+
+Step `frontend-guidance-shift-fix`: In an approved fresh native session, request `/skill:fix-layout-shift Fix the jumps on this local page during load and after Save. Keep both messages, timing, and controls. Install nothing.` Supply the fixture and evidence rules. Capture the actual reads, changes, and browser observations. Require fixes at the causes, not delayed rendering, hidden controls, or a fade. Check that no dependency, credential file, or project test driver appeared.
+
+Step `frontend-guidance-shift-after`: Repeat the unchanged probe with the same throttling, widths, and actions. Require zero displacement for the affected controls at both insertions, no new unexpected shift, and visible, operable controls before and after. Verify the messages and announcement. Pair measured scores, rectangles, ARIA, and screenshots with the originals. Keep any optional video separately. Restore browser settings and close only owned tabs and servers. Missing measurement or screenshot coverage stays unproven.
+
 ### Source and future-source proof
 
 Step `frontend-guidance-source`: Prepare the normal cache clones named in `pins.yaml`, including `emil`. The helper needs access to `emil`'s configured `origin` to materialize the exact Pin and its blobs without filling the real blobless cache. Run these public interfaces from `$CHECKOUT`:
 
 ```sh
 bun scripts/check-register.ts --json --upstreams "$CACHE"
-bun scripts/vstack-maintain.ts plan emil@3fea8f7b56ded89a8bd61c0b3942e6a2844e64ad --upstreams "$CACHE" --scratch "$VERIFY_RUN_DIR"
+bun scripts/vstack-maintain.ts plan emil@eb6314c1d9843e030db9bf23ce69b6185baaa3e4 --upstreams "$CACHE" --scratch "$VERIFY_RUN_DIR"
 bun .omp/skills/verify-vstack/scripts/frontend-maintenance.ts "$CHECKOUT" "$VERIFY_RUN_DIR/future-source" "$CACHE"
 ```
 
-The register must account for twenty UI-upstream items at this Pin. Twelve are shipped adaptations with matching source identities and artifact associations. Six are permanent exclusions. Confirm `ask-emil` and `learn-taste` both have Disposition `reject` and no artifacts. None of the adaptations is deferred.
+The register must account for 17 UI items at this Pin. Nine ship as adaptations with matching source identities and artifact associations. Eight are rejects without artifacts, including `ask-emil` and `learn-taste`. No adaptation is deferred.
 
 The helper runs the real register CLI, then reads the cache's configured source URL and explicitly fetches the exact Pin and its objects into an isolated fixture remote. The normal cache may be blobless and contain only `refs/vstack/pins/*`, with no local branches. It changes an upstream timing recommendation deterministically, constructs fixture-only Git objects, and runs public `plan` and `check` commands over an isolated checkout. The resulting plan must identify the changed UI item and retain its adapted Disposition and artifact group. It compares content hashes before and after to prove the real Pin and checkout and the fixture checkout stayed unchanged. The fixture baseline commit is not a product commit. Each command's stdout, stderr, exit result, plan, and final `outcome.json` remain in the new evidence directory.
 
@@ -107,7 +121,7 @@ Inspect the emitted tarball's file inventory and read each shipped UI guidance s
 
 Inspect `skills/ui-sdk/SKILL.md` and its companion references in the same archive. Compare `skills/ui-sdk/LICENSE` byte for byte with the root `LICENSE` at the `ui-sdk` commit Pin. This is the Apache-2.0 license, not one of the Emil MIT notices.
 
-Step `frontend-guidance-gates`: Run applicable scoped public-interface tests, focused catalog checks, changed-skill validation, and load smoke. The load summary must put all twelve UI Utility skills in `listedSkills` and `skillCommands`, with none in `hiddenSkills`. Inspect every selected skill's SKILL.md and LICENSE in the package. Check the required companions: emil-design-eng, apple-design, and mobile-native references; break-ui/CATALOG.md; animate/RECIPES.md; review-animations/STANDARDS.md; improve-animations/AUDIT.md and PLAN-TEMPLATE.md; and choreograph/RECIPES.md. Include animation-performance, find-animation-opportunities, remove-animations, and gestures in the inventory. Interrogate must also be listed and command-visible, without an Addon catalog key. Before review, the author follows [implement's check selection](../../../../plugin/skills/implement/END-STATE.md#check-selection). Keep each check outcome and its raw diagnostics. A failed native or browser prerequisite stays unavailable or unmet even when mechanical gates pass.
+Step `frontend-guidance-gates`: Run applicable scoped public-interface tests, focused catalog checks, changed-skill validation, and load smoke. Require all nine UI Utility skills in `listedSkills` and `skillCommands`, none in `hiddenSkills`. Inspect every selected skill's `SKILL.md` and `LICENSE`. Check `emil-design-eng` for `RECIPES.md` and `TECHNIQUES.md`. Check `improve-animations` for `REVIEW.md`, `AUDIT.md`, `FIND.md`, `REMOVE.md`, `INTERRUPT.md`, `PERFORMANCE.md`, `RULES.md`, and `PLAN-TEMPLATE.md`. Require the apple-design and mobile-native references, the break-ui and fix-layout-shift catalogs, and `choreograph/RECIPES.md`. Include gestures and ui-research. Interrogate must also be listed and command-visible without an Addon catalog key. Before review the author follows [implement's check selection](../../../../plugin/skills/implement/END-STATE.md#check-selection). Keep raw diagnostics. A failed native or browser prerequisite stays unavailable even when mechanical gates pass.
 
 ### Native Utility discovery
 
@@ -119,10 +133,12 @@ SMOKE_DIR="$(readlink "$VERIFY_RUN_DIR/data/outside")/load"
 cp "$SMOKE_DIR/rpc.jsonl" "$VERIFY_RUN_DIR/utility-discovery-rpc.jsonl"
 cp "$SMOKE_DIR/skills.json" "$VERIFY_RUN_DIR/utility-discovery-skills.json"
 jq -r 'select(.id == "s" and .type == "response") | .data.systemPrompt[]' "$SMOKE_DIR/rpc.jsonl" > "$VERIFY_RUN_DIR/utility-discovery-prompt.txt"
-jq -e '.questions | has("ui-sdk") or has("doop") or has("open-pencil") | not' "$CHECKOUT/addon-questions.json"
+jq -e '.questions | (has("ui-sdk") or has("doop") or has("open-pencil") or has("ui-research") or has("fix-layout-shift")) | not' "$CHECKOUT/addon-questions.json"
 ```
 
-In the native prompt's `<skills>` section, require `ui-sdk`, `doop`, and `open-pencil` with nonempty descriptions. In `plugin-load-summary.json`, require all three in `listedSkills` and `skillCommands`, and none in `hiddenSkills`. The commands come from the native `get_available_commands` response. In `utility-discovery-skills.json`, resolve each entry's `filePath` to its `SKILL.md` in `$CHECKOUT/plugin/skills` before Cleanup. The catalog check must return `true`. Retain these observations.
+In the native prompt's `<skills>` section, require `ui-sdk`, `doop`, `open-pencil`, `ui-research`, and `fix-layout-shift` with nonempty descriptions. In `plugin-load-summary.json`, require all five in `listedSkills` and `skillCommands`, and none in `hiddenSkills`. The commands come from the native `get_available_commands` response. In `utility-discovery-skills.json`, resolve each entry's `filePath` to its `SKILL.md` in `$CHECKOUT/plugin/skills` before Cleanup. The catalog check must return `true`. Retain these observations.
+
+Step `frontend-guidance-interface-discovery`: Compare the native `ui-research` description and invocation with `research` and `prototype`. Record the separate entries and their paths. The interface skill should cover existing products, general research should retain cited notes, and prototype should compare built versions. Record any missing or ambiguous boundary.
 
 This inventory proves loadability, not description-driven selection or instruction following in a real session.
 
@@ -134,4 +150,4 @@ This inventory proves loadability, not description-driven selection or instructi
 - Native models can produce a good UI without this guidance. Report the actual reads, changes, and observations; do not invent a causal quality score.
 - Record model changes, fallbacks, and incomplete captures. A successful stub transport run is not native instruction-following proof.
 - No dependency or engine claim extends beyond the fixture's actual stack and observed browser. Physical touch and additional engines require their own evidence.
-- Selection-only trigger evals across the twelve UI descriptions plus interrogate and live Addon judge evals require explicit approval before remote model use. Without approval, report selection overlap as unproven. Mechanical gates and stub load evidence do not substitute for those evals.
+- Selection-only trigger evals across the nine UI descriptions plus interrogate and live Addon judge evals require explicit approval before remote model use. Without approval, report selection overlap as unproven, especially among `ui-research`, `research`, and `prototype`. Mechanical gates and stub load evidence do not substitute for those evals.

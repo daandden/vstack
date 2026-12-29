@@ -17,7 +17,7 @@ upstreams:
     repo: cursor/plugins
     path: pstack
     pin_kind: commit
-    pin: 4d5593ed7f5d978ab643800443aad3d8c131d289
+    pin: aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb
     items:
       - { match: "pstack/skills/principle-*", type: tree, kind: principle }
       - { match: "pstack/skills/*", type: tree, kind: skill }
@@ -30,7 +30,7 @@ upstreams:
     repo: vojtaholik/good-css
     path: skills/good-css
     pin_kind: commit
-    pin: 92d436ba1937d1b1407c47e35abb3e199eaace2e
+    pin: ed4362f1c371c7b45c10d1007f5dbd8610df5323
     items:
       - { match: "skills/good-css", type: tree, kind: skill }
   
@@ -39,14 +39,14 @@ upstreams:
     repo: emilkowalski/skills
     path: skills
     pin_kind: commit
-    pin: 3fea8f7b56ded89a8bd61c0b3942e6a2844e64ad
+    pin: eb6314c1d9843e030db9bf23ce69b6185baaa3e4
     items:
       - { match: "skills/*", type: tree, kind: skill }
   ui-sdk:
     repo: vercel-labs/ui
     path: packages/core/skills
     pin_kind: commit
-    pin: 10724ddc72b09dd78cde3ea42ad8b7dd979443dc
+    pin: 8ddf4aae9c4e351243c0a06894121adeec8836e1
     items:
       - { match: "packages/core/skills/ui-sdk", type: tree, kind: skill }
 
@@ -55,6 +55,6 @@ upstreams:
     repo: cloudflare/skills
     path: skills
     pin_kind: commit
-    pin: ff191de7d903788eceaf516a514ae7d3b56b924a
+    pin: 632f781b4a1f889050af7dbf70e83375135ba1ad
     items:
       - { match: "skills/*", type: tree, kind: skill }

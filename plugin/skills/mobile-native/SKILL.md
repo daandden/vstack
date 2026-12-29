@@ -7,7 +7,9 @@ description: "Use when building or reviewing mobile-web touch behavior, viewport
 
 Make the existing web UI usable on a phone. Despite its retained Upstream name, this is mobile-web guidance, not React Native, Expo, or Swift development. The running vstack skill and its workers retain edits, planning, review, verification, and evidence ownership. Keep the current stack and user scope.
 
-Adapted from [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/64eb3deb9a5fbfa041faf783e0bc3fd635872e9c/skills/mobile-native). The [MIT notice](LICENSE) ships with this skill.
+Adapted from [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/eb6314c1d9843e030db9bf23ce69b6185baaa3e4/skills/mobile-native). The [MIT notice](LICENSE) ships with this skill.
+
+For a single component, keep fixes local. An inherited rule on `html` can change every screen. Use skill://emil-design-eng for motion construction and existing press timing tokens.
 
 ## Apply where the symptom applies
 
@@ -27,7 +29,7 @@ Read [platform fixes](references/platform-fixes.md) before implementing any matc
 
 For direct manipulation, interruptibility, materials, or Apple-derived web feedback, read skill://apple-design. For motion choices, use skill://emil-design-eng under ADR 0051. These are conditional references within the existing task, not new workflows or dependency requirements.
 
-Emil-derived guidance takes precedence over good-css for CSS and animation under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css, which amends ADR 0051. Reconcile disagreements among Emil skills using browser-specific behavior and observed evidence. Preserve skill://review-animations' blocking verdicts when the applicable rule and evidence justify them.
+Emil-derived guidance takes precedence over good-css for CSS and animation under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css, which amends ADR 0051. Reconcile disagreements among Emil skills using browser-specific behavior and observed evidence. Preserve blocking verdicts under the review guide in skill://improve-animations when the applicable rule and evidence justify them.
 
 ## Observe the result
 

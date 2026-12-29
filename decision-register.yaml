@@ -378,7 +378,7 @@ items:
     upstream: pstack
     kind: skill
     path: pstack/skills/poteto-mode
-    tree: 959f29ba207dac9e9f733499a9cd88a9aa4dbae1
+    tree: 810981124b3a2f296ec4de56e4cae1d3dc92116a
     disposition: reject
     artifacts: []
     reason: "Sticky Cursor mode; its Playbooks are registered separately and its principle index goes to jev delivery."
@@ -706,7 +706,7 @@ items:
     upstream: pstack
     kind: playbook
     path: pstack/skills/poteto-mode/playbooks/eval.md
-    tree: 5e5762500dec34b63219c9002161215fb45ec438
+    tree: 89d25f58f342bdb36bff2d5921925463b30c22ae
     disposition: reject
     artifacts: []
     reason: "Its premise is cross-model judging."
@@ -858,7 +858,7 @@ items:
     upstream: css
     kind: skill
     path: skills/good-css
-    tree: 716c242ae3ef01743ab8e1851222260a05050763
+    tree: 25376eaf9579edbf7c86cc1391aa661e3f84b763
     disposition: adapt
     artifacts: [plugin/skills/good-css]
     reason: "Keeps unique CSS techniques without Emil hand-offs, conflicting rules, or repeated advice; Emil guidance holds under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css (#459)."
@@ -923,7 +923,7 @@ items:
     upstream: pstack
     kind: skill
     path: pstack/skills/poteto-help
-    tree: 6470fbd6a81d14128c40bd8c43cda7c435ccfa2e
+    tree: 6eff305c109287c22d9f39fb553961578391b003
     disposition: reject
     artifacts: []
     reason: "Documents pstack's Cursor workflows; vstack starts changes through the Matt flow (ADR 0015)."
@@ -966,44 +966,28 @@ items:
     tree: 672ef555c7b4c24b4a5bd016647c5d836a1d6aa6
     disposition: reject
     artifacts: []
-    reason: "Deferred at 4d5593ed7f5d978ab643800443aad3d8c131d289: grilling already covers prompt deepening."
+    reason: "Deferred at aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb: grilling already covers prompt deepening."
   - id: pstack/statechart
     upstream: pstack
     kind: skill
     path: pstack/skills/statechart
-    tree: 77c6ef9ac36e8ae5dc922bc538973cec92ccf901
+    tree: 19803d3f11ca9655b4b8ae0bc1a98df4fa0c52d4
     disposition: reject
     artifacts: []
-    reason: "Deferred at 4d5593ed7f5d978ab643800443aad3d8c131d289: both sides draw with Pele, but TLA+ and Lean 4 toolchain provisioning (TLC, Java, Lean v4.34.1) and the Figure role mapping are undecided."
+    reason: "Deferred at aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb: both sides draw with Pele, but TLA+ and Lean 4 toolchain provisioning (TLC, Java, Lean v4.34.1) and the Figure role mapping are undecided."
   - id: emil/animate-expo
     upstream: emil
     kind: skill
     path: skills/animate-expo
-    tree: d8aad567cb34790db6f32b47f0862797c58574b6
+    tree: eba47b961c4209b1931ae71fd0f3736ffb8047d9
     disposition: reject
     artifacts: []
     reason: "Native Expo animation is outside the selected web UI scope of spec 338."
-  - id: emil/animate
-    upstream: emil
-    kind: skill
-    path: skills/animate
-    tree: 6a0393c04fe65ec31746b67956c5d7775a8b9dec
-    disposition: adapt
-    artifacts: [ plugin/skills/animate ]
-    reason: "Visible Utility skill for motion construction and companion recipes, retaining existing execution ownership, accessible transitions, and browser-qualified Emil precedence over good-css under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
-  - id: emil/animation-performance
-    upstream: emil
-    kind: skill
-    path: skills/animation-performance
-    tree: 70a3674a7db0ef9a27fc5e4eb2f9afc70ad2f0d8
-    disposition: adapt
-    artifacts: [ plugin/skills/animation-performance ]
-    reason: "Visible Utility skill for measured animation diagnosis, using actual dependency and browser evidence rather than unconditional acceleration claims or an independent executor, with Emil precedence under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
   - id: emil/animation-vocabulary
     upstream: emil
     kind: skill
     path: skills/animation-vocabulary
-    tree: 5b8f08921a61e64893d5d4572752b3362cb8a24d
+    tree: 1b823c74ed5948137caa1c0677be40788fbb3de8
     disposition: reject
     artifacts: []
     reason: "Terminology lookup is outside the selected UI scope of spec 338."
@@ -1011,7 +995,7 @@ items:
     upstream: emil
     kind: skill
     path: skills/apple-design
-    tree: 9bfcd2e17dbac4b390ab231bbf9bd3f3734b21ff
+    tree: 1827ebcbc388c42c40c532af39907bf4cfa70b34
     disposition: adapt
     artifacts: [ plugin/skills/apple-design ]
     reason: "Visible Utility skill for Apple-derived web guidance, preserving vstack ownership, dependency checks, and browser-qualified Emil precedence over good-css under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
@@ -1019,7 +1003,7 @@ items:
     upstream: emil
     kind: skill
     path: skills/ask-sonner
-    tree: 4c2100bb05d30b4e3a889edf25bfbeb27c3f1447
+    tree: 5a235a043b374bb454584ad1f54847158cd1259d
     disposition: reject
     artifacts: []
     reason: "Sonner-specific guidance is outside the selected UI scope of spec 338."
@@ -1027,7 +1011,7 @@ items:
     upstream: emil
     kind: skill
     path: skills/break-ui
-    tree: 3366af548a363c2012e53503cbcf718dc07f047f
+    tree: cffe8c4e08e602c2dc428b681c2c132db8972a8d
     disposition: adapt
     artifacts: [ plugin/skills/break-ui ]
     reason: "Visible Utility skill for adverse-content testing and its required catalog, preserving implementation, review, Verify, and evidence ownership with Emil precedence under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
@@ -1035,32 +1019,24 @@ items:
     upstream: emil
     kind: skill
     path: skills/emil-design-eng
-    tree: 8086a08e5ebde316c4b9226764f1f2196e1869fa
+    tree: 47682fd05b9e27c56b19a6093bb25cefcb01b4b6
     disposition: adapt
     artifacts: [plugin/skills/emil-design-eng]
-    reason: "Visible Utility skill for reference-only design guidance, preserving vstack execution and evidence ownership with browser-qualified Emil precedence over good-css under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
+    reason: "Visible Utility skill for building and polishing one interaction, including motion decisions, accessible recipes, and browser-qualified rendering guidance under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css and ADR 20261229-motion-skills-follow-the-ui-upstream-into-two. Existing owners keep edits and evidence."
     adr: docs/adr/0051-selected-emil-skills-govern-animation-guidance.md
-  - id: emil/find-animation-opportunities
-    upstream: emil
-    kind: skill
-    path: skills/find-animation-opportunities
-    tree: 4a44e78f996f1e1877ab6d2c82596c64c36e8bb9
-    disposition: adapt
-    artifacts: [ plugin/skills/find-animation-opportunities ]
-    reason: "Visible Utility skill for additive motion proposals, retaining purpose and frequency gates, recorded rejections, explicit selection ownership, and Emil precedence under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
   - id: emil/improve-animations
     upstream: emil
     kind: skill
     path: skills/improve-animations
-    tree: f5891a5e4a2b535d59daf89f763abe7ed29135e5
+    tree: 7194fb9f4b180ea4231a28cceb0c3fc1cad0c786
     disposition: adapt
     artifacts: [ plugin/skills/improve-animations ]
-    reason: "Visible Utility skill for read-only motion audits and selected requirements, retaining existing selection, planning, review, and evidence owners with Emil precedence under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
+    reason: "Visible Utility skill with one rule catalog for read-only review, audit, and discovery and authorized subtraction, interruption, and performance fixes. Preserve evidence-backed blocking, selection, lifecycle and dependency safeguards, and Verify ownership under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css and ADR 20261229-motion-skills-follow-the-ui-upstream-into-two."
   - id: emil/mobile-native
     upstream: emil
     kind: skill
     path: skills/mobile-native
-    tree: a728bbf1f4a20873d3c041a9151da4b710a86ae2
+    tree: 33c100044f1d8e06012516af3261117cbe87d9d4
     disposition: adapt
     artifacts: [ plugin/skills/mobile-native ]
     reason: "Visible Utility skill for mobile-web guidance, preserving capability checks, zoom, accessibility, vstack ownership, and honest browser versus device evidence with Emil precedence under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
@@ -1068,7 +1044,7 @@ items:
     upstream: emil
     kind: skill
     path: skills/pick-ui-library
-    tree: 334d4ea8c0e85462389925d88ffd513b8de7ae62
+    tree: 0d16f63c415b2be420a2b28816be99e7ed2ec04a
     disposition: reject
     artifacts: []
     reason: "Dependency curation is outside the selected UI scope of spec 338."
@@ -1076,31 +1052,15 @@ items:
     upstream: emil
     kind: skill
     path: skills/prototype
-    tree: 4ea5b3b58efecc83751b275fb58b516bbf42010b
+    tree: b166e3123cbd84fcb8a4efe170cce5c19f7d7a1a
     disposition: reject
     artifacts: []
     reason: "Retain vstack's existing prototype and captured-evidence contract instead of importing another workflow."
-  - id: emil/remove-animations
-    upstream: emil
-    kind: skill
-    path: skills/remove-animations
-    tree: 8d9dbf29d9e3153420d80e518a85abc3a9a4a68b
-    disposition: adapt
-    artifacts: [ plugin/skills/remove-animations ]
-    reason: "Visible Utility skill for scoped motion subtraction, preserving visibility, callbacks, unmount, focus, useful motion, and separate dependency-removal approval with Emil precedence under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
-  - id: emil/review-animations
-    upstream: emil
-    kind: skill
-    path: skills/review-animations
-    tree: 5b83aaadbcae77e09b07b5057c342b8074f7225b
-    disposition: adapt
-    artifacts: [ plugin/skills/review-animations ]
-    reason: "Visible Utility skill for motion review and companion standards, preserving evidence-backed blocking authority, browser-qualified exceptions, and existing review ownership with Emil precedence under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css."
   - id: emil/write-swift
     upstream: emil
     kind: skill
     path: skills/write-swift
-    tree: 631930d487cf9871128f582d309531481d26cabe
+    tree: b982960b85a97e324ad4ed905c687f4d21a933a8
     disposition: reject
     artifacts: []
     reason: "Native Swift work is outside the selected web UI scope of spec 338."
@@ -1116,7 +1076,7 @@ items:
     upstream: emil
     kind: skill
     path: skills/choreograph
-    tree: d95a9d2f4f47c56c05c04522eab52c6d997215c3
+    tree: dcc35873eb678b22acd6406ee64f7571683ffd9f
     disposition: adapt
     artifacts:
       - plugin/skills/choreograph
@@ -1125,7 +1085,7 @@ items:
     upstream: emil
     kind: skill
     path: skills/gestures
-    tree: 5ba4049881b07f9781e2156ef311637f4b4b6daf
+    tree: e50d119fd38fa36c3e403450fc2b5a21046da97d
     disposition: adapt
     artifacts:
       - plugin/skills/gestures
@@ -1134,7 +1094,7 @@ items:
     upstream: emil
     kind: skill
     path: skills/ask-emil
-    tree: 7da3d47af274c796c2f9f599db70619e1a3a734f
+    tree: 1603733c55d403fd22e7a4b59100da6ed85ce182
     disposition: reject
     artifacts: []
     reason: The UI router duplicates skill selection and recommends a competing sequence with unshipped destinations.
@@ -1142,7 +1102,7 @@ items:
     upstream: emil
     kind: skill
     path: skills/learn-taste
-    tree: 4d26b3fcff1c91b4fa82709839ca2f7f3e479c93
+    tree: d8a3daaad3f0b2db4bf42efb56c193875acb37aa
     disposition: reject
     artifacts: []
     reason: The user distills design taste in their own repo, and session reviews skill and environment lessons only.
@@ -1151,7 +1111,7 @@ items:
     upstream: ui-sdk
     kind: skill
     path: packages/core/skills/ui-sdk
-    tree: 65b2ce06c378183a0f42d3b0d82bf25352eb9ac2
+    tree: 3a038287466263d861afeb5c982e12a2fcf71cb8
     disposition: adapt
     artifacts:
       - plugin/skills/ui-sdk
@@ -1160,7 +1120,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/agents-sdk
-    tree: c17a787898e9606bdb07ab6e69c650c2387e0fb4
+    tree: da899c547bbc081a3cb86795173df128ca8242ec
     disposition: adapt
     artifacts:
       - plugin/skills/agents-sdk
@@ -1169,7 +1129,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/artifacts
-    tree: a5556e70a7784e0341378c1dc50eee99f2a55f8b
+    tree: e00ae8a4677e2252e9a4a8296b02dffafb1a81f0
     disposition: reject
     artifacts: []
     reason: side, the only consumer, does not use this skill.
@@ -1177,7 +1137,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/basin
-    tree: a13cdd24fc442c6c522fc41a1f5ee8f9642fd7c0
+    tree: fedb15678e38dfc69ffd3aad3e6412d38e252f77
     disposition: adapt
     artifacts:
       - plugin/skills/basin
@@ -1186,11 +1146,11 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/cf-cli
-    tree: 8fc54810c8299bd9926eb86b7ba08f95ad7f1202
+    tree: 0d6118b868e68067f6f4000426cb77e379f6aa7e
     disposition: adapt
     artifacts:
       - plugin/skills/cf-cli
-    reason: "Rewrite the flagged ask-tool wording and route feedback questions through omp's ask with the Flow contract (#614; ADR 20261126-cloudflare-platform-skills-are-adapted-utility-skills)."
+    reason: "Keep cf 1.0 guidance, require explicit migration approval through ask, and preserve web-fullstack's Wrangler procedure and the Cloudflare feedback contract under ADR 20261126-cloudflare-platform-skills-are-adapted-utility-skills."
   - id: cloudflare/cloudflare-app-bootstrap
     upstream: cloudflare
     kind: skill
@@ -1203,7 +1163,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/cloudflare-email-service
-    tree: 1ac66e9f133725e72cd1bef2bc2b5e75e802fc91
+    tree: cd2b6e8f792a9fe7abd9f058c2adf2519a572ed2
     disposition: adapt
     artifacts:
       - plugin/skills/cloudflare-email-service
@@ -1212,7 +1172,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/cloudflare-one-migrations
-    tree: c273db61b4290755f6a4c31b01c63d8e0a991a86
+    tree: a8e088a2655d2296b260cb5cd6a37a7202dd1c20
     disposition: adapt
     artifacts:
       - plugin/skills/cloudflare-one-migrations
@@ -1221,7 +1181,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/cloudflare-one
-    tree: 55ec81e0b6e4c26906b03c763270ee7367f2d612
+    tree: 6acbb509c7c616967907b7acfdf2170b94224062
     disposition: adapt
     artifacts:
       - plugin/skills/cloudflare-one
@@ -1230,11 +1190,11 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/cloudflare
-    tree: 6eb1e83fc674d5e52e56b61cf2873aa32eb44317
+    tree: da230a3aaaa8e60d0c263495fe5a7179bb806377
     disposition: adapt
     artifacts:
       - plugin/skills/cloudflare
-    reason: "Rewrite the flagged ask-tool wording, route skill and feedback questions through omp's ask with the Flow contract, and replace the broken nextjs-on-cloudflare link with an optional skill reference (#614; ADR 20261126-cloudflare-platform-skills-are-adapted-utility-skills)."
+    reason: "Route migration, skill feedback, and exact product report approvals through ask. Name unshipped optional skills without broken links and keep web-fullstack's Wrangler procedure under ADR 20261126-cloudflare-platform-skills-are-adapted-utility-skills."
   - id: cloudflare/durable-objects
     upstream: cloudflare
     kind: skill
@@ -1248,7 +1208,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/flagship
-    tree: ba24f1815e225dd90aeeb32e5f1eac8378d667df
+    tree: 046af481a8355ffeb5d3284222f57887a09080e6
     disposition: reject
     artifacts: []
     reason: side, the only consumer, does not use this skill.
@@ -1256,7 +1216,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/frameworks-on-cloudflare
-    tree: 1da6d86ef39cbdbb9be887c7bb178222262996f1
+    tree: d11a34b62a3dcd7b3a9e3ad595f3076b15e729fc
     disposition: reject
     artifacts: []
     reason: side, the only consumer, does not use this skill.
@@ -1333,7 +1293,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/workers-best-practices
-    tree: 82b367b39fd2b7fe77bd2859bd09b3cff80907c9
+    tree: 072d5652eb54872cb12be665e03b372ac8ff4fcc
     disposition: adapt
     artifacts:
       - plugin/skills/workers-best-practices
@@ -1342,7 +1302,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/workers-development
-    tree: 67f8d95d40b832dc8c6f30ccc2d5de94b2b84936
+    tree: 1020003cfb974d8eddcb5efcd1a1f05d1cb1fc5b
     disposition: reject
     artifacts: []
     reason: side, the only consumer, does not use this skill.
@@ -1350,7 +1310,7 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/workers-profiling
-    tree: 346f96080018b14eb96cf5904ac414210ced23b9
+    tree: 576eaacf0e63db0a7b652beeeef57c13980af68a
     disposition: adapt
     artifacts:
       - plugin/skills/workers-profiling
@@ -1359,11 +1319,11 @@ items:
     upstream: cloudflare
     kind: skill
     path: skills/wrangler
-    tree: a008bb54eab6653272b18ee0f74ba656bb19ac8d
+    tree: a54a927ec27636754195222ccb60e762eb5c768a
     disposition: adapt
     artifacts:
       - plugin/skills/wrangler
-    reason: "Rewrite the flagged ask-tool wording and route skill and feedback questions through omp's ask with the Flow contract (#614; ADR 20261126-cloudflare-platform-skills-are-adapted-utility-skills)."
+    reason: "Keep Wrangler for unmigrated projects and web-fullstack's Nuxt setup and deployment. Route migration and feedback approval through ask under ADR 20261126-cloudflare-platform-skills-are-adapted-utility-skills."
     adr: docs/adr/20261126-cloudflare-platform-skills-are-adapted-utility-skills.md
   - id: pstack/reframe
     upstream: pstack
@@ -1374,6 +1334,40 @@ items:
     artifacts:
       - plugin/skills/in-your-own-words
     reason: Contributes checked expert vocabulary and a rewrite to the existing request-preparation skill.
+  - id: pstack/no-prose
+    upstream: pstack
+    kind: skill
+    path: pstack/skills/no-prose
+    tree: 221bc2aea0566c0fdea2d75e7c393d502c81f223
+    disposition: reject
+    artifacts: []
+    reason: Pruning depends on the rejected Eval playbook and another vendor's judge. principle-encode-lessons-in-structure already turns rules into checks.
+  - id: emil/fix-layout-shift
+    upstream: emil
+    kind: skill
+    path: skills/fix-layout-shift
+    tree: 3f8f0b360a4050f52d6c51c079eb919ded95552c
+    disposition: adapt
+    artifacts:
+      - plugin/skills/fix-layout-shift
+    reason: Visible Utility skill for layout shifts during load and interaction. Use omp's browser and the Verify owner's measurements and screenshots without project installs or password handling. Emil guidance holds over good-css under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.
+  - id: emil/ui-research
+    upstream: emil
+    kind: skill
+    path: skills/ui-research
+    tree: 5075f4e42a3326773d7c147ac0fb5092351c7f80
+    disposition: adapt
+    artifacts:
+      - plugin/skills/ui-research
+    reason: Visible Utility skill for read-only comparisons of existing interfaces with linked evidence and one recommendation. Keep general research, prototype comparisons, and library choice with their owners. Emil guidance holds over good-css under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.
+  - id: cloudflare/programmable-flow-protection
+    upstream: cloudflare
+    kind: skill
+    path: skills/programmable-flow-protection
+    tree: 806ae88bda989a7e4cf3afdecdbee49445f5fd28
+    disposition: reject
+    artifacts: []
+    reason: Side is the only consumer and does not use this skill.
 originals:
   - plugin/agents/vstack-explorer.md
   - plugin/agents/vstack-verifier.md
@@ -1428,16 +1422,13 @@ utility:
   - plugin/skills/in-your-own-words
   - plugin/skills/clean-wt
   - plugin/skills/clean-adr
-  - plugin/skills/animate
-  - plugin/skills/animation-performance
   - plugin/skills/apple-design
   - plugin/skills/break-ui
   - plugin/skills/emil-design-eng
-  - plugin/skills/find-animation-opportunities
+  - plugin/skills/fix-layout-shift
   - plugin/skills/improve-animations
   - plugin/skills/mobile-native
-  - plugin/skills/remove-animations
-  - plugin/skills/review-animations
+  - plugin/skills/ui-research
   - plugin/skills/interrogate
   - plugin/skills/choreograph
   - plugin/skills/gestures

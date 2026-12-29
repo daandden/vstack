@@ -12,7 +12,15 @@ A modal task needs a scrim and proper modal semantics. A parallel panel can pres
 
 Where floating chrome overlaps scrolling content, a small gradient or blur at the scroll edge can explain that overlap. An ordinary non-overlapping header does not need it. For material entry, coordinated scale and blur can convey thickness, but reduced motion and measured rendering cost constrain the effect. ADR 0051 requires browser-qualified judgment rather than an automatic prohibition or approval of blur animation.
 
-Respect `prefers-reduced-transparency` with a more opaque or solid surface and no blur. Respect `prefers-contrast: more` with legible backgrounds and defined borders. Check engine support and provide a readable default when a preference query is unavailable.
+After the theme rules, pair a solid background with its text color and remove blur for reduced transparency or higher contrast. Keep defined borders and a readable default where preference queries have no support.
+
+```css
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .toolbar { background: Canvas; color: CanvasText; backdrop-filter: none; }
+}
+```
+
+`Canvas` and `CanvasText` follow the element's `color-scheme`. For a class-driven theme use its matching solid background and text tokens. Check each preference and both together in every supported theme. Do not add a dark toolbar to a light-only app.
 
 ## Typography
 

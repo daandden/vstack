@@ -38,12 +38,12 @@ Pick the WAI-ARIA pattern from the Authoring Practices (https://www.w3.org/WAI/A
 ### 2. Write the primitive in `<name>.ts`
 
 - **Options:** controlled keys as `<key>`, `default<Key>` and `on<Key>Change(value, details: ChangeDetails<Reason>)`.
-- **Schema:** `options` names every option with its kind, and each slot's `props` every prop: `"string"`, `"number"`, `"boolean"`, `"list"`, `"value"` (any other value), `"callback"`, `"action"` (a callback whose return value counts, like a Promise), `"id"` (made when left out), `"key"` (a list item's value of any type, which keys the part and reaches nested parts as that key), or `{ kind, from: "item" }` for a prop a nested part takes from its parent, with `required: true` when it must sit inside it. Renderers read it to tell the primitive's props from the element's. TypeScript checks it names every key.
+- **Schema.** List every option in `options` and every prop in the slot's `props`. Renderers use the schema to separate primitive props from element props. TypeScript checks the keys. Use `"string"`, `"number"`, `"boolean"`, `"list"`, `"value"` for other values, `"callback"`, `"action"` for callbacks whose return value matters, or `"id"` for an ID generated when omitted. A `"key"` is a list item's value of any type. It keys the part and reaches a nested part that takes `value` with `from: "item"` as that key. For a prop inherited from the parent, use `{ kind, from: "item" }`. Add `required: true` when the part must sit inside that parent.
 - **State:** `state` reads the default. `sync` maps controlled options onto state, or they're silently ignored. Copy any option a part renders into state.
 - **Changes:** `api` builds `change` with `createChange(context)` and returns the api. Every change a user sees goes through `change` with a reason. Internal state, like a selection that starts over, can use `store.set`.
 - **Reasons:** use the shared vocabulary (`ReasonVocabulary` in `@ui-sdk/core`) when one fits. When none does, like "select all" or "move to the other list", declare your own in the `on<Key>Change` type.
 - **Slots:** `attrs` for ARIA and `data-*` (pure, server safe), `press` for activation, `on` for other events, `bind` for anything that touches the DOM (return a cleanup).
-- **`press` hears only clicks on parts that aren't buttons.** For a `div` or `td` part, handle Space and Enter in `on.keydown`.
+- **Button activation.** A part with the `button` role or a `press` on an element with `role="button"` already handles Enter and Space. Don't handle those keys twice. For other roles such as `option` or `gridcell`, handle the pattern's keys in `on.keydown`.
 - **Every element gets its `data-slot` from a slot.** The adapter never sets one directly. Wrappers, like a row of buttons, get a slot of their own.
 - **Agents:** end the definition with `agent: { actions: [...] }`, the api methods an agent may call. Keep it after `slots`. Give the root a name, with `aria-label` or a label part: the bridge names the component after it. [agent-ready.md](agent-ready.md) covers `closed`, `items`, `reveals`, `shown` and `secret`.
 
@@ -53,7 +53,7 @@ Pick the WAI-ARIA pattern from the Authoring Practices (https://www.w3.org/WAI/A
 
 ### A new behavior
 
-When the same interaction repeats across components, like press-and-hold or drag to select a range, write it once as a `create<Thing>(context, options)` behavior. Return the methods and slot bindings its consumers need, with cleanup in `bind`, and keep framework code out. Read two examples on the Behaviors pages first. If the chosen test seam is the behavior itself, use `mount` as shown in [testing.md](testing.md#test-a-primitive).
+First check core for `bindHold` and `bindRepeat` for delayed or repeated presses, `createLasso` for drag selection, and `createTransfer` for moving items between lists. For another interaction that repeats across components, write one `create<Thing>(context, options)` behavior. Return the methods and slot bindings its consumers need, with cleanup in `bind`, and keep framework code out. Read two examples on the Behaviors pages first. If the chosen test seam is the behavior itself, use `mount` as shown in [testing.md](testing.md#test-a-primitive).
 
 ### 4. Render it
 

@@ -42,7 +42,7 @@ const git = (name: string, args: string[], input?: string) => run(name, ['git', 
 const source = run('fixture-origin', ['git', '-C', join(cache, 'emil'), 'remote', 'get-url', 'origin']);
 git('fixture-pin', ['fetch', '--no-tags', source, `${pin}:refs/vstack/pins/${pin}`]);
 const oldSkill = git('old-skill', ['show', `${pin}:skills/emil-design-eng/SKILL.md`]);
-const changedSkill = oldSkill.replace('100-160ms', '110-160ms');
+const changedSkill = oldSkill.replace('100–160ms', '110–160ms');
 assert(changedSkill !== oldSkill, 'The fixture must change an actual upstream timing recommendation.');
 const blob = git('future-blob', ['hash-object', '-w', '--stdin'], changedSkill + '\n');
 function replaceTree(name: string, tree: string, path: string, sha: string) {

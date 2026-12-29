@@ -7,7 +7,7 @@ description: "Use when testing or fixing UI robustness with realistic adverse co
 
 Use this knowledge inside the frontend implementation, review, or Verify work already in progress. Existing vstack owners retain planning, edits, execution, review, verification, and evidence. Keep the project's stack and the user's scope. This Utility skill starts no flow or independent executor.
 
-Adapted from [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/64eb3deb9a5fbfa041faf783e0bc3fd635872e9c/skills/break-ui). The [MIT notice](LICENSE) ships with this skill.
+Adapted from [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/eb6314c1d9843e030db9bf23ce69b6185baaa3e4/skills/break-ui). The [MIT notice](LICENSE) ships with this skill.
 
 Demo data often hides failures. Use plausible names, emails, translations, missing fields, and collection sizes, not random strings or impossible inputs. A schema-backed maximum is useful; a missing limit is an explicit observation, not permission to invent a constraint.
 
@@ -51,7 +51,7 @@ Observe the real container width, 320px, and the widest supported layout. Check 
 | Large list stalls | Too much rendered content | Existing pagination or virtualization, with observed evidence |
 | User content becomes markup or escapes twice | Wrong rendering boundary | Render user text as text, escaped exactly once |
 
-Validate causes in the actual component before prescribing a fix. For visual interaction judgment, use skill://emil-design-eng. Where Emil-derived guidance and good-css disagree, Emil guidance takes precedence for CSS and animation under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css, which amends ADR 0051. Reconcile disagreements among Emil skills using browser-specific behavior and observed evidence. Preserve skill://review-animations' blocking verdicts when the applicable rule and evidence justify them. The running owner's review contract still applies; this skill does not require an unshipped motion skill.
+Validate causes in the actual component before prescribing a fix. For visual interaction judgment, use skill://emil-design-eng. Use skill://prototype to compare built alternatives. Where Emil-derived guidance and good-css disagree, Emil guidance takes precedence for CSS and animation under ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css, which amends ADR 0051. Reconcile disagreements among Emil skills using browser-specific behavior and observed evidence. Preserve blocking verdicts under the review guide in skill://improve-animations when the applicable rule and evidence justify them. The running owner's review contract still applies.
 
 ### Choose per field
 

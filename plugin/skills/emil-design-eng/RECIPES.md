@@ -1,10 +1,22 @@
 # Motion recipes
 
-Read the matching section while implementing that component. Reuse the timing tokens from [the construction guidance](SKILL.md). Apply its keyboard, reduced-motion, hover, dependency, and browser requirements to every example. These patterns adapt the pinned UI upstream's companion reference.
+Read the matching section while implementing that component. Reuse the timing tokens in [RULES.md](../improve-animations/RULES.md#2-easing-and-duration). Apply the [construction guidance](SKILL.md) on keyboard, reduced motion, hover, dependencies, and browser support to every example. These patterns adapt the pinned UI upstream's companion reference.
 
 ## Press feedback
 
 A pointer press can transition `transform 160ms var(--ease-out)` to `scale(0.97)`. Scaling also scales the label and icon. Put movement inside `prefers-reduced-motion: no-preference`. Give keyboard and reduced-motion users immediate nonmoving feedback. `:active` works on touch. Hover needs its own fine-pointer gate.
+
+```css
+.button:active { background: var(--button-pressed); }
+@media (prefers-reduced-motion: no-preference) {
+  .button[data-input="pointer"] {
+    transition: transform 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  }
+  .button[data-input="pointer"]:active { transform: scale(0.97); }
+}
+```
+
+Use the project's pressed color and actual input marker. Keep the base response for keyboard activation.
 
 ## Dropdown, popover, menu, and select
 
@@ -16,15 +28,31 @@ Use the same trigger-relative origin with scale near 0.97 and about 125ms. An in
 
 ## Modal
 
-A modal can remain centered and enter with opacity and scale near 0.96 over 250ms. Fade its backdrop in the same interval. Keep the actual dialog's focus entry, focus restoration, Escape, and modal behavior. Coordinate the exit with the component lifecycle so removing it does not cut the effect off or leave a focus trap behind. Keyboard opening can be instant.
+A centered modal can enter with opacity and scale near 0.96 over 250ms. Fade its backdrop in the same interval. Keep focus entry, restoration, Escape, and modal behavior. Coordinate the exit with the lifecycle to avoid cutting the effect short or leaving a focus trap. Keep keyboard opening instant.
 
 ## Drawer and sheet
 
-Use `translateY(100%)` for a bottom drawer's closed position and zero for its open position. The percentage follows the drawer's own size. Start below 300ms with the drawer curve, and justify longer travel with observation. A dragged drawer also needs the gesture rules below. Preserve scroll, focus, dismissal, and the correct nonanimated state.
+Use `translateY(100%)` for a bottom drawer's closed position and zero for its open position. The percentage follows the drawer's own size. A short movement can stay under 300ms. For a full edge-attached sheet try `transform 500ms cubic-bezier(0.32, 0.72, 0, 1)` and check the travel. Disable the transition while dragging. Preserve scroll, focus, dismissal, and the correct nonanimated state.
 
 ## Toast
 
 Use a transition so another trigger can retarget it. A toast entering from below also exits below. `@starting-style` can express its entry where supported. When the target lifecycle requires it, a mount state can express the same transition. Coordinate stacking height and opacity by observing real additions and removals. The upstream 400ms `ease` toast is a component-specific example, not a default for routine UI. Keep status announcements and avoid delaying access to actions.
+
+For a frequent save confirmation, use shorter travel and 200 to 250ms. An occasional notification can use this entry:
+
+```css
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 400ms ease, transform 400ms ease;
+    @starting-style {
+      opacity: 0;
+      transform: translateY(100%);
+    }
+  }
+}
+```
 
 ## Disclosure and collapse
 
@@ -41,8 +69,8 @@ A clipped overlay can show deliberate progress without resizing the button:
 ```css
 .hold-fill { clip-path: inset(0 100% 0 0); }
 @media (prefers-reduced-motion: no-preference) {
-  .hold-fill { transition: clip-path 200ms var(--ease-out); }
-  .hold:active .hold-fill {
+  .hold-fill { transition: clip-path 200ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)); }
+  .hold[data-holding] .hold-fill {
     clip-path: inset(0);
     transition-duration: 2s;
     transition-timing-function: linear;
@@ -50,7 +78,7 @@ A clipped overlay can show deliberate progress without resizing the button:
 }
 ```
 
-The visual fill alone must not execute a destructive action. Handle pointer cancellation and early release in the owning control. Provide an accessible keyboard alternative, such as an explicit confirmation. Use nonmoving progress or text for reduced motion.
+Start a new 2s timer on each press, never on `transitionend`. Reversing a draining transition can shorten the second hold. Reset the fill to empty without a transition before setting `data-holding` again. Clear the timer and attribute on early release, cancellation, or departure. Check bounds on `pointermove` because touch capture suppresses `pointerleave`. Fire once only for a completed active hold. Clip an inert, contrasting copy of the label with the fill for legibility. Preserve the owner's confirmation rules, keyboard alternative, and nonmoving status under reduced motion.
 
 ## Tab indicator and color continuity
 
@@ -58,11 +86,17 @@ A clipped active-state copy can reveal coordinated text and background without i
 
 ## Scroll reveal
 
-On explanatory marketing content, an inset clip can reveal once over about 600ms with ease-in-out. Use an IntersectionObserver only if the existing stack needs one. Avoid hiding content when JavaScript fails, repeating the animation every time the reader scrolls past, or applying this delay to functional daily UI. Reduced motion should reveal immediately.
+For explanatory marketing content transition `clip-path: inset(0 0 100% 0)` to `inset(0)` once over 600ms with ease-in-out. Use an existing `IntersectionObserver` or an installed `useInView` with `{ once: true, margin: "-100px" }` where supported. Keep content visible without JavaScript, under reduced motion, and in daily functional UI.
+
+## Comparison slider
+
+Overlay two images. Position the top one with `position: absolute; inset: 0` and start at `clip-path: inset(0 50% 0 0)`. Set the right inset to the percentage remaining beyond the handle. Track one-to-one without a transition. Keep a labelled keyboard-operable slider.
 
 ## Drag to dismiss
 
-Write the dragged element's transform directly. Capture the active pointer, reject additional pointers, and release capture on end or cancellation. Distinguish a flick from a slow movement using distance and elapsed time. The upstream's 0.11px/ms velocity threshold is an example to tune against real gestures, not a universal dismissal threshold. Apply increasing resistance beyond boundaries rather than an abrupt wall. A spring can settle with carried velocity if the installed library supports it. Preserve a non-gesture dismissal control and reduced-motion behavior.
+Capture one active pointer and ignore extras. Write its transform directly. Increase resistance beyond boundaries. Release capture on end or cancellation.
+
+Follow the [release rules](../gestures/SKILL.md#separate-tracking-from-release) for sampling, thresholds, flick reversal, and cancellation. A supported spring can settle with carried velocity. Preserve scrolling, reduced motion, and a non-gesture dismissal control. See skill://gestures for sheets, snap points, and reordering.
 
 ## Crossfade
 

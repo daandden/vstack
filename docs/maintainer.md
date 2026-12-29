@@ -182,17 +182,22 @@ Each entry's `items:` list says which tree entries at the Pin are Upstream items
 
 ### UI upstream
 
-The UI upstream is `emilkowalski/skills`, keyed as `emil`, pinned at `3fea8f7b56ded89a8bd61c0b3942e6a2844e64ad`. Its `skills/*` pattern discovers twenty items. Twelve ship as adapted visible Utility skills, each with an upstream MIT notice. Existing implementation, review, verification, and evidence owners keep their roles. `choreograph` covers coordinated motion. `gestures` covers direct manipulation and suggests Base UI Drawer or Vaul only when the project already depends on one. Apple-derived guidance and mobile-native cover web work, not Expo or Swift. Break-ui remains reference knowledge for existing implementation and Verify owners.
+The UI upstream is `emilkowalski/skills`, keyed as `emil`, pinned at `eb6314c1d9843e030db9bf23ce69b6185baaa3e4`. Its `skills/*` pattern discovers 17 items. Nine ship as adapted visible Utility skills with the MIT notice. Existing implementation, review, Verify, and evidence owners keep their roles.
 
-`code-review` conditionally reaches motion review guidance in the coordinator and delegated Standards reviewers. The existing review owns blocking decisions and evidence. A browser-supported clip-path effect is not blocked by the upstream's broad property preference alone. [ADR 0051](adr/0051-selected-emil-skills-govern-animation-guidance.md), as amended by [ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css](adr/0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.md), governs applicability.
+- `emil-design-eng` builds and polishes one interaction. `choreograph` coordinates several. `gestures` covers direct manipulation and suggests Base UI Drawer or Vaul only when already installed.
+- `improve-animations` loads one guide and `RULES.md`. Review, audit, and find leave source unchanged. Remove, interrupt, and performance change only what the task authorizes. See [ADR 20261229-motion-skills-follow-the-ui-upstream-into-two](adr/20261229-motion-skills-follow-the-ui-upstream-into-two.md).
+- `apple-design` and `mobile-native` cover web work, not Expo or Swift. `break-ui` tests adverse content. `fix-layout-shift` measures shifts on load and after input and proves repairs in the browser.
+- `ui-research` compares existing interfaces. `research` retains general research and cited notes. `prototype` compares built alternatives.
 
-None of the twelve adaptations is deferred. `ask-emil` is rejected as a second UI router. `learn-taste` is rejected because the user plans to distill design taste across sessions in their own repo, and `session` reviews only skill and environment lessons.
+When motion changes, `code-review` and its delegated Standards reviewer use the review guide. For stutter or dropped frames `diagnosing-bugs` uses the performance guide. The review owner keeps blocking decisions and evidence. A property preference alone cannot block a browser-supported clip-path effect. [ADR 0051](adr/0051-selected-emil-skills-govern-animation-guidance.md), as amended by [ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css](adr/0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.md), governs applicability.
+
+Eight items have Disposition `reject`. `ask-emil` would add a second UI router. The user plans to distill design taste in their own repo, so `learn-taste` stays out. `session` reviews only skill and environment lessons.
 
 The six permanent exclusions for spec 338 are `animation-vocabulary`, `ask-sonner`, `pick-ui-library`, upstream `prototype`, `animate-expo`, and `write-swift`. Vstack's own prototype remains owned by the default branch; UI integration preserves its current version.
 
 The initial registration is a consistent direct Hand edit, including the Pin, object identities, artifact associations, catalog, version, and changelog. `prepare` and target `check` read the register from HEAD. Before the bootstrap is committed, `check --take emil:skills/emil-design-eng` previews the source item, while `check-register` and `plan emil@<initial Pin>` inspect the working registration. Do not run `prepare` against the pre-bootstrap HEAD: it cannot preserve the new source. After that initial commit, use the existing Hand edit and Update commands normally. No bootstrap API or UI-specific runtime is involved.
 
-The twelve UI skills load by description in any session or by name. They appear in the Decision register's utility list without Addon catalog questions or sample-prompt labels. They do not broaden principle-only build or subagent selection. [ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css](adr/0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.md) records Emil precedence for CSS and animation. Good-css retains unique CSS techniques without hand-offs to or from these skills. Its seven caller instructions cover CSS only. Native description selection and instruction following remain unproven until explicitly approved remote evaluations run.
+The nine UI skills load by description in any session or by name. They appear in the Decision register's `utility:` list without Addon catalog questions or sample-prompt labels. They do not broaden principle-only build or subagent selection. [ADR 0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css](adr/0074-emil-derived-skills-are-visible-utility-skills-and-hold-over-good-css.md) records Emil precedence for CSS and animation. Good-css retains unique CSS techniques without handoffs to or from these skills.
 
 Use the [frontend-guidance Verify recipe](../.omp/skills/verify-vstack/features/frontend-guidance.md) for native main and delegated runs, an unrelated-task control, packaged-content inspection, and an isolated future-source planning check. Stub load proof does not establish instruction following or UI quality.
 
@@ -202,17 +207,17 @@ The [mobile-web Verify recipe](../.omp/skills/verify-vstack/features/frontend-mo
 
 The [audit-to-selected-change recipe](../.omp/skills/verify-vstack/features/frontend-motion-audit.md) covers read-only main and delegated surveys, vetted priorities, rejected additive candidates, explicit diagnostic selection, and safe scoped subtraction through existing implementation and motion review. Audit findings enter the existing Flow owner rather than upstream execute dispatch or another plan-status workflow. Source hashes bracket selection; browser observations cover visibility, unmount, callbacks, focus, and retained useful motion.
 
-This Update moves pstack to `4d5593ed7f5d978ab643800443aad3d8c131d289`, emil to the UI Pin above, and ui-sdk to the Pin below. Matt, css, and cloudflare keep their Pins. Motion shorthand performance findings apply before Motion 14.2. Layout animations, `onUpdate`, `transformTemplate`, inertia, and motion-value-driven values remain main-thread in every version. Browser acceleration still needs scenario-specific evidence.
+This Update moves pstack to `aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb`, css to `ed4362f1c371c7b45c10d1007f5dbd8610df5323`, and emil, ui-sdk, and cloudflare to the Pins in their sections. Matt stays at `v1.3.2`. Motion shorthand performance findings apply before Motion 14.2. Layout animations, `onUpdate`, `transformTemplate`, inertia, and motion-value-driven values remain main-thread in every version. Browser acceleration still needs scenario-specific evidence.
 
 The `pstack/reframe` row merges into the existing `in-your-own-words` Utility skill. A direct invocation restates intent, teaches expert vocabulary with checked sources, and uses it to rewrite the user's description without widening the scope or starting the task. The rewrite stays separate from the restatement. `interrogate` uses only the read-only intent restatement. The `pstack/sharpen` row is deferred at the current Pin because grilling already covers prompt deepening.
 
 `interrogate` is an answer-only Utility skill, not a review axis or End state step. It uses three isolated Session-model adversaries by default, independently reruns findings, merges shared root causes, reports dropped counts, and applies no fix. Failed starts or missing isolation stop its review; only started failures drop out, with at least two substantive candidates required. Existing review and final Verifier ownership remains unchanged.
 
-Selection-only trigger evals across the twelve UI descriptions and interrogate, and live Addon judge checks, remain optional Costly seam tests requiring explicit approval. Unrun evals leave selection overlap unproven without blocking the mechanical Update gates. Do not infer native instruction following from a load smoke.
+Selection-only trigger evals across the nine UI descriptions and interrogate, and live Addon judge checks, remain optional Costly seam tests requiring explicit approval. Without those evals, selection overlap remains unproven, especially among `ui-research`, `research`, and `prototype`. This does not block the mechanical Update gates. Load smoke does not prove instruction following.
 
 ### UI SDK Upstream
 
-The `ui-sdk` Upstream is `vercel-labs/ui`, pinned at `10724ddc72b09dd78cde3ea42ad8b7dd979443dc`. Its commit Pin tracks `packages/core/skills`, with only `packages/core/skills/ui-sdk` registered as an item. Row `ui-sdk/ui-sdk` adapts the skill as the visible [ui-sdk Utility skill](../plugin/skills/ui-sdk/SKILL.md), with its Apache-2.0 license. It loads by description or by `/skill:ui-sdk` and has no Addon catalog key.
+The `ui-sdk` Upstream is `vercel-labs/ui`, pinned at `8ddf4aae9c4e351243c0a06894121adeec8836e1`. Its commit Pin tracks `packages/core/skills`, with only `packages/core/skills/ui-sdk` registered as an item. Row `ui-sdk/ui-sdk` adapts the skill as the visible [ui-sdk Utility skill](../plugin/skills/ui-sdk/SKILL.md), with its Apache-2.0 license. It loads by description or by `/skill:ui-sdk` and has no Addon catalog key.
 
 The skill uses the installed package docs for API facts. It keeps the agent bridge and its agent test for every UI SDK interface. The running workflow owns all other test seams and proof. See the [UI SDK ADR](adr/20261126-web-fullstack-recommends-ui-sdk-and-the-reader-keeps-reka-for-now.md) for the adaptation decision and the [frontend guidance Verify recipe](../.omp/skills/verify-vstack/features/frontend-guidance.md#native-utility-discovery) for loadability proof.
 
@@ -220,15 +225,17 @@ For ordinary library bugs, the skill can offer to report the bug. Posting requir
 
 ### Cloudflare upstream
 
-The Cloudflare upstream is `cloudflare/skills`, keyed as `cloudflare` and pinned at `ff191de7d903788eceaf516a514ae7d3b56b924a`. Its `skills/*` pattern discovers 24 items. The first registration is one direct Hand edit with a patch Change note. As with the UI bootstrap, do not run `prepare` against the pre-bootstrap HEAD.
+The Cloudflare upstream is `cloudflare/skills`, keyed as `cloudflare` and pinned at `632f781b4a1f889050af7dbf70e83375135ba1ad`. Its `skills/*` pattern discovers 25 items.
 
 Sixteen ship as adapted visible Utility skills: `agents-sdk`, `basin`, `cf-cli`, `cloudflare`, `cloudflare-email-service`, `cloudflare-one`, `cloudflare-one-migrations`, `durable-objects`, `gateway-workers`, `k2`, `sandbox-next`, `turnstile-spin`, `web-perf`, `workers-best-practices`, `workers-profiling`, and `wrangler`. They load by description or by name in any session and have no Addon catalog keys.
 
-The adaptations rewrite sentences flagged by `ask-tool` with omp `ask` instructions in each `references/skill-feedback.md` and in `turnstile-spin/SKILL.md`. Each `SKILL.md` that puts questions to the user adds one sentence routing them through `ask`, including confirmations and approval waits. The same rule applies to every feedback reference: use `ask` under `skill://flow-page`'s "Every ask in a Flow" contract when enrolled, or plain `ask` outside a Flow. Feedback still requires approval of the exact title and body before posting. In `cloudflare/SKILL.md`, the broken relative link to the unshipped `nextjs-on-cloudflare` skill becomes an optional reference by name. The official Next.js docs link stays. Each changed file has a notice required by Apache-2.0 section 4(b). The Pin's root `LICENSE` ships byte for byte as [`plugin/LICENSE-cloudflare-skills`](../plugin/LICENSE-cloudflare-skills) under `originals:`. The Pin has no `NOTICE` file.
+Each `SKILL.md` that puts questions to the user routes them through `ask`, including confirmations and approval waits. The same rule applies to every feedback reference. Use `ask` under `skill://flow-page`'s "Every ask in a Flow" contract when enrolled, or plain `ask` outside a Flow. Cloudflare recommends `cf` 1.0. Running `cf migrate` needs explicit approval. Offers to draft product reports and approval of the exact redacted text and destination are separate questions. Skill feedback still needs approval of the exact title and body.
 
-The eight rejected skills are `artifacts`, `cloudflare-app-bootstrap`, `flagship`, `frameworks-on-cloudflare`, `nextjs-on-cloudflare`, `sandbox-migrate-to-next`, `sandbox-stable`, and `workers-development`. Side is the only consumer and does not use them.
+`cloudflare/SKILL.md` names `nextjs-on-cloudflare` and `programmable-flow-protection` as optional skills and retains the public docs links. Each file vstack modifies carries the Apache-2.0 section 4(b) notice. The Pin's root `LICENSE` ships byte for byte as [`plugin/LICENSE-cloudflare-skills`](../plugin/LICENSE-cloudflare-skills) under `originals:`. The Pin has no `NOTICE` file.
 
-The other hand-offs in `cloudflare/SKILL.md` and `sandbox-next/SKILL.md` stay unchanged, so use the linked public docs when rejected skills such as `sandbox-stable` and the framework skills are unavailable.
+The nine rejected skills are `artifacts`, `cloudflare-app-bootstrap`, `flagship`, `frameworks-on-cloudflare`, `nextjs-on-cloudflare`, `programmable-flow-protection`, `sandbox-migrate-to-next`, `sandbox-stable`, and `workers-development`. Side is the only consumer and does not use them.
+
+For new framework projects, `cloudflare/SKILL.md` now makes the `frameworks-on-cloudflare` hand-off optional. Follow the framework's Workers guide even without that skill. The other product hand-offs in its table and the `sandbox-next/SKILL.md` hand-offs to `sandbox-stable` and `sandbox-migrate-to-next` stay unchanged. Use the linked public docs when a skill is unavailable.
 
 When Cloudflare skills are also installed in `~/.agents/skills`, omp 19.0.0 keeps vstack's bare names, lists a differing `cloudflare` as `agents/cloudflare` with one warning, and deduplicates an identical `wrangler` without warning.
 
@@ -236,20 +243,20 @@ House style allowlists `agents-sdk` under `single-spawn` for its `useAgent` argu
 
 The deploy-confirmation conflict with `web-fullstack` is accepted. `wrangler` and `cf-cli` keep the Upstream deploy, rollback, secret, and resource-creation guidance, while `web-fullstack` keeps its explicit deploy request and per-step confirmations for Nuxt. A Nuxt-on-Cloudflare request can match both. See [ADR 20261126-cloudflare-platform-skills-are-adapted-utility-skills](adr/20261126-cloudflare-platform-skills-are-adapted-utility-skills.md).
 
-At the Pin, the 16 skills contain 220 files totaling 703,678 bytes. The adapted plugin copies contain 220 files totaling 710,617 bytes. The 16 descriptions total 3,155 authored characters in both trees. The locked omp 19.0.0 put 1,427 characters of description hints for these skills into the prompt because it bounds and compresses descriptions.
+At the Pin, the 16 skills contain 220 files totaling 707,330 bytes. Their descriptions total 3,351 authored characters before adaptation.
 
 Recount the selected skills at the Pin with Bash:
 
 ```bash
 cache=~/.cache/vstack/upstreams/cloudflare
-pin=ff191de7d903788eceaf516a514ae7d3b56b924a
+pin=632f781b4a1f889050af7dbf70e83375135ba1ad
 skills=(agents-sdk basin cf-cli cloudflare cloudflare-email-service cloudflare-one
 	cloudflare-one-migrations durable-objects gateway-workers k2 sandbox-next
 	turnstile-spin web-perf workers-best-practices workers-profiling wrangler)
 paths=("${skills[@]/#/skills/}")
 git -C "$cache" ls-tree -lr "$pin" -- "${paths[@]}" |
 	awk '$2 == "blob" { files++; bytes += $4 } END { print files, "files,", bytes, "bytes" }'
-git -C "$cache" grep -h '^description: ' "$pin" -- "${paths[@]/%//SKILL.md}" |
+git -C "$cache" grep --threads=1 -h '^description: ' "$pin" -- "${paths[@]/%//SKILL.md}" |
 	bun -e 'const lines = (await Bun.stdin.text()).trimEnd().split("\n"); console.log(lines.length, "descriptions,", lines.reduce((n, line) => n + [...Bun.YAML.parse(line).description].length, 0), "characters");'
 ```
 

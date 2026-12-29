@@ -18,6 +18,8 @@ Every pressable control needs immediate `:active` feedback and an independent `:
 
 Browsers may paint a tap highlight. `-webkit-tap-highlight-color: transparent` can remove it where it conflicts with explicit press feedback, but keep equivalent feedback on every affected control. `touch-action: manipulation` on ordinary tappable controls permits panning and pinch zoom while avoiding double-tap delay where supported. Do not promise a universal 300ms improvement in modern browsers.
 
+The tap highlight property inherits. Pair its removal on the affected card with a visible `.card:active` state. Only suppress it globally in an app where every affected control supplies press feedback.
+
 Use `user-select: none` and `-webkit-user-select: none` only on controls whose labels should not be selected. A supported `-webkit-touch-callout: none` can suppress callouts on control-like links or images when justified. Keep addresses, messages, identifiers, body text, and input content selectable.
 
 ## Viewport and keyboard
@@ -53,11 +55,15 @@ Set actual field semantics before keyboard hints. Use `type="email"` or `type="t
 
 The platform names left and right insets physically. Map them deliberately when using logical CSS properties and bidirectional layouts. Keep base spacing when an inset is zero. Avoid double-counting insets already applied by a surrounding shell. Test landscape because side insets can matter too.
 
+For a fixed bar, set the row height on the inner row and add inset padding to the outer bar. Alternatively, use `box-sizing: border-box` and `height: calc(56px + env(safe-area-inset-bottom, 0px))` for a 56px row. Reserve that same total at the end of the page.
+
 A desktop or emulated browser can report zero for every inset. That establishes the zero-inset fallback only. A browser-supported safe-area override can exercise nonzero geometry, but report it as synthetic inset evidence, not a real notch. Real devices and standalone PWA mode need separate proof.
 
 ## Scroll and gesture ownership
 
 For an app whose nested scroll containers must not chain to the page, `overscroll-behavior: none` on the root can suppress unwanted overscroll behavior where supported. Keep normal document pull-to-refresh when it is useful. Inner sheet or chat scroll regions can use `overflow-y: auto` with `overscroll-behavior: contain` to stop chaining while retaining local scrolling. Do not install a blanket `touchmove` handler with `preventDefault` that blocks scrolling.
+
+Do not disable pull-to-refresh as a side effect of adding a tab bar. Change it only when it interferes with the requested interaction.
 
 For custom horizontal dragging, `touch-action: pan-y` leaves vertical panning to the browser. A vertical drag handle can use `pan-x`. Restrict `none` to a surface that truly handles every axis and does not block needed scrolling or zoom. A native scrolling carousel should normally use scroll snap rather than custom gesture interception.
 
