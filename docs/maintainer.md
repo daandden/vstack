@@ -262,7 +262,7 @@ git -C "$cache" grep --threads=1 -h '^description: ' "$pin" -- "${paths[@]/%//SK
 
 ### Web stack Utility
 
-`web-fullstack` is a vstack original and visible Utility, not the rejected UI-upstream `pick-ui-library`. Its normal description and explicit name expose frontend library choice and requested Vue and Nuxt setup and deployment, including fullstack Nuxt on Cloudflare. It adds no Addon catalog key or automatic judge selection. The Flow reader uses [UI SDK controls](adr/20261202-the-flow-reader-moves-its-controls-to-ui-sdk.md) and keeps its [compact design](adr/20261127-vstack-designs-with-openpencil-and-the-reader-theme-holds-the-compact-design.md). Its local server does not use the Cloudflare recipe.
+`web-fullstack` is a vstack original and visible Utility, not the rejected UI-upstream `pick-ui-library`. Its normal description and explicit name expose frontend library choice and requested Vue and Nuxt setup and deployment, including fullstack Nuxt on Cloudflare. It adds no Addon catalog key or automatic judge selection. The Flow reader uses [UI SDK controls](adr/20261202-the-flow-reader-moves-its-controls-to-ui-sdk.md). Its theme and components define its compact design until the user approves a Doop Design baseline. See [ADR 20261229-vstack-retires-fig-design-baselines](adr/20261229-vstack-retires-fig-design-baselines.md). Its local server does not use the Cloudflare recipe.
 
 The skill keeps advice read-only, preserves suitable installed packages and project tooling, and installs only task-required dependencies on an explicit setup request. For controls that native or installed components cannot cover, it recommends UI SDK. The app's manager installs `@ui-sdk/core` and its framework package, `@ui-sdk/vue` for Vue, and only Nuxt registers the module. The [UnoCSS recipe](../plugin/skills/web-fullstack/references/unocss-controls.md) keeps the app's tokens and local icon collection without importing `@ui-sdk/core/web.css`. web-fullstack owns stack choice and setup proof. The [ui-sdk Utility skill](../plugin/skills/ui-sdk/SKILL.md) owns library usage, not stack selection. Forms still use TanStack Form with omptype when needed. State and query tools stay optional.
 
@@ -279,11 +279,6 @@ Use the [frontend-stack Verify recipe](../.omp/skills/verify-vstack/features/fro
 The [local service reference](../plugin/skills/doop/references/local-service.md) and `scripts/doop-service.ts` own the launchd job `design.doop.local`, its release rules, and its update order. setup-vstack's machine check 15 reads that script's `check --json` report and only warns. setup-vstack runs `update` only after the user's approval.
 
 The [doop Verify recipe](../.omp/skills/verify-vstack/features/doop.md) covers Utility discovery, the script tests, the machine check, and held native journeys against a run-owned loopback Doop. Native model and live account use need explicit approval.
-
-#### Legacy `.fig` Design baselines
-
-[`open-pencil`](../plugin/skills/open-pencil/SKILL.md) stays a visible original for specs that already record a `.fig` Design baseline under the [OpenPencil ADR](adr/20261126-the-open-pencil-utility-hands-over-a-design-baseline-kept-in-pikpak.md). It fetches the recorded PikPak file ID with the `Read & write files` Personal Access Token, checks the SHA-256, and renders the exact nodes with strict font resolution without the editor. vstack stores no token. It no longer creates Design baselines or edits live documents. The [OpenPencil Verify recipe](../.omp/skills/verify-vstack/features/open-pencil.md) keeps the approved live-account fetch and file-mode journey.
-
 
 ## Decision register
 

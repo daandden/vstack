@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "major",
+  "entries": [
+    "Remove the `open-pencil` skill. `doop` does not read `.fig` files. If a spec records a `.fig` Design baseline, leave it unchanged as history. Before you build or verify against that spec again, create a new Design baseline with `doop` and approve it (ADR 20261229-vstack-retires-fig-design-baselines, #763)."
+  ]
+}

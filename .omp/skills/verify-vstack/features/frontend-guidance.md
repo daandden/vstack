@@ -10,7 +10,7 @@ The nine Emil-derived Utility skills load by description or direct invocation in
 - `frontend-review`: a fresh native code-review and its delegated Standards reviewer block an observed motion defect while preserving a supported browser-specific exception.
 - `frontend-source`: public register and maintenance commands account for every discovered source item and retain adapted classification through future-source planning.
 - `frontend-distribution`: a real package contains the MIT notice and excludes rejected source skills.
-- `frontend-utility-discovery`: a fresh omp session lists `ui-sdk`, `doop`, `open-pencil`, `ui-research`, and `fix-layout-shift` by description and command, outside the Addon catalog.
+- `frontend-utility-discovery`: a fresh omp session lists `ui-sdk`, `doop`, `ui-research`, and `fix-layout-shift` by description and command, outside the Addon catalog.
 - `frontend-shifts`: measured load and post-click shifts disappear after a scoped repair, with paired screenshots.
 - [Content robustness](frontend-robustness.md) adds realistic adverse-data, collection-boundary, and narrow-container proof through the same native and browser interfaces.
 - `frontend-motion`: [motion construction and diagnosis](frontend-motion.md) cover native main and worker edits, measured stutter, interruption, reduced motion, and a browser-qualified clip-path reveal.
@@ -133,10 +133,10 @@ SMOKE_DIR="$(readlink "$VERIFY_RUN_DIR/data/outside")/load"
 cp "$SMOKE_DIR/rpc.jsonl" "$VERIFY_RUN_DIR/utility-discovery-rpc.jsonl"
 cp "$SMOKE_DIR/skills.json" "$VERIFY_RUN_DIR/utility-discovery-skills.json"
 jq -r 'select(.id == "s" and .type == "response") | .data.systemPrompt[]' "$SMOKE_DIR/rpc.jsonl" > "$VERIFY_RUN_DIR/utility-discovery-prompt.txt"
-jq -e '.questions | (has("ui-sdk") or has("doop") or has("open-pencil") or has("ui-research") or has("fix-layout-shift")) | not' "$CHECKOUT/addon-questions.json"
+jq -e '.questions | (has("ui-sdk") or has("doop") or has("ui-research") or has("fix-layout-shift")) | not' "$CHECKOUT/addon-questions.json"
 ```
 
-In the native prompt's `<skills>` section, require `ui-sdk`, `doop`, `open-pencil`, `ui-research`, and `fix-layout-shift` with nonempty descriptions. In `plugin-load-summary.json`, require all five in `listedSkills` and `skillCommands`, and none in `hiddenSkills`. The commands come from the native `get_available_commands` response. In `utility-discovery-skills.json`, resolve each entry's `filePath` to its `SKILL.md` in `$CHECKOUT/plugin/skills` before Cleanup. The catalog check must return `true`. Retain these observations.
+In the native prompt's `<skills>` section, require `ui-sdk`, `doop`, `ui-research`, and `fix-layout-shift` with nonempty descriptions. In `plugin-load-summary.json`, require all four in `listedSkills` and `skillCommands`, and none in `hiddenSkills`. The commands come from the native `get_available_commands` response. In `utility-discovery-skills.json`, resolve each entry's `filePath` to its `SKILL.md` in `$CHECKOUT/plugin/skills` before Cleanup. The catalog check must return `true`. Retain these observations.
 
 Step `frontend-guidance-interface-discovery`: Compare the native `ui-research` description and invocation with `research` and `prototype`. Record the separate entries and their paths. The interface skill should cover existing products, general research should retain cited notes, and prototype should compare built versions. Record any missing or ambiguous boundary.
 

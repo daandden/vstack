@@ -1,5 +1,7 @@
 # The open-pencil Utility hands over a Design baseline kept in PikPak
 
+> Amended by [ADR 20261229-vstack-retires-fig-design-baselines](20261229-vstack-retires-fig-design-baselines.md). vstack removes the `open-pencil` Utility and retires `.fig` Design baselines, including those in existing specs.
+
 > Amended by [ADR 20261210-local-doop-owns-authoring-not-design-baselines](20261210-local-doop-owns-authoring-not-design-baselines.md). Local Doop replaces OpenPencil for new design work, including a later change to the Flow reader's design. The `.fig` and PikPak contract remains for existing baselines only. New baselines follow the project mode's Doop handoff. The older banner below is history.
 
 > Amended by [ADR 20261127-vstack-designs-with-openpencil-and-the-reader-theme-holds-the-compact-design](20261127-vstack-designs-with-openpencil-and-the-reader-theme-holds-the-compact-design.md). vstack no longer uses Doop, and a later change to the Flow reader's design goes through this Utility.

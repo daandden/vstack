@@ -1,5 +1,7 @@
 # Local Doop owns authoring, not Design baselines
 
+> Amended by [ADR 20261229-vstack-retires-fig-design-baselines](20261229-vstack-retires-fig-design-baselines.md). The exception for existing `.fig` files ends. Building or verifying against a spec that names one now requires a new Doop Design baseline that the user approves.
+
 For new vstack design work, omp uses the maintainer's local Doop through a Doop Utility rather than OpenPencil. The Utility targets named frames on the authorized loopback instance. The editable canvas and its revision history are not the Design baseline. A historical frame can render with today's styles and components. The user agreed to separate handoff forms in the replacement Flow, [Stage 1 Q1 and Q2](#decision-provenance).
 
 - In Standard mode, agree to a preview rendered from a frozen export of the selected frames. The export includes the rendered design and the dependencies needed to reproduce it with Doop unavailable. Keep the approved bytes in the maintainer's durable local store. Carry their locator, SHA-256, frame and state scope, and required behavior in the spec.
