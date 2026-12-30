@@ -300,7 +300,7 @@ question.check = (value, path) => {
 };
 const attachmentFields = { kind: enumeration("attachment"), type: enumeration("image", "video", "svg", "mermaid", "file", "trace", "evidence"), caption: string, origin: string };
 const attachment = optional(attachmentFields, { ref, description: string, path: string, unavailable: string });
-const mermaid = optional({ ...attachmentFields, type: enumeration("mermaid") }, { ref, description: string, path: string, unavailable: string, focus: strings });
+const mermaid = optional({ ...attachmentFields, type: enumeration("mermaid") }, { ref, description: string, path: string, narrow_path: string, unavailable: string, focus: strings });
 const artifact = optional({ ...attachmentFields, type: enumeration("artifact"), launch: string, revision: string }, { ref, description: string, url: string, runtime: enumeration("html", "local-app", "terminal"), bundle: object({ entry: string, files: array(object({ path: string, source: string })) }), unavailable: string });
 const taskStates = enumeration("pending", "active", "done", "skipped", "inapplicable");
 const checkOutcomes = enumeration("passed", "failed", "pending");

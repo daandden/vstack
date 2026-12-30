@@ -168,7 +168,7 @@ test("question context, choices, answers and figures keep their compact themed l
       writeFileSync(join(proof, `${name}.aria.txt`), await page.locator("body").ariaSnapshot());
     };
     expect(await figure.isVisible()).toBe(true);
-    await figure.locator("svg").waitFor();
+    await figure.getByText("Publish the release checklist", { exact: true }).waitFor();
     const optionPreview = retryQuestion.getByRole("img", { name: "Release checklist preview", exact: true });
     expect(await optionPreview.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBe(340);
     expect(await retryQuestion.getByText("Original checklist: keep the signed audit report.", { exact: true }).isVisible()).toBe(true);
@@ -177,11 +177,13 @@ test("question context, choices, answers and figures keep their compact themed l
     expect(narrowChoice.y).toBeGreaterThanOrEqual(narrowFigure.y + narrowFigure.height);
     await figure.press("ArrowRight");
     const inlinePan = await figure.evaluate(el => el.scrollLeft);
-    expect(inlinePan).toBeGreaterThan(0);
+    expect(inlinePan).toBe(0);
+    expect(await figure.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(page.url()).toBe(retryUrl);
     await capture("inline-reask-320");
 
     await page.setViewportSize({ width: 1280, height: 900 });
+    await figure.locator("svg").waitFor();
     const desktopChoice = (await choices.boundingBox())!;
     const desktopFigure = (await figure.boundingBox())!;
     expect(desktopChoice.y).toBeGreaterThanOrEqual(desktopFigure.y + desktopFigure.height);
@@ -204,7 +206,7 @@ test("question context, choices, answers and figures keep their compact themed l
     await page.setViewportSize({ width: 320, height: 900 });
     await enlarge.press("Enter");
     await enlarged.locator("svg").waitFor();
-    await overlay.getByRole("button", { name: "200%", exact: true }).click();
+    await overlay.getByRole("button", { name: "Zoom figure", exact: true }).press("Enter");
     await enlarged.press("ArrowRight");
     const enlargedPan = await overlay.locator(".figure-viewport").evaluate(el => el.scrollLeft);
     expect(enlargedPan).toBeGreaterThan(0);
@@ -223,7 +225,7 @@ test("question context, choices, answers and figures keep their compact themed l
     await page.goto(`${opened.live.url}#${retry.refs.retry}-figure-1`);
     await retryQuestion.getByText("Original checklist: keep the signed audit report.", { exact: true }).waitFor();
     await enlarge.click();
-    await overlay.getByText("Source", { exact: true }).click();
+    await overlay.getByRole("button", { name: "Source", exact: true }).click();
     expect(await overlay.getByText("Origin", { exact: true }).locator("+ dd").innerText()).toBe("path.mmd");
     await page.keyboard.press("Escape");
     expect(new URL(page.url()).hash).toBe(`#${retry.refs.retry}-figure-1`);

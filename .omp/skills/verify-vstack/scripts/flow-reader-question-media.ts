@@ -78,8 +78,9 @@ const pane: ScreenFixture = f => {
 		async act(page) { await page.keyboard.press('Home'); },
 		async check(page) {
 			await page.getByRole('heading', { name: title }).waitFor();
-			await page.getByRole('img').first().locator('svg').waitFor();
-			await page.getByRole('list', { name: 'Choices' }).getByRole('img').locator('svg').waitFor();
+			const drawing = page.viewportSize()!.width <= 560 ? 'ol' : 'svg';
+			await page.getByRole('img').first().locator(drawing).first().waitFor();
+			await page.getByRole('list', { name: 'Choices' }).getByRole('img').locator(drawing).waitFor();
 			await page.waitForFunction(() => window.scrollY === 0);
 		},
 	};
@@ -117,7 +118,7 @@ function popup(task: string): ScreenFixture {
 }
 
 export const questionMedia = {
-	1: waiting, 2: waiting, 3: waiting, 7: pane,
+	1: waiting, 2: waiting, 3: waiting, 7: pane, 8: pane,
 	9: popup('One Flow page link in every session'),
 	10: popup('One Flow page link in every session, also after an omp update'),
 };

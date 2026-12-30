@@ -231,15 +231,16 @@ async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
   if (endpoint !== "assets") return missing();
   let file: string;
   try { file = decodeURIComponent(m[4].slice(8)); } catch { return missing(); }
-  const a = s.attachments.find((a) => a.availability === "captured" && a.file === file);
+  const a = s.attachments.find((a) => a.availability === "captured" && (a.file === file || a.narrow?.file === file));
   if (!a || !/^[a-f0-9]{64}\/[A-Za-z0-9._-]+$/.test(file)) return missing();
   const path = store.asset(id, file);
   if (!path) return missing();
   const media = ["image", "video", "svg"].includes(a.type);
+  const name = a.narrow?.file === file ? a.narrow.name : a.name!;
   return response(req.method === "HEAD" ? null : Bun.file(path), 200, {
     "Content-Type": mime[extname(path)] ?? "application/octet-stream",
     "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
-    ...(!media ? { "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(a.name!)}` } : {}),
+    ...(!media ? { "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}` } : {}),
   });
 }
 

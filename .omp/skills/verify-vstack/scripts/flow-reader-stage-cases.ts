@@ -237,12 +237,11 @@ async function questions(f: Fixture) {
 		const enlarge = button(page, `Enlarge figure: ${designCaption}`);
 		await enlarge.press('Enter');
 		const dialog = page.getByRole('dialog', { name: designCaption });
-		const fit = dialog.getByRole('button', { name: 'Fit', exact: true });
-		const larger = dialog.getByRole('button', { name: '150%', exact: true });
-		await larger.click();
-		if (await larger.getAttribute('aria-pressed') !== 'true') throw Error('Figure zoom did not change');
-		await fit.click();
-		if (await fit.getAttribute('aria-pressed') !== 'true') throw Error('Fit did not restore figure scale');
+		const zoom = dialog.getByRole('button', { name: 'Zoom figure', exact: true });
+		await zoom.click();
+		if (await zoom.getAttribute('aria-pressed') !== 'true') throw Error('Figure zoom did not change');
+		await zoom.click();
+		if (await zoom.getAttribute('aria-pressed') !== 'false') throw Error('Second click did not restore figure scale');
 		await page.keyboard.press('Escape');
 		await dialog.waitFor({ state: 'hidden' });
 		if (!(await enlarge.evaluate(el => document.activeElement === el))) throw Error('Escape did not return figure focus');

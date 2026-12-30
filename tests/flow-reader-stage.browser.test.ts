@@ -310,7 +310,7 @@ async function assertFigureDialog(page: Page, caption: string) {
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: caption });
   await dialog.waitFor();
-  expect(await dialog.getByText("Source", { exact: true }).isVisible()).toBe(true);
+  expect(await dialog.getByRole("button", { name: "Source", exact: true }).isVisible()).toBe(true);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   expect(await trigger.evaluate(el => el === document.activeElement)).toBe(true);

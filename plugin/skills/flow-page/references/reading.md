@@ -34,11 +34,11 @@ Choose **Reader** to inspect the revision, switch the theme, or turn off single-
 
 Use `j` and `k`, or the down and up arrows, to move through menu rows. Enter follows the focused row. Escape or a click outside a menu closes it. With menus closed, `j` and `k` move between reading stops, and `h` and `l` move between views without wrapping. These shortcuts do not interrupt text entry or media controls.
 
-Diagrams keep their intrinsic label size rather than shrinking to fit a narrow screen. Swipe or scroll inside a wide diagram to read the rest. For keyboard panning, Tab to the diagram and use the arrow keys; those keys do not move the page's reading stop while the diagram has focus. Tab out to resume reading navigation. Captured Mermaid source and historical Pele SVGs follow the same rule in both themes.
+Diagrams keep their label size on a narrow page. A diagram can have a separate narrow drawing. Otherwise the page lists the parts of a flowchart in arrow order. Scroll inside a wide historical drawing or focus it and use the arrow keys.
 
 A question shows its full explanation, Today facts, Term notes and links to the Background, Results and Topic notes. On a repeated question you see each earlier answer beside what came of it. Each option shows its effect, the reason for a recommendation if present, its pros and its cons. Answer in the picker.
 
-Choose **Enlarge** beside the caption to open a figure. Use **Fit** or a zoom step, and open **Source** for its origin. Escape and **Close** return focus to **Enlarge**.
+Click a figure or focus it and press Enter to enlarge it. Click or press Enter again to zoom in or out. Drag or use the arrow keys to move. The small map shows which part you see. Choose the caption or **Source** to see the origin. Escape and **Close** return focus to the figure.
 
 Old links to Details, Why and Sources open the question. To see the source of a Today fact, run `flow-page show`.
 

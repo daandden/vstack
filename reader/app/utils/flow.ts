@@ -256,13 +256,23 @@ function readingSections(flow: Flow, entries: Entry[]): ReadingSection[] {
   return ordered;
 }
 
+export function diagramResult(result: ResultView) {
+  const doc = result.doc;
+  if (!doc || doc.sections.length !== 1 || doc.limitations.length || doc.citations.length) return;
+  const section = doc.sections[0]!;
+  const block = section.blocks[0];
+  if (!block || section.blocks.length !== 1 || !("figure" in block)) return;
+  const figure = result.shown.find(a => a.id === block.figure);
+  if (figure?.type === "mermaid" && figure.availability === "captured") return { section, figure };
+}
+
 function finishedSections(flow: Flow, sections: ReadingSection[]) {
   const output: ReadingSection[] = [];
   for (let i = 0; i < sections.length; i++) {
     const first = sections[i]!;
     if (first.type === "entry" && first.block.kind === "result" && first.block.stage) {
       const last = flow.stage.get(first.block.stage)!.results.at(-1);
-      if (last?.id === first.id && (last.metrics || hasRows(last))) {
+      if (last?.id === first.id && (last.metrics || hasRows(last) || diagramResult(last))) {
         output.push({ ...first, expanded: true });
         continue;
       }

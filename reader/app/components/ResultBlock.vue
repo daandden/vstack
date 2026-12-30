@@ -42,6 +42,7 @@ const resultTime = computed(() => {
   if (shape === "document" || shape === "metrics") return shortReadingTime(captured);
 });
 const sources = computed(() => props.r.doc?.sourceTexts ?? []);
+const diagram = computed(() => diagramResult(props.r));
 const review = computed(() => props.r.review ? reviewFor(props.r, f.value.firstReview) : undefined);
 const header = computed(() => rowHeader(props.r, f.value));
 const heading = computed(() => header.value ?? reviewHeader(props.r, review.value));
@@ -67,7 +68,10 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
       <EntryAsks v-if="!header" :questions="r.questions" :stage="r.stage" />
     </header>
     <header v-else class="grid gap-1">
-      <div v-if="r.metrics" class="meta"><span><span v-html="inline(r.metrics.workload)" /><template v-if="r.captured"> · <time :datetime="r.captured">{{ shortReadingTime(r.captured) }}</time></template><template v-if="r.revision > 1"> · revision {{ r.revision }}</template></span></div>
+      <div v-if="diagram" :id="`${diagram.section.anchor}-row`" class="meta">
+        <span :id="diagram.section.anchor">{{ diagram.section.heading }}<template v-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template><template v-if="r.revision > 1"> · revision {{ r.revision }}</template></span>
+      </div>
+      <div v-else-if="r.metrics" class="meta"><span><span v-html="inline(r.metrics.workload)" /><template v-if="r.captured"> · <time :datetime="r.captured">{{ shortReadingTime(r.captured) }}</time></template><template v-if="r.revision > 1"> · revision {{ r.revision }}</template></span></div>
       <p v-else class="meta" :data-state="r.correction ? 'failed' : draft || quizState === 'in progress' ? 'in-progress' : 'finished'"><span class="state-dot" aria-hidden="true" />{{ latest ? 'Latest result' : 'Result' }} · {{ SHAPE_LABELS[r.demo ? 'demo' : r.shape] }} · {{ draft ? 'draft, ' : '' }}revision {{ r.revision }}<template v-if="r.correction || r.corrects.length"> · {{ r.correction ? 'corrected' : 'correction' }}</template><template v-if="r.edit !== undefined"> · Edit {{ r.edit }}</template><span v-if="quizState" role="status"> · lesson {{ quizState }}</span><template v-else-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template></p>
       <h2 :id="`${r.anchor}-title`" v-html="inline(r.title)" />
       <p v-if="r.summary && !r.correction" class="result-summary max-w-[680px]" v-html="inline(r.summary)" />
@@ -79,6 +83,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     <p v-if="r.summary && r.correction" class="max-w-[680px]" v-html="inline(r.summary)" />
     <AttachmentFigure v-if="lead" :a="lead" :anchor="`${r.anchor}-${lead.id}`" />
     <ReviewSummary v-if="review" :review="review" />
+    <AttachmentFigure v-else-if="diagram" :a="diagram.figure" :anchor="`${diagram.section.anchor}-f1`" class="diagram-result" />
     <DocumentBody v-else-if="r.doc" :r="r" :doc="r.doc" />
     <DemoBody v-else-if="r.demo" :r="r" :demo="r.demo" />
     <ArtifactView v-else-if="r.artifact && shown.get(r.artifact)" :a="shown.get(r.artifact)!" :runtime="f.runtimes[r.artifact]" :anchor="r.anchor" :heading="r.title" />
@@ -127,6 +132,11 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 .result[data-shape="metrics"], .result[data-shape="metrics"] > header { gap: 10px; text-wrap: wrap; }
 .result[data-shape="metrics"] > header .meta { color: var(--color-subtext0); }
 .result[data-shape="metrics"] > header h2 { font-weight: var(--font-weight-bold); text-wrap: wrap; }
+.result:has(> .diagram-result), .result:has(> .diagram-result) > header { gap: 10px; text-wrap: wrap; }
+.result:has(> .diagram-result) > header .meta { color: var(--color-subtext0); }
+.result:has(> .diagram-result) > header h2 { font-weight: var(--font-weight-bold); text-wrap: pretty; }
+.result:has(> .diagram-result) > header .result-summary { max-inline-size: none; }
+.diagram-result { margin-block: var(--spacing-1); }
 .result[data-shape="document"] > header > .result-summary { text-wrap: wrap; }
 .result[data-shape="document"] .result-summary + .result-provenance { margin-block-start: 6px; }
 .result-attachment { position: relative; }

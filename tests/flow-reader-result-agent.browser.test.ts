@@ -144,8 +144,8 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
     await action("Enlarge figure: Two release paths", "setOpen", true);
     const enlarged = page.getByRole("dialog", { name: "Two release paths" });
     await enlarged.waitFor();
-    await action("150%", "setPressed", true);
-    expect(await enlarged.getByRole("button", { name: "150%", pressed: true }).isVisible()).toBe(true);
+    await action("Zoom figure", "setPressed", true);
+    expect(await enlarged.getByRole("button", { name: "Zoom figure", pressed: true }).isVisible()).toBe(true);
     await action("Source", "setOpen", true);
     await enlarged.getByText("Mermaid diagram, drawn by Pele", { exact: true }).waitFor();
     await action("Two release paths", "setOpen", false);

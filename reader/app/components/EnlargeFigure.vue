@@ -1,45 +1,14 @@
 <script setup lang="ts">
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@ui-sdk/vue/dialog";
-import { Toggle } from "@ui-sdk/vue/toggle";
 import { tab } from "~/composables/navigation";
 
-const { title, captionInRow, note } = defineProps<{ title: string; captionInRow?: boolean; note?: string }>();
+const { title, captionInRow, note, large } = defineProps<{ title: string; captionInRow?: boolean; note?: string; large?: boolean }>();
 const trigger = useTemplateRef<{ $el: HTMLButtonElement }>("trigger");
-const viewport = useTemplateRef<HTMLElement>("viewport");
 const opened = shallowRef(false);
-const zoom = shallowRef(1);
-const levels = [[1, "Fit"], [1.5, "150%"], [2, "200%"]] as const;
-
-function setZoom(next: number) {
-  const el = viewport.value;
-  if (!el || zoom.value === next) return;
-  const old = zoom.value;
-  const x = el.scrollLeft;
-  const y = el.scrollTop;
-  zoom.value = next;
-  void nextTick(() => {
-    if (zoom.value !== next) return;
-    el.scrollTo({
-      left: next === 1 ? 0 : (x + el.clientWidth / 2) * next / old - el.clientWidth / 2,
-      top: next === 1 ? 0 : (y + el.clientHeight / 2) * next / old - el.clientHeight / 2,
-      behavior: "instant",
-    });
-  });
-}
-
-function pan(event: KeyboardEvent) {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const el = viewport.value!;
-  const x = event.key === "ArrowLeft" ? -40 : event.key === "ArrowRight" ? 40 : 0;
-  const y = event.key === "ArrowUp" ? -40 : event.key === "ArrowDown" ? 40 : 0;
-  if (!x && !y) return;
-  event.stopPropagation();
-  if (!(x && el.scrollWidth > el.clientWidth || y && el.scrollHeight > el.clientHeight)) return;
-  event.preventDefault();
-  el.scrollBy({ left: x, top: y, behavior: "instant" });
-}
-
-watch(opened, open => { if (!open) zoom.value = 1; });
+const zoomed = shallowRef(false);
+const mounted = shallowRef(false);
+onMounted(() => { mounted.value = true; });
+watch(opened, open => { if (!open) zoomed.value = false; });
 watch(tab, () => { opened.value = false; });
 </script>
 
@@ -47,29 +16,25 @@ watch(tab, () => { opened.value = false; });
   <div class="figure-embed">
     <Dialog v-model:open="opened">
       <figure class="figure-frame">
-        <DialogTrigger ref="trigger" class="decision-visual" :aria-label="`Enlarge figure: ${title}`">
+        <DialogTrigger ref="trigger" class="decision-visual" :class="{ large }" :aria-label="`Enlarge figure: ${title}`">
           <slot name="media" :enlarged="false" />
         </DialogTrigger>
         <figcaption v-if="!captionInRow">{{ title }}<template v-if="note">{{ " " }}<span v-html="inline(note)" /></template></figcaption>
       </figure>
-      <DialogBackdrop class="figure-backdrop" />
-      <DialogContent :aria-label="title" class="figure-dialog" :final-focus="() => trigger?.$el" @keydown.capture="pan">
-        <header class="dialog-header">
-          <DialogTitle class="dialog-title">{{ title }}</DialogTitle>
-          <DialogClose class="dialog-close" aria-label="Close figure">Close <span class="ms-2" aria-hidden="true">Esc</span></DialogClose>
-        </header>
-        <div ref="viewport" class="figure-viewport" tabindex="0" aria-label="Figure viewport">
-          <div class="figure-scale" :style="{ '--figure-scale': zoom }"><slot name="media" :enlarged="true" /></div>
-        </div>
-        <div class="zoom-row">
-          <Toggle v-for="[value, label] in levels" :key="value" :pressed="zoom === value" @pressed-change="setZoom(value)">{{ label }}</Toggle>
-          <p class="zoom-help quiet">Arrow keys move the figure when it is larger than the window.</p>
-        </div>
-        <DialogDescription v-if="$slots.description">
-          <template #render="{ props }"><div v-bind="props" class="figure-description grid gap-1.5"><slot name="description" /></div></template>
-        </DialogDescription>
-        <slot name="source" />
-      </DialogContent>
+      <Teleport to="#__nuxt" :disabled="!mounted">
+        <DialogBackdrop class="figure-backdrop" />
+        <DialogContent :aria-label="title" class="figure-dialog" :class="{ large, zoomed }" initial-focus=".figure-zoom" :final-focus="() => trigger?.$el">
+          <header class="dialog-header">
+            <slot name="caption"><DialogTitle class="dialog-title">{{ title }}</DialogTitle></slot>
+            <span class="controls"><template v-if="zoomed || large">{{ zoomed ? 'drag to move' : 'click to zoom in' }} · </template><DialogClose class="dialog-close" aria-label="Close figure"><kbd>Esc</kbd> close</DialogClose></span>
+          </header>
+          <FigureViewport v-model="zoomed"><slot name="media" :enlarged="true" /></FigureViewport>
+          <DialogDescription v-if="$slots.description">
+            <template #render="{ props }"><div v-bind="props" class="figure-description grid gap-1.5"><slot name="description" /></div></template>
+          </DialogDescription>
+          <slot name="source" />
+        </DialogContent>
+      </Teleport>
     </Dialog>
   </div>
 </template>
@@ -79,38 +44,39 @@ watch(tab, () => { opened.value = false; });
 .decision-visual { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--color-base); padding: var(--spacing-4); border-radius: 6px; text-align: start; cursor: zoom-in; }
 .decision-visual:has(img) { background: transparent; padding: 0; }
 .decision-visual:has(img) :deep(img) { justify-self: center; }
+.decision-visual.large { padding: var(--spacing-3); }
 @media (width <= 560px) { .decision-visual { padding: var(--spacing-3); } }
 .decision-visual :deep(.diagram) { background: transparent; padding: 0; }
 figcaption { color: var(--color-subtext0); font-size: var(--text-small); line-height: var(--leading-small); }
-.figure-backdrop { position: fixed; inset: 0; background: var(--color-scrim); }
+.figure-backdrop { position: fixed; inset: 0; background: var(--color-base); opacity: 0.9; }
 .figure-dialog {
+  --inset: var(--spacing-4);
   position: fixed;
-  inset: calc(var(--bar) + 20px) 0 auto;
+  inset: var(--inset) 0 auto;
   margin: 0 auto;
-  inline-size: min(calc(100% - var(--spacing-6) * 2), 80rem);
-  max-block-size: calc(100dvh - var(--bar) - 40px);
-  padding: calc(var(--spacing-4) - 1px);
+  inline-size: min(calc(100% - var(--inset) * 2), 80rem);
+  max-block-size: calc(100dvh - var(--inset) * 2);
+  padding: 14px var(--spacing-4);
   overflow: auto;
   overscroll-behavior: contain;
   display: grid;
-  gap: var(--spacing-2);
-  border: 1px solid var(--color-line);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  border: 1px solid var(--color-surface1);
   border-radius: var(--radius-lg);
   background: var(--color-mantle);
+  box-shadow: 0 12px 32px oklch(0% 0 none / 35%);
   color: var(--color-text);
   overflow-wrap: anywhere;
+  text-wrap: wrap;
 }
+.figure-dialog.large { --inset: var(--spacing-1); padding: 10px var(--spacing-2); }
+.figure-dialog.zoomed { --inset: var(--spacing-2); padding: var(--spacing-3) 14px; }
+:global(body:has(.figure-dialog.large.zoomed)) { min-block-size: min(100dvh, 890px); }
 .figure-dialog[data-open] { visibility: visible; }
-.dialog-header, .zoom-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1) var(--spacing-2); }
-.dialog-header { min-block-size: var(--spacing-control); justify-content: space-between; }
-.dialog-title { font: inherit; font-weight: var(--font-weight-semibold); }
-.dialog-close { align-self: stretch; padding-inline: var(--spacing-3); border-radius: var(--radius-sm); color: var(--color-subtext1); cursor: pointer; }
-.figure-viewport { border-radius: 6px; background: var(--color-base); padding: var(--spacing-2); max-block-size: 55dvh; overflow: auto; overscroll-behavior: contain; }
-.figure-scale { inline-size: calc(100% * var(--figure-scale)); }
-.figure-scale :deep(img) { inline-size: 100%; }
-.figure-scale :deep(.diagram) { padding: 0; background: transparent; }
-.zoom-row { font-size: var(--text-small); }
-.zoom-help { color: var(--color-subtext0); }
-.zoom-row > button { min-block-size: var(--spacing-control); padding-inline: calc(var(--spacing-3) - 1px); border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--color-subtext1); font-size: var(--text-body); line-height: var(--leading-body); cursor: pointer; }
-.zoom-row > [data-pressed] { border-color: var(--color-surface1); color: var(--color-text); }
+.dialog-header { display: flex; align-items: start; gap: 6px; flex-wrap: wrap; }
+.dialog-title { font: inherit; }
+.controls { margin-inline-start: auto; color: var(--color-subtext0); font-size: var(--text-small); line-height: var(--leading-small); }
+.dialog-close { cursor: pointer; }
+.dialog-close kbd { font: inherit; color: inherit; padding-inline: 5px; border: none; background: var(--color-surface0); }
 </style>

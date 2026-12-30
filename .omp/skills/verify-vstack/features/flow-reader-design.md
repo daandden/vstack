@@ -89,7 +89,7 @@ The driver sets the viewport in CSS pixels. Check each fixture separately in bot
 | `questions/answered` | 880×1100 | Both | Old Flow Q7 open with its answer retained in the card |
 | `questions/explanation` | 880×1221 | Both | Visible facts, terms, links and earlier answers |
 | `questions/earlier-later` | 880×1540 | Both | Earlier and Later open, including Assumed picks |
-| `questions/enlarged` | 880×720 | Both | Enlarged figure, description, Fit, zoom steps, and Source |
+| `questions/enlarged` | 880×720 | Both | Enlarged figure, description, click to zoom and back, and Source |
 | `questions/no-recommendation` | 880×1072 | Both | Reason for no recommendation |
 | `history/finished` | 880×1100 | Both | Finished Stage with historical rounds and Summary |
 | `history/pick`, `reading`, `ambiguous`, `words`, `cancelled`, `timed-out`, `empty`, `headless`, `asked-again`, `retired`, `reading-corrected`, `reopened` | 880×1132 | Both | One opened row per answer state |

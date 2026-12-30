@@ -11,9 +11,16 @@
   const near = (actual, expected) => actual.every((value, index) => Math.abs(value - expected[index]) <= 3);
   const theme = document.querySelector('button[aria-pressed="true"]')?.textContent?.trim();
   assert(theme === 'Light' || theme === 'Dark', 'Select Light or Dark explicitly before auditing');
-  const colors = theme === 'Light'
-    ? { cart: '#40a02b', stock: '#df8e1d', retry: '#d20f39', payment: '#1e66f5', reader: '#ea76cb', database: '#179299', service: '#fe640b', text: '#4c4f69', mauve: '#8839ef', base: '#eff1f5' }
-    : { cart: '#a6e3a1', stock: '#f9e2af', retry: '#f38ba8', payment: '#89b4fa', reader: '#f5c2e7', database: '#94e2d5', service: '#fab387', text: '#cdd6f4', mauve: '#cba6f7', base: '#1e1e2e' };
+  const sample = document.createElement('span');
+  document.body.append(sample);
+  const colors = Object.fromEntries(Object.entries({
+    cart: 'green', stock: 'yellow', retry: 'red', payment: 'blue', reader: 'pink',
+    database: 'teal', service: 'peach', text: 'text', mauve: 'mauve', base: 'base',
+  }).map(([id, name]) => {
+    sample.style.color = `var(--color-${name})`;
+    return [id, getComputedStyle(sample).color];
+  }));
+  sample.remove();
   const diagrams = [];
   for (const host of document.querySelectorAll('.diagram[data-render="drawn"]')) {
     const root = host.shadowRoot;

@@ -1,6 +1,6 @@
 // Keep Pele's paths, labels and vertical layout. Each independent edge gets the
 // centre of its row, with equal space on either side for the two explanations.
-export function alignDiagramRows(svg: SVGSVGElement) {
+export function alignDiagramRows(svg: SVGSVGElement, enlarged = false) {
   const nodes = svg.querySelectorAll<SVGGElement>(".pele-node");
   const centre = svg.querySelector<SVGRectElement>(".pele-edge-label rect")!;
   const x = centre.x.baseVal.value + centre.width.baseVal.value / 2;
@@ -11,6 +11,18 @@ export function alignDiagramRows(svg: SVGSVGElement) {
     halfGap = Math.min(halfGap, Math.abs(x - offset.e) - width / 2);
     column = Math.max(column, width);
   }
+  if (enlarged) {
+    const pitch = 114;
+    const height = nodes.length / 2 * pitch - 22;
+    svg.height.baseVal.value = height + 2;
+    const move = (selector: string) => {
+      for (const [i, group] of svg.querySelectorAll<SVGGElement>(selector).entries()) {
+        group.style.transform = `translateY(${i * pitch + 47 - nodes[i * 2]!.transform.baseVal.getItem(0).matrix.f}px)`;
+      }
+    };
+    move(".pele-edge");
+    move(".pele-edge-label");
+  }
   svg.removeAttribute("viewBox");
   svg.style.width = "100%";
   svg.style.height = `${svg.height.baseVal.value}px`;
@@ -19,11 +31,18 @@ export function alignDiagramRows(svg: SVGSVGElement) {
     const rect = node.querySelector("rect")!;
     const offset = node.transform.baseVal.getItem(0).matrix;
     const left = offset.e < x ? "1px" : `calc(50% + ${halfGap}px)`;
-    node.style.transform = `translate(${left}, ${offset.f}px)`;
+    const y = enlarged ? 47 + Math.round((offset.f - 30) / 70) * 114 : offset.f;
+    node.style.transform = `translate(${left}, ${y}px)`;
     rect.setAttribute("x", "0");
     rect.style.width = `calc(50% - ${halfGap + 1}px)`;
-    rect.y.baseVal.value += 1;
-    rect.height.baseVal.value -= 2;
+    if (enlarged) {
+      rect.y.baseVal.value = -45.5;
+      rect.height.baseVal.value = 91;
+      for (const [i, line] of node.querySelectorAll("tspan").entries()) line.setAttribute("y", String(i * 27 - 7));
+    } else {
+      rect.y.baseVal.value += 1;
+      rect.height.baseVal.value -= 2;
+    }
   }
   return `
     :host { inline-size: 100%; }
@@ -37,5 +56,7 @@ export function alignDiagramRows(svg: SVGSVGElement) {
     .pele-label { transform: translateX(12px); text-anchor: start; }
     .pele-label tspan:first-child { font-weight: var(--font-weight-semibold); }
     .pele-label tspan + tspan { fill: var(--color-subtext0); }
+    ${enlarged ? `.pele-label { font-size: 19px; transform: translateX(20px); }
+    .pele-edge-label text { font-size: 15px; }` : ""}
   `;
 }

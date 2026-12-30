@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core';
 import { charts, measurements, topics } from './flow-reader-measurements.ts';
 import type { Fixture } from './flow-reader-capture.ts';
 import { questionMedia } from './flow-reader-question-media.ts';
+import { figures } from './flow-reader-figures.ts';
 import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import { reviewFixtures } from './flow-reader-review.ts';
 import { reask } from './flow-reader-reask.ts';
@@ -55,5 +56,6 @@ export const fixtures: Partial<Record<number, ScreenFixture>> = {
 	62: measurements, 63: measurements, 64: charts, 65: charts, 66: charts,
 	48: comparison, 49: comparison, 57: tickets, 58: tickets, 59: timeline,
 	...reviewFixtures,
+	...figures,
 };
 export const pageStates: Partial<Record<string, ScreenFixture>> = {};

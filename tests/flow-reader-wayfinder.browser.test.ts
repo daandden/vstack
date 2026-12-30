@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
+import { actThroughReader } from "./support/reader-agent.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin/skills/flow-page/scripts/flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-wayfinder-")));
@@ -47,9 +48,11 @@ test("the Overview draws ticket dependencies and opens the tracker from the enla
     const image = figure.getByRole("img", { name: /Tickets and what blocks what/ });
     await image.locator("svg").waitFor();
     expect(await image.locator("text").allTextContents()).toContain("Decide storage");
-    const trigger = figure.getByRole("button", { name: "Enlarge ticket map" });
-    await trigger.click();
+    await image.click();
     const pane = page.getByRole("dialog", { name: "Ticket map" });
+    await pane.waitFor({ timeout: 3000 });
+    await actThroughReader(page, "Zoom figure", "setPressed", true);
+    await pane.getByRole("img", { name: "Figure position" }).waitFor();
     expect(await pane.getByRole("listitem").filter({ hasText: "Decide reader" }).innerText()).toContain("Blocked by storage, scope");
     await pane.getByRole("link", { name: "Decide storage" }).focus();
     const popup = context.waitForEvent("page");
@@ -75,7 +78,7 @@ test("local ticket paths are selectable text and Enter does not navigate", async
     const page = await context.newPage();
     await page.goto(opened.live.url);
     await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Enlarge ticket map" }).click();
+    await page.getByRole("button", { name: "Enlarge figure: Ticket map" }).click();
     const local = page.getByRole("dialog").getByRole("listitem").filter({ hasText: url });
     expect(await local.isVisible()).toBe(true);
     expect(await local.getByRole("link").count()).toBe(0);
@@ -90,7 +93,7 @@ test("live map revisions preserve a retained ticket selection and update the fig
     const page = await context.newPage();
     await page.goto(opened.live.url);
     await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
-    const trigger = page.getByRole("button", { name: "Enlarge ticket map" });
+    const trigger = page.getByRole("button", { name: "Enlarge figure: Ticket map" });
     await trigger.click();
     const map = page.getByRole("dialog", { name: "Ticket map" });
     const storage = map.getByRole("link", { name: "Decide storage" });
@@ -125,7 +128,7 @@ test("empty and single-ticket maps stay readable at 320px and with enlarged text
       const pane = page.getByRole("figure", { name: /^Tickets ·/ });
       if (!tickets.length) expect(await pane.getByText("No tickets charted yet.").isVisible()).toBe(true);
       else {
-        await pane.getByRole("button", { name: "Enlarge ticket map" }).click();
+        await pane.getByRole("button", { name: "Enlarge figure: Ticket map" }).click();
         const node = page.getByRole("dialog").getByRole("link", { name: long.trim(), exact: true });
         expect((await node.innerText()).trim()).toBe(long.trim());
       }

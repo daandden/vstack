@@ -56,14 +56,15 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#${submitted.refs.doc}-s1`);
     const diagram = page.getByRole("img", { name: "Checkout decision diagram 1", exact: true });
-    await diagram.locator("svg").waitFor();
+    await diagram.getByText("Fixed paint", { exact: true }).waitFor();
+    expect(await diagram.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const figure = page.locator('[data-shape="document"] .doc-section figure').first();
     expect(await figure.getByRole("button", { name: "Source", exact: true }).count()).toBe(0);
     const enlarge = figure.getByRole("button", { name: "Enlarge figure: Checkout decision diagram 1" });
     await enlarge.press("Enter", { timeout: 4000 });
     const dialog = page.getByRole("dialog", { name: "Checkout decision diagram 1" });
     await dialog.getByRole("img", { name: "Checkout decision diagram 1" }).waitFor();
-    expect(await dialog.getByRole("button", { name: "150%" }).isVisible()).toBe(true);
+    expect(await dialog.getByRole("button", { name: "Zoom figure" }).isVisible()).toBe(true);
     const disclosure = dialog.getByRole("button", { name: "Source", exact: true });
     expect(await disclosure.getAttribute("aria-expanded")).toBe("false");
     await disclosure.press("Enter");
@@ -76,6 +77,8 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
     expect(await enlarge.evaluate(el => document.activeElement === el)).toBe(true);
     expect(await page.locator('[data-shape="document"] .doc-section figure.code[data-language="text"] pre code').textContent()).toBe(plain);
     expect(await page.locator("figure.code figcaption").innerText()).toBe("text · docs/example.txt:1");
+    await page.setViewportSize({ width: 880, height: 800 });
+    await diagram.locator("svg").waitFor();
     const paints = () => diagram.evaluate((host) => {
       const root = host.shadowRoot!;
       const canvas = document.createElement("canvas");

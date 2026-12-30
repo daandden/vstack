@@ -285,14 +285,15 @@ test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader'
   await context.close();
 }, 120_000);
 
-test.each(["mermaid", "svg"] as const)("narrow readers preserve %s label size and allow keyboard panning without page overflow", async (type) => {
+test.each(["mermaid", "svg"] as const)("narrow readers reflow %s or pan a historical capture without shrinking its labels", async (type) => {
   const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Reading a wide diagram"]);
   const source = join(root, `wide.${type === "mermaid" ? "mmd" : "svg"}`);
   if (type === "mermaid") writeFileSync(source, [
     "flowchart LR",
+    '  d["Continue reading the next contribution"]',
     '  a["Read the first contribution"] --> b["Answer the current question"]',
     '  b --> c["Keep the earlier contribution in place"]',
-    '  c --> d["Continue reading the next contribution"]',
+    '  c --> d',
   ].join("\n"));
   else copyFileSync(CAPTURED_SVG, source);
   const bytes = readFileSync(source);
@@ -311,10 +312,24 @@ test.each(["mermaid", "svg"] as const)("narrow readers preserve %s label size an
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#${opened.stage}`);
     const figure = page.getByRole("img", { name: "Wide reading diagram" });
-    await figure.locator("svg").waitFor();
+    await figure.locator(type === "mermaid" ? "ol" : "svg").waitFor();
     for (const width of [1280, 360]) for (const theme of ["Light", "Dark"]) {
       await page.setViewportSize({ width, height: 900 });
       await setReaderTheme(page, theme);
+      if (width === 360 && type === "mermaid") {
+        const parts = figure.locator("li");
+        await parts.first().waitFor();
+        expect(await parts.allTextContents()).toEqual(["Read the first contribution", "Answer the current question", "Keep the earlier contribution in place", "Continue reading the next contribution"]);
+        expect(await parts.first().evaluate(el => getComputedStyle(el).fontSize)).toBe("14px");
+        expect(await figure.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await figure.press("Enter");
+        const enlarged = page.getByRole("dialog", { name: "Wide reading diagram" });
+        await enlarged.locator("svg").waitFor();
+        await page.keyboard.press("Escape");
+        await enlarged.waitFor({ state: "hidden" });
+        continue;
+      }
+      await figure.locator("svg").waitFor();
       const geometry = await figure.evaluate((host) => ({
         fonts: [...host.shadowRoot!.querySelectorAll("text")].filter((t) => t.textContent?.trim()).map((t) => {
           const matrix = t.getScreenCTM()!;
@@ -413,11 +428,11 @@ test("figures retain caption, formatted description and Source when a question s
     await actThroughReader(page, "Enlarge figure: Narrow flow", "setOpen", true);
     const dialog = page.getByRole("dialog", { name: "Narrow flow", exact: true });
     expect(await dialog.getByRole("heading", { name: "Narrow flow", exact: true }).count()).toBe(1);
-    const zoom = (level: string) => dialog.getByRole("button", { name: level, exact: true });
-    expect(await zoom("Fit").getAttribute("aria-pressed")).toBe("true");
-    await actThroughReader(page, "150%", "setPressed", true);
-    expect(await zoom("150%").getAttribute("aria-pressed")).toBe("true");
-    await zoom("150%").focus();
+    const zoom = dialog.getByRole("button", { name: "Zoom figure", exact: true });
+    expect(await zoom.getAttribute("aria-pressed")).toBe("false");
+    await actThroughReader(page, "Zoom figure", "setPressed", true);
+    expect(await zoom.getAttribute("aria-pressed")).toBe("true");
+    await zoom.focus();
     const viewport = dialog.locator('[aria-label="Figure viewport"]');
     const beforePan = await viewport.evaluate(el => el.scrollLeft);
     const readingUrl = page.url();
@@ -425,10 +440,8 @@ test("figures retain caption, formatted description and Source when a question s
     expect(await viewport.evaluate(el => el.scrollLeft)).toBeGreaterThan(beforePan);
     expect(page.url()).toBe(readingUrl);
     expect(await dialog.evaluate(el => getComputedStyle(el).borderTopLeftRadius)).toBe("8px");
-    await actThroughReader(page, "200%", "setPressed", true);
-    expect(await zoom("200%").getAttribute("aria-pressed")).toBe("true");
-    await actThroughReader(page, "Fit", "setPressed", true);
-    expect(await zoom("Fit").getAttribute("aria-pressed")).toBe("true");
+    await actThroughReader(page, "Zoom figure", "setPressed", false);
+    expect(await zoom.getAttribute("aria-pressed")).toBe("false");
     const diagramSourceRow = dialog.getByRole("button", { name: "Source", exact: true });
     expect(await diagramSourceRow.getAttribute("aria-expanded")).toBe("false");
     await actThroughReader(page, "Source", "setOpen", true);

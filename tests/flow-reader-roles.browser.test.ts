@@ -30,22 +30,13 @@ afterAll(async () => {
 });
 
 const ROLES = ["ok", "warn", "bad", "changed", "actor", "store", "external"] as const;
-const ACCENTS = {
-  Light: {
-    ok: [64, 160, 43], warn: [223, 142, 29], bad: [210, 15, 57], changed: [30, 102, 245],
-    actor: [234, 118, 203], store: [23, 146, 153], external: [254, 100, 11],
-  },
-  Dark: {
-    ok: [166, 227, 161], warn: [249, 226, 175], bad: [243, 139, 168], changed: [137, 180, 250],
-    actor: [245, 194, 231], store: [148, 226, 213], external: [250, 179, 135],
-  },
-};
+const ACCENTS = { ok: "green", warn: "yellow", bad: "red", changed: "blue", actor: "pink", store: "teal", external: "peach" };
 const near = (actual: number[], expected: number[]) => actual.every((n, i) => Math.abs(n - expected[i]!) <= 3);
 const luminance = (rgb: number[]) => rgb.map((n) => n / 255).map((n) => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
   .reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i]!, 0);
 
 async function paints(figure: Locator) {
-  return figure.evaluate((host) => {
+  return figure.evaluate((host, accents) => {
     const svg = host.shadowRoot!.querySelector("svg")!;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
@@ -56,7 +47,14 @@ async function paints(figure: Locator) {
       ctx.fillRect(0, 0, 1, 1);
       return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
     };
-    return Object.fromEntries([...svg.querySelectorAll(".pele-node")].map((node) => {
+    const sample = document.createElement("span");
+    document.body.append(sample);
+    const palette = Object.fromEntries(Object.entries(accents).map(([role, name]) => {
+      sample.style.color = `var(--color-${name})`;
+      return [role, rgb(getComputedStyle(sample).color)];
+    }));
+    sample.remove();
+    const nodes = Object.fromEntries([...svg.querySelectorAll(".pele-node")].map((node) => {
       const shape = node.querySelector("rect, path, polygon, circle, ellipse")!;
       const shapeStyle = getComputedStyle(shape);
       return [node.getAttribute("data-id")!, {
@@ -65,7 +63,8 @@ async function paints(figure: Locator) {
         background: rgb(getComputedStyle(svg).backgroundColor),
       }];
     }));
-  });
+    return { nodes, palette };
+  }, ACCENTS);
 }
 
 function capture(source: string, focus: string[], caption: string) {
@@ -92,10 +91,10 @@ test("the reader applies all shared Color roles and intrinsic kinds, with readab
     await figure.evaluate((host) => { (window as any).roleDrawing = host.shadowRoot!.querySelector("svg"); });
     for (const theme of ["Light", "Dark", "Light"] as const) {
       await setReaderTheme(page, theme);
-      const seen = await paints(figure);
+      const { nodes: seen, palette } = await paints(figure);
       for (const role of ROLES) {
         const node = seen[role]!;
-        expect(near(node.fill, ACCENTS[theme][role]), `${theme} ${role}: ${node.fill}`).toBe(true);
+        expect(node.fill, `${theme} ${role}`).toEqual(palette[role]!);
         expect(node.opacity).toBe(0.22);
         expect(node.stroke).toEqual(node.fill);
         expect(node.label).toEqual(seen.plain!.label);
@@ -129,13 +128,13 @@ test.each([
     await figure.locator("svg").waitFor();
     for (const theme of ["Light", "Dark"] as const) {
       await setReaderTheme(page, theme);
-      const seen = await paints(figure);
+      const { nodes: seen, palette } = await paints(figure);
       expect(seen.a!.width).toBe(2.5);
       expect(near(seen.a!.stroke, theme === "Light" ? [136, 57, 239] : [203, 166, 247])).toBe(true);
       expect(seen.a!.label).toEqual(reason === "authored paint" ? theme === "Light" ? [239, 241, 245] : [205, 214, 244] : seen.b!.label);
       expect(seen.a!.opacity).toBe(1);
       expect(seen.b!.opacity).toBe(1);
-      expect(near(seen.b!.fill, ACCENTS[theme].ok)).toBe(false);
+      expect(seen.b!.fill).not.toEqual(palette.ok);
       if (reason === "authored paint") expect(seen.a!.fill).toEqual([18, 52, 86]);
     }
   } finally { await context.close(); }

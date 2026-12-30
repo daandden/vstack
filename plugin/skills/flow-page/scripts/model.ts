@@ -119,6 +119,7 @@ export type Attachment = {
   id: string; stage: string; type: AttachmentType; caption: string; description?: string; origin: string; time: string;
   availability: "captured" | "unavailable" | "external";
   revision?: string; file?: string; size?: number; name?: string; from?: { root: string; path: string };
+  narrow?: ReturnType<Io["capture"]>;
   reason?: string; launch?: string; url?: string; focus?: string[];
   runtime?: "html" | "local-app" | "terminal";
   bundle?: { entry: string; files: { path: string; file: string; size: number }[] };
@@ -1566,14 +1567,16 @@ function parseAttachment(o: Obj, where: string, stage: string, id: string, time:
       ...(o.unavailable !== undefined ? { reason: text(o, "unavailable", where) } : {}),
     };
   }
-  fields(o, where, ["kind", "type", "caption", "origin"], ["ref", "description", "path", "unavailable", ...(type === "mermaid" ? ["focus"] : [])]);
+  fields(o, where, ["kind", "type", "caption", "origin"], ["ref", "description", "path", "unavailable", ...(type === "mermaid" ? ["focus", "narrow_path"] : [])]);
+  if (o.narrow_path !== undefined && o.path === undefined) refuse(where, "narrow_path needs a captured Mermaid path");
   if ((o.path === undefined) === (o.unavailable === undefined)) refuse(where, "needs exactly one of path, the file to capture, or unavailable, the reason there is none");
   const focus = o.focus === undefined ? undefined : texts(o, "focus", where);
   if (focus && (focus.length > 2 || focus.some((f) => !/^[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(f)))) refuse(where, "focus must list one or two Mermaid ids, each of letters, digits, _, ., :, or -");
   const marked = focus ? { focus } : {};
   if (o.unavailable !== undefined) return { ...base, availability: "unavailable", reason: text(o, "unavailable", where), ...marked };
   const c = io.capture(text(o, "path", where), type, where, focus);
-  return { ...base, availability: "captured", revision: c.revision, file: c.file, size: c.size, name: c.name, from: c.from, ...marked };
+  const narrow = o.narrow_path === undefined ? undefined : io.capture(text(o, "narrow_path", where), type, `${where}.narrow_path`, focus);
+  return { ...base, availability: "captured", ...c, ...marked, ...(narrow ? { narrow } : {}) };
 }
 
 export function visualKind(raw: unknown, where: string): Exclude<VisualKind, "prose"> {
@@ -1595,9 +1598,13 @@ export function readerNeeds(raw: unknown, where: string): ReaderNeed[] {
 function decidingFigure(s: State, f: Figure, options: number, io: Io): string | undefined {
   const a = "attachment" in f && s.attachments.find(a => a.id === f.attachment);
   if (!a || a.type !== "mermaid" || !a.file) return "use a captured Mermaid flowchart for the deciding figure";
+  return checkOptionArrows(io, s.flow.id, a.file, options) ?? (a.narrow && checkOptionArrows(io, s.flow.id, a.narrow.file, options));
+}
+
+function checkOptionArrows(io: Io, flow: string, file: string, options: number): string | undefined {
   let model: ReturnType<typeof parseMermaid>;
   try {
-    const source = io.diagramSource(s.flow.id, a.file);
+    const source = io.diagramSource(flow, file);
     if (!source) return "the deciding figure needs a readable Mermaid capture";
     model = parseMermaid(source);
   } catch { return "the deciding figure needs a readable Mermaid capture"; }
@@ -2312,6 +2319,7 @@ export function snapshot(v: View) {
     attachments: v.attachments.map((a) => ({
       id: a.id, stage: a.stage, type: a.type, availability: a.availability, time: a.time, used_by: a.used_by,
       ...(a.revision ? { revision: a.revision } : {}), ...(a.file ? { file: `assets/${a.file}`, size: a.size } : {}), ...(a.from ? { from: a.from } : {}), ...(a.focus ? { focus: a.focus } : {}),
+      ...(a.narrow ? { narrow: { ...a.narrow, file: `assets/${a.narrow.file}` } } : {}),
       ...(a.type === "artifact" ? { launch: a.launch, ...(a.runtime ? { runtime: a.runtime } : {}), ...(a.url ? { url: a.url } : {}), ...(a.reason ? { reason: a.reason } : {}), ...(a.bundle ? { bundle: a.bundle } : {}) } : {}),
     })),
     progress: progressSnapshot(v.progress),

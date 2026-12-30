@@ -135,6 +135,35 @@ test("every attachment type keeps its caption, origin, captured revision, and av
   expect(after.snap.attachments).toEqual(before.snap.attachments);
 });
 
+test("a Mermaid attachment captures its optional narrow drawing or refuses both drawings together", () => {
+  const { flow } = openFlow();
+  const wide = "flowchart LR\n  a[Read] --> b[Reply]";
+  const narrow = "flowchart TD\n  a[Read] --> b[Reply]";
+  put("wide.mmd", wide);
+  put("pane.mmd", narrow);
+  put("broken.mmd", "flowchart LR\n  a[Unclosed");
+  const send = (fields: object) => contribution(attachment("shot", "mermaid", fields), doc("guide"));
+  const before = observed();
+  for (const fields of [{ path: "wide.mmd", narrow_path: "broken.mmd" }, { unavailable: "Not captured", narrow_path: "pane.mmd" }]) {
+    for (const command of ["validate", "submit"]) {
+      const refused = run([command], { session: "s-1", stdin: send(fields) });
+      expect(refused.code).toBe(1);
+      expect(refused.stderr).toMatch(/broken.mmd|narrow_path/);
+      expect(observed()).toEqual(before);
+    }
+  }
+  const stdin = contribution(attachment("shot", "mermaid", { path: "wide.mmd", narrow_path: "pane.mmd" }),
+    attachment("bare", "mermaid", { path: "wide.mmd" }), doc("guide", { attachments: ["bare"] }));
+  expect(run(["validate"], { session: "s-1", stdin }).code).toBe(0);
+  expect(observed()).toEqual(before);
+  const submitted = run(["submit"], { session: "s-1", stdin });
+  expect(submitted.code).toBe(0);
+  const [pair, bare] = show(flow).attachments;
+  expect(pair).toMatchObject({ revision: sha(wide), narrow: { revision: sha(narrow), file: `assets/${sha(narrow)}/pane.mmd` } });
+  expect(bare.revision).toBe(sha(wide));
+  expect(bare.narrow).toBeUndefined();
+});
+
 test.each([
   ["81 characters", "Đ".repeat(81)],
   ["a line break", "Ba seam kiểm thử\nđề xuất"],

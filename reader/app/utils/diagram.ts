@@ -1,3 +1,5 @@
+import { alignDiagramGrid, type Legend } from "./diagram-grid";
+import { diagramParts, type DiagramGroup } from "./diagram-parts";
 import { alignDiagramRows } from "./diagram-rows";
 import { palette } from "#figures/palette";
 import { DIAGRAM_CONFIG, readabilityRules } from "#figures/presentation";
@@ -30,7 +32,7 @@ function themedPaint(value: string): string {
   });
 }
 
-export type Drawn = { svg: SVGSVGElement; css: string };
+export type Drawn = { svg: SVGSVGElement; css: string; parts?: DiagramGroup[]; legend?: Legend; rows?: boolean };
 
 function clean(root: Element): SVGSVGElement {
   for (const el of [...root.querySelectorAll("*")]) {
@@ -90,8 +92,8 @@ function pageMeasurer(probe: HTMLElement) {
   };
 }
 
-export async function drawMermaid(source: string, focus: string[], { nodeLabels, element, question }: {
-  nodeLabels?: ReadonlyMap<string, string>; element?: HTMLElement; question?: boolean;
+export async function drawMermaid(source: string, focus: string[], { nodeLabels, element, question, narrow, enlarged }: {
+  nodeLabels?: ReadonlyMap<string, string>; element?: HTMLElement; question?: boolean; narrow?: boolean; enlarged?: boolean;
 } = {}): Promise<Drawn> {
   await document.fonts.ready;
   const { detectType, load, parse: parseModel, render } = await import("pele/lazy");
@@ -122,8 +124,11 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
     }
     const root = parse(painted);
     if (!root) throw new Error("Pele returned no SVG");
-    if (rows) css += alignDiagramRows(root);
-    return { svg: clean(root), css: `${readabilityRules(".pele", "var(--pele-bg)")}\n${css}` };
+    if (rows) css += alignDiagramRows(root, enlarged);
+    const grid = !narrow && model.type === "block" ? alignDiagramGrid(root, model) : undefined;
+    if (grid) css += grid.css;
+    return { svg: clean(root), css: `${readabilityRules(".pele", "var(--pele-bg)")}\n${css}`, rows, legend: grid?.legend,
+      parts: narrow ? diagramParts(model, focus) : undefined };
   } finally {
     probe.remove();
   }

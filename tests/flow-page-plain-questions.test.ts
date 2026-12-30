@@ -87,6 +87,8 @@ test("rule 8 checks only the deciding figure, including the stored bytes when it
     refused(question, limit, asset);
   }
   fixture.put("routes.mmd", six);
+  fixture.put("narrow.mmd", six.replace("|B|", "|C|"));
+  refused(question, /rule 8.*letter B/i, { ...asset, narrow_path: "narrow.mmd" });
   refused({ ...question, figures: [figure, figure] }, /rule 8.*at most one/i, asset);
   const accepted = publish("submit", { ...question, needs: [...question.needs, { kind: "context-diagram", need: "Read today's route." }], figures: [{ ...figure, kind: "context-diagram" }, figure] }, asset);
   expect(accepted.code).toBe(0);
