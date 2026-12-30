@@ -29,7 +29,6 @@
   --font-weight-semibold: 600;
   --font-weight-heading: 650;
   --font-weight-bold: 700;
-  --tracking-eyebrow: 0.04em;
   --spacing-1: var(--spacing);
   --spacing-2: calc(2 * var(--spacing-1));
   --spacing-3: calc(3 * var(--spacing-1));

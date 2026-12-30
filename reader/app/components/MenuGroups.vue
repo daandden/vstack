@@ -44,7 +44,7 @@ defineProps<{ groups: MenuGroup[]; current?: string; kind: "page" | "location" }
 .menu-label { grid-column: 2 / 4; }
 .menu-number + .menu-label { grid-column: 3; }
 .menu-label:last-child { grid-column-end: -1; }
-.menu-label small { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-subtext0); white-space: nowrap; }
+.menu-label small { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-subtext0); display: inline-block; max-inline-size: 100%; }
 .menu-row code { padding-inline: var(--spacing-1); }
 .menu-outcome { grid-column: 4; padding-inline-start: calc(1ch + 13px); color: var(--color-subtext0); }
 .menu-outcome:has(> .state-dot) { text-indent: -13px; }

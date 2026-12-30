@@ -158,35 +158,78 @@ async function agreedScreen(number: number) {
 	return Bun.file(file).text();
 }
 
-for (const [number, label] of [[1, 'The agent reads'], [51, 'Subagents']] as const) {
-	test.if(!!process.env.VSTACK_DESIGN_BASELINES)(`agreed screen ${number} matches itself and detects swapped node borders`, async () => {
-		const html = await agreedScreen(number);
-		await page.setContent(html);
+for (const [number, first, second] of [[1, 'The agent reads', 'The map skips'], [7, 'Nothing', 'A process started by omp'], [33, 'PikPak, with the second key', 'Upload step'], [51, 'Subagents', '6. You']] as const) {
+	test.if(!!process.env.VSTACK_DESIGN_BASELINES)(`agreed screen ${number} detects swapped node colours`, async () => {
+		await page.setContent(await agreedScreen(number));
 		const original = await inspect(page);
-		await page.setContent(html);
 		expect(compare(original, await inspect(page))).toEqual([]);
-		const swapped = number === 1
-			? html.replace(/class="n"(.*?)class="n hot"/s, 'class="n hot"$1class="n"')
-			: html.replace(/(<rect [^>]+)stroke="var\(--line\)"(.*?<rect [^>]+)stroke="var\(--ty\)"/s, '$1stroke="var(--ty)"$2stroke="var(--line)"');
-		await page.setContent(swapped);
+		await page.evaluate(labels => {
+			const boxes = labels.map(label => {
+				const html = Array.from(document.querySelectorAll('.n')).find(node => node.checkVisibility() && node.textContent!.includes(label));
+				if (html) return html as HTMLElement;
+				const text = Array.from(document.querySelectorAll('svg text')).find(node => node.textContent!.includes(label))!;
+				const { x, y } = text.getBoundingClientRect();
+				return Array.from(document.querySelectorAll('svg rect')).findLast(node => {
+					const { left, right, top, bottom } = node.getBoundingClientRect();
+					return left <= x && x <= right && top <= y && y <= bottom;
+				}) as SVGRectElement;
+			});
+			const [a, b] = boxes.map(box => ({ border: getComputedStyle(box).borderColor, stroke: getComputedStyle(box).stroke }));
+			for (const [box, paint] of [[boxes[0]!, b!], [boxes[1]!, a!]] as const) {
+				if (box instanceof HTMLElement) box.style.borderColor = paint.border;
+				else box.style.stroke = paint.stroke;
+			}
+		}, [first, second]);
 		const findings = compare(original, await inspect(page));
-		expect(findings.some(f => f.kind === 'colour' && f.label.includes(label))).toBe(true);
+		for (const label of [first, second]) {
+			expect(findings.some(f => f.kind === 'colour' && f.label.includes('border') && f.label.includes(label))).toBe(true);
+		}
 	});
 }
 
-test.if(!!process.env.VSTACK_DESIGN_BASELINES)('agreed screen 60 matches itself and detects each planted difference', async () => {
-	const html = await agreedScreen(60);
+// The planted differences keep the comparison honest whenever it learns to ignore something.
+const planted = {
+	order: (words: HTMLElement[]) => {
+		const [first, second] = words.map(word => [word, word.nextElementSibling]).find(([a, b]) => b?.textContent!.trim()
+			&& a!.textContent !== b.textContent && b.getBoundingClientRect().top >= a!.getBoundingClientRect().bottom) as Element[];
+		second!.after(first!);
+	},
+	position: (words: HTMLElement[]) => { words[0]!.style.translate = '3px'; },
+	text: (words: HTMLElement[]) => { words[0]!.textContent = 'Another'; },
+	colour: (words: HTMLElement[]) => { words[0]!.style.color = 'rgb(1 2 3)'; },
+	'text size': (words: HTMLElement[]) => { words[0]!.style.fontSize = '15px'; },
+	'font weight': (words: HTMLElement[]) => { words[0]!.style.fontWeight = '300'; },
+	'hidden text': (words: HTMLElement[]) => { words[0]!.style.fontSize = '0'; },
+	'page background': () => { document.documentElement.style.background = 'rgb(1 2 3)'; },
+};
+for (const number of [5, 45, 57, 60]) {
+	test.if(!!process.env.VSTACK_DESIGN_BASELINES)(`agreed screen ${number} matches itself and detects each planted difference`, async () => {
+		const html = await agreedScreen(number);
+		await page.setContent(html);
+		const original = await inspect(page);
+		for (const [name, plant] of Object.entries(planted)) {
+			await page.setContent(html);
+			expect(compare(original, await inspect(page))).toEqual([]);
+			await page.evaluate(`(${plant})(Array.from(document.querySelectorAll('main *')).filter(el => !el.childElementCount && el.textContent.trim() && el instanceof HTMLElement && el.checkVisibility() && getComputedStyle(el).fontSize !== '0px'))`);
+			const kind = { 'hidden text': 'text', 'page background': 'colour' }[name] ?? name;
+			expect<string[]>(compare(original, await inspect(page)).map(f => f.kind), name).toContain(kind);
+		}
+	});
+}
+
+test.if(!!process.env.VSTACK_DESIGN_BASELINES)('a planted difference in the last page state of agreed screen 72 stays in that state', async () => {
+	const html = await agreedScreen(72);
 	await page.setContent(html);
-	const original = await inspect(page);
-	const changes = async (copy: string) => {
-		await page.setContent(copy);
-		return compare(original, await inspect(page)).map(f => f.kind);
-	};
-	expect(await changes(html)).toEqual([]);
-	expect(await changes(html.replace(/(<p><strong>Until.*?<\/p>)(<p>Your company.*?<\/p>)/s, '$2$1'))).toContain('order');
-	expect(await changes(html.replace('<h1>', '<h1 style="transform:translateX(2px)">'))).toEqual([]);
-	expect(await changes(html.replace('<h1>', '<h1 style="transform:translateX(3px)">'))).toContain('position');
-	expect(await changes(html.replace('A Git hook', 'A hook'))).toContain('text');
-	expect(await changes(html.replace('class="d blue"', 'class="d red"'))).toContain('colour');
-	expect(await changes(html.replace('<h1>', '<h1 style="font-size:16px">'))).toContain('text size');
+	const parts = await page.locator('main > div > p').allTextContents();
+	const originals = await Promise.all(parts.map(part => inspect(page, { part })));
+	const word = 'Another';
+	await page.locator('main > div > p').last().evaluate((label, word) => {
+		const text = document.createTreeWalker(label.nextElementSibling!, NodeFilter.SHOW_TEXT, node => node.textContent!.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP).nextNode()!;
+		text.textContent = word;
+	}, word);
+	for (const [i, part] of parts.entries()) {
+		const kinds = compare(originals[i]!, await inspect(page, { part })).map(f => f.kind);
+		if (i === parts.length - 1) expect(kinds).toContain('text');
+		else expect(kinds).toEqual([]);
+	}
 });

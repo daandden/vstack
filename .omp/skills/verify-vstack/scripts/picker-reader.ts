@@ -16,7 +16,7 @@ try {
   let update: ReturnType<typeof page.waitForResponse> | undefined;
   for await (const line of console) {
     if (!line) break;
-    const { label, question, advance, recorded } = JSON.parse(line);
+    const { label, question, advance, recorded, unreported } = JSON.parse(line);
     if (advance) await page.keyboard.press("n");
     const card = page.locator(`[data-stage-card][data-reading="${question}"]`);
     await card.waitFor();
@@ -24,7 +24,8 @@ try {
     if (recorded === "cancelled") {
       const content = await (await update!).json();
       if (!content.questions.every((q: any) => q.open && q.answer.response.status === "cancelled")) throw new Error("Expected open cancelled questions");
-      await page.getByRole("button", { name: /^Needs you · . of 2$/ }).waitFor();
+      await page.getByRole("button", { name: "Needs you · 2", exact: true }).waitFor();
+      await card.getByText("1 of 2 without an answer").waitFor();
     } else if (recorded === "D2") {
       await card.getByText("Q3 · Was agent decision D2").waitFor();
       await card.getByText("You wrote in Q1: “D2: ask me”", { exact: true }).waitFor();
@@ -38,6 +39,10 @@ try {
       await card.getByRole("heading", { name: "Which optional control should remain unpicked?" }).waitFor();
     }
     const tree = await page.locator("main").ariaSnapshot();
+    if (unreported && !recorded) {
+      await card.getByText(`${question === first ? 1 : 2} of 2 in this round`).waitFor();
+      if (/in the picker now|picker still shows|not sent yet/.test(tree)) throw Error(`Unreported question named on screen at ${label}`);
+    }
     if (reloaded || (!recorded && updated) || ((!recorded || recorded === "cancelled") && tree.includes("You: ")))
       throw new Error(`Unexpected answer or reload at ${label}`);
     const path = join(out, `${label}.reader`);

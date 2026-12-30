@@ -62,6 +62,9 @@ function close(event: KeyboardEvent) {
 }
 [data-slot="collapsible-trigger"][aria-current="location"] { background: var(--color-surface0); color: var(--color-text); }
 .fold-count { display: inline-flex; flex: none; align-items: center; gap: 6px; margin-inline-start: var(--indent); color: var(--color-subtext0); font-size: var(--text-small); }
+/* A full-width row shares its line, so long recorded text on the right cannot push the page sideways. */
+.reader-fold:not(.quiet-fold) > [data-slot="collapsible-trigger"] > .fold-label { min-inline-size: 50%; }
+.reader-fold:not(.quiet-fold) > [data-slot="collapsible-trigger"] > .fold-count { flex-shrink: 1; overflow-wrap: anywhere; }
 .fold-count[data-state] { color: var(--color-subtext1); }
 .fold-panel { padding-inline-start: var(--indent); }
 .quiet-fold [data-slot="collapsible-trigger"] { font-size: var(--text-small); line-height: var(--leading-small); min-block-size: var(--leading-small); inline-size: fit-content; }

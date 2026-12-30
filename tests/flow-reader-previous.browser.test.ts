@@ -90,6 +90,13 @@ const links = {
   },
 };
 
+// Old Flows recorded no goal, sentence or plan, so the page must not show one.
+const lines = {
+  shelves: "Nothing is waiting on you.",
+  inventory: "Stuck. The label printer is out of paper. See what it holds up",
+  archive: "Nothing is waiting on you.",
+};
+
 function storedBytes(dir: string) {
   const db = new Database(join(dir, "flow.db"), { readonly: true });
   try {
@@ -134,6 +141,11 @@ test("the reader opens 9.0.25 links without rewriting Flow content, quiz attempt
       for (const [slug, targets] of Object.entries(links)) {
         const { live } = cli("show", "--flow", `slug:${slug}`);
         expect(live.state).toBe("serving");
+        await page.goto(live.url);
+        const overview = page.locator("main");
+        await overview.getByRole("region", { name: "Where it stands" }).waitFor({ timeout: 3000 });
+        expect((await page.getByLabel("Catch-up").innerText()).trim()).toBe(lines[slug as keyof typeof lines]);
+        expect(await overview.innerText()).not.toMatch(/^(Goal|then |Later, not a ticket yet|New since you last looked|What you have now)/m);
         for (const [fragment, text] of Object.entries(targets)) {
           const target = page.getByText(text).filter({ visible: true }).first();
           // Start cold if the previous link already revealed this entry.

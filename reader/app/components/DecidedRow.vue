@@ -10,7 +10,7 @@ defineProps<{ question: DecidedQuestion; nested?: boolean }>();
     <template #chevron="{ open }"><span class="arrow" aria-hidden="true">{{ open ? '⌄' : '›' }}</span></template>
     <template #label>
       <span v-if="question.number" class="history-number">{{ question.number }}</span>
-      <span><span v-html="inlineLinkLabel(question.title)" /><template v-if="question.repetition ?? question.ticket">{{ " " }}<small>{{ question.repetition ?? question.ticket }}</small></template></span>
+      <span><span v-html="inlineLinkLabel(question.title)" /><template v-if="question.repetition ?? question.ticket">{{ " " }}<small :class="{ repetition: question.repetition }">{{ question.repetition ?? question.ticket }}</small></template></span>
     </template>
     <template v-if="!question.change" #state>
       <span class="fold-count" :data-state="question.state"><span class="state-dot" aria-hidden="true" /><span v-html="inlineLinkLabel(question.outcome)" /></span>
@@ -26,7 +26,8 @@ defineProps<{ question: DecidedQuestion; nested?: boolean }>();
 </template>
 
 <style scoped>
-small { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-subtext0); white-space: nowrap; }
+small { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-subtext0); }
+.repetition { white-space: nowrap; }
 :is(.fold-count, .linked-outcome):is([data-state="picked"], [data-state="written"]) { --state: var(--color-yellow-text); }
 .detail { display: grid; gap: var(--spacing-2); justify-items: start; }
 </style>

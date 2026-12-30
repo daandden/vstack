@@ -18,7 +18,7 @@ Replace `60` with space-separated numbers, `72 --part "Just opened"` for one nam
 
 Read `comparison.json` and the paired lossless WebPs, ARIA snapshots, measurements and `*-findings.json` files. Check the full screen and the first 880 by 1000 px of each wide screen. Screen 72 compares each state inside its own frame. Keep `commands.jsonl` with the host stop receipt. Report findings by screen and state. Only `passed` counts. A missing fixture or a failed state check is `not proved` with a reason. Either findings or gaps give a nonzero exit.
 
-Check text, reading order, colour meanings, text sizes and block positions. Ignore font smoothing and moves of at most 2 CSS px. For diagrams check the frame, caption, words, sizes and paints, not box positions. Inspect the pictures for details that browser measurements miss, such as clipped text or swapped arrow colours. Prove behaviour separately.
+Check text, reading order, colour meanings, text sizes and block positions. Ignore font smoothing and moves of at most 2 CSS px. For diagrams check the frame, caption, words, sizes and paints, not box positions. Inspect the pictures for details that browser measurements miss, such as clipped text, swapped arrow colours, or another icon or arrowhead. Prove behaviour separately.
 
 Screen 06 uses captured images for the three proposals. The driver compares each image's position and size. Check the words, system font, icons, and colours inside each image by eye against the agreed screen.
 
@@ -58,6 +58,11 @@ Step `flow-page-design-removals`: Check each removal against its replacement in 
 
 | Remove | Read instead |
 |---|---|
+| All tasks page and the count of other Flows | The current Flow only. An old link answers "not found" |
+| Path line, Next and the waiting time | Goal, status line and Where it stands |
+| Table sorting, search, filters and reset | Tables in their recorded order |
+| Quiz answer controls | The picker, and saved grades on the page |
+| Enlarge button | Click the figure |
 | Why line, picker footer and As-today tag | Recommendation and its reason in the option |
 | Details, Why and Sources under a question | Full explanation with Today facts, Term notes and links |
 | Separate list of option effects | Figures before the choices and previews inside their options |

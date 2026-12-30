@@ -104,9 +104,8 @@
   }
   li:target { background-color: var(--color-surface0); }
 
-  .quiet, .eyebrow, .meta { color: var(--color-subtext1); font-size: var(--text-small); line-height: var(--leading-small); }
+  .quiet, .meta { color: var(--color-subtext1); font-size: var(--text-small); line-height: var(--leading-small); }
   .label { color: var(--color-subtext0); font-weight: var(--font-weight-semibold); }
-  .eyebrow { font-weight: var(--font-weight-heading); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); }
   .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing-1) var(--spacing-2); }
   .labelled { display: grid; gap: var(--spacing-1); }
   .bullets { display: grid; padding-inline-start: var(--indent); list-style: disc; }
@@ -114,5 +113,4 @@
   ul.bullets { list-style: none; }
   ul.bullets > li { position: relative; }
   ul.bullets > li::before { content: "•" / ""; position: absolute; inset-inline-start: calc(-1 * var(--indent)); color: var(--color-overlay0); }
-  .entry-id { margin-inline-end: var(--spacing-2); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; text-transform: uppercase; }
 }

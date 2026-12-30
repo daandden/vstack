@@ -93,7 +93,7 @@ export async function results(f: Fixture, filter?: string) {
 				{ kind: 'quiz-attempt', question: `quiz-${target}-r1-how`, answer: '1' });
 			f.finish(writtenIn);
 			const final = async (page: Page) => {
-				const entry = page.locator(family === 'document' ? '.whole-document' : `[data-reading="${target}"]:visible`);
+				const entry = page.locator(family === 'document' ? '.whole-document' : family === 'background' ? `#${target}` : `[data-reading="${target}"]:visible`);
 				await entry.waitFor();
 				const fold = (name: string | RegExp) => entry.getByRole('button', { name, exact: typeof name === 'string' }).and(entry.locator('[aria-expanded=true]')).waitFor();
 				if (family === 'document') {
@@ -135,7 +135,7 @@ export async function results(f: Fixture, filter?: string) {
 				}
 			};
 			await f.view(c.kind, c.height, `${flow.live.url}#${target}`, async page => {
-					const entry = page.locator(`[data-reading="${target}"]`).first();
+					const entry = family === 'background' ? page.locator(`#${target}`) : page.locator(`[data-reading="${target}"]`).first();
 					await entry.waitFor();
 					if (family === 'document') {
 						await entry.getByText('a design is agreed as one saved file.', { exact: true }).waitFor();

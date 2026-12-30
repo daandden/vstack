@@ -26,6 +26,16 @@ function cli(args: string[], items?: object[]) {
 const open = (skill: string) => cli(["open", "--title", "Search", "--goal", "Find tickets by title.", "--skill", skill, "--status", "The agent builds the index."]);
 const status = (page: Page) => page.getByLabel("Catch-up").getByRole("status");
 const lineOf = (page: Page) => status(page).evaluate(el => ({ state: (el as HTMLElement).dataset.state, text: (el as HTMLElement).innerText.trim() }));
+/** Cuts the connection, reads the status line, and brings the connection back. */
+async function lostConnection(page: Page) {
+  const versions = /\/versions$/;
+  await page.route(versions, route => route.abort());
+  await status(page).getByText("The page server stopped.").waitFor();
+  const line = await lineOf(page);
+  await page.unroute(versions);
+  await status(page).getByText("The page server stopped.").waitFor({ state: "hidden" });
+  return line;
+}
 const instructions = { title: "Allow access", steps: ["Open Settings."], tried: ["Restarted."], safe: "Nothing is lost." };
 
 let browser: Browser;
@@ -61,6 +71,8 @@ test("an ended session comes before a blocker and a question, keeps the reading 
     expect((await row.boundingBox())!.y).toBeCloseTo(top, 0);
     await page.getByText("#620 · stopped", { exact: false }).filter({ visible: true }).waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(400);
+    expect((await lostConnection(page)).text).toStartWith("The page server stopped. You still see the last version");
+    expect(await lineOf(page)).toEqual(live);
 
     const cold = await browser.newContext({ javaScriptEnabled: false });
     const first = await cold.newPage();
@@ -130,6 +142,8 @@ test("a Flow the user stopped is grey and asks for nothing, and reopening says w
     expect(state).toBe("unknown");
     expect(text).toEndWith("The old search is fast enough. The branch is kept.");
     expect(await page.getByText(/Needs you/).count()).toBe(0);
+    expect((await lostConnection(page)).state).toBe("failed");
+    expect(await lineOf(page)).toEqual({ state, text });
     await page.getByRole("region", { name: "How it got there" }).getByRole("link", { name: "Implement, stopped" }).waitFor();
     await page.goto(`${flow.live.url}#${flow.stage}`);
     expect(await page.getByRole("region", { name: "Allow access" }).count()).toBe(0);

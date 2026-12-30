@@ -74,11 +74,11 @@ Page reuse matches the URL through the capability segment and stays within the o
 
 Following remembers the most recently focused omp pane per tab. `targets.ts` runs outside Tern's UI thread, reads that pane's `omp_session_file` from `tern inspect --json`, and uses the session header's id and working directory for the packaged `flow-page.ts target` query. It never associates a pane through inherited `TERN_PANE`. On macOS the plugin starts Bun through `/bin/zsh -lc`; other desktop platforms use the login shell named by `SHELL`.
 
-The window plugin polls selected sessions every 500 ms without overlapping processes. It navigates only on a selected-session change or a new non-null picker token, not on token refresh, picker closure, expiry, or a binding change alone. Browser and non-omp focus preserve selection. Navigation reuses only the matching Flow page in that tab and never focuses it. The reader holds fragment-driven moves while a field has focus and applies the latest move on blur. ACP conversation selection is not observed. The Verify recipe proves the native behavior locally; there is no Luau typecheck or automated Tern test.
+The window plugin polls selected sessions every 500 ms without overlapping processes. It navigates only on a selected-session change or a new non-null picker token, not on token refresh, picker closure, expiry, or a binding change alone. Browser and non-omp focus preserve selection. Navigation reuses only the matching Flow page in that tab and never focuses it. ACP conversation selection is not observed. The Verify recipe proves the native behavior locally; there is no Luau typecheck or automated Tern test.
 
 Failed polls retain pending pane focus until a poll succeeds. A selected-session transition is acknowledged only after its target query succeeds, so recovery without a picker still reaches the bound Stage.
 
-When the target already equals the page's URL, following dispatches the browser's standard `hashchange` event instead of asking Tern to load that URL again. An exact-URL load reloads the document and discards drafts. Replaying the event lets the reader reselect the question or hold it until blur without adding a reader-specific interface.
+When the target already equals the page's URL, following dispatches the browser's standard `hashchange` event instead of asking Tern to load that URL again. An exact-URL load reloads the document and closes the rows that the user opened. Replaying the event lets the reader select the question again without adding a reader-specific interface.
 
 ### Flow persistence
 
@@ -96,6 +96,14 @@ The schema lives in `flow-page/scripts/schema.ts`. Generate migrations with `bun
 
 After changing the database source, schema, or Drizzle version, run `bun scripts/build-flow-store.ts`, then reseal the runtime. The generated `database-runtime.js` inlines locked `drizzle-orm` so even a pre-SQLite supervisor copies the dependency within an existing runtime root. `bun scripts/build-flow-store.ts --check` refuses stale output. `drizzle-kit` is a development dependency only. The manifest format and supervisor launch contract are unchanged.
 
+### Flow reader design
+
+`reader/app/utils/page.ts` owns the page model. It picks the status line from the recorded facts and the live state. The other modules in `reader/app/utils/` turn the same content into rows, menus, and sections. The first server render and every browser update use them. Components draw what they get and decide nothing. If a fact was never recorded, leave out its line. The Local Flow host serves the content and the live state separately and knows nothing about screens. See [the page model decision](adr/20261230-the-flow-page-arranges-recorded-facts-in-one-page-model.md).
+
+The Ask card in `daandden/tern-plugins` reports the question on screen through `Symbol.for("vstack.flow-page.ask-move")` on omp's `ui` object. The extension passes each move to the host as Picker presence. Without a report, the page follows no move.
+
+The approved design is a Design baseline of 63 files for 72 screens. [Spec #753](https://github.com/daandden/vstack/issues/753) lists their SHA-256 values. After a change under `reader/`, build the reader and compare the affected screens with the [Flow reader design recipe](../.omp/skills/verify-vstack/features/flow-reader-design.md). The comparison ignores font smoothing and the shape of icons and arrows, so also look at the paired pictures. A change to the look needs new files and the user's agreement.
+
 ### Flow reader delivery
 
 The reader source and HTTP routes live in one Nuxt project under `reader/`. Nuxt server-renders each authorized Flow's content, then hydrates it for live updates. Browser assets ship under `plugin/skills/flow-page/reader/`, with the self-contained Nitro Bun server at `server/index.mjs` inside that directory. Installation and normal launch require no build or development server.
@@ -106,7 +114,7 @@ After changing Flow runtime scripts or their shipped dependencies, run `bun plug
 
 The reader uses UnoCSS presetWind4, UI SDK, and VueUse. Keep `@ui-sdk/core` and `@ui-sdk/vue` pinned to the same exact version. Style the controls from their slot and state attributes with the reader's Catppuccin tokens in `reader/app/assets/theme.css`. Do not import `@ui-sdk/core/web.css`. Questions and Results share a responsive table layout. Metrics charts use Unovis and TanStack Table.
 
-The reader uses installed IosevkaTerm fonts when available and ships no fonts. UnoCSS generates icon masks from the local Lucide collection. `@nuxtjs/color-mode` keeps the browser's existing `flow-reader:theme` preference. The shipped reader makes no external font, icon, or color-mode requests and runs under the host's existing CSP.
+The reader uses installed IosevkaTerm fonts when available and ships no fonts. UnoCSS generates icon masks from the local Lucide collection and from the three menu icons in `reader/uno.config.ts`. `@nuxtjs/color-mode` keeps the browser's existing `flow-reader:theme` preference. The shipped reader makes no external font, icon, or color-mode requests and runs under the host's existing CSP.
 
 The rendering hook authenticates the capability and checks Flow availability before Nuxt receives content. Initial Flow state belongs to the request and hydrates from Nuxt's escaped payload, so concurrent page responses cannot share Flow data. The final HTML response hashes its executable inline scripts into the existing CSP. Scripts receive neither `unsafe-inline` nor `unsafe-eval`. Preserve Nuxt's payload escaping when changing response hooks. Diagram drawing and historical figure caption enhancement run only after hydration.
 
@@ -262,7 +270,7 @@ git -C "$cache" grep --threads=1 -h '^description: ' "$pin" -- "${paths[@]/%//SK
 
 ### Web stack Utility
 
-`web-fullstack` is a vstack original and visible Utility, not the rejected UI-upstream `pick-ui-library`. Its normal description and explicit name expose frontend library choice and requested Vue and Nuxt setup and deployment, including fullstack Nuxt on Cloudflare. It adds no Addon catalog key or automatic judge selection. The Flow reader uses [UI SDK controls](adr/20261202-the-flow-reader-moves-its-controls-to-ui-sdk.md). Its theme and components define its compact design until the user approves a Doop Design baseline. See [ADR 20261229-vstack-retires-fig-design-baselines](adr/20261229-vstack-retires-fig-design-baselines.md). Its local server does not use the Cloudflare recipe.
+`web-fullstack` is a vstack original and visible Utility, not the rejected UI-upstream `pick-ui-library`. Its normal description and explicit name expose frontend library choice and requested Vue and Nuxt setup and deployment, including fullstack Nuxt on Cloudflare. It adds no Addon catalog key or automatic judge selection. The Flow reader uses [UI SDK controls](adr/20261202-the-flow-reader-moves-its-controls-to-ui-sdk.md). Its look follows [the approved Doop design](#flow-reader-design). Its local server does not use the Cloudflare recipe.
 
 The skill keeps advice read-only, preserves suitable installed packages and project tooling, and installs only task-required dependencies on an explicit setup request. For controls that native or installed components cannot cover, it recommends UI SDK. The app's manager installs `@ui-sdk/core` and its framework package, `@ui-sdk/vue` for Vue, and only Nuxt registers the module. The [UnoCSS recipe](../plugin/skills/web-fullstack/references/unocss-controls.md) keeps the app's tokens and local icon collection without importing `@ui-sdk/core/web.css`. web-fullstack owns stack choice and setup proof. The [ui-sdk Utility skill](../plugin/skills/ui-sdk/SKILL.md) owns library usage, not stack selection. Forms still use TanStack Form with omptype when needed. State and query tools stay optional.
 

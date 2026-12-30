@@ -90,7 +90,6 @@ export const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${N
 export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 export const demoValue = (v: number | boolean | string) => (typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
 
-export const STATE_LABELS: Record<string, string> = { "not-started": "Not started", "in-progress": "In progress", finished: "Finished" };
 export const CLAIM_LABELS: Record<string, string> = { confirmed: "confirmed", cleared: "cleared", unproven: "unproven" };
 export const TYPE_LABELS: Record<string, string> = { image: "Image", video: "Video", svg: "SVG figure", mermaid: "Mermaid diagram", file: "File", trace: "Trace", evidence: "Captured evidence", artifact: "Runnable artifact" };
 export const TASK_LABELS: Record<string, string> = { pending: "To do", active: "Active", done: "Done", skipped: "Skipped", inapplicable: "Does not apply" };

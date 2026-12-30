@@ -170,6 +170,7 @@ All paths are relative to `SKILL_DIR`.
 - `scripts/tern-flow-fixture.ts seed|other|picker|target|stop <run> [args...]`: seeds disposable native-session Flow bindings and picker presence only inside a live `TERN_VERIFY_HOME=RUN/data/home`. Use `features/vstack-flow.md` for the exact fixture commands and safety refusals. It needs no driver-authored Flow command under a native session's identity.
 - `scripts/ticket-publication.ts <source checkout> <new evidence dir> [fixture checkout] [complete|blocked]`: drives the public publisher API with the documented MCP binding and captured provider fixtures. Use `features/ticket-publication.md`.
 - `scripts/flow-questions-tui.py`: drives published Flow receipts in isolated omp and Tern with a localhost provider. Use the [stock baseline](features/flow-page.md#stock-native-ask-baseline), [omp-tools Ask card](features/flow-page.md#omp-tools-ask-card), or [non-consent and recovery cases](features/flow-page.md#native-non-consent-and-recovery).
+- `scripts/flow-update.ts <new evidence dir> <installed git revision>`: replaces an installed host with the checkout's host while a page polls it. Use the [update journey](features/flow-page.md#update-from-an-installed-release-flow-update).
 - `scripts/load.sh <checkout> <run dir>`: the repo's load gate for one run. See Launch.
 - `scripts/doctor.sh <checkout> <run dir>`: the read-only Doctor check. See Doctor.
 - `scripts/cleanup.sh <run dir>`: stops this run's recorded processes and deletes `data/` and the temp working directory. See Cleanup.

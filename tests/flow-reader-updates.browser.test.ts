@@ -167,9 +167,6 @@ async function liveReader(agent = "fixture") {
   const seed = submit(opened.stage, [
     documentResult("reading", 300),
     { kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("existing")] },
-    { kind: "result", ref: "lesson", shape: "quiz", title: "Learning while questions arrive", questions: [
-      { ref: "word", prompt: "Type Flow", answer: { text: ["Flow"] }, explanation: "A learning answer does not settle a real ask." },
-    ] },
     documentResult("tail", 300),
   ]);
   const other = cli(["open", "--status", "Reviewing the change.", "--skill", "research", "--flow", opened.flow]);
@@ -289,116 +286,6 @@ test("a picker move follows only the Focused Stage without reloading content or 
     await f.close();
   }
 }, 30_000);
-
-test("typing holds new questions and outside fragment navigation, then applies only the latest move", async () => {
-  const f = await liveReader();
-  const { page, opened, other, seed, submit } = f;
-  try {
-    const parallel = submit(other.stage, [documentResult("parallel-target")]).refs["parallel-target"];
-    await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-    const input = page.locator("#draft-editor");
-    const addEditor = () => page.locator(`#${seed.refs.lesson}`).evaluate(lesson => {
-      lesson.querySelector("#draft-editor")?.remove();
-      const editor = document.createElement("input");
-      editor.id = "draft-editor";
-      lesson.prepend(editor);
-    });
-    await addEditor();
-    await input.fill("My draft");
-    const before = await pagePosition(page);
-    const fresh = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("held", "Held while typing")] }]).refs.held;
-    await renderedUpdate(page, opened.stage, "Held while typing");
-    expect(await pagePosition(page)).toEqual(before);
-    expect(await input.inputValue()).toBe("My draft");
-    expect(await input.evaluate((el) => document.activeElement === el)).toBe(true);
-    await input.blur();
-    await page.waitForFunction((id) => location.hash === `#${id}`, fresh);
-    expect(await selectedStop(page)).toBe(`#${fresh}`);
-
-    await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-    await addEditor();
-    await input.fill("My longer draft");
-    submit(opened.stage, [{ ...documentResult("expanded-reading", 500), revises: seed.refs.reading, change: change() }]);
-    await renderedUpdate(page, opened.stage, "expanded-reading");
-    const typing = await pagePosition(page);
-    submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("before-fragment", "Question before outside fragment")] }]);
-    await renderedUpdate(page, opened.stage, "Question before outside fragment");
-    expect(await pagePosition(page)).toEqual(typing);
-    await page.goto(`${opened.live.url}#${seed.refs.existing}`);
-    await page.waitForFunction((id) => location.hash === `#${id}`, seed.refs.existing);
-    expect(await pagePosition(page)).toEqual(typing);
-    expect(await input.evaluate((el) => document.activeElement === el)).toBe(true);
-    await page.goto(`${opened.live.url}#${fresh}`);
-    expect(await pagePosition(page)).toEqual(typing);
-    expect(await input.evaluate((el) => document.activeElement === el)).toBe(true);
-    await page.goto(`${opened.live.url}#${parallel}`);
-    expect(await pagePosition(page)).toEqual(typing);
-    await input.blur();
-    await page.locator(`[data-tab="${other.stage}"]:not([hidden])`).waitFor();
-    expect(await selectedStop(page)).toBe(`#${parallel}`);
-    expect(await input.inputValue()).toBe("My longer draft");
-  } finally {
-    await f.close();
-  }
-}, 60_000);
-
-for (const field of ["textarea", "select", "contenteditable"]) {
-  test(`${field} holds all navigation until leaving editable content and the latest request wins`, async () => {
-    const f = await liveReader();
-    const { page, opened, other, seed, submit } = f;
-    try {
-      const parallel = submit(other.stage, [documentResult("parallel-target")]).refs["parallel-target"];
-      await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-      const addEditor = () => page.locator(`#${seed.refs.lesson}`).evaluate((lesson, tag) => {
-        lesson.querySelector("#draft-editor")?.remove();
-        const editor = document.createElement(tag === "contenteditable" ? "div" : tag);
-        editor.id = "draft-editor";
-        if (tag === "select") editor.innerHTML = "<option>Keep this draft</option><option>Another draft</option>";
-        else if (tag === "contenteditable") {
-          editor.contentEditable = "true";
-          editor.innerHTML = "<span>Keep this draft</span>";
-        } else (editor as HTMLTextAreaElement).value = "Keep this draft";
-        const second = document.createElement("input");
-        second.id = "second-editor";
-        lesson.querySelector("#second-editor")?.remove();
-        lesson.prepend(editor, second);
-        editor.focus();
-      }, field);
-      await addEditor();
-      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-      const before = await pagePosition(page);
-      const input = page.locator("#draft-editor");
-      submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("first", "First held question")] }]);
-      await renderedUpdate(page, opened.stage, "First held question");
-      const latest = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("latest", "Latest held question")] }]).refs.latest;
-      await renderedUpdate(page, opened.stage, "Latest held question");
-      expect(await pagePosition(page)).toEqual(before);
-      expect(await input.evaluate((el) => document.activeElement === el)).toBe(true);
-      const realInput = page.locator("#second-editor");
-      await realInput.focus();
-      expect(await pagePosition(page)).toEqual(before);
-      expect(await realInput.evaluate(el => el === document.activeElement)).toBe(true);
-      await realInput.blur();
-      await page.waitForFunction((id) => location.hash === `#${id}`, latest);
-      expect(await selectedStop(page)).toBe(`#${latest}`);
-
-      await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-      await addEditor();
-      const typing = await pagePosition(page);
-      await page.goto(`${opened.live.url}#${parallel}`);
-      expect(await pagePosition(page)).toEqual(typing);
-      const newest = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("newest", "New question after outside fragment")] }]).refs.newest;
-      await renderedUpdate(page, opened.stage, "New question after outside fragment");
-      expect(await pagePosition(page)).toEqual(typing);
-      await input.blur();
-      await page.waitForFunction((id) => location.hash === `#${id}`, newest);
-      expect(await selectedStop(page)).toBe(`#${newest}`);
-      expect((await pagePosition(page)).tab).toBe(`#${opened.stage}`);
-    } finally {
-      await f.close();
-    }
-  }, 60_000);
-}
 
 test("answers, superseded asks, and retirement updates leave the reading place unchanged", async () => {
   const f = await liveReader();

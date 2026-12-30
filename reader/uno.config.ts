@@ -2,6 +2,14 @@ import { fileURLToPath } from "node:url";
 import { icons as lucide } from "@iconify-json/lucide";
 import { defineConfig, presetIcons, presetWind4 } from "unocss";
 
+const stroke = (path: string) => `<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${path}"/></svg>`;
+// The approved design draws the three menu icons smaller than Lucide does.
+const menuIcons = {
+  stages: stroke("M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5"),
+  contents: stroke("M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"),
+  reader: stroke("M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4"),
+};
+
 const colors: Record<string, string> = {
   "flow-base": "var(--color-base)",
   "flow-muted": "var(--color-mantle)",
@@ -33,7 +41,7 @@ const paintProperties: Record<string, string> = {
 export default defineConfig({
   presets: [
     presetWind4({ preflights: { reset: true } }),
-    presetIcons({ collections: { lucide: () => lucide }, mode: "mask" }),
+    presetIcons({ collections: { lucide: () => lucide, menu: menuIcons }, mode: "mask" }),
   ],
   content: {
     pipeline: { include: [/[/\\]app[/\\].*\.(?:vue|ts)(?:$|\?)/] },

@@ -15,9 +15,9 @@ const page = computed(() => openingPage(failure, failure && previousHeading()));
       <span class="view-name">{{ page.view }}</span>
     </div>
     <div v-if="!failure" class="bar-actions">
-      <Button disabled class="menu-trigger" aria-label="Stages"><span class="i-lucide-layers-2" aria-hidden="true" /></Button>
-      <Button disabled class="menu-trigger" aria-label="Contents"><span class="i-lucide-list" aria-hidden="true" /></Button>
-      <Button disabled class="menu-trigger" aria-label="Reader"><span class="i-lucide-sliders-horizontal" aria-hidden="true" /></Button>
+      <Button disabled class="menu-trigger" aria-label="Stages"><span class="i-menu-stages" aria-hidden="true" /></Button>
+      <Button disabled class="menu-trigger" aria-label="Contents"><span class="i-menu-contents" aria-hidden="true" /></Button>
+      <Button disabled class="menu-trigger" aria-label="Reader"><span class="i-menu-reader" aria-hidden="true" /></Button>
     </div>
   </nav>
   <FlowCatchUp class="opening" :page="page" :failure="failure" />

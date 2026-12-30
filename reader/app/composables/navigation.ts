@@ -103,10 +103,6 @@ function loadPendingReader() {
 }
 
 export async function goTo(id: string, focus: boolean, replaceFragment = false, keepCard = false): Promise<boolean> {
-  if (typingField(document.activeElement)) {
-    heldMove = { id, focus, replaceFragment };
-    return true;
-  }
   const f = useReaderState().flow.value;
   if (f?.stage.has(id)) stageCards.delete(id);
   const whole = f && documentAt(f, id);
@@ -240,21 +236,12 @@ function switchTab(by: number) {
 let scrollThatKeepsSelection: number | undefined;
 function keepSelectionAtCurrentScroll() {
   scrollThatKeepsSelection = scrollY;
-  if (typing) {
-    typing.scroll = scrollY;
-    typing.stop = current.value;
-  }
 }
 export function markFromScroll() {
-  if (typing) {
-    if (location.hash !== typing.hash) return;
-    typing.scroll = scrollY;
-  }
   let id: string | undefined;
   const edge = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart) || 0) + 2;
   for (const el of stops()) if (el.getBoundingClientRect().top <= edge) id = el.id;
   if (id) current.value = id;
-  if (typing) typing.stop = current.value;
 }
 
 /** A stop near the end of a tab cannot scroll to the top, so the scroll that placed it must not hand the selection to an earlier stop. */
@@ -333,12 +320,11 @@ export function captureReadingPlace() {
     hash: location.hash, tab: tab.value, current: current.value, y: scrollY,
     anchor: anchor?.el.id, top: anchor?.top,
     focusKey: focused ? focusKey(focused) : undefined,
-    selection: focused instanceof HTMLTextAreaElement ? [focused.selectionStart, focused.selectionEnd] : undefined,
   };
 }
 
 export async function restoreReadingPlace(value: unknown): Promise<boolean> {
-  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", readerFolds: "list", resultRevisions: "list", stageCard: "string", document: "string", documentOrigin: "record", focusKey: "string", focus: "string", selection: "number pair", anchor: "string", top: "number" });
+  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", readerFolds: "list", resultRevisions: "list", stageCard: "string", document: "string", documentOrigin: "record", focusKey: "string", focus: "string", anchor: "string", top: "number" });
   if (!saved || saved.hash !== location.hash) return false;
   if (!tabs().includes(saved.tab)) return false;
   tab.value = saved.tab;
@@ -368,7 +354,6 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
   await document.fonts.ready;
   await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
   if (field) focusOn(field);
-  if (field instanceof HTMLTextAreaElement && saved.selection) field.setSelectionRange(saved.selection[0], saved.selection[1]);
   scrollTo({ top: saved.y, behavior: "instant" });
   if (anchor && saved.top !== undefined && shown(anchor)) restoreReadingAnchor({ el: anchor, top: saved.top });
   keepSelectionAtCurrentScroll();
@@ -386,15 +371,9 @@ export function shortcutEligible(e: KeyboardEvent): boolean {
   return !(e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || editable(e.target));
 }
 
-const typingField = (el: EventTarget | null): el is HTMLElement => el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select") !== null);
-type Move = { id: string; focus: boolean; replaceFragment: boolean; picker?: string };
-let heldMove: Move | undefined;
-let typing: { field: HTMLElement; scroll: number; stop: string | undefined; hash: string } | undefined;
-
 const seenPickers = new Map<string, { picker: string; sequence: number }>();
 export async function followPickers(pickers: PickerPresence[]) {
   const { flow } = useReaderState();
-  if (heldMove?.picker && !pickers.some(p => p.picker === heldMove?.picker)) heldMove = undefined;
   for (const { session, stage, picker, question, questions, sequence = 0 } of pickers) {
     const last = seenPickers.get(session);
     if (last?.picker === picker && sequence <= last.sequence) continue;
@@ -403,42 +382,12 @@ export async function followPickers(pickers: PickerPresence[]) {
     const id = question ?? questions[0];
     const q = id && flow.value?.question.get(id);
     if (!q || !q.open || q.stage !== stage) continue;
-    if (typingField(document.activeElement)) heldMove = { id, focus: true, replaceFragment: true, picker };
-    else await goTo(id, true, true);
+    await goTo(id, true, true);
   }
-}
-
-export function onFocusIn(e: FocusEvent) {
-  if (!typingField(e.target) || typing?.field === e.target) return;
-  typing = { field: e.target, scroll: scrollY, stop: current.value, hash: location.hash };
-}
-
-export function onFocusOut() {
-  setTimeout(() => {
-    if (typingField(document.activeElement)) return;
-    typing = undefined;
-    const move = heldMove;
-    heldMove = undefined;
-    if (move) void goTo(move.id, move.focus, move.replaceFragment);
-  }, 0);
-}
-
-function restoreTypingPositionAfterFragmentNavigation() {
-  if (!typing) return;
-  typing.field.focus({ preventScroll: true });
-  scrollTo({ top: typing.scroll, behavior: "instant" });
-  current.value = typing.stop;
-  typing.hash = location.hash;
-  keepSelectionAtCurrentScroll();
 }
 
 export function onHashChange() {
   const id = decodeURIComponent(location.hash.slice(1)) || "overview";
-  if (typing?.field.isConnected) {
-    heldMove = { id, focus: true, replaceFragment: false };
-    restoreTypingPositionAfterFragmentNavigation();
-    return;
-  }
   openMenu.value = undefined;
   void goTo(id, true);
 }

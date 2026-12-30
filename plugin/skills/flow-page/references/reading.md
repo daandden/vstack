@@ -42,9 +42,9 @@ To compare the text itself, open **Compare revisions** on a revised Result and c
 
 The Focused Stage is the Stage the page shows. In a Stage, `n` cycles only that Stage's open questions and wraps to its first. When the Stage has no open questions, `n` stays put. A Stage link, a fragment, or `h` and `l` changes the Focused Stage.
 
-When a content update publishes a new open question in the Focused Stage, the page selects it and scrolls to it without a key press, even if you are reading another block. Questions in other Stages and questions becoming answered, retired, or superseded do not move the page. While focus is in an input, textarea, select, or editable content, the page holds navigation, including fragment changes from outside the page. When focus leaves editable content, the page applies only the latest held move.
+When a content update publishes a new open question in the Focused Stage, the page selects it and scrolls to it without a key press, even if you are reading another block. Questions in other Stages and questions becoming answered, retired, or superseded do not move the page.
 
-On Overview and Topics, `n` uses the Flow-wide order: newest in-progress Stage first, then older in-progress Stages. Once it opens a question's Stage tab, the next `n` stays in that Stage. Finished Stages, retired questions, settled answers, and superseded asks are excluded in both cases. Stage labels include ticket ids when known. Unticketed repeats get distinct labels.
+On Overview and Topics, `n` uses the Flow-wide order: newest in-progress Stage first, then older in-progress Stages. Once it opens a question's Stage, the next `n` stays in that Stage. Finished Stages, retired questions, settled answers, and superseded asks are excluded in both cases. Stage labels include ticket ids when known. Unticketed repeats get distinct labels.
 
 Choose **Stages** or press `m` to open **Overview**, **Topics**, or a Stage. The menu lists the Stages from oldest to newest, each with its result or current state. The last line names the planned steps. A Stage that waits for you names its open questions.
 
@@ -52,7 +52,7 @@ Choose **Contents** or press `g` to list the parts of the current view in page o
 
 Choose **Reader** to switch the theme or turn single keys off. The theme follows the system preference until you pick **Light** or **Dark**. The browser remembers your choice.
 
-Use `j` and `k`, or the down and up arrows, to move through menu rows. Enter follows the focused row. Escape or a click outside a menu closes it, and focus returns to where it was. With menus closed, `j` and `k` move between reading stops, and `h` and `l` move between views without wrapping. These shortcuts do not interrupt text entry or media controls.
+Use `j` and `k`, or the down and up arrows, to move through menu rows. Enter follows the focused row. Escape or a click outside a menu closes it, and focus returns to where it was. With menus closed, `j` and `k` move between reading stops, and `h` and `l` move between views without wrapping. A focused video keeps its own keys.
 
 Diagrams keep their label size on a narrow page. A diagram can have a separate narrow drawing. Otherwise the page lists the parts of a flowchart in arrow order. Scroll inside a wide historical drawing or focus it and use the arrow keys.
 

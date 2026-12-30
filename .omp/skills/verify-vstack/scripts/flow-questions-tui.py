@@ -435,6 +435,7 @@ def main():
     parser.add_argument("--omp-tools", type=Path, help="omp-tools plugin directory for --case omp-tools, eval or cancel")
     parser.add_argument("--tern", action="store_true", help="drive a separate real Tern renderer and capture native link clicks")
     parser.add_argument("--headless", action="store_true", help="use the Tern Ask card beside the live page in Chromium")
+    parser.add_argument("--older-card", action="store_true", help="expect an Ask card that reports no moves, with --headless --case omp-tools")
     parser.add_argument("--prompt", help="Scenario file selects actual Session-model mode, without a stub provider")
     parser.add_argument("--config", help="Actual-model isolation overlay")
     parser.add_argument("--session-source", help="Persistent caller session for model and thinking discovery")
@@ -444,6 +445,8 @@ def main():
         parser.error("--omp-tools PLUGIN_DIR is required for --case omp-tools and optional for --case eval or cancel")
     if args.headless and not (args.omp_tools and args.tern):
         parser.error("--headless needs --tern and --omp-tools")
+    if args.older_card and not (args.headless and args.case == "omp-tools"):
+        parser.error("--older-card needs --headless and --case omp-tools")
     if args.omp_tools:
         args.omp_tools = args.omp_tools.resolve()
         manifest = args.omp_tools / "package.json"
@@ -1339,7 +1342,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         save(out / f"{label}.lease.json", live_presence())
         OutcomeUI().capture(label)
         print(json.dumps({"label": label, "question": question_id or questions[index]["id"],
-                          "advance": advance, "recorded": recorded}), file=reader.stdin, flush=True)
+                          "advance": advance, "recorded": recorded, "unreported": args.older_card}), file=reader.stdin, flush=True)
         if not select.select([reader.stdout], [], [], 16)[0] or reader.stdout.readline().strip() != label:
             raise RuntimeError(f"Reader did not show {label}. See reader.log")
 
@@ -1358,6 +1361,9 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         question = receipt["ask"]["questions"][index]
 
         def reported():
+            if args.older_card:
+                shown = question["question"] in json.dumps(ctl("tree", FORM + ' [data-role="omp.ask.open"]'))
+                return next((p for p in live_presence() if shown and "question" not in p and "sequence" not in p), None)
             return next((p for p in live_presence() if p.get("question") == question["id"]
                          and p.get("sequence") == sequence), None)
 
@@ -1428,7 +1434,11 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                 capture_pair("back-to-first", 0, advance=True)
                 send("pick Alpha and advance", b"\r")
                 card_position("second", 1, 2)
-                capture_pair("follow-second", 1)
+                if args.older_card:
+                    time.sleep(2)
+                    capture_pair("stay-first", 0)
+                else:
+                    capture_pair("follow-second", 1)
                 ctl("key", "shift+tab")
                 card_position("back", 0, 3)
                 capture_pair("follow-back", 0)
@@ -1508,7 +1518,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         assert second["question"] in json.dumps(card) and first["question"] not in json.dumps(card), card
         check_panel("remaining", link=receipt["live"]["url"] + "#" + second["id"])
         lease = wait_native("second form's lease", lambda: next(
-            (p for p in live_presence() if p.get("question") == second["id"]), None))
+            (p for p in live_presence() if p.get("question") == (None if args.older_card else second["id"])), None))
         assert lease["questions"] == [second["id"]], lease
         save(out / "remaining.lease.json", lease)
         ui = OutcomeUI()
@@ -1915,8 +1925,11 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                 if following:
                     assertions.append("selected-session changes, form opening, and the actual panel click move only the existing same-tab page")
                     assertions.append("closing the form clears the lease without moving the page")
-                if args.headless:
+                if args.older_card:
+                    assertions.append("without a report the page keeps the first question, names none as on screen and shows the question count")
+                elif args.headless:
                     assertions.append("the page stays ahead across renewal, follows the second question and back, and records Beta instead of Alpha")
+                if args.headless:
                     assertions.append("the Beta note D2: ask me reopens D2 in a question linked to the submitted answer")
                     assertions.append("the second card asks only the blank question and both picks settle in one round")
         elif read_fault:

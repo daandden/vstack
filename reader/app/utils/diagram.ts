@@ -6,6 +6,18 @@ import { alignDiagramRows } from "./diagram-rows";
 import { palette } from "#figures/palette";
 import { DIAGRAM_CONFIG, readabilityRules } from "#figures/presentation";
 
+/** Draws a left-to-right edge up to its box, with an open arrowhead and square corners. */
+function openArrows(svg: SVGSVGElement) {
+  for (const marker of svg.querySelectorAll<SVGPathElement>(".pele-edge > .pele-marker")) {
+    const [, x, y] = /^M([-\d.]+),([-\d.]+)/.exec(marker.getAttribute("d")!)!;
+    const line = marker.previousElementSibling!;
+    line.setAttribute("d", `${line.getAttribute("d")!.replace(/Q(\S+) (\S+)/g, "L$1L$2")}L${x},${y}`);
+    marker.setAttribute("d", `M${Number(x) - 5},${Number(y) - 4}L${x},${y}L${Number(x) - 5},${Number(y) + 4}`);
+    marker.style.fill = "none";
+    if (marker.getAttribute("stroke") === "none") marker.setAttribute("stroke", "inherit");
+  }
+}
+
 /** The font Pele measures each label in, and the font the label is drawn in. */
 export const DIAGRAM_FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace";
 
@@ -136,6 +148,7 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
     }
     const root = parse(painted);
     if (!root) throw new Error("Pele returned no SVG");
+    if (rows || tickets) openArrows(root);
     if (rows) css += alignDiagramRows(root, enlarged);
     if (tickets) css += ticketDiagram(root, tickets);
     const grid = !narrow && model.type === "block" ? alignDiagramGrid(root, model) : undefined;

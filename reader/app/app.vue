@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { startReader, useReaderState } from "~/composables/reader";
-import { applyReaderUpdate, captureReadingPlace, followPickers, restoreReadingPlace, goTo, onClick, onFocusIn, onFocusOut, onHashChange, onKey, onScroll, stageCards, tab } from "~/composables/navigation";
+import { applyReaderUpdate, captureReadingPlace, followPickers, restoreReadingPlace, goTo, onClick, onHashChange, onKey, onScroll, stageCards, tab } from "~/composables/navigation";
 import { finishReaderRestore, onReaderReload, readReloadState } from "~/composables/reload";
 const { flow, failure, update, pickers } = useReaderState();
 const page = computed(() => flow.value && pageFor(flow.value, tab.value, stageCards.get(tab.value), failure.value, pickers.value, update.value));
@@ -28,8 +28,6 @@ onMounted(() => {
   addEventListener("click", onClick);
   addEventListener("scroll", onScroll, { passive: true });
   addEventListener("hashchange", onHashChange);
-  addEventListener("focusin", onFocusIn);
-  addEventListener("focusout", onFocusOut);
 });
 
 let arrived = false;
