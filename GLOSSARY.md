@@ -225,20 +225,16 @@ The Stage the Flow page shows. Its open questions are the ones the page's `n` ke
 _Avoid_: current Stage, active Stage, followed Stage
 
 **Picker presence**:
-The Local Flow host's short-lived record of the ask or Ratchet approval that owns an omp session's Flow panel, with its Stage and asked questions. It is not Flow content.
+The Local Flow host's short-lived record of the ask or Ratchet approval that owns an omp session's Flow panel, with its Stage, its asked questions, and the question on screen when the picker reports it. It is not Flow content.
 _Avoid_: open ask, asking state, active ask
 
 **Stages menu**:
-The Flow page menu that the `m` key opens. It lists the Flow's Overview and Topics, then its Stages: those that need the user first, then those an agent is working on, those not started, and finished Stages grouped by ticket.
+The Flow page menu that the `m` key opens. It lists the Flow's Overview and Topics, then its Stages from oldest to newest with each one's outcome, then the planned next steps.
 _Avoid_: Map panel, Stage tree, Stages popup, path banner
 
 **Catch-up**:
-The lines at the top of the Flow page's Overview and Stage views, and of an opened row on the All tasks page, that restore the big picture: Goal, Now, Next, and on the Overview the Matt flow path. Now says what is settled, and Next says who acts next.
+The two lines at the top of every Flow page view: the Goal in plain words, and a status line that says what the user must do or that nothing waits on him.
 _Avoid_: masthead, status header, summary block
-
-**All tasks page**:
-The Local Flow host's page that lists every Flow: those with questions or blockers waiting on the user first, oldest first, then those an agent is working on, stalled ones, and quiet ones.
-_Avoid_: dashboard, inbox, home page
 
 **Local Flow host**:
 The detached local server for one operating-system user that serves live Flow pages, runs captured prototypes on a separate origin, and observes git, the Code host, and the CI service read-only. The normal host uses the user's home namespace, while an explicit isolated `--home` namespace has its own host identity.
@@ -281,7 +277,7 @@ Shared context for a Stage's questions. It contains facts and explanations those
 _Avoid_: intro, explain block, context section
 
 **Decision brief**:
-The labelled lines under a Flow page question's title that say where the work stands, why the question is asked or asked again, the agent's recommendation or why it has none, and what the answer unblocks and how it can be undone. It is the question's own decision context, while a Background is shared by a Stage's questions.
+The recorded reasons behind a Flow question: where the work stands, why it is asked or asked again, the agent's recommendation or why it has none, and what the answer unblocks and how it can be undone. The Flow page shows only what helps the user choose. It is the question's own decision context, while a Background is shared by a Stage's questions.
 _Avoid_: question brief, decision context, why-now block
 
 **Topic note**:

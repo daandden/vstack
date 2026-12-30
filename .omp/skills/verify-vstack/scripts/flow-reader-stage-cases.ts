@@ -3,7 +3,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from 'playwright-core';
 import { button, themes, unfold, type Fixture, type Receipt } from './flow-reader-capture.ts';
 
-import { editStoredFlow, storedActivity } from '../../../../tests/support/flow-store.ts';
 const title = 'UI SDK and OpenPencil';
 const now = 'UI SDK for controls and OpenPencil for design are settled.';
 const agentTitle = "Should vstack's UI guide keep agent access on every new screen?";
@@ -290,10 +289,7 @@ async function historyCases(f: Fixture) {
 		await page.getByRole('button', { name: /^Summary · 10 questions decided/ }).waitFor();
 		if (await button(page, /^(Earlier|Later) in this Stage/).count()) throw Error('A finished Stage encloses its history in Earlier or Later');
 	};
-	await f.view('finished', 1100, url(shipped, shipped.stage), finished, { check: async page => {
-		await finished(page);
-		if (await page.getByRole('link', { name: /waiting in other tasks/ }).count()) throw Error('A finished Stage shows an other-tasks pill');
-	} });
+	await f.view('finished', 1100, url(shipped, shipped.stage), finished, { check: finished });
 	const legacyTitle = 'Build the OpenPencil integration as Shape C: Utility skills plus a spec-carried design handoff?';
 	// The frame draws these old rows at the Stage's own column, outside any Earlier fold: a finished Stage.
 	const legacy = historical(5, title, true, legacyTitle).filter(record =>
@@ -644,7 +640,6 @@ async function menus(f: Fixture) {
 	} });
 	await f.view('narrow', 988, editorialCurrent, async page => {
 		const bar = page.getByRole('navigation', { name: 'Flow navigation' });
-		await bar.getByRole('link', { name: 'All tasks', exact: true }).waitFor();
 		await bar.getByRole('link', { name: title, exact: true }).waitFor();
 		const pill = bar.getByRole('button', { name: /^Needs you · (?:\d+ of )?2$/ });
 		await pill.waitFor();
@@ -659,9 +654,6 @@ async function menus(f: Fixture) {
 	}, { width: 400, check: async page => {
 		if (await page.getByRole('dialog').count()) throw Error('A menu is still open');
 		await page.getByRole('navigation', { name: 'Flow navigation' }).getByRole('button', { name: /^Needs you · (?:\d+ of )?2$/ }).waitFor();
-	}, afterShot: async page => {
-		await page.getByRole('navigation', { name: 'Flow navigation' }).getByRole('link', { name: 'All tasks', exact: true }).click();
-		await page.getByRole('heading', { name: 'All tasks', exact: true }).waitFor();
 	} });
 
 	// Overview Contents counts four changes, so it needs a first visit in the same browser.
@@ -685,67 +677,8 @@ async function menus(f: Fixture) {
 	finally { await Promise.all(pages.map(({ page }) => page.context().close())); }
 }
 
-async function tasks(f: Fixture) {
-	const last = Date.now();
-	const blocker = f.open('PikPak design storage'); f.send(blocker, { kind: 'blocker', text: 'Two PikPak tokens are missing.' });
-	const speed = f.open('Speed up the test suite'); f.send(speed, round('The test plan is ready.', q('long', 'May I run the long checks? About 40 minutes.')));
-	const sdk = f.open(title);
-	f.send(sdk, round(now, q('next', agentTitle), q('theme', themeTitle)));
-	const rewrite = f.open('Flow page UI rewrite'); f.send(rewrite, round('The reader scope is settled.', q('entry', 'What should the page open on?')));
-	editStoredFlow(f.home, blocker.flow, state => { state.progress!.blockers[0]!.opened = new Date(last - 4 * 60_000).toISOString(); });
-	for (const [index, task] of [speed, sdk, rewrite].entries()) {
-		editStoredFlow(f.home, task.flow, state => { state.rounds[0]!.time = new Date(last - (3 - index) * 60_000).toISOString(); });
-	}
-	const working = f.open('ovnfs integration', 'to-spec'); f.send(working, round('Writing the spec.', q('spec', 'Keep the current release plan?')), pick('spec'));
-	const stalled = f.open('Update upstreams', 'implement');
-	f.send(stalled, round('Was comparing 76 skills with their new versions.', q('compare', 'Keep the current comparison?')), pick('compare'));
-	const lastActivity = Date.now() - 3 * 60 * 60_000;
-	storedActivity(f.home, stalled.flow, lastActivity);
-	writeFileSync(join(f.out, 'stalled-clock.json'), JSON.stringify({ flow: stalled.flow, lastActivity, fixture: 'stored revision clock only' }));
-	for (const text of ['Old workspace report', 'Serial tests for triage', 'Explain figures in native chat', 'Flow panel misses pickers']) {
-		const quiet = f.open(text, 'implement');
-		if (text === 'Explain figures in native chat' || text === 'Flow panel misses pickers') f.send(quiet, { kind: 'end-state', requested: 'shipped', reached: 'shipped', evidence: ['This fixture records delivered work.'] });
-		f.finish(quiet); f.close(quiet);
-	}
-	const list = await f.tasksURL(sdk);
-	const needs = (page: Page) => page.getByRole('region', { name: 'Needs you · 5 in 4 tasks · oldest first' }).waitFor();
-	await f.view('list', 1100, list, needs, { check: needs });
-	const openTask = (page: Page) => page.getByRole('link', { name: 'Open the task' }).first().waitFor();
-	const quietRemainder = (page: Page) => button(page, '3 more').waitFor();
-	await f.view('open-wait', 860, list, async page => { await button(page, title).click(); await page.mouse.move(0, 0); await openTask(page); }, { check: async page => { await openTask(page); await quietRemainder(page); } });
-	const lastSeen = (page: Page) => page.getByText('Last activity', { exact: true }).waitFor();
-	await f.view('stalled', 860, list, async page => { await button(page, 'Update upstreams').click(); await page.mouse.move(0, 0); await lastSeen(page); }, { check: async page => {
-		await lastSeen(page); await quietRemainder(page);
-		if (await button(page, 'Update upstreams').evaluate(el => el.matches(':focus-visible'))) throw Error('Pointer-opened stalled row has a keyboard focus ring');
-	} });
-	const opened = (page: Page) => button(page, 'Old workspace report').waitFor();
-	await f.view('more', 860, list, async page => { await button(page, title).click(); await button(page, '3 more').click(); await opened(page); }, { check: opened });
-	f.newProject('draft');
-	const draft = f.open(title);
-	f.send(draft, round('Every decision is made. A first draft of the spec is out.', q('decision', 'Keep the approved plan?')), pick('decision'), { kind: 'stage', state: 'finished' });
-	const specStage = f.stage(draft, 'to-spec');
-	const caption = 'How the design reaches later steps';
-	const result = { kind: 'result', ref: 'spec', shape: 'document', title: 'Spec: UI SDK controls and the OpenPencil design handoff',
-		summary: 'vstack recommends UI SDK for controls. Designs are agreed in OpenPencil and handed to implementation as a saved file.',
-		sections: [...['What changes for people using vstack', 'What stays the same', 'How we will know it works'].map(heading => ({ heading, blocks: [{ prose: 'Later steps use the agreed saved file.' }] })),
-			{ heading: 'Decisions behind this spec', blocks: [{ list: Array.from({ length: 8 }, (_, i) => `Decision ${i + 1} from the grill.`) }] }],
-		sources: ['The approved UI guide', 'The design worksheet', 'The prototype screenshots', 'The verify notes'], attachments: ['draft-graph'] };
-	const seed = f.send(specStage, background, assumed(1),
-		graph(f, 'draft-graph', caption, 'flowchart LR\n a[OpenPencil] --> b["one skill"] --> c[("approved copy")] --> d["later steps"]\n class a external\n class b changed\n class c store\n'), result);
-	const other = f.open('Other release decisions'); f.send(other, round('Three items are ready.', ...history(3)));
-	const draftReady = async (page: Page) => {
-		await page.getByRole('link', { name: '3 waiting in other tasks', exact: true }).waitFor();
-		await page.getByRole('img', { name: caption }).locator('svg').waitFor();
-	};
-	await f.view('draft', 1100, url(specStage, seed.spec), draftReady, { check: draftReady });
-	f.newProject('quiet-only');
-	const quiet = f.open('Quiet release', 'implement'); f.finish(quiet);
-	const nothing = (page: Page) => page.getByText('Nothing is waiting on you. No agents are working.', { exact: true }).waitFor();
-	await f.view('empty', 860, await f.tasksURL(quiet), nothing, { check: nothing });
-}
-
 export async function stages(f: Fixture, group: string) {
-	const run = { questions, history: historyCases, overview, menus, tasks }[group];
+	const run = { questions, history: historyCases, overview, menus }[group];
 	if (!run) throw Error(`Unknown Stage capture group ${group}`);
 	await run(f);
 }

@@ -1,14 +1,15 @@
 import { afterAll, expect, test } from "bun:test";
 import { decisionBrief } from "./support/decision-brief.ts";
+import { createHmac } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
-import { editStoredFlow, pendingDatabase, projectStorage, seedStoredComments, storedActivity, storedFolder } from "./support/flow-store.ts";
+import { pendingDatabase, seedStoredComments, storedFolder } from "./support/flow-store.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 
-import { allTasksPath, secrets } from "../plugin/skills/flow-page/scripts/live.ts";
+import { flowUrl, secrets } from "../plugin/skills/flow-page/scripts/live.ts";
 import { newFlow, openStage } from "../plugin/skills/flow-page/scripts/model.ts";
 import { repoKey } from "../plugin/skills/vstack-tmp/scripts/scratch.ts";
 const SKILLS = join(import.meta.dir, "..", "plugin", "skills");
@@ -106,7 +107,7 @@ const page = async (url: string) => {
   return { status: r.status, html: await r.text() };
 };
 
-test("All tasks opens a project on the earlier SQLite schema before any Flow read", async () => {
+test("a stored Flow link opens on the earlier SQLite schema before any CLI read", async () => {
   const w = world();
   git(w.cwd, "init", "-q");
   const time = "2026-01-01T00:00:00Z";
@@ -114,116 +115,36 @@ test("All tasks opens a project on the earlier SQLite schema before any Flow rea
   openStage(seeded, "implement", undefined, time);
   pendingDatabase(w.home, w.cwd, seeded);
   const anotherProject = world({ home: w.home, port: w.port });
-  const live = ok(open(anotherProject)).live.url;
-  const url = new URL(allTasksPath(secrets(w.home).read, repoKey(w.cwd)), live);
-  const shell = await page(url.href);
-  const data = await fetch(new URL("content", url));
-  expect([shell.status, data.status]).toEqual([200, 200]);
+  ok(open(anotherProject));
+  const url = flowUrl(w.port, secrets(w.home).read, repoKey(w.cwd), seeded.flow.id);
+  const shell = await page(url);
+  expect(shell.status).toBe(200);
   expect(shell.html).toContain(seeded.flow.title);
-  const { groups } = await data.json() as any;
-  expect(groups.working).toMatchObject([{ id: seeded.flow.id, activity: { exact: false } }]);
+  expect((await contentOf(url)).flow.id).toBe(seeded.flow.id);
   expect(ok(run(["show", "--flow", seeded.flow.id], w)).revision).toBe(seeded.revision);
 });
 
-test("All tasks breaks same-second ties by publication order in either direction", async () => {
+test("retired project links return 404 and a Flow grants no project access", async () => {
   const w = world();
-  for (const blockerFirst of [true, false]) {
-    const session = blockerFirst ? "blocker-first" : "question-first";
-    const task = ok(open(w, session, session));
-    const ask = round(question("launch"));
-    const blocker = { kind: "blocker", ref: "approval", text: "Confirm the deployment approval." };
-    const items = blockerFirst ? [blocker, ask] : [ask, blocker];
-    const receipt = ok(run(["submit"], w, { session, stdin: contribution(...items) }));
-    editStoredFlow(w.home, task.flow, state => {
-      const sameSecond = "2026-01-01T00:00:00Z";
-      state.progress!.blockers[0]!.opened = state.rounds[0]!.time = sameSecond;
-    });
-    const content = await contentOf(task.live.url);
-    const feed = new URL("content", new URL(content.allTasksUrl, task.live.url));
-    const data = await fetch(feed);
-    expect(data.status).toBe(200);
-    const { groups } = await data.json() as any;
-    const row = groups.needsYou.find((item: any) => item.id === task.flow);
-    expect(row.waiting).toMatchObject({ count: 2, oldest: { id: receipt.refs[blockerFirst ? "approval" : "launch"] } });
-  }
-});
-
-test("All tasks is a project-capability read with revision-based activity", async () => {
-  const w = world();
-  const otherDir = join(root, "other-all-tasks-project");
-  mkdirSync(otherDir);
   git(w.cwd, "init", "-q");
-  git(otherDir, "init", "-q");
-  const waiting = ok(open(w, "all-tasks-wait", "Choose the rollout"));
-  const queued = ok(run(["submit"], w, { session: "all-tasks-wait", stdin: contribution(round(question("window"))) }));
-  const stalled = ok(open(w, "all-tasks-stall", "Prepare the release"));
-  const unknown = ok(open(w, "all-tasks-unknown", "Review the launch plan"));
-  const working = ok(open(w, "all-tasks-work", "Write the guide"));
-  const quiet = ok(open(w, "all-tasks-quiet", "Archive the proposal"));
-  ok(run(["submit"], w, { session: "all-tasks-quiet", stdin: contribution({ kind: "stage", state: "finished" }) }));
-  const other = ok(open({ ...w, cwd: otherDir }, "all-tasks-other", "Separate project"));
-
-  const flowPage = await fetch(waiting.live.url);
-  expect(flowPage.status).toBe(200);
-  const content = await contentOf(waiting.live.url);
-  expect(content.allTasksUrl).toBeString();
-  const shell = new URL(content.allTasksUrl, waiting.live.url);
-  const data = new URL("content", shell);
-  const [, , key, projectCap] = shell.pathname.split("/");
-  const flowCap = new URL(waiting.live.url).pathname.split("/")[4]!;
-  for (const url of [shell, data]) {
-    for (const cap of ["0".repeat(64), flowCap]) {
-      expect((await fetch(url.href.replace(projectCap!, cap))).status).toBe(404);
-    }
-    const otherKey = new URL(other.live.url).pathname.split("/")[2]!;
-    expect((await fetch(url.href.replace(`/${key}/`, `/${otherKey}/`))).status).toBe(404);
-    expect((await fetch(url, { method: "POST" })).status).toBe(405);
+  const { flow, live } = ok(open(w));
+  const key = repoKey(w.cwd);
+  const cap = createHmac("sha256", secrets(w.home).read).update(`flow-project-read-v1\n${key}`).digest("hex");
+  const former = new URL(`/tasks/${encodeURIComponent(key)}/${cap}/`, live.url);
+  for (const path of ["", "content", `content?except=${flow}`]) {
+    expect((await fetch(new URL(path, former), { redirect: "manual" })).status).toBe(404);
   }
-  expect((await fetch(waiting.live.url.replace(flowCap, projectCap!))).status).toBe(404);
-
-  const now = Date.now();
-  storedActivity(w.home, waiting.flow, now - 90 * 60_000);
-  storedActivity(w.home, stalled.flow, now - 60 * 60_000);
-  storedActivity(w.home, unknown.flow, null, now - 60 * 60_000);
-  storedActivity(w.home, working.flow, now - 59 * 60_000);
-  const storage = join(projectStorage(w.home, w.cwd), "flow.db");
-  const bytes = () => [storage, `${storage}-wal`].map(path => Bun.file(path).exists().then(exists => exists ? Bun.file(path).text() : null));
-  const before = await Promise.all(bytes());
-  const projectPage = await page(shell.href);
-  expect(projectPage.status).toBe(200);
-  expect(projectPage.html).toContain("All tasks");
-  const summary = async () => {
-    const response = await fetch(data);
-    expect(response.status).toBe(200);
-    return await response.json() as any;
-  };
-  const snapshot = await summary();
-  expect(snapshot.groups.needsYou.map((row: any) => [row.id, row.waiting.count, row.waiting.oldest.id])).toEqual([[waiting.flow, 1, queued.refs.window]]);
-  expect(snapshot.groups.stalled.map((row: any) => [row.id, row.activity.since, row.activity.exact])).toEqual([
-    [stalled.flow, now - 60 * 60_000, true],
-    [unknown.flow, now - 60 * 60_000, false],
-  ].sort(([a], [b]) => String(a).localeCompare(String(b))));
-  expect(snapshot.groups.working.map((row: any) => row.id)).toEqual([working.flow]);
-  expect(snapshot.groups.quiet.map((row: any) => row.id)).toEqual([quiet.flow]);
-  expect(snapshot.groups.stalled.find((row: any) => row.id === stalled.flow).activity.since).toBe(now - 60 * 60_000);
-  expect(await Promise.all(bytes())).toEqual(before);
-
-  const aliased = ok(run(["alias", "ticket:701", "--flow", stalled.flow], w));
-  expect(aliased.revision).toBeGreaterThan(stalled.revision);
-  const afterAlias = await summary();
-  expect(afterAlias.groups.stalled.map((row: any) => row.id)).toEqual([unknown.flow]);
-  const resumed = afterAlias.groups.working.find((row: any) => row.id === stalled.flow);
-  expect(resumed.activity).toMatchObject({ exact: true });
-  expect(resumed.activity.since).toBeGreaterThanOrEqual(now);
-  ok(run(["alias", "ticket:701", "--flow", stalled.flow], w));
-  expect((await summary()).groups.working.find((row: any) => row.id === stalled.flow).activity).toEqual(resumed.activity);
-
-  editStoredFlow(w.home, stalled.flow, state => { state.revision++; });
-  const afterOldWriter = await summary();
-  expect(afterOldWriter.groups.stalled.find((row: any) => row.id === stalled.flow)?.activity).toEqual({
-    since: now - 60 * 60_000, exact: false,
-  });
+  const shell = await page(live.url);
+  expect(shell.status).toBe(200);
+  expect(shell.html).not.toContain(cap);
+  const content = await contentOf(live.url);
+  expect(content.flow.id).toBe(flow);
+  expect(content).not.toHaveProperty("allTasksUrl");
+  const head = await fetch(new URL("content", live.url), { method: "HEAD" });
+  expect(head.status).toBe(200);
+  expect(head.headers.has("Link")).toBe(false);
 });
+
 /** Every file the reader shell loads, by its URL path, read from the served shell itself. */
 async function shellResources(html: string): Promise<string[]> {
   const found: string[] = [];

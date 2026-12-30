@@ -290,7 +290,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       expect(await select.evaluate(el => getComputedStyle(el).fontSize)).toBe("14px");
       const note = comparison.getByText(/^Only changed parts/);
       const open = comparison.getByRole("link", { name: /^Open revision 1/ });
-      const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "All tasks", exact: true });
+      const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByText("Research", { exact: true });
       const secondaryInk = await crumb.evaluate(el => getComputedStyle(el).color);
       expect(await open.evaluate(el => getComputedStyle(el).color)).toBe(secondaryInk);
       const selectBox = (await select.boundingBox())!;
@@ -510,7 +510,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       const topics = page.getByRole("region", { name: "Topic notes" });
       const notes = topics.getByRole("heading", { name: /^Notes · 1/ });
       await notes.waitFor();
-      const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByText("All tasks", { exact: true }).first();
+      const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link");
       expect(Math.round((await notes.boundingBox())!.x - (await crumb.boundingBox())!.x)).toBe(0);
     } finally { await f.close(); }
   });

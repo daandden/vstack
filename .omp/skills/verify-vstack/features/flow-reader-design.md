@@ -6,7 +6,7 @@ Use this branch of [Flow page verification](flow-page.md#shipped-reader-design) 
 
 Start with Doctor. Run the commands from `CHECKOUT` with the locked dependencies and repository Playwright Chromium installed. The `results/attachments` fixture also needs FFmpeg with `libx264`. Keep `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` unset to use the committed reader. Set `S="$CHECKOUT/.omp/skills/verify-vstack/scripts"` and `E="$VERIFY_RUN_DIR/design"`. Create `E` and `E/captures` as new evidence directories outside the checkout. Pass your executing session and agent as `SESSION` and `AGENT`. The driver runs a separate Local Flow host and headless Chromium, never the user's tab or Tern window.
 
-Step `flow-page-design-capture`: Preview and claim each ordinary journey separately. For each of `questions`, `history`, `overview`, `menus`, `states`, and `tasks`, set `group` to its name and run:
+Step `flow-page-design-capture`: Preview and claim each ordinary journey separately. For each of `questions`, `history`, `overview`, `menus`, and `states`, set `group` to its name and run:
 
 ```sh
 bun "$S/flow-reader-capture.ts" "$E/captures/$group" "$SESSION" "$AGENT" "$group"
@@ -24,15 +24,15 @@ For every fixture and theme in the map:
 
 1. Read the viewport and full-page WebPs alongside the ARIA snapshot. Confirm the actual state and counts against the fixture. `commands.jsonl` records the CLI inputs. The driver's [Stage cases](../scripts/flow-reader-stage-cases.ts) and [Result and state cases](../scripts/flow-reader-cases.ts) define the browser actions and stored-time edits. `actions.jsonl` records the state checks that passed. Require `verified before capture` for that case.
 2. Check the theme, viewport, and coordinates in the capture JSON. Inspect the bar, Catch-up, rows, cards, controls, and any figures for clipping or overlap. Check figure content, placement, and captions. Report missing captures, browser errors, overflow, and unresolved states by fixture and theme.
-3. For `menus/narrow`, check the back arrow, truncated Flow name, waiting count of 2, and the three menu icons. The driver opens and closes Stages, Contents, and Reader before capture. Require `verified after capture` in the action log. It confirms that the back arrow opened All tasks and showed its heading.
+3. For `menus/narrow`, check the Flow name, waiting count of 2, and the three menu icons. The driver opens and closes Stages, Contents, and Reader before capture.
 
 Retain both WebPs, ARIA, capture JSON, logs, and the isolated host stop receipt for each run.
 
-The driver uses local HTTP adapter fixtures for observations. For loading and unreadable states, it serves the unmodified shipped bootstrap and delays or refuses its read request. For host loss and Quiz failure, it aborts only the relevant loopback request. For a waiting update, it changes the generation in the loopback response while session storage is full. The stalled All tasks fixture sets the isolated stored-revision clock and opens the row with a pointer. This proves the aged state, not elapsed wall time. Keep these controls separate from normal authoring. Do not change the page's DOM or application state to create a view.
+The driver uses local HTTP adapter fixtures for observations. For loading and unreadable states, it serves the unmodified shipped bootstrap and delays or refuses its read request. For host loss and Quiz failure, it aborts only the relevant loopback request. For a waiting update, it changes the generation in the loopback response while session storage is full. Keep these controls separate from normal authoring. Do not change the page's DOM or application state to create a view.
 
 ## Check the reader and publishing rules
 
-Step `flow-page-design-tokens`: Inspect the captures and computed browser evidence for the Flow page and All tasks in both themes. Check actual rendered IosevkaTerm faces, 18/24 title, 14/20 body, 12/16 meta, 32 px gutters at 880 px, the 4/8/12/16/32 spacing scale, 14 px indent, 36 px bar, 28 px row, 16 px card padding, 8 px radius, and 2 px focus ring without reflow. Check Base, Mantle, and the three text levels. Check peach waiting, blue working, green done, red unresolved, yellow pick, teal reading, mauve agent decision or recommendation, and grey inactive. State color belongs on the dot and state text uses secondary ink. Check the 14 px choice key, textual tags, and normal, off, and quiet buttons.
+Step `flow-page-design-tokens`: Inspect the captures and computed browser evidence for the Flow page in both themes. Check actual rendered IosevkaTerm faces, 18/24 title, 14/20 body, 12/16 meta, 32 px gutters at 880 px, the 4/8/12/16/32 spacing scale, 14 px indent, 36 px bar, 28 px row, 16 px card padding, 8 px radius, and 2 px focus ring without reflow. Check Base, Mantle, and the three text levels. Check peach waiting, blue working, green done, red unresolved, yellow pick, teal reading, mauve agent decision or recommendation, and grey inactive. State color belongs on the dot and state text uses secondary ink. Check the 14 px choice key, textual tags, and normal, off, and quiet buttons.
 
 Step `flow-page-design-removals`: Check each removal against its replacement in the table below. Use the browser and ARIA, not a search of the source or a screenshot alone. Select text on a Result and verify it offers no comment action. Old comment rows remain history in `show`, never reader UI.
 
@@ -85,7 +85,7 @@ The driver sets the viewport in CSS pixels. Check each fixture separately in bot
 | `menus/contents` | 880×1100 | Both | Current and waiting rows |
 | `menus/stages` | 880×1100 | Both | Waiting, working, and finished Stages |
 | `menus/editorial-stages`, `editorial-contents`, `reader` | 880×988 | Both | Stages, Contents, and Reader open separately |
-| `menus/narrow` | 400×988 | Both | Narrow bar and return to All tasks |
+| `menus/narrow` | 400×988 | Both | Narrow bar and menus |
 | `results/background`, `topic`, `summary` | 880×916 | Both | Background, Topic note, and Summary each open |
 | `results/document` | 880×1020 | Both | Document sections, revisions, citations, and Sources open |
 | `results/table`, `table-empty` | 880×812 | Both | Active filter, 3 of 4 rows, then 0 of 4 rows |
@@ -99,6 +99,3 @@ The driver sets the viewport in CSS pixels. Check each fixture separately in bot
 | `states/loading`, `unreadable`, `host-stopped`, `update-waiting` | 880×2124 | Both | Loading, unreadable Flow, stopped host, and waiting update |
 | `states/answer`, `answer-next`, `answer-pill`, `answer-n` | 880×2124 | Both | Arriving answer and next question via Next, the pill, and `n` |
 | `states/blocker`, `closed`, `empty-stage`, `topics`, `retained` | 880×2124 | Both | Blocker, closed Flow, empty Stage, Topic notes, and retained Stage order |
-| `tasks/list` | 880×1100 | Both | All tasks groups, oldest item, counts, and quiet fold |
-| `tasks/draft` | 880×1100 | Both | Nothing needs you, latest Result, and other-tasks pill |
-| `tasks/open-wait`, `stalled`, `more`, `empty` | 880×860 | Both | Waiting detail with Catch-up, stalled detail, quiet remainder, and empty list |

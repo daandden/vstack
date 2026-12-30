@@ -210,7 +210,6 @@ export async function states(f: Fixture) {
 	const height = 2124;
 	const boot = (label: string) => async (page: Page) => {
 		const bar = page.getByRole('navigation', { name: 'Flow navigation' });
-		await bar.getByRole('link', { name: 'All tasks', exact: true }).waitFor();
 		await bar.getByText(label, { exact: true }).waitFor();
 	};
 	for (const theme of themes) {

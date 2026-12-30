@@ -7,8 +7,7 @@ export default defineNitroPlugin(nitro => {
     const { host, flowRequest } = await import("../utils/flow-host");
     const request = flowRequest(context.event);
     const pageRequest = request.method === "HEAD" ? new Request(request, { method: "GET" }) : request;
-    const response = new URL(request.url).pathname.startsWith("/tasks/")
-      ? host.allTasks(pageRequest, "shell") : await host.flow(pageRequest, "shell");
+    const response = await host.flow(pageRequest, "shell");
     if (response.status !== 200) {
       context.response = { body: await response.text(), statusCode: response.status, headers: Object.fromEntries(response.headers) };
       return;

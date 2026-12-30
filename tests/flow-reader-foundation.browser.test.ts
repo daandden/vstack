@@ -77,7 +77,6 @@ test("Results offer no comment controls before or after selecting a passage", as
 
 test("the compatibility reader shows loading, an unreadable Flow, and the retried Overview", async () => {
   const { live } = cli(["open", "--skill", "implement", "--title", "Recover the reader"]);
-  const { allTasksUrl } = await fetch(new URL("content", live.url)).then(response => response.json());
   const versions = new URL("versions", live.url).href;
   const assets = process.env.FLOW_READER_ASSETS ?? join(import.meta.dir, "../plugin/skills/flow-page/reader");
   for (const colorScheme of ["dark", "light"] as const) {
@@ -92,14 +91,13 @@ test("the compatibility reader shows loading, an unreadable Flow, and the retrie
       await page.goto(live.url);
       await page.getByRole("status").filter({ hasText: "Loading the Flow from the Local Flow host" }).waitFor({ timeout: 5000 });
       const bar = page.getByRole("navigation", { name: "Flow navigation" });
-      const back = bar.getByRole("link", { name: "All tasks", exact: true });
-      expect(await back.getAttribute("href", { timeout: 2000 })).toBe(allTasksUrl);
+      expect(await bar.getByRole("link").count()).toBe(0);
       expect(await bar.getByText("Flow", { exact: true }).isVisible()).toBe(true);
       expect(await bar.getByText("loading", { exact: true }).isVisible()).toBe(true);
       await capture(page, `loading-${colorScheme}`);
       response.resolve();
       await page.getByRole("alert").getByText(/This Flow could not be read:.*503/).waitFor({ timeout: 5000 });
-      expect(await back.getAttribute("href")).toBe(allTasksUrl);
+      expect(await bar.getByRole("link").count()).toBe(0);
       expect(await bar.getByText("cannot be read", { exact: true }).isVisible()).toBe(true);
       expect(await bar.getByText("loading", { exact: true }).count()).toBe(0);
       await capture(page, `unreadable-${colorScheme}`);
@@ -219,7 +217,7 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
   }
 });
 
-test("Overview, Progress, and All tasks keep PR capitalized in the End state", async () => {
+test("Overview and Progress keep PR capitalized in the End state", async () => {
   const opened = cli(["open", "--skill", "implement", "--title", "Open a review"]);
   cli(["submit"], [
     { kind: "task", title: "Verify the patch", state: "done", evidence: ["Verdict PASS"] },
@@ -235,9 +233,6 @@ test("Overview, Progress, and All tasks keep PR capitalized in the End state", a
     const end = await page.getByRole("button", { name: /^Wanted end:/ }).innerText();
     expect(end).toContain("Wanted end: open PR");
     expect(end).toContain("Open PR");
-    await page.getByRole("link", { name: "All tasks", exact: true }).click();
-    const quiet = page.getByRole("region", { name: /^Quiet\b/ });
-    expect(await quiet.getByRole("button", { name: "Open a review", exact: true }).innerText()).toContain("open PR");
   } finally { await page.close(); }
 });
 
@@ -437,22 +432,28 @@ test("observed Progress gives open pull requests and passed and failed checks th
   }
 });
 
-test("a finished Stage has no waiting pill when nothing waits in other tasks", async () => {
+test("a finished Stage neither requests nor counts items waiting in a sibling Flow", async () => {
   const project = join(root, "only-finished");
   mkdirSync(project);
   expect(Bun.spawnSync(["git", "init", "-q", project]).exitCode).toBe(0);
+  cli(["open", "--skill", "implement", "--title", "Waiting for approval"], undefined, project);
+  cli(["submit"], [{ kind: "blocker", text: "Confirm the launch window." }], project);
   const { live, stage } = cli(["open", "--skill", "prototype", "--title", "Standalone finished Stage"], undefined, project);
   cli(["submit"], [{ kind: "stage", state: "finished" }], project);
   const page = await browser.newPage();
   try {
-    const emptyCount = page.waitForResponse(res => new URL(res.url()).searchParams.has("except"));
+    const reads: string[] = [];
+    page.on("request", request => {
+      if (["fetch", "xhr"].includes(request.resourceType())) reads.push(request.url());
+    });
     await page.goto(`${live.url}#${stage}`);
-    const count = await (await emptyCount).json();
-    expect(count.waitingCount).toBe(0);
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await openReader(page);
+    await page.keyboard.press("Escape");
+    expect(reads.some(url => url === new URL("versions", live.url).href)).toBe(true);
+    expect(reads.filter(url => !url.startsWith(live.url))).toEqual([]);
     const bar = page.getByRole("navigation", { name: "Flow navigation" });
-    expect(await bar.getByRole("link", { name: "All tasks", exact: true }).isVisible()).toBe(true);
-    expect(await bar.getByRole("link", { name: /waiting in other tasks/ }).count()).toBe(0);
+    expect(await bar.getByRole("link").allTextContents()).toEqual(["Standalone finished Stage"]);
+    expect(await bar.getByRole("button", { name: /^Needs you/ }).count()).toBe(0);
   } finally { await page.close(); }
 });
 

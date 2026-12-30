@@ -187,17 +187,6 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
     await page.waitForURL(`**/#${empty.stage}`);
     await page.getByRole("region", { name: "To spec", exact: true }).getByText("This Stage has no open questions.", { exact: true }).waitFor();
 
-    const tasks = new URL((await page.getByRole("link", { name: "All tasks", exact: true }).getAttribute("href"))!, opened.live.url).href;
-    await Promise.all([
-      page.waitForURL(tasks),
-      action("All tasks", "press").catch(error => {
-        if (!String(error).includes("Execution context was destroyed")) throw error;
-      }),
-    ]);
-    await page.getByRole("heading", { name: "All tasks" }).waitFor();
-    await action("Learning", "setOpen", true);
-    expect(await page.getByRole("link", { name: "Open the task" }).isVisible()).toBe(true);
-
     const compatibility = await browser.newPage();
     try {
       const assets = process.env.FLOW_READER_ASSETS ?? join(import.meta.dir, "../plugin/skills/flow-page/reader");

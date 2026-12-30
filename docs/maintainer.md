@@ -110,7 +110,7 @@ The reader uses installed IosevkaTerm fonts when available and ships no fonts. U
 
 The rendering hook authenticates the capability and checks Flow availability before Nuxt receives content. Initial Flow state belongs to the request and hydrates from Nuxt's escaped payload, so concurrent page responses cannot share Flow data. The final HTML response hashes its executable inline scripts into the existing CSP. Scripts receive neither `unsafe-inline` nor `unsafe-eval`. Preserve Nuxt's payload escaping when changing response hooks. Diagram drawing and historical figure caption enhancement run only after hydration.
 
-The 36 px bar holds the All tasks breadcrumb, the Needs you pill, and the Stages, Contents, and Reader menus. The bar collapses to the back arrow, Flow title, pill, and menu icons under 520 px. The [reader guide](../plugin/skills/flow-page/references/reading.md) lists the current navigation and keyboard controls.
+The 36 px bar holds the Flow title, current view, and the Stages, Contents, and Reader menus. The Needs you pill appears only when something in this Flow waits on the user. Under 520 px, the bar shows the Flow title, any waiting count, and menu icons. The [reader guide](../plugin/skills/flow-page/references/reading.md) lists the current navigation and keyboard controls.
 
 The client exposes `window.flowReaderAgent`. Use its `snapshot`, `query`, and `act` methods to read and operate UI SDK controls. Flow answers have no reader action. A Quiz check through the bridge asks for confirmation before recording an attempt, so a refusal leaves nothing for automatic sync.
 

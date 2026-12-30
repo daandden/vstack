@@ -12,7 +12,7 @@ export const unfold = async (page: Page, name: string | RegExp) => {
 };
 
 const [output, session, agent, group] = process.argv.slice(2);
-const groups = ['questions', 'history', 'overview', 'menus', 'results', 'states', 'tasks'];
+const groups = ['questions', 'history', 'overview', 'menus', 'results', 'states'];
 if (!output || !session || !agent || !group || !groups.includes(group)) {
 	throw Error(`Usage: flow-reader-capture.ts <new evidence directory> <session> <agent> <${groups.join('|')}>`);
 }
@@ -44,11 +44,6 @@ const stage = (flow: Receipt, skill: string, ...args: string[]) => cli(['open', 
 const send = (flow: Receipt, ...items: object[]) => cli(['submit', '--flow', flow.flow, '--stage', flow.stage], items).refs;
 const finish = (flow: Receipt) => send(flow, { kind: 'stage', state: 'finished' });
 const close = (flow: Receipt) => cli(['close', '--flow', flow.flow]);
-const tasksURL = async (flow: Receipt) => {
-	const response = await fetch(new URL('content', flow.live.url));
-	if (!response.ok) throw Error(`Flow content: HTTP ${response.status}`);
-	return new URL((await response.json()).allTasksUrl, flow.live.url).href;
-};
 const migrate = (name: string, records: object[], stage = 'grill') => {
 	const r = Bun.spawnSync([process.execPath, join(root, 'plugin/skills/vstack-tmp/scripts/path.ts'), '--home', home], { cwd: project, env, stdout: 'pipe', stderr: 'pipe' });
 	if (r.exitCode) throw Error(r.stderr.toString());
@@ -68,7 +63,7 @@ const file = (name: string, text: string | Uint8Array) => writeFileSync(join(pro
 const browser = await chromium.launch({ headless: true });
 const failures: string[] = [];
 type Check = (page: Page) => Promise<unknown>;
-type ViewOptions = { keepScroll?: boolean; width?: number; engine?: typeof browser; check?: Check; afterShot?: Check };
+type ViewOptions = { keepScroll?: boolean; width?: number; engine?: typeof browser; check?: Check };
 const visibleView = (page: Page) => page.locator('main [data-tab]:visible');
 const openPage = async (theme: typeof themes[number], height: number, opts: { width?: number; engine?: typeof browser } = {}) => {
 	const context = await (opts.engine ?? browser).newContext({ viewport: { width: opts.width ?? 880, height }, colorScheme: theme, reducedMotion: 'reduce', deviceScaleFactor: 1 });
@@ -93,7 +88,7 @@ const shot = async (name: string, page: Page, theme: typeof themes[number], { ke
 	await check(page);
 	log('actions', { name, theme, state: 'verified before capture', url: page.url() });
 	const geometry = await page.evaluate(() => {
-		const selectors = '.bar, main, .catch-up, [data-stage-card], [data-reading], h1, h2, h3, summary, button, [role="dialog"], figure, table, .task-row, .state-dot, .observation-row, .step-done, .progress-separator, pre, dl, dt, dd, time, b, strong, a, code, hr';
+		const selectors = '.bar, main, .catch-up, [data-stage-card], [data-reading], h1, h2, h3, summary, button, [role="dialog"], figure, table, .state-dot, .observation-row, .step-done, .progress-separator, pre, dl, dt, dd, time, b, strong, a, code, hr';
 		const text = [];
 		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 		const range = document.createRange();
@@ -136,7 +131,7 @@ const shot = async (name: string, page: Page, theme: typeof themes[number], { ke
 	try {
 		await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
 		const { root: dom } = await cdp.send('DOM.getDocument');
-		for (const selector of ['[data-stage-card] h2', 'main h1', 'main h2', '.catch-up-line', '[data-stage-card] p', '.task-name', '.pill-long']) {
+		for (const selector of ['[data-stage-card] h2', 'main h1', 'main h2', '.catch-up-line', '[data-stage-card] p', '.pill-long']) {
 			const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: dom.nodeId, selector });
 			if (nodeId) fonts[selector] = (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts;
 		}
@@ -161,26 +156,19 @@ const view = async (name: string, height: number, target: string, action: Check,
 		const { page, errors } = await openPage(theme, height, opts);
 		try {
 			await go(page, target);
-			const onFlow = new URL(target).pathname.startsWith('/f/');
 			const active = visibleView(page);
-			if (onFlow) await active.waitFor();
-			const initialView = onFlow ? await active.getAttribute('data-tab') : undefined;
+			await active.waitFor();
+			const initialView = await active.getAttribute('data-tab');
 			await action(page);
 			await shot(name, page, theme, { ...opts, errors, check: async () => {
-				if (onFlow) {
-					if (!await active.isVisible() || await active.getAttribute('data-tab') !== initialView) throw Error(`Expected view ${initialView}`);
-				} else await page.getByRole('heading', { name: 'All tasks', exact: true }).waitFor();
+				if (!await active.isVisible() || await active.getAttribute('data-tab') !== initialView) throw Error(`Expected view ${initialView}`);
 				await opts?.check?.(page);
 			} });
-			if (opts?.afterShot) {
-				await opts.afterShot(page);
-				log('actions', { name, theme, state: 'verified after capture', url: page.url() });
-			}
 		} catch (error) { report(`${name}/${theme}`, error); }
 		finally { await page.context().close(); }
 	}
 };
-const fixture = { root, out, home, browser, cli, open, stage, send, finish, close, tasksURL, migrate, newProject, file, openPage, go, shot, report, view };
+const fixture = { root, out, home, browser, cli, open, stage, send, finish, close, migrate, newProject, file, openPage, go, shot, report, view };
 export type Fixture = typeof fixture;
 try {
 	save('browser', { backend: 'Playwright headless Chromium', version: browser.version(), executable: chromium.executablePath(), hostPort: port, main: `${root}/plugin/skills/flow-page/reader/server/index.mjs` });

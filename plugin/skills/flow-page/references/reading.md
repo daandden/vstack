@@ -2,13 +2,11 @@
 
 Read this reference when navigating the page or explaining its keyboard controls.
 
-The bar links to **All tasks** and the Flow's **Overview**. It also names the current view. A Stage uses its recorded ticket title when available. Hover a truncated name to read it in full.
+The Flow title in the bar links to **Overview**. The bar also names the current view. A Stage uses its recorded ticket title when available. Hover a truncated name to read it in full.
 
-The **Needs you** pill counts open questions and blockers that no question covers. Press it to go to the oldest waiting item in this Flow, even when that item is in another Stage. When nothing waits here, the pill counts waiting items in other tasks and opens **All tasks**.
+The **Needs you** pill counts open questions and blockers that no question covers in this Flow. Press it to go to the oldest waiting item, even when that item is in another Stage. The pill disappears when nothing waits on you in this Flow.
 
 A link with no fragment opens **Overview**. The **Catch-up** starts with Goal, Now, and Next. The Overview also shows the Matt flow path. Below it, **Needs you** lists everything waiting on you. The Overview then shows **Changed since you last looked**, **Status** with its **Progress** fold, the ticket map when recorded, and **Decided**. Progress keeps authored reports separate from the host's read-only observations.
-
-**All tasks** lists the project's Flows in **Needs you**, **Agents working**, **Stalled**, and **Quiet**. Open a row to see its Catch-up and a link to its Overview. A waiting row links directly to its oldest question or blocker.
 
 A Stage shows one open card. The first waiting question takes precedence over the latest Result. **Earlier in this Stage** and **Later in this Stage** open in place. Records keep their first-publication order. A labelled boundary separates older records whose order was not recorded. Follow a fragment link to open the view and folds that hold its target.
 

@@ -1998,21 +1998,6 @@ function wayfinderView(s: State): View["wayfinder"] {
   return s.wayfinder?.length ? { ...s.wayfinder.at(-1)!, history: s.wayfinder.slice(0, -1) } : undefined;
 }
 
-export function taskView(s: State) {
-  const ordered = s.stages.toSorted((a, b) => a.order - b.order);
-  const labels = stageLabels(ordered);
-  return {
-    flow: s.flow, stages: ordered.map(stage => ({ ...stage, label: labels.get(stage.id)! })),
-    rounds: s.rounds, open: questionActivity(s, ordered).open,
-    blockers: s.progress?.blockers ?? [], lifecycle: s.lifecycle, reached: s.progress?.reached,
-    wayfinder: wayfinderView(s), path: mattPath(s.stages),
-  };
-}
-
-export function openTaskQuestions(s: State): ReadonlyMap<string, Question> {
-  return questionActivity(s, s.stages).open;
-}
-
 export function view(s: State): View {
   const corrections = correctionViews(s);
   const notice = (id: string): CorrectionNotice => ({

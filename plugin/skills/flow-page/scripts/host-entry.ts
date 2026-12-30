@@ -7,7 +7,6 @@ export type FlowHost = {
   picker: (request: Request) => Promise<Response>;
   readerAsset: (request: Request) => Response;
   flow: (request: Request, endpoint: FlowRoute) => Promise<Response>;
-  allTasks: (request: Request, endpoint: "shell" | "content") => Response;
   missing: () => Response;
   failure: (error: unknown) => Response;
   stop: () => Response;

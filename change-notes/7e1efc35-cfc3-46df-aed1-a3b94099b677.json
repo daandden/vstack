@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "The Flow page shows only the current Flow. The All tasks page is gone. Existing Flow links still open their Flow."
+  ]
+}

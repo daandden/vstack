@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { inline, inlineLinkLabel } from "~/utils/format";
+import { inline } from "~/utils/format";
 
-const { goal, now, closed, starting, actor, action, target, lastSeen, heading, embedded } = defineProps<{
+const { goal, now, closed, starting, actor, action, target, lastSeen, heading } = defineProps<{
   goal: string; now?: string; closed?: string; starting?: boolean; actor?: string; action: string;
-  target?: string; lastSeen?: string; heading?: boolean; embedded?: boolean;
+  target?: string; lastSeen?: string; heading?: boolean;
 }>();
 </script>
 
@@ -16,7 +16,7 @@ const { goal, now, closed, starting, actor, action, target, lastSeen, heading, e
     <template v-else-if="starting">
       <dt>Now</dt><dd class="catch-up-now">This Stage has just started. Nothing is recorded yet.</dd>
     </template>
-    <template v-else-if="now"><dt>Now</dt><dd class="catch-up-now" v-html="embedded ? inlineLinkLabel(now) : inline(now)" /></template>
+    <template v-else-if="now"><dt>Now</dt><dd class="catch-up-now" v-html="inline(now)" /></template>
     <dt>Next</dt>
     <dd class="catch-up-next" :data-state="lastSeen ? 'unknown' : actor === 'You' ? 'waiting' : actor ? 'in-progress' : 'finished'">
       <span class="state-dot" aria-hidden="true" />

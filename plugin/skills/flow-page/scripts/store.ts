@@ -8,7 +8,7 @@ import { addAliases, aliasesOf, closedAt, SLUG, upgrade, type State } from "./mo
 import { settledAt } from "./progress.ts";
 import { Refusal } from "./fields.ts";
 import { measureEntry, removeEntry, writeAtomic } from "./files.ts";
-import { projectDatabase, and, eq, aliases, bindings, flowActivity, flows, identities, learningProgress, migrations, observationContexts, readerComments } from "./database-runtime.js";
+import { projectDatabase, and, eq, aliases, bindings, flows, identities, learningProgress, migrations, observationContexts, readerComments } from "./database-runtime.js";
 import type { Comments } from "./comments.ts";
 import type { Learning } from "./learning.ts";
 import { authoringContexts, type AuthoringContext, type ProjectRegistration } from "./observations.ts";
@@ -80,18 +80,6 @@ export class FlowStore {
     const row = this.db.select({ id: flows.id, revision: flows.revision }).from(flows).where(eq(flows.id, id)).get();
     return row && this.folder(id) ? { flow: row.id, revision: row.revision, aliases: this.db.select({ alias: aliases.alias }).from(aliases).where(eq(aliases.flow, id)).orderBy(aliases.position).all().map(a => a.alias) } : undefined;
   }
-  *activities() {
-    const path = join(this.scratch, "flow.db");
-    if (this.confined && lstatSync(path, { throwIfNoEntry: false }) && realpathSync(path) !== path) return;
-    const db = this.db;
-    const { recordedSince } = db.select().from(flowActivity).get()!;
-    for (const { folder, state, revision, revisionAt, stampedRevision } of db.select({
-      folder: flows.folder, state: flows.state, revision: flows.revision, revisionAt: flows.revisionAt, stampedRevision: flows.stampedRevision,
-    }).from(flows).all()) {
-      const at = revision === stampedRevision ? revisionAt : null;
-      if (this.contentFolder(folder)) yield { state: upgrade(state), since: at ?? recordedSince, exact: at !== null };
-    }
-  }
   hasId(id: string): boolean { return this.db.select().from(identities).where(eq(identities.id, id)).get() !== undefined; }
   findIds(alias: string): { flow: { id: string } }[] {
     if (this.pendingImport(alias)) throw new Refusal("validate cannot import legacy JSON; run any other flow-page command first");
@@ -138,10 +126,10 @@ export class FlowStore {
     return this.migrating(() => {
       const folder = this.requireFolder(id);
       const state = upgrade(this.row(id)!.state);
-      return fn(state, this.writer(folder, state.revision));
+      return fn(state, this.writer(folder));
     });
   }
-  private save(folder: string, state: State, captured?: Captured, revisionAt?: number): void {
+  private save(folder: string, state: State, captured?: Captured): void {
     for (const [file, bytes] of captured ?? []) {
       const path = join(folder, "assets", file);
       if (existsSync(path)) continue;
@@ -150,23 +138,20 @@ export class FlowStore {
     }
     const row = { id: state.flow.id, folder: basename(folder), state, revision: state.revision, slug: state.flow.slug, title: state.flow.title, created: state.flow.created, closed: closedAt(state) ?? null };
     this.db.insert(identities).values({ id: state.flow.id }).onConflictDoNothing().run();
-    const written = revisionAt === undefined ? row : { ...row, revisionAt, stampedRevision: state.revision };
-    this.db.insert(flows).values(written).onConflictDoUpdate({ target: flows.id, set: written }).run();
+    this.db.insert(flows).values(row).onConflictDoUpdate({ target: flows.id, set: row }).run();
     for (const [position, alias] of aliasesOf(state).entries()) this.db.insert(aliases).values({ flow: state.flow.id, alias, lookup: lookup(alias), position }).onConflictDoUpdate({ target: [aliases.flow, aliases.alias], set: { position } }).run();
     if (state.migrated) this.registerMigration({ source: state.migrated.from, flow: state.flow.id, sha256: state.migrated.sha256 });
   }
-  private writer(folder: string, priorRevision = -1): FlowWrite {
-    const save = (dest: string, state: State, captured?: Captured) =>
-      this.save(dest, state, captured, state.revision > priorRevision ? Date.now() : undefined);
+  private writer(folder: string): FlowWrite {
     return {
-      save: (state, captured) => save(folder, state, captured),
+      save: (state, captured) => this.save(folder, state, captured),
       move: (state, to) => {
         const from = basename(folder), dest = join(this.dir, to);
         if (dest === folder) throw new Refusal(`Flow ${state.flow.id} is already in ${to}`);
         if (existsSync(dest)) throw new Refusal(`${to} is taken in this project; choose another folder key`);
         try { renameSync(folder, dest); }
         catch (error) { throw new Refusal(`could not move Flow ${state.flow.id} to ${to} (${(error as Error).message}); it stays in ${from}`); }
-        try { addAliases(state, [`folder:${to}`]); save(dest, state); }
+        try { addAliases(state, [`folder:${to}`]); this.save(dest, state); }
         catch (error) { renameSync(dest, folder); throw error; }
         return { flow: state.flow.id, revision: state.revision, moved_from: from };
       },

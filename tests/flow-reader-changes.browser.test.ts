@@ -192,7 +192,7 @@ test("Progress keeps task evidence reachable without chevrons and Assumed picks 
     await progress.getByText("All requests succeeded.", { exact: true }).waitFor();
     await page.getByRole("button", { name: /^1 decision the agent made/ }).click();
     const decision = page.getByRole("link", { name: "Keep the same route", exact: true });
-    const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "All tasks", exact: true });
+    const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByText("Overview", { exact: true });
     const design = [];
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
