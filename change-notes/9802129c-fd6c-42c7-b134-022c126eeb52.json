@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "wait-what always answers in chat. Typing its command no longer opens a Flow page or adds to an open one, and its text matches Matt's again (#790)."
+  ]
+}

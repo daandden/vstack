@@ -187,9 +187,9 @@ items:
     kind: skill
     path: skills/productivity/wait-what
     tree: c8b050e6b8c711be1a9008ceacb2126914f0763e
-    disposition: adapt
+    disposition: adopt
     artifacts: [plugin/skills/wait-what]
-    reason: "Re-pitched explanations are Document Results on the bound or standalone Flow page (#267, #287)."
+    reason: "Re-pitched explanations stay in chat, so the skill needs no Flow text (ADR 20261230-wait-what-stays-in-chat)."
   - id: matt/writing-for-agents
     upstream: matt
     kind: skill
