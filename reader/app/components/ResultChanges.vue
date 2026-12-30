@@ -40,7 +40,7 @@ function content(r: ResultView): ObjectValue {
     axes: r.axes,
     document: r.doc ? { sections: documentSections(r.doc), citations: r.doc.citations.map(c => ({ ref: c.ref, text: c.text })), limitations: r.doc.limitations, sources: r.doc.sourceTexts } : undefined,
     comparison: r.comparison ? { alternatives: r.comparison.alternatives, criteria: r.comparison.criteria, assessments: r.comparison.cells.map(c => ({ alternative: c.alternative, criterion: c.criterion, assessment: c.assessment })), verdict: r.comparison.verdict, max_score: r.comparison.max_score, method: r.comparison.method, limits: r.comparison.limits } : undefined,
-    metrics: r.metrics, demo: r.demo, quiz: r.quiz, artifact: r.artifact,
+    metrics: r.metrics, demo: r.demo, rows: r.rows, quiz: r.quiz, artifact: r.artifact,
     attachments: r.shown.map(({ id, type, caption, description, origin, availability, revision, reason, url }) => ({ id, type, caption, description, origin, availability, revision, reason, url })),
   }) as ObjectValue;
 }

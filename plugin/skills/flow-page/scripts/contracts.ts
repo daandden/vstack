@@ -153,7 +153,9 @@ export const resultContracts: Record<string, Contract> = {
   ledger: result("Track claims, evidence, missing proof, and consequences.", { entries: array(entryContracts.ledger) }),
   table: result("Compare rows under shared columns.", { columns: array({ ...union({ text: string, column: optional({ label: string }, { type: enumeration("text", "number", "status") }) }), expected: "string or column object" }), rows: array(entryContracts.table) }, { label: string }),
   document: result("Explain a topic in ordered sections with text, code, and figures.", { sections: array(object({ heading: string, blocks: array(block) })) }, { citations: array(object({ ref, source: string })), limitations: strings, sources: strings }),
-  prototype: { ...result("Let readers try a state demo or a captured runnable artifact.", {}, { demo, artifact: ref }), oneOf: ["demo", "artifact"] },
+  prototype: { ...result("Let readers try sample answer rows, a state demo or a runnable artifact.", {}, {
+    demo, artifact: ref, rows: array(object({ q: { ...number, integer: true, min: 1 }, title: string, answer: string, detail: string })),
+  }), oneOf: ["demo", "artifact", "rows"] },
   comparison: result("Assess alternatives against criteria and record a verdict.", {
     alternatives: array(optional({ ref, name: string }, { summary: string, attachments: strings }), 2),
     criteria: array(optional({ ref, name: string }, { description: string })),

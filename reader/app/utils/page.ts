@@ -7,6 +7,7 @@ type Facts = {
   question?: Message & { reading?: "ahead" | "back"; picker?: number };
   review?: Message;
   working?: Message;
+  invitation?: boolean;
   finished?: Message;
 };
 
@@ -33,6 +34,9 @@ export function statusLine(facts: Facts): StatusLine {
   const state = facts.review ? "failed" : facts.working ? "in-progress" : "finished";
   const nothing = "Nothing is waiting on you.";
   if (!message?.sentence) return { state, lead: message?.verdict ?? nothing };
+  if (state === "in-progress" && facts.invitation && message.verdict) {
+    return { state, lead: message.verdict, detail: message.sentence };
+  }
   return {
     state, lead: message.verdict ?? message.sentence,
     detail: message.verdict ? `${message.sentence} ${nothing}` : nothing,

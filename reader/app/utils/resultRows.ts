@@ -1,8 +1,9 @@
 import type { ComparisonView, ResultView } from '#flow/model.ts';
 import { askLabel, hasRows, type Flow } from './flow';
 import { eventRowTime, eventTime, inline, inlineLinkLabel, OUTCOME_LABELS, prose, SHAPE_LABELS, shortReadingTime } from './format';
+import { mediaSection } from './resultFiles';
 
-const paragraphs = (text: string) => prose(text).replace(/<p>\*\*([^*<]+)\*\*/g, '<p><strong>$1</strong>');
+export const paragraphs = (text: string) => prose(text).replace(/<p>\*\*((?:[^*<]|<code>[^<]*<\/code>)+)\*\*/g, '<p><strong>$1</strong>');
 
 export function rowHeader(result: ResultView, flow: Flow) {
   if (!hasRows(result)) return;
@@ -12,7 +13,8 @@ export function rowHeader(result: ResultView, flow: Flow) {
     return { id, label: askLabel(flow, id) + (other ? ` in ${other.label}` : '') };
   });
   return {
-    links, label: result.label ?? SHAPE_LABELS[result.shape], time: result.captured && shortReadingTime(result.captured),
+    links, label: result.demo || result.rows ? SHAPE_LABELS.demo : mediaSection(result)?.heading ?? result.label ?? SHAPE_LABELS[result.shape],
+    time: result.captured && shortReadingTime(result.captured),
     summary: result.summary && paragraphs(result.summary),
   };
 }

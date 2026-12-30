@@ -9,6 +9,7 @@ import { reask } from './flow-reader-reask.ts';
 import { roundFixtures } from './flow-reader-round.ts';
 import { comparison, tickets, timeline } from './flow-reader-rows.ts';
 import { answerFixtures } from './flow-reader-answers.ts';
+import { demo, files } from './flow-reader-files.ts';
 
 type Flow = Pick<Fixture, 'home' | 'cli' | 'open' | 'stage' | 'send' | 'finish' | 'close' | 'file'>;
 export type ScreenFixture = (flow: Flow) => {
@@ -60,5 +61,6 @@ export const fixtures: Partial<Record<number, ScreenFixture>> = {
 	48: comparison, 49: comparison, 57: tickets, 58: tickets, 59: timeline,
 	...reviewFixtures,
 	...figures,
+	68: demo, 71: files,
 };
 export const pageStates: Partial<Record<string, ScreenFixture>> = {};

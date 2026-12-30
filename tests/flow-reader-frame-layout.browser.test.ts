@@ -476,7 +476,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       await page.goto(`${opened.live.url}#${refs.demo}`);
       const demo = page.locator(id(refs.demo!));
       const demoLead = demo.getByText(/^Runs in this browser only\./);
-      expect(Math.round((await demoLead.boundingBox())!.y - await bottom(demo.getByRole("heading", { name: "Try it: how a row folds" })))).toBe(4);
+      expect(Math.round((await demoLead.boundingBox())!.y - await bottom(demo.getByRole("heading", { name: "Try it: how a row folds" })))).toBe(10);
       const label = demo.getByText("Has content", { exact: true });
       expect(Math.round((await demo.getByText("yes", { exact: true }).boundingBox())!.x - (await label.boundingBox())!.x)).toBe(112);
     } finally { await f.close(); }
@@ -538,9 +538,8 @@ for (const colorScheme of ["dark", "light"] as const) {
         askedLinks: await links.evaluateAll(els => els.map(el => getComputedStyle(el).color)),
         askedSeparator: await ink(asked.getByText("·", { exact: true })),
       };
-      const download = page.locator(id(refs.doc!)).getByRole("link", { name: /Download/ });
+      const download = page.locator(id(refs.doc!)).getByRole("link", { name: /evidence.txt/ });
       seen.download = await ink(download);
-      seen.downloadSeparator = await ink(download.getByText("·", { exact: true }));
       await page.goto(`${opened.live.url}#${refs.notes}`);
       const topicLink = page.locator(id(refs.notes!)).getByRole("link", { name: "Q1", exact: true });
       await topicLink.waitFor();
@@ -557,7 +556,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       seen.decision = await ink(decision);
       seen.decisionOrigin = await ink(decision.locator("..").getByText("Grill me", { exact: true }));
       expect(seen).toEqual({
-        askedLabel: meta, askedLinks: [secondary, secondary], askedSeparator: overlay, download: secondary, downloadSeparator: overlay,
+        askedLabel: meta, askedLinks: [secondary, secondary], askedSeparator: overlay, download: await token(page, "--color-blue"),
         topicLink: await token(page, "--color-blue"), topicReference: await token(page, "--color-blue"), decision: secondary, decisionOrigin: meta,
       });
     } finally { await f.close(); }

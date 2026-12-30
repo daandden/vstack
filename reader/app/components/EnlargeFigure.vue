@@ -23,12 +23,13 @@ watch(tab, () => { opened.value = false; });
       </figure>
       <Teleport to="#__nuxt" :disabled="!mounted">
         <DialogBackdrop class="figure-backdrop" />
-        <DialogContent :aria-label="title" class="figure-dialog" :class="{ large, zoomed }" initial-focus=".figure-zoom" :final-focus="() => trigger?.$el">
+        <DialogContent :aria-label="title" class="figure-dialog" :class="{ large, zoomed }" :initial-focus="$slots.player ? 'video' : '.figure-zoom'" :final-focus="() => trigger?.$el">
           <header class="dialog-header">
             <slot name="caption"><DialogTitle class="dialog-title">{{ title }}</DialogTitle></slot>
             <span class="controls"><template v-if="zoomed || large">{{ zoomed ? 'drag to move' : 'click to zoom in' }} · </template><DialogClose class="dialog-close" aria-label="Close figure"><kbd>Esc</kbd> close</DialogClose></span>
           </header>
-          <FigureViewport v-model="zoomed"><slot name="media" :enlarged="true" /></FigureViewport>
+          <slot v-if="$slots.player" name="player" />
+          <FigureViewport v-else v-model="zoomed"><slot name="media" :enlarged="true" /></FigureViewport>
           <DialogDescription v-if="$slots.description">
             <template #render="{ props }"><div v-bind="props" class="figure-description grid gap-1.5"><slot name="description" /></div></template>
           </DialogDescription>
@@ -42,7 +43,7 @@ watch(tab, () => { opened.value = false; });
 <style scoped>
 .figure-frame { display: grid; gap: 6px; }
 .decision-visual { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--color-base); padding: var(--spacing-4); border-radius: 6px; text-align: start; cursor: zoom-in; }
-.decision-visual:has(img) { background: transparent; padding: 0; }
+.decision-visual:has(img, video) { background: transparent; padding: 0; }
 .decision-visual:has(img) :deep(img) { justify-self: center; }
 .decision-visual.large { padding: var(--spacing-3); }
 @media (width <= 560px) { .decision-visual { padding: var(--spacing-3); } }

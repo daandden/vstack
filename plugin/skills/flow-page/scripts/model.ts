@@ -106,6 +106,7 @@ export type Result = {
   label?: string;
   proofs?: { title: string; summary?: string; entries: { tested: string; outcome: typeof PROOF_OUTCOMES[number]; failure: string; detail?: string; evidence?: string }[] };
   edit?: number;
+  rows?: { q: number; title: string; answer: string; detail: string }[];
   document?: DocumentBody; demo?: Demo; artifact?: string; quiz?: Quiz; comparison?: ComparisonBody; metrics?: MetricsBody; attachments?: string[]; canonical?: Canonical; revision?: number; captured?: string; jump?: string;
 };
 export type Source = { id: string; text: string };
@@ -569,7 +570,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
           id = old.id;
         } else id = newId(s, "result");
         claim(ref(o, where), (ids.id = id), "result", where);
-        const rows = Array.isArray(o.entries) ? o.entries : Array.isArray(o.rows) ? o.rows : [];
+        const rows = Array.isArray(o.entries) ? o.entries : o.shape === "table" && Array.isArray(o.rows) ? o.rows : [];
         ids.entries = rows.map((e, j) => {
           const eid = `${ids.id}/e${j + 1}`;
           if (isObj(e)) {
@@ -873,8 +874,19 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
     return head({ document: parseDocument(o, where, attachment, source) });
   }
   if (shape === "prototype") {
-    fields(o, where, ["kind", "shape", "title"], [...shared, "demo", "artifact"]);
-    if ((o.demo === undefined) === (o.artifact === undefined)) refuse(where, "a prototype needs exactly one of demo or artifact");
+    fields(o, where, ["kind", "shape", "title"], [...shared, "demo", "artifact", "rows"]);
+    if (o.rows !== undefined) {
+      const seen = new Set<number>();
+      const rows = list(o, "rows", where).map((row, i) => {
+        const w = `${where}: row ${i + 1}`;
+        const item = fields(row, w, ["q", "title", "answer", "detail"]);
+        const q = item.q as number;
+        if (seen.has(q)) refuse(w, `Q${q} already has a row in this demo`);
+        seen.add(q);
+        return { q, title: text(item, "title", w), answer: text(item, "answer", w), detail: safeLinks(text(item, "detail", w), w) };
+      });
+      return head({ rows });
+    }
     return head(o.demo !== undefined ? { demo: parseDemo(o.demo, `${where}: demo`) } : { artifact: attachment(o.artifact, `${where}: artifact`) });
   }
   if (shape === "comparison") {
@@ -2250,6 +2262,7 @@ export function snapshot(v: View) {
       results: st.results.map((r) => ({
         id: r.id, shape: r.shape, revision: r.revision, ...(r.edit === undefined ? {} : { edit: r.edit }), ...(r.captured ? { captured: r.captured } : {}), ...(r.canonical ? { canonical: r.canonical } : {}), changed: r.changed,
         ...(r.demo ? { demo: { start: r.demo.start, states: r.demo.states.map((x) => x.name), actions: r.demo.actions.map((x) => x.name), values: r.demo.values.map((x) => x.name) } } : {}),
+        ...(r.rows ? { rows: r.rows } : {}),
         ...(r.artifact ? { artifact: r.artifact } : {}),
         ...(r.review ? { review: r.review } : {}),
         ...(r.proofs ? { proofs: r.proofs } : {}),

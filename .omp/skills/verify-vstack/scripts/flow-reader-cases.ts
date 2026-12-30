@@ -129,9 +129,9 @@ export async function results(f: Fixture, filter?: string) {
 					await fold('How to run it');
 					await entry.getByText('cd .scratch/card-draft && bun run dev', { exact: true }).waitFor();
 				} else if (family === 'attachments') {
-					await fold(/the card at 880 px/i); await fold(/walking through one question/i);
-					await entry.getByRole('link', { name: 'Download', exact: true }).waitFor();
-					await entry.getByText('0:42', { exact: true }).waitFor();
+					await entry.getByRole('img', { name: 'the card at 880 px' }).waitFor();
+					await entry.getByRole('link', { name: /trace.json/ }).waitFor();
+					await entry.getByText('▶ 0:42', { exact: true }).waitFor();
 				}
 			};
 			try {
@@ -177,7 +177,6 @@ export async function results(f: Fixture, filter?: string) {
 					if (family === 'review' || family === 'cards') await unfold(page, /Fold state kept in two places/);
 					if (c.kind === 'prototype' || c.kind === 'prototype-offline') await unfold(page, 'How to run it');
 					if (c.kind === 'attachments') {
-						await unfold(page, /the card at 880 px/i); await unfold(page, /walking through one question/i);
 						await page.getByText(/trace.json/).first().waitFor();
 					}
 					await entry.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));

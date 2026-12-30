@@ -4,7 +4,9 @@ Read this reference before publishing a `prototype` or `quiz`. Use the common Re
 
 Use `catalog` to list shapes and `describe prototype --compact` or `describe quiz --compact` for current field contracts. The rules below cover interactions and references between fields.
 
-  - `prototype` has exactly one of `demo`, a declarative state demo the reader tries on the page, or `artifact`, the ref or id of a runnable artifact attachment. A `demo` has `states`, `start`, `actions`, and optional `values`:
+  - `prototype` has exactly one of `rows`, `demo`, or `artifact`.
+    - Use `rows` to try how sample answers open in place. Give one or more examples in reading order. Each needs a unique positive question number `q`, a `title`, an `answer`, and the `detail` a reader sees on opening it. The first row starts open. These examples never answer a Flow question. Only the browser remembers which rows are open.
+    - Use `demo` for a state demo with `states`, `start`, `actions`, and optional `values`.
     - `values` are what the demo shows, each `{ name, label, initial }`. `initial` is a number, `true` or `false`, or a string, and fixes the value's type.
     - `states` are `{ name, label, description }` (`description` is optional). `start` names the state the demo begins in.
     - `actions` are the reader's buttons, each `{ name, label, transitions }`. A transition has optional `from` (the states it leaves. Any state when left out), `when` (a condition), `to` (the next state. The same state when left out), and `set` (value changes). An action runs its first transition that leaves the current state and whose `when` holds. With none, its button is unavailable.

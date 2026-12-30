@@ -6,10 +6,11 @@ import { inline, shortReadingTime } from "./format";
 import { statusLine } from "./page";
 import { reviewStatus } from "./review";
 import { reportedQuestion, roundFor } from "./round";
+import { mediaSection } from "./resultFiles";
 import type { PickerPresence } from "#flow/host-api.ts";
 
 export function hasRows(result: ResultView) {
-  return result.shape === 'table' || result.shape === 'comparison' || result.shape === 'timeline';
+  return !!result.demo || !!result.rows || result.shape === 'table' || result.shape === 'comparison' || result.shape === 'timeline' || !!mediaSection(result);
 }
 
 export type { Attachment, QuestionView, ResultView, StageView, Runtimes, Observations, Content };
@@ -44,6 +45,15 @@ export function flowOf({ next, reading, ...content }: Content) {
     aliases.set(`${id}-sources-toggle`, `${id}-sources`);
   }
   for (const stage of content.stages) for (const result of stage.results) {
+    for (const version of [result, ...result.history]) {
+      for (const id of version.attachments ?? []) {
+        const anchor = `${version.anchor}-${id}`;
+        aliases.set(`${anchor}-row`, anchor);
+        aliases.set(`${anchor}-row-toggle`, anchor);
+      }
+      const section = mediaSection(version);
+      if (section) aliases.set(`${section.anchor}-row-toggle`, section.anchor);
+    }
     if (!result.metrics && !hasRows(result)) continue;
     for (const version of [result, ...result.history]) {
       aliases.set(`${version.anchor}-sources-toggle`, `${version.anchor}-sources`);
@@ -155,12 +165,14 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, o
     ? flow.questions.indexOf(focused) > flow.questions.indexOf(picker) ? "ahead" : "back" : undefined;
   const blocker = waiting.queue.find(item => "blocker" in item);
   const owner = stage ?? flow.activeStage ?? flow.stages.at(-1);
+  const latest = owner?.results.at(-1);
   const status = statusLine({
     offline, closed,
     blocker: blocker && { sentence: blocker.blocker.text },
     question: question && { sentence: flow.rounds.get(question.round)?.now, verdict: flow.stage.get(question.stage)?.status?.verdict, reading, picker: picker?.q },
     review: reviewStatus(owner),
     working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
+    invitation: !!latest && (!!latest.demo || !!latest.rows || !!mediaSection(latest)),
     finished: owner?.state === "finished" ? owner.status : undefined,
   });
   return {

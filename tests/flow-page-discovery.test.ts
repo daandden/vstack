@@ -138,7 +138,7 @@ test("describe follows changes to validator fields without a separate field list
 test("prototype discovery includes conditional fields and recursive condition contracts", () => {
   const result = run(["describe", "prototype"]);
   expect(result.code).toBe(0);
-  expect(result.json.contract.oneOf).toEqual(["demo", "artifact"]);
+  expect(result.json.contract.oneOf).toEqual(["demo", "artifact", "rows"]);
   const condition = result.json.contract.fields.demo.fields.actions.items.fields.transitions.items.fields.when;
   expect(condition.variants.value.required).toContain("value");
   expect(condition.variants.all.fields.all.items.$ref).toBe("$.fields.demo.fields.actions.items.fields.transitions.items.fields.when");
@@ -161,7 +161,7 @@ test("describe exposes exclusive required content and validate diagnoses its omi
     expect(refused.json.diagnostics).toContainEqual(expect.objectContaining({
       code: "invalid_union",
       path: item.shape === "prototype" ? "$.items[0]" : "$.items[0].entries[0]",
-      allowed: item.shape === "prototype" ? ["demo", "artifact"] : ["code", "diff"],
+      allowed: item.shape === "prototype" ? ["demo", "artifact", "rows"] : ["code", "diff"],
     }));
   }
 });
