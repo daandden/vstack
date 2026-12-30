@@ -31,7 +31,7 @@ const table = computed(() => tableFor(r));
           </td>
           <td v-for="(cell, i) in cells" :key="i" :class="{ number: cell.type === 'number', 'ticket-column': ticket }">
             <CorrectionNotice v-if="!i" :notice="entry" />
-            <span v-if="i" class="cell-label" v-html="inline(cell.label)" />
+            <template v-if="i"><span class="cell-label" v-html="inline(cell.label)" />{{ " " }}</template>
             <span v-if="cell.type === 'status'" class="status" :data-state="cell.state"><span v-if="cell.state" class="state-dot" aria-hidden="true" /><span v-html="cell.value" /></span>
             <span v-else v-html="cell.value" />
           </td>

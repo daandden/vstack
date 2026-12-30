@@ -52,13 +52,13 @@ The driver uses local HTTP adapter fixtures for observations. For loading and un
 
 ## Check the reader and publishing rules
 
-Step `flow-page-design-tokens`: Inspect the captures and computed browser evidence for the Flow page in both themes. Check actual rendered IosevkaTerm faces, 18/24 title, 14/20 body, 12/16 meta, 24 px gutters at 880 px and 12 px at 400 px, the 4/8/12/16/32 spacing scale, 14 px indent, 36 px bar, 28 px row, 14 px top and 16 px side and bottom card padding at 880 px, 8 px radius, and 2 px focus ring without reflow. Check Base, Mantle, and the three text levels. Check peach waiting, blue working, green done, red unresolved, yellow pick, teal reading, mauve agent decision or recommendation, and grey inactive. State color belongs on the dot and state text uses secondary ink. Check the 20 by 18 px choice key, textual tags, and normal, off, and quiet buttons.
+Step `flow-page-design-tokens`: Inspect the captures and computed browser evidence for the Flow page in both themes. Check actual rendered IosevkaTerm faces, 18/24 title, 14/20 body, 12/16 meta, 24 px gutters at 880 px and 12 px at 400 px, the 4/8/12/16/24 spacing scale, 14 px indent, 36 px bar, 28 px row, 14 px top and 16 px side and bottom card padding at 880 px, 8 px radius, and 2 px focus ring without reflow. Check Base, Mantle, and the three text levels. Check peach waiting, blue working, green done, red unresolved, yellow pick, teal reading, mauve agent decision or recommendation, and grey inactive. State color belongs on the dot and state text uses secondary ink. Check the 20 by 18 px choice key, textual tags, and normal, off, and quiet buttons.
 
 Step `flow-page-design-removals`: Check each removal against its replacement in the table below. Use the browser and ARIA, not a search of the source or a screenshot alone. Select text on a Result and verify it offers no comment action. Old comment rows remain history in `show`, never reader UI.
 
 | Remove | Read instead |
 |---|---|
-| All tasks page and the count of other Flows | The current Flow only. An old link answers "not found" |
+| All tasks page and the count of other Flows | The current Flow only. An old link answers 404 |
 | Path line, Next and the waiting time | Goal, status line and Where it stands |
 | Table sorting, search, filters and reset | Tables in their recorded order |
 | Quiz answer controls | The picker, and saved grades on the page |

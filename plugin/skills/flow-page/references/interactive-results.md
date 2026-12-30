@@ -16,7 +16,7 @@ Use `catalog` to list shapes and `describe prototype --compact` or `describe qui
     - An `artifact` keeps the real HTML bundle, local app route, or terminal launch steps. Read [Runnable artifacts](attachments.md#runnable-artifacts) before publishing an artifact. It is not a second demo and never simulates a missing runtime.
 
   - `quiz` has `questions`, each with a unique `ref`, `prompt`, `explanation`, and `answer`. A choice question has at least two `choices`, each `{ ref, label }`, and `answer: { choice: "<ref>" }`. Other rules are `{ text: ["accepted answer", ...], case_sensitive: false }` or `{ number: 5, tolerance: 0.1 }`. Text rules trim whitespace and ignore case unless `case_sensitive: true`. Numbers and nonnegative tolerances must be finite. Leave out `choices` for text and number questions.
-    - Add `context` to explain the question and `detail` to explain a choice before the user answers. Reserve `explanation` for feedback. When the right answer changes, keep the question and choice refs stable. Explain what changed and when in the new revision.
+    - Add `context` to explain the question and `detail` to explain a choice before the user answers. Reserve `explanation` for feedback. When the right answer changes, keep the question and choice refs stable. Explain what changed and when in the new revision, and name the day of the change in the `explanation` of the new right answer, because the page says that the old answer "was right until that day".
 
 ## Quiz picker
 

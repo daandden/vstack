@@ -61,7 +61,7 @@ const change = (v: ValueView, unit: string) => {
             <tr v-for="v in me.values" :id="v.anchor" :key="v.anchor" :data-missing="v.missing ? '' : undefined">
               <th scope="row" class="whitespace-nowrap text-body! font-normal! text-flow-text!"><span v-html="inline(v.label)" />{{ v.baseline ? ' (baseline)' : '' }}</th>
               <template v-if="v.missing">
-                <td class="value">missing<span v-if="!hasBaseline && v.missing.reason" class="ms-1" v-html="inline(v.missing.reason)" /></td>
+                <td class="value">missing<template v-if="!hasBaseline && v.missing.reason">{{ " " }}<span v-html="inline(v.missing.reason)" /></template></td>
                 <td /><td /><td v-if="hasBaseline" v-html="inline(v.missing.reason ?? 'not reported')" />
               </template>
               <template v-else>

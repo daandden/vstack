@@ -12,7 +12,7 @@ const { table } = defineProps<{ table: NonNullable<Question["table"]> }>();
       <tr v-for="({ cells }, row) in table.rows" :key="row">
         <th scope="row">{{ cells[0] }}</th>
         <template v-for="(cell, index) in cells" :key="index">
-          <td v-if="index"><span class="cell-label">{{ table.columns[index] }}</span><strong>{{ cell }}</strong></td>
+          <td v-if="index"><span class="cell-label">{{ table.columns[index] }}</span> <strong>{{ cell }}</strong></td>
         </template>
       </tr>
     </tbody>

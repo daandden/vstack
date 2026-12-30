@@ -32,7 +32,7 @@ const label = computed(() => {
   <ReaderFold :id="`${block.id}-row`" :label="label" :count="result && !finished ? `${SHAPE_LABELS[result.shape]} · revision ${result.revision}` : readerFolds.has(`${block.id}-row`) ? undefined : summary"
     :class="{ 'finished-row': finished }">
     <template v-if="finished" #chevron="{ open }"><span class="arrow" aria-hidden="true">{{ open ? '⌄' : '›' }}</span></template>
-    <template v-if="question" #label><span class="row-number">Q{{ question.q }}</span>{{ title }}</template>
+    <template v-if="question" #label><span class="row-number">Q{{ question.q }}</span> {{ title }}</template>
     <template v-if="question" #state>
       <span class="row-state" :data-state="question.open ? 'waiting' : question.answer.state">
         <span class="state-dot" aria-hidden="true" />{{ questionStatus }}
@@ -45,6 +45,6 @@ const label = computed(() => {
 <style scoped>
 .finished-row > :deep(.fold-panel) { padding-inline-start: 0; }
 .finished-row > :deep([data-slot="collapsible-trigger"] > .fold-count) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-number { display: inline-block; min-inline-size: calc(2 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
+.row-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
 .row-state { display: flex; align-items: center; gap: var(--spacing-1); color: var(--color-subtext1); font-size: var(--text-small); }
 </style>

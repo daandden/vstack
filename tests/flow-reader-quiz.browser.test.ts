@@ -23,9 +23,10 @@ test("a quiz follows the picker without blocking work or hiding real requests", 
   try {
     const flow = cli(["open", "--skill", "teach", "--title", "Practice", "--goal", "Read release reports.", "--status", "Checking the report."]);
     const choice = { ref: "build", prompt: "Which build passed?", choices: [{ ref: "first", label: "First" }, { ref: "second", label: "Second" }], answer: { choice: "first" }, explanation: "The first passed." };
-    const quiz = { kind: "result", shape: "quiz", title: "Practice", questions: [choice, { ref: "count", prompt: "How many passed?", answer: { number: 1 }, explanation: "Just one." }] };
+    const quiz = { kind: "result", shape: "quiz", title: "Practice", questions: [choice, { ref: "count", prompt: "How many passed?", answer: { number: 1 }, explanation: "Just one." },
+      { ref: "branch", prompt: "Which branch passed?", answer: { text: ["main"] }, explanation: "The report names main." }] };
     const sent = cli(["submit"], { kind: "result", shape: "script", title: "Run it", commands: "bun check.ts", leaves: "one file", worked: "the file exists" }, quiz);
-    const [build, count] = sent.quizzes[0].questions;
+    const [build, count, branch] = sent.quizzes[0].questions;
     expect(cli(["picker", "open", "--picker", "first", build, count]).presence).toBe(true);
     const page = await browser.newPage({ viewport: { width: 400, height: 850 } });
     page.setDefaultTimeout(5000);
@@ -42,10 +43,16 @@ test("a quiz follows the picker without blocking work or hiding real requests", 
     cli(["picker", "clear", "--picker", "second"]);
     await status.filter({ hasText: "Checking the report." }).waitFor();
     expect(cli(["show"]).learning.attempts).toEqual([]);
-    cli(["submit"], { kind: "quiz-attempt", question: build, answer: "first" });
-    cli(["submit"], { ...quiz, revises: sent.quizzes[0].result, change: change(), questions: [{ ...choice, answer: { choice: "second" }, explanation: "The report changed on Monday." }] });
+    cli(["submit"], ...[[build, "first"], [count, "1"], [branch, "Main"]].map(([question, answer]) => ({ kind: "quiz-attempt", question, answer })));
+    cli(["submit"], { ...quiz, revises: sent.quizzes[0].result, change: change(), questions: [
+      { ...choice, answer: { choice: "second" }, explanation: "The report changed on Monday." },
+      { ref: "count", prompt: "How many passed?", answer: { number: 2 }, explanation: "A second build passed on Monday." },
+      { ref: "branch", prompt: "Which branch passed?", answer: { text: ["release"] }, explanation: "The branch changed on Monday." },
+    ] });
     await page.getByText(/Your answer, now wrong/).waitFor();
     expect(await page.getByText("The report changed on Monday.").isVisible()).toBe(true);
+    expect(await page.getByText("Your answer: 1, right in revision 1.").innerText()).toBe("Your answer: 1, right in revision 1. Now: 2. A second build passed on Monday.");
+    expect(await page.getByText("Your answer: Main, right in revision 1.").innerText()).toBe("Your answer: Main, right in revision 1. Now: release. The branch changed on Monday.");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(400);
     cli(["picker", "open", "--picker", "repeat", `quiz-${sent.quizzes[0].result}-r2-build`]);
     await status.filter({ hasText: "You can skip it." }).waitFor();
@@ -60,7 +67,7 @@ test("a quiz follows the picker without blocking work or hiding real requests", 
     await page.getByText("Your answer: First, right in revision 1.").waitFor();
     const choices = page.getByRole("list").filter({ hasText: "Nightly" }).getByRole("listitem");
     expect(await choices.filter({ hasText: "Nightly" }).innerText()).not.toContain("Your answer");
-    expect(await choices.filter({ hasText: "Second" }).innerText()).toContain("right");
+    expect(await choices.filter({ hasText: "Second" }).innerText()).toContain("Second right");
     await page.goto(`${flow.live.url}#result-1`);
     await page.getByText("bun check.ts").waitFor();
     expect(await page.getByText("Before you start:").count()).toBe(0);

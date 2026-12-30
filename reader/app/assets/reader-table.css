@@ -9,6 +9,6 @@
 @media (width <= 560px) {
   .reader-table thead { display: none; }
   .reader-table caption { display: block; margin-block-end: 10px; }
-  .reader-table .cell-label { display: inline; margin-inline-end: 1ch; }
+  .reader-table .cell-label { display: inline; }
   .reader-table tbody tr, .reader-table:not(.comparison) tbody tr:has(> :nth-child(3):last-child) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--spacing-2) 0; }
 }

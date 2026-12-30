@@ -25,8 +25,7 @@ const view = computed(() => comparisonFor(c));
       <tr v-for="row in view.distinct" :id="row.anchor" :key="row.anchor">
         <th scope="row"><strong v-html="inline(row.name)" /><p v-if="row.description" class="quiet" v-html="inline(row.description)" /></th>
         <td v-for="{ anchor, alternative, assessment, finding } in row.cells" :id="anchor" :key="anchor">
-          <span class="cell-label" :class="{ chosen: alternative.chosen }" v-html="alternative.name" />
-          <template v-if="assessment">
+          <span class="cell-label" :class="{ chosen: alternative.chosen }" v-html="alternative.name" />{{ " " }}<template v-if="assessment">
             <template v-if="assessment.score !== undefined"><strong>{{ assessment.score }} of {{ c.max_score }}</strong><br><span class="narrow"> · </span></template>
             <span class="finding" v-html="finding" />
             <p v-if="assessment.evidence" class="quiet">Evidence <span v-html="inline(assessment.evidence)" /></p>

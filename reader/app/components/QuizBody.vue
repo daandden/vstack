@@ -13,12 +13,12 @@ defineProps<{ quiz: NonNullable<ReturnType<typeof quizFor>> }>();
       <li v-for="choice in q.choices" :key="choice.ref" class="choice">
         <span class="letter" :class="{ picked: choice.picked }">{{ choice.letter }}</span>
         <div class="grid min-w-0 gap-1">
-          <p><strong v-html="inline(choice.label)" /><span v-if="choice.correct" class="right">right</span></p>
+          <p><strong v-html="inline(choice.label)" /><template v-if="choice.correct">{{ " " }}<span class="right">right</span></template></p>
           <p v-if="choice.note" v-html="inline(choice.note)" />
         </div>
       </li>
     </ol>
-    <p v-if="q.answer">{{ q.answer }} <span v-if="q.now">{{ q.now }} </span><span v-if="q.explanation" v-html="inline(q.explanation)" /></p>
+    <p v-if="q.answer">{{ q.answer }} <span v-if="q.now">{{ q.now }}{{ " " }}</span><span v-if="q.explanation" v-html="inline(q.explanation)" /></p>
   </div>
   <p v-for="a in quiz.earlier" :key="a.id">{{ a.text }}</p>
 </template>
@@ -34,5 +34,5 @@ defineProps<{ quiz: NonNullable<ReturnType<typeof quizFor>> }>();
   font-size: var(--text-small); line-height: 18px; font-weight: var(--font-weight-semibold); text-align: center;
 }
 .picked { color: var(--color-mantle); background: var(--color-yellow); }
-.right { margin-inline-start: var(--spacing-2); font-size: var(--text-small); font-weight: var(--font-weight-semibold); color: var(--color-green-text); }
+.right { font-size: var(--text-small); font-weight: var(--font-weight-semibold); color: var(--color-green-text); }
 </style>

@@ -49,7 +49,7 @@ const pickedAt = computed(() => {
     </ul>
     <p v-for="term in q.terms" :key="term.term"><strong v-html="inline(term.term)" />: <span v-html="inline(term.text)" /></p>
     <div v-if="page.links.length" class="references">
-      <a v-for="link in page.links" :key="link.anchor" :href="`#${link.anchor}`"><span v-html="inlineLinkLabel(link.title)" /><template v-if="link.entry"> {{ link.entry }}</template></a>
+      <a v-for="link in page.links" :key="link.anchor" :href="`#${link.anchor}`"><span v-html="inlineLinkLabel(link.title)" /><template v-if="link.entry">{{ " " }}{{ link.entry }}</template></a>
     </div>
     <QuestionFigures :groups="page.figures" />
     <QuestionTable v-if="page.table" :table="page.table" />

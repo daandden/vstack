@@ -10,7 +10,7 @@ defineProps<{ table: { columns: string[]; rows: { cells: string[] }[] }; cites: 
     <thead><tr><th v-for="(column, i) in table.columns" :key="i" scope="col" v-html="inline(column)" /></tr></thead>
     <tbody>
       <tr v-for="({ cells }, row) in table.rows" :key="row">
-        <td v-for="(cell, i) in cells" :key="i"><span v-if="i" class="cell-label" v-html="inline(table.columns[i]!)" /><span v-html="bold(inline(cell, cites))" /></td>
+        <td v-for="(cell, i) in cells" :key="i"><template v-if="i"><span class="cell-label" v-html="inline(table.columns[i]!)" />{{ " " }}</template><span v-html="bold(inline(cell, cites))" /></td>
       </tr>
     </tbody>
   </table>
