@@ -18,7 +18,7 @@ export type Figure = { id: string; kind?: Exclude<VisualKind, "prose"> } & ({ te
 export type Option = { label: string; does: string; gains: string[]; costs: string[]; recommended?: string; as_today?: boolean; preview?: Figure };
 export type Fact = { text: string; source: string };
 export type Term = { term: string; text: string };
-type DecisionBrief = { unblocks: string; undo: string; asked_again_because?: string; no_recommendation?: string; no_as_today?: string; ask_reason?: AskReason; evidence_checked?: string };
+type DecisionBrief = { unblocks: string; undo: string; asked_again_because?: string; again_note?: string; no_recommendation?: string; no_as_today?: string; ask_reason?: AskReason; evidence_checked?: string };
 export type Question = {
   id: string; stage: string; round: string; q: number; title: string; description: string; options: Option[];
   multi?: boolean;
@@ -1602,13 +1602,14 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
       return { [a]: text(xo, a, xw), [b]: text(xo, b, xw) };
     });
   const bw = `${where}: brief`;
-  const b = fields(o.brief, bw, ["unblocks", "undo"], ["asked_again_because", "no_recommendation", "no_as_today", "ask_reason", "evidence_checked"]);
+  const b = fields(o.brief, bw, ["unblocks", "undo"], ["asked_again_because", "again_note", "no_recommendation", "no_as_today", "ask_reason", "evidence_checked"]);
   const brief: DecisionBrief = { unblocks: text(b, "unblocks", bw), undo: text(b, "undo", bw) };
   if (typeof b.ask_reason === "string" && Object.hasOwn(ASK_REASONS, b.ask_reason) && typeof b.evidence_checked === "string") {
     brief.ask_reason = b.ask_reason as AskReason;
     brief.evidence_checked = b.evidence_checked;
   }
   if (b.asked_again_because !== undefined) brief.asked_again_because = text(b, "asked_again_because", bw);
+  if (b.again_note !== undefined) brief.again_note = text(b, "again_note", bw);
   if (b.no_recommendation !== undefined) brief.no_recommendation = text(b, "no_recommendation", bw);
   if (b.no_as_today !== undefined) brief.no_as_today = text(b, "no_as_today", bw);
   const q: Question = { id, stage, round, q: 0, title: text(o, "title", where), description: text(o, "description", where), options, needs: readerNeeds(o.needs, where), brief };
@@ -2164,6 +2165,7 @@ export function view(s: State): View {
 
 /** The `show` snapshot: ids, numbers, states, labels, and links, with no presentation markup. */
 export function snapshot(v: View) {
+  const sources = new Map(v.sources.map(source => [source.id, source.text]));
   return {
     flow: v.flow, revision: v.revision, open: v.lifecycle.at(-1)?.event !== "closed", lifecycle: v.lifecycle, ...(v.migrated ? { migrated: { from: v.migrated.from, sha256: v.migrated.sha256, time: v.migrated.time, anchors: v.migrated.anchors } } : {}),
     next: v.next,
@@ -2226,6 +2228,7 @@ export function snapshot(v: View) {
         id: q.id, q: q.q, latest: q.latest, open: q.open, answer: q.answer, ...(q.retired ? { retired: q.retired } : {}),
         context: q.context,
         ...(q.brief ? { brief: q.brief } : {}),
+        ...(q.today ? { today: q.today.map(({ text, source }) => ({ text, source: sources.get(source) ?? source })) } : {}),
         ...(q.multi !== undefined ? { multi: q.multi } : {}),
         ...(q.clears ? { clears: q.clears } : {}), ...(q.bigger !== undefined ? { bigger: q.bigger } : {}),
         ...(q.again ? { again: q.again } : {}), asked_again_by: q.asked_again_by, ...(q.reopens ? { reopens: q.reopens } : {}),

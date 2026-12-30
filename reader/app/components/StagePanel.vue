@@ -24,6 +24,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
 
 <template>
   <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
+    <ReadingEntry v-if="entries.questionFirst && entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
     <div v-if="stage.parent || stage.children.length" class="meta flex flex-wrap gap-x-3">
       <span v-if="stage.parent">Continues <ReaderLink :href="`#${stage.parent}`">{{ stageLabel(stage.parent) }} <span aria-hidden="true">→</span></ReaderLink></span>
       <span v-if="stage.children.length">Continued in <template v-for="(id, i) in stage.children" :key="id">{{ i ? ", " : "" }}<ReaderLink :href="`#${id}`">{{ stageLabel(id) }} <span aria-hidden="true">→</span></ReaderLink></template></span>
@@ -42,7 +43,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       <h3 v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="boundary quiet pbs-2">In order of publication</h3>
       <StageReading :sections="entries.earlierPublished" :show-rounds="showPublicationRounds" />
     </ReaderFold>
-    <ReadingEntry v-if="entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
+    <ReadingEntry v-if="!entries.questionFirst && entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
     <ReaderFold v-if="entries.later.length" :id="later" label="Later in this Stage"
       :count="entries.laterWaiting ? `${entries.laterWaiting} waiting for you` : `${entries.later.length} ${entries.later.length === 1 ? 'entry' : 'entries'}`"
       :state="entries.laterWaiting ? 'waiting' : undefined">

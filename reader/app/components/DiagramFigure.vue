@@ -3,7 +3,7 @@ import { keepPlaceNow } from "~/composables/navigation";
 import { derivePele, drawMermaid, type Drawn } from "~/utils/diagram";
 import type { Attachment } from "~/utils/flow";
 
-const props = defineProps<({ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }) & { todayLetter?: string; nodeLabels?: ReadonlyMap<string, string>; fit?: boolean }>();
+const props = defineProps<({ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }) & { nodeLabels?: ReadonlyMap<string, string>; fit?: boolean }>();
 const src = computed(() => props.a ? `assets/${props.a.file}` : undefined);
 const name = computed(() => props.a?.caption ?? props.name);
 const mode = ref<"pending" | "drawn" | "image" | "failed">("pending");
@@ -23,7 +23,7 @@ async function draw() {
       text = await r.text();
     }
     const drawn: Drawn | undefined = !props.a || props.a.type === "mermaid" ? await drawMermaid(text!, props.a?.focus ?? [], {
-      todayLetter: props.todayLetter, nodeLabels: props.nodeLabels, element: props.nodeLabels ? host.value : undefined,
+      nodeLabels: props.nodeLabels, element: props.nodeLabels ? host.value : undefined,
     }) : derivePele(text!);
     if (run !== drawing) return;
     if (!drawn) {
@@ -57,7 +57,7 @@ function pan(event: KeyboardEvent) {
   el.scrollBy({ left: x, top: y, behavior: "instant" });
 }
 onMounted(draw);
-watch(() => [props.source, props.a?.file, props.a?.focus?.join("\n"), props.todayLetter, props.nodeLabels], draw);
+watch(() => [props.source, props.a?.file, props.a?.focus?.join("\n"), props.nodeLabels], draw);
 </script>
 
 <template>

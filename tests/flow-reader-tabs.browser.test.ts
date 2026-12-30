@@ -141,7 +141,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     };
     expect(await bar.getByText(work, { exact: true }).isVisible()).toBe(true);
-    expect(await page.locator(`#${open.retry}`).getByText("Answer in the omp picker", { exact: true }).isVisible()).toBe(true);
+    expect(await page.locator(`#${open.retry}`).getByRole("list", { name: "Choices" }).isVisible()).toBe(true);
     await assertBarFits();
     await page.emulateMedia({ colorScheme: "dark" });
     await capture(page, "bar-800-dark");
@@ -215,7 +215,7 @@ test("Stages lists this task, waiting work, and finished Stages by ticket", asyn
   }
 }, 120_000);
 
-test("Stage tabs show each Stage's own content in first-publication order under a sticky header", async () => {
+test("Stage tabs lead with the open question and keep the history in first-publication order", async () => {
   const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Reading by Stage"]);
   const first = submit(a.flow, a.stage, [
     { kind: "background", title: "Why tabs", summary: "Context.", sections: [{ heading: "Today", body: "One page." }], sources: ["GLOSSARY.md"] },
@@ -242,7 +242,7 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     await parent.click();
     await shown(page, stageA);
     expect(await selected(page)).toBe(stageA);
-    const fragments = [background, first.refs.q1, second.refs.q2];
+    const fragments = [second.refs.q2, background, first.refs.q1];
     const bodies = page.locator(fragments.map(id => `#${id}`).join(", "));
     expect(await bodies.evaluateAll(els => els.map(el => el.id))).toEqual(fragments);
     const stageJump = await openJump(page);
@@ -305,7 +305,7 @@ test("Stage tabs show each Stage's own content in first-publication order under 
 
     await page.goto(`${a.live.url}#${second.refs.q2}`);
     await page.locator(`#${second.refs.q2}`).waitFor();
-    await page.keyboard.press("k");
+    await page.keyboard.press("j");
     const ring = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
       const css = getComputedStyle(el);
@@ -530,7 +530,7 @@ test("old Topics fragments open the Topics view", async () => {
   } finally { await page.close(); }
 });
 
-test("n and k keep their place when the preceding question is inside Earlier", async () => {
+test("n and j keep their place when the preceding question is inside Earlier", async () => {
   const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Tab end"]);
   const long = doc("long", "Long findings", 12);
   const round = submit(a.flow, a.stage, [long, { kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "Keep the first choice?"), question("q2", "Keep the second choice?")] }]);
@@ -549,7 +549,7 @@ test("n and k keep their place when the preceding question is inside Earlier", a
     expect(visits).toEqual([q1, q2, q1]);
     await page.keyboard.press("n");
     await page.locator(`#${q2}`).getByRole("heading", { name: "Keep the second choice?", exact: true }).waitFor();
-    await page.keyboard.press("k");
+    await page.keyboard.press("j");
     const earlier = page.getByRole("button", { name: /^Earlier in this Stage/ });
     const earlierId = await earlier.evaluate(el => el.id);
     await page.waitForFunction(id => document.activeElement?.id === id, earlierId);

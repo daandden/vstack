@@ -39,7 +39,7 @@ export const q = (ref: string, title: string, extra: { brief?: object; options?:
 };
 export const round = (now: string, ...questions: object[]) => ({ kind: 'round', now, questions });
 export const pick = (question: string, k = 'A', text?: string) => ({ kind: 'answer', question, response: { status: 'answered', picks: [k], ...(text ? { text } : {}) } });
-const words = (question: string, text: string, reading: object) => ({ kind: 'answer', question, response: { status: 'answered', text }, reading });
+export const words = (question: string, text: string, reading: object) => ({ kind: 'answer', question, response: { status: 'answered', text }, reading });
 const nonAnswer = (question: string, status: string) => ({ kind: 'answer', question, response: { status, ...(['headless', 'timed-out'].includes(status) ? { picks: ['A'] } : {}) } });
 const ASSUMED = [
 	['Compare the two design tools by drawing the same screen in each', 'Draw the checkout screen in both, then compare.', 'A test settles it, and both drawings can be thrown away.'],
@@ -52,7 +52,7 @@ const assumed = (n: number) => {
 };
 const url = (f: Receipt, hash = '') => `${f.live.url}${hash ? `#${hash}` : ''}`;
 const numbered = ['Move the reader to UI SDK now?', 'Style UI SDK with our own colours only?', 'Keep local edits to the interface guide?', 'Call the new source the interface guide?', handoff, 'Where is the agreed design kept?', agentTitle, themeTitle, 'Call the saved file a Design baseline?', 'How do agents reach PikPak?'];
-const history = (count: number) => numbered.slice(0, count).map((title, i) => q(`history-${i + 1}`, title));
+export const history = (count: number) => numbered.slice(0, count).map((title, i) => q(`history-${i + 1}`, title));
 const historical = (count: number, label = title, finished = false, lastTitle?: string) => [
 	{ type: 'page', id: 'page', title: label }, { type: 'stage', id: 'grill', skill: 'grill-with-docs', state: finished ? 'finished' : 'in-progress', order: 1 },
 	{ type: 'round', id: 'old-round', stage: 'grill', time: new Date(Date.now() - 12 * 60_000).toISOString(), session: 1, round: 1 },
@@ -82,7 +82,7 @@ const currentAccess = (reply: string, again: string, extra: object = {}) => q('c
 	today: [{ text: 'Every recipe has the step. Both example apps follow it.', source: 'UI SDK guide, the agent step · SKILL.md, lines 33 to 35' }],
 	terms: [{ term: 'Agent bridge', text: 'The part of UI SDK that lets an agent act on a screen.' }],
 	brief: { ask_reason: 'taste', evidence_checked: 'The UI SDK guide and both example apps. Neither says who should decide.',
-		asked_again_because: 'The first time you asked what it means. The reply is linked under Sources.', unblocks: 'I finish the skill text', undo: 'Easy to change later' },
+		asked_again_because: 'The reply explains how an agent uses the controls.', unblocks: 'I finish the skill text', undo: 'Easy to change later' },
 	...extra,
 });
 const expanded = (page: Page, name: string | RegExp) => button(page, name).first().and(page.locator('[aria-expanded=true]')).waitFor();
@@ -131,7 +131,7 @@ async function seedShipped(f: Fixture, beforeAnswers?: (flow: Receipt, q7: strin
 		doc('baseline-review', 'Result · design file handoff', 'Later steps use the saved design file.'));
 	const r3 = f.send(flow, ...accessGraphs(f), round('Storage and agent access are asked again.',
 		q('kept', 'Where is the agreed design kept?', { again: r2.git, brief: { asked_again_because: 'You asked where else the design could live.' } }),
-		currentAccess(replies['reply-access']!, r2.access!, { ref: 'access-again', brief: { ask_reason: 'taste', evidence_checked: 'The UI SDK guide and both example apps. Neither says who should decide.', asked_again_because: 'The first time you asked what it means. The reply is linked under Sources.', unblocks: 'I finish the skill text', undo: 'Easy to change later' } }),
+		currentAccess(replies['reply-access']!, r2.access!, { ref: 'access-again', brief: { ask_reason: 'taste', evidence_checked: 'The UI SDK guide and both example apps. Neither says who should decide.', asked_again_because: 'The reply explains how an agent uses the controls.', unblocks: 'I finish the skill text', undo: 'Easy to change later' } }),
 		q('baseline', 'Call the agreed design a Design baseline?')));
 	await beforeAnswers?.(flow, r3['access-again']!);
 	f.send(flow, words(r3.kept!, 'Only PikPak.', { outcome: 'resolved', decision: 'PikPak', basis: 'You named only PikPak.', maps_to: 'B' }), pick(r3['access-again']!, 'B'), pick(r3.baseline!));
@@ -173,11 +173,10 @@ async function questions(f: Fixture) {
 	const visibleFigure = (page: Page) => page.getByRole('img', { name: caption }).locator('svg').waitFor();
 	const card = (page: Page) => page.locator(`[data-stage-card][data-reading="${r.current}"]`).waitFor();
 	await f.view('reask', 1100, current, visibleFigure, { check: card });
-	const folds = ['Details', /^Why I am asking you/, /^Sources/];
-	await f.view('folds', 1221, current, async page => {
-		await visibleFigure(page);
-		for (const name of folds) await unfold(page, name);
-	}, { check: async page => { for (const name of folds) await expanded(page, name); } });
+	await f.view('explanation', 1221, current, visibleFigure, { check: async page => {
+		await page.getByText('Every recipe has the step. Both example apps follow it.', { exact: true }).waitFor();
+		await page.getByText('The part of UI SDK that lets an agent act on a screen.', { exact: true }).waitFor();
+	} });
 	const native = await seedNative(f);
 	const nativeOpen = ['Earlier in this Stage', 'decisions the agent made', 'Later in this Stage'].map(text => new RegExp(`^(3 )?${text}`));
 	await f.view('earlier-later', 1540, url(native.flow, native.r.current), async page => {
@@ -230,7 +229,7 @@ async function questions(f: Fixture) {
 	await f.view('old-open', 1100, url(old, o['old-open']), designFigure, { check: designFigure });
 	const noRecommendation = async (page: Page) => {
 		await page.getByText('Both work. It is your taste.', { exact: false }).waitFor();
-		await button(page, /^Sources · 2$/).waitFor();
+		await page.getByText('Our pages use Catppuccin.', { exact: true }).waitFor();
 	};
 	await f.view('no-recommendation', 1072, url(old, o['no-recommendation']), noRecommendation, { check: noRecommendation });
 	await f.view('enlarged', 720, url(old, o['old-open']), async page => {
@@ -312,9 +311,7 @@ async function historyCases(f: Fixture) {
 	const longDetail = async (page: Page) => {
 		const card = page.locator(`[data-stage-card][data-reading="${recorded['long-title']}"]`);
 		await card.getByRole('heading', { name: legacyTitle }).waitFor();
-		await card.getByText('Shape C can grow into B later', { exact: true }).waitFor();
-		await card.getByRole('button', { name: 'Why I am asking you', exact: true }).waitFor();
-		await card.getByRole('button', { name: /^Sources.*5$/ }).waitFor();
+		await card.getByText('The review record records the current design.', { exact: true }).waitFor();
 	};
 	const longPages = await Promise.all(themes.map(theme => f.openPage(theme, 1072)));
 	try {

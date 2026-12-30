@@ -200,10 +200,7 @@ test("a Stage opens on a Catch-up and one question, with other entries in rows",
       await page.getByRole("dialog", { name: control, exact: true }).waitFor();
       await page.keyboard.press("Escape");
     }
-    for (const fold of ["Details", "Why I am asking you", "Sources"]) {
-      expect((await bridge(page, fold, "setOpen")).ok).toBe(true);
-      expect(await stage.getByRole("button", { name: fold, exact: true }).getAttribute("aria-expanded")).toBe("true");
-    }
+    expect(await stage.getByRole("button", { name: /^(Details|Why I am asking you|Sources)$/ }).count()).toBe(0);
     expect(cli(["show", "--flow", flow.flow]).next).toEqual([refs.first, refs.later]);
     await page.keyboard.press("n");
     await stage.getByRole("heading", { name: "Who reads next?", exact: true }).waitFor();
@@ -211,9 +208,9 @@ test("a Stage opens on a Catch-up and one question, with other entries in rows",
     await page.keyboard.press("n");
     await card.waitFor();
     expect(new URL(page.url()).hash).toBe(`#${refs.first}`);
-    const laterStop = await later.getAttribute("id");
+    const earlierStop = await earlier.getAttribute("id");
     await page.keyboard.press("j");
-    await page.waitForFunction(id => document.activeElement?.id === id, laterStop);
+    await page.waitForFunction(id => document.activeElement?.id === id, earlierStop);
     await page.keyboard.press("k");
     await page.waitForFunction(id => document.activeElement?.id === id, refs.first);
     await page.keyboard.press("g");
@@ -232,7 +229,7 @@ test("a Stage opens on a Catch-up and one question, with other entries in rows",
   } finally { await page.close(); }
 });
 
-test("the question card marks the as-today arrow and keeps explanatory figures in Details", async () => {
+test("the question shows tradeoffs and all figures without tagging the As-today option", async () => {
   const flow = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Set a review route"]);
   writeFileSync(join(root, "choices.mmd"), "flowchart LR\ns[New draft] -->|A| r[Full review]\ns -->|B| q[Quick review]\n");
   writeFileSync(join(root, "context.mmd"), "flowchart LR\ns[Draft] --> r[Review] --> p[Publish]\n");
@@ -249,7 +246,7 @@ test("the question card marks the as-today arrow and keeps explanatory figures i
         today: [{ text: "Editors only read the changes.", source: "Review handbook" }],
         terms: [{ term: "Full review", text: "Read the complete draft." }],
         brief, options: [
-          { label: "Run the full review", does: "Check every source.", gains: ["Catch missed sources."], costs: ["One more reading pass."], recommended: "The sources changed." },
+          { label: "Run the full review", does: "Check every source.", gains: ["Catch missed sources.", "Keep links current.", "Verify earlier changes."], costs: ["One more reading pass.", "A longer review for the author who supplied the sources."], recommended: "The sources changed." },
           { label: "Keep the quick review", does: "Check the changes.", gains: ["Release today."], costs: ["Miss unchanged sources."], as_today: true },
         ] },
       { ref: "format", title: "Which feedback format should we add?", bigger: true,
@@ -271,26 +268,27 @@ test("the question card marks the as-today arrow and keeps explanatory figures i
     const card = page.locator(`#${submission.refs.review}`);
     const options = card.getByRole("list", { name: "Choices" });
     await options.waitFor();
-    expect(await options.getByText("as today", { exact: true }).count()).toBe(1);
-    expect(await options.getByText("as today", { exact: true }).evaluate(el => el.closest("h3")?.textContent)).toContain("Keep the quick review");
+    expect(await options.getByText("as today", { exact: true }).count()).toBe(0);
+    expect(await options.getByRole("heading").first().getByText("recommended", { exact: true }).isVisible()).toBe(true);
+    expect(await options.getByRole("heading").last().innerText()).toBe("Keep the quick review");
+    const first = options.getByRole("listitem").first();
+    expect((await first.innerText()).replace(/\s+/g, " ")).toMatch(/Check every source\. The sources changed\. Pros Catch missed sources\. Keep links current\. Verify earlier changes\. Cons One more reading pass\. A longer review/);
+    expect(await options.getByText("A", { exact: true }).evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await options.getByText("B", { exact: true }).evaluate(el => getComputedStyle(el).backgroundColor));
     expect(await card.getByText("bigger decision, take your time").isVisible()).toBe(true);
     const deciding = card.getByRole("img", { name: "How a draft reaches review" });
     await deciding.locator("svg").waitFor();
-    expect(await deciding.locator("text").allTextContents()).toContain("B, as today");
-    expect(await card.getByRole("img", { name: "How a draft reaches publication" }).isVisible()).toBe(false);
+    expect(await deciding.locator("text").allTextContents()).toContain("B");
+    expect(await card.getByRole("img", { name: "How a draft reaches publication" }).isVisible()).toBe(true);
     expect(await card.getByText("Compare the routes.").count()).toBe(0);
     await capture(page, "7022", "dark");
     await capture(page, "9949", "light");
     await capture(page, "6853", "dark");
     await capture(page, "10092", "light");
     await assertFigureDialog(page, "How a draft reaches review");
-    await card.getByRole("button", { name: "Details", exact: true }).click();
     await card.getByRole("img", { name: "How a draft reaches publication" }).locator("svg").waitFor();
     expect(await card.getByText("Check every source.", { exact: true }).isVisible()).toBe(true);
-    await card.getByRole("button", { name: "Why I am asking you", exact: true }).click();
-    expect(await card.getByText("What I checked", { exact: true }).isVisible()).toBe(true);
-    await card.getByRole("button", { name: /^Sources/ }).click();
-    expect(await card.getByText("Review handbook", { exact: true }).isVisible()).toBe(true);
+    expect(await card.getByText("What I checked").count()).toBe(0);
+    expect(await card.getByText("Review handbook").count()).toBe(0);
     await capture(page, "13313", "dark", 1221);
     await page.keyboard.press("n");
     const next = page.locator(`#${submission.refs.format}`);
@@ -302,8 +300,7 @@ test("the question card marks the as-today arrow and keeps explanatory figures i
     await capture(page, "30268", "dark");
     await capture(page, "16457-no-recommendation", "dark", 1072);
     const supporting = next.getByRole("img", { name: "How a draft reaches publication" });
-    expect(await supporting.isVisible()).toBe(false);
-    await next.getByRole("button", { name: "Details", exact: true }).click();
+    expect(await next.getByRole("list", { name: "Choices" }).getByText("recommended", { exact: true }).count()).toBe(0);
     await supporting.locator("svg").waitFor();
   } finally { await page.close(); }
 });

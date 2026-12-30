@@ -293,7 +293,6 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     expect(authored.next).toEqual([submitted.refs.choice]);
     expect(authored.progress.complete).toBe(false);
     await page.goto(`${opened.live.url}#${submitted.refs.choice}`);
-    await page.getByRole("button", { name: "Details", exact: true }).click();
     await page.getByRole("img", { name: "Read then choose" }).locator("svg").waitFor();
     const drawing = await page.getByRole("img", { name: "Read then choose" }).locator("svg").elementHandle();
     const colors: Record<string, string> = {};

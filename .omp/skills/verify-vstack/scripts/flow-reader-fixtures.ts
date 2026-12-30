@@ -3,6 +3,7 @@ import type { Fixture } from './flow-reader-capture.ts';
 import { decisionBrief } from '../../../../tests/support/decision-brief.ts';
 import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import { reviewFixtures } from './flow-reader-review.ts';
+import { reask } from './flow-reader-reask.ts';
 
 type Flow = Pick<Fixture, 'home' | 'cli' | 'open' | 'stage' | 'send' | 'finish' | 'close' | 'file'>;
 export type ScreenFixture = (flow: Flow) => {
@@ -78,5 +79,5 @@ const waiting: ScreenFixture = f => {
 	};
 };
 
-export const fixtures: Partial<Record<number, ScreenFixture>> = { 1: waiting, 2: waiting, 3: waiting, 60: code, ...reviewFixtures };
+export const fixtures: Partial<Record<number, ScreenFixture>> = { 1: waiting, 2: waiting, 3: waiting, 16: reask, 60: code, ...reviewFixtures };
 export const pageStates: Partial<Record<string, ScreenFixture>> = {};

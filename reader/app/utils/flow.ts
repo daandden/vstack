@@ -305,6 +305,7 @@ export function stageView(flow: Flow, stage: string, selected?: string) {
   return {
     card,
     showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.shape === "code")),
+    questionFirst: card?.kind === "question",
     earlierCount: countRows(earlierHistorical) + countRows(earlierPublished),
     decidedCount: decided(earlierHistory) + decided(earlierPublications),
     earlierHistorical: finished ? finishedSections(flow, earlierHistorical) : earlierHistorical,
@@ -410,10 +411,6 @@ export function questionHasConcern(flow: Pick<FlowIndex, "question">, q: Questio
 }
 
 export const optionLabel = (q: QuestionView, letter: string) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter;
-
-export function sourceText(flow: Flow, id: string): string {
-  return flow.sources.find((x) => x.id === id)?.text ?? id;
-}
 
 type QuestionOutcome = { cls: string; html: string };
 

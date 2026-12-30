@@ -10,11 +10,7 @@ When you capture bash output, include the producing bash call's `PI_TOOL_CALL_ID
 
 When this Result or attachment supports a Flow question:
 
-Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
-
-Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
-
-Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+Before writing or revising a Flow question, follow the ten plain-question rules and round checklist in `skill://flow-page/references/reader-needs.md`.
 
 
 Questions and Backgrounds take `figures: [{ attachment: "<ref or id>" }]`. Options take `preview: { attachment: "<ref or id>" }`. Each attachment reference must resolve to an available, captured `image`, `svg`, or `mermaid`, in the same contribution or an earlier receipt. The reader shows every figure the same way: the caption as a title, then the description, then a closed `Source` disclosure with the `origin` and the attachment's type, availability, revision, source path, and capture time. The caption is also the figure's accessible name. The reader adds no question number to it, so write none. The script assigns figure ids. Wrong-type, unavailable, and missing references are refused atomically. A plain text figure uses `{ text: "<exact excerpt or output>" }` and is escaped, never executed. Historical HTML remains a reader format only.

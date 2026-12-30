@@ -34,11 +34,11 @@ Use `j` and `k`, or the down and up arrows, to move through menu rows. Enter fol
 
 Diagrams keep their intrinsic label size rather than shrinking to fit a narrow screen. Swipe or scroll inside a wide diagram to read the rest. For keyboard panning, Tab to the diagram and use the arrow keys; those keys do not move the page's reading stop while the diagram has focus. Tab out to resume reading navigation. Captured Mermaid source and historical Pele SVGs follow the same rule in both themes.
 
-A question card shows its title and lead, the deciding figure when present, the choices, and the recommendation's reason or why there is no recommendation. The last lines say what the choice takes to undo and what the agent does next. Open questions say **Answer in the omp picker**. The page does not accept Flow answers.
+A question shows its full explanation, Today facts, Term notes and links to the Background, Results and Topic notes. On a repeated question you see each earlier answer beside what came of it. Each option shows its effect, the reason for a recommendation if present, its pros and its cons. Answer in the picker.
 
 Choose **Enlarge** beside the caption to open a figure. Use **Fit** or a zoom step, and open **Source** for its origin. Escape and **Close** return focus to **Enlarge**.
 
-Open **Details** for the option descriptions and supporting figures. Open **Why I am asking you** for the reason to ask, the evidence checked, and the reason for a re-ask. **Sources** holds links to Background, Topics, and Results. Earlier attempts keep the exact recorded words separate from the agent's reading. Old `-choices` and `-evidence` fragments still open their targets.
+Old links to Details, Why and Sources open the question. To see the source of a Today fact, run `flow-page show`.
 
 If the host stops answering, the reader keeps the last content and shows **The page server stopped** until it reconnects. A reader update waits if the browser cannot save your reading place.
 

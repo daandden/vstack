@@ -36,8 +36,6 @@ test("whole Results link to question headers both ways while entries and earlier
     await page.goto(`${opened.live.url}#${sent.refs.decision}`);
     const question = page.locator(`#${sent.refs.decision}`);
     await question.waitFor();
-    const sources = question.getByRole("button", { name: /^Sources/ });
-    await sources.click();
     for (const ref of ["document", "comparison", "metrics", "prototype", "quiz", "cards"]) {
       const id = sent.refs[ref];
       await question.locator(`a[href="#${id}"]`).click();
@@ -49,7 +47,6 @@ test("whole Results link to question headers both ways while entries and earlier
       await result.locator(`:scope > header a[href="#${sent.refs.decision}"]`).click();
       expect(new URL(page.url()).hash).toBe(`#${sent.refs.decision}`);
     }
-    await question.getByRole("button", { name: "Details", exact: true }).click();
     expect(await question.innerText()).toContain("Before reconnect: saved response A");
     expect(await question.innerText()).toContain("Retained data needs storage.");
     await question.locator(`a[href="#${sent.refs.cards}-e1"]`).focus();
@@ -80,7 +77,6 @@ test("whole Results link to question headers both ways while entries and earlier
         await page.setViewportSize({ width, height: 900 });
         await asked.getByRole("link", { name: "Q1 (attempt 1) →", exact: true }).click();
         expect(new URL(page.url()).hash).toBe(`#${sent.refs.decision}`);
-        if (await sources.getAttribute("aria-expanded") !== "true") await sources.click();
         await question.locator(`a[href="#${sent.refs.document}"]`).click();
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
         const proof = process.env.FLOW_READER_EVIDENCE;

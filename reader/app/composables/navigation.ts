@@ -35,6 +35,14 @@ function findTarget(id: string): HTMLElement | null {
   const { flow } = useReaderState();
   if (!id) return null;
   let el = document.getElementById(id);
+  if (!el) {
+    const old = /^(.+)-(details|why|sources-context|evidence|earlier-attempt(?:-answer)?|reply-.+?)(?:-toggle)?$/.exec(id);
+    const owner = old && flow.value?.question.get(old[1]!);
+    if (owner) {
+      const target = old[2]!.startsWith("earlier-attempt") ? owner.again : owner.id;
+      el = document.getElementById(`${target ?? owner.id}-context`);
+    }
+  }
   const seen = new Set([id]);
   for (let alias = flow.value?.aliases.get(id); !el && alias && !seen.has(alias); alias = flow.value?.aliases.get(alias)) {
     seen.add(alias);
@@ -225,7 +233,7 @@ function focusKey(el: Element): string | undefined {
 }
 
 function findFocus(key: string) {
-  if (key.startsWith("id:")) return document.getElementById(key.slice(3));
+  if (key.startsWith("id:")) return findTarget(key.slice(3));
   const matches = [...document.querySelectorAll<HTMLElement>("[data-reload-focus], a[href]")].filter(el => focusKey(el) === key);
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -263,7 +271,7 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
   await nextTick();
   const anchor = findTarget(id);
   const field = saved.focusKey ? findFocus(saved.focusKey)
-    : saved.focus && !generatedId.test(saved.focus) ? document.getElementById(saved.focus) : null;
+    : saved.focus && !generatedId.test(saved.focus) ? findTarget(saved.focus) : null;
   if (!saved.readerFolds) {
     openReaderFolds(anchor, !saved.openDetails);
     openReaderFolds(field, false);

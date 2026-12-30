@@ -134,11 +134,12 @@ const decisionBrief = optional({
   ask_reason: { ...enumeration(...Object.keys(ASK_REASONS)), diagnosticPrefix: "Settle-or-ask test: " },
   evidence_checked: { ...string, expected: "non-empty string", diagnosticPrefix: "Settle-or-ask test: " },
 }, {
-  asked_again_because: { ...string, selection: "required when again is set; otherwise absent" },
+  asked_again_because: { ...string, selection: "required when again is set: say what came of the earlier answer; otherwise absent" },
+  again_note: { ...string, selection: "optional short reason beside Asked again, only with again" },
   no_recommendation: { ...string, selection: "required when no option has recommended; otherwise absent" },
   no_as_today: { ...string, selection: "Rule 6: give a reason when no option is as_today; otherwise absent" },
 });
-const tradeoff = { ...strings, max: 1, diagnosticPrefix: "Rule 6: give exactly one gain and one cost; " };
+const tradeoff = { ...strings, max: 3, diagnosticPrefix: "Rule 6: give one to three gains and one to three costs; " };
 const question = optional({
   title: string, description: string, brief: decisionBrief,
   needs: array(object({ need: string, kind: enumeration(...Object.keys(VISUAL_KINDS)) })),
@@ -150,7 +151,8 @@ const question = optional({
 }, { ref, again: ref, reopens: ref, today: array(object({ text: string, source: string })), terms: array(object({ term: string, text: string })), topics: strings, results: strings, example: string,
   figures: { ...array(figure), selection: "Rule 8: at most one option-diagram, a captured Mermaid flowchart of at most six nodes with arrows labelled with each option letter, all the same style" },
   multi: boolean, clears: { ...ref, selection: "an existing open or resolved blocker" }, bigger: boolean });
-question.selection = "Rule 3: at most 60 words across title, description and example. Rule 4: no file path, filename with extension, ADR identifier or skill identifier in these fields or option labels.";
+const wordLimit = "Rule 3: use at most 130 words across title, description, example, Today facts and Term notes";
+question.selection = `${wordLimit}. Rule 4: no file paths, filenames, ADR identifiers or skill identifiers in title, description, example or labels. A question about a slash command may name it.`;
 function installedNames(): Set<string> {
   const names = new Set<string>();
   const collect = (dir: string) => {
@@ -171,7 +173,10 @@ function installedNames(): Set<string> {
 let skillNames: Set<string> | undefined;
 function hasIdentifier(text: string): boolean {
   if (/(?:\bskill:\/\/|\/skill:|\bADR[\s#:_-]*\d+\b|\b(?!\d+(?:\.\d+)+\b)[\w-]+(?:\.[\w-]+)+\b)/iu.test(text)) return true;
-  if (/(?:^|[\s(`'"])(?:[A-Z]:\\|[~.]?\/|\.\.\/)[\w.-]|[\w.-]+(?:[/\\][\w.-]+){2}|\b(?:src|lib|app|docs|tests|scripts|node_modules)[/\\][\w.-]+|[\w.-]+\\[\w.-]+/iu.test(text)) return true;
+  if (/(?:^|[\s(`'"])(?:[A-Z]:\\|[~.]\/|\.\.\/)[\w.-]|[\w.-]+(?:[/\\][\w.-]+){2}|\b(?:src|lib|app|docs|tests|scripts|node_modules)[/\\][\w.-]+|[\w.-]+\\[\w.-]+/iu.test(text)) return true;
+  for (const [, token] of text.matchAll(/(?:^|[\s(`'"\[])\/([\w./-]+)/gu)) {
+    if (!/^[a-z][\w-]*\.?$/iu.test(token!) || /^(?:bin|boot|dev|etc|home|lib|mnt|opt|private|root|tmp|usr|var|Users|Volumes|Applications)\.?$/iu.test(token!)) return true;
+  }
   const names = text.toLowerCase().match(/\b[a-z0-9]+(?:-[a-z0-9]+)+\b/g);
   if (!names) return false;
   skillNames ??= installedNames();
@@ -179,10 +184,11 @@ function hasIdentifier(text: string): boolean {
 }
 question.check = (value, path) => {
   const diagnostics: Diagnostic[] = [];
-  const lead = [value.title, value.description, value.example].filter(v => typeof v === "string").join(" ");
-  if ((lead.match(/\S+/gu)?.length ?? 0) > 60) diagnostics.push({
-    code: "too_many_words", path, message: "Rule 3: use at most 60 words across title, description and example",
-  });
+  const words = (text: unknown) => typeof text === "string" ? text.match(/\S+/gu)?.length ?? 0 : 0;
+  let count = words(value.title) + words(value.description) + words(value.example);
+  if (Array.isArray(value.today)) for (const fact of value.today) if (isObj(fact)) count += words(fact.text);
+  if (Array.isArray(value.terms)) for (const note of value.terms) if (isObj(note)) count += words(note.term) + words(note.text);
+  if (count > 130) diagnostics.push({ code: "too_many_words", path, message: wordLimit });
   const checkText = (text: unknown, field: string) => {
     if (typeof text === "string" && hasIdentifier(text)) diagnostics.push({
       code: "invalid_value", path: `${path}.${field}`, message: "Rule 4: use no file paths, file names with extensions, ADR identifiers or skill identifiers here",
@@ -194,9 +200,12 @@ question.check = (value, path) => {
   if (isObj(brief)) {
     const field = `${path}.brief.asked_again_because`;
     if (value.again !== undefined && brief.asked_again_because === undefined) {
-      diagnostics.push({ code: "required_field", path: field, message: "explain why this question is asked again", allowed: "non-empty string" });
+      diagnostics.push({ code: "required_field", path: field, message: "say what came of the earlier answer or why none was recorded", allowed: "non-empty string" });
     } else if (value.again === undefined && brief.asked_again_because !== undefined) {
       diagnostics.push({ code: "invalid_value", path: field, message: "use asked_again_because only with again" });
+    }
+    if (value.again === undefined && brief.again_note !== undefined) {
+      diagnostics.push({ code: "invalid_value", path: `${path}.brief.again_note`, message: "use again_note only with again" });
     }
   }
   if (Array.isArray(value.options) && value.options.length > 0 && value.options.every(isObj)) {

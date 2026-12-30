@@ -50,31 +50,31 @@ The driver uses local HTTP adapter fixtures for observations. For loading and un
 
 ## Check the reader and publishing rules
 
-Step `flow-page-design-tokens`: Inspect the captures and computed browser evidence for the Flow page in both themes. Check actual rendered IosevkaTerm faces, 18/24 title, 14/20 body, 12/16 meta, 24 px gutters at 880 px and 12 px at 400 px, the 4/8/12/16/32 spacing scale, 14 px indent, 36 px bar, 28 px row, 14 px top and 16 px side and bottom card padding at 880 px, 8 px radius, and 2 px focus ring without reflow. Check Base, Mantle, and the three text levels. Check peach waiting, blue working, green done, red unresolved, yellow pick, teal reading, mauve agent decision or recommendation, and grey inactive. State color belongs on the dot and state text uses secondary ink. Check the 14 px choice key, textual tags, and normal, off, and quiet buttons.
+Step `flow-page-design-tokens`: Inspect the captures and computed browser evidence for the Flow page in both themes. Check actual rendered IosevkaTerm faces, 18/24 title, 14/20 body, 12/16 meta, 24 px gutters at 880 px and 12 px at 400 px, the 4/8/12/16/32 spacing scale, 14 px indent, 36 px bar, 28 px row, 14 px top and 16 px side and bottom card padding at 880 px, 8 px radius, and 2 px focus ring without reflow. Check Base, Mantle, and the three text levels. Check peach waiting, blue working, green done, red unresolved, yellow pick, teal reading, mauve agent decision or recommendation, and grey inactive. State color belongs on the dot and state text uses secondary ink. Check the 20 by 18 px choice key, textual tags, and normal, off, and quiet buttons.
 
 Step `flow-page-design-removals`: Check each removal against its replacement in the table below. Use the browser and ARIA, not a search of the source or a screenshot alone. Select text on a Result and verify it offers no comment action. Old comment rows remain history in `show`, never reader UI.
 
 | Remove | Read instead |
 |---|---|
-| Now, Recommendation, and After you answer labels on the question | The lead, Why line, and footer |
-| Description paragraph in the question body | Details for the comparison's supporting text |
-| Side figure and option previews by choices | One deciding Pele figure before choices. Extra figures in Details |
+| Why line, picker footer and As-today tag | Recommendation and its reason in the option |
+| Details, Why and Sources under a question | Full explanation with Today facts, Term notes and links |
+| Separate list of option effects | Figures before the choices and previews inside their options |
 | All earlier entries open | Earlier in this Stage, closed by default |
 | Masthead and large Stage heading | Recorded goal and one status line |
 | Question and Stage chips | Needs-you pill and Stages |
 | Overview All Stages and duplicate Topics lists | Stages and one Topics view |
 | Map and its tab strip | Ticket map next to Progress |
 | Separate Progress and observation folds | One Progress disclosure with separate provenance |
-| Context and related notes | Sources on the entry |
+| Folded question references | Links at the end of the explanation |
 | Jump dialog | Contents on `g` |
 | Key legend and theme footer | Reader menu |
 | Second revision header | One revision meta line |
-| Reader comments, selection comments, and Copy feedback | Answer in the omp picker |
+| Reader comments, selection comments, and Copy feedback | Answers in the picker only |
 | Source beside inline figure | Source in the enlarged figure |
 | Blocker hidden in Progress | Needs you or its linked waiting question, counted once |
 | Multiple row styles and hairlines | One row style with a second line when needed |
 
-Step `flow-page-design-publishing`: For `questions/reask`, `questions/complex`, and `questions/folds`, compare each submitted question with the assembled question and picker labels. Verify that they present the same decision. Check the ten [plain-question rules](../../../../plugin/skills/flow-page/references/reader-needs.md#ten-rules-for-a-plain-question), including the uncounted writing checks. Run `bun test --timeout 30000 tests/flow-page-plain-questions.test.ts tests/flow-page-validation.test.ts`. Keep the CLI evidence for accepted input and atomic refusal. Those tests prove the countable rules and no write on refusal, not editorial quality.
+Step `flow-page-design-publishing`: For `questions/reask`, `questions/complex`, and `questions/explanation`, compare each submitted question with the assembled question and picker labels. Verify that they present the same decision. Check the ten [plain-question rules](../../../../plugin/skills/flow-page/references/reader-needs.md#ten-rules-for-a-plain-question), including the uncounted writing checks. Run `bun test --timeout 30000 tests/flow-page-plain-questions.test.ts tests/flow-page-validation.test.ts`. Keep the CLI evidence for accepted input and atomic refusal. Those tests prove the countable rules and no write on refusal, not editorial quality.
 
 ## Proof map
 
@@ -83,11 +83,11 @@ The driver sets the viewport in CSS pixels. Check each fixture separately in bot
 | Group and fixture | Viewport | Themes | What to check |
 |---|---|---|---|
 | `questions/reask` | 880×1100 | Both | One open re-ask with Earlier and Later closed |
-| `questions/complex` | 880×1100 | Both | Bigger decision, deciding figure, and source count |
+| `questions/complex` | 880×1100 | Both | Bigger decision, deciding figure, and Today facts |
 | `questions/three-choices` | 880×1100 | Both | Three choices, no figure, and Later count |
 | `questions/old-open` | 880×1100 | Both | Old Flow Q5 reconstructed as an open question |
 | `questions/answered` | 880×1100 | Both | Old Flow Q7 open with its answer retained in the card |
-| `questions/folds` | 880×1221 | Both | Details, Why I am asking you, and Sources open |
+| `questions/explanation` | 880×1221 | Both | Visible facts, terms, links and earlier answers |
 | `questions/earlier-later` | 880×1540 | Both | Earlier and Later open, including Assumed picks |
 | `questions/enlarged` | 880×720 | Both | Enlarged figure, description, Fit, zoom steps, and Source |
 | `questions/no-recommendation` | 880×1072 | Both | Reason for no recommendation |

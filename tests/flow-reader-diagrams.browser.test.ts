@@ -223,7 +223,6 @@ test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader'
       await history.click();
       await question.getByRole("button", { name: "Full question", exact: true }).click();
     }
-    await question.getByRole("button", { name: "Details", exact: true }).click();
   }
   await setReaderTheme(page, "Light");
 
@@ -311,7 +310,6 @@ test.each(["mermaid", "svg"] as const)("narrow readers preserve %s label size an
   try {
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#${opened.stage}`);
-    await page.getByRole("button", { name: "Details", exact: true }).click();
     const figure = page.getByRole("img", { name: "Wide reading diagram" });
     await figure.locator("svg").waitFor();
     for (const width of [1280, 360]) for (const theme of ["Light", "Dark"]) {
@@ -405,10 +403,7 @@ test("figures retain caption, formatted description and Source when a question s
     await page.goto(`${opened.live.url}#${opened.stage}`);
     expect(await page.locator("main").evaluate((m) => m.getBoundingClientRect().width)).toBe(832);
     const question = page.locator(`#${sent.refs.decision}`);
-    const details = question.getByRole("button", { name: "Details", exact: true });
     const drawn = question.getByRole("img", { name: "Narrow flow", exact: true });
-    expect(await drawn.isVisible()).toBe(false);
-    await details.click();
     await drawn.locator("svg").waitFor();
     expect(await question.getByRole("img", { name: "Q1 · Legacy screenshot" }).isVisible()).toBe(true);
     const enlarge = question.getByRole("button", { name: "Enlarge figure: Narrow flow", exact: true });
@@ -465,8 +460,8 @@ test("figures retain caption, formatted description and Source when a question s
     expect(await largerImage.getByRole("img", { name: pretitle, exact: true }).evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
     await page.keyboard.press("Escape");
     await largerImage.waitFor({ state: "hidden" });
-    expect(await old.getByRole("button", { name: "Enlarge figure: Historical figure" }).evaluate(el => document.activeElement === el)).toBe(true);
-    await old.getByRole("button", { name: "Enlarge figure: Historical figure" }).click();
+    expect(await old.getByRole("button", { name: "Enlarge figure: Historical figure" }).first().evaluate(el => document.activeElement === el)).toBe(true);
+    await old.getByRole("button", { name: "Enlarge figure: Historical figure" }).first().click();
     const sourceRow = largerImage.getByRole("button", { name: "Source", exact: true });
     await sourceRow.click();
     const source = await largerImage.locator(".source-facts").innerText();
@@ -474,8 +469,7 @@ test("figures retain caption, formatted description and Source when a question s
     expect(await largerImage.locator("time").getAttribute("datetime")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(source).toMatch(/revision [a-f0-9]{12}\b/);
     await page.keyboard.press("Escape");
-    await old.getByRole("button", { name: "Details", exact: true }).click();
-    await old.locator('[data-reader-fold-panel$="-details"]').getByRole("button", { name: /^Enlarge figure:/ }).click();
+    await old.getByRole("list", { name: "Choices" }).getByRole("button", { name: /^Enlarge figure:/ }).click();
     const unknownDialog = page.getByRole("dialog");
     await unknownDialog.getByRole("button", { name: "Source", exact: true }).click();
     expect(await unknownDialog.getByText("unknown", { exact: true }).isVisible()).toBe(true);

@@ -53,7 +53,7 @@ test("a Stage reads like one block per round with the intervening Result and dec
     expect(await activeStage.getByRole("button", { name: /^Q3 Wait for the owner/ }).isVisible()).toBe(true);
     const card = activeStage.locator(`#${second.refs.retry}`);
     expect(await card.getByRole("heading", { name: "Retain the signed source this time?" }).isVisible()).toBe(true);
-    expect(await card.getByRole("region", { name: "Current outcome" }).getByText("Q1", { exact: true }).isVisible()).toBe(true);
+    expect(await card.getByRole("region", { name: "Current outcome" }).getByText("Q1 · Asked again", { exact: true }).isVisible()).toBe(true);
     await split.close();
     f.cli(["submit"], [
       ...[first.refs.audit, second.refs.owner, second.refs.retry].map(question => ({ kind: "answer", question, response: { status: "answered", picks: ["A"] } })),
@@ -274,7 +274,7 @@ test("a migrated Stage keeps retained order, one boundary notice, and old round 
       { type: "answer", question: "legacy-q", other: "Keep the archive under its old name.", id: "legacy-answer" },
     ].map(record => JSON.stringify(record)).join("\n") + "\n");
     const migrated = f.cli(["migrate", legacy]);
-    const modern = f.cli(["submit", "--flow", migrated.flow, "--stage", "legacy"], [result("modern", "Current evidence")]);
+    const modern = f.cli(["submit", "--flow", migrated.flow, "--stage", "legacy"], [{ kind: "status", sentence: "The current evidence is ready." }, result("modern", "Current evidence")]);
     const shown = f.cli(["show", "--flow", migrated.flow]);
     expect(shown.reading.historical.map((block: { id: string }) => block.id)).toEqual(["legacy-background", "legacy-q"]);
     expect(shown.reading.publications[0]).toMatchObject({ id: modern.refs.modern, position: 1 });

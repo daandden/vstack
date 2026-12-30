@@ -6,11 +6,11 @@ Prepare each new or re-asked question with this checklist before publication thr
 
 1. Write a title and option labels that make sense alone in the terminal picker.
 2. Describe the consequences for the user, not the internal mechanism.
-3. Use at most 60 words across `title`, `description` and `example` together. Put supporting detail in `today`, `terms`, sources or attachments.
-4. Name no file, path, ADR number or skill in those three fields or an option label. Put identifiers in the detail or sources.
+3. Use at most 130 words across `title`, `description`, `example`, Today fact text and Term notes, including the terms. Sources, earlier answers and what came of them do not count.
+4. Keep file names, paths, ADR numbers and skill names out of the title, description, example and option labels. A question about a slash command the user types can name it, such as `/btw`. Keep `/skill:` names in the sources.
 5. Introduce a new idea with one concrete example.
-6. Give each option exactly one gain and one cost. Mark exactly one option `as_today: true` or explain in `brief.no_as_today` why none preserves today's behavior. Never supply both. Put a recommendation reason on one line, or explain why there is no recommendation in `brief.no_recommendation`.
-7. Write `brief.undo`: say how hard the decision is to reverse. Set `bigger: true` when changing it takes real work.
+6. Give each option one to three gains and one to three costs. Give each point as much space as it needs. Mark exactly one option `as_today: true` or explain in `brief.no_as_today` why none preserves today's behavior. Never supply both. Give the recommendation reason on one line, or explain why there is none in `brief.no_recommendation`.
+7. Say how hard the choice is to reverse in `brief.undo`. When reversal takes real work, set `bigger: true` and explain the difficulty in the description.
 8. Include a deciding figure only if it shows how the options differ. Use at most one `option-diagram` in `figures`: a Pele Mermaid flowchart with at most six nodes. Label an arrow with each option's letter and draw all option arrows in the same style. Explanatory figures, such as a context diagram, can sit beside it.
 9. Settle what you can check yourself. Ask only for the user's decision or missing fact.
 10. In `round.now`, say what is settled in words. Leave counts and who acts next to the reader.
@@ -21,15 +21,15 @@ Apply all ten rules on every re-ask. A rewrite asks the same decision. If the an
 
 
 1. Put shared scope, boundaries, and option meanings once in the Stage Background. Put concepts used across rounds or Stages in Topic notes and one-line definitions in Term notes. Keep a question's local exceptions beside that question.
-2. Write the Decision brief. Use `round.now` for what is true about the work and why this round is needed now. Record why each question passes the [Settle-or-ask test](../../../rules/vstack-settle-or-ask.md) and what you checked first. Say what the answer unblocks and how to undo the decision, or state that it cannot be undone. On every re-ask, say what left it open or changed, even if no answer was recorded. Recommend one option with a reason or explain why you have no recommendation. Use [the round fields](contributions.md) for the exact keys. Keep each question's brief specific to its decision.
+2. Write the Decision brief. Use `round.now` for what is true about the work and why this round is needed now. Record why each question passes the [Settle-or-ask test](../../../rules/vstack-settle-or-ask.md) and what you checked first. Say what the answer unblocks and how to undo the decision, or state that it cannot be undone. On every re-ask, say what came of the earlier answer in `brief.asked_again_because`. If there was no answer, explain why. Recommend one option with a reason or explain why you have no recommendation. Use [the round fields](contributions.md) for the exact keys. Keep each question's brief specific to its decision.
 3. Draft the title, description, options, and sourced Today facts. The reader must be able to choose from the question and shared Background without consulting a findings table, another question, or the source transcript:
    - Explain today's behavior in plain words and what it means for the user. Define the role of a named file, check, or tool when that role matters to the choice.
    - State the observed evidence, what it establishes, and its limits. Keep qualifications beside the claims they limit. Distinguish observed facts from inference and label authored examples hypothetical. Retain traceable sources in Today facts or the question's evidence.
    - Describe the proposed change and its target. Explain local routing or approval exceptions where they affect the choice. Finding numbers, file names, and Result links identify the work but do not explain it.
    - Make each option's `does`, `gains`, and `costs` specific to this decision. Name the work or behavior it changes, the benefit, and the meaningful cost or risk. Reuse labels for shared choices, but explain their consequences for this question rather than repeating the Background's meanings.
 4. Declare one or more `needs`, each `{ need: "<concrete distinction>", kind: "<id>" }`. Name what the reader must recognize, know, or compare to choose between these options. A generic instruction to read the page is not a need.
-5. Build the visuals for non-prose needs, with the same `kind` on each question figure or option preview. One concise visual can meet several needs of the same kind.
-6. Cut overlapping brief, description, and Today text. Keep any fact or caveat the choice depends on in the description. The reader folds Today facts and citations into **Sources and context**. Check that the choice remains clear before opening that row or any linked Result.
+5. Build the visuals for non-prose needs, with the same `kind` on each question figure or option preview. One concise visual can meet several needs of the same kind. Attach a reference image you have when it helps the user recognize the subject. Use prose alone when it explains the difference.
+6. Cut repeated facts. The page shows the full explanation, Today facts and Term notes, then links to the Background, Results and Topic notes. Check that the user can decide without opening a link.
 7. For ordinary main-agent delivery, follow [Every ask in a Flow](../SKILL.md#every-ask-in-a-flow). Publish the complete round and its new attachments in one CLI contribution. The shared contract owns the content check, picker handoff, failures, answer recording, and Ratchet's native approval exception.
 
 | Visual kind | `kind` | Reader need and safe representation |

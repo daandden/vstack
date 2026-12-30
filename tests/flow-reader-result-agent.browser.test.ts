@@ -122,7 +122,8 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
     await page.goto(`${opened.live.url}#${question}`);
     const card = page.locator(`#${question}`);
     await card.getByRole("heading", { name: title }).waitFor();
-    expect(await card.getByText("Answer in the omp picker", { exact: true }).isVisible()).toBe(true);
+    expect(await card.getByText("Answer in the omp picker").count()).toBe(0);
+    expect(await card.locator("input, textarea, [contenteditable], [role=radio], [role=checkbox]").count()).toBe(0);
     const { offered, missingAnswer } = await page.evaluate(async () => {
       const agent = (window as unknown as { flowReaderAgent: ReturnType<typeof createAgent> }).flowReaderAgent;
       return {
@@ -133,6 +134,7 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
     expect(offered.every(entry => entry.label)).toBe(true);
     expect(missingAnswer.ok).toBe(false);
     expect(offered.map(entry => entry.label)).not.toContain("Answer in the omp picker");
+    expect(offered.some(entry => /comment|answer question|keep the current path|use the new path/i.test(entry.label ?? ""))).toBe(false);
 
     await action("Learning", "press");
     const overview = page.getByRole("region", { name: "Overview", exact: true });

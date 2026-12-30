@@ -100,16 +100,12 @@ test("generation swaps refresh unchanged content and restore the reading positio
     const attempts = await browser.newPage();
     await attempts.goto(`${url}#${retry}`);
     const retryCard = attempts.locator(`#${retry}`);
-    await retryCard.getByRole("button", { name: "Details", exact: true }).click();
-    const summary = retryCard.getByRole("button", { name: /^Earlier attempt\b/ });
-    await summary.press("Enter");
-    const priorAttempt = retryCard.getByRole("link", { name: /asked earlier/ });
-    await priorAttempt.waitFor();
+    const priorAttempt = retryCard.locator(`a[href="#${seed.refs.prior}"]`);
+    await priorAttempt.focus();
     const closedEvidence = await browser.newPage();
     await closedEvidence.goto(`${url}#${retry}-evidence`);
-    const sources = closedEvidence.locator(`#${retry}`).getByRole("button", { name: /^Sources\b/ });
-    await closedEvidence.locator(`#${retry}`).getByRole("button", { name: /^Sources\b/, expanded: true }).click();
-    expect(await sources.getAttribute("aria-expanded")).toBe("false");
+    const explanation = closedEvidence.locator(`#${retry}-context`);
+    await explanation.waitFor();
     const closedChoices = await browser.newPage();
     await closedChoices.goto(`${url}#${seed.refs.prior}-choices`);
     const choices = closedChoices.locator(`#${seed.refs.prior}-choices`);
@@ -155,17 +151,17 @@ test("generation swaps refresh unchanged content and restore the reading positio
       await legacy.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
       const restored = [
         await legacy.locator(`#${linkedQuestion}-choices`).isVisible(),
-        await legacy.locator(`#${linkedQuestion}-evidence`).getAttribute("aria-expanded") === "true",
-        await legacy.locator(`#${linkedQuestion}-evidence`).evaluate(el => el === document.activeElement),
+        await legacy.locator(`#${linkedQuestion}-context`).isVisible(),
+        await legacy.locator(`#${linkedQuestion}-context`).evaluate(el => el === document.activeElement),
       ];
       await legacy.close();
       return restored;
     };
     const evidence = `${linkedQuestion}-evidence`;
-    expect(await legacyQuestion(linkedQuestion, { details: [0], folds: [], focus: "v-6" })).toEqual([true, false, false]);
+    expect(await legacyQuestion(linkedQuestion, { details: [0], folds: [], focus: "v-6" })).toEqual([true, true, false]);
     expect(await legacyQuestion(evidence, { details: [0], folds: [], focus: evidence })).toEqual([true, true, true]);
     const questionFold = `${linkedQuestion}-fold`;
-    expect(await legacyQuestion(evidence, { openDetails: [questionFold], focusKey: `id:${evidence}` })).toEqual([true, false, true]);
+    expect(await legacyQuestion(evidence, { openDetails: [questionFold], focusKey: `id:${evidence}` })).toEqual([true, true, true]);
     expect(await legacyQuestion(evidence, { openDetails: [questionFold, `${linkedQuestion}-sources-context`], focusKey: `id:${evidence}` })).toEqual([true, true, true]);
     await attempts.evaluate(() => document.fonts.ready.then(() => undefined));
     const attemptPosition = await attempts.evaluate(() => ({ hash: location.hash, y: scrollY }));
@@ -220,12 +216,12 @@ test("generation swaps refresh unchanged content and restore the reading positio
       await tab.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
     }));
     expect({
-      attempt: [await priorAttempt.isVisible(), await summary.evaluate(el => document.activeElement === el)],
-      closedEvidence: await sources.getAttribute("aria-expanded"),
+      attempt: [await priorAttempt.isVisible(), await priorAttempt.evaluate(el => document.activeElement === el)],
+      explanation: await explanation.isVisible(),
       closedChoices: !(await choices.isVisible()),
     }).toEqual({
       attempt: [true, true],
-      closedEvidence: "false",
+      explanation: true,
       closedChoices: true,
     });
     expect(await attempts.evaluate(() => location.hash)).toBe(attemptPosition.hash);

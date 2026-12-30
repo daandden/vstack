@@ -47,19 +47,27 @@ const token = (page: Page, name: string) => page.locator("body").evaluate((body,
 }, name);
 
 for (const colorScheme of ["dark", "light"] as const) {
-  test(`The question footer aligns its next action with the frame in ${colorScheme}`, async () => {
+  test(`The question gives wrapped pros and cons the same space and type in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
       const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Publish the release notes"]);
-      const asked = f.cli(["submit"], [{ kind: "round", now: "The draft is ready.", questions: [question("draft")] }]);
-      const page = await f.browser.newPage({ viewport, colorScheme });
+      const draft = question("draft");
+      const long = "The writer can review the complete set of notes before the release goes live.";
+      draft.options[0]!.gains.push(long);
+      draft.options[0]!.costs.push(long);
+      const asked = f.cli(["submit"], [{ kind: "round", now: "The draft is ready.", questions: [draft] }]);
+      const page = await f.browser.newPage({ viewport: { width: 400, height: 900 }, colorScheme });
       await page.goto(`${flow.live.url}#${asked.refs.draft}`);
-      const next = page.getByText(/^· Then /).filter({ visible: true });
-      await next.waitFor();
-      expect(await next.evaluate(el => {
-        const undo = el.previousElementSibling!.getBoundingClientRect();
-        return Math.round(el.getBoundingClientRect().left - undo.right);
-      })).toBe(12);
+      const points = page.getByRole("list", { name: "Choices" }).getByText(long, { exact: true });
+      await points.first().waitFor();
+      const sizes = await points.evaluateAll(rows => rows.map(el => {
+        const { fontSize, lineHeight, fontWeight } = getComputedStyle(el);
+        return { fontSize, lineHeight, fontWeight, width: el.clientWidth, height: el.clientHeight, clipped: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth };
+      }));
+      expect(sizes).toHaveLength(2);
+      expect(sizes[0]).toEqual(sizes[1]);
+      expect(sizes[0]).toMatchObject({ fontSize: "14px", lineHeight: "20px", clipped: false });
+      expect(sizes[0]!.height).toBeGreaterThan(20);
     } finally { await f.close(); }
   });
 
@@ -512,7 +520,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     } finally { await f.close(); }
   });
 
-  test(`Provenance links, Sources locations, downloads and agent-decision origins use the frame's ink in ${colorScheme}`, async () => {
+  test(`Provenance links, question references, downloads and agent-decision origins use the frame's ink in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
       writeFileSync(join(f.root, "evidence.txt"), "Captured capacity evidence\n");
@@ -552,12 +560,9 @@ for (const colorScheme of ["dark", "light"] as const) {
       seen.topicLink = await ink(topicLink);
       await page.goto(`${opened.live.url}#${refs.draft}`);
       const draft = page.locator(id(refs.draft!));
-      await draft.getByRole("button", { name: /^Sources/ }).click();
-      const location = draft.getByText("SKILL.md, lines 33 to 35", { exact: true });
-      await location.waitFor();
-      seen.sourceLocation = await ink(location);
-      seen.sourceTitle = await ink(draft.getByText("UI SDK guide, the agent step", { exact: true }));
-      seen.sourceOpen = await ink(draft.getByRole("link", { name: /^Topic · Release checklist/ }).getByText(/^Open/));
+      expect(await draft.getByText("The guide names the agent step.").isVisible()).toBe(true);
+      expect(await draft.getByText(/SKILL.md, lines 33 to 35/).count()).toBe(0);
+      seen.topicReference = await ink(draft.getByRole("link", { name: /^Topic · Release checklist/ }));
       await page.goto(`${opened.live.url}#overview:decided`);
       await page.getByRole("button", { name: /^1 decision the agent made/ }).click();
       const decision = page.getByRole("link", { name: "Keep the same route", exact: true });
@@ -566,7 +571,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       seen.decisionOrigin = await ink(decision.locator("..").getByText("Grill me", { exact: true }));
       expect(seen).toEqual({
         askedLabel: meta, askedLinks: [secondary, secondary], askedSeparator: overlay, download: secondary, downloadSeparator: overlay,
-        topicLink: secondary, sourceLocation: meta, sourceTitle: secondary, sourceOpen: secondary, decision: secondary, decisionOrigin: meta,
+        topicLink: secondary, topicReference: await token(page, "--color-blue"), decision: secondary, decisionOrigin: meta,
       });
     } finally { await f.close(); }
   });
