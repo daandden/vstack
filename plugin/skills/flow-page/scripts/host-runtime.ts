@@ -147,11 +147,26 @@ async function picker(req: Request): Promise<Response> {
     if (pickers.get(key)?.picker === p.picker) pickers.delete(key);
     return response(JSON.stringify({ ok: true }), 200, { "Content-Type": "application/json" });
   }
+  const current = pickers.get(key);
+  const sameLease = current?.picker === p.picker && current.expires > Date.now();
+  if (p.question !== undefined || p.sequence !== undefined) {
+    if (typeof p.question !== "string" || typeof p.sequence !== "number" || !Number.isSafeInteger(p.sequence) || p.sequence < 1)
+      return response("Invalid picker move.", 400);
+    if (!sameLease || !current.questions.includes(p.question) || p.sequence <= (current.sequence ?? 0))
+      return response("Stale or unrelated picker move.", 409);
+    current.question = p.question;
+    current.sequence = p.sequence;
+    return response(null, 204);
+  }
   if (typeof p.flow !== "string" || !SLUG.test(p.flow) || typeof p.stage !== "string" ||
     !Array.isArray(p.questions) || !p.questions.every(q => typeof q === "string") ||
     !Number.isFinite(p.expires)) return response("Invalid Picker presence.", 400);
   const store = hostedStore(home, p.key);
   if (!store?.read(p.flow)?.stages.some(stage => stage.id === p.stage)) return missing();
+  if (sameLease && current.flow === p.flow && current.stage === p.stage && current.question && p.questions.includes(current.question)) {
+    p.question = current.question;
+    p.sequence = current.sequence;
+  }
   pickers.set(key, p);
   return response(JSON.stringify({ ok: true }), 200, { "Content-Type": "application/json" });
 }
@@ -184,6 +199,7 @@ async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
     const observed = observations(store!, key, { flow: { id }, aliases: summary.aliases });
     return response(req.method === "HEAD" ? null : JSON.stringify({
       revision: summary.revision, observationVersion: observationVersion(observed), hostGeneration: instance, readerGeneration: readerVersion,
+      presences: presences(key, id),
     } satisfies Versions), 200, { "Content-Type": "application/json" });
   }
   const s = store?.read(id);

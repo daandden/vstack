@@ -16,6 +16,7 @@ import { askFormHtml } from "./ask-form.ts";
 import { addAliases, aliasesOf, closeFlow, contribute, latestAsks, newFlow, nowIso, openStage, parseAlias, reopenFlow, SLUG, slugOf, snapshot, stageOf, view, type Io, type State } from "./model.ts";
 import { projectStore, type FlowWrite } from "./store.ts";
 import { connect, flowUrl, hostCommand, originOf, prepareStorage } from "./live.ts";
+import type { Presence } from "./host-api.ts";
 import { captureHistoricalImages, historicalFlows, migrateHistorical, parseHistorical } from "./migrate.ts";
 import { readComments } from "./comments.ts";
 import { Refusal } from "./fields.ts";
@@ -44,6 +45,7 @@ usage: bun flow-page.ts open --skill <name> (--title <text> [--slug <slug>] | --
        bun flow-page.ts ask-status [<question-id>...]
        bun flow-page.ts target --session <id>
        bun flow-page.ts picker open|clear --picker <id> [<question-id>...]
+       bun flow-page.ts picker move --picker <id> <question-id> <sequence>
        bun flow-page.ts host status|stop
        bun flow-page.ts migrate <grilling-folder>
 <flow> is a Flow id or a qualified alias such as spec:267
@@ -80,12 +82,15 @@ const positional: Record<string, [number, number, string]> = {
   describe: [1, 1, "needs exactly one Result shape or contribution kind"],
   host: [1, 1, "needs status or stop"],
   migrate: [1, 1, "needs exactly one Grilling page folder"],
-  picker: [1, Infinity, "needs open or clear, and optional question ids"],
+  picker: [1, Infinity, "needs open, move, or clear"],
   "ask-status": [0, Infinity, "takes optional question ids"],
 };
 const [least, most, says] = positional[command] ?? [0, 0, "takes no positional arguments"];
 if (rest.length < least || rest.length > most) usage(`${command} ${says}`);
-if (command === "picker" && (!["open", "clear"].includes(rest[0]) || !opt.picker)) usage("picker needs open or clear and --picker <id>");
+if (command === "picker") {
+  if (!["open", "move", "clear"].includes(rest[0]) || !opt.picker) usage("picker needs open, move, or clear and --picker <id>");
+  if (rest[0] === "move" && (rest.length !== 3 || !/^[1-9]\d*$/.test(rest[2]))) usage("picker move needs a question id and a positive sequence number");
+}
 if (command === "catalog") {
   process.stdout.write(`${JSON.stringify({
     shapes: Object.entries(resultContracts).map(([shape, contract]) => ({ shape, purpose: contract.purpose })),
@@ -381,15 +386,19 @@ async function main(): Promise<object> {
       if (!session || agent !== "main") return { presence: false };
       const key = store.key;
       const b = store.binding(session, "main");
-      if (rest[0] === "open" && !b) return { binding: null, presence: false };
-      const s = b ? store.read(locate(b.flow).id)! : undefined;
-      const questions = s ? rest.slice(1).filter(id => view(s).questions.has(id)) : [];
-      const p = { key, session, picker: opt.picker, ...(b ? { flow: b.flow, stage: b.stage } : {}), questions, expires: Date.now() + 30_000 };
+      if (rest[0] !== "clear" && !b) return { binding: null, presence: false };
+      const p = { key, session, picker: opt.picker };
+      if (rest[0] === "open" && b) {
+        const asked = view(store.read(locate(b.flow).id)!).questions;
+        Object.assign(p, { flow: b.flow, stage: b.stage, questions: rest.slice(1).filter(id => asked.has(id)), expires: Date.now() + 30_000 });
+      } else if (rest[0] === "move") {
+        Object.assign(p, { question: rest[1], sequence: Number(rest[2]) });
+      }
       let presence = false;
       if (live?.state === "serving") {
         try {
           presence = (await fetch(`${originOf(live.port)}/.host/picker`, {
-            method: rest[0] === "open" ? "PUT" : "DELETE",
+            method: rest[0] === "clear" ? "DELETE" : "PUT",
             headers: { authorization: `Bearer ${live.secret.control}`, "content-type": "application/json" },
             body: JSON.stringify(p), signal: AbortSignal.timeout(500),
           })).ok;
@@ -448,9 +457,9 @@ try {
       try {
         const response = await fetch(new URL("presence", presentation.url), { signal: AbortSignal.timeout(500) });
         if (response.ok) {
-          const { presences } = await response.json() as { presences: { session: string; stage: string; questions: string[]; picker: string }[] };
+          const { presences } = await response.json() as Presence;
           const presence = presences.find(p => p.session === session && p.stage === result.stage);
-          fragment = presence?.questions[0] ?? fragment;
+          fragment = presence?.question ?? presence?.questions[0] ?? fragment;
           result.picker = presence?.picker ?? null;
         }
       } catch {}

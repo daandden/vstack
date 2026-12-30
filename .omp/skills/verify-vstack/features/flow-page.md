@@ -251,6 +251,28 @@ Inspect `guard-refusal.json`, `observed-native-submit.json`, `persisted-state.js
 - Step `flow-page-questions-omp-tools`: Set `case = "omp-tools"`, `tern = True`, and `omp_tools` to the absolute `tern-plugins/omp` plugin directory. Run the same two-session journey in a new run directory. Require **General note** on the Ask card. The Flow panel above it contains only the exact question URL. The open Flow page follows the question. Submit Alpha and require the card, panel, and presence to clear without moving the page. Compare the panel, card, pane and Reader snapshots, presence and target readbacks, and WebP captures. Require `cleanup.ok: true` in the summary.
 - Step `flow-page-questions-omp-tools-eval`: Repeat `case = "eval"` with `tern = True` and the same `omp_tools` path, in a new run directory. Require the refused form to open no panel. The checked form opens the actual Ask card with **General note** and the URL-only Flow panel. Submit and verify the result, panel and presence teardown, and cleanup.
 
+#### Picker moves in headless Tern
+
+Use omp 19.9.0, Tern 1.0.7, and the candidate `tern-plugins/omp` directory. This check drives the real Ask card through `tern-verify` and opens the shipped page in isolated Chromium. It does not cover Tern's browser pane or session switching. Tern 1.0.7 asks a separate window with an empty home to sign in. Stop at that prompt.
+
+Set `checkout`, `run_dir`, and `omp_tools` as in [Launch native ask through Eval](#launch-native-ask-through-eval). Run this cell once in Python Eval. The controller puts the sockets under `/tmp` to fit the macOS path limit.
+
+```python
+import subprocess, sys
+from pathlib import Path
+scripts = Path(checkout) / ".omp/skills/verify-vstack/scripts"
+for case in ("omp-tools", "cancel", "eval"):
+	run = Path(f"{run_dir}-{case}")
+	run.mkdir()
+	subprocess.run(["bash", scripts / "doctor.sh", checkout, run], check=True)
+	subprocess.run([sys.executable, scripts / "flow-questions-tui.py", "--checkout", checkout,
+		"--run", run, "--case", case, "--tern", "--headless", "--omp-tools", omp_tools], check=True)
+```
+
+- Step `flow-page-picker-send`: In `omp-tools`, compare the card and reader WebPs with each `*.lease.json`. Require the page to stay ahead across a renewal, then follow the second question and the move back. Change Alpha to Beta. Require no recorded pick until Submit and separate CLI recording. Check Beta in `persisted-state.json` and `answered-live-content.json`.
+- Step `flow-page-picker-cancel`: In `cancel`, compare `observed-outcome.json`, `outcome-show.json`, and `outcome-content.json`. Both questions stay open with a `cancelled` response and no pick.
+- Step `flow-page-picker-eval`: In `eval`, require a refused form to open no panel. Compare `eval-first` and `eval-second` with their card and reader captures. Verify Submit and the result. Require `cleanup.ok: true` in all three summaries.
+
 #### Submitted native answers and history
 
 Use a fresh `VERIFY_RUN_DIR` with the same pinned binaries and isolated Tern prerequisites as the stock baseline. Run the controller with `--case native-answers --tern`, without `--omp-tools`.

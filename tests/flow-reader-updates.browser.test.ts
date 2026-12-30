@@ -144,7 +144,7 @@ const documentResult = (ref: string, paragraphs = 1) => ({
   sections: [{ heading: "Reading context", blocks: [{ prose: "Keep reading this evidence. ".repeat(paragraphs) }] }],
 });
 
-async function liveReader() {
+async function liveReader(agent = "fixture") {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-follow-")));
   const home = join(root, "home");
   mkdirSync(home);
@@ -154,7 +154,7 @@ async function liveReader() {
   const port = socket.port;
   socket.stop(true);
   function cli(args: string[], input?: object): any {
-    const p = Bun.spawnSync([process.execPath, SCRIPT, ...args, "--home", home, "--session", "reader-follow", "--agent", "fixture"], {
+    const p = Bun.spawnSync([process.execPath, SCRIPT, ...args, "--home", home, "--session", "reader-follow", "--agent", agent], {
       cwd: root, env: { ...ENV, HOME: join(root, "default-home"), VSTACK_FLOW_PORT: String(port) },
       stdin: input ? new TextEncoder().encode(JSON.stringify(input)) : "ignore", stdout: "pipe", stderr: "pipe",
     });
@@ -235,6 +235,59 @@ test("live questions select and reveal only the Focused Stage, even from another
     await f.close();
   }
 }, 60_000);
+
+test("a picker move follows only the Focused Stage without reloading content or overriding a manual choice on renewal", async () => {
+  const f = await liveReader("main");
+  const { page, opened, other, submit, cli } = f;
+  try {
+    const { refs } = submit(opened.stage, [{
+      kind: "round", now: "Choose both routes.", questions: [question("first"), question("second")],
+    }]);
+    const { first, second } = refs;
+    await renderedUpdate(page, opened.stage, "second");
+    cli(["bind", "--flow", opened.flow, "--stage", opened.stage]);
+    const picker = (...args: string[]) => cli(["picker", ...args, "--picker", "round"]);
+    const poll = () => page.waitForResponse(response => response.url().endsWith("/versions"));
+    const reads: string[] = [];
+    page.on("request", request => {
+      if (request.isNavigationRequest() || request.url().endsWith("/content")) reads.push(request.url());
+    });
+    const at = async (id: string) => {
+      await page.waitForURL(`**/#${id}`, { timeout: 5000 });
+      await page.locator(`[data-stage-card][data-reading="${id}"]`).waitFor({ timeout: 5000 });
+    };
+    picker("open", first, second);
+    await at(first);
+    await page.keyboard.press("n");
+    await at(second);
+    picker("open", first, second);
+    await poll();
+    await poll();
+    expect(new URL(page.url()).hash).toBe(`#${second}`);
+    picker("move", first, "1");
+    await at(first);
+    await page.keyboard.press("n");
+    await at(second);
+    picker("open", first, second);
+    await poll();
+    await poll();
+    expect(new URL(page.url()).hash).toBe(`#${second}`);
+    picker("move", second, "2");
+    await poll();
+    picker("move", first, "3");
+    await at(first);
+    expect(await page.getByRole("button", { name: /^Needs you · \d of 3$/ }).isVisible()).toBe(true);
+    await page.keyboard.press("l");
+    await page.locator(`#${other.stage}`).waitFor();
+    picker("move", second, "4");
+    await poll();
+    await poll();
+    expect((await pagePosition(page)).tab).toBe(`#${other.stage}`);
+    expect(reads).toEqual([]);
+  } finally {
+    await f.close();
+  }
+}, 30_000);
 
 test("typing holds new questions and outside fragment navigation, then applies only the latest move", async () => {
   const f = await liveReader();

@@ -768,6 +768,47 @@ async function waitPresence(url: string, count: number) {
   return rows;
 }
 
+test.each([false, true])("only a checked card can move its own live picker (Eval: %s)", async nested => {
+  const w = setup();
+  const opened = await w.ok(["open", "--title", "Follow a card", "--skill", "implement", "--session", "move"]);
+  const previous = await publishQuestions(w, "move", "outside");
+  const { ask, refs } = await publishQuestions(w, "move", "first", "second");
+  const h = w.host("move");
+  const ui = panelUI(h);
+  const { sharedUi } = perExtensionView(h, { formDialog: async () => undefined });
+  await h.emit("session_start");
+  const call = { toolName: "ask", toolCallId: "moving-card", ...(nested ? { parentToolCallId: "eval" } : {}) };
+  await h.emit("tool_call", { ...call, input: { html: ask.html } });
+  const close = Reflect.get(sharedUi, Symbol.for("vstack.flow-page.ask-dialog"))({
+    html: ask.html, toolCallId: call.toolCallId, signal: new AbortController().signal,
+  });
+  const report = Reflect.get(sharedUi, Symbol.for("vstack.flow-page.ask-move"));
+  const move = (question: string, sequence: number) => report({ toolCallId: call.toolCallId, question, sequence });
+  move(refs.first, 1);
+  if (!nested) {
+    expect(ui.panel()).toBeUndefined();
+    await h.emit("tool_execution_start", call);
+  }
+  const presence = async () => (await waitPresence(opened.live.url, 1))[0];
+  await until(async () => (await presence()).question === refs.first);
+  const lease = await presence();
+  move(refs.second, 3);
+  await until(async () => (await presence()).question === refs.second);
+  move(refs.first, 3);
+  move(refs.first, 2);
+  move(previous.refs.outside, 4);
+  report({ toolCallId: "another", question: refs.first, sequence: 4 });
+  expect(await presence()).toEqual({ ...lease, question: refs.second, sequence: 3 });
+  move(refs.first, 4);
+  await until(async () => (await presence()).sequence === 4);
+  expect(await presence()).toEqual({ ...lease, question: refs.first, sequence: 4 });
+  expect(ui.panel()).toBe(`<${opened.live.url}#${refs.first}>`);
+  if (nested) close();
+  else await h.emit("tool_execution_end", call);
+  await waitPresence(opened.live.url, 0);
+  expect(ui.panel()).toBeUndefined();
+});
+
 test("an ask drawn without formDialog shows only the Flow URL until execution ends", async () => {
   const w = setup();
   const opened = await w.ok(["open", "--title", "Ask card", "--skill", "implement", "--session", "card"]);

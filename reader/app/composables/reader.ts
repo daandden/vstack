@@ -1,5 +1,5 @@
 import { flowOf, type Content, type Flow, type Observations } from "~/utils/flow";
-import type { Versions } from "#flow/host-api.ts";
+import type { PickerPresence, Versions } from "#flow/host-api.ts";
 import { reloadReader } from "~/composables/reload";
 
 export function useReaderState() {
@@ -20,7 +20,7 @@ async function fetchJson<T>(path: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-export function startReader(applyUpdate: (change: () => void) => Promise<void>) {
+export function startReader(applyUpdate: (change: () => void) => Promise<void>, follow: (pickers: PickerPresence[]) => Promise<void>) {
   const { flow, observations, failure, connection, updateFailure } = useReaderState();
   let seenObservations: string | undefined;
   let seenHost = document.querySelector<HTMLMetaElement>('meta[name="flow-host-generation"]')?.content;
@@ -49,6 +49,7 @@ export function startReader(applyUpdate: (change: () => void) => Promise<void>) 
         }
       }
       seenHost = versions.hostGeneration;
+      await follow(versions.presences ?? []);
       if (replaced || versions.observationVersion !== seenObservations) {
         const next = await fetchJson<Observations>("observations");
         await applyUpdate(() => { observations.value = next; });

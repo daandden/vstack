@@ -1,5 +1,6 @@
 import { useReaderState } from "~/composables/reader";
 import { savedState } from "~/composables/reload";
+import type { PickerPresence } from "#flow/host-api.ts";
 
 export const current = ref<string>();
 export const openMenu = ref<"Stages" | "Contents" | "Reader">();
@@ -290,9 +291,26 @@ export function shortcutEligible(e: KeyboardEvent): boolean {
 }
 
 const typingField = (el: EventTarget | null): el is HTMLElement => el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select") !== null);
-type Move = { id: string; focus: boolean; replaceFragment: boolean };
+type Move = { id: string; focus: boolean; replaceFragment: boolean; picker?: string };
 let heldMove: Move | undefined;
 let typing: { field: HTMLElement; scroll: number; stop: string | undefined; hash: string } | undefined;
+
+const seenPickers = new Map<string, { picker: string; sequence: number }>();
+export async function followPickers(pickers: PickerPresence[]) {
+  const { flow } = useReaderState();
+  if (heldMove?.picker && !pickers.some(p => p.picker === heldMove?.picker)) heldMove = undefined;
+  for (const { session, stage, picker, question, questions, sequence = 0 } of pickers) {
+    const last = seenPickers.get(session);
+    if (last?.picker === picker && sequence <= last.sequence) continue;
+    seenPickers.set(session, { picker, sequence });
+    if (stage !== tab.value) continue;
+    const id = question ?? questions[0];
+    const q = id && flow.value?.question.get(id);
+    if (!q || !q.open || q.stage !== stage) continue;
+    if (typingField(document.activeElement)) heldMove = { id, focus: true, replaceFragment: true, picker };
+    else await goTo(id, true, true);
+  }
+}
 
 export function onFocusIn(e: FocusEvent) {
   if (!typingField(e.target) || typing?.field === e.target) return;

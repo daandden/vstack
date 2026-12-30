@@ -772,6 +772,39 @@ test("Picker presence is control-only, read-scoped runtime state that expires an
   expect((await contentOf(opened.live.url)).revision).toBe(opened.revision);
 });
 
+test("a picker move needs its live lease and a newer report for an asked question", async () => {
+  const w = world();
+  const opened = ok(open(w, "moving"));
+  const receipt = ok(run(["submit", "--session", "moving"], w, { stdin: contribution(round(question("first"), question("second"))) }));
+  const { first, second } = receipt.refs;
+  const picker = (...args: string[]) => ok(run(["picker", ...args, "--picker", "card", "--session", "moving"], w));
+  const read = async () => (await (await fetch(new URL("presence", opened.live.url))).json() as any).presences;
+  picker("open", first, second);
+  const [lease] = await read();
+  expect(lease.question).toBeUndefined();
+  expect(picker("move", second, "2").presence).toBe(true);
+  expect(await read()).toEqual([{ ...lease, question: second, sequence: 2 }]);
+  for (const [id, sequence] of [[first, "2"], [first, "1"], ["question-99", "3"]]) {
+    picker("move", id, sequence);
+  }
+  picker("open", first, second);
+  expect(await read()).toMatchObject([{ picker: "card", question: second, sequence: 2 }]);
+  expect(ok(run(["target", "--session", "moving"], w)).target).toBe(`${opened.live.url}#${second}`);
+  const endpoint = `http://127.0.0.1:${w.port}/.host/picker`;
+  const write = (token: string, value: object) => fetch(endpoint, {
+    method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(value),
+  });
+  const move = { key: lease.key, session: "moving", picker: "card", question: first, sequence: 3 };
+  expect((await write(new URL(opened.live.url).pathname.split("/").at(-2)!, move)).status).toBe(401);
+  const control = secrets(w.home).control;
+  await write(control, { ...lease, expires: Date.now() - 1 });
+  expect(picker("move", first, "3").presence).toBe(false);
+  expect(await read()).toEqual([]);
+  picker("open", first, second);
+  expect((await read())[0].question).toBeUndefined();
+  expect((await contentOf(opened.live.url)).revision).toBe(receipt.revision);
+});
+
 test("the session target query follows the main binding, the first asked question, Ratchet, and expiry", async () => {
   const w = world();
   expect(ok(run(["target", "--session", "unbound"], w))).toEqual({ target: null });

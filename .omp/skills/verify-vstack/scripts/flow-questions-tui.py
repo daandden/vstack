@@ -432,15 +432,18 @@ def main():
     parser.add_argument("--case", choices=["native", "native-offline", "native-answers", "tui",
                         "omp-tools", "ratchet", "cancelled", "offline", "eval", "eval-read-error", *OUTCOME_CASES],
                         default="native")
-    parser.add_argument("--omp-tools", type=Path, help="omp-tools plugin directory for --case omp-tools or eval")
+    parser.add_argument("--omp-tools", type=Path, help="omp-tools plugin directory for --case omp-tools, eval or cancel")
     parser.add_argument("--tern", action="store_true", help="drive a separate real Tern renderer and capture native link clicks")
+    parser.add_argument("--headless", action="store_true", help="use the Tern Ask card beside the live page in Chromium")
     parser.add_argument("--prompt", help="Scenario file selects actual Session-model mode, without a stub provider")
     parser.add_argument("--config", help="Actual-model isolation overlay")
     parser.add_argument("--session-source", help="Persistent caller session for model and thinking discovery")
     parser.add_argument("--deadline-seconds", type=int, default=1800)
     args = parser.parse_args()
-    if (args.case == "omp-tools" and not args.omp_tools) or (args.omp_tools and args.case not in ("omp-tools", "eval")):
-        parser.error("--omp-tools PLUGIN_DIR is required for --case omp-tools and optional for --case eval")
+    if (args.case == "omp-tools" and not args.omp_tools) or (args.omp_tools and args.case not in ("omp-tools", "eval", "cancel")):
+        parser.error("--omp-tools PLUGIN_DIR is required for --case omp-tools and optional for --case eval or cancel")
+    if args.headless and not (args.omp_tools and args.tern):
+        parser.error("--headless needs --tern and --omp-tools")
     if args.omp_tools:
         args.omp_tools = args.omp_tools.resolve()
         manifest = args.omp_tools / "package.json"
@@ -485,7 +488,7 @@ def run_case(args, checkout, run, native, stack):
     eval_case = args.case in ("eval", "eval-read-error")
     read_fault = args.case == "eval-read-error"
     owned_window = args.tern
-    follow = owned_window and args.case in ("native", "omp-tools")
+    follow = owned_window and not args.headless and args.case in ("native", "omp-tools")
     temp = "/tmp" if owned_window else tempfile.gettempdir()
     temp = Path(temp).resolve()
     if temp.is_relative_to(Path.home().resolve()):
@@ -505,6 +508,8 @@ def run_case(args, checkout, run, native, stack):
         env["VSTACK_FLOW_PORT"] = str(port)
     versions = {}
     pins = {"omp": "omp/19.3.0", **({"tern": "tern 0.9.40"} if args.tern else {})}
+    if args.headless:
+        pins = {"omp": "omp/19.9.0", "tern": "tern 1.0.7"}
     for binary, pin in pins.items():
         versions[binary] = subprocess.check_output([binary, "--version"], env=env, text=True, timeout=10).strip()
         assert versions[binary].split(" (")[0] == pin, versions
@@ -532,7 +537,7 @@ def run_case(args, checkout, run, native, stack):
                 native_tern("stop")
 
         stack.callback(stop_window)
-        native_tern("start")
+        native_tern("start", *(["--headless"] if args.headless else []))
         try:
             native_tern("clear")
         except RuntimeError:
@@ -634,7 +639,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                          {"label": "Pause", "as_today": True, "does": "Wait.", "gains": ["Review"], "costs": ["Delay"]}]}]}]}
     if args.case == "native-answers":
         contribution["items"][1]["questions"] = initial_questions()
-    elif native:
+    elif native or args.headless:
         first, second = contribution["items"][1]["questions"]
         del first["multi"]
         first["title"] = "Which fixture path should the form record?"
@@ -647,7 +652,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         if args.case == "timeout":
             del first["brief"]["no_recommendation"]
             first["options"][0]["recommended"] = "Default choice for timeout evidence."
-    if eval_case:
+    if eval_case and not args.headless:
         del contribution["items"][1]["questions"][0]["multi"]
     if args.case == "ratchet":
         ratchet_input = {"id": "fixture", "input": "Say Alpha", "expected": "Alpha", "tag": "smoke"}
@@ -919,13 +924,14 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                         assert submitted.wait(timeout=2), "No explicit native Submit action"
                         assert len(result) == 2 and not result[-1].get("isError") and not raw.get("timedOut"), result
                         pick_id, optional_id = [question["id"] for question in receipt["ask"]["questions"]]
-                        assert html_answers(result[-1]) == {pick_id: "A. Alpha"}, result[-1]
+                        choice = "B. Beta" if args.headless else "A. Alpha"
+                        assert html_answers(result[-1]) == {pick_id: choice}, result[-1]
                         assert [(a["name"], a["answer"]) for a in raw["answers"]] == [
-                            (pick_id, "A. Alpha"), (optional_id, "")], raw
+                            (pick_id, choice), (optional_id, "")], raw
                         assert not raw.get("notes"), raw
                         save(out / "observed-native-submit.json", result[-1])
                         save(out / "normalized-answers.json", {"version": 1, "items": [
-                            {"kind": "answer", "question": pick_id, "response": {"status": "answered", "picks": ["A"]}},
+                            {"kind": "answer", "question": pick_id, "response": {"status": "answered", "picks": [choice[0]]}},
                         ]})
                         reply = {"tool": "bash", "args": {"command":
                             f'bun {q(str(cli))} submit {q(str(out / "normalized-answers.json"))} --home "$HOME" {identity}'
@@ -1015,6 +1021,11 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         config += "branchSummary:\n  enabled: false\n"
     if args.case in ("timeout", "required-timeout"):
         config += "ask:\n  timeout: 5\n"
+    if args.headless:
+        config += ("setupVersion: 3\nadvisor:\n  enabled: false\nmarketplace:\n  autoUpdate: off\n"
+                   "modelRoles:\n  default: stub/stub-model\n  smol: stub/stub-model\n  tiny: stub/stub-model\n")
+        (project / ".omp").mkdir(exist_ok=True)
+        save(project / ".omp/plugin-overrides.json", {"settings": {"omp-tools": {"englishCoach": False}}})
     if args.omp_tools:
         config += "englishCoach: false\n"
     if args.case == "ratchet":
@@ -1036,6 +1047,11 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         nonlocal child, master
         if owned_window:
             ctl("size", "1600", "1000")
+            if args.headless:
+                native_tern("clear")
+                launch = [argv[0], "--offline", *argv[1:]]
+                ctl("run", json.dumps(f"cd {q(str(project))} && exec {shlex.join(with_env(launch))}"))
+                return
             pane = int(native_tern("tern", "new", "tab", "--cwd", str(project), "--keep-open", "--",
                                    *with_env(argv)).strip())
             focus(pane)
@@ -1122,6 +1138,8 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         read_output(0.15)
 
     summary = {"ok": False, "case": args.case}
+    if args.headless:
+        summary["scope"] = "Headless Tern Ask card and isolated Chromium. No Tern browser pane or session switching."
 
     def panel_tree():
         def nodes(selector):
@@ -1248,8 +1266,8 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
             save(out / f"{label}.blocks.json", blocks)
             save(out / f"{label}.state.json", ctl("state"))
             (out / f"{label}.ls.txt").write_text(native_tern("tern", "ls"))
-            question = receipt["ask"]["questions"][0]
-            if fragment == question["id"]:
+            question = next((q for q in receipt["ask"]["questions"] if q["id"] == fragment), None)
+            if question:
                 reader = browser("snapshot", block=own, root="#" + fragment, depth=4, nodes=100)
                 save(out / f"{label}.reader.json", reader)
                 title = question["question"].partition(". ")[2]
@@ -1274,6 +1292,50 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         assert target["picker"] is None and target["target"] == url + "#" + receipt["stage"], target
         save(out / "before-form.target.json", target)
         return a, own, check
+
+    reader = None
+
+    def capture_pair(label, index, *, advance=False, recorded=None):
+        nonlocal reader
+        questions = receipt["ask"]["questions"]
+        if reader is None:
+            reader = subprocess.Popen([args.bun, Path(__file__).with_name("picker-reader.ts"), out,
+                                       receipt["live"]["url"], questions[0]["id"]], cwd=checkout,
+                                      text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=stack.enter_context((out / "reader.log").open("w")))
+        save(out / f"{label}.lease.json", live_presence())
+        OutcomeUI().capture(label)
+        print(json.dumps({"label": label, "question": questions[index]["id"],
+                          "advance": advance, "recorded": recorded}), file=reader.stdin, flush=True)
+        if not select.select([reader.stdout], [], [], 16)[0] or reader.stdout.readline().strip() != label:
+            raise RuntimeError(f"Reader did not show {label}. See reader.log")
+
+    def close_reader():
+        if reader is None:
+            return
+        reader.stdin.close()
+        try:
+            assert reader.wait(timeout=5) == 0, "Reader capture failed"
+        except subprocess.TimeoutExpired:
+            reader.kill()
+            reader.wait()
+            raise
+
+    def card_position(label, index, sequence):
+        question = receipt["ask"]["questions"][index]
+
+        def reported():
+            return next((p for p in live_presence() if p.get("question") == question["id"]
+                         and p.get("sequence") == sequence), None)
+
+        position = wait_native(label, reported)
+        save(out / f"{label}.presence.json", position)
+        assert ctl("tree", FORM + ' [title="General note"]')["nodes"], "Expected the omp-tools Ask card"
+        opened = ctl("tree", FORM + ' [data-role="omp.ask.open"]')
+        assert question["question"] in json.dumps(opened), opened
+        save(out / f"{label}.open.json", opened)
+        assert not recorded_answers(published_stage(published_state(receipt), receipt))
+        return position
 
     def drive_native(following):
         current = receipt["ask"]["questions"]
@@ -1301,7 +1363,8 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
             save(out / "panel.state.json", ctl("state"))
             tern_shot("panel")
             if args.omp_tools:
-                assert "General note" in json.dumps(card), "Tern did not render omp-tools' Ask card"
+                if not args.headless:
+                    assert "General note" in json.dumps(card), "Tern did not render omp-tools' Ask card"
                 _, note_y, _, note_h = panel["nodes"][0]["rect"]
                 assert note_y + note_h <= card[0]["rect"][1], (panel, card)
 
@@ -1320,7 +1383,25 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                 tern_shot("clicked-link")
                 focus(pane)
 
-            if args.omp_tools or offline:
+            if args.headless:
+                initial = card_position("first", 0, 1)
+                capture_pair("first", 0)
+                capture_pair("read-ahead", 1, advance=True)
+                wait_native("a renewal while reading ahead",
+                            lambda: any(p["picker"] == initial["picker"] and p["expires"] > initial["expires"]
+                                        for p in live_presence()), 15)
+                card_position("renewed", 0, 1)
+                capture_pair("still-ahead", 1)
+                capture_pair("back-to-first", 0, advance=True)
+                send("pick Alpha and advance", b"\r")
+                card_position("second", 1, 2)
+                capture_pair("follow-second", 1)
+                ctl("key", "shift+tab")
+                card_position("back", 0, 3)
+                capture_pair("follow-back", 0)
+                OutcomeUI().pick("B. Beta")
+                capture_pair("changed-pick", 0)
+            elif args.omp_tools or offline:
                 OutcomeUI().pick("A. Alpha")
             else:
                 composer = wait_native("native composer", lambda: ctl("tree", COMPOSER)["nodes"])
@@ -1383,7 +1464,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         assert all(question["question"] in json.dumps(card) for question in questions), card
         if ratchet:
             assert all(text in json.dumps(card) for text in ("Approve", "Revise", "Abort", "on the Flow page.")), card
-        if args.omp_tools:
+        if args.omp_tools and not args.headless:
             assert "General note" in json.dumps(card), "Eval did not open omp-tools' Ask card"
         panel = check_panel(route, link=None if read_fault else link, error=expected if read_fault else None)
         save(out / f"{route}.links.json", {"nodes": panel["links"]})
@@ -1401,7 +1482,13 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         if ratchet:
             send("explicitly choose Approve in the Ratchet gate", b"\r")
         else:
+            if args.headless:
+                card_position("eval-first", 0, 1)
+                capture_pair("eval-first", 0)
             send(f"select Alpha in {route}", b"\r")
+            if args.headless:
+                card_position("eval-second", 1, 2)
+                capture_pair("eval-second", 1)
             submit = next(node for node in ctl("tree", FORM + " .sf-btn-label")["nodes"] if node["text"] == "Submit")
             native_click(f"explicitly submit {route}", submit)
         wait_native(f"{route} form and panel closed", lambda: not panel_nodes() and not ctl("tree", FORM)["nodes"])
@@ -1476,6 +1563,9 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                 assert target["target"] == link, target
                 save(out / f"{name}.target.json", target)
             self.capture(name)
+            if args.headless:
+                card_position("cancel-first", 0, 1)
+                capture_pair("before-cancel", 0)
 
         def settled(self, name, current):
             if args.tern:
@@ -1542,6 +1632,8 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         first = None if required else wait_native(
             "checked live publication", lambda: (out / "live-identity.json").exists() and receipt, 25)
         assertions = outcome_case.drive(first, OutcomeUI())
+        if args.headless:
+            capture_pair("cancelled", 0, recorded="cancelled")
         outcomes = asks()
         calls = [block for message in messages() if message.get("role") == "assistant"
                  for block in message.get("content", []) if isinstance(block, dict)
@@ -1664,7 +1756,9 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
             assert set(answers) == set(answer_case.expected), answers
         elif native:
             pick = receipt["refs"]["pick"]
-            expected_answer = {"status": "answered", "picks": ["A"]}
+            expected_answer = {"status": "answered", "picks": ["B" if args.headless else "A"]}
+            if args.headless:
+                capture_pair("recorded", 0, recorded="You: Beta")
             assert set(answers) == {pick} and answers[pick]["response"] == expected_answer, answers
             answer_receipt = json.loads((out / "answers-receipt.json").read_text())
             assert state["flow"]["id"] == answer_receipt["flow"] and state["revision"] == answer_receipt["revision"]
@@ -1723,7 +1817,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
             assertions.append("the selected-option Note and returned image stay linked to the original Flow question")
             assertions.append("the native /tree re-answer creates a different session answer without changing Flow history")
         elif native:
-            assertions.append("one explicit native Submit records only Alpha through a separate CLI contribution")
+            assertions.append("one explicit native Submit records only the submitted pick through a separate CLI contribution")
             if args.case == "native-offline":
                 assertions.append("the actual unavailable-host error appears while the native form remains usable")
             else:
@@ -1731,8 +1825,8 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                 if following:
                     assertions.append("selected-session changes, form opening, and the actual panel click move only the existing same-tab page")
                     assertions.append("closing the form clears the lease without moving the page")
-                if args.omp_tools:
-                    assertions.append("the flow note shows the authored question and exact link above omp-tools' Ask card")
+                if args.headless:
+                    assertions.append("the page stays ahead across renewal, follows the second question and back, and records Beta instead of Alpha")
         elif read_fault:
             assertions.append("the unchanged receipt passed the live and ask-status checks before fault injection")
             assertions.append("direct and Eval native forms show the actual read error and each clears its panel and presence")
@@ -1804,6 +1898,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                 raise RuntimeError(f"Flow host stop did not report stopped: {host}")
 
         cleanup_step("stop accepting provider requests", server.shutdown)
+        cleanup_step("close isolated Chromium", close_reader)
         if master is not None:
             cleanup_step("close PTY", lambda: os.close(master))
         if owned_window:

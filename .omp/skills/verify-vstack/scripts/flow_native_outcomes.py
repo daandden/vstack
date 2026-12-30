@@ -235,7 +235,8 @@ class NativeOutcomes:
             expected = {ident: {"status": "timed-out", "picks": ["A"]}}
         else:
             assert values == {}, raw
-            expected = {ident: {"status": "empty" if self.case == "empty" else "cancelled"}}
+            expected = {q["id"]: {"status": "empty" if self.case == "empty" else "cancelled"}
+                        for q in receipt["ask"]["questions"]}
         earlier = self.record("outcome", receipt, expected, raw=raw, status=status, values=values)
         if self.case != "later-round":
             return [f"actual {self.case} leaves the decision open in CLI and live content"]

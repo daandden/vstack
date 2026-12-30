@@ -133,7 +133,7 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
   type Bound = { binding: { flow: string; stage: string } | null; live?: { state: string; url?: string; error?: string } };
   const interactive = (ctx: ExtensionContext) => ctx.mode === "tui" && ctx.hasUI && ctx.agent.kind === "main";
   const panelKey = "vstack-flow-panel";
-  type Panel = { ctx: ExtensionContext; ids?: readonly string[]; readError?: string };
+  type Panel = { ctx: ExtensionContext; ids?: readonly string[]; readError?: string; position?: Move };
   type Owner = { panel: Panel };
   const owners = new Set<Owner>();
   const firstOwner = () => owners.values().next().value;
@@ -157,17 +157,26 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
       });
     };
     write();
-    return () => {
-      closed = true;
-      clearTimeout(timer);
-      void writePresence(() => flowPage(pi, ctx, ["picker", "clear", "--picker", token], identity));
+    return {
+      move(question: string, sequence: number) {
+        void writePresence(async () => {
+          if (!closed) await flowPage(pi, ctx, ["picker", "move", "--picker", token], identity, [question, String(sequence)]);
+        });
+      },
+      clear() {
+        closed = true;
+        clearTimeout(timer);
+        void writePresence(() => flowPage(pi, ctx, ["picker", "clear", "--picker", token], identity));
+      },
     };
   };
-  let clearPresence: (() => void) | undefined;
+  let presence: ReturnType<typeof startPresence> | undefined;
   let shownIn: ExtensionContext | undefined;
   const showPanel = async (owner: Owner) => {
     const { ctx, ids = [], readError } = owner.panel;
-    clearPresence = startPresence(ctx, ids);
+    presence = startPresence(ctx, ids);
+    const position = owner.panel.position;
+    if (position) presence.move(position.question, position.sequence);
     let text: string;
     if (readError !== undefined) {
       text = `Flow question lookup failed: ${readError}`;
@@ -190,8 +199,8 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     ctx.ui.setWidget(panelKey, () => flowNote(text), { placement: "aboveEditor" });
   };
   const hidePanel = () => {
-    clearPresence?.();
-    clearPresence = undefined;
+    presence?.clear();
+    presence = undefined;
     shownIn?.ui.setWidget(panelKey, undefined);
     shownIn = undefined;
   };
@@ -288,6 +297,15 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     if (!call?.panel || call.close) return;
     return call.close = holdPanel(call.panel, signal);
   };
+  type Move = { toolCallId: string; question: string; sequence: number };
+  const move = (report: Move) => {
+    const { toolCallId, question, sequence } = report;
+    const panel = calls.get(toolCallId)?.panel;
+    if (!panel?.ids?.includes(question) || !Number.isSafeInteger(sequence) || sequence <= (panel.position?.sequence ?? 0)) return;
+    // omp 19.9 can mount the card before tool_execution_start gives this call the panel.
+    panel.position = report;
+    if (firstOwner()?.panel === panel) presence?.move(question, sequence);
+  };
   const resetPickers = () => {
     owners.clear();
     for (const call of calls.values()) call.close?.();
@@ -301,12 +319,14 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
   type Route = {
     approval?: (signal?: AbortSignal) => (() => void) | undefined;
     eval?: typeof openEval;
+    move?: typeof move;
     invoking: AsyncLocalStorage<boolean>;
     approvals: WeakSet<Approval>;
     forms: WeakSet<Form>;
   };
   const routeKey = Symbol.for("vstack.flow-page.dialog-route");
   const evalKey = Symbol.for("vstack.flow-page.ask-dialog");
+  const moveKey = Symbol.for("vstack.flow-page.ask-move");
   const active = new Set<Route>();
   const warned = new Set<string>();
   // omp 19.3.0 gives each extension its own view of the shared dialogs.
@@ -333,6 +353,13 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     const evalRoute = evalOwner && routeFor(evalOwner);
     if (evalRoute) {
       evalRoute.eval = openEval;
+      evalRoute.move = move;
+      if (!Object.hasOwn(evalOwner, moveKey)) {
+        Reflect.defineProperty(evalOwner, moveKey, {
+          configurable: true,
+          value: (report: Move) => evalRoute.move?.(report),
+        });
+      }
       if (!Object.hasOwn(evalOwner, evalKey)) {
         Reflect.defineProperty(evalOwner, evalKey, {
           // omp's UI proxy binds function values on read.
@@ -380,6 +407,7 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     for (const route of active) {
       route.approval = undefined;
       route.eval = undefined;
+      route.move = undefined;
     }
     active.clear();
   };

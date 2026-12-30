@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { startReader, useReaderState } from "~/composables/reader";
-import { applyReaderUpdate, captureReadingPlace, restoreReadingPlace, goTo, onClick, onFocusIn, onFocusOut, onHashChange, onKey, onScroll, tab } from "~/composables/navigation";
+import { applyReaderUpdate, captureReadingPlace, followPickers, restoreReadingPlace, goTo, onClick, onFocusIn, onFocusOut, onHashChange, onKey, onScroll, tab } from "~/composables/navigation";
 import { startLearning } from "~/composables/learning";
 import { finishReaderRestore, onReaderReload, readReloadState } from "~/composables/reload";
 const { flow, connection, failure, updateFailure } = useReaderState();
@@ -23,7 +23,7 @@ onMounted(() => {
     if (!(await restoreReadingPlace(readReloadState("place")))) await goTo(fragment(), false);
     try { finishReaderRestore(); } catch {}
   }, { immediate: true });
-  startReader(applyReaderUpdate);
+  startReader(applyReaderUpdate, followPickers);
   addEventListener("keydown", onKey);
   addEventListener("click", onClick);
   addEventListener("scroll", onScroll, { passive: true });
