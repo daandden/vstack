@@ -13,7 +13,7 @@ defineProps<{ figure: MeasureFigure }>();
         <dd v-if="row.missing" class="missing">{{ row.description }}</dd>
         <dd v-else :title="row.description">
           <span class="measure-fill" :class="{ marked: row.marked }" :style="{ inlineSize: `${row.fraction * 100}%` }" aria-hidden="true" />
-          <span class="amount" :class="{ marked: row.marked }" aria-hidden="true">{{ row.valueText }}</span>
+          <span class="amount" :class="{ 'font-semibold': row.emphasize }" aria-hidden="true">{{ row.valueText }}</span>
           <span class="sr-only">{{ row.description }}</span>
         </dd>
       </template>
@@ -49,7 +49,6 @@ defineProps<{ figure: MeasureFigure }>();
 .bars .missing { display: block; color: var(--color-subtext0); }
 .measure-fill { block-size: var(--spacing-3); border-radius: 2px; background: var(--color-subtext0); }
 .measure-fill.marked { background: var(--color-blue); border-start-end-radius: 0; border-end-end-radius: 0; }
-.amount.marked { font-weight: var(--font-weight-semibold); }
 .amount { text-align: end; }
 @media (width <= 560px) {
   .canvas { padding: var(--spacing-3); }

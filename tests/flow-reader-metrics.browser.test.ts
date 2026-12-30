@@ -33,6 +33,36 @@ async function fixture() {
   } };
 }
 
+test("only the best marked numbers get emphasis when the author records a direction", async () => {
+  const { browser, cli, close } = await fixture();
+  try {
+    const opened = cli(["open", "--status", "The check is running.", "--goal", "Compare runs.", "--skill", "implement", "--title", "Measurements"]);
+    const bars = [
+      { label: "Baseline", value: 10 }, { label: "First", value: 2, marked: true },
+      { label: "Second", value: 7, marked: true }, { label: "Third", value: 7, marked: true },
+    ];
+    const { scores } = cli(["submit"], [{
+      kind: "result", ref: "scores", shape: "metrics", title: "Results vary by test", workload: "Clock test", outcome: "Three runs.",
+      measurements: [
+        { ref: "speed", name: "Elapsed time", unit: "ms", bars, better: "lower" },
+        { ref: "capacity", name: "Throughput", unit: "requests", bars, better: "higher" },
+        { ref: "counts", name: "Tasks", unit: "tasks", bars, note: "Blue: after the change." },
+      ],
+    }]).refs;
+    const page = await browser.newPage();
+    await page.goto(`${opened.live.url}#${scores}`);
+    const result = page.locator(`#${scores}`);
+    await result.getByText("Lower is better", { exact: true }).waitFor();
+    await result.getByText("Higher is better", { exact: true }).waitFor();
+    const amounts = result.getByRole("definition").getByText(/^\d+$/);
+    expect(await amounts.evaluateAll(values => values.map(el => getComputedStyle(el).fontWeight))).toEqual([
+      "400", "600", "400", "400",
+      "400", "400", "600", "600",
+      "400", "400", "400", "400",
+    ]);
+  } finally { await close(); }
+}, 30_000);
+
 test("named and dated measurements keep units, marks, missing data and exact values on a live narrow page", async () => {
   const { browser, cli, close } = await fixture();
   try {
@@ -42,7 +72,7 @@ test("named and dated measurements keep units, marks, missing data and exact val
       kind: "result", ref: "measurement", shape: "metrics", title: "The last run took less time", workload: "Clock test",
       outcome: "No test on Monday.", environment: "A single machine.",
       series: [{ ref: "local", label: "Clock" }],
-      measurements: [{ ref: "time", ...named }, { ref: "runs", name: "Runs per day", unit: "runs", bars: [
+      measurements: [{ ref: "time", ...named }, { ref: "runs", name: "Runs per day", unit: "runs", better: "higher", note: "More runs are better.", bars: [
         { date: "2026-01-04", value: 14, marked: true }, { date: "2026-01-05", missing: "Offline" },
       ] }, {
         ref: "size", name: "Elapsed time", unit: "ms", x_unit: "bytes", chart: "scatter",
@@ -59,6 +89,7 @@ test("named and dated measurements keep units, marks, missing data and exact val
     expect(await result.innerText()).toContain("Offline");
     expect(await result.innerText()).not.toMatch(/reported better|reported worse/);
     expect(await result.getByRole("definition").nth(1).innerText()).toContain("0 ms, marked");
+    expect(await result.getByText("Higher is better", { exact: true }).isVisible()).toBe(false);
     const plot = result.getByRole("img", { name: /Elapsed time/ });
     await plot.press("End");
     await result.getByRole("status").filter({ hasText: "16 bytes, 9 ms" }).waitFor();
@@ -67,6 +98,7 @@ test("named and dated measurements keep units, marks, missing data and exact val
     await actThroughReader(page, "Exact numbers", "setOpen", true);
     const day = result.getByRole("row", { name: /2026-01-04/ });
     expect(await day.innerText()).toMatch(/14 runs.*marked/i);
+    expect(await result.getByText("Higher is better", { exact: true }).isVisible()).toBe(true);
     const points = result.getByRole("table", { name: "Elapsed time chart data" });
     expect(await points.getByRole("columnheader").allTextContents()).toEqual(["Series", "Point", "x (bytes)", "y (ms)"]);
     expect(await points.getByRole("row").last().innerText()).toMatch(/16\s+9$/);

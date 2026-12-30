@@ -52,6 +52,7 @@ function findTarget(id: string): HTMLElement | null {
 }
 
 async function reveal(el: HTMLElement) {
+  releaseReadingSpace();
   const owner = tabOf(el);
   if (owner && owner !== tab.value) {
     tab.value = owner;
@@ -128,18 +129,18 @@ export async function applyReaderUpdate(change: () => void) {
   await nextTick();
   let target = anchor?.el;
   let focus = focused instanceof HTMLElement ? focused : undefined;
-  if (finished) {
-    stageCards.delete(stage);
-    for (const id of new Set([openEntry, anchor?.el.id])) if (id) {
+  if (finished || (anchor && !anchor.el.isConnected)) {
+    if (finished) stageCards.delete(stage);
+    for (const id of new Set([finished ? openEntry : undefined, anchor?.el.id])) if (id) {
       document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
       openReaderFolds(findTarget(id), true);
     }
     await nextTick();
     if (anchor && !anchor.el.isConnected) target = findTarget(anchor.el.id) ?? undefined;
-    if (focus && !focus.isConnected) {
-      const key = focusKey(focus);
-      focus = key ? findFocus(key) ?? undefined : undefined;
-    }
+  }
+  if (focus && !focus.isConnected) {
+    const key = focusKey(focus);
+    focus = key ? findFocus(key) ?? undefined : undefined;
   }
   if (focus && focus !== document.body && focus.isConnected && shown(focus) && document.activeElement !== focus) focus.focus({ preventScroll: true });
   restoreReadingAnchor(target && anchor ? { el: target, top: anchor.top } : undefined);
@@ -212,11 +213,30 @@ export function readingAnchor(): { el: HTMLElement; top: number } | undefined {
   return el ? { el, top: el.getBoundingClientRect().top } : undefined;
 }
 
+let spacedView: HTMLElement | undefined;
+function releaseReadingSpace() {
+  if (!spacedView) return;
+  spacedView.style.removeProperty("margin-block");
+  spacedView = undefined;
+}
+
 export function restoreReadingAnchor(anchor: ReturnType<typeof readingAnchor>) {
   if (!anchor?.el.isConnected) return;
-  const moved = anchor.el.getBoundingClientRect().top - anchor.top;
-  if (Math.abs(moved) >= 0.5) {
-    scrollBy({ top: moved, behavior: "instant" });
+  let delta = anchor.el.getBoundingClientRect().top - anchor.top;
+  if (Math.abs(delta) >= 0.5) {
+    // A shorter page can put the saved position outside either end of the scroll range.
+    if (spacedView) {
+      releaseReadingSpace();
+      delta = anchor.el.getBoundingClientRect().top - anchor.top;
+    }
+    const y = scrollY + delta;
+    const start = Math.max(0, -y);
+    const end = y > 0 ? Math.max(0, delta + innerHeight - document.body.getBoundingClientRect().bottom) : 0;
+    if (start || end) {
+      spacedView = anchor.el.closest<HTMLElement>("[data-tab]") ?? undefined;
+      if (spacedView) spacedView.style.marginBlock = `${start}px ${end}px`;
+    }
+    scrollTo({ top: Math.max(0, y), behavior: "instant" });
   }
   keepSelectionAtCurrentScroll();
 }

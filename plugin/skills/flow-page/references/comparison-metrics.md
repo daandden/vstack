@@ -25,6 +25,7 @@ For named or dated bars, give a measurement `bars` instead of `values` and `char
 	"ref": "duration",
 	"name": "Minutes for one full check.",
 	"unit": "minutes",
+	"better": "lower",
 	"note": "Shorter is better. Blue: after the change.",
 	"bars": [
 		{ "label": "Before", "value": 23.1 },
@@ -35,7 +36,7 @@ For named or dated bars, give a measurement `bars` instead of `values` and `char
 
 Use distinct `label` strings or distinct `date` strings in `YYYY-MM-DD` form throughout one chart. Give each bar a nonnegative number or a `missing` reason instead of `value`. Set `marked` to `true` on the bars to notice. Explain the marks in words in `note`.
 
-For any chart, put the unit in its `name`. Use the optional `note` to explain what to look for. To state a conclusion before a chart, give it a `finding` with a `title` and optional `detail`. For line and scatter charts, give the horizontal unit in `x_unit` when known.
+For any chart, put the unit in its `name`. Use the optional `note` to explain what to look for and, if you set `better`, which direction is better. To state a conclusion before a chart, give it a `finding` with a `title` and optional `detail`. For line and scatter charts, give the horizontal unit in `x_unit` when known.
 
 For series data, set `chart` to `line`, `scatter`, or `histogram`. Scalar `values` without `chart` keep their numeric tables and zero-based bars.
 

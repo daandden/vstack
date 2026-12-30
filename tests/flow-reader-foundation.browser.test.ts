@@ -357,6 +357,7 @@ test("Overview distinguishes active work from Needs you in both themes", async (
     { kind: "blocker", text: "Choose the release date." },
   ]);
   const paints: Record<string, Record<string, string | null>> = {};
+  const blue: Record<string, string> = {};
   for (const colorScheme of ["light", "dark"] as const) {
     const context = await browser.newContext({ colorScheme, viewport: { width: 880, height: 900 } });
     try {
@@ -374,6 +375,14 @@ test("Overview distinguishes active work from Needs you in both themes", async (
           .getByRole("button", { name: /^Needs you\b/ }),
       };
       paints[colorScheme] = {};
+      blue[colorScheme] = await page.evaluate(() => {
+        const sample = document.createElement("span");
+        sample.style.color = "var(--color-blue)";
+        document.body.append(sample);
+        const color = getComputedStyle(sample).color;
+        sample.remove();
+        return color;
+      });
       for (const [state, row] of Object.entries(rows)) {
         await row.waitFor();
         paints[colorScheme][state] = await row.evaluate((el) => {
@@ -384,8 +393,8 @@ test("Overview distinguishes active work from Needs you in both themes", async (
     } finally { await context.close(); }
   }
   expect(paints).toEqual({
-    light: { active: "oklch(0.559 0.226 262.1)", pending: "oklch(0.708 0.024 274.6)", open: "oklch(0.559 0.226 262.1)", waiting: "oklch(0.501 0.1503 42.3)" },
-    dark: { active: "oklch(0.766 0.111 259.9)", pending: "oklch(0.55 0.034 277.1)", open: "oklch(0.766 0.111 259.9)", waiting: "oklch(0.824 0.101 52.6)" },
+    light: { active: blue.light, pending: "oklch(0.708 0.024 274.6)", open: blue.light, waiting: "oklch(0.501 0.1503 42.3)" },
+    dark: { active: blue.dark, pending: "oklch(0.55 0.034 277.1)", open: blue.dark, waiting: "oklch(0.824 0.101 52.6)" },
   });
 });
 

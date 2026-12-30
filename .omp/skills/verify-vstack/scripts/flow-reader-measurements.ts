@@ -61,11 +61,11 @@ export const measurements: ScreenFixture = f => {
 		outcome: 'It is faster because it reads far less from the disk. Checking 8 working copies at once was the fastest in this run and is the default. Checking 32 at once did not help.',
 		environment: '“Before” was measured three times and “after” once, on this Mac, on the same 293 copies.',
 		measurements: [
-			{ ref: 'duration', name: 'Minutes for one full check.', unit: 'minutes', note: 'Shorter is better. Blue: after the change.', bars: [
+			{ ref: 'duration', name: 'Minutes for one full check.', unit: 'minutes', better: 'lower', note: 'Shorter is better. Blue: after the change.', bars: [
 				{ label: 'Before', value: 23.1 }, { label: 'After, 1 at a time', value: 2, marked: true },
 				{ label: 'After, 8 at a time', value: 1.9, marked: true }, { label: 'After, 32 at a time', value: 2, marked: true },
 			] },
-			{ ref: 'disk', name: 'Gigabytes read from disk.', unit: 'gigabytes', note: 'Less is better. Blue: after the change.', bars: [
+			{ ref: 'disk', name: 'Gigabytes read from disk.', unit: 'gigabytes', better: 'lower', note: 'Less is better. Blue: after the change.', bars: [
 				{ label: 'Before', value: 206 }, { label: 'After, 8 at a time', value: 6, marked: true },
 			] },
 		],

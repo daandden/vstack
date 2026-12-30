@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { MeasureFigure } from '~/utils/measurements';
 
-defineProps<{ id: string; tables: { anchor: string; figure?: MeasureFigure }[] }>();
+defineProps<{ id: string; tables: { anchor: string; figure?: MeasureFigure; direction?: string }[] }>();
 </script>
 
 <template>
   <ReaderFold v-if="tables.length" :id="id" label="Exact numbers" count="as a table" class="primary-fold exact">
     <template #label><span class="arrow" aria-hidden="true">›</span>Exact numbers</template>
-    <template v-for="{ anchor, figure } in tables" :key="anchor">
+    <template v-for="{ anchor, figure, direction } in tables" :key="anchor">
+      <p v-if="direction" class="quiet">{{ direction }}</p>
       <MetricsChart v-if="figure?.kind === 'scatter'" :measurement="figure.measurement" data-only />
       <table v-else-if="figure" class="w-full tabular-nums">
         <caption>{{ figure.caption }}</caption>

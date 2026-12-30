@@ -417,6 +417,37 @@ test("answers, superseded asks, and retirement updates leave the reading place u
     expect((await pagePosition(page)).tab).toBe(before.tab);
     expect(await indexedStop(page)).toBe(stop);
     expect(Math.abs(await readingTop() - top)).toBeLessThan(1);
+    await page.goto(`${opened.live.url}#${opened.stage}`);
+    await page.waitForFunction(id => document.activeElement?.id === id, opened.stage);
+    await page.keyboard.press("Home");
+    await page.waitForFunction(() => scrollY === 0);
+    const revisited = await readingTop();
+    await page.reload();
+    await page.goto(`${opened.live.url}#${seed.refs.reading}`);
+    await page.locator(`#${seed.refs.reading}`).waitFor();
+    await page.keyboard.press("Home");
+    await page.waitForFunction(() => scrollY === 0);
+    expect(await readingTop()).toBeCloseTo(revisited, 0);
+  } finally {
+    await f.close();
+  }
+}, 60_000);
+
+test("a shorter revision keeps the last Result at the same reading position", async () => {
+  const f = await liveReader();
+  const { page, opened, seed, submit } = f;
+  try {
+    const tail = page.locator(`#${seed.refs.tail}`);
+    await page.goto(`${opened.live.url}#${seed.refs.tail}`);
+    await tail.getByRole("button", { name: "Reading context" }).click();
+    await tail.evaluate(el => el.scrollIntoView());
+    const top = (await tail.boundingBox())!.y;
+    submit(opened.stage, [{
+      kind: "result", revises: seed.refs.tail, shape: "document", title: "Shorter evidence",
+      sections: [{ heading: "Reading context", blocks: [{ prose: "Only this line remains." }] }],
+    }]);
+    await tail.getByText("Only this line remains.").waitFor();
+    expect((await tail.boundingBox())!.y).toBeCloseTo(top, 0);
   } finally {
     await f.close();
   }
