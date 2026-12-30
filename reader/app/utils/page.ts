@@ -17,7 +17,7 @@ type Facts = {
   closed?: string;
   stoppedSession?: Message;
   blocker?: Message;
-  question?: Message & { reading?: "ahead" | "back"; picker?: number };
+  question?: Message & { reading?: "ahead" | "back"; picker?: number; decisions?: string };
   quiz?: boolean;
   review?: Message;
   topics?: "empty" | "historical";
@@ -31,6 +31,7 @@ export type StatusLine = {
   state: "failed" | "unknown" | "waiting" | "in-progress" | "finished";
   lead: string;
   detail?: string;
+  decisions?: string;
 };
 
 export function statusLine(facts: Facts): StatusLine {
@@ -46,7 +47,9 @@ export function statusLine(facts: Facts): StatusLine {
     state: "waiting", lead: facts.question.reading === "ahead" ? "You are reading ahead." : "You are reading an earlier question.",
     detail: `The picker still shows Q${facts.question.picker}. After you answer it, the page follows the picker again.`,
   };
-  if (facts.question) return { state: "waiting", lead: facts.question.verdict ?? "You decide.", detail: facts.question.sentence };
+  if (facts.question) return {
+    state: "waiting", lead: facts.question.verdict ?? "You decide.", detail: facts.question.sentence, decisions: facts.question.decisions,
+  };
   if (facts.quiz) return {
     state: "in-progress", lead: "A quiz is open in the picker.",
     detail: "You can skip it. The work goes on, and nothing is waiting on you.",

@@ -1,6 +1,7 @@
 import type { Figure } from "#flow/model.ts";
 import { prose, withoutQuestionNumber } from "./format";
 import { askLabel, foldedQuestionOutcome, questionOutcome, type Flow, type QuestionView } from "./flow";
+import { missingAnswer, pickNotes, reopenedDecision } from "./answerHistory";
 
 function attempts(flow: Flow, current: QuestionView) {
   const previous = [];
@@ -10,6 +11,7 @@ function attempts(flow: Flow, current: QuestionView) {
     const { response, legacy, picks } = question.answer;
     previous.push({
       question,
+      notes: pickNotes(flow, question),
       picks: picks?.join(", "),
       words: response?.status === "answered" ? response.text : legacy?.other ?? legacy?.note,
       outcome: current.brief?.asked_again_because,
@@ -64,9 +66,14 @@ export function questionFor(flow: Flow, q: QuestionView) {
   const latest = flow.latestAttempt.get(q.id);
   const stageName = (other: QuestionView) => other.stage === q.stage ? "" : ` in ${flow.stage.get(other.stage)?.label}`;
   const description = q.multi && q.brief?.no_recommendation ? `${q.description} ${q.brief.no_recommendation}` : q.description;
+  const reopened = reopenedDecision(flow, q);
+  const missed = q.open && missingAnswer(q);
+  const priorMiss = q.open && missingAnswer(previous.at(-1)?.question);
+  const repeat = priorMiss ? `${repetition}: ${priorMiss}` : repetition && `${repetition}${q.brief?.again_note ? `${times === 2 ? " " : ", "}${q.brief.again_note}` : ""}`;
+  const number = [`Q${q.q}`, repeat, reopened?.number && `Was agent decision ${reopened.number}`, missed && `waits for you · ${missed}`, q.multi && "Pick all that apply"];
   return {
-    number: `Q${q.q}` + (repetition ? ` · ${repetition}${q.brief?.again_note ? `${times === 2 ? " " : ", "}${q.brief.again_note}` : ""}` : "") + (q.multi ? " · Pick all that apply" : ""),
-    previous, links,
+    number: number.filter(Boolean).join(" · "),
+    previous: priorMiss ? previous.slice(0, -1) : previous, links,
     explanation: prose(description).replace(/<[^>]+>|\*\*([^*<>]+)\*\*/g, (match, text) => text ? `<strong>${text}</strong>` : match),
     noRecommendation: q.multi ? undefined : q.brief?.no_recommendation,
     exampleAfterAnswer: !!previous.length && !q.context.correction,
@@ -82,7 +89,8 @@ export function questionFor(flow: Flow, q: QuestionView) {
       const other = flow.question.get(id)!;
       return { id, label: `Q${other.q}${stageName(other)}` };
     }),
-    reopened: q.reopens ? flow.stages.flatMap(s => s.assumed).find(a => a.id === q.reopens) : undefined,
+    reopened, notes: pickNotes(flow, q),
+    prompted: flow.prompted.get(q.id)?.map(other => ({ id: other.id, label: `Q${other.q}${stageName(other)}` })),
     options: q.options.map((option, index) => ({
       ...option,
       letter: String.fromCharCode(65 + index),

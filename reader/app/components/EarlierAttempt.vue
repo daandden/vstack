@@ -9,6 +9,7 @@ const { attempt, owner } = defineProps<{ owner: string; attempt: ReturnType<type
     <p v-if="attempt.picks"><a :href="`#${attempt.question.id}`">You picked: {{ attempt.picks }}</a></p>
     <p v-if="attempt.words !== undefined"><a :href="`#${attempt.question.id}`">You wrote: “{{ attempt.words }}”</a></p>
     <p v-else-if="!attempt.picks" class="unanswered"><a :href="`#${attempt.question.id}`">{{ attempt.status }}</a></p>
+    <PickNotes v-if="attempt.notes" :notes="attempt.notes" :owner="`${owner}-${attempt.question.id}`" />
     <p v-if="attempt.outcome" class="outcome"><strong>What came of it:</strong> <span v-html="inline(attempt.outcome)" /></p>
     <QuestionAnswer v-if="attempt.question.answer.correction" :q="attempt.question" :anchor="`${owner}-${attempt.question.id}-earlier-reading`" compact />
   </div>

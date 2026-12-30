@@ -4,7 +4,7 @@
 .reader-table thead tr { background: var(--color-surface0); border: 0; border-radius: var(--radius-sm); font-size: var(--text-small); line-height: 18px; }
 .reader-table th { text-align: inherit; font-weight: inherit; }
 .reader-table :is(thead, strong) { font-weight: var(--font-weight-semibold); }
-.reader-table :is(caption, .cell-label) { display: none; text-align: start; font: var(--text-small)/var(--leading-small) var(--font-sans); color: var(--color-subtext0); }
+.reader-table :where(caption, .cell-label) { display: none; text-align: start; font: var(--text-small)/var(--leading-small) var(--font-sans); color: var(--color-subtext0); }
 .reader-table tr:target, .reader-table tr:has(:target) { background: var(--color-surface0); }
 @media (width <= 560px) {
   .reader-table thead { display: none; }

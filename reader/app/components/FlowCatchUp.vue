@@ -11,6 +11,7 @@ const { page, update, failure } = defineProps<{ page: Pick<ReaderPage, "view" | 
     <p v-if="page.goal" class="goal">Goal: {{ page.goal }}</p>
     <p :role="failure ? 'alert' : 'status'" :data-state="page.status.state">
       <span class="state-dot" aria-hidden="true" /><strong>{{ page.status.lead }}</strong><template v-if="page.status.detail">{{ " " }}<span>{{ page.status.detail }}</span></template>
+      <template v-if="page.status.decisions">{{ " " }}{{ page.status.decisions }}, <ReaderLink href="#overview:agent-decisions-toggle">see them</ReaderLink>.</template>
       <template v-if="failure?.offline">{{ " " }}Its server on your Mac is not running. Ask the agent in this task’s omp pane for the link, or start the server yourself with <code>flow-page bound</code>, then reload.</template>
       <template v-if="update">{{ " " }}<span class="update">{{ update }}</span></template>
     </p>

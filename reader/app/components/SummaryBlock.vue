@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CloseView } from "#flow/model.ts";
 import { useReaderState } from "~/composables/reader";
+import { decisionNumber } from "~/utils/answerHistory";
 const { flow } = useReaderState();
 
 const props = defineProps<{ close: CloseView }>();
@@ -19,7 +20,7 @@ const isCorrection = computed(() => props.close.decisions.some(d => d.corrects.l
       <ReaderFold v-if="summary.assumed.length" :id="`${close.id}-assumed`" :label="`${summary.assumed.length} ${summary.assumed.length === 1 ? 'decision' : 'decisions'} the agent made`" count="Agent decided" state="agent-decided">
         <div v-for="a in summary.assumed" :key="a.id">
           <CorrectedContent :id="`${close.id}-${a.id}`" :notice="a">
-            <ReaderLink :href="`#${a.id}`">{{ a.decision }}</ReaderLink>: <span v-html="inline(a.pick)" /> <span class="quiet">(<span v-html="inline(a.why)" />)</span>
+            <ReaderLink :href="`#${a.id}`">{{ decisionNumber(a.id) }} {{ a.decision }}</ReaderLink>: <span v-html="inline(a.pick)" /> <span class="quiet">(<span v-html="inline(a.why)" />)</span>
           </CorrectedContent>
         </div>
       </ReaderFold>

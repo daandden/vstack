@@ -215,6 +215,7 @@ const question = optional({
     preview: figure,
   }), 1, 26),
 }, { ref, short_name: { ...string, selection: "required for every question in a round with several questions" }, again: ref, reopens: ref, today: array(object({ text: string, source: string })), terms: array(object({ term: string, text: string })), topics: strings, results: strings, example: string,
+  reopened_by_answer: { ...ref, selection: "required with reopens: question id of the answer that prompted this question" },
   table: { ...object({ columns: strings, rows: array(object({ cells: strings })) }), check: resultContracts.table!.check },
   figures: { ...array(questionFigure), selection: "Rule 8: at most one option-diagram, a captured Mermaid flowchart of at most six nodes with arrows labelled with each option letter, all the same style" },
   multi: boolean, clears: { ...ref, selection: "an existing open or resolved blocker" }, bigger: boolean });
@@ -337,10 +338,14 @@ export const contributionKinds: Record<string, Contract> = {
       }] : []);
     },
   },
-  answer: item({ question: ref, response: optional({ status: enumeration("answered", "empty", "cancelled", "timed-out", "headless") }, { picks: strings, text: string, note_on: string }) }, { reading: readingContract }),
+  answer: item({ question: ref, response: optional({ status: enumeration("answered", "empty", "cancelled", "timed-out", "headless") }, { picks: strings, text: string, note_on: string }) }, {
+    reading: readingContract,
+    notes: array(optional({ option: string, text: string, reading: string }, { images: strings })),
+  }),
   "quiz-attempt": item({ question: ref, answer: string }),
   reading: item({ question: ref, reading: readingContract }, { ref }),
   close: item({ decisions: array(object({ question: ref, text: string }), 0) }, { ref, extra: strings }),
+  retire: item({ question: ref, reason: string }),
   stage: item({ state: enumeration("finished") }, { retire: array(object({ question: ref, reason: string })) }),
   goal: item({ text: string }),
   status: item({ sentence: string }, { verdict: string }),

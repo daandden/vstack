@@ -167,7 +167,7 @@ test("describe exposes exclusive required content and validate diagnoses its omi
   }
 });
 
-const kinds = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "quiz-attempt", "reading", "close", "stage", "goal", "status", "wayfinder", "task", "blocker", "end-state", "pr", "check"];
+const kinds = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "quiz-attempt", "reading", "close", "retire", "stage", "goal", "status", "wayfinder", "task", "blocker", "end-state", "pr", "check"];
 const envelope = (...items: unknown[]) => ({ version: 1, items });
 const describeKind = (kind: string) => {
   const described = run(["describe", kind]);
@@ -206,6 +206,8 @@ test("contribution discovery covers nested questions, readings, closes, Stage st
     expect(option.fields[name]).toMatchObject({ type: "array", min: 1, items: { type: "string", expected: "non-empty string" } });
   }
   const answer = describeKind("answer");
+  expect(answer.fields.notes.items.required).toEqual(["option", "text", "reading"]);
+  expect(describeKind("retire").required).toEqual(["kind", "question", "reason"]);
   expect(answer.fields.response.fields.status.values).toEqual(["answered", "empty", "cancelled", "timed-out", "headless"]);
   expect(answer.fields.reading.variants.resolved.required).toEqual(["outcome", "decision", "basis"]);
   expect(answer.fields.reading.variants.unresolved.fields.outcome.values).toEqual(["question", "concern", "ambiguous"]);

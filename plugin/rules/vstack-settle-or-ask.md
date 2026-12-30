@@ -50,4 +50,4 @@ Before writing or revising a Flow question, follow the ten plain-question rules 
 
 Record each decision you settle with its pick and reason. Give the cited basis or name its Bookkeeping kind and explain why it fits. In a Flow, publish an `assumed` item in the owning Stage, before the round if it helps the reader answer. In chat, list the Assumed picks with their reasons. Assumed picks are not user answers.
 
-When a note, Other text, or pushback names an Assumed pick, reopen only that pick as a normal question. Use `reopens` with its Assumed id in the next Flow round. Preserve the original record and link. The named pick leaves the current Assumed list. Unrelated picks and earlier answers stay as recorded.
+When a note, Other text, or pushback names an Assumed pick, reopen only that pick as a normal question. Record the answer first. In the next Flow round, set `reopens` to the Assumed id and `reopened_by_answer` to the question id of that answer. Preserve the original record and link. The named pick leaves the current Assumed list. Unrelated picks and earlier answers stay as recorded.

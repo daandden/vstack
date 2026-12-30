@@ -106,7 +106,7 @@ async function seedNative(f: Fixture, reopen = true) {
 	const reply = f.send(flow, pick(second.handoff!), words(second.kept!, 'Only PikPak.', { outcome: 'resolved', decision: 'PikPak', basis: 'You named only PikPak.', maps_to: 'B' }),
 		words(second.asked!, firstWords, { outcome: 'question', unresolved: 'Explain the agent bridge.' }), doc('reply', 'Reply · what agent access means')).reply!;
 	f.send(flow, { ...doc('reply-2', 'Reply · what agent access means', 'An agent can press, type, and read on a screen.'), revises: reply });
-	const r = f.send(flow, ...accessGraphs(f), round(now, currentAccess(reply, second.asked!, reopen ? { reopens: first['agent-decision-2'] } : {}), q('next', themeTitle)));
+	const r = f.send(flow, ...accessGraphs(f), round(now, currentAccess(reply, second.asked!, reopen ? { reopens: first['agent-decision-2'], reopened_by_answer: second.asked } : {}), q('next', themeTitle)));
 	return { flow, r };
 }
 
@@ -321,14 +321,13 @@ async function historyCases(f: Fixture) {
 			await f.shot('long-title', page, themes[i]!, { errors, check: longDetail });
 		}
 	} finally { await Promise.all(longPages.map(({ page }) => page.context().close())); }
-	const clippedTitle = async (page: Page) => {
+	const readableTitle = async (page: Page) => {
 		const row = page.locator('#old-5-fold-toggle');
 		await row.waitFor();
-		if (!await row.locator('.fold-label').evaluate(el => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)) throw Error('Long legacy title did not truncate in its row');
+		const label = row.locator('.fold-label');
+		if (await label.textContent() !== `Q5 ${legacyTitle}` || !await label.evaluate(el => el.scrollWidth <= el.clientWidth || getComputedStyle(el).textOverflow === 'ellipsis')) throw Error('Legacy row lost its title or spills outside the row');
 	};
-	await f.view('long-title-history', 1072, url(long, long.stage), async page => {
-		await clippedTitle(page);
-	}, { check: clippedTitle });
+	await f.view('long-title-history', 1072, url(long, long.stage), readableTitle, { check: readableTitle });
 	const focused = async (page: Page) => {
 		const row = page.locator('#old-2-fold-toggle');
 		const focus = await row.evaluate(el => ({ active: el.matches(':focus-visible'), width: getComputedStyle(el).outlineWidth }));
@@ -425,9 +424,14 @@ async function historyCases(f: Fixture) {
 			await page.locator(`[data-reading="${id}"]`).evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
 		}, { check, keepScroll: true });
 	}
-	const reopened = example(7, agentTitle, { options: access, description: accessLead, reopens: 'agent-decision-2' }, [assumed(2)]);
+	const flow = f.open(title);
+	const earlier = history(6);
+	const initial = f.send(flow, assumed(2), round(now, ...earlier), ...earlier.map(item => pick(item.ref)));
+	const reopened = { flow, id: f.send(flow, round(now, q('example', agentTitle, {
+		options: access, description: accessLead, reopens: initial['agent-decision-2'], reopened_by_answer: initial['history-6'],
+	}))).example! };
 	f.send(reopened.flow, pick(reopened.id, 'B'));
-	const questionIds = [...numbered.slice(0, 6).map((_, i) => reopened.ids[`filler-${i + 1}`]!), reopened.id];
+	const questionIds = [...earlier.map(item => initial[item.ref]!), reopened.id];
 	f.send(reopened.flow, { kind: 'close', decisions: questionIds.map((question, i) => ({ question, text: i === 6 ? 'Every new screen built with the UI guide gets agent access.' : SHIPPED_DECISIONS[i]! })) }, { kind: 'stage', state: 'finished' });
 	await show('reopened', reopened.flow, reopened.id);
 }
@@ -441,7 +445,9 @@ async function laterFlow(f: Fixture) {
 	const titles = ['Write the spec', 'Cut the tickets', 'Build the design skill', 'Run the real PikPak test', 'Update the docs'];
 	const status = 'The spec is written and cut into five tickets. Three are built.';
 	const tickets = ['UI SDK recipe', 'Design skill', 'PikPak storage', 'Real PikPak test', 'Docs'];
-	const decided = history(10).map(item => item.ref === 'history-7' ? { ...item, reopens: picks['agent-decision-2'] } : item);
+	const first = history(6);
+	const recorded = f.send(late, round(status, ...first), ...first.map(item => pick(item.ref)));
+	const decided = history(10).slice(6).map(item => item.ref === 'history-7' ? { ...item, reopens: picks['agent-decision-2'], reopened_by_answer: recorded['history-6'] } : item);
 	const proof = f.send(late, round(status, ...decided), ...decided.map(item => pick(item.ref)),
 		...titles.map((title, i) => ({ kind: 'task', ref: `work-item-${i}`, title, ...(i < 3 ? { state: 'done', evidence: ['The fixture marks this task checked.'] } : {}) })),
 		{ kind: 'blocker', ref: 'wait', text: 'waiting for your answer to Q11', tasks: ['work-item-3'] }, { kind: 'end-state', requested: 'shipped' }, { kind: 'check', name: 'e2e', outcome: 'pending' }, doc('reply', 'Reply · what agent access means'),

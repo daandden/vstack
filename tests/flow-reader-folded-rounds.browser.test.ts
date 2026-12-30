@@ -166,11 +166,15 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Testing Stage history links"]);
     const assumed = (ref: string, decision: string) => ({ kind: "assumed", ref, decision, pick: `Keep ${ref} for now`, why: "This provisional choice can be undone." });
     const longTitle = "Retain notes for customer-feedback-from-enterprise-onboarding-and-production-deployment-audits";
+    const source = f.cli(["submit"], [
+      { kind: "round", now: "Check the archive.", questions: [question("check", "Keep the archive?")] },
+      { kind: "answer", question: "check", response: { status: "answered", picks: ["A"] } },
+    ]).refs.check;
     const q = f.cli(["submit"], [
       assumed("archive", longTitle), assumed("verification", "Keep Đặng Thị Ngọc Hân's notes"),
       result("proved", "Evidence between the agent decisions"),
       assumed("separate", "Use a second review"),
-      { kind: "round", now: "The evidence is available to revisit the verification notes.", questions: [{ ...question("reopen", "Revisit the verification notes?"), reopens: "verification", results: ["proved"] }] },
+      { kind: "round", now: "The evidence is available to revisit the verification notes.", questions: [{ ...question("reopen", "Revisit the verification notes?"), reopens: "verification", reopened_by_answer: source, results: ["proved"] }] },
     ]).refs;
     f.cli(["submit"], [
       { kind: "answer", question: q.reopen, response: { status: "answered", picks: ["A"] } },
@@ -221,7 +225,7 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await replacement.getByRole("link", { name: /^Assumed:/ }).click();
     expect(new URL(page.url()).hash).toBe(`#${q.archive}`);
     expect(await first.isVisible()).toBe(true);
-    await stage.locator(`#${q.verification}`).getByRole("link", { name: "Reopened in Q1" }).click();
+    await stage.locator(`#${q.verification}`).getByRole("link", { name: "Reopened in Q2" }).click();
     expect(new URL(page.url()).hash).toBe(`#${q.reopen}`);
     const reopen = stage.locator(`#${q.reopen}`);
     expect(await reopen.getByRole("list", { name: "Choices" }).isVisible()).toBe(true);

@@ -16,6 +16,7 @@ const outcome = computed(() => {
   return round?.value?.links.some(link => link.id === q.id) ? "not sent yet" : "waiting";
 });
 const latest = computed(() => flow.value!.latestAttempt.get(q.id));
+const pickInRow = computed(() => !!q.answer.picks && !latest.value);
 const status = computed(() => q.answer.correction ? "unresolved" : q.retired || q.asked_again_by.length || (q.answer.response && q.answer.response.status !== "answered") ? "open" : q.answer.state);
 </script>
 
@@ -24,9 +25,10 @@ const status = computed(() => q.answer.correction ? "unresolved" : q.retired || 
     :data-fold-target="!card ? `${fold}-toggle` : undefined" :data-reader-fold-target="!card && !answered ? full : undefined" data-stop>
     <QuestionBlock v-if="card" :q="q" />
     <ReaderFold v-else :id="fold" :label="`Q${q.q} ${q.title}`" :count="`${outcome}${q.asked_again_by.length ? ' · asked again' : ''}${q.context.correction ? ' · corrected' : ''}`"
+      :role="pickInRow ? 'region' : undefined" :aria-label="pickInRow ? 'Current outcome' : undefined"
       :state="status" :active-stop="q.id" class="question-history" :class="{ 'primary-fold': !q.asked_again_by.length }" reveal-on-link>
       <template #label><span class="history-number">Q{{ q.q }}</span> {{ q.title }}</template>
-      <QuestionBlock v-if="answered" :q="q" />
+      <QuestionBlock v-if="answered" :q="q" :in-row="pickInRow" />
       <template v-else>
         <div v-if="!readerFolds.has(full)" class="history-answer">
           <QuestionAnswer :q="q" :anchor="`${q.id}-history-answer`" show-pick compact />
@@ -42,6 +44,7 @@ const status = computed(() => q.answer.correction ? "unresolved" : q.retired || 
 
 <style scoped>
 .history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
+.question-history[role="region"] :deep([data-open] > .fold-label) { white-space: normal; overflow-wrap: anywhere; }
 .question-history :deep(.fold-count) { max-inline-size: 48%; overflow-wrap: anywhere; }
 .question-history :deep(.state-dot) { flex: none; }
 .history-answer { display: grid; gap: var(--spacing-1); padding-block-end: var(--spacing-1); }

@@ -37,6 +37,11 @@ const pickedAt = computed(() => {
         <p v-if="q.example && !page.exampleAfterAnswer" v-html="inline(q.example)" />
       </CorrectedContent>
     </div>
+    <PickNotes v-if="page.notes" :notes="page.notes" :owner="q.id" />
+    <template v-if="page.reopened?.source">
+      <PickNotes :notes="page.reopened.source.notes" :source="page.reopened.source" :owner="`${q.id}-source`" />
+      <p>{{ page.reopened.lead }} <ReaderLink class="decision" :href="`#${page.reopened.decision.id}`" :aria-label="`Reopens an Assumed pick: ${page.reopened.decision.decision}`"><span v-html="inlineLinkLabel(page.reopened.pick)" /></ReaderLink> Your answer to <ReaderLink class="decision" :href="`#${page.reopened.source.id}`" :aria-label="`Open the answer to ${page.reopened.source.label}`">{{ page.reopened.source.label }}</ReaderLink> opens that choice again.</p>
+    </template>
     <EarlierAttempt v-for="attempt in page.previous" :key="attempt.question.id" :owner="q.id" :attempt="attempt" />
     <p v-if="q.example && page.exampleAfterAnswer" v-html="inline(q.example)" />
     <ul v-if="page.facts.length" class="facts">
@@ -50,9 +55,10 @@ const pickedAt = computed(() => {
     <QuestionTable v-if="page.table" :table="page.table" />
     <QuestionOptions :id="`${q.id}-choices`" :options="page.options" />
     <p v-if="page.noRecommendation"><strong>No recommendation</strong> <span v-html="inline(page.noRecommendation)" /></p>
-    <p v-if="page.otherAttempts.length || page.reopened || q.decided_in" class="meta">
+    <p v-if="page.otherAttempts.length || page.prompted || page.reopened && !page.reopened.source || q.decided_in" class="meta">
+      <ReaderLink v-for="next in page.prompted" :key="next.id" :href="`#${next.id}`">Your answer led to {{ next.label }}</ReaderLink>
       <a v-for="attempt in page.otherAttempts" :key="attempt.id" :href="`#${attempt.id}`">{{ attempt.label }}, asked again <span aria-hidden="true">→</span></a>
-      <a v-if="page.reopened" :href="`#${page.reopened.id}`">Reopens an Assumed pick: <span v-html="inline(page.reopened.decision)" /> <span aria-hidden="true">→</span></a>
+      <a v-if="page.reopened && !page.reopened.source" :href="`#${page.reopened.decision.id}`">Reopens an Assumed pick: <span v-html="inline(page.reopened.decision.decision)" /> <span aria-hidden="true">→</span></a>
       <a v-if="q.decided_in" :href="`#${q.decided_in}`">Decision in the summary <span aria-hidden="true">→</span></a>
     </p>
     <QuestionAnswer :q="q" />
@@ -62,6 +68,7 @@ const pickedAt = computed(() => {
 <style scoped>
 .question-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; overflow-wrap: anywhere; text-wrap: wrap; }
 .in-row { gap: var(--spacing-2); }
+.decision { color: inherit; }
 .question-meta { color: var(--color-subtext0); }
 .question-title { font-weight: var(--font-weight-bold); text-wrap: pretty; }
 .explanation { display: grid; gap: var(--spacing-2); }

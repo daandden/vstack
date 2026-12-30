@@ -28,7 +28,7 @@ export type Question = {
   clears?: string; bigger?: boolean;
   brief?: DecisionBrief;
   table?: { columns: string[]; rows: { cells: string[] }[] };
-  again?: string; reopens?: string; today?: Fact[]; terms?: Term[]; topics?: string[]; entries?: string[]; example?: string; figures?: Figure[]; needs?: ReaderNeed[];
+  again?: string; reopens?: string; reopened_by_answer?: string; today?: Fact[]; terms?: Term[]; topics?: string[]; entries?: string[]; example?: string; figures?: Figure[]; needs?: ReaderNeed[];
 };
 const STATUSES = ["answered", "empty", "cancelled", "timed-out", "headless"] as const;
 export type ResponseStatus = (typeof STATUSES)[number];
@@ -37,7 +37,8 @@ export type AskResponse = { status: ResponseStatus; picks?: string[]; text?: str
 const NON_CONSENT = ["question", "concern", "ambiguous"] as const;
 export type NonConsent = (typeof NON_CONSENT)[number];
 export type Reading = { outcome: "resolved"; decision: string; basis: string; maps_to?: string } | { outcome: NonConsent; unresolved: string };
-export type Answer = { id?: string; question: string; time?: string; response?: AskResponse; reading?: Reading; legacy?: { other?: string; note?: string; unanswered?: string } };
+type PickNote = { option: string; text: string; reading: string; images?: string[] };
+export type Answer = { id?: string; question: string; time?: string; response?: AskResponse; notes?: PickNote[]; reading?: Reading; legacy?: { other?: string; note?: string; unanswered?: string } };
 export type ReadingNote = { id: string; stage: string; question: string; time: string; reading: Reading };
 export type AnswerState = "open" | "picked" | "written" | "resolved" | "unresolved";
 export type Decision = { question: string; text: string; answer: AnswerState };
@@ -415,7 +416,7 @@ function formQuestion(q: Question) {
   return { id: q.id, question: `Q${q.q}. ${q.title}`, options: q.options.map(op => ({ label: op.label })), ...(q.multi !== undefined ? { multi: q.multi } : {}), ...(rec >= 0 ? { recommended: rec } : {}) };
 }
 
-const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "quiz-attempt", "reading", "close", "stage", "goal", "status", "wayfinder", ...PROGRESS_KINDS] as const;
+const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "quiz-attempt", "reading", "close", "retire", "stage", "goal", "status", "wayfinder", ...PROGRESS_KINDS] as const;
 type ContributionKind = (typeof KINDS)[number];
 type PlannedIds = { id?: string; entries?: string[]; questions?: string[] };
 type ContributionHandler = { plan?: (o: Obj, where: string, ids: PlannedIds) => void; apply: (o: Obj, where: string, ids: PlannedIds) => void };
@@ -695,6 +696,10 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         const round: Round = { id: newId(s, "round"), stage: stage.id, n: Math.max(0, ...s.rounds.filter((r) => r.stage === stage.id).map((r) => r.n)) + 1, seq: ++s.seq, time, now: text(o, "now", where) };
         s.rounds.push(round);
         const parsed = validatedMap(qs, (q, j) => parseQuestion(q, `${where}: question ${j + 1}`, ids.questions![j]!, stage.id, round.id, resolve, figure));
+        for (const [i, q] of parsed.entries()) {
+          if (q.reopens && !s.answers.some(a => a.question === q.reopened_by_answer && a.response?.status === "answered"))
+            refuse(`${where}: question ${i + 1}`, "reopened_by_answer must name an earlier question with a submitted user answer", undefined, "reopened_by_answer");
+        }
         refuseRepeatedQuestionText(parsed, where);
         assignQNumbers(s, parsed, stage.id, where);
         s.questions.push(...parsed);
@@ -706,16 +711,25 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     },
     answer: {
       apply(o, where, ids) {
-        fields(o, where, ["kind", "question", "response"], ["reading"]);
+        fields(o, where, ["kind", "question", "response"], ["reading", "notes"]);
         const qid = resolve(o.question, "question", `${where}: question`);
         const q = s.questions.find((x) => x.id === qid) ?? refuse(where, `question ${qid} does not exist`);
         if (q.stage !== stage.id) refuse(where, `question ${qid} belongs to Stage ${q.stage}, not the bound Stage ${stage.id}`);
+        if (s.retirements.some(r => r.question === qid)) refuse(where, `question ${qid} is retired; ask it again with again`);
         if (s.answers.some((a) => a.question === qid)) refuse(where, `question ${qid} already has an answer; to reopen the decision, ask it again in a later round with again: ${qid}, which keeps this answer`);
         const response = parseResponse(o.response, `${where}: response`, q);
         const reading = parseReading(o.reading, `${where}: reading`, q, response);
+        const notes = o.notes === undefined ? undefined : validatedMap(list(o, "notes", where), (raw, i) => {
+          const at = `${where}: note ${i + 1}`;
+          const note = fields(raw, at, ["option", "text", "reading"], ["images"]);
+          const option = text(note, "option", at);
+          if (response.status !== "answered" || !response.picks?.includes(option)) refuse(at, "a note must name an option the user picked");
+          const images = optTexts(note, "images", at)?.map(id => resolve(id, "attachment", at));
+          return { option, text: text(note, "text", at), reading: text(note, "reading", at), ...(images ? { images } : {}) };
+        });
         if (response.status === "answered") sentRounds.add(q.round);
         if (response.status === "empty") blanks.push({ index: s.answers.length, round: q.round });
-        s.answers.push({ question: qid, time, response, ...(reading ? { reading } : {}) });
+        s.answers.push({ question: qid, time, response, ...(reading ? { reading } : {}), ...(notes ? { notes } : {}) });
       },
     },
     reading: {
@@ -767,11 +781,18 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         publish("close", s.closes.at(-1)!.id);
       },
     },
+    retire: {
+      apply(o, where) {
+        const question = resolve(o.question, "question", where);
+        if (!questionActivity(s, [stage]).open.has(question)) refuse(where, `retire needs an open question of Stage ${stage.id}`);
+        s.retirements.push({ question, reason: text(o, "reason", where), time });
+      },
+    },
     stage: {
       apply(o, where, ids) {
         fields(o, where, ["kind", "state"], ["retire"]);
         if (o.state !== "finished") refuse(where, `a Stage moves only from in-progress to finished; ${JSON.stringify(o.state)} is not a transition from in-progress`, ["finished"], "state");
-        const unresolved = [...latestAsks(s, stage.id).values()].filter((q) => !settled(answerState(s, q.id)));
+        const unresolved = [...questionActivity(s, [stage]).open.values()];
         const given = o.retire === undefined ? [] : validatedMap(list(o, "retire", where), (x, j) => {
           const rw = `${where}: retire ${j + 1}`;
           const r = fields(x, rw, ["question", "reason"]);
@@ -1656,7 +1677,7 @@ function checkOptionArrows(io: Io, flow: string, file: string, options: number):
 }
 
 function parseQuestion(raw: unknown, where: string, id: string, stage: string, round: string, resolve: (v: unknown, wanted: string | Wanted, where: string) => string, figure: (raw: unknown, id: string, where: string) => Figure): Question {
-  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "short_name", "again", "reopens", "today", "terms", "topics", "results", "example", "figures", "table", "multi", "clears", "bigger"]);
+  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "short_name", "again", "reopens", "reopened_by_answer", "today", "terms", "topics", "results", "example", "figures", "table", "multi", "clears", "bigger"]);
   if (o.multi !== undefined && typeof o.multi !== "boolean") refuse(where, "multi must be true or false");
   const options = validatedMap(list(o, "options", where), (op, i) => {
     const ow = `${where}: option ${i + 1}`;
@@ -1710,7 +1731,10 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
     if (!q.needs!.some(n => n.kind === "comparison-table")) reject(where, "no need names kind comparison-table");
   }
   if (o.again !== undefined) q.again = resolve(o.again, "question", `${where}: again`);
-  if (o.reopens !== undefined) q.reopens = resolve(o.reopens, "assumed pick", `${where}: reopens`);
+  if (o.reopens !== undefined) {
+    q.reopens = resolve(o.reopens, "assumed pick", `${where}: reopens`);
+    q.reopened_by_answer = resolve(o.reopened_by_answer, "question", `${where}: reopened_by_answer`);
+  } else if (o.reopened_by_answer !== undefined) refuse(where, "reopened_by_answer requires reopens");
   const today = pairs("today", "text", "source") as Fact[] | undefined;
   if (today) q.today = today;
   const terms = pairs("terms", "term", "text") as Term[] | undefined;
@@ -1829,6 +1853,10 @@ function checkLinks(s: State, report: (id: string, suffix: string, message: stri
   }
   const attachments = new Set(s.attachments.map((a) => a.id));
   const used = new Set<string>();
+  for (const answer of s.answers) for (const note of answer.notes ?? []) for (const id of note.images ?? []) {
+    if (!s.attachments.some(a => a.id === id && a.type === "image")) report(answer.question, ".notes", `note image ${id} must name an image attachment`);
+    used.add(id);
+  }
   for (const [id, figures] of figureOwners(s)) for (const f of figures) for (const attachment of figureAttachments(f)) {
     if (!attachments.has(attachment)) report(id, ".figures", `attachment ${attachment} does not exist`, [...attachments]);
     used.add(attachment);
@@ -1938,7 +1966,7 @@ function codeLocation(e: Entry, anchor: string): CodeLocation {
 }
 
 /** `picks` holds option labels only for an explicit pick; `why` says why an unresolved answer is not consent. */
-export type AnswerView = CorrectionNotice & { state: AnswerState; why?: ResponseStatus | NonConsent; id?: string; time?: string; response?: AskResponse; reading?: Reading; recorded_reading?: Reading; picks?: string[]; legacy?: Answer["legacy"] };
+export type AnswerView = CorrectionNotice & { state: AnswerState; why?: ResponseStatus | NonConsent; id?: string; time?: string; response?: AskResponse; notes?: PickNote[]; reading?: Reading; recorded_reading?: Reading; picks?: string[]; legacy?: Answer["legacy"] };
 export type QuestionView = Question & { context: CorrectionNotice; result_links: ResultLink[]; answer: AnswerView; open: boolean; latest: boolean; retired?: { reason: string; time?: string }; decided_in?: string; asked_again_by: string[] };
 export type DocView = {
   sections: { anchor: string; heading: string; blocks: Block[] }[];
@@ -2074,7 +2102,7 @@ function answerView(s: State, q: Question, notice: CorrectionNotice): AnswerView
   if (!a) return { state, ...notice };
   const reading = currentReading(s, q.id);
   const recorded = { ...notice, ...(a.id ? { id: a.id } : {}), ...(a.time ? { time: a.time } : {}), ...(a.response ? { response: a.response } : {}), ...(reading ? { reading } : {}), ...(notice.correction && a.reading ? { recorded_reading: a.reading } : {}), ...(a.legacy ? { legacy: a.legacy } : {}) };
-  if (state === "picked") return { state, ...recorded, picks: a.response!.picks!.map((p) => optionLabel(q, p)) };
+  if (state === "picked") return { state, ...recorded, ...(a.notes ? { notes: a.notes } : {}), picks: a.response!.picks!.map((p) => optionLabel(q, p)) };
   if (state === "resolved" || state === "written" || a.legacy) return { state, ...recorded };
   return { state, why: reading && reading.outcome !== "resolved" ? reading.outcome : a.response!.status, ...recorded };
 }
@@ -2335,6 +2363,7 @@ export function snapshot(v: View) {
         ...(q.multi !== undefined ? { multi: q.multi } : {}),
         ...(q.clears ? { clears: q.clears } : {}), ...(q.bigger !== undefined ? { bigger: q.bigger } : {}),
         ...(q.again ? { again: q.again } : {}), asked_again_by: q.asked_again_by, ...(q.reopens ? { reopens: q.reopens } : {}),
+        ...(q.reopened_by_answer ? { reopened_by_answer: q.reopened_by_answer } : {}),
         results: q.entries ?? [], result_links: q.result_links, topics: q.topics ?? [], ...(q.decided_in ? { decided_in: q.decided_in } : {}),
         ...(q.figures ? { figures: q.figures } : {}),
         ...(q.table ? { table: q.table } : {}),

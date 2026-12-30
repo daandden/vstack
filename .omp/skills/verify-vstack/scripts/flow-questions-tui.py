@@ -24,7 +24,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import urlopen
 
-from flow_native_answers import NativeAnswers, click_point, initial_questions
+from flow_native_answers import NativeAnswers, click_point, initial_questions, question as native_question
 from flow_native_outcomes import CASES as OUTCOME_CASES, CONTINUE, REQUIRED, STEER, NativeOutcomes, non_consent
 
 NOTE = '[data-role="omp.btw.note"]'
@@ -645,6 +645,10 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         first["title"] = "Which fixture path should the form record?"
         second["title"] = "Which optional control should remain unpicked?"
         second["description"] = "Leave this question open in the baseline."
+        if args.headless and native:
+            contribution["items"].extend({"kind": "assumed", "ref": name, "decision": f"Use {name}",
+                                          "pick": f"Keep {name}.", "why": "The fixture uses it."}
+                                         for name in ("local", "remote", "archive"))
     elif args.case in OUTCOME_CASES:
         first = contribution["items"][1]["questions"][0]
         del first["multi"]
@@ -929,11 +933,15 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                         assert html_answers(result[-1]) == {pick_id: choice}, result[-1]
                         assert [(a["name"], a["answer"]) for a in raw["answers"]] == [
                             (pick_id, choice), (optional_id, "")], raw
-                        assert not raw.get("notes"), raw
+                        item = {"kind": "answer", "question": pick_id, "response": {"status": "answered", "picks": [choice[0]]}}
+                        if args.headless:
+                            note, = raw["notes"]
+                            assert note["name"] == pick_id and note["value"] == choice and note["text"] == "D2: ask me", note
+                            item["notes"] = [{"option": choice[0], "text": note["text"], "reading": "Ask about remote access."}]
+                        else:
+                            assert not raw.get("notes"), raw
                         save(out / "observed-native-submit.json", result[-1])
-                        save(out / "normalized-answers.json", {"version": 1, "items": [
-                            {"kind": "answer", "question": pick_id, "response": {"status": "answered", "picks": [choice[0]]}},
-                        ]})
+                        save(out / "normalized-answers.json", {"version": 1, "items": [item]})
                         reply = {"tool": "bash", "args": {"command":
                             f'bun {q(str(cli))} submit {q(str(out / "normalized-answers.json"))} --home "$HOME" {identity}'
                             f' > {q(str(out / "answers-receipt.json"))}'}}
@@ -972,6 +980,10 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                     save(out / "remaining-result.json", result)
                     save(out / "remaining-answer.json", {"version": 1, "items": [
                         {"kind": "answer", "question": second, "response": {"status": "answered", "picks": ["A"]}},
+                        {"kind": "round", "now": "Your note asked to revisit remote access.", "questions": [{
+                            **native_question("revisit", "Should the fixture use remote access?", ["Allow", "Disable"]),
+                            "reopens": receipt["refs"]["remote"], "reopened_by_answer": receipt["refs"]["pick"],
+                        }]},
                     ]})
                     reply = {"tool": "bash", "args": {"command":
                         f'bun {q(str(cli))} submit {q(str(out / "remaining-answer.json"))} --home "$HOME" {identity}'
@@ -1316,7 +1328,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
 
     reader = None
 
-    def capture_pair(label, index, *, advance=False, recorded=None):
+    def capture_pair(label, index, *, advance=False, recorded=None, question_id=None):
         nonlocal reader
         questions = receipt["ask"]["questions"]
         if reader is None:
@@ -1326,7 +1338,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                                       stderr=stack.enter_context((out / "reader.log").open("w")))
         save(out / f"{label}.lease.json", live_presence())
         OutcomeUI().capture(label)
-        print(json.dumps({"label": label, "question": questions[index]["id"],
+        print(json.dumps({"label": label, "question": question_id or questions[index]["id"],
                           "advance": advance, "recorded": recorded}), file=reader.stdin, flush=True)
         if not select.select([reader.stdout], [], [], 16)[0] or reader.stdout.readline().strip() != label:
             raise RuntimeError(f"Reader did not show {label}. See reader.log")
@@ -1422,6 +1434,13 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                 capture_pair("follow-back", 0)
                 OutcomeUI().pick("B. Beta")
                 capture_pair("changed-pick", 0)
+                ctl("key", "n")
+                wait_native("Beta note editor", lambda: "Note for B. Beta" in json.dumps(ctl("tree", FORM)))
+                ctl("type", json.dumps("D2: ask me"))
+                wait_native("D2 note", lambda: "D2: ask me" in json.dumps(ctl("tree", FORM)))
+                tern_shot("reopen-note")
+                ctl("key", "Enter")
+                wait_native("saved Beta note", lambda: "Note for B. Beta" not in json.dumps(ctl("tree", FORM)))
             elif args.omp_tools or offline:
                 OutcomeUI().pick("A. Alpha")
             else:
@@ -1437,9 +1456,20 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                 save(out / "inputs.json", inputs)
                 ctl("key", "Up")
                 ctl("key", "Enter")
-            submit = next(node for node in ctl("tree", FORM + " .sf-btn-label")["nodes"]
-                          if node.get("text") == "Submit")
-            native_click("submit one listed choice", submit)
+            previous = None
+
+            def settled_submit():
+                nonlocal previous
+                node = next((n for n in ctl("tree", FORM + " .sf-btn-label")["nodes"]
+                             if n.get("text") == "Submit"), None)
+                if not node:
+                    return None
+                rect = node["rect"]
+                stable = previous == rect
+                previous = rect
+                return node if stable and ctl("pick", *click_point(rect)).get("rect") == rect else None
+
+            native_click("submit one listed choice", wait_native("stable Submit button", settled_submit))
             submitted.set()
             wait_native("native form and panel closed", lambda: not panel_nodes() and not ctl("tree", FORM)["nodes"])
             save(out / "after-submit.tree.json", ctl("tree"))
@@ -1472,7 +1502,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         answers = recorded_answers(stage)
         assert list(answers) == [first["id"]] and answers[first["id"]]["response"]["picks"] == ["B"], answers
         assert len(stage["rounds"]) == 1 and stage["questions"][1]["open"], stage
-        capture_pair("recorded", 0, recorded="You: Beta")
+        capture_pair("recorded", 1, recorded="You: Beta")
         partial_observed.set()
         card = wait_native("second Ask card", lambda: ctl("tree", FORM)["nodes"])
         assert second["question"] in json.dumps(card) and first["question"] not in json.dumps(card), card
@@ -1794,10 +1824,12 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
         state = published_state(opened)
         stage = published_stage(state, opened)
         save(out / "persisted-state.json", state)
-        assert len(stage["rounds"]) == (2 if answer_case else 1), state
+        assert len(stage["rounds"]) == (2 if answer_case or native and args.headless else 1), state
         expected_ids = [q["id"] for q in receipt["ask"]["questions"]]
         if answer_case:
             expected_ids.append(answer_case.second["refs"]["typed"])
+        elif native and args.headless:
+            expected_ids.append(json.loads((out / "remaining-receipt.json").read_text())["refs"]["revisit"])
         assert [q["id"] for q in stage["questions"]] == expected_ids, stage
         answers = recorded_answers(stage)
         if answer_case:
@@ -1819,6 +1851,12 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                 assert content["revision"] == state["revision"]
                 assert {q["id"]: q["answer"]["response"] for q in content["questions"]
                         if q["stage"] == receipt["stage"] and "response" in q["answer"]} == expected_responses
+                if args.headless:
+                    for questions in (stage["questions"], content["questions"]):
+                        assert questions[0]["answer"]["notes"][0]["text"] == "D2: ask me"
+                        assert questions[-1]["open"] and questions[-1]["reopens"] == "assumed-2"
+                        assert questions[-1]["reopened_by_answer"] == pick
+                    capture_pair("reopened", None, recorded="D2", question_id=answer_receipt["refs"]["revisit"])
         else:
             assert [r["id"] for r in stage["results"]] == [receipt["refs"]["fixture"]], stage
             assert not answers and state["revision"] == receipt["revision"], stage
@@ -1879,6 +1917,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                     assertions.append("closing the form clears the lease without moving the page")
                 if args.headless:
                     assertions.append("the page stays ahead across renewal, follows the second question and back, and records Beta instead of Alpha")
+                    assertions.append("the Beta note D2: ask me reopens D2 in a question linked to the submitted answer")
                     assertions.append("the second card asks only the blank question and both picks settle in one round")
         elif read_fault:
             assertions.append("the unchanged receipt passed the live and ask-status checks before fault injection")

@@ -182,7 +182,9 @@ Use the submitted JSON, not the rendered answer summary. Match each control name
 
 If the result explicitly marks a value as Other, exclude that occurrence from matching even when its words equal a listed option. Copy the marked and unmatched words as returned into `response.text`, alongside any picks for that question. Keep words-only replies separate from the reading below.
 
-Preserve each returned selected-option Note in a Document Result. Link to the question's fragment, name the option by its exact label, and copy the most faithful returned note text. Capture image bytes from the corresponding returned image blocks as [attachments](references/attachments.md) on that Result. Use the note's image markers to associate images with notes. If the bytes are unavailable, record that limit instead of substituting the input file. Notes and images are evidence, not extra picks or answer fields.
+For each selected-option Note, append `{ option, text, reading, images? }` to the answer's `notes`. Map the returned option label to its letter. Copy the returned text exactly. Say what you understood in `reading`. The note never changes the pick. In marker order, put the ids or refs of [image attachments](references/attachments.md) in `images`. Capture bytes from the returned image blocks. If they are missing, record why the image is unavailable instead of substituting the input file.
+
+When the user writes "D2: ask me", find `assumed-2` in `show`. Record the answer first. Publish a question with `reopens: "assumed-2"` and `reopened_by_answer` set to that answer's question id. Explain what the earlier choice was. Ask it through the picker.
 
 `/tree` re-answer changes omp session history. It does not replace an earlier Flow answer, Note, or attachment. For a new decision on the Flow, use a linked round with `again`.
 

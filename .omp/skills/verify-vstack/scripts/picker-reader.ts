@@ -20,14 +20,25 @@ try {
     if (advance) await page.keyboard.press("n");
     const card = page.locator(`[data-stage-card][data-reading="${question}"]`);
     await card.waitFor();
-    await page.waitForURL(`${url}#${question}`);
+    if (!recorded) await page.waitForURL(`${url}#${question}`);
     if (recorded === "cancelled") {
       const content = await (await update!).json();
       if (!content.questions.every((q: any) => q.open && q.answer.response.status === "cancelled")) throw new Error("Expected open cancelled questions");
       await page.getByRole("button", { name: /^Needs you · . of 2$/ }).waitFor();
-    } else if (recorded) await card.getByText(recorded, { exact: true }).waitFor();
+    } else if (recorded === "D2") {
+      await card.getByText("Q3 · Was agent decision D2").waitFor();
+      await card.getByText("You wrote in Q1: “D2: ask me”", { exact: true }).waitFor();
+      const source = card.getByRole("link", { name: "Q1", exact: true });
+      if (await source.getAttribute("href") !== `#${first}`) throw Error("D2 lost its source answer");
+    } else if (recorded) {
+      const row = page.locator(`[data-reading="${first}"]`);
+      await row.getByRole("button", { name: /Q1 .*You: Beta with a note$/ }).click();
+      await row.getByText("You wrote: “D2: ask me”", { exact: true }).waitFor();
+      await row.getByText("The agent reads this as: Ask about remote access.", { exact: true }).waitFor();
+      await card.getByRole("heading", { name: "Which optional control should remain unpicked?" }).waitFor();
+    }
     const tree = await page.locator("main").ariaSnapshot();
-    if (reloaded || (!recorded && updated) || (recorded !== "You: Beta" && tree.includes("You: ")))
+    if (reloaded || (!recorded && updated) || ((!recorded || recorded === "cancelled") && tree.includes("You: ")))
       throw new Error(`Unexpected answer or reload at ${label}`);
     const path = join(out, `${label}.reader`);
     await Bun.write(`${path}.aria.txt`, tree);

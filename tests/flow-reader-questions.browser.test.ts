@@ -195,6 +195,7 @@ test("question context, choices, answers and figures keep their compact themed l
     expect((await enlarged.boundingBox())!.width).toBeGreaterThan(desktopFigure.width);
     expect((await overlay.boundingBox())!.width).toBeGreaterThan(1000);
     expect(await overlay.getByText("Read context before answering.").isVisible()).toBe(true);
+    expect(await overlay.getByRole("button", { name: "Source", exact: true }).innerText()).toBe("Reading path Read context before answering.");
     await capture("enlarged-after-pointer-1280");
     if (proof) await page.screenshot({ path: join(proof, "enlarged-after-pointer-1280-viewport.png") });
     const closeFigure = overlay.getByRole("button", { name: "Close figure", exact: true });
@@ -303,6 +304,11 @@ test("question context, choices, answers and figures keep their compact themed l
         { kind: "answer", question: record.id, response: { status: "answered", picks: ["A"] } },
       ]);
       await question.getByText(`You: ${record.choice}`, { exact: true }).waitFor();
+      const row = question.getByRole("button", { name: /^Q\d+ .*You: A\./ });
+      if (await row.getAttribute("aria-expanded") === "false") await row.click();
+      await question.getByRole("heading", { name: /your pick/ }).waitFor();
+      expect(await row.getByText(`You: ${record.choice}`, { exact: true }).isVisible()).toBe(true);
+      expect(await question.getByText(`You: ${record.choice}`, { exact: true }).count()).toBe(1);
     }
   } finally {
     await browser.close();

@@ -44,6 +44,8 @@ test("question pictures and selectable measurements reflow above choices, each p
     const before = page.getByRole("img", { name: "Before", exact: true }).first();
     const after = page.getByRole("img", { name: "After", exact: true });
     const table = page.getByRole("table");
+    const caption = table.locator("caption");
+    expect(await caption.isVisible()).toBe(false);
     const time = table.getByText("23 ms", { exact: true });
     expect(await time.evaluate(el => getComputedStyle(el).userSelect)).not.toBe("none");
     expect((await before.boundingBox())!.y).toBe((await after.boundingBox())!.y);
@@ -56,6 +58,8 @@ test("question pictures and selectable measurements reflow above choices, each p
     await page.setViewportSize({ width: 400, height: 1200 });
     expect((await before.boundingBox())!.y).toBeLessThan((await after.boundingBox())!.y);
     expect((await before.boundingBox())!.x).toBe((await after.boundingBox())!.x);
+    expect(await caption.isVisible()).toBe(true);
+    expect(await caption.innerText()).toBe("Group");
     for (const row of ["First run", "Second run"]) {
       const block = table.getByRole("row").filter({ hasText: row });
       expect(await block.getByText("Time", { exact: true }).isVisible()).toBe(true);

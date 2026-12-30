@@ -187,7 +187,7 @@ test("a close covers every recorded decision and every visible Assumed pick, wit
     picked(refs.user, "B"),
     answer(refs.note, { status: "answered", text: "Second, obviously." }, { outcome: "resolved", decision: "Second holds.", basis: "The user named it." }),
     answer(refs.auto, { status: "headless", picks: ["A"] }),
-    round(question("storage-reopened", { reopens: refs.storage })),
+    round(question("storage-reopened", { reopens: refs.storage, reopened_by_answer: refs.note })),
   ).json;
   const storageQ = reopen.refs["storage-reopened"];
   const missing = submit("s-1", decide(refs.user, refs.note, refs.auto));

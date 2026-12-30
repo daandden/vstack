@@ -19,7 +19,7 @@ const { groups } = defineProps<{ groups: ReturnType<typeof questionFor>["figures
       <figcaption v-if="group.caption" v-html="inline(group.caption)" />
     </figure>
     <figure v-else class="single">
-      <QuestionFigure :figure="group.figure" :caption-in-row="!!group.caption" />
+      <QuestionFigure :figure="group.figure" :caption-in-row="!!group.caption" :note="group.note" />
       <figcaption v-if="group.caption"><span v-html="inline(group.caption)" /><template v-if="group.note">{{ " " }}<span v-html="inline(group.note)" /></template></figcaption>
     </figure>
   </template>

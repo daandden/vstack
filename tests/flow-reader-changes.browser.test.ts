@@ -180,9 +180,11 @@ test("Progress keeps task evidence reachable without chevrons and Assumed picks 
     const { refs } = f.cli(["submit"], [
       { kind: "task", ref: "run", title: "Check recovered requests", state: "done", evidence: ["All requests succeeded."] },
       { kind: "assumed", ref: "pick", decision: "Keep the same route", pick: "Use the existing route.", why: "All requests succeeded." },
+      { kind: "round", now: "Check the route.", questions: [question("check")] },
+      { kind: "answer", question: "check", response: { status: "answered", picks: ["A"] } },
     ]);
     f.cli(["submit"], [
-      { kind: "round", now: "The earlier route needs a new check.", questions: [{ ...question("new-route"), reopens: refs.pick }] },
+      { kind: "round", now: "The earlier route needs a new check.", questions: [{ ...question("new-route"), reopens: refs.pick, reopened_by_answer: refs.check }] },
       { kind: "answer", question: "new-route", response: { status: "answered", picks: ["A"] } },
     ]);
     const page = await f.browser.newPage();
@@ -191,7 +193,7 @@ test("Progress keeps task evidence reachable without chevrons and Assumed picks 
     const task = progress.getByRole("button", { name: /Check recovered requests/ });
     await progress.getByText("All requests succeeded.", { exact: true }).waitFor();
     await page.getByRole("button", { name: /^1 decision the agent made/ }).click();
-    const decision = page.getByRole("link", { name: "Keep the same route", exact: true });
+    const decision = page.getByRole("link", { name: "D1 Keep the same route", exact: true });
     const label = page.getByRole("heading", { name: /^Decided ·/ });
     const design = [];
     for (const theme of ["Light", "Dark"]) {
@@ -199,7 +201,7 @@ test("Progress keeps task evidence reachable without chevrons and Assumed picks 
       design.push({ theme,
         visibleChevron: await task.locator('.i-lucide-chevron-right').isVisible(),
         secondaryInk: await decision.evaluate(el => getComputedStyle(el).color) === await label.evaluate(el => getComputedStyle(el).color),
-        reopenedDot: await decision.locator("..").getByText("reopened in Q1", { exact: true }).locator(".state-dot").isVisible(),
+        reopenedDot: await decision.locator("..").getByText("reopened in Q2", { exact: true }).locator(".state-dot").isVisible(),
       });
     }
     expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, visibleChevron: false, secondaryInk: true, reopenedDot: true })));
@@ -233,7 +235,11 @@ test("returning readers find new and revised blocks in place without authoring o
     expect(await historicalRow.getByRole("link").getAttribute("href")).toBe("#old-question");
     await index(page).getByText("First visit", { exact: false }).waitFor();
     expect(await links(page)).toEqual([]);
-    const firstOrder = await order(page);
+    const historicalRowOrder = { id: "old-question", historical: true, position: null };
+    const report = { id: seed.refs.report!, historical: false, position: "1" };
+    const route = { id: seed.refs.route!, historical: false, position: "2" };
+    const unchanged = { id: seed.refs.unchanged!, historical: false, position: "3" };
+    expect(await order(page)).toEqual([historicalRowOrder, route, report, unchanged]);
     const beforeViewing = f.cli(["show", "--flow", opened.flow]);
     await capture(page, "first-visit");
     await page.close();
@@ -262,9 +268,9 @@ test("returning readers find new and revised blocks in place without authoring o
     expect(await changeButtons(page).first().innerText()).toContain("Historical");
     expect(await changeButtons(page).first().innerText()).not.toContain("new");
     expect(await changeButtons(page).last().innerText()).toContain("new");
-    const afterOrder = await order(page);
-    expect(afterOrder.slice(0, firstOrder.length)).toEqual(firstOrder);
-    expect(afterOrder[0]).toMatchObject({ id: "old-question", historical: true, position: null });
+    expect(await order(page)).toEqual([
+      historicalRowOrder, report, route, unchanged, { id: changed.refs.new!, historical: false, position: "4" },
+    ]);
     const destinations = ["#old-question", `#${seed.refs.report}-changes-${seed.revision}`, `#${seed.refs.route}`, `#${changed.refs.new}`];
     for (const [i, href] of destinations.entries()) {
       const row = changeButtons(page).nth(i);

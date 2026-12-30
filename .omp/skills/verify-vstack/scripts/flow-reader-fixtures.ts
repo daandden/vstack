@@ -12,6 +12,7 @@ import { answerFixtures } from './flow-reader-answers.ts';
 import { demo, files } from './flow-reader-files.ts';
 import { readerStates } from './flow-reader-states.ts';
 import { scriptQuiz, waitingQuiz } from './flow-reader-quiz.ts';
+import { answerHistory } from './flow-reader-answer-history.ts';
 
 type Flow = Pick<Fixture, 'home' | 'cli' | 'open' | 'stage' | 'send' | 'finish' | 'close' | 'file' | 'migrate'>;
 export type ScreenFixture = (flow: Flow) => {
@@ -61,6 +62,7 @@ export const fixtures: Partial<Record<number, ScreenFixture>> = {
 	...roundFixtures,
 	...answerFixtures,
 	62: measurements, 63: measurements, 64: charts, 65: charts, 66: charts,
+	...answerHistory,
 	48: comparison, 49: comparison, 57: tickets, 58: tickets, 59: timeline,
 	...reviewFixtures,
 	...figures,

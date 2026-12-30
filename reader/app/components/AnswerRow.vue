@@ -14,7 +14,7 @@ function close(event: KeyboardEvent) {
 </script>
 
 <template>
-  <article :id="q.id" :data-reading="q.id" :data-state="q.answer.state" data-stop :data-fold-target="`${id}-toggle`" @keydown.esc="close">
+  <article :id="q.id" :data-reading="q.id" :data-state="q.retired ? 'retired' : q.open ? 'waiting' : q.answer.state" data-stop :data-fold-target="`${id}-toggle`" @keydown.esc="close">
     <Collapsible :id="id" :open="readerFolds.has(id)" @open-change="setReaderFold(id, $event)">
       <section aria-label="Current outcome">
         <CollapsibleTrigger ref="trigger" :id="`${id}-toggle`" :data-reload-focus="id" :data-reader-fold-toggle="id"
@@ -22,7 +22,7 @@ function close(event: KeyboardEvent) {
           <span aria-hidden="true" class="arrow">{{ readerFolds.has(id) ? '⌄' : '›' }}</span>
           <span class="number">Q{{ q.q }}</span>
           <span class="title" v-html="inlineLinkLabel(q.title)" />
-          <span class="outcome"><span class="state-dot" aria-hidden="true" />{{ outcome }}</span>
+          <span class="outcome"><span class="state-dot" aria-hidden="true" />{{ outcome }}<template v-if="q.answer.notes?.length">{{ " " }}<small class="note">with a note</small></template></span>
         </CollapsibleTrigger>
       </section>
       <CollapsiblePanel keep-mounted :data-reader-fold-panel="id">
@@ -50,7 +50,9 @@ function close(event: KeyboardEvent) {
 .number { font-size: var(--text-small); min-inline-size: 3.6ch; }
 [data-open] > .title { font-weight: var(--font-weight-semibold); }
 .outcome { padding-inline-start: calc(1ch + 13px); text-indent: -13px; color: var(--color-subtext0); }
-[data-state="picked"] .outcome { color: var(--color-text); }
+.note { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-subtext0); white-space: nowrap; }
+[data-state="picked"] .outcome { color: var(--color-text); --state: var(--color-yellow-text); }
+[data-state="retired"] .outcome { --state: var(--color-subtext0); }
 .state-dot { vertical-align: 2px; margin-inline-end: 6px; }
 [data-slot="collapsible-panel"] { padding-block-start: var(--spacing-1); padding-inline-start: var(--indent); }
 article:not(:last-child) [data-slot="collapsible-panel"] { padding-block-end: var(--spacing-4); }

@@ -1,6 +1,7 @@
 import type { ComputedRef, InjectionKey } from "vue";
 import type { Flow, QuestionView } from "./flow";
 import type { PickerPresence } from "#flow/host-api.ts";
+import { missingAnswer } from "./answerHistory";
 
 export const roundKey: InjectionKey<ComputedRef<ReturnType<typeof roundFor>>> = Symbol("round");
 
@@ -11,7 +12,19 @@ export function reportedQuestion(flow: Flow, stage: string, pickers: PickerPrese
 }
 
 export function roundFor(flow: Flow, q: QuestionView | undefined, picker?: QuestionView) {
-  if (!q?.open || q.answer.state !== "open") return;
+  if (!q?.open) return;
+  const missed = missingAnswer(q) || missingAnswer(q.again ? flow.question.get(q.again) : undefined);
+  if (missed) {
+    const waiting = flow.stage.get(q.stage)!.asked.filter(other => other.open);
+    const position = waiting.findIndex(other => other.id === q.id);
+    const next = waiting[position + 1];
+    if (waiting.length < 2) return;
+    return {
+      id: q.id, label: `${position + 1} of ${waiting.length} without an answer`, reported: false, earlier: [],
+      links: next ? [{ id: next.id, prefix: "next: ", label: `Q${next.q}${next.short_name ? `, ${next.short_name}` : ""}` }] : [],
+    };
+  }
+  if (q.answer.state !== "open") return;
   const item = flow.stage.get(q.stage)?.items.find(i => i.type === "round" && i.round.id === q.round);
   if (item?.type !== "round" || item.questions.length < 2) return;
   const questions = item.questions;

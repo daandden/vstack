@@ -34,6 +34,10 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
         <span>{{ row.label }}</span><span class="quiet" data-state="waiting">not sent yet</span>
       </ReaderLink>
     </section>
+    <section v-if="entries.unanswered.length" class="reader-card answers" aria-label="Without an answer">
+      <div class="section-label">{{ entries.card ? "Also without an answer" : "Without an answer" }}</div>
+      <AnswerRow v-for="row in entries.unanswered" :key="row.q.id" v-bind="row" />
+    </section>
     <div v-if="stage.parent || stage.children.length" class="meta flex flex-wrap gap-x-3">
       <span v-if="stage.parent">Continues <ReaderLink :href="`#${stage.parent}`">{{ stageLabel(stage.parent) }} <span aria-hidden="true">→</span></ReaderLink></span>
       <span v-if="stage.children.length">Continued in <template v-for="(id, i) in stage.children" :key="id">{{ i ? ", " : "" }}<ReaderLink :href="`#${id}`">{{ stageLabel(id) }} <span aria-hidden="true">→</span></ReaderLink></template></span>
