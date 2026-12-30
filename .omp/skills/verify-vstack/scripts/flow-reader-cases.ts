@@ -265,20 +265,15 @@ export async function states(f: Fixture) {
 	const empty = f.open('A new Stage', 'prototype');
 	await f.view('empty-stage', height, `${empty.live.url}#${empty.stage}`, page => page.getByLabel('Catch-up').getByText('Reviewing the change.').waitFor());
 	const blocked = f.open('Blocked design');
-	const blockerNow = 'The spec is written and cut into five tickets. Three are built.';
-	const blocker = f.send(blocked, round(blockerNow, q('plan', 'Keep the test plan?')), pick('plan'),
+	const blocker = f.send(blocked, round('The spec is written and cut into five tickets. Three are built.', q('plan', 'Keep the test plan?')), pick('plan'),
 		{ kind: 'task', ref: 'trial', title: 'Run the real PikPak test' },
 		{ kind: 'blocker', ref: 'waiting', text: 'supply two PikPak tokens: one that can only read, one that can also write. Create the tokens, then tell the agent in the terminal.', tasks: ['trial'] }).waiting;
 	const openedBlocker = async (page: Page) => {
 		await page.locator(`[id="${blocker}"][aria-expanded="true"]`).waitFor();
 		await page.getByRole('link', { name: 'Run the real PikPak test' }).waitFor();
-		await page.getByRole('region', { name: 'Overview', exact: true }).getByText(blockerNow, { exact: true }).waitFor();
 	};
 	await f.view('blocker', height, blocked.live.url, async page => {
-		await page.getByText(/^First visit in this browser/).waitFor();
-		await page.reload();
-		await page.getByText(/^First visit in this browser/).waitFor({ state: 'hidden' });
-		await button(page, /^Run the real PikPak test.*blocked/).click();
+		await page.getByRole('link', { name: 'See what it holds up' }).click();
 		await openedBlocker(page);
 	}, { check: openedBlocker });
 	const retained = f.migrate('old-notes', [{ type: 'page', id: 'page', title: 'Older notes' }, { type: 'stage', id: 'grill', skill: 'grill-with-docs', state: 'in-progress', order: 1 }, { type: 'background', id: 'earlier', stage: 'grill', title: 'Early notes', summary: 'Historical notes.', sections: [{ heading: 'Notes', body: 'The rationale was recorded before ordering.' }], sources: ['Historical notes'] }]);

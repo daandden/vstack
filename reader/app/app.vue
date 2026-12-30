@@ -42,7 +42,7 @@ let arrived = false;
       <FlowBar :page="page" :flow="flow" />
       <main id="reading" class="grid" :class="{ compact: page.compact, lifecycle: page.lifecycle }" aria-label="Flow content">
         <FlowCatchUp :page="page" :update="page.update" />
-        <FlowOverview />
+        <FlowOverview :dated="!page.shippedInStatus" />
         <StagePanel v-for="st in flow.stages" :key="st.id" :stage="st" :separate-result="st.id === tab ? page.separateResult : undefined" />
         <section id="topics" class="topics-view" data-tab="topics" :hidden="tab !== 'topics'" aria-label="Topic notes">
           <TopicLinks :flow="flow" />

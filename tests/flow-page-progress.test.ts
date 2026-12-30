@@ -99,7 +99,7 @@ test("a delivery Flow is complete only when its tasks are settled and it reached
   p = progressOf(flow);
   expect(p.end_state).toMatchObject({ requested: "shipped", reached: "merge-ready", met: false });
   expect(p.complete).toBe(false);
-  const { refs } = submit("s-1", task("follow-up"), { kind: "end-state", reached: "shipped", evidence: ["merged into main"] }).json;
+  const { refs } = submit("s-1", task("follow-up"), { kind: "end-state", reached: "shipped", evidence: ["merged into main"], have_now: ["The release is on main."] }).json;
   p = progressOf(flow);
   expect(p.end_state.met).toBe(true);
   expect(p.remaining).toEqual([refs["follow-up"]]);

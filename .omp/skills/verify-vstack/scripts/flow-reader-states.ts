@@ -109,7 +109,7 @@ const unordered: ScreenFixture = f => {
 const closed: ScreenFixture = f => {
 	const flow = f.open(title, 'implement-spec', goal, working);
 	f.send(flow, { kind: 'end-state', requested: 'shipped' }, { kind: 'pr', url: 'https://example.test/vstack/pull/631', state: 'merged' });
-	f.send(flow, { kind: 'end-state', reached: 'shipped', evidence: ['#631 merged'] });
+	f.send(flow, { kind: 'end-state', reached: 'shipped', evidence: ['#631 merged'], have_now: ['Agents build web pages with UI SDK.'] });
 	f.finish(flow);
 	f.close(flow);
 	editStoredFlow(f.home, flow.flow, state => { state.lifecycle[0]!.time = '2026-11-26T18:19:00Z'; });

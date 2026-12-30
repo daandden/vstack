@@ -14,8 +14,8 @@ const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-pa
 // Keep these old fragments literal. A removed fold should still open its question.
 const links = {
   shelves: {
-    "#overview": "22 questions",
-    "#overview:decided": "22 questions",
+    "#overview": "22 answers",
+    "#overview:decided": "22 answers",
     "#decided-question-22-toggle": "Reserve a slot on the science shelf?",
     "#stage-1": "Reserve a slot on the atlas shelf?",
     "#round-2": "Reserve a slot on the music shelf?",

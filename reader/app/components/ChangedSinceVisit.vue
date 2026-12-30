@@ -23,11 +23,10 @@ function readVisit(value: string | null, revision: number): Visit | undefined {
   return { revision: saved.revision, blocks };
 }
 
-const changes = computed(() => flow.value && previous.value && !storageUnavailable.value
-  ? changesSinceVisit(flow.value, previous.value) : { entries: [], marked: new Set<string>() });
-const visibleChanges = computed(() => changes.value.entries);
-const visitCount = useState<number | null>("overview-visit-count");
-watchEffect(() => { visitCount.value = storageUnavailable.value || !previous.value || visibleChanges.value.length ? visibleChanges.value.length : null; });
+const SHOWN = 5;
+const changes = computed(() => flow.value && previous.value && !storageUnavailable.value ? changesSinceVisit(flow.value, previous.value) : []);
+const visitCount = useState<number>("overview-visit-count", () => 0);
+watchEffect(() => { visitCount.value = changes.value.length; });
 onReaderReload("visit", () => previous.value ?? null);
 
 onMounted(() => {
@@ -50,20 +49,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <OverviewNeedsYou v-if="flow?.waiting.count" :flow="flow" :marked="changes.marked" />
-  <nav v-if="storageUnavailable || !previous || visibleChanges.length" id="overview:visit-row" data-stop aria-label="Changed since you last looked">
-    <h2 class="overview-label">Changed since you last looked<span v-if="visibleChanges.length"> · {{ visibleChanges.length }}</span></h2>
-    <p v-if="storageUnavailable" class="quiet">Browser-local viewing state is unavailable. This visit cannot be remembered.</p>
-    <p v-else-if="!previous" class="quiet">First visit in this browser. This revision is remembered locally for your next visit.</p>
-    <template v-else>
-      <ul class="list-none">
-        <li v-for="change in visibleChanges.slice(0, 3)" :key="change.id"><VisitChangeRow :change="change" /></li>
-      </ul>
-      <ReaderFold v-if="visibleChanges.length > 3" id="overview:more-changes" :label="`${visibleChanges.length - 3} more`">
-        <ul v-if="readerFolds.has('overview:more-changes')" class="list-none">
-          <li v-for="change in visibleChanges.slice(3)" :key="change.id"><VisitChangeRow :change="change" /></li>
-        </ul>
-      </ReaderFold>
-    </template>
-  </nav>
+  <section v-if="storageUnavailable || changes.length" id="overview:visit-row" class="reader-card" data-stop aria-label="New since you last looked">
+    <div class="section-label">New since you last looked</div>
+    <p v-if="storageUnavailable" class="quiet">This browser does not keep your last visit, so the page cannot compare.</p>
+    <VisitChangeRow v-for="change in changes.slice(0, SHOWN)" :key="change.id" :change="change" />
+    <ReviewRow v-if="changes.length > SHOWN" id="overview:more-changes-toggle" :label="`Show ${changes.length - SHOWN} more`">
+      <div v-if="readerFolds.has('overview:more-changes-toggle-row')">
+        <VisitChangeRow v-for="change in changes.slice(SHOWN)" :key="change.id" :change="change" />
+      </div>
+    </ReviewRow>
+  </section>
 </template>

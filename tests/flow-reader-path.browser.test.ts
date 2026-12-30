@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
+import { openProgress } from "./support/reader-layout.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-path-")));
@@ -79,8 +80,8 @@ test("old work has no invented goal or sentence and an added goal does not close
     await page.goto(opened.live.url);
     const head = page.getByLabel("Catch-up");
     expect(await head.innerText()).toBe("Nothing is waiting on you.");
-    const progress = page.getByRole("button", { name: /^Progress/ });
-    await progress.click();
+    const progress = await openProgress(page);
+    await progress.focus();
     cli(["submit"], [{ kind: "goal", text: "Read the report." }]);
     await head.getByText("Goal: Read the report.").waitFor();
     expect(await progress.getAttribute("aria-expanded")).toBe("true");

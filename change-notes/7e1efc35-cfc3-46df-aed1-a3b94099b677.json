@@ -3,6 +3,7 @@
   "level": "patch",
   "entries": [
     "The Flow page shows only the current Flow. The All tasks page is gone. Existing Flow links still open their Flow.",
+    "The Overview shows finished, current and planned steps, which tickets and tasks changed since your last visit, and each Stage's decisions in one row. A shipped task starts with what you have now. Tasks and checks moved to Progress in the Contents menu.",
     "A running Stage shows ticket dependencies and what agents are doing. See the steps only you can take, open the build timeline, and expand older answers or failed checks in place.",
     "Answer a quiz in the picker or skip it. The Flow page keeps your original grade if the right answer changes. Script Results show what to run, what stays behind and how to check the outcome.",
     "After you answer, the next question comes first. Open an answer row to see the full question. Only the letters you picked turn yellow.",

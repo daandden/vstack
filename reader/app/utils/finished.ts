@@ -4,7 +4,7 @@ import { shortReadingTime } from "./format";
 
 type Round = Extract<ReadingSection, { type: "round" }>;
 type Block = Round["blocks"][number];
-const day = (time: string) => shortReadingTime(time).replace(/ \d\d:\d\d$/, "");
+export const day = (time: string) => shortReadingTime(time).replace(/ \d\d:\d\d$/, "");
 
 export function finishedStatus(stage: StageView) {
   if (!stage.result) return stage.status;
@@ -35,7 +35,7 @@ export function changesAfter(flow: Flow, stage: StageView) {
   return Array.from(changes, ([id, text]) => ({ id, text }));
 }
 
-function questionRow(flow: Flow, blocks: Block[]) {
+export function questionRow<B extends { id: string }>(flow: Flow, blocks: B[]) {
   const questions = blocks.map(block => flow.question.get(block.id)!);
   const last = questions.at(-1)!;
   const first = flow.rounds.get(questions[0]!.round)!;
@@ -66,7 +66,7 @@ function questionRow(flow: Flow, blocks: Block[]) {
     options: `${last.options.length} ${last.options.length === 1 ? "option" : "options"}${reading?.outcome === "resolved" && !reading.maps_to ? ", none matched your words" : ""}`,
   };
 }
-export type FinishedQuestion = ReturnType<typeof questionRow>;
+export type FinishedQuestion = ReturnType<typeof questionRow<Block>>;
 
 export function finishedSections(flow: Flow, stage: StageView, sections: ReadingSection[]) {
   const attempts = new Map<number, Block[]>();

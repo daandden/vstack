@@ -6,7 +6,17 @@ The Flow title in the bar links to **Overview**. The bar also names the current 
 
 The **Needs you** pill counts open questions and blockers that no question covers in this Flow. If only you can clear a blocker, press the pill to see the steps, what the agent tried and which work waits. If omp closed the agent's session before its Stage was finished, the pill counts that too and opens the Stage. Otherwise it opens the oldest waiting item, even in another Stage. The pill disappears when nothing waits on you in this Flow.
 
-A link with no fragment opens **Overview**. Every view starts with the recorded goal, if any, and one status line that says what needs your attention. On the Overview, **Needs you** lists everything waiting on you. The Overview then shows **Changed since you last looked**, **Status** with its **Progress** fold, the ticket map when recorded, and **Decided**. Progress keeps authored reports separate from the host's read-only observations.
+A link with no fragment opens **Overview**. Every view starts with the recorded goal, if any, and one status line that says what needs your attention. On the Overview, that line links to the question, blocker or stopped Stage it names.
+
+The Overview lets you catch up on the whole task:
+
+- **What you have now** comes first once the task has shipped, with its pull requests.
+- **Where it stands** links the finished and current Stages and names the planned steps. It draws a small set of tickets as a map and lists a larger set as rows. Once the task has shipped or closed, the heading reads **How it got there**.
+- **New since you last looked** lists what changed after your last visit.
+- **Decided so far** has one row for each Stage with its answer count and short result. Open a row to read its questions in place. **Agent decisions** lists what the agent chose for you.
+- **Later, not a ticket yet** lists ideas for after the current tickets.
+
+Choose **Progress** in **Contents** to read the recorded tasks, pull requests and checks. It keeps authored reports separate from the host's read-only observations.
 
 A red **Stopped** line means that omp closed the session before the work was done. The line names the ticket in progress and the saved ones. Open the session again and type "continue". A crash leaves no such line. When you stop a task yourself, the line turns grey and gives your reason and what is kept. A closed task has a green line with its close time and, if it shipped, the merged pull requests. After a task is opened again, the Overview says what for, and your earlier decisions still count.
 
@@ -18,11 +28,11 @@ In a round with several questions, follow the short links on the card to read ah
 
 Open an answer to read your note and the agent's interpretation separately. A superseded question links to its latest attempt. A timeout, closed picker, or empty answer leaves the question waiting. A question the agent took back shows the reason.
 
-Open the list of agent decisions on Overview. To reopen D2, write "D2: ask me" in a picker note. The new question links to your answer. D2 stays in history and the other numbers stay the same.
+Open **Agent decisions** on the Overview. To reopen D2, write "D2: ask me" in a picker note. The new question links to your answer. D2 stays in history and the other numbers stay the same.
 
 Corrections also mark Backgrounds, Topic notes, question context, answer readings, Assumed picks, and close decisions. Follow **Correction** to the published replacement and its reciprocal link to return. A corrected answer reading is current in Overview and the question's answer area. **Original agent reading, no longer current** retains the earlier interpretation beside the unchanged user response. Affected historical summaries keep their recorded text and provenance, mark that a Correction affects them, and show the current answer separately. A withdrawal grants no permission. A new decision still needs an explicit re-ask.
 
-**Changed since you last looked** shows up to three new or revised entries and folds the rest into a count. Items already under **Needs you** get a marker instead of a second row. A first visit or unavailable browser storage gets a notice. The comparison uses browser-local state and changes no shared Flow records.
+**New since you last looked** names each new or revised entry, and each ticket or task that changed state, with its new state. It shows five rows and folds the rest. Anything that waits on you stays under **Needs you** instead. The list is absent on a first visit and when nothing changed. If the browser cannot keep your last visit, a notice says so. The comparison uses browser-local state and changes no shared Flow records.
 
 Open **Compare revisions** on a revised Result and choose an earlier snapshot. The comparison lists changed fields with removals struck through and additions underlined. **Open revision** opens the full earlier snapshot, with its citations and attachments. The current Result remains at its original link.
 

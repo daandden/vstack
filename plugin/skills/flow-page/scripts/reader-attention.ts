@@ -18,11 +18,6 @@ export function currentStop(stage: Pick<Stage, "stops">): SessionStop | undefine
   return last?.continued ? undefined : last;
 }
 
-export function blockerClearLabel(blocker: Pick<Blocker, "tasks">): string {
-  const count = new Set(blocker.tasks).size;
-  return count ? `unblocks ${count} ${count === 1 ? "task" : "tasks"}` : "clears a blocker";
-}
-
 export function waitingQuestion<Q extends Pick<Question, "id" | "title">>(q: Q, round?: Round) {
   const timestamp = round?.time ? Date.parse(round.time) : NaN;
   return { id: q.id, title: q.title, q, timestamp, time: Number.isFinite(timestamp) ? round?.time : undefined };

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import { setReaderTheme, openReader, stagesButton } from "./support/reader-layout.ts";
+import { openProgress, openReader, setReaderTheme, stagesButton } from "./support/reader-layout.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-foundation-")));
@@ -188,7 +188,7 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
       await capture(page, `closed/${theme}`);
       await (await openReader(page)).getByText(/^closed /).waitFor();
       await page.keyboard.press("Escape");
-      await page.locator('[id="overview:progress-row"]').click();
+      await openProgress(page);
       await page.getByRole("region", { name: "Delivery observations and reports" }).getByText(/^Git(?: ·|$)/).waitFor();
       await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
@@ -211,7 +211,7 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
       await page.goto(`${reopened.live.url}#overview`);
       await (await openReader(page)).getByText(/^reopened /).waitFor();
       await page.keyboard.press("Escape");
-      await page.locator('[id="overview:progress-row"]').click();
+      await openProgress(page);
       await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
       await stagesButton(page).click();
@@ -231,9 +231,7 @@ test("Overview and Progress keep PR capitalized in the End state", async () => {
   const page = await browser.newPage();
   try {
     await page.goto(`${opened.live.url}#overview`);
-    const progress = page.getByRole("button", { name: /^Progress/ });
-    expect(await progress.innerText()).toContain("open PR");
-    await progress.click();
+    expect(await (await openProgress(page)).innerText()).toContain("open PR");
     const end = await page.getByRole("button", { name: /^Wanted end:/ }).innerText();
     expect(end).toContain("Wanted end: open PR");
     expect(end).toContain("Open PR");
@@ -270,20 +268,18 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     expect(policy).not.toContain("'unsafe-eval'");
     expect(policy.split("script-src")[1]!.split(";")[0]).not.toContain("'unsafe-inline'");
     const overview = page.getByRole("region", { name: "Overview", exact: true });
-    const progressRow = overview.getByRole("button", { name: /^Progress/ });
-    expect(await progressRow.getAttribute("aria-expanded")).toBe("false");
-    expect(await overview.getByRole("region", { name: "Needs you · 1" }).isVisible()).toBe(true);
+    expect(await overview.getByRole("button", { name: /^Progress/ }).count()).toBe(0);
+    expect(await page.getByRole("link", { name: "Open Implement Q1" }).getAttribute("href")).toBe(`#${submitted.refs.choice}`);
     expect(await page.getByRole("contentinfo").count()).toBe(0);
     const settings = await openReader(page);
     expect(await settings.getByText(`Revision ${submitted.revision}`, { exact: true }).isVisible()).toBe(true);
     await settings.getByRole("group", { name: "Color theme" }).waitFor();
     await page.keyboard.press("Escape");
     expect(await page.getByRole("link", { name: "Reader foundation", exact: true }).innerText()).toBe("Reader foundation");
-    await progressRow.click();
+    await openProgress(page);
     await overview.getByRole("button", { name: /^Wanted end:/ }).click();
     await overview.getByRole("region", { name: "Authored progress", exact: true }).getByText("1 active", { exact: false }).waitFor();
     expect(await overview.getByRole("region", { name: "Delivery observations and reports", exact: true }).isVisible()).toBe(true);
-    await overview.getByText("First visit in this browser", { exact: false }).waitFor();
     await stagesButton(page).click();
     const stageList = page.getByRole("dialog", { name: "Stages" });
     expect(await stageList.getByRole("link", { name: /^Implement\b/ }).getAttribute("href")).toBe(`#${opened.stage}`);
@@ -316,10 +312,9 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
       await capture(page, `${label!.toLowerCase()}-stage`);
       await page.getByRole("navigation", { name: "Flow navigation", exact: true }).locator('a[href="#overview"]').click();
       const progress = page.getByRole("region", { name: "Authored progress" });
-      if (!(await progress.isVisible())) await page.locator('[id="overview:progress-row"]').click();
+      if (!(await progress.isVisible())) await openProgress(page);
       await page.locator("#observations").waitFor();
       expect(await page.locator("#progress").innerText()).toContain("1 active");
-      expect(await overview.getByRole("heading", { name: /Decided ·/ }).isVisible()).toBe(true);
       await capture(page, `${label!.toLowerCase()}-overview`);
       await stagesButton(page).click();
       await page.getByRole("dialog", { name: "Stages", exact: true }).getByRole("link", { name: /^Implement\b/ }).click();
@@ -373,7 +368,7 @@ test("Overview distinguishes active work from Needs you in both themes", async (
       const page = await context.newPage();
       await page.goto(opened.live.url);
       const overview = page.getByRole("region", { name: "Overview", exact: true });
-      await overview.getByRole("button", { name: /^Progress/ }).click();
+      await openProgress(page);
       const progress = overview.getByRole("region", { name: "Authored progress" });
       const reports = overview.getByRole("list", { name: "Pull requests and checks", exact: true });
       const rows = {
@@ -427,7 +422,7 @@ test("observed Progress gives open pull requests and passed and failed checks th
         }])),
       }));
       await page.goto(live.url);
-      await page.getByRole("button", { name: /^Progress/ }).click();
+      await openProgress(page);
       const reports = page.getByRole("list", { name: "Pull requests and checks", exact: true });
       for (const [suffix, state] of [["PR", "open"], ["tests", "passed"], ["lint", "failed"]]) {
         const button = reports.getByRole("button", { name: `Reported ${suffix} ${state} · reported by the agent`, exact: true });

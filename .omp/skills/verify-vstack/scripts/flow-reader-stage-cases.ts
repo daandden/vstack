@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from 'playwright-core';
 import { button, themes, unfold, type Fixture, type Receipt } from './flow-reader-capture.ts';
+import { openProgress, savedVisit } from '../../../../tests/support/reader-layout.ts';
 
 const title = 'UI SDK and OpenPencil';
 const now = 'UI SDK for controls and OpenPencil for design are settled.';
@@ -160,7 +161,7 @@ async function seedShipped(f: Fixture, beforeAnswers?: (flow: Receipt, q7: strin
 		const refs = f.send(stage, ...Array.from({ length: picks }, () => assumed(n++)), round(status, ...ids.map((ref, i) => q(ref, `Keep supporting item ${i + 1}?`))),
 			...(shipped ? [...['Write the spec', 'Build the design skill', 'Run the real PikPak test', 'Update the docs'].map(title => ({ kind: 'task', title, state: 'done', evidence: ['The fixture marks this task checked.'] })),
 				{ kind: 'pr', ref: 'pr', title: '#612 UI SDK recipe', url: 'https://example.test/pull/612', state: 'merged' },
-				{ kind: 'end-state', requested: 'shipped', reached: 'shipped', evidence: ['The pull request is merged.'] }] : []));
+				{ kind: 'end-state', requested: 'shipped', reached: 'shipped', evidence: ['The pull request is merged.'], have_now: ['Agents build web pages with UI SDK.'] }] : []));
 		f.send(stage, ...ids.map(ref => pick(refs[ref]!)));
 		f.finish(stage);
 	}
@@ -459,7 +460,7 @@ async function laterFlow(f: Fixture) {
 }
 
 const firstVisit = async (f: Fixture, pages: { page: Page }[], target: string) => {
-	for (const { page } of pages) { await f.go(page, target); await page.getByText('First visit in this browser', { exact: false }).waitFor(); await page.goto('about:blank'); }
+	for (const { page } of pages) { await f.go(page, target); await savedVisit(page); await page.goto('about:blank'); }
 };
 
 async function overview(f: Fixture) {
@@ -474,22 +475,23 @@ async function overview(f: Fixture) {
 		f.send(general, round(now, q('eight', themeTitle)), { ...doc('reply2', 'Reply · what agent access means', 'The agent can read and operate the controls.'), revises: first.reply }, topic('bridge', 'agent bridge'));
 		for (const [i, { page, errors }] of pages.entries()) {
 			await f.go(page, url(general));
-			const changed = page.getByRole('heading', { name: 'Changed since you last looked · 2' });
-			await changed.waitFor();
+			const changed = page.getByRole('region', { name: 'New since you last looked' });
 			await f.shot('return', page, themes[i]!, { errors, check: async () => {
-				await changed.waitFor();
-				await button(page, /^Reply · what agent access means.*revised/).and(page.locator('[aria-expanded=false]')).waitFor();
-				await button(page, /^Topic note · agent bridge.*new/).and(page.locator('[aria-expanded=false]')).waitFor();
+				await changed.getByRole('link', { name: 'Document revised →' }).waitFor();
+				await changed.getByRole('link', { name: 'Topic note new →' }).waitFor();
 			} });
 		}
 	} finally { await Promise.all(pages.map(({ page }) => page.context().close())); }
 	f.newProject('shipped');
 	const old = await seedShipped(f);
-	const decidedHeading = (page: Page) => page.getByRole('heading', { name: 'Decided · 22 questions, 16 agent decisions' }).waitFor();
+	const decided = async (page: Page) => {
+		const card = page.getByRole('region', { name: 'Decided', exact: true });
+		for (const name of [/^Grill with docs 10 answers/, /^Prototype 3 answers/, /^Implement spec 9 answers/, /^Agent decisions 16/]) await card.getByRole('button', { name }).waitFor();
+	};
 	await f.view('old', 1100, url(old), async page => {
-		await page.reload(); await decidedHeading(page);
-		await unfold(page, /^Grill with docs · 10 questions/);
-	}, { check: async page => { await decidedHeading(page); await expanded(page, /^Grill with docs · 10 questions/); } });
+		await page.reload(); await decided(page);
+		await unfold(page, /^Grill with docs 10 answers/);
+	}, { check: async page => { await decided(page); await expanded(page, /^Grill with docs 10 answers/); } });
 
 	const project = f.newProject('observations');
 	const git = (...args: string[]) => {
@@ -515,26 +517,20 @@ async function overview(f: Fixture) {
 			await firstVisit(f, pages, url(late));
 			change();
 			for (const [i, { page, errors }] of pages.entries()) {
-				await f.go(page, url(late)); await unfold(page, /^Progress /); await unfold(page, /^3 decisions the agent made/);
+				await f.go(page, url(late)); await openProgress(page); await unfold(page, /^Agent decisions /);
 				const ready = async (page: Page) => {
 					const list = page.getByRole('list', { name: 'Pull requests and checks', exact: true });
 					await list.getByRole('listitem').filter({ hasText: /reader tests.*passed/ }).waitFor();
 					await list.getByRole('listitem').filter({ hasText: /e2e.*pending · reported by the agent/ }).waitFor();
 					await list.getByText(/Git · flow-page-ui at /).waitFor();
 					if (await list.getByText('stale', { exact: true }).count()) throw Error('Current Progress capture has stale observations');
-					await page.getByRole('figure').getByRole('img').locator('svg').waitFor();
-					await button(page, /^Topic note · agent bridge.*new/).waitFor();
-					const wait = button(page, /^Q11.*Run the real PikPak test/);
-					if (/\bnew\b/.test(await wait.innerText())) throw Error('The already seen question is marked new');
-					await expanded(page, /^Progress /); await expanded(page, /^3 decisions the agent made/);
+					await page.getByRole('region', { name: 'Where it stands' }).getByText('3 of 5 done').waitFor();
+					await page.getByRole('link', { name: 'Topic note new →' }).waitFor();
+					await page.getByRole('link', { name: 'Open Implement spec Q11' }).waitFor();
+					await expanded(page, /^Progress /); await expanded(page, /^Agent decisions /);
 				};
 				await ready(page);
 				await f.shot('expanded', page, themes[i]!, { errors, check: ready });
-				for (const [name, label] of [['open-wait', /Q11.*Run the real PikPak test/], ['more-changes', '1 more'], ['more-decisions', '9 more questions']] as const) {
-					const control = button(page, label).first(); await control.click();
-					await f.shot(name, page, themes[i]!, { errors, check: () => control.and(page.locator('[aria-expanded=true]')).waitFor() });
-					await control.click();
-				}
 			}
 		} finally { await Promise.all(pages.map(({ page }) => page.context().close())); }
 		for (const [key, path, status] of [['not-seen', 'pending', 'not seen yet'], ['not-set-up', '', 'not set up'], ['unreadable', 'unreadable', 'could not be read']] as const) {
@@ -546,14 +542,14 @@ async function overview(f: Fixture) {
 			const flow = f.open(title, 'implement-spec');
 			f.send(flow, { kind: 'task', title: 'Update the docs' });
 			const check = progressState('Delivery observations and reports', `CI ${status}`);
-			await f.view(`progress-${key}`, 1320, url(flow), page => unfold(page, /^Progress /), { check });
+			await f.view(`progress-${key}`, 1320, url(flow), async page => { await openProgress(page); }, { check });
 		}
 		f.newProject('progress-thread');
 		for (const [value, label] of [['active', 'active'], ['skipped', 'skipped'], ['inapplicable', 'does not apply']] as const) {
 			const flow = f.open(`Update docs: ${label}`, 'implement-spec');
 			f.send(flow, { kind: 'task', title: 'Update the docs', state: value, ...(value === 'active' ? {} : { reason: 'The fixture does not need a docs update.' }) });
 			const check = progressState('Authored progress', `Update the docs ${label}`);
-			await f.view(`progress-task-${value}`, 1320, url(flow), page => unfold(page, /^Progress /), { check });
+			await f.view(`progress-task-${value}`, 1320, url(flow), async page => { await openProgress(page); }, { check });
 		}
 	} finally { pending.resolve(); provider.stop(true); }
 }
@@ -666,13 +662,13 @@ async function menus(f: Fixture) {
 		change();
 		for (const [i, { page, errors }] of pages.entries()) {
 			await f.go(page, url(late));
-			await page.getByRole('heading', { name: 'Changed since you last looked · 4' }).waitFor();
+			await page.getByRole('region', { name: 'New since you last looked' }).waitFor();
 			await openMenu('Contents')(page);
 			await f.shot('editorial-contents', page, themes[i]!, { errors, check: async page => {
 				await menuOpen('Contents')(page);
 				const menu = page.getByRole('dialog', { name: 'Contents', exact: true });
 				if (await menu.getByRole('link', { name: /Q11|Run the real PikPak test/ }).count()) throw Error('Overview Contents lists a question outside its section');
-				await page.getByRole('dialog', { name: 'Contents', exact: true }).getByText('Changed since you last looked', { exact: true }).waitFor();
+				await page.getByRole('dialog', { name: 'Contents', exact: true }).getByRole('link', { name: 'New since you last looked 4', exact: true }).waitFor();
 			} });
 		}
 	} catch (error) { f.report('editorial-contents', error); }

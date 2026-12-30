@@ -25,7 +25,7 @@ type Facts = {
   working?: Message;
   reopened?: { lead: string; detail: string };
   invitation?: boolean;
-  finished?: Message & { decided?: string };
+  finished?: Message & { decided?: string; shipped?: string };
 };
 
 export type StatusLine = {
@@ -33,6 +33,7 @@ export type StatusLine = {
   lead: string;
   detail?: string;
   decisions?: string;
+  open?: { id: string; label: string };
 };
 
 export function statusLine(facts: Facts): StatusLine {
@@ -60,6 +61,10 @@ export function statusLine(facts: Facts): StatusLine {
     state: "unknown", lead: "No topics yet.", detail: "The agent writes one when several questions depend on the same finding.",
   };
   if (!facts.review && facts.working && facts.reopened) return { state: "in-progress", ...facts.reopened };
+  if (!facts.review && !facts.working && facts.finished?.shipped) {
+    const { shipped, sentence } = facts.finished;
+    return { state: "finished", lead: `Shipped on ${shipped}.`, detail: `${sentence ? `${sentence.replace(/[^.!?]$/, "$&.")} ` : ""}Nothing is waiting on you.` };
+  }
   if (!facts.review && !facts.working && facts.finished?.decided) {
     return { state: "finished", lead: `Decided on ${facts.finished.decided}:`, detail: facts.finished.sentence };
   }

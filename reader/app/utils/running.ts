@@ -7,24 +7,39 @@ import { ticketName as ticketId } from "./stopped";
 
 const ticketStates = {
   resolved: ["done", "green"], claimed: ["in progress", "blue"], blocked: ["waits", "subtext0"],
-  frontier: ["ready", "subtext0"], "out-of-scope": ["out of scope", "subtext0"],
+  frontier: ["not started", "subtext0"], "out-of-scope": ["out of scope", "subtext0"],
 } as const;
+const MAP_COLUMNS = 3, MAP_TICKETS = 8, MAP_TITLE = 30, MAP_STATUS = 33;
 
-function ticketMap(tickets: WayfinderTicket[], halted: boolean) {
+export function ticketMap(flow: WorkFlow, tickets: WayfinderTicket[], halted: boolean) {
   const ids = new Map(tickets.map((t, i) => [t.id, `t${i}`]));
   const source = ["flowchart LR"];
+  const waits = (id?: string) => !!id && (flow.question.get(id)?.open || flow.progress.blockers.some(b => b.id === id && !b.resolved));
   const nodes = tickets.map(ticket => {
     const id = ids.get(ticket.id)!;
     source.push(`${id}[${id}<br/>status]`);
+    const waiting = !flow.closed && ticket.state !== "resolved" && ticket.state !== "out-of-scope" && waits(ticket.waits_for);
     const stopped = halted && ticket.state === "claimed";
-    const [state, colour] = stopped ? ["stopped", "subtext0"] as const : ticketStates[ticket.state];
-    const activity = ticket.state === "claimed" && !stopped ? ticket.now ?? state : ticket.now ? `${state}, ${ticket.now}` : state;
-    const status = `${ticketId(ticket.id)} · ${activity}`;
+    const [state, colour] = waiting ? ["waits for you", "peach"] as const : stopped ? ["stopped", "subtext0"] as const : ticketStates[ticket.state];
+    const activity = waiting ? state : ticket.state === "claimed" && !stopped ? ticket.now ?? state : ticket.now ? `${state}, ${ticket.now}` : state;
+    const number = ticketId(ticket.id);
     const after = ticket.blockers.length ? ` · after ${ticket.blockers.map(ticketId).join(", ")}` : "";
-    return { id, title: ticket.title, status, after, colour };
+    return {
+      id, ticket: ticket.id, title: ticket.title, number, activity, status: `${number} · ${activity}`, after, colour, state: ticket.state,
+      link: /^https?:\/\//i.test(ticket.url) ? ticket.url : undefined, url: ticket.url,
+    };
   });
   for (const t of tickets) for (const dep of t.blockers) source.push(`${ids.get(dep)} --> ${ids.get(t.id)}`);
-  return { nodes, source: source.join("\n"), name: nodes.map(n => `${n.title}, ${n.status}${n.after}`).join("; ") };
+  const depths = new Map<string, number>();
+  const blockers = new Map(tickets.map(t => [t.id, t.blockers]));
+  const depth = (id: string): number => {
+    let value = depths.get(id);
+    if (value === undefined) depths.set(id, value = 1 + Math.max(0, ...blockers.get(id)!.map(depth)));
+    return value;
+  };
+  const fits = nodes.length <= MAP_TICKETS && nodes.every(n => n.title.length <= MAP_TITLE && n.status.length <= MAP_STATUS)
+    && tickets.every(t => depth(t.id) <= MAP_COLUMNS);
+  return { nodes, fits, source: source.join("\n"), name: nodes.map(n => `${n.title}, ${n.status}${n.after}`).join("; ") };
 }
 export type TicketMap = ReturnType<typeof ticketMap>;
 
@@ -66,7 +81,7 @@ function checkSeries(checks: Numbered[], flow: WorkFlow, halted: boolean) {
 }
 export type RunRow = Extract<ReturnType<typeof checkSeries>["rows"][number], { evidence: string[] }>;
 
-type WorkFlow = Pick<Content, "progress" | "wayfinder"> & { closed: boolean; question: Map<string, QuestionView>; stage: Map<string, StageView> };
+export type WorkFlow = Pick<Content, "progress" | "wayfinder"> & { closed: boolean; question: Map<string, QuestionView>; stage: Map<string, StageView> };
 export function runningWork(flow: WorkFlow, stage: StageView) {
   const { progress, closed } = flow;
   const halted = closed || !!currentStop(stage);
@@ -86,7 +101,7 @@ export function runningWork(flow: WorkFlow, stage: StageView) {
     runs.set(check.name, group);
   }
   const tickets = flow.wayfinder?.stage === stage.id ? flow.wayfinder.tickets : undefined;
-  const map = tickets?.length ? ticketMap(tickets, halted) : undefined;
+  const map = tickets?.length ? ticketMap(flow, tickets, halted) : undefined;
   const checks = Array.from(runs.values(), group => checkSeries(group, flow, halted));
   const completed = map ? progress.tasks.filter(t => t.stage === stage.id && t.state === "done").map(t => ({
     id: `${t.id}-done`, label: t.title, count: t.evidence[0], evidence: t.evidence,

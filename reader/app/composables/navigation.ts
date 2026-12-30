@@ -43,6 +43,10 @@ function findTarget(id: string): HTMLElement | null {
       el = document.getElementById(`${target ?? owner.id}-context`);
     }
   }
+  if (!el) {
+    const record = /^(?:waiting-|overview:change:)(.+?)(?:-topic)?(?:-toggle)?$/.exec(id)?.[1];
+    if (record) return findTarget(record);
+  }
   const seen = new Set([id]);
   for (let alias = flow.value?.aliases.get(id); !el && alias && !seen.has(alias); alias = flow.value?.aliases.get(alias)) {
     seen.add(alias);

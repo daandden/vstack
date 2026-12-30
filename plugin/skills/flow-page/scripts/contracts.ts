@@ -357,10 +357,23 @@ export const contributionKinds: Record<string, Contract> = {
   }),
   goal: item({ text: string }),
   status: item({ sentence: string }, { verdict: string, answers: object({ through: ref, result: string }) }),
-  wayfinder: item({ tickets: array(optional({ id: string, title: string, url: string, state: enumeration("resolved", "frontier", "blocked", "claimed", "out-of-scope"), blockers: array(string, 0) }, { now: string }), 0) }),
+  wayfinder: item({ tickets: array(optional({ id: string, title: string, url: string, state: enumeration("resolved", "frontier", "blocked", "claimed", "out-of-scope"), blockers: array(string, 0) }, { now: string, waits_for: { ...ref, selection: "the question or blocker of the user that holds up this ticket" } }), 0) }),
+  plan: {
+    ...item({}, { next: { ...strings, min: 0, selection: "planned steps after the current Stage, in order" }, later: { ...strings, min: 0, selection: "ideas that are not tickets yet" } }),
+    check: (value, path) => value.next === undefined && value.later === undefined
+      ? [{ code: "required_field", path, message: "give next, later, or both", allowed: "next or later" }] : [],
+  },
   task: update("task", item({ title: string }, { ref, state: taskStates, evidence: strings, reason: string }), item({ task: ref }, { state: taskStates, evidence: strings, reason: string })),
   blocker: update("blocker", item({ text: string }, { ref, tasks: strings, user: userAction }), item({ blocker: ref, resolved: string })),
-  "end-state": item({}, { requested: enumeration(...END_STATES, "none"), reached: enumeration(...END_STATES), evidence: strings }),
+  "end-state": {
+    ...item({}, {
+      requested: enumeration(...END_STATES, "none"), reached: enumeration(...END_STATES), evidence: strings,
+      have_now: { ...strings, selection: "required with reached: shipped; one line for each thing that the user has now" },
+    }),
+    check: ({ reached, have_now }, path) => reached === "shipped"
+      ? have_now === undefined ? [{ code: "required_field", path: `${path}.have_now`, message: "say what the user has now that the work has shipped", allowed: strings.expected }] : []
+      : have_now === undefined ? [] : [{ code: "invalid_value", path: `${path}.have_now`, message: "have_now goes with reached: shipped" }],
+  },
   pr: update("pr", item({ url: string, state: prStates }, { ref, title: string }), item({ pr: ref, state: prStates })),
   check: update("check", item({ name: string, outcome: checkOutcomes }, { ref, evidence: strings, run: checkRun }), item({ check: ref, outcome: checkOutcomes }, { evidence: strings, ...runResult })),
 };

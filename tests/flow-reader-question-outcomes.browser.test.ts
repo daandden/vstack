@@ -146,7 +146,8 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     expect(new URL(page.url()).hash).toBe(`#${branch}`);
     await summary(branch).getByText("You: Keep the recorded evidence", { exact: true }).waitFor();
     await page.goto(`${opened.live.url}#overview`);
-    const decided = page.locator('[id="overview:decided"]');
+    const decided = page.getByRole("region", { name: "Decided so far" });
+    await decided.getByRole("button", { name: /^Research \d+ answers/ }).click();
     await decided.getByText("Agent read your words: Retain the audit trail", { exact: true }).first().waitFor();
     expect(await decided.innerText()).not.toContain("Proceed with deployment");
     cli(["submit"], [{ kind: "answer", question: corrected.refs.retry, response: { status: "answered", picks: ["B"] } }]);

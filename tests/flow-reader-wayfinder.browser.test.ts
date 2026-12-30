@@ -123,16 +123,15 @@ test("the Overview draws ticket dependencies and opens the tracker from the enla
     const page = await context.newPage();
     await page.goto(opened.live.url);
     await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
-    const figure = page.getByRole("figure", { name: "Tickets · 5" });
-    const image = figure.getByRole("img", { name: /Tickets and what blocks what/ });
+    const image = page.getByRole("region", { name: "Where it stands" }).getByRole("img", { name: /Decide reader, reader · waits · after storage, scope/ });
     await image.locator("svg").waitFor();
-    expect(await image.locator("text").allTextContents()).toContain("Decide storage");
+    expect((await image.locator("text").allTextContents()).join(" ")).toContain("Decide storage");
     await image.click();
-    const pane = page.getByRole("dialog", { name: "Ticket map" });
+    const pane = page.getByRole("dialog", { name: "Ticket dependencies" });
     await pane.waitFor({ timeout: 3000 });
     await actThroughReader(page, "Zoom figure", "setPressed", true);
     await pane.getByRole("img", { name: "Figure position" }).waitFor();
-    expect(await pane.getByRole("listitem").filter({ hasText: "Decide reader" }).innerText()).toContain("Blocked by storage, scope");
+    expect(await pane.getByRole("listitem").filter({ hasText: "Decide reader" }).innerText()).toContain("after storage, scope");
     await pane.getByRole("link", { name: "Decide storage" }).focus();
     const popup = context.waitForEvent("page");
     await page.keyboard.press("Enter");
@@ -145,7 +144,7 @@ test("the Overview draws ticket dependencies and opens the tracker from the enla
     const ordinary = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "No map"]);
     await page.goto(ordinary.live.url);
     await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
-    expect(await page.getByRole("figure", { name: /Tickets ·/ }).count()).toBe(0);
+    expect(await page.getByRole("region", { name: "Where it stands" }).getByRole("img").count()).toBe(0);
   } finally { await context.close(); }
 }, 120_000);
 
@@ -157,7 +156,7 @@ test("local ticket paths are selectable text and Enter does not navigate", async
     const page = await context.newPage();
     await page.goto(opened.live.url);
     await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Enlarge figure: Ticket map" }).click();
+    await page.getByRole("button", { name: "Enlarge figure: Ticket dependencies" }).click();
     const local = page.getByRole("dialog").getByRole("listitem").filter({ hasText: url });
     expect(await local.isVisible()).toBe(true);
     expect(await local.getByRole("link").count()).toBe(0);
@@ -172,13 +171,13 @@ test("live map revisions preserve a retained ticket selection and update the fig
     const page = await context.newPage();
     await page.goto(opened.live.url);
     await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
-    const trigger = page.getByRole("button", { name: "Enlarge figure: Ticket map" });
+    const trigger = page.getByRole("button", { name: "Enlarge figure: Ticket dependencies" });
     await trigger.click();
-    const map = page.getByRole("dialog", { name: "Ticket map" });
+    const map = page.getByRole("dialog", { name: "Ticket dependencies" });
     const storage = map.getByRole("link", { name: "Decide storage" });
     await storage.focus();
     submit([ticket("scope", "resolved"), ticket("storage"), ticket("reader")]);
-    await map.getByRole("listitem").filter({ hasText: "Decide scope · Resolved" }).waitFor();
+    await map.getByRole("listitem").filter({ hasText: "Decide scope · scope · done" }).waitFor();
     expect(await storage.evaluate((el) => document.activeElement === el)).toBe(true);
 
     submit([ticket("scope"), ticket("reader")]);
@@ -188,52 +187,22 @@ test("live map revisions preserve a retained ticket selection and update the fig
     await page.getByRole("navigation", { name: "Flow navigation", exact: true }).locator('a[href="#overview"]').focus();
     const focus = await page.evaluateHandle(() => document.activeElement);
     submit([ticket("after-close")]);
-    await page.getByRole("img", { name: /Tickets and what blocks what/ }).locator("text").filter({ hasText: "Decide after-close" }).waitFor();
+    await page.getByRole("img", { name: /^Decide after-close/ }).locator("text").filter({ hasText: "Decide after-close" }).waitFor();
     expect(await page.evaluate((el) => document.activeElement === el, focus)).toBe(true);
     await focus.dispose();
   } finally { await context.close(); }
 }, 120_000);
 
-test("empty and single-ticket maps stay readable at 320px and with enlarged text", async () => {
-  const long = "Compare privacy boundaries for enterprise workspace synchronisation and retained investigation evidence ".repeat(8);
-  for (const tickets of [[], [ticket("privacy", "frontier", [], long)]]) {
-    const opened = publish(tickets);
-    const context = await browser.newContext({ viewport: { width: 320, height: 800 }, colorScheme: "dark", reducedMotion: "reduce" });
-    try {
-      const page = await context.newPage();
-      await page.goto(opened.live.url);
-      await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
-      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
-      const pane = page.getByRole("figure", { name: /^Tickets ·/ });
-      if (!tickets.length) expect(await pane.getByText("No tickets charted yet.").isVisible()).toBe(true);
-      else {
-        await pane.getByRole("button", { name: "Enlarge figure: Ticket map" }).click();
-        const node = page.getByRole("dialog").getByRole("link", { name: long.trim(), exact: true });
-        expect((await node.innerText()).trim()).toBe(long.trim());
-      }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.keyboard.press("Escape");
-    } finally { await context.close(); }
-  }
-}, 120_000);
-
-test("a large ticket graph pans on both axes without moving the page's selection", async () => {
-  const tickets = Array.from({ length: 1000 }, (_, i) => ticket(`decision-${i}`, i < 4 ? "blocked" : "frontier", i < 4 ? [`decision-${i + 1}`] : []));
-  const opened = publish(tickets);
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+test("a long ticket title stays readable at 320px and with enlarged text", async () => {
+  const long = "Compare privacy boundaries for enterprise workspace synchronisation and retained investigation evidence ".repeat(8).trim();
+  const opened = publish([ticket("privacy", "frontier", [], long)]);
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, colorScheme: "dark", reducedMotion: "reduce" });
   try {
-    const page = await context.newPage();
     await page.goto(opened.live.url);
-    const pane = page.getByRole("figure", { name: "Tickets · 1000" }).getByRole("img");
-    await pane.locator("svg").waitFor();
-    await pane.focus();
-    await pane.evaluate((el) => { el.scrollTop = 0; el.scrollLeft = 0; });
-    const before = await page.evaluate(() => ({ hash: location.hash, selected: document.activeElement?.textContent }));
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowDown");
-    const scroll = await pane.evaluate((el) => ({ x: el.scrollLeft, y: el.scrollTop }));
-    expect(scroll.x).toBeGreaterThan(0);
-    expect(scroll.y).toBeGreaterThan(0);
-    expect(await page.evaluate(() => ({ hash: location.hash, selected: document.activeElement?.textContent }))).toEqual(before);
-  } finally { await context.close(); }
-}, 120_000);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    const stands = page.getByRole("region", { name: "Where it stands" });
+    expect(await stands.getByText(long, { exact: true }).isVisible()).toBe(true);
+    expect(await stands.getByRole("link", { name: "privacy", exact: true }).isVisible()).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await page.close(); }
+});

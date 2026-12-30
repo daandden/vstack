@@ -25,7 +25,7 @@ export type Progress = {
   tasks: Task[];
   blockers: Blocker[];
   requested?: Stamp & { value: EndState | "none" };
-  reached?: Stamp & { value: EndState; evidence: string[] };
+  reached?: Stamp & { value: EndState; evidence: string[]; have_now?: string[] };
   prs: Pr[];
   checks: Check[];
 };
@@ -106,14 +106,14 @@ export const progressHandlers: Record<ProgressKind, ProgressHandler> = {
     apply({ s, stage, o, where, time }) {
       const p = progressOf(s);
       const stamp = { time, stage };
-      fields(o, where, ["kind"], ["requested", "reached", "evidence"]);
+      fields(o, where, ["kind"], ["requested", "reached", "evidence", "have_now"]);
       if (o.requested === undefined && o.reached === undefined) refuse(where, "needs requested, reached, or both");
       if (o.requested !== undefined) p.requested = { ...stamp, value: oneOf(o, "requested", REQUESTS, where) };
       if (o.reached !== undefined) {
         const value = oneOf(o, "reached", END_STATES, where);
         if (p.requested === undefined) refuse(where, "record the requested End state before a reached one");
         if (p.requested!.value === "none") refuse(where, "this Flow requested no delivery, so it reaches no End state; request one first if it now delivers");
-        p.reached = { ...stamp, value, evidence: texts(o, "evidence", where) };
+        p.reached = { ...stamp, value, evidence: texts(o, "evidence", where), have_now: o.have_now as string[] | undefined };
       } else if (o.evidence !== undefined) refuse(where, "evidence goes with reached");
     },
   },
@@ -230,7 +230,7 @@ export function progressSnapshot(v: ProgressView) {
     blockers: v.blockers.map((b) => ({ id: b.id, state: b.resolved ? "resolved" : "open", tasks: b.tasks, user: b.user })),
     end_state: {
       ...(v.requested ? { requested: v.requested.value } : {}),
-      ...(v.reached ? { reached: v.reached.value } : {}),
+      ...(v.reached ? { reached: v.reached.value, have_now: v.reached.have_now } : {}),
       ...(v.delivery === undefined ? {} : { delivery: v.delivery }),
       met: v.end_state_met,
     },

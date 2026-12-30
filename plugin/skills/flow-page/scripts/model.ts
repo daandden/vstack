@@ -175,14 +175,16 @@ type Publication = ReadingBlock & { position: number; publication: number };
 type ReadingOrder = { historical: ReadingBlock[]; publications: Publication[] };
 
 const MAP_STATES = ["resolved", "frontier", "blocked", "claimed", "out-of-scope"] as const;
-export type WayfinderTicket = { id: string; title: string; url: string; state: (typeof MAP_STATES)[number]; blockers: string[]; now?: string };
+export type WayfinderTicket = { id: string; title: string; url: string; state: (typeof MAP_STATES)[number]; blockers: string[]; now?: string; waits_for?: string };
+/** `after` is the order of the last Stage open when `next` was recorded, so a Stage opened later can take a step's place. */
+export type Plan = { next?: string[]; later?: string[]; after: number };
 export type WayfinderMap = { stage: string; revision: number; tickets: WayfinderTicket[] };
 
-function wayfinderTickets(o: Obj, where: string): WayfinderTicket[] {
+function wayfinderTickets(o: Obj, where: string, waitsFor: (v: unknown, where: string) => string): WayfinderTicket[] {
   if (!Array.isArray(o.tickets)) refuse(where, "tickets must be an array, which may be empty");
   const tickets = (o.tickets as unknown[]).map((raw, i): WayfinderTicket => {
     const w = `${where}: ticket ${i + 1}`;
-    const t = fields(raw, w, ["id", "title", "url", "state", "blockers"], ["now"]);
+    const t = fields(raw, w, ["id", "title", "url", "state", "blockers"], ["now", "waits_for"]);
     const id = text(t, "id", w), title = text(t, "title", w), url = text(t, "url", w);
     if (!/^(?![a-z][a-z\d+.-]*:)(?!\/\/).+\.md$/i.test(url)) {
       try {
@@ -196,7 +198,7 @@ function wayfinderTickets(o: Obj, where: string): WayfinderTicket[] {
     const blockers = t.blockers as string[];
     if (new Set(blockers).size !== blockers.length) refuse(w, "duplicate blocker");
     if (blockers.includes(id)) refuse(w, "a ticket cannot block itself");
-    return { id, title, url, state: t.state as WayfinderTicket["state"], blockers, ...(t.now !== undefined ? { now: text(t, "now", w) } : {}) };
+    return { id, title, url, state: t.state as WayfinderTicket["state"], blockers, ...(t.now !== undefined ? { now: text(t, "now", w) } : {}), ...(t.waits_for !== undefined ? { waits_for: waitsFor(t.waits_for, w) } : {}) };
   });
   const byId = new Map(tickets.map((t) => [t.id, t]));
   if (byId.size !== tickets.length) refuse(where, "duplicate ticket id");
@@ -244,6 +246,7 @@ export type State = {
   readings?: ReadingNote[];
   progress?: Progress;
   wayfinder?: WayfinderMap[];
+  plan?: Plan;
   /** Closes and reopens, oldest first. A Flow with none, or whose latest is a reopen, is open. */
   lifecycle: Lifecycle[];
   reading: ReadingOrder;
@@ -465,7 +468,7 @@ function formQuestion(q: Question) {
   return { id: q.id, question: `Q${q.q}. ${q.title}`, options: q.options.map(op => ({ label: op.label })), ...(q.multi !== undefined ? { multi: q.multi } : {}), ...(rec >= 0 ? { recommended: rec } : {}) };
 }
 
-const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "quiz-attempt", "reading", "close", "retire", "stage", "goal", "status", "wayfinder", ...PROGRESS_KINDS] as const;
+const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "quiz-attempt", "reading", "close", "retire", "stage", "goal", "status", "wayfinder", "plan", ...PROGRESS_KINDS] as const;
 type ContributionKind = (typeof KINDS)[number];
 type PlannedIds = { id?: string; entries?: string[]; questions?: string[] };
 type ContributionHandler = { plan?: (o: Obj, where: string, ids: PlannedIds) => void; apply: (o: Obj, where: string, ids: PlannedIds) => void };
@@ -555,6 +558,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   let attempts: Learning["attempts"] | undefined;
   const sentRounds = new Set<string>();
   const blanks: { index: number; round: string }[] = [];
+  const ticketWaits: { id: string; where: string }[] = [];
   let rounds = 0;
   const handlers: Record<ContributionKind, ContributionHandler> = {
     "quiz-attempt": {
@@ -585,8 +589,20 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     wayfinder: {
       apply(o, where) {
         fields(o, where, ["kind", "tickets"]);
-        const tickets = wayfinderTickets(o, where);
+        const tickets = wayfinderTickets(o, where, (v, at) => {
+          const id = resolve(v, { label: "question or blocker", kinds: ["question", "blocker"] }, at);
+          ticketWaits.push({ id, where: at });
+          return id;
+        });
         (s.wayfinder ??= []).push({ stage: stage.id, revision: rev, tickets });
+      },
+    },
+    plan: {
+      apply(o, where) {
+        const { next, later } = fields(o, where, ["kind"], ["next", "later"]) as { next?: string[]; later?: string[] };
+        s.plan ??= { after: s.stages.length };
+        if (next) Object.assign(s.plan, { next, after: s.stages.length });
+        if (later) s.plan.later = later;
       },
     },
     background: {
@@ -926,6 +942,9 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   }
   for (const id of newContent) {
     if (id.startsWith("reading-") && !s.corrections?.some(c => c.replacement.id === id)) diagnostics.push({ code: "invalid_reference", path: locations.get(id) ?? "$", message: "a standalone reading must be the replacement in a corrects relation in this contribution" });
+  }
+  for (const { id, where } of ticketWaits) if (!s.questions.some(q => q.id === id) && !s.progress?.blockers.some(b => b.id === id)) {
+    diagnostics.push({ code: "invalid_reference", path: `${contributionPath(input, where)}.waits_for`, message: `waits_for must name a question or blocker of this Flow, got ${id}` });
   }
   for (const close of s.closes) for (const decision of close.decisions) {
     if (newContent.has(endpointId({ kind: "decision", close: close.id, question: decision.question }))) decision.answer = answerState(s, decision.question);
@@ -2144,6 +2163,7 @@ export type View = {
   corrections: CorrectionView[];
   path?: MattPath;
   wayfinder?: WayfinderMap & { history: WayfinderMap[] };
+  plan?: Plan;
   next: string[];
   topics: (Topic & CorrectionNotice & { sourceTexts: string[]; questions: string[] })[];
   sources: (Source & { cited_by: string[] })[];
@@ -2347,6 +2367,7 @@ export function view(s: State): View {
     reading: s.reading, corrections,
     path: mattPath(s.stages),
     ...(wayfinder ? { wayfinder } : {}),
+    ...(s.plan ? { plan: s.plan } : {}),
     next: [...activity.open.keys()],
     topics: s.topics.map((t) => ({ ...t, ...notice(t.id), sourceTexts: t.sources.map((x) => sourceText.get(x)!), questions: s.questions.filter((q) => q.topics?.includes(t.id)).map((q) => q.id) })),
     sources: s.sources.map((x) => ({ ...x, cited_by: citers(x.id) })),
@@ -2369,6 +2390,7 @@ export function snapshot(v: View) {
     reading: v.reading, corrections: v.corrections,
     ...(v.path ? { path: v.path } : {}),
     ...(v.wayfinder ? { wayfinder: v.wayfinder } : {}),
+    ...(v.plan ? { plan: v.plan } : {}),
     stages: v.stages.map((st) => ({
       id: st.id, label: st.label, skill: st.skill, ...(st.ticket ? { ticket: st.ticket } : {}), ...(st.parent ? { parent: st.parent } : {}), children: st.children,
       state: st.state, order: st.order, opened: st.opened, ...(st.finished ? { finished: st.finished } : {}),

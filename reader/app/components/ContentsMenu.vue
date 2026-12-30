@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { current, openMenu, stageCards, tab } from '~/composables/navigation';
 import type { Flow, ContentsRow } from '~/utils/flow';
+import { overviewFor } from '~/utils/overview';
 const { flow } = defineProps<{ flow: Flow }>();
-const visit = useState<number | null>('overview-visit-count');
+const visit = useState<number>('overview-visit-count', () => 0);
+const overview = computed(() => overviewFor(flow));
 const entries = computed((): ContentsRow[] => {
   if (tab.value === 'topics') return [
     ...flow.topicNotes.map(({ topic, anchor }) => ({ id: anchor, label: topic.title })),
@@ -13,11 +15,11 @@ const entries = computed((): ContentsRow[] => {
     return flow.stageEntries.get(tab.value)?.contents.map(entry => entry.id === background ? { ...entry, label: 'Background' } : entry) ?? [];
   }
   return [
-    ...(flow.waiting.count ? [{ id: 'overview:decisions', label: 'Needs you', hint: String(flow.waiting.count) }] : []),
-    ...(visit.value != null ? [{ id: 'overview:visit-row', label: 'Changed since you last looked', hint: visit.value ? String(visit.value) : undefined }] : []),
+    { id: 'overview:stands', label: overview.value.stands.heading },
+    ...(visit.value ? [{ id: 'overview:visit-row', label: 'New since you last looked', hint: String(visit.value) }] : []),
+    ...(overview.value.decided.rows.length || overview.value.decided.agent ? [{ id: 'overview:decided', label: overview.value.decided.heading }] : []),
+    ...(overview.value.later?.length ? [{ id: 'overview:later', label: 'Later, not a ticket yet' }] : []),
     { id: 'overview:progress-row', label: 'Progress' },
-    ...(flow.wayfinder ? [{ id: 'overview:tickets', label: 'Tickets', hint: String(flow.wayfinder.tickets.length) }] : []),
-    { id: 'overview:decided', label: 'Decided', hint: String(flow.decided.count) },
   ];
 });
 const at = computed(() => {

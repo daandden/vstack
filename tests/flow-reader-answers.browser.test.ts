@@ -161,7 +161,7 @@ test("a picker note reopens D2, leaving the pick and the remaining decision numb
   expect(await reopened.getByRole("link", { name: "Q1", exact: true }).getAttribute("href")).toBe(`#${refs.scope}`);
   await page.getByRole("link", { name: "see them" }).click();
   const overview = page.getByRole("region", { name: "Overview" });
-  await overview.getByRole("heading", { name: /2 agent decisions/ }).waitFor();
+  await overview.getByRole("button", { name: /^Agent decisions/, expanded: true }).waitFor();
   for (const label of ["D1 Route", "D2 Storage", "D3 Delivery"])
     expect(await overview.getByRole("link", { name: label }).isVisible()).toBe(true);
   await overview.getByRole("link", { name: "D2 Storage" }).click();

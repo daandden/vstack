@@ -65,7 +65,7 @@ test("an ended session comes before a blocker and a question, keeps the reading 
     const cold = await browser.newContext({ javaScriptEnabled: false });
     const first = await cold.newPage();
     await first.goto(flow.live.url);
-    expect(await lineOf(first)).toEqual(live);
+    expect(await lineOf(first)).toEqual({ ...live, text: `${live.text} Open Implement spec` });
     expect(await first.getByRole("button", { name: "Needs you · 3" }).count()).toBe(1);
     await cold.close();
 
@@ -75,7 +75,9 @@ test("an ended session comes before a blocker and a question, keeps the reading 
     expect(await stages.getByRole("region", { name: "Agent working" }).count()).toBe(0);
     await page.keyboard.press("Escape");
     await page.goto(`${flow.live.url}#overview`);
-    await page.getByRole("region", { name: /^Needs you/ }).getByText("stopped", { exact: true }).waitFor();
+    await page.getByRole("region", { name: "Where it stands" }).getByRole("link", { name: "Implement spec, stopped" }).waitFor();
+    await page.getByRole("region", { name: "Where it stands" }).getByText("#620 · stopped", { exact: false }).filter({ visible: true }).waitFor();
+    expect(await status(page).getByRole("link", { name: "Open Implement spec" }).getAttribute("href")).toBe(`#${flow.stage}`);
     await actThroughReader(page, "Needs you · 3", "press");
     expect(new URL(page.url()).hash).toBe(`#${flow.stage}`);
 
@@ -129,6 +131,7 @@ test("a Flow the user stopped is grey and asks for nothing, and reopening says w
     expect(state).toBe("unknown");
     expect(text).toEndWith("The old search is fast enough. The branch is kept.");
     expect(await page.getByText(/Needs you/).count()).toBe(0);
+    await page.getByRole("region", { name: "How it got there" }).getByRole("link", { name: "Implement, stopped" }).waitFor();
     await page.goto(`${flow.live.url}#${flow.stage}`);
     expect(await page.getByRole("region", { name: "Allow access" }).count()).toBe(0);
     expect(await page.getByRole("region", { name: "Without an answer" }).innerText()).toMatch(/Which open\?\s*not settled/);
@@ -171,5 +174,7 @@ test("a closed Flow names what shipped, and an unfinished delivery claims nothin
     editStoredFlow(home, flow.flow, s => { s.progress!.reached = { value: "shipped", evidence: ["Merged."], time: s.flow.created, stage: flow.stage }; });
     await page.reload();
     await status(page).getByText("Shipped with #631. You can still read everything.").waitFor();
+    await page.goto(`${flow.live.url}#overview`);
+    await page.getByRole("region", { name: "What you have now" }).getByText(/shipped on \d+ \w+$/).waitFor();
   } finally { await page.close(); }
 }, 20_000);

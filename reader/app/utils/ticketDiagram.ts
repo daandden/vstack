@@ -6,7 +6,7 @@ export function ticketDiagram(root: SVGSVGElement, tickets: TicketMap["nodes"]) 
     const rect = node.querySelector("rect")!;
     rect.setAttribute("y", "-25");
     rect.setAttribute("height", "50");
-    rect.setAttribute("stroke", ticket.colour === "blue" ? "var(--color-blue)" : "var(--color-surface1)");
+    rect.setAttribute("stroke", ticket.colour === "blue" || ticket.colour === "peach" ? `var(--color-${ticket.colour})` : "var(--color-surface1)");
     const left = rect.x.baseVal.value + 12;
     const [title, status] = node.querySelectorAll("tspan");
     title!.textContent = ticket.title;

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { ENV, git } from "./support/fixture.ts";
+import { openProgress } from "./support/reader-layout.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 type Receipt = { flow: string; stage: string; refs: Record<string, string>; live: { url: string } };
@@ -72,32 +73,6 @@ for (const colorScheme of ["dark", "light"] as const) {
     } finally { await f.close(); }
   });
 
-  test(`Changed rows disclose in Overview in ${colorScheme}`, async () => {
-    const f = await fixture();
-    try {
-      const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
-      f.cli(["submit"], [{ ...doc("Publish the older draft."), ref: "doc" }]);
-      const page = await f.browser.newPage({ viewport, colorScheme });
-      page.setDefaultTimeout(4000);
-      const changes = page.getByRole("navigation", { name: "Changed since you last looked" });
-      await page.goto(flow.live.url);
-      await changes.getByText(/First visit in this browser/).waitFor();
-      f.cli(["submit"], [{ kind: "topic", ref: "notes", title: "Release checklist", summary: "Check before release.", body: "Check the publish window first.", sources: ["Local release notes"] }]);
-      await page.reload();
-      const row = changes.getByRole("button", { name: /^Topic note · Release checklist.*new/ });
-      await row.waitFor();
-      const url = page.url();
-      const chevron = row.locator('[aria-hidden="true"]').first();
-      expect(await chevron.evaluate(el => getComputedStyle(el).rotate)).toBe("none");
-      await row.press("Enter");
-      await changes.getByText("Check the publish window first.", { exact: true }).waitFor();
-      expect(await row.getAttribute("aria-expanded")).toBe("true");
-      expect(await chevron.evaluate(el => getComputedStyle(el).rotate)).toBe("90deg");
-      expect(page.url()).toBe(url);
-      await row.press("Enter");
-      expect(await changes.getByText("Check the publish window first.", { exact: true }).isVisible()).toBe(false);
-    } finally { await f.close(); }
-  });
 
   test(`Progress shows observed and reported rows together in ${colorScheme}`, async () => {
     const f = await fixture();
@@ -116,7 +91,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       const page = await f.browser.newPage({ viewport, colorScheme });
       page.setDefaultTimeout(4000);
       await page.goto(flow.live.url);
-      await page.getByRole("button", { name: /^Progress/ }).click();
+      await openProgress(page);
       const list = page.getByRole("list", { name: "Pull requests and checks" });
       const observed = list.getByRole("listitem").filter({ hasText: "Lint" });
       const reported = list.getByRole("listitem").filter({ hasText: "End to end" });
@@ -186,17 +161,17 @@ for (const colorScheme of ["dark", "light"] as const) {
     const f = await fixture();
     try {
       const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
-      f.cli(["submit"], [{
+      const { refs } = f.cli(["submit"], [{
         kind: "task", ref: "release", title: "Publish release notes",
       }, {
         kind: "blocker", ref: "approval", text: "confirm the release window", tasks: ["release"],
       }]);
       const page = await f.browser.newPage({ viewport, colorScheme });
-      await page.goto(opened.live.url);
-      const needs = page.getByRole("region", { name: "Needs you · 1" });
-      await needs.getByRole("button", { name: /^Publish release notes.*blocked/ }).click();
+      await page.goto(`${opened.live.url}#${refs.approval}`);
+      const needs = page.getByRole("region", { name: "Authored progress" });
+      await needs.getByRole("button", { name: /^confirm the release window.*blocked/, expanded: true }).waitFor();
       const waiting = needs.getByText("Waiting for", { exact: true });
-      const action = needs.getByText("confirm the release window", { exact: true });
+      const action = needs.getByRole("definition").filter({ hasText: "confirm the release window" });
       expect(Math.abs((await action.boundingBox())!.x - (await waiting.boundingBox())!.x - 112)).toBeLessThanOrEqual(2);
       const task = needs.getByRole("link", { name: "Publish release notes", exact: true });
       expect(Math.abs((await task.boundingBox())!.x - (await action.boundingBox())!.x)).toBeLessThanOrEqual(2);
@@ -488,7 +463,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       const page = await f.browser.newPage({ viewport, colorScheme });
       page.setDefaultTimeout(4000);
       await page.goto(opened.live.url);
-      await page.getByRole("region", { name: "Needs you · 1" }).getByRole("button", { name: /blocked/ }).waitFor();
+      await page.getByRole("link", { name: "See what it holds up" }).waitFor();
       await page.route(new URL("versions", opened.live.url).href, route => route.abort());
       const notice = page.getByRole("status").filter({ hasText: "The page server stopped." });
       await notice.waitFor({ timeout: 8000 });
@@ -505,7 +480,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     } finally { await f.close(); }
   });
 
-  test(`Provenance links, question references, downloads and agent-decision origins use the frame's ink in ${colorScheme}`, async () => {
+  test(`Provenance links, question references and downloads use the frame's ink in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
       writeFileSync(join(f.root, "evidence.txt"), "Captured capacity evidence\n");
@@ -514,7 +489,6 @@ for (const colorScheme of ["dark", "light"] as const) {
         { kind: "topic", ref: "notes", title: "Release checklist", summary: "Check before release.", body: "Check the publish window first.", sources: ["Local release notes"] },
         { kind: "attachment", ref: "capture", type: "file", path: "evidence.txt", caption: "Capacity evidence", origin: "Owned fixture" },
         { kind: "result", ref: "doc", shape: "document", title: "Release notes", attachments: ["capture"], sections: [{ heading: "Delivery", blocks: [{ prose: "Publish the approved copy." }] }] },
-        { kind: "assumed", ref: "pick", decision: "Keep the same route", pick: "Use the existing route.", why: "The route already works." },
         { kind: "round", now: "The draft is ready.", questions: [
           { ...question("draft"), topics: ["notes"], results: ["doc"], today: [{ text: "The guide names the agent step.", source: "UI SDK guide, the agent step · SKILL.md, lines 33 to 35" }] },
           { ...question("window"), title: "When should the notes go out?", options: [{ label: "After review", does: "Waits for the review.", gains: ["Checked notes"], costs: ["A day of delay"] }], results: ["doc"] },
@@ -547,15 +521,9 @@ for (const colorScheme of ["dark", "light"] as const) {
       expect(await draft.getByText("The guide names the agent step.").isVisible()).toBe(true);
       expect(await draft.getByText(/SKILL.md, lines 33 to 35/).count()).toBe(0);
       seen.topicReference = await ink(draft.getByRole("link", { name: /^Topic · Release checklist/ }));
-      await page.goto(`${opened.live.url}#overview:decided`);
-      await page.getByRole("button", { name: /^1 decision the agent made/ }).click();
-      const decision = page.getByRole("link", { name: "D1 Keep the same route", exact: true });
-      await decision.waitFor();
-      seen.decision = await ink(decision);
-      seen.decisionOrigin = await ink(decision.locator("..").getByText("Grill me", { exact: true }));
       expect(seen).toEqual({
         askedLabel: meta, askedLinks: [secondary, secondary], askedSeparator: overlay, download: await token(page, "--color-blue"),
-        topicLink: await token(page, "--color-blue"), topicReference: await token(page, "--color-blue"), decision: secondary, decisionOrigin: meta,
+        topicLink: await token(page, "--color-blue"), topicReference: await token(page, "--color-blue"),
       });
     } finally { await f.close(); }
   });

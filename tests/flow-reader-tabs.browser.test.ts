@@ -270,12 +270,10 @@ test("Stage tabs lead with the open question and answers while Contents keeps pu
     expect(await selected(page)).toBe("overview");
 
     const overviewIndex = await openJump(page);
-    expect(await jumpIds(overviewIndex)).toEqual(["overview:decisions", "overview:visit-row", "overview:progress-row", "overview:decided"]);
-    await overviewIndex.getByRole("link", { name: "Needs you 1", exact: true }).click();
+    expect(await jumpIds(overviewIndex)).toEqual(["overview:stands", "overview:decided", "overview:progress-row"]);
+    await overviewIndex.getByRole("link", { name: "Where it stands", exact: true }).click();
     await overviewIndex.waitFor({ state: "hidden" });
     expect(await selected(page)).toBe("overview");
-    await page.getByRole("button", { name: /Keep the second choice.*waiting/ }).click();
-    expect(await page.getByRole("link", { name: /^Open Q2 in/ }).isVisible()).toBe(true);
     const reopened = await openJump(page);
     await reopened.getByRole("link", { name: "Progress", exact: true }).click();
     await reopened.waitFor({ state: "hidden" });
@@ -417,23 +415,11 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   try {
     await page.goto(opened.live.url);
-    const decisions = page.getByRole("region", { name: "Needs you · 4", exact: true });
-    await decisions.waitFor({ timeout: 3000 });
+    const named = page.getByRole("link", { name: "Open Research Q1" });
+    await named.waitFor({ timeout: 3000 });
+    expect(await named.getAttribute("href")).toBe(`#${second.retention}`);
     expect(await selected(page)).toBe("overview");
     expect(await hash(page)).toBe("");
-    const rows = decisions.getByRole("listitem");
-    const [retry, reply, fresh, retention] = await rows.all();
-    for (const row of [retry!, reply!, fresh!, retention!]) await row.getByRole("button").click();
-    expect(await rows.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual([next.retry, next.reply, next.fresh, second.retention].map(id => `#${id}`));
-    expect(await retention!.getByText("The retention review needs an owner.", { exact: true }).isVisible()).toBe(true);
-    expect(await retry!.getByText("Replica lag crossed the failover threshold.", { exact: true }).isVisible()).toBe(true);
-    expect(await retry!.getByText("Concern", { exact: true }).isVisible()).toBe(true);
-    expect(await reply!.getByText("Your words, still open", { exact: true }).isVisible()).toBe(true);
-    const report = fresh!.getByRole("link");
-    expect(await report.getAttribute("href")).toBe(`#${next.fresh}`);
-    expect(await fresh!.getByRole("button").locator("code").textContent()).toBe("AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion");
-    expect(await retry!.getByRole("button").innerText()).toContain("waiting");
-    expect(await retry!.locator("time").count()).toBe(0);
     await capture(page, "overview-decisions-1280", true);
     await page.setViewportSize({ width: 320, height: 900 });
     await page.emulateMedia({ colorScheme: "dark" });
@@ -450,14 +436,14 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     await map.waitFor({ state: "hidden" });
     await capture(page, "overview-decisions-320-dark", true);
     await wideFont.evaluate(el => { el.parentNode?.removeChild(el); });
-    await retry!.getByRole("link").click();
+    await barOf(page).getByRole("button", { name: "Needs you · 4", exact: true }).click();
     await page.locator(`#${next.retry}`).waitFor();
     expect(await selected(page)).toBe(opened.stage);
     expect(await hash(page)).toBe(next.retry);
     await page.keyboard.press("n");
     expect(await hash(page)).toBe(next.reply);
     await page.goBack();
-    await decisions.waitFor();
+    await named.waitFor();
     expect(await hash(page)).toBe("");
     await page.goto(`${opened.live.url}#${research.stage}`);
     await shown(page, research.stage);
@@ -479,18 +465,16 @@ test("with no open question the page opens on Overview", async () => {
     await barOf(page).waitFor();
     expect(await selected(page)).toBe("overview");
     expect(await page.locator("#overview").isVisible()).toBe(true);
-    expect(await page.getByRole("heading", { name: /^Needs you ·/ }).count()).toBe(0);
+    expect(await barOf(page).getByRole("button", { name: /^Needs you/ }).count()).toBe(0);
     await page.keyboard.press("g");
     const jump = page.getByRole("dialog", { name: "Contents", exact: true });
     await jump.waitFor();
-    for (const name of ["Progress", "Changed since you last looked", "Decided"]) {
-      expect(await jump.getByRole("link", { name: new RegExp(`^${name}\\b`) }).isVisible()).toBe(true);
-    }
-    await jump.getByRole("link", { name: /^Decided\b/ }).click();
+    expect(await jump.getByRole("link").allTextContents()).toEqual(["Where it stands", "Progress"]);
+    await jump.getByRole("link", { name: "Where it stands" }).click();
     await jump.waitFor({ state: "hidden" });
-    expect(await hash(page)).toBe("overview:decided");
+    expect(await hash(page)).toBe("overview:stands");
     await page.keyboard.press("g");
-    expect(await jump.getByRole("link", { name: /^Decided\b/ }).getAttribute("aria-current")).toBe("location");
+    expect(await jump.getByRole("link", { name: "Where it stands" }).getAttribute("aria-current")).toBe("location");
   } finally {
     await context.close();
   }

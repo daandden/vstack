@@ -65,15 +65,15 @@ Step `flow-page-design-removals`: Check each removal against its replacement in 
 | Masthead and large Stage heading | Recorded goal and one status line |
 | Question and Stage chips | Needs-you pill and Stages |
 | Overview All Stages and duplicate Topics lists | Stages and one Topics view |
-| Map and its tab strip | Ticket map next to Progress |
-| Separate Progress and observation folds | One Progress disclosure with separate provenance |
+| Map and its tab strip | Ticket map or rows in Where it stands |
+| Separate Progress and observation folds | One Progress disclosure with separate provenance, opened from Contents or a link |
 | Folded question references | Links at the end of the explanation |
 | Jump dialog | Contents on `g` |
 | Key legend and theme footer | Reader menu |
 | Second revision header | One revision meta line |
 | Reader comments, selection comments, and Copy feedback | Answers in the picker only |
 | Source beside inline figure | Source in the enlarged figure |
-| Blocker hidden in Progress | Needs you or its linked waiting question, counted once |
+| Needs you list on the Overview | Status line link and the Needs you pill, counted once |
 | Multiple row styles and hairlines | One row style with a second line when needed |
 
 Step `flow-page-design-publishing`: For `questions/reask`, `questions/complex`, and `questions/explanation`, compare each submitted question with the assembled question and picker labels. Verify that they present the same decision. Check the ten [plain-question rules](../../../../plugin/skills/flow-page/references/reader-needs.md#ten-rules-for-a-plain-question), including the uncounted writing checks. Run `bun test --timeout 30000 tests/flow-page-plain-questions.test.ts tests/flow-page-validation.test.ts`. Keep the CLI evidence for accepted input and atomic refusal. Those tests prove the countable rules and no write on refusal, not editorial quality.
@@ -97,9 +97,9 @@ The driver sets the viewport in CSS pixels. Check each fixture separately in bot
 | `history/pick`, `reading`, `ambiguous`, `words`, `cancelled`, `timed-out`, `empty`, `headless`, `asked-again`, `retired`, `reading-corrected`, `reopened` | 880×1132 | Both | One opened row per answer state |
 | `history/corrected`, `replacement` | 880×384 | Both | Correction notices on the corrected and replacement Results |
 | `history/focus`, `current`, `long-title-history`, `long-title` | 880×1072 | Both | Keyboard focus, current row, and long old title in the row and full question |
-| `overview/return` | 880×1100 | Both | Return visit, Needs you, Decided, and closed Progress |
-| `overview/old` | 880×1100 | Both | Old Flow with Decided grouped and the first group open |
-| `overview/expanded`, `open-wait`, `more-changes`, `more-decisions` | 880×1320 | Both | Open blocker question, capped changes and remainder, merged Progress, ticket map, questions, and Assumed picks |
+| `overview/return` | 880×1100 | Both | Return visit with a revised Result and a new Topic note, and no Progress |
+| `overview/old` | 880×1100 | Both | Old shipped Flow with one Decided row per Stage and the first one open |
+| `overview/expanded` | 880×1320 | Both | Waiting question in the status line, ticket rows, four changes, agent decisions, and Progress open |
 | `overview/progress-not-seen`, `progress-not-set-up`, `progress-unreadable` | 880×1320 | Both | Progress distinguishes unseen, unconfigured, and unreadable observations |
 | `overview/progress-task-active`, `progress-task-skipped`, `progress-task-inapplicable` | 880×1320 | Both | Progress shows each recorded task state |
 | `menus/contents` | 880×1100 | Both | Current and waiting rows |

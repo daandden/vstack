@@ -7,6 +7,7 @@ import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
+import { openProgress } from "./support/reader-layout.ts";
 
 type Receipt = { flow: string; stage: string; revision: number; live: { state: string; url?: string; error?: string }; refs: Record<string, string> };
 type Versions = { revision: number; hostGeneration: string; readerGeneration: string };
@@ -90,13 +91,14 @@ test("generation swaps refresh unchanged content and restore the reading positio
     const bare = await browser.newPage({ viewport: { width: 360, height: 500 } });
     await bare.goto(url);
     const overview = bare.getByRole("region", { name: "Overview", exact: true });
-    await overview.getByRole("button", { name: /Keep the original draft/ }).waitFor();
+    const question = bare.getByRole("link", { name: /^Open .* Q1$/ });
+    await question.waitFor();
     const progress = bare.getByRole("region", { name: "Authored progress", exact: true });
     const progressRow = overview.getByRole("button", { name: /^Progress/ });
-    await progressRow.focus();
-    await bare.keyboard.press("Enter");
+    await openProgress(bare);
     await progress.waitFor();
-    expect(new URL(bare.url()).hash).toBe("");
+    await progressRow.focus();
+    expect(new URL(bare.url()).hash).toBe("#overview:progress-row");
     const attempts = await browser.newPage();
     await attempts.goto(`${url}#${retry}`);
     const retryCard = attempts.locator(`#${retry}`);
@@ -242,8 +244,8 @@ test("generation swaps refresh unchanged content and restore the reading positio
     expect(await attempts.evaluate(() => location.hash)).toBe(attemptPosition.hash);
     expect(Math.abs(await attempts.evaluate(() => scrollY) - attemptPosition.y)).toBeLessThan(4);
     await progress.waitFor();
-    expect(new URL(bare.url()).hash).toBe("");
-    expect(await bare.getByRole("region", { name: /^Needs you ·/ }).isVisible()).toBe(true);
+    expect(new URL(bare.url()).hash).toBe("#overview:progress-row");
+    expect(await question.isVisible()).toBe(true);
     await bare.waitForFunction(() => document.activeElement?.id === "overview:progress-row", undefined, { timeout: 4000 });
     if (proof) {
       mkdirSync(proof, { recursive: true });

@@ -83,7 +83,7 @@ Settle the End state once, before any work: commit, open-pr, merge-ready, or shi
 
 Before work, say which End state the run took and where it came from: the words, the ticket, the project default, supported operations, or the answer.
 
-Submit `{ "kind": "end-state", "requested": "<requested End state>" }` once the choice is settled. Keep that requested value even when unsupported operations cap the effective chain. Record the ceiling and its reason in the run record and a Document Result. A ceiling is not a reached End state. Record the source of a choice as an answer or cited Assumed pick; a default or Headless choice is not user consent.
+Submit `{ "kind": "end-state", "requested": "<requested End state>" }` once the choice is settled. Record the coming Stages of the effective chain in the same contribution, such as `{ "kind": "plan", "next": ["Code review", "Ship"] }`. Keep the requested value even when unsupported operations cap the effective chain. Record the ceiling and its reason in the run record and a Document Result. A ceiling is not a reached End state. Record the source of a choice as an answer or cited Assumed pick; a default or Headless choice is not user consent.
 
 Offer only the End states whose needed operations the project supports:
 
@@ -322,7 +322,7 @@ Only the owning chain updates `end-state.reached`. Attach the establishing evide
 - `commit` after step 6b accepts proof of the committed head.
 - `open-pr` after step 7 confirms every PR is open, ready for review, at the pushed head, and covered by accepted proof of its current patch.
 - `merge-ready` after babysit's current-head conditions and final patch coverage pass.
-- `shipped` after ship confirms every requested PR merged into the default branch with accepted proof.
+- `shipped` after ship confirms every requested PR merged into the default branch with accepted proof. Add `have_now`, the lines that tell the user what they have now.
 
 Nested verification and PR drafting preserve the caller's requested End state. A standalone non-delivery draft or Verify-maintenance run uses `requested: "none"` only when it delivers no commit or PR.
 

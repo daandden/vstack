@@ -1,4 +1,4 @@
-import { setReaderTheme } from "./support/reader-layout.ts";
+import { savedVisit, setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,16 +40,14 @@ test("readers compare known Document and typed edits without losing snapshots or
     const first = submit([doc("Recovered 9 requests [@run]."), table("9"), metrics(9)]);
     let page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    await page.getByText("First visit in this browser", { exact: false }).waitFor();
+    await savedVisit(page);
     await page.close();
     submit([{ ...doc("Recovered 10 requests [@run].", true), revises: first.refs.doc }, { ...table("10", true), revises: first.refs.table }, { ...metrics(10), revises: first.refs.metrics }]);
     const authored = cli(["show"]);
     page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    const index = page.getByRole("navigation", { name: "Changed since you last looked", exact: true });
-    const changed = index.getByRole("button", { name: /Recovery report/ });
-    await changed.press("Enter");
-    await index.getByRole("link", { name: /^Compare revisions in Research/ }).press("Enter");
+    const index = page.getByRole("region", { name: "New since you last looked" });
+    await index.locator(".work-line").filter({ hasText: "Recovery report" }).getByRole("link", { name: /revised/ }).press("Enter");
     expect(await page.evaluate(() => location.hash)).toBe(`#${first.refs.doc}-changes-${first.revision}`);
     const comparison = page.getByRole("region", { name: "Changes to Recovery report", exact: true });
     expect(await comparison.isVisible()).toBe(true);
