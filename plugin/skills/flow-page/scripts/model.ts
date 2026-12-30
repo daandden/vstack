@@ -14,7 +14,7 @@ export type Stage = { id: string; skill: string; ticket?: string; parent?: strin
 export type Round = { id: string; stage: string; n: number; seq: number; time: string; session?: number; now?: string };
 export type VisualKind = keyof typeof VISUAL_KINDS;
 export type ReaderNeed = { need: string; kind: VisualKind };
-export type Figure = { id: string; kind?: Exclude<VisualKind, "prose"> } & ({ text: string } | { html: string; css?: string; attachments?: string[] } | { attachment: string });
+export type Figure = { id: string; kind?: Exclude<VisualKind, "prose">; problem?: "before" | "after" } & ({ text: string } | { html: string; css?: string; attachments?: string[] } | { attachment: string });
 export type Option = { label: string; does: string; gains: string[]; costs: string[]; recommended?: string; as_today?: boolean; preview?: Figure };
 export type Fact = { text: string; source: string };
 export type Term = { term: string; text: string };
@@ -24,6 +24,7 @@ export type Question = {
   multi?: boolean;
   clears?: string; bigger?: boolean;
   brief?: DecisionBrief;
+  table?: { columns: string[]; rows: { cells: string[] }[] };
   again?: string; reopens?: string; today?: Fact[]; terms?: Term[]; topics?: string[]; entries?: string[]; example?: string; figures?: Figure[]; needs?: ReaderNeed[];
 };
 const STATUSES = ["answered", "empty", "cancelled", "timed-out", "headless"] as const;
@@ -480,10 +481,11 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   const authoredFigures: Figure[] = [];
   const firstNewQuestion = s.questions.length;
   const figure = (raw: unknown, id: string, where: string): Figure => {
-    const o = fields(raw, where, [], ["attachment", "text", "kind"]);
+    const o = fields(raw, where, [], ["attachment", "text", "kind", "problem"]);
     if (["attachment", "text"].filter((k) => o[k] !== undefined).length !== 1) refuse(where, "a figure needs exactly one of attachment or text");
     const kind = o.kind === undefined ? undefined : visualKind(o.kind, where);
     const f: Figure = { id, ...(kind ? { kind } : {}), ...(o.text === undefined ? { attachment: resolve(o.attachment, "attachment", where) } : { text: text(o, "text", where) }) };
+    if (o.problem === "before" || o.problem === "after") f.problem = o.problem;
     authoredFigures.push(f);
     return f;
   };
@@ -1593,7 +1595,7 @@ function decidingFigure(s: State, f: Figure, options: number, io: Io): string | 
 }
 
 function parseQuestion(raw: unknown, where: string, id: string, stage: string, round: string, resolve: (v: unknown, wanted: string | Wanted, where: string) => string, figure: (raw: unknown, id: string, where: string) => Figure): Question {
-  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "again", "reopens", "today", "terms", "topics", "results", "example", "figures", "multi", "clears", "bigger"]);
+  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "again", "reopens", "today", "terms", "topics", "results", "example", "figures", "table", "multi", "clears", "bigger"]);
   if (o.multi !== undefined && typeof o.multi !== "boolean") refuse(where, "multi must be true or false");
   const options = validatedMap(list(o, "options", where), (op, i) => {
     const ow = `${where}: option ${i + 1}`;
@@ -1624,7 +1626,27 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
   if (o.multi !== undefined) q.multi = o.multi === true;
   if (typeof o.bigger === "boolean") q.bigger = o.bigger;
   if (o.clears !== undefined) q.clears = resolve(o.clears, "blocker", `${where}: clears`);
-  if (o.figures !== undefined) q.figures = validatedMap(list(o, "figures", where), (f, j) => figure(f, `${id}-figure-${j + 1}`, `${where}: figure ${j + 1}`));
+  if (o.figures !== undefined) {
+    const figures = q.figures = validatedMap(list(o, "figures", where), (f, j) => figure(f, `${id}-figure-${j + 1}`, `${where}: figure ${j + 1}`));
+    for (let i = 0; i < figures.length; i++) {
+      const first = figures[i]!, next = figures[i + 1];
+      if (first.kind === "before-after" && next?.kind === "before-after") {
+        if (next.problem) reject(where, "put problem on the first figure of the before-after pair");
+        i++;
+      } else if (first.problem) reject(where, "problem requires a before-after pair");
+    }
+  }
+  if (o.table !== undefined) {
+    const table = fields(o.table, `${where}: table`, ["columns", "rows"]);
+    q.table = {
+      columns: texts(table, "columns", where),
+      rows: validatedMap(list(table, "rows", where), (row, i) => {
+        const at = `${where}: table row ${i + 1}`;
+        return { cells: texts(fields(row, at, ["cells"]), "cells", at) };
+      }),
+    };
+    if (!q.needs!.some(n => n.kind === "comparison-table")) reject(where, "no need names kind comparison-table");
+  }
   if (o.again !== undefined) q.again = resolve(o.again, "question", `${where}: again`);
   if (o.reopens !== undefined) q.reopens = resolve(o.reopens, "assumed pick", `${where}: reopens`);
   const today = pairs("today", "text", "source") as Fact[] | undefined;
@@ -1644,7 +1666,10 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
     if (f.kind === "option-preview" && !preview) reject(where, "kind option-preview goes only on an option preview");
     if (!q.needs!.some((n) => n.kind === f.kind)) reject(where, `no need names kind ${f.kind}`);
   }
-  for (const n of q.needs!) if (n.kind !== "prose" && !shown.some(({ f }) => f.kind === n.kind)) reject(where, `no visual or option preview on this question is a ${n.kind}`);
+  for (const n of q.needs!) {
+    if (n.kind === "prose" || (n.kind === "comparison-table" && q.table)) continue;
+    if (!shown.some(({ f }) => f.kind === n.kind)) reject(where, `no visual or option preview on this question is a ${n.kind}`);
+  }
   return q;
 }
 
@@ -2245,6 +2270,7 @@ export function snapshot(v: View) {
         ...(q.again ? { again: q.again } : {}), asked_again_by: q.asked_again_by, ...(q.reopens ? { reopens: q.reopens } : {}),
         results: q.entries ?? [], result_links: q.result_links, topics: q.topics ?? [], ...(q.decided_in ? { decided_in: q.decided_in } : {}),
         ...(q.figures ? { figures: q.figures } : {}),
+        ...(q.table ? { table: q.table } : {}),
         ...(q.needs ? { needs: q.needs } : {}),
         ...(q.options.some((o) => o.preview || o.recommended || o.as_today !== undefined) ? { options: q.options.map(({ label, preview, recommended, as_today }) => ({
           label, ...(preview ? { preview } : {}), ...(recommended !== undefined ? { recommended } : {}), ...(as_today !== undefined ? { as_today } : {}),

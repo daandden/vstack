@@ -1,3 +1,4 @@
+import { alignDiagramRows } from "./diagram-rows";
 import { palette } from "#figures/palette";
 import { DIAGRAM_CONFIG, readabilityRules } from "#figures/presentation";
 
@@ -89,8 +90,8 @@ function pageMeasurer(probe: HTMLElement) {
   };
 }
 
-export async function drawMermaid(source: string, focus: string[], { nodeLabels, element }: {
-  nodeLabels?: ReadonlyMap<string, string>; element?: HTMLElement;
+export async function drawMermaid(source: string, focus: string[], { nodeLabels, element, question }: {
+  nodeLabels?: ReadonlyMap<string, string>; element?: HTMLElement; question?: boolean;
 } = {}): Promise<Drawn> {
   await document.fonts.ready;
   const { detectType, load, parse: parseModel, render } = await import("pele/lazy");
@@ -101,9 +102,16 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
   document.body.append(probe);
   try {
     const fontSize = parseFloat(getComputedStyle(element ?? document.body).fontSize);
-    const model = parseModel(source, { config: DIAGRAM_CONFIG });
+    const config = question && /<br\s*\/?>/i.test(source)
+      ? { flowchart: { ...DIAGRAM_CONFIG.flowchart, wrappingWidth: 300, nodeSpacing: 10, rankSpacing: 20 } }
+      : DIAGRAM_CONFIG;
+    const model = parseModel(source, { config });
     if (nodeLabels && model.type === "flowchart") for (const [id, text] of nodeLabels) model.nodes.get(id)!.text = text;
-    const { svg } = render(model, { config: DIAGRAM_CONFIG, measurer: pageMeasurer(probe), fontFamily: DIAGRAM_FONT, fontFamilyMono: DIAGRAM_FONT, fontSize, links: false, images: false });
+    const rows = question && model.type === "flowchart" && model.direction === "LR" && !model.title && !model.subgraphs.length
+      && model.edges.length > 0 && model.edges.every(e => e.text && e.length === 1)
+      && model.edges.length * 2 === model.nodes.size && new Set(model.edges.flatMap(e => [e.start, e.end])).size === model.nodes.size
+      && [...model.nodes.values()].every(node => node.type === "square" && /<br\s*\/?>/i.test(node.text ?? ""));
+    const { svg } = render(model, { config, padding: rows ? 0 : undefined, measurer: pageMeasurer(probe), fontFamily: DIAGRAM_FONT, fontFamilyMono: DIAGRAM_FONT, fontSize, links: false, images: false });
     let painted = svg;
     let css = "";
     try {
@@ -114,17 +122,20 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
     }
     const root = parse(painted);
     if (!root) throw new Error("Pele returned no SVG");
+    if (rows) css += alignDiagramRows(root);
     return { svg: clean(root), css: `${readabilityRules(".pele", "var(--pele-bg)")}\n${css}` };
   } finally {
     probe.remove();
   }
 }
 
-/** A captured SVG that Pele drew, re-themed from its own CSS variables, or undefined for any other SVG. Its stored
- *  palette block is dropped; its focus rules are kept in the theme's accent. */
-export function derivePele(markup: string): Drawn | undefined {
+/** Only Pele output goes into the shadow root. Other captures remain image resources. */
+export function derivePele(markup: string): Drawn | "image" | "mask" {
   const root = parse(markup);
-  if (!root || !root.classList.contains("pele")) return undefined;
+  if (!root?.classList.contains("pele")) {
+    return root?.getAttribute("stroke") === "currentColor" && root.getAttribute("fill") === "none"
+      && !root.querySelector("[fill], [stroke], [style], style, image") ? "mask" : "image";
+  }
   const css = [...root.getElementsByTagNameNS(SVG, "style")].map((s) => s.textContent ?? "").join("\n");
   return { svg: clean(root), css: focusRules(storedFocus(css)) };
 }

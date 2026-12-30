@@ -17,8 +17,9 @@ const { attempt, owner } = defineProps<{ owner: string; attempt: ReturnType<type
 <style scoped>
 .earlier-attempt { display: grid; gap: 6px; }
 .earlier-attempt p { padding-inline-start: var(--spacing-3); border-inline-start: 2px solid var(--color-yellow); }
-.earlier-attempt a { color: var(--color-yellow); white-space: pre-wrap; }
+.earlier-attempt a { color: var(--color-yellow-text); white-space: pre-wrap; }
 .earlier-attempt a:hover { text-decoration: underline; }
 .earlier-attempt .unanswered a { color: var(--color-subtext0); }
+.outcome strong { font-weight: var(--font-weight-semibold); }
 .earlier-attempt :is(.outcome, .unanswered) { border-color: var(--color-subtext0); }
 </style>

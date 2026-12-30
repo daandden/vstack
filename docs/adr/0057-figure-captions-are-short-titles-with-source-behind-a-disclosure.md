@@ -1,6 +1,6 @@
 # Figure captions are short titles, with their source behind a disclosure
 
-> Amended by [ADR 20261230-the-flow-page-shows-one-task-in-the-approved-doop-design](20261230-the-flow-page-shows-one-task-in-the-approved-doop-design.md). A click on the figure enlarges it, and the Enlarge button goes.
+> Amended by [ADR 20261230-the-flow-page-shows-one-task-in-the-approved-doop-design](20261230-the-flow-page-shows-one-task-in-the-approved-doop-design.md). A click on the figure enlarges it, and the Enlarge button goes. A question shows a single-line description of up to 80 characters with the caption and keeps longer descriptions in the enlarged view.
 
 > [ADR 20261202-the-flow-page-opens-on-one-question-at-a-time](20261202-the-flow-page-opens-on-one-question-at-a-time.md) puts the caption in small text under the media, beside Enlarge. The description and the `Source` disclosure sit in the enlarged figure.
 

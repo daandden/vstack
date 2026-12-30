@@ -3,19 +3,12 @@ import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, 
 import { Toggle } from "@ui-sdk/vue/toggle";
 import { tab } from "~/composables/navigation";
 
-const { title, captionInRow } = defineProps<{ title: string; captionInRow?: boolean }>();
+const { title, captionInRow, note } = defineProps<{ title: string; captionInRow?: boolean; note?: string }>();
 const trigger = useTemplateRef<{ $el: HTMLButtonElement }>("trigger");
 const viewport = useTemplateRef<HTMLElement>("viewport");
 const opened = shallowRef(false);
 const zoom = shallowRef(1);
 const levels = [[1, "Fit"], [1.5, "150%"], [2, "200%"]] as const;
-
-function openFromMedia(event: MouseEvent) {
-  const target = event.target;
-  if (!(target instanceof Element) || !target.closest(".visual, .diagram, img, svg")) return;
-  if (target.closest("a[href], button")) return;
-  trigger.value?.$el.click();
-}
 
 function setZoom(next: number) {
   const el = viewport.value;
@@ -53,15 +46,12 @@ watch(tab, () => { opened.value = false; });
 <template>
   <div class="figure-embed">
     <Dialog v-model:open="opened">
-      <div class="grid min-w-0 gap-1">
-        <div class="decision-visual grid" :class="{ 'inline-visual': captionInRow }" @click="openFromMedia"><slot name="media" :enlarged="false" /></div>
-        <div class="caption-row" :class="{ 'inline-action': captionInRow }">
-          <span v-if="!captionInRow">{{ title }}</span>
-          <DialogTrigger ref="trigger" data-reader-button="quiet" :aria-label="`Enlarge figure: ${title}`">
-            Enlarge <span aria-hidden="true">→</span>
-          </DialogTrigger>
-        </div>
-      </div>
+      <figure class="figure-frame">
+        <DialogTrigger ref="trigger" class="decision-visual" :aria-label="`Enlarge figure: ${title}`">
+          <slot name="media" :enlarged="false" />
+        </DialogTrigger>
+        <figcaption v-if="!captionInRow">{{ title }}<template v-if="note">{{ " " }}<span v-html="inline(note)" /></template></figcaption>
+      </figure>
       <DialogBackdrop class="figure-backdrop" />
       <DialogContent :aria-label="title" class="figure-dialog" :final-focus="() => trigger?.$el" @keydown.capture="pan">
         <header class="dialog-header">
@@ -85,13 +75,13 @@ watch(tab, () => { opened.value = false; });
 </template>
 
 <style scoped>
-.decision-visual { background: var(--color-base); padding: var(--spacing-2); border-radius: 6px; }
-.inline-visual:has(img) { background: transparent; padding: 0; padding-block-end: var(--spacing-2); }
-.decision-visual :deep(:is(.visual, .diagram, img)) { cursor: zoom-in; }
+.figure-frame { display: grid; gap: 6px; }
+.decision-visual { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--color-base); padding: var(--spacing-4); border-radius: 6px; text-align: start; cursor: zoom-in; }
+.decision-visual:has(img) { background: transparent; padding: 0; }
+.decision-visual:has(img) :deep(img) { justify-self: center; }
+@media (width <= 560px) { .decision-visual { padding: var(--spacing-3); } }
 .decision-visual :deep(.diagram) { background: transparent; padding: 0; }
-.caption-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--spacing-2); color: var(--color-subtext1); font-size: var(--text-small); line-height: var(--leading-small); }
-.caption-row > [data-slot="dialog-trigger"] { padding: 0; min-block-size: var(--leading-small); font: inherit; white-space: nowrap; }
-.inline-action { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-block-size: var(--spacing-control); align-items: center; }
+figcaption { color: var(--color-subtext0); font-size: var(--text-small); line-height: var(--leading-small); }
 .figure-backdrop { position: fixed; inset: 0; background: var(--color-scrim); }
 .figure-dialog {
   position: fixed;

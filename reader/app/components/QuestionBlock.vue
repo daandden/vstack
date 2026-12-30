@@ -32,11 +32,12 @@ const pickedAt = computed(() => {
     <h2 class="question-title">{{ q.title }}</h2>
     <div :id="`${q.id}-context`" class="explanation" tabindex="-1">
       <CorrectedContent :id="`${q.id}-context`" :notice="q.context">
-        <div class="explanation" v-html="prose(q.description)" />
-        <p v-if="q.example" v-html="inline(q.example)" />
+        <div class="explanation" v-html="page.description" />
+        <p v-if="q.example && !page.exampleAfterAnswer" v-html="inline(q.example)" />
       </CorrectedContent>
     </div>
     <EarlierAttempt v-for="attempt in page.previous" :key="attempt.question.id" :owner="q.id" :attempt="attempt" />
+    <p v-if="q.example && page.exampleAfterAnswer" v-html="inline(q.example)" />
     <ul v-if="page.facts.length" class="facts">
       <li v-for="fact in page.facts" :key="fact.text"><strong v-if="fact.lead" v-html="inline(fact.lead)" /><span v-html="inline(fact.text)" /></li>
     </ul>
@@ -44,7 +45,8 @@ const pickedAt = computed(() => {
     <div v-if="page.links.length" class="references">
       <a v-for="link in page.links" :key="link.anchor" :href="`#${link.anchor}`"><span v-html="inlineLinkLabel(link.title)" /><template v-if="link.entry"> {{ link.entry }}</template></a>
     </div>
-    <QuestionFigure v-for="figure in q.figures" :key="figure.id" :figure="figure" />
+    <QuestionFigures :groups="page.figures" />
+    <QuestionTable v-if="page.table" :table="page.table" />
     <QuestionOptions :id="`${q.id}-choices`" :options="page.options" />
     <p v-if="q.brief?.no_recommendation"><strong>No recommendation</strong> <span v-html="inline(q.brief.no_recommendation)" /></p>
     <p v-if="page.otherAttempts.length || page.reopened || q.decided_in" class="meta">
@@ -61,6 +63,7 @@ const pickedAt = computed(() => {
 .question-meta { color: var(--color-subtext0); }
 .question-title { font-weight: var(--font-weight-bold); text-wrap: pretty; }
 .explanation { display: grid; gap: var(--spacing-2); }
+.explanation :deep(strong), .facts strong { font-weight: var(--font-weight-semibold); }
 .facts { display: grid; gap: var(--spacing-1); padding-inline-start: var(--indent); list-style: disc; }
 .facts li::marker { color: var(--color-subtext0); }
 .references { display: flex; flex-wrap: wrap; gap: var(--spacing-1) var(--indent); }

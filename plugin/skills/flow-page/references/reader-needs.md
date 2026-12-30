@@ -38,9 +38,9 @@ Apply all ten rules on every re-ask. A rewrite asks the same decision. If the an
 | Source excerpt | `source-excerpt` | Read exact code, configuration, or output with its file and line. Use an escaped `text` figure. |
 | Context diagram | `context-diagram` | Follow today's steps, branches, states, parts, or time. Capture the Mermaid source as a `mermaid` attachment. |
 | Option diagram | `option-diagram` | Compare ownership, handoffs, structure, states, or timing across options in one figure. Capture the Mermaid source as a `mermaid` attachment. |
-| Option preview | `option-preview` | See an option's actual output or usage. Use a captured image or SVG, or escaped text. This kind goes only on an option's `preview`. |
-| Before and after | `before-after` | See the current state beside the state one option would produce. Capture an image or safe SVG. |
-| Comparison table | `comparison-table` | Compare options on shared attributes, one row per option. Capture a safe SVG or image of the table. Keep the complete structured comparison in its typed Result when applicable. |
+| Option preview | `option-preview` | See an option's actual output or usage. Put a captured image, SVG, Mermaid diagram or escaped text in that option's `preview`. |
+| Before and after | `before-after` | Put two figures together in `figures`, today's first. Use the same caption for both if one line explains the pair. |
+| Comparison table | `comparison-table` | Compare short values the user can copy. Give the question a `table` such as `{"columns":["Run","Time"],"rows":[{"cells":["First","2 s"]}]}`. Give each row one string per column. For long explanations use a list with bold leads instead. |
 | Data chart | `data-chart` | Weigh measured cost, time, counts, or other decision numbers. Capture the Mermaid source as a `mermaid` attachment and state the measurement scope and what the values establish. Aggregate counts do not identify particular changed failures. Retain full measurements and uncertainty in a Metrics Result. |
 | Scenario walkthrough | `scenario` | Follow one concrete case through each option to see where they part. Capture the Mermaid source as a `mermaid` attachment. |
 | Prose | `prose` | Understand a distinction the description's words explain sufficiently. No visual is required. |

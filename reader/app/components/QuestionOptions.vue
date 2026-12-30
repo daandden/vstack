@@ -11,11 +11,11 @@ const { options } = defineProps<{ options: ReturnType<typeof questionFor>["optio
       <div class="option-body">
         <h3 class="choice-label"><span v-html="inline(option.title)" /><span v-if="option.recommended" class="tag text-flow-mauve">recommended</span><span v-if="option.picked" class="tag">your pick</span></h3>
         <p><span v-html="inline(option.does)" /><template v-if="option.recommended">{{ " " }}<span v-html="inline(option.recommended)" /></template></p>
-        <QuestionFigure v-if="option.preview" :figure="option.preview" />
         <div v-for="(points, name) in { Pros: option.gains, Cons: option.costs }" :key="name" class="tradeoff" :class="{ pros: name === 'Pros' }">
           <span>{{ name }}</span>
           <div class="points"><p v-for="(point, i) in points" :key="i" v-html="inline(point)" /></div>
         </div>
+        <OptionPreview v-if="option.preview" :preview="option.preview" />
       </div>
     </li>
   </ol>
@@ -34,6 +34,6 @@ const { options } = defineProps<{ options: ReturnType<typeof questionFor>["optio
 .tag { margin-inline-start: var(--spacing-2); font-size: var(--text-small); }
 .tradeoff { display: grid; grid-template-columns: 4ch minmax(0, 1fr); column-gap: 1.5ch; margin-block-start: var(--spacing-1); }
 .tradeoff > span { font-size: var(--text-small); color: var(--color-subtext0); }
-.pros > span { color: var(--color-green); }
+.pros > span { color: var(--color-green-text); }
 .points { display: grid; gap: 3px; white-space: pre-wrap; }
 </style>

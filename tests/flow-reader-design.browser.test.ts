@@ -30,6 +30,21 @@ test('compares what the reader sees, including a status dot, not font smoothing 
 	expect(await changes(html.replace('<p>', '<p style="font-size:18px">'))).toContain('text size');
 });
 
+test('reports lost emphasis even when monospace words keep their width', async () => {
+	const original = await render('<pre>Use <b>this</b> option</pre>');
+	expect(compare(original, await render('<pre>Use this option</pre>'))).toContainEqual({
+		kind: 'font weight', label: 'text: this', expected: '700', actual: '400',
+	});
+});
+
+test('a CSS arrow and an SVG edge must use the same paint', async () => {
+	const css = '<style>.arrow::before {content:"";border-top:1px solid green}</style><div class="canvas" style="height:20px"><div class="n arrow"></div></div>';
+	const line = '<div class="canvas" style="height:20px"><svg width="100" height="20"><path d="M0 10H90" stroke="green" fill="none"/><text></text></svg></div>';
+	const drawn = await render(line);
+	expect(compare(await render(css), drawn)).toEqual([]);
+	expect(compare(await render(css.replace('green', 'red')), drawn).map(f => f.kind)).toContain('colour');
+});
+
 test('compares rendered colours, block sizes and visual reading order across different markup', async () => {
 	const html = '<main style="display:flex;color:white"><p style="width:200px">First</p><p>Second</p></main>';
 	const original = await render(html);
@@ -70,7 +85,7 @@ const nodes = {
 		<rect x="160" y="10" width="90" height="40" fill="${otherFill}" stroke="${otherBorder}"/>
 		<text x="170" y="35">Done</text>
 		<g transform="translate(10 30)"><rect width="100" height="50" fill="${fill}" stroke="${border}"/>
-			<text><tspan x="10" y="20">Work</tspan><tspan x="10" y="40">item</tspan></text></g>
+			<text><tspan x="10" y="20" font-weight="bold">Work</tspan><tspan x="10" y="40">item</tspan></text></g>
 	</svg></div>`,
 };
 

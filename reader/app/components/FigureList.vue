@@ -71,7 +71,7 @@ const displays = computed(() => (figures ?? []).map((fig, index) => ({
         :class="withImages(fig.html) ? 'figure' : 'visual relative overflow-x-auto rounded-md bg-flow-muted p-2'" v-html="legacy!.html" />
     </template>
     <figure v-else :id="displayId(fig.id)" class="figure grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5">
-      <DiagramFigure v-if="attachment(fig.attachment)?.availability === 'captured' && (attachment(fig.attachment)?.type === 'mermaid' || attachment(fig.attachment)?.type === 'svg')" :a="attachment(fig.attachment)!" :fit="part === 'enlarged'" />
+      <DiagramFigure v-if="attachment(fig.attachment)?.availability === 'captured' && (attachment(fig.attachment)?.type === 'mermaid' || attachment(fig.attachment)?.type === 'svg')" :a="attachment(fig.attachment)!" :fit="part === 'enlarged'" :question="fig.kind === 'context-diagram' || fig.kind === 'option-preview'" />
       <img v-else-if="attachment(fig.attachment)?.availability === 'captured' && attachment(fig.attachment)?.type === 'image'" class="rounded bg-flow-accented" :src="`assets/${attachment(fig.attachment)!.file}`" :alt="attachment(fig.attachment)!.caption">
       <video v-else-if="attachment(fig.attachment)?.availability === 'captured' && attachment(fig.attachment)?.type === 'video'" :src="`assets/${attachment(fig.attachment)!.file}`" controls preload="metadata" :aria-label="attachment(fig.attachment)!.caption" />
       <a v-else-if="attachment(fig.attachment)?.availability === 'captured'" :href="`assets/${attachment(fig.attachment)!.file}`" :download="attachment(fig.attachment)!.name">{{ attachment(fig.attachment)!.name }} <span aria-hidden="true">→</span></a>

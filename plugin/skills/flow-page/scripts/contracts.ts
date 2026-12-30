@@ -34,7 +34,12 @@ const object = (fields: Record<string, Contract>, required = Object.keys(fields)
 const union = (variants: Record<string, Contract>, discriminator?: string): Contract => ({ type: "union", variants, ...(discriminator ? { discriminator } : {}) });
 const optional = (required: Record<string, Contract>, extra: Record<string, Contract> = {}) => object({ ...required, ...extra }, Object.keys(required));
 const ref = string;
-const figure = union({ attachment: optional({ attachment: ref }, { kind: enumeration(...Object.keys(VISUAL_KINDS).filter(k => k !== "prose")) }), text: optional({ text: string }, { kind: enumeration(...Object.keys(VISUAL_KINDS).filter(k => k !== "prose")) }) });
+const figureContract = (extra: Record<string, Contract> = {}) => {
+  const fields = { kind: enumeration(...Object.keys(VISUAL_KINDS).filter(k => k !== "prose")), ...extra };
+  return union({ attachment: optional({ attachment: ref }, fields), text: optional({ text: string }, fields) });
+};
+const figure = figureContract();
+const questionFigure = figureContract({ problem: enumeration("before", "after") });
 const canonical = union({ file: object({ file: string }), commit: object({ commit: string }), tracker: object({ tracker: string, revision: string }) });
 const axes = array(optional({ axis: enumeration("standards", "spec", "blast-radius"), status: enumeration("findings", "clean", "skipped", "unavailable", "blocked") }, { reason: string }));
 const card = optional({ title: string, label: string, blocking: boolean, impact: string, action: string, evidence: string }, { ref });
@@ -183,7 +188,8 @@ const question = optional({
     preview: figure,
   }), 1, 26),
 }, { ref, again: ref, reopens: ref, today: array(object({ text: string, source: string })), terms: array(object({ term: string, text: string })), topics: strings, results: strings, example: string,
-  figures: { ...array(figure), selection: "Rule 8: at most one option-diagram, a captured Mermaid flowchart of at most six nodes with arrows labelled with each option letter, all the same style" },
+  table: { ...object({ columns: strings, rows: array(object({ cells: strings })) }), check: resultContracts.table!.check },
+  figures: { ...array(questionFigure), selection: "Rule 8: at most one option-diagram, a captured Mermaid flowchart of at most six nodes with arrows labelled with each option letter, all the same style" },
   multi: boolean, clears: { ...ref, selection: "an existing open or resolved blocker" }, bigger: boolean });
 const wordLimit = "Rule 3: use at most 130 words across title, description, example, Today facts and Term notes";
 question.selection = `${wordLimit}. Rule 4: no file paths, filenames, ADR identifiers or skill identifiers in title, description, example or labels. A question about a slash command may name it.`;

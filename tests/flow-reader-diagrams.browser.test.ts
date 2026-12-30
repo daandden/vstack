@@ -407,7 +407,8 @@ test("figures retain caption, formatted description and Source when a question s
     await drawn.locator("svg").waitFor();
     expect(await question.getByRole("img", { name: "Q1 · Legacy screenshot" }).isVisible()).toBe(true);
     const enlarge = question.getByRole("button", { name: "Enlarge figure: Narrow flow", exact: true });
-    expect(await enlarge.evaluate(el => el.previousElementSibling?.textContent)).toBe("Narrow flow");
+    expect(await question.locator("figcaption").filter({ hasText: "Narrow flow" }).isVisible()).toBe(true);
+    expect(await enlarge.innerText()).not.toContain("Enlarge");
     expect(await question.getByRole("button", { name: "Source", exact: true }).isVisible()).toBe(false);
     await actThroughReader(page, "Enlarge figure: Narrow flow", "setOpen", true);
     const dialog = page.getByRole("dialog", { name: "Narrow flow", exact: true });

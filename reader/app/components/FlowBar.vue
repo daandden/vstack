@@ -1,10 +1,18 @@
 <script setup lang="ts">
 import { Button } from "@ui-sdk/vue/button";
+import { useResizeObserver } from "@vueuse/core";
 import { goTo, singleKeys } from "~/composables/navigation";
 import type { Flow, ReaderPage } from "~/utils/flow";
 
 const { flow, page } = defineProps<{ flow: Flow; page: ReaderPage }>();
+const bar = useTemplateRef<HTMLElement>("bar");
+function measureBar() {
+  document.documentElement.style.setProperty("--bar", `${bar.value!.offsetHeight}px`);
+}
+useResizeObserver(bar, measureBar);
+onUnmounted(() => document.documentElement.style.removeProperty("--bar"));
 onMounted(() => {
+  measureBar();
   try { singleKeys.value = localStorage.getItem("flow-reader:single-keys") !== "false"; } catch {}
 });
 function openWaiting(id: string) {
@@ -14,7 +22,7 @@ function openWaiting(id: string) {
 </script>
 
 <template>
-  <nav class="bar sticky inset-bs-0 z-1 [grid-column:1/-1]!" aria-label="Flow navigation">
+  <nav ref="bar" class="bar sticky inset-bs-0 z-1 [grid-column:1/-1]!" aria-label="Flow navigation">
     <div class="breadcrumbs">
       <ReaderLink href="#overview" :title="page.title" dir="auto">{{ page.title }}</ReaderLink>
       <span class="view-divider" aria-hidden="true">/</span>
@@ -33,13 +41,23 @@ function openWaiting(id: string) {
 .bar, .breadcrumbs, .bar-actions { display: flex; align-items: center; gap: var(--spacing-2); }
 .bar {
   justify-content: space-between;
-  block-size: var(--bar);
+  align-items: flex-start;
+  padding-block: 6px;
   padding-inline: var(--spacing-gutter) calc(var(--spacing-gutter) - var(--spacing-1));
   background: var(--color-mantle);
   white-space: nowrap;
 }
-.breadcrumbs a, .view-name { overflow: hidden; text-overflow: ellipsis; }
-.breadcrumbs a { font-weight: var(--font-weight-semibold); color: var(--color-text); }
+.breadcrumbs { align-items: baseline; padding-block: 2px; }
+.view-name { overflow: hidden; text-overflow: ellipsis; }
+.breadcrumbs a {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+  max-block-size: 35dvh;
+  overflow-y: auto;
+}
 .view-divider { color: var(--color-subtext0); }
 .bar-actions { flex: none; gap: 6px; }
 .needs-you {

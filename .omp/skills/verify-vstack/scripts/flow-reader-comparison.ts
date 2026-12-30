@@ -2,8 +2,8 @@ import type { Browser, Page } from 'playwright-core';
 
 type Viewport = { width: number; height: number };
 type Rect = Viewport & { x: number; y: number };
-type Mark = { label: string; rect?: Rect; colour: string; size?: number };
-type Finding = { kind: 'order' | 'text' | 'position' | 'colour' | 'text size'; label: string; expected: unknown; actual: unknown };
+type Mark = { label: string; rect?: Rect; colour: string; size?: number; weight?: string };
+type Finding = { kind: 'order' | 'text' | 'position' | 'colour' | 'text size' | 'font weight'; label: string; expected: unknown; actual: unknown };
 
 export async function offlinePage(browser: Browser, viewport: Viewport, colorScheme: 'dark' | 'light') {
 	const page = await browser.newPage({ viewport, colorScheme, deviceScaleFactor: 1, offline: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
@@ -65,6 +65,11 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 			}
 			owner?.words.push(word);
 		}
+		function borders(style: CSSStyleDeclaration, colours: string[]) {
+			for (const side of ['top', 'right', 'bottom', 'left']) {
+				if (parseFloat(style.getPropertyValue(`border-${side}-width`))) colours.push(ink(style.getPropertyValue(`border-${side}-color`)));
+			}
+		}
 		function walk(element: Element, background: string, palette?: Set<string>) {
 			if (element.matches('script, style, template, .sr-only, defs, title, desc')) return;
 			const style = getComputedStyle(element);
@@ -93,9 +98,7 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 				const colours: string[] = [];
 				if (painted || style.maskImage !== 'none') colours.push(fill);
 				const borderStart = colours.length;
-				for (const side of ['top', 'right', 'bottom', 'left']) {
-					if (parseFloat(style.getPropertyValue(`border-${side}-width`))) colours.push(ink(style.getPropertyValue(`border-${side}-color`)));
-				}
+				borders(style, colours);
 				if (element instanceof SVGGeometryElement) {
 					const fill = ink(style.fill), border = ink(style.stroke);
 					colours.push(fill, border);
@@ -105,9 +108,16 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 				}
 				if (palette && !frame) {
 					for (const colour of colours) if (colour !== 'none') palette.add(colour);
-					if (element.matches('.n')) {
+					if (element.matches('.n, [data-figure-node]')) {
 						const border = [...new Set(colours.slice(borderStart))].join(' ') || 'none';
 						nodes.push({ rect: screen, fill: fill === '0,0,0,0' ? 'none' : fill, border, words: [] });
+					}
+					if (element instanceof HTMLElement) for (const pseudo of ['::before', '::after']) {
+						const part = getComputedStyle(element, pseudo);
+						if (['none', 'normal'].includes(part.content) || part.display === 'none' || part.visibility !== 'visible' || part.opacity === '0') continue;
+						const paints = [ink(part.backgroundColor)];
+						borders(part, paints);
+						for (const colour of paints) if (colour !== '0,0,0,0') palette.add(colour);
 					}
 				} else if (frame || colours.length || element.matches('svg,img,video,canvas,iframe')) {
 					const label = frame ? `diagram ${diagramNumber}` : style.maskImage !== 'none' ? 'icon' : 'block';
@@ -130,7 +140,7 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 					const size = parseFloat(style.fontSize) * (ctm ? Math.hypot(ctm.c, ctm.d) : 1);
 					marks.push({
 						label: `${palette ? `diagram ${diagramNumber} ` : ''}text: ${match[0]}`,
-						rect, size, colour: ink(element instanceof SVGElement ? style.fill : style.color),
+						rect, size, weight: style.fontWeight, colour: ink(element instanceof SVGElement ? style.fill : style.color),
 					});
 				}
 			}
@@ -172,6 +182,7 @@ export function compare(reference: Frame, reader: Frame) {
 		if (expected.size !== undefined && expected.rect) order.push(actual);
 		if (expected.colour !== actual.colour) findings.push({ kind: 'colour', label, expected: expected.colour, actual: actual.colour });
 		if (expected.size !== actual.size) findings.push({ kind: 'text size', label, expected: expected.size, actual: actual.size });
+		if (expected.weight !== actual.weight) findings.push({ kind: 'font weight', label, expected: expected.weight, actual: actual.weight });
 		const a = expected.rect, b = actual.rect;
 		if (a && b && expected.size !== undefined) {
 			if (previous) {

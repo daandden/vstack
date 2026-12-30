@@ -79,7 +79,7 @@ async function capture(page: Page, name: string, fullPage = false) {
 }
 const hash = (page: Page) => page.evaluate(() => location.hash.slice(1));
 
-test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar", async () => {
+test("a 34-Stage Flow keeps one needs-you pill and working menus beside a wrapping title", async () => {
   const title = "Regional rollout for the European production environment and the service catalogue";
   const work = "Decide the production rollout order for the European availability zones";
   const project = join(root, "regional-service-catalogue");
@@ -133,10 +133,11 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
       expect(box!.width).toBeGreaterThanOrEqual(12);
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(36);
+      expect(box!.y + box!.height).toBeLessThanOrEqual((await bar.boundingBox())!.height);
     };
     const assertBarFits = async () => {
-      expect(await bar.evaluate(el => el.getBoundingClientRect().height)).toBe(36);
+      expect(await overview.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect((await pill.boundingBox())!.y).toBeLessThan(16);
       for (const target of [overview, pill, stages, jump, bar.getByRole("button", { name: "Reader", exact: true })]) await assertFits(target);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     };
