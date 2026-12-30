@@ -117,7 +117,7 @@ test("a round preserves distinct costs and allows repeated labels, sources, and 
 });
 
 const finding = (axis = "standards", extra: object = {}) => ({
-  ref: "lost-answer", axis, title: "An answer disappears", label: "issue", blocking: true,
+  ref: "lost-answer", axis, title: "An answer disappears", label: "issue", blocking: true, repair: "not-started",
   impact: "A returning reader loses the recorded answer.", location: "answers.ts:42",
   action: "Keep the answer when reconnecting.", evidence: "Reconnect reproduces the missing answer at answers.ts:42.", ...extra,
 });

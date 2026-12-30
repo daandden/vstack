@@ -359,8 +359,8 @@ for (const colorScheme of ["dark", "light"] as const) {
       const code = page.locator(id(refs.code!));
       const header = code.getByText("reader/queue.ts", { exact: true }).locator("xpath=..");
       const note = code.getByText("The queue is built from the Flow.", { exact: true });
-      expect((await header.boundingBox())!.height).toBe(20);
-      expect(Math.round((await note.boundingBox())!.y - await bottom(header))).toBe(4);
+      expect(await header.locator("pre").innerText()).toContain("export function queue()");
+      expect(Math.round((await note.boundingBox())!.y - await bottom(header))).toBe(10);
     } finally { await f.close(); }
   });
 
@@ -427,14 +427,12 @@ for (const colorScheme of ["dark", "light"] as const) {
       const comparison = page.locator(id(refs.comparison!));
       expect(Math.round((await comparison.getByRole("table").boundingBox())!.y - await bottom(comparison.getByText("Verdict", { exact: true })))).toBe(12);
       await page.goto(`${opened.live.url}#${refs.diff}`);
-      const where = page.locator(id(refs.diff!)).getByRole("link", { name: /^line 1$/ });
-      expect(await where.evaluate(el => getComputedStyle(el).color)).toBe(await where.evaluate(el => getComputedStyle(el.parentElement!.parentElement!).color));
       const panel = page.locator(id(refs.diff!)).locator("pre");
       const signs = panel.getByText(/^[+-]$/, { exact: true });
       expect(await signs.allTextContents()).toEqual(["-", "+"]);
       const panelX = (await panel.boundingBox())!.x;
       for (const sign of await signs.all()) {
-        expect(Math.round((await sign.boundingBox())!.x - panelX)).toBe(43);
+        expect(Math.round((await sign.boundingBox())!.x - panelX)).toBe(10);
         expect(Math.abs(await sign.evaluate(el => {
           const walker = document.createTreeWalker(el.parentElement!, NodeFilter.SHOW_TEXT);
           let body = walker.nextNode();
@@ -445,10 +443,9 @@ for (const colorScheme of ["dark", "light"] as const) {
           return Math.round(range.getBoundingClientRect().left - el.getBoundingClientRect().right);
         }) - 7)).toBeLessThanOrEqual(2);
       }
-      expect(await panel.locator("code").textContent()).toBe("--- a/answers.ts\n+++ b/answers.ts\n@@ -1 +1 @@\n-const saved = false;\n+const saved = true;\n");
+      expect(await panel.locator("code").allTextContents()).toEqual(["const saved = false;", "const saved = true;"]);
       expect(await panel.locator("[data-old], [data-new]").evaluateAll(lines => lines.map(line => [line.getAttribute("data-old"), line.getAttribute("data-new")]))).toEqual([["1", null], [null, "1"]]);
-      await where.click();
-      expect(new URL(page.url()).hash).toBe(await where.getAttribute("href") ?? "");
+      expect(await panel.locator(`[id="${refs.diff}-e1-R1"]`).innerText()).toContain("const saved = true;");
     } finally { await f.close(); }
   });
 

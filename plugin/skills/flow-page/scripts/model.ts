@@ -3,7 +3,7 @@ import { parse as parseMermaid } from "pele";
 import { linesOf, parseDiff, type Hunk } from "./code.ts";
 import { progressHandlers, type Progress, PROGRESS_KINDS, type ProgressKind, type ProgressView, progressSnapshot, progressView } from "./progress.ts";
 import { ASK_REASONS, type AskReason, CODE_ID, collecting, fields, isObj, list, listed, newId, type Obj, REF, refuse, reject, text, texts, validatedMap, VISUAL_KINDS } from "./fields.ts";
-import { contractDiagnostics, contributionPath, ContributionRefusal, refusalDiagnostic, type Diagnostic } from "./contracts.ts";
+import { contractDiagnostics, contributionPath, ContributionRefusal, PROOF_OUTCOMES, REPAIRS, refusalDiagnostic, type Diagnostic } from "./contracts.ts";
 
 export const SCHEMA = 1;
 export const CONTRIBUTION_VERSION = 1;
@@ -97,6 +97,8 @@ export type TableColumn = string | { label: string; type?: "text" | "number" | "
 export type Result = {
   id: string; stage: string; shape: Shape; title: string; summary?: string; columns?: TableColumn[]; entries: Entry[]; changed: number;
   axes?: ReviewAxis[];
+  label?: string;
+  proofs?: { title: string; summary?: string; entries: { tested: string; outcome: typeof PROOF_OUTCOMES[number]; failure: string; detail?: string; evidence?: string }[] };
   edit?: number;
   document?: DocumentBody; demo?: Demo; artifact?: string; quiz?: Quiz; comparison?: ComparisonBody; metrics?: MetricsBody; attachments?: string[]; canonical?: Canonical; revision?: number; captured?: string; jump?: string;
 };
@@ -839,6 +841,7 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
   const shape = o.shape as Shape;
   const table = shape === "table";
   const shared = ["ref", "summary", "attachments", "canonical", "revises"];
+  if (shape === "code") shared.push("label");
   const head = (body: Partial<Result>): Result => ({
     id, stage, shape, title: text(o, "title", where), ...(o.summary !== undefined ? { summary: text(o, "summary", where) } : {}), entries: [], changed: rev, ...body,
     ...(o.attachments !== undefined ? { attachments: texts(o, "attachments", where).map((a) => attachment(a, `${where}: attachments`)) } : {}),
@@ -866,12 +869,12 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
     return head({ quiz: parseQuiz(o, where) });
   }
   if (shape === "review") {
-    fields(o, where, ["kind", "shape", "title", "axes", "entries"], shared);
+    fields(o, where, ["kind", "shape", "title", "axes", "entries"], [...shared, "proofs"]);
     if (!Array.isArray(o.entries)) refuse(where, "entries must be an array, empty when the review has no findings");
     const entries = (o.entries as unknown[]).map((e, j) => parseEntry(shape, undefined, e, `${where}: entry ${j + 1}`, entryIds[j]!.split("/")[1]!, rev, attachment));
     const axes = parseReviewAxes(o.axes, `${where}: axes`);
     checkReview(axes, entries, where);
-    return head({ axes, entries });
+    return head({ axes, entries, ...(o.proofs !== undefined ? { proofs: parseProofs(o.proofs, `${where}: proofs`) } : {}) });
   }
   fields(o, where, ["kind", "shape", "title", table ? "columns" : "entries", ...(table ? ["rows"] : [])], shared);
   const columns = table ? list(o, "columns", where).map((column, j): TableColumn => {
@@ -880,7 +883,7 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
     return { label: text(c, "label", `${where}: column ${j + 1}`), ...(c.type !== undefined ? { type: c.type as "text" | "number" | "status" } : {}) };
   }) : undefined;
   const entries = validatedMap(list(o, table ? "rows" : "entries", where), (e, j) => parseEntry(shape, columns, e, `${where}: ${table ? "row" : "entry"} ${j + 1}`, entryIds[j]!.split("/")[1]!, rev, attachment));
-  return head({ ...(columns ? { columns } : {}), entries });
+  return head({ ...(columns ? { columns } : {}), ...(o.label !== undefined ? { label: text(o, "label", where) } : {}), entries });
 }
 
 function parseQuiz(o: Obj, where: string): Quiz {
@@ -926,10 +929,19 @@ function parseQuiz(o: Obj, where: string): Quiz {
 
 function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown, ew: string, id: string, changed: number, attachment: (v: unknown, where: string) => string): Entry {
   if (shape === "cards" || shape === "review") {
-    const c = fields(e, ew, ["title", "label", "blocking", "impact", "action", "evidence", ...(shape === "review" ? ["axis", "location"] : [])], ["ref"]);
+    const c = fields(e, ew, ["title", "label", "blocking", "impact", "action", "evidence", ...(shape === "review" ? ["axis", "location"] : [])], ["ref", ...(shape === "review" ? ["repair", "diff"] : [])]);
     if (typeof c.blocking !== "boolean") reject(ew, "blocking must be true or false", "boolean", "blocking")
-    if (shape === "review" && !REVIEW_AXES.includes(c.axis as never)) reject(ew, `axis must be ${listed([...REVIEW_AXES])}`, REVIEW_AXES, "axis")
-    return { id, ...(c.ref ? { ref: c.ref } : {}), title: text(c, "title", ew), label: text(c, "label", ew), blocking: c.blocking, impact: text(c, "impact", ew), action: text(c, "action", ew), evidence: text(c, "evidence", ew), ...(shape === "review" ? { axis: c.axis, location: text(c, "location", ew) } : {}), changed };
+    const card = { id, ...(c.ref ? { ref: c.ref } : {}), title: text(c, "title", ew), label: text(c, "label", ew), blocking: c.blocking, impact: text(c, "impact", ew), action: text(c, "action", ew), evidence: text(c, "evidence", ew), changed };
+    if (shape === "cards") return card;
+    if (!REVIEW_AXES.includes(c.axis as never)) reject(ew, `axis must be ${listed([...REVIEW_AXES])}`, REVIEW_AXES, "axis");
+    if ((c.blocking || c.repair !== undefined) && !REPAIRS.includes(c.repair as never)) {
+      reject(ew, `repair must be ${listed(REPAIRS)}`, REPAIRS, "repair");
+    }
+    if (c.diff !== undefined) {
+      const parsed = parseDiff(text(c, "diff", ew));
+      if (typeof parsed === "string") reject(ew, `diff: ${parsed}`, "unified diff", "diff");
+    }
+    return { ...card, axis: c.axis, location: text(c, "location", ew), ...(c.repair !== undefined ? { repair: c.repair } : {}), ...(c.diff !== undefined ? { diff: c.diff } : {}) };
   }
   if (shape === "ledger") {
     const c = fields(e, ew, ["claim", "status", "evidence", "missing_proof", "consequence"], ["ref"]);
@@ -937,7 +949,7 @@ function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown
     return { id, ...(c.ref ? { ref: c.ref } : {}), claim: text(c, "claim", ew), status: c.status, evidence: text(c, "evidence", ew), missing_proof: text(c, "missing_proof", ew), consequence: text(c, "consequence", ew), changed };
   }
   if (shape === "code") {
-    const c = fields(e, ew, ["file"], ["ref", "line", "revision", "language", "code", "diff", "note"]);
+    const c = fields(e, ew, ["file"], ["ref", "line", "mark", "revision", "language", "code", "diff", "note"]);
     const file = text(c, "file", ew);
     if (/[\r\n]/.test(file)) reject(ew, "file must be one line, the path of the source file")
     if ((c.code === undefined) === (c.diff === undefined)) reject(ew, "needs exactly one of code or diff")
@@ -949,8 +961,15 @@ function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown
       body.code = text(c, "code", ew);
       if (c.line !== undefined && (!Number.isInteger(c.line) || (c.line as number) < 1)) reject(ew, "line must be a positive whole number, the source line of the first line of code")
       if (c.line !== undefined) body.line = c.line;
+      if (c.mark !== undefined) {
+        const first = (c.line as number | undefined) ?? 1;
+        const last = first + linesOf(body.code as string).length - 1;
+        if (!Number.isInteger(c.mark) || (c.mark as number) < first || (c.mark as number) > last) reject(ew, `mark must name one line of the excerpt (${first} to ${last})`, "line number", "mark");
+        body.mark = c.mark;
+      }
     } else {
       if (c.line !== undefined) reject(ew, "line goes with code; a diff's hunk headers give its lines")
+      if (c.mark !== undefined) reject(ew, "mark goes with code, not a diff", "omit mark", "mark");
       const parsed = parseDiff(text(c, "diff", ew));
       if (typeof parsed === "string") reject(ew, `diff: ${parsed}`)
       body.diff = c.diff;
@@ -974,6 +993,22 @@ function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown
   const c = fields(e, ew, ["cells"], ["ref"]);
   if (!Array.isArray(c.cells) || c.cells.length !== columns!.length || c.cells.some((x) => typeof x !== "string")) reject(ew, `cells must list ${columns!.length} strings, one per column`, `${columns!.length} strings, one per column`, "cells")
   return { id, ...(c.ref ? { ref: c.ref } : {}), cells: c.cells as string[], changed };
+}
+
+function parseProofs(raw: unknown, where: string): NonNullable<Result["proofs"]> {
+  const proofs = fields(raw, where, ["title", "entries"], ["summary"]);
+  const entries = list(proofs, "entries", where).map((raw, i) => {
+    const at = `${where}: entry ${i + 1}`;
+    const e = fields(raw, at, ["tested", "outcome", "failure"], ["detail", "evidence"]);
+    const outcome = e.outcome as typeof PROOF_OUTCOMES[number];
+    if (!PROOF_OUTCOMES.includes(outcome)) reject(at, `outcome must be ${listed(PROOF_OUTCOMES)}`, PROOF_OUTCOMES, "outcome");
+    return {
+      tested: text(e, "tested", at), outcome, failure: text(e, "failure", at),
+      ...(e.detail !== undefined ? { detail: text(e, "detail", at) } : {}),
+      ...(e.evidence !== undefined ? { evidence: text(e, "evidence", at) } : {}),
+    };
+  });
+  return { title: text(proofs, "title", where), ...(proofs.summary !== undefined ? { summary: text(proofs, "summary", where) } : {}), entries };
 }
 
 function parseReviewAxes(raw: unknown, where: string): ReviewAxis[] {
@@ -1020,10 +1055,11 @@ function revise(s: State, o: Obj, where: string, stage: string, entryIds: string
       const at = r.entries.indexOf(entry);
       r.entries[at] = { ...parseEntry(r.shape, r.columns, { ...content, ...set }, `${where}: set`, id, rev, (v, w) => resolve(v, "attachment", w)), ...(figures ? { figures } : {}) };
     } else {
-      fields(set, `${where}: set`, [], ["title", "summary", ...(r.shape === "review" ? ["axes"] : [])]);
+      fields(set, `${where}: set`, [], ["title", "summary", ...(r.shape === "review" ? ["axes", "proofs"] : [])]);
       if (set.title !== undefined) r.title = text(set, "title", `${where}: set`);
       if (set.summary !== undefined) r.summary = text(set, "summary", `${where}: set`);
       if (set.axes !== undefined) r.axes = parseReviewAxes(set.axes, `${where}: set: axes`);
+      if (set.proofs !== undefined) r.proofs = parseProofs(set.proofs, `${where}: set: proofs`);
       r.changed = rev;
     }
   } else if (o.base !== undefined) refuse(where, "base goes with set; add appends entries without one");
@@ -2148,6 +2184,8 @@ export function snapshot(v: View) {
         ...(r.demo ? { demo: { start: r.demo.start, states: r.demo.states.map((x) => x.name), actions: r.demo.actions.map((x) => x.name), values: r.demo.values.map((x) => x.name) } } : {}),
         ...(r.artifact ? { artifact: r.artifact } : {}),
         ...(r.review ? { review: r.review } : {}),
+        ...(r.proofs ? { proofs: r.proofs } : {}),
+        ...(r.label ? { label: r.label } : {}),
         ...(r.columns ? { columns: r.columns } : {}),
         revisions: [...r.history, r].filter((x, i, all) => !all.slice(i + 1).some((later) => later.revision === x.revision)).map((x) => ({ revision: x.revision, ...(x.captured ? { captured: x.captured } : {}), ...(x.canonical ? { canonical: x.canonical } : {}), attachments: x.shown.map((a) => a.id) })),
         history: r.history.map((x) => ({ anchor: x.anchor, revision: x.revision, ...(x.edit === undefined ? {} : { edit: x.edit }), ...(x.canonical ? { canonical: x.canonical } : {}), attachments: x.shown.map((a) => a.id) })),

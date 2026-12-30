@@ -19,7 +19,7 @@ const ordinal = computed(() => (props.position === undefined || question.value ?
 </script>
 
 <template>
-  <div class="entry grid gap-1" :class="card || result || topic || close || block.kind === 'background' ? 'reader-card' : question && !question.open ? 'py-1' : 'py-entry'" data-block :data-stage-card="card ? '' : undefined" :data-reading="block.id" :data-position="position" :data-historical="position === undefined ? '' : undefined">
+  <div class="entry grid" :class="result?.proofs ? 'gap-[var(--section-gap)]' : ['gap-1', card || result || topic || close || block.kind === 'background' ? 'reader-card' : question && !question.open ? 'py-1' : 'py-entry']" data-block :data-stage-card="card ? '' : undefined" :data-reading="block.id" :data-position="position" :data-historical="position === undefined ? '' : undefined">
     <p v-if="!question && !result" class="meta">
       <span v-if="topic || close || block.kind === 'background'" class="state-dot" data-state="not-started" aria-hidden="true" />
       <span v-else-if="ordinal" class="text-flow-toned font-bold tabular-nums" :title="`First published at position ${position}`">{{ ordinal }}</span>

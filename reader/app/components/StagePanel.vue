@@ -28,7 +28,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       <span v-if="stage.parent">Continues <ReaderLink :href="`#${stage.parent}`">{{ stageLabel(stage.parent) }} <span aria-hidden="true">→</span></ReaderLink></span>
       <span v-if="stage.children.length">Continued in <template v-for="(id, i) in stage.children" :key="id">{{ i ? ", " : "" }}<ReaderLink :href="`#${id}`">{{ stageLabel(id) }} <span aria-hidden="true">→</span></ReaderLink></template></span>
     </div>
-    <div v-if="stage.state === 'finished'" class="finished-history">
+    <div v-if="stage.state === 'finished' && entries.earlierCount" class="finished-history">
       <h3 v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="boundary quiet pbe-1">Older entries, order not recorded</h3>
       <StageReading :sections="entries.earlierHistorical" :show-rounds="showHistoricalRounds" finished />
       <h3 v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="boundary quiet pbs-3 pbe-1">In order of publication</h3>
@@ -48,7 +48,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       :state="entries.laterWaiting ? 'waiting' : undefined">
       <StageEntryRow v-for="{ block, title } in entries.later" :key="block.id" :block="block" :title="title" :class="{ 'primary-fold': block.kind === 'question' }" />
     </ReaderFold>
-    <p v-if="openCount === 0 && stage.state !== 'finished'" class="quiet" role="status">This Stage has no open questions.</p>
+    <p v-if="openCount === 0 && stage.state !== 'finished' && !entries.showsResultStatus" class="quiet" role="status">This Stage has no open questions.</p>
     <p v-if="empty && stage.state !== 'in-progress'" class="quiet">Nothing recorded yet.</p>
   </section>
 </template>

@@ -42,6 +42,8 @@ const resultTime = computed(() => {
   if (shape === "document" || shape === "table" || shape === "comparison" || shape === "metrics") return shortReadingTime(captured);
 });
 const sources = computed(() => props.r.doc?.sourceTexts ?? []);
+const review = computed(() => props.r.review ? reviewFor(props.r, f.value.firstReview) : undefined);
+const heading = computed(() => reviewHeader(props.r, review.value));
 const opened = shallowRef<ResultView>();
 useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   const id = (event as CustomEvent<string>).detail;
@@ -51,9 +53,18 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 </script>
 
 <template>
-  <component :is="historical ? 'article' : 'section'" :id="r.anchor" class="result grid gap-3" :class="{ 'border-s-2 border-flow-border ps-2': historical }" :data-shape="r.shape" :aria-labelledby="`${r.anchor}-title`" :data-stop="historical ? undefined : ''" :data-result-revision="historical ? '' : undefined">
+  <component :is="historical ? 'article' : 'section'" :id="r.anchor" class="result grid gap-3" :class="{ 'border-s-2 border-flow-border ps-2': historical, 'reader-card': review?.proofs && !historical, 'review-result': heading }" :data-shape="r.shape" :aria-labelledby="`${r.anchor}-title`" :data-stop="historical ? undefined : ''" :data-result-revision="historical ? '' : undefined">
     <span v-if="r.review && !historical" :id="`${r.stage}-review`" class="absolute" />
-    <header class="grid gap-1">
+    <header v-if="heading" class="grid gap-2.5">
+      <div class="review-meta">
+        <span>{{ heading.label }}<template v-if="heading.time"> · {{ heading.time }}</template></span>
+        <span v-if="review?.first">From the <ReaderLink :href="`#${review.first}`">first review</ReaderLink></span>
+      </div>
+      <h2 :id="`${r.anchor}-title`" v-html="inline(r.title)" />
+      <div v-if="heading.summary && !r.correction" class="grid gap-2" v-html="heading.summary" />
+      <EntryAsks :questions="r.questions" :stage="r.stage" />
+    </header>
+    <header v-else class="grid gap-1">
       <p class="meta" :data-state="r.correction ? 'failed' : draft || quizState === 'in progress' ? 'in-progress' : 'finished'"><span class="state-dot" aria-hidden="true" />{{ latest ? 'Latest result' : 'Result' }} · {{ SHAPE_LABELS[r.demo ? 'demo' : r.shape] }} · {{ draft ? 'draft, ' : '' }}revision {{ r.revision }}<template v-if="r.correction || r.corrects.length"> · {{ r.correction ? 'corrected' : 'correction' }}</template><template v-if="r.edit !== undefined"> · Edit {{ r.edit }}</template><span v-if="quizState" role="status"> · lesson {{ quizState }}</span><template v-else-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template></p>
       <h2 :id="`${r.anchor}-title`" v-html="inline(r.title)" />
       <p v-if="r.summary && !r.correction" class="result-summary max-w-[680px]" v-html="inline(r.summary)" />
@@ -64,8 +75,8 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     <CorrectedContent :id="r.anchor" :notice="r">
     <p v-if="r.summary && r.correction" class="max-w-[680px]" v-html="inline(r.summary)" />
     <AttachmentFigure v-if="lead" :a="lead" :anchor="`${r.anchor}-${lead.id}`" />
-    <ReviewSummary v-if="r.review" :rows="r.review" />
-    <DocumentBody v-if="r.doc" :r="r" :doc="r.doc" />
+    <ReviewSummary v-if="review" :review="review" />
+    <DocumentBody v-else-if="r.doc" :r="r" :doc="r.doc" />
     <DemoBody v-else-if="r.demo" :r="r" :demo="r.demo" />
     <ArtifactView v-else-if="r.artifact && shown.get(r.artifact)" :a="shown.get(r.artifact)!" :runtime="f.runtimes[r.artifact]" :anchor="r.anchor" :heading="r.title" />
     <ComparisonBody v-else-if="r.comparison" :c="r.comparison" :shown="shown" />
@@ -91,9 +102,23 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     </footer>
     <ResultBlock v-if="opened" :key="opened.anchor" :r="opened" historical />
   </component>
+  <section v-if="review?.proofs && !r.correction" class="review-result grid reader-card" :aria-labelledby="`${r.anchor}-proofs`">
+    <div class="review-meta">Proof<template v-if="heading?.time"> · {{ heading.time }}</template></div>
+    <h2 :id="`${r.anchor}-proofs`" v-html="inline(review.proofs.title)" />
+    <div v-if="review.proofs.summary" class="grid gap-2" v-html="prose(review.proofs.summary)" />
+    <div>
+      <ReviewRow v-for="proof in review.proofs.entries" :id="proof.id" :key="proof.id" :label="proof.label" :count="proof.outcome" :state="proof.state">
+        <div class="grid gap-2" v-html="proof.text" />
+      </ReviewRow>
+    </div>
+  </section>
 </template>
 
 <style scoped>
+.review-result { gap: 10px; overflow-wrap: anywhere; text-wrap: wrap; }
+.review-result > h2, .review-result > header > h2 { font-weight: var(--font-weight-bold); text-wrap: pretty; }
+.review-result :deep(strong) { font-weight: var(--font-weight-semibold); }
+.review-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px var(--indent); color: var(--color-subtext0); font-size: var(--text-small); line-height: var(--leading-small); }
 .result > header time { color: inherit; }
 .result[data-shape="document"] > header > .result-summary { text-wrap: wrap; }
 .result[data-shape="document"] .result-summary + .result-provenance { margin-block-start: 6px; }

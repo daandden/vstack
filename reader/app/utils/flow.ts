@@ -4,6 +4,7 @@ import type { Content, Observations } from "#flow/host-api.ts";
 import { mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
 import { inline, shortReadingTime } from "./format";
 import { statusLine } from "./page";
+import { reviewStatus } from "./review";
 
 export type { Attachment, QuestionView, ResultView, StageView, Runtimes, Observations, Content };
 export { stageWorkName };
@@ -77,8 +78,11 @@ export function flowOf({ next, reading, ...content }: Content) {
     }
   }
   const stageEntries = new Map<string, ReturnType<typeof projectStageEntries> & { draft: boolean }>();
+  const reviews = new Set<string>();
   const summaries = new Map<string, { assumed: StageView["assumed"]; decidedCount: number }>();
   for (const stage of index.stages) {
+    const review = stage.results.find(r => r.review);
+    if (review) reviews.add(review.id);
     const blocks = entries.get(stage.id)!;
     const nextQuestion = waiting.byStage.get(stage.id)?.items[0]?.q;
     const openEntry = (nextQuestion && byId.get(nextQuestion.id))
@@ -97,6 +101,7 @@ export function flowOf({ next, reading, ...content }: Content) {
     ...index,
     waiting,
     decided,
+    firstReview: reviews.size > 1 ? byId.keys().find(id => reviews.has(id)) : undefined,
     stageEntries,
     rounds,
     activeStage,
@@ -136,7 +141,7 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, o
     offline, closed,
     blocker: blocker && { sentence: blocker.blocker.text },
     question: question && { sentence: flow.rounds.get(question.round)?.now },
-    review: owner?.status?.verdict && owner.results.some(result => result.review?.some(row => row.blocking)) ? owner.status : undefined,
+    review: reviewStatus(owner),
     working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
     finished: owner?.state === "finished" ? owner.status : undefined,
   });
@@ -281,7 +286,8 @@ function finishedSections(flow: Flow, sections: ReadingSection[]) {
 export function stageView(flow: Flow, stage: string, selected?: string) {
   const blocks = flow.stageEntries.get(stage)!;
   const finished = flow.stage.get(stage)?.state === "finished";
-  const id = finished ? undefined : selected ?? blocks.openEntry?.id;
+  const review = flow.stage.get(stage)?.results.find(result => result.review);
+  const id = finished ? review?.id : selected ?? blocks.openEntry?.id;
   const publishedAt = id ? blocks.publications.findIndex(block => block.id === id) : -1;
   const historicalAt = id && publishedAt < 0 ? blocks.historical.findIndex(block => block.id === id) : -1;
   const card = blocks.publications[publishedAt] ?? blocks.historical[historicalAt];
@@ -298,6 +304,7 @@ export function stageView(flow: Flow, stage: string, selected?: string) {
   const countRows = (sections: ReadingSection[]) => sections.reduce((n, part) => n + (part.type === "round" ? part.blocks.length : 1), 0);
   return {
     card,
+    showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.shape === "code")),
     earlierCount: countRows(earlierHistorical) + countRows(earlierPublished),
     decidedCount: decided(earlierHistory) + decided(earlierPublications),
     earlierHistorical: finished ? finishedSections(flow, earlierHistorical) : earlierHistorical,

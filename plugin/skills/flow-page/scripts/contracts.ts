@@ -38,12 +38,20 @@ const figure = union({ attachment: optional({ attachment: ref }, { kind: enumera
 const canonical = union({ file: object({ file: string }), commit: object({ commit: string }), tracker: object({ tracker: string, revision: string }) });
 const axes = array(optional({ axis: enumeration("standards", "spec", "blast-radius"), status: enumeration("findings", "clean", "skipped", "unavailable", "blocked") }, { reason: string }));
 const card = optional({ title: string, label: string, blocking: boolean, impact: string, action: string, evidence: string }, { ref });
+export const REPAIRS = ["not-started", "being-fixed", "fixed", "not-tested", "skipped"] as const;
+export const PROOF_OUTCOMES = ["passed", "failed", "skipped"] as const;
+const proofs = optional({
+  title: string,
+  entries: array(optional({ tested: string, outcome: enumeration(...PROOF_OUTCOMES), failure: string }, { detail: string, evidence: string })),
+}, { summary: string });
 const entryContracts = {
   cards: card,
-  review: optional({ ...card.fields!, axis: enumeration("standards", "spec", "blast-radius"), location: string }, {}),
+  review: optional({ ...card.fields!, axis: enumeration("standards", "spec", "blast-radius"), location: string }, {
+    repair: { ...enumeration(...REPAIRS), selection: "required for blocking findings" }, diff: string,
+  }),
   ledger: optional({ claim: string, status: enumeration("confirmed", "cleared", "unproven"), evidence: string, missing_proof: string, consequence: string }, { ref }),
   table: optional({ cells: { ...array({ type: "string", expected: "string" }, 0) } }, { ref }),
-  code: { ...optional({ file: string }, { ref, line: { ...number, integer: true, min: 1 }, revision: string, language: string, code: string, diff: string, note: string }), oneOf: ["code", "diff"] },
+  code: { ...optional({ file: string }, { ref, line: { ...number, integer: true, min: 1 }, mark: { ...number, integer: true, min: 1 }, revision: string, language: string, code: string, diff: string, note: string }), oneOf: ["code", "diff"] },
   timeline: optional({ title: string, outcome: enumeration("succeeded", "failed", "blocked", "skipped", "unknown", "noted") }, { ref, time: string, detail: string, evidence: string, attachments: strings }),
 } satisfies Record<string, Contract>;
 entryContracts.review.required = [...card.required!, "axis", "location"];
@@ -107,10 +115,10 @@ export const resultContracts: Record<string, Contract> = {
   prototype: { ...result("Let readers try a state demo or a captured runnable artifact.", {}, { demo, artifact: ref }), oneOf: ["demo", "artifact"] },
   comparison: result("Assess alternatives against criteria and record a verdict.", { alternatives: array(optional({ ref, name: string }, { summary: string, attachments: strings }), 2), criteria: array(optional({ ref, name: string }, { description: string })), assessments: array(optional({ alternative: ref, criterion: ref, finding: string }, { evidence: string })), verdict: optional({ outcome: enumeration("chosen", "tie", "inconclusive"), reason: string }, { alternative: ref }) }),
   metrics: result("Report measured values, baselines, and uncertainty.", { workload: string, outcome: string, series: array(optional({ ref, label: string }, { baseline: enumeration(true) })), measurements: array(measurement) }, { environment: string }),
-  code: result("Show source excerpts or unified diffs with file locations.", { entries: array(entryContracts.code) }),
+  code: result("Show source excerpts or unified diffs with file locations.", { entries: array(entryContracts.code) }, { label: string }),
   timeline: result("Record events and their outcomes in publication order.", { entries: array(entryContracts.timeline) }),
   quiz: result("Check understanding with choice, text, or numeric questions.", { questions: array(optional({ ref, prompt: string, answer: quizAnswer, explanation: string }, { choices: array(object({ ref, label: string })) })) }),
-  review: result("Report standards, spec, and blast-radius review findings.", { axes, entries: array(entryContracts.review, 0) }),
+  review: result("Report standards, spec, and blast-radius review findings.", { axes, entries: array(entryContracts.review, 0) }, { proofs }),
 };
 for (const [shape, contract] of Object.entries(resultContracts)) contract.fields!.shape = enumeration(shape);
 resultContracts.table!.check = (value, path) => {

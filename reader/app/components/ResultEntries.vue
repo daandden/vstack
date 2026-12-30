@@ -13,7 +13,7 @@ const eventLabel = (e: ResultView["entries"][number], i: number, time: (iso: str
 
 <template>
   <ResultTable v-if="r.shape === 'table'" :r="r" />
-  <ol v-else-if="r.shape === 'code'" class="grid list-none gap-3 ps-0">
+  <ol v-else-if="r.shape === 'code'" class="grid list-none gap-2.5 ps-0">
     <CodeEntry v-for="e in r.entries" :key="e.anchor" :e="e" />
   </ol>
   <div v-else-if="r.shape === 'timeline'">
@@ -50,10 +50,6 @@ const eventLabel = (e: ResultView["entries"][number], i: number, time: (iso: str
       <dl class="result-details">
         <dt>Impact</dt><dd v-html="inline(str(e.impact))" />
         <dt>Action</dt><dd v-html="inline(str(e.action))" />
-        <template v-if="r.shape === 'review'">
-          <dt>Axis</dt><dd class="text-flow-toned">{{ AXIS_LABELS[str(e.axis)] }}</dd>
-          <dt>Where</dt><dd class="text-flow-toned" v-html="inline(str(e.location))" />
-        </template>
         <dt>Evidence</dt><dd :id="`${e.anchor}-evidence`" class="text-flow-toned" v-html="inline(str(e.evidence))" />
       </dl>
       <FigureList :figures="figures(e.figures)" />

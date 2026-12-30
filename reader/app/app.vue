@@ -37,7 +37,7 @@ let arrived = false;
 </script>
 
 <template>
-  <div class="reader grid [grid-template-columns:minmax(var(--spacing-gutter),1fr)_min(100%_-_var(--spacing-gutter)*2,var(--container-content))_minmax(var(--spacing-gutter),1fr)] pbe-6 [&>*]:[grid-column:2]">
+  <div class="reader grid [grid-template-columns:minmax(var(--spacing-gutter),1fr)_min(100%_-_var(--spacing-gutter)*2,var(--container-content))_minmax(var(--spacing-gutter),1fr)] pbe-7 [&>*]:[grid-column:2]">
     <nav v-if="!flow" class="bar [grid-column:1/-1]!" aria-label="Flow navigation">
       <strong class="font-semibold">Flow</strong>
       <span class="quiet text-flow-subtext">{{ failure ? "cannot be read" : "loading" }}</span>

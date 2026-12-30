@@ -42,7 +42,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     const seeded = cli(["submit"], [
       { kind: "attachment", ref: "app", type: "artifact", caption: "Captured prototype", origin: "Browser fixture", revision: "fixture-1", launch: "Open the captured viewer", runtime: "html", bundle: { entry: "index.html", files: [{ path: "index.html", source: "artifact.html" }, { path: "app.js", source: "app.js" }] } },
       { kind: "result", ref: "cards", shape: "cards", title: "Cards", entries: [{ ...finding, location: undefined }] },
-      { kind: "result", ref: "review", shape: "review", title: "Review", axes: [{ axis: "standards", status: "findings" }, { axis: "spec", status: "clean", reason: "Covered." }, { axis: "blast-radius", status: "unavailable", reason: "No external caller." }], entries: [{ ...finding, axis: "standards" }] },
+      { kind: "result", ref: "review", shape: "review", title: "Review", axes: [{ axis: "standards", status: "findings" }, { axis: "spec", status: "clean", reason: "Covered." }, { axis: "blast-radius", status: "unavailable", reason: "No external caller." }], entries: [{ ...finding, axis: "standards", repair: "not-started" }] },
       { kind: "result", ref: "ledger", shape: "ledger", title: "Ledger", entries: [
         { ref: "claim", claim: "Reconnect keeps answers.", status: "unproven", evidence: "One local run.", missing_proof: "Restart evidence.", consequence: "Do not claim persistence yet." },
         { ref: "confirmed", claim: "Drafts remain during polling.", status: "confirmed", evidence: "Two candidate poll cycles.", missing_proof: "None for polling.", consequence: "Keep the draft on the current page." },
@@ -84,8 +84,8 @@ test("all Results retain compact themed rendering, learning progress and isolate
       design.push({ theme,
         quietReset: await reset.evaluate(paint) !== await action.evaluate(paint),
         oneStateLine: Math.abs((await stateName.boundingBox())!.y - (await stateText.boundingBox())!.y) < 8,
-        filledCode: await codeBlocks.first().evaluate(el => getComputedStyle(el).backgroundColor === getComputedStyle(document.body).backgroundColor),
-        uniformDiff: await codeBlocks.last().locator(".add").evaluate(paint) === "rgba(0, 0, 0, 0)",
+        filledCode: await code.locator("figure").first().evaluate(el => getComputedStyle(el).backgroundColor === getComputedStyle(document.body).backgroundColor),
+        distinctDiff: await codeBlocks.last().locator(".add").evaluate(paint) !== await codeBlocks.last().locator(".del").evaluate(paint),
         unsortedMarks: (await table.getByRole("columnheader").allTextContents()).join().includes("↕"),
         rowDividers: await table.locator("tbody tr").first().evaluate(el => getComputedStyle(el.nextElementSibling ?? el).borderTopWidth !== "0px"),
         duplicateFindingLabel: (await review.innerText()).includes("Finding (blocking)"),
@@ -104,11 +104,11 @@ test("all Results retain compact themed rendering, learning progress and isolate
         }
       }
     }
-    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, quietReset: true, oneStateLine: true, filledCode: true, uniformDiff: true, unsortedMarks: false, rowDividers: false, duplicateFindingLabel: false, standaloneSource: false })));
+    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, quietReset: true, oneStateLine: true, filledCode: true, distinctDiff: true, unsortedMarks: false, rowDividers: false, duplicateFindingLabel: false, standaloneSource: false })));
     const quizRegion = page.getByRole("region", { name: "Quiz", exact: true });
     expect(await quizRegion.getByRole("radio", { name: "A real ask" }).isVisible()).toBe(true);
     for (const ref of ["cards", "review", "ledger", "table", "document", "code", "timeline", "comparison", "metrics", "quiz", "demo", "artifact"]) expect(await page.locator(`#${seeded.refs[ref]}`).isVisible()).toBe(true);
-    expect(await page.getByRole("table", { name: "Review summary" }).innerText()).toContain("Keep saved answers");
+    expect(await review.innerText()).toContain("Keep saved answers");
     const comparison = page.locator(`#${seeded.refs.comparison}`);
     expect(await comparison.innerText()).toContain("not assessed");
     expect(await comparison.innerText()).toMatch(/chosen:\s*Keep/);
@@ -117,12 +117,11 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await page.locator(`#${seeded.refs.metrics}`).innerText()).toMatch(/reported better[\s\S]*missing\s+Not measured/);
     expect(await page.locator(`#${seeded.refs.ledger}`).innerText()).toMatch(/L1\s+Reconnect keeps answers\.\s+unproven/);
     expect(await page.locator(`#${seeded.refs.timeline}`).innerText()).toMatch(/Missing persistence · 10 Nov 10:00\s+failed/);
-    expect(await page.getByRole("table", { name: "Review summary" }).innerText()).toMatch(/Standards\s+findings[\s\S]*blocking[\s\S]*Spec\s+clean[\s\S]*does not apply\s+does not apply/);
-    expect(await page.locator(`#${seeded.refs.review}`).innerText()).toMatch(/F1\s+Keep saved answers/);
+    expect(await review.innerText()).toMatch(/Must be fixed · 1[\s\S]*not started[\s\S]*Fix: Keep it after reconnecting\.[\s\S]*Spec · clean[\s\S]*Blast radius · unavailable/);
     const code = await page.locator(`#${seeded.refs.code}`).innerText();
-    expect(code).toMatch(/C1\s+answers\.ts\s+line 10\s+· ts/);
-    expect(code).toMatch(/C2\s+answers\.ts\s+diff · 1 change at line 1\s+--- a\/answers\.ts/);
-    for (const ref of ["comparison", "metrics", "review"] as const) {
+    expect(code).toMatch(/answers\.ts\s+10\s*const saved = true;/);
+    expect(code).toMatch(/answers\.ts\s+-\s*const saved = false;\s+\+\s*const saved = true;/);
+    for (const ref of ["comparison", "metrics"] as const) {
       const card = page.locator(`[data-reading="${seeded.refs[ref]}"]`);
       const table = card.getByRole("table");
       const cardBox = (await card.boundingBox())!;
@@ -130,7 +129,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
       expect(tableBox.x - cardBox.x).toBe(16);
       expect(cardBox.x + cardBox.width - tableBox.x - tableBox.width).toBe(16);
     }
-    expect(await page.locator(`#${seeded.refs.code} pre`).first().textContent()).toBe("const saved = true;\n");
+    expect(await page.locator(`#${seeded.refs.code} pre code`).first().textContent()).toBe("const saved = true;");
     expect(await page.locator(`#${seeded.refs["code/source"].replace("/", "-")}-L10`).count()).toBe(1);
     const card = page.locator(`#${seeded.refs.cards}`);
     await card.getByRole("button", { name: /^Compare revisions/ }).press("Enter");
@@ -274,7 +273,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await largeRows.count()).toBe(1000);
     await stressStage.getByRole("button", { name: /^Earlier in this Stage/ }).click();
     await openEarlierResult(/^No findings\b/);
-    expect(await page.locator(`#${adverse.refs.empty}`).getByRole("cell", { name: "none", exact: true }).count()).toBe(3);
+    expect(await page.locator(`#${adverse.refs.empty}`).innerText()).toMatch(/Standards · clean[\s\S]*Spec · skipped[\s\S]*Blast radius · unavailable/);
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

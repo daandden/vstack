@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core';
 import type { Fixture } from './flow-reader-capture.ts';
 import { decisionBrief } from '../../../../tests/support/decision-brief.ts';
 import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
+import { reviewFixtures } from './flow-reader-review.ts';
 
 type Flow = Pick<Fixture, 'home' | 'cli' | 'open' | 'stage' | 'send' | 'finish' | 'close' | 'file'>;
 export type ScreenFixture = (flow: Flow) => {
@@ -16,10 +17,10 @@ const code: ScreenFixture = f => {
 	const flow = f.open('Ctrl+Shift+T does nothing', 'diagnosing-bugs', 'Ctrl+Shift+T opens a new working copy in Tern.', 'The agent proposes a repair next.');
 	const title = 'A Git hook stops new working copies';
 	const { cause } = f.send(flow, {
-		kind: 'result', ref: 'cause', shape: 'code', title,
-		summary: 'Until it is repaired, Ctrl+Shift+T fails in this repo whenever a new copy already has its own `mcp.json`. Your company repo has a script that runs after each new checkout. It wants to link one settings file. When that place already holds something other than the expected link, it stops with an error, and Tern shows that error.',
+		kind: 'result', ref: 'cause', shape: 'code', label: 'Cause', title,
+		summary: '**Until it is repaired,** Ctrl+Shift+T fails in this repo whenever a new copy already has its own `mcp.json`.\n\nYour company repo has a script that runs after each new checkout. It wants to link one settings file. When that place already holds something other than the expected link, it stops with an error, and Tern shows that error.',
 		entries: [{
-			file: 'component-magellan/.git/omp/hooks/dispatch', line: 8,
+			file: 'component-magellan/.git/omp/hooks/dispatch', line: 8, mark: 12,
 			code: `if [ ! -e "$target" ] && [ ! -L "$target" ]; then
    ln -s "$common/omp/mcp.json" "$target"
 elif [ "$(readlink "$target")" != "$common/omp/mcp.json" ]; then
@@ -30,7 +31,7 @@ fi`,
 		}],
 	});
 	editStoredFlow(f.home, flow.flow, state => {
-		state.results[0].captured = new Date(2026, 10, 11, 14, 59).toISOString();
+		state.results[0]!.captured = '2026-11-11T14:59:00Z';
 	});
 	return {
 		url: `${flow.live.url}#${cause}`,
@@ -38,6 +39,7 @@ fi`,
 		async check(page) {
 			await page.getByRole('heading', { name: title, exact: true }).waitFor();
 			await page.getByText('OMP: existing $target preserved', { exact: false }).first().waitFor();
+			await page.locator('mark').filter({ hasText: 'exit 1' }).waitFor();
 			await page.waitForFunction(() => window.scrollY === 0);
 		},
 	};
@@ -76,5 +78,5 @@ const waiting: ScreenFixture = f => {
 	};
 };
 
-export const fixtures: Partial<Record<number, ScreenFixture>> = { 1: waiting, 2: waiting, 3: waiting, 60: code };
+export const fixtures: Partial<Record<number, ScreenFixture>> = { 1: waiting, 2: waiting, 3: waiting, 60: code, ...reviewFixtures };
 export const pageStates: Partial<Record<string, ScreenFixture>> = {};
