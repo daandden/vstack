@@ -7,6 +7,7 @@ import { CurveType } from "@unovis/ts/types/curve";
 import { Scale } from "@unovis/ts/types/scale";
 import { bin } from "d3-array";
 import type { MetricsView, ValueView } from "#flow/model.ts";
+import { nextChartPoint } from "~/utils/measurements";
 
 type Series = ValueView & { name: string; color: string };
 type Point = { x: number; y: number };
@@ -107,7 +108,7 @@ const announcement = computed(() => {
   const { unit } = measurement;
   return p.bounds
     ? `${p.series.name}: ${p.bounds[0]} to ${p.bounds[1]} ${unit}, ${p.y} ${p.y === 1 ? "sample" : "samples"}`
-    : `${p.series.name}: x ${p.x}, y ${p.y} ${unit}`;
+    : `${p.series.name}: x ${p.x}${measurement.x_unit ? ` ${measurement.x_unit}` : ""}, y ${p.y} ${unit}`;
 });
 const focusPosition = computed(() => {
   const p = focused.value;
@@ -124,17 +125,9 @@ function clearFocus() {
   hover = false;
 }
 function moveFocus(event: KeyboardEvent) {
-  const last = navigation.value.length - 1;
-  if (last < 0) return;
-  switch (event.key) {
-    case "Home": focusIndex.value = 0; break;
-    case "End": focusIndex.value = last; break;
-    case "ArrowLeft":
-    case "ArrowUp": focusIndex.value = Math.max(0, focusIndex.value - 1); break;
-    case "ArrowRight":
-    case "ArrowDown": focusIndex.value = Math.min(last, focusIndex.value + 1); break;
-    default: return;
-  }
+  const next = nextChartPoint(event.key, focusIndex.value, navigation.value.length);
+  if (next === undefined) return;
+  focusIndex.value = next;
   hover = false;
   event.preventDefault();
 }
@@ -209,7 +202,7 @@ function pointerFocus(event: PointerEvent) {
             :stroke-width="pointStrokeWidth"
           />
         </template>
-        <VisAxis type="x" :label="histogram ? measurement.unit : 'x'" :num-ticks="4" :grid-line="false" tick-text-adaptive-sets />
+        <VisAxis type="x" :label="histogram ? measurement.unit : measurement.x_unit ?? 'x'" :num-ticks="4" :grid-line="false" tick-text-adaptive-sets />
         <VisAxis type="y" :label="histogram ? 'Samples' : measurement.unit" :num-ticks="4" :tick-values="histogramTicks" />
       </VisXYContainer>
       <svg v-if="layout" class="plot-overlay" :viewBox="`0 0 ${layout.width} ${layout.height}`" aria-hidden="true">

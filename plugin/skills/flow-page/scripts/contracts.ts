@@ -65,10 +65,41 @@ const measuredValue = optional({ series: ref }, {
 });
 const missingMeasurement = object({ series: ref, missing: string });
 const measured: Contract = { type: "union", variants: { measured: measuredValue, missing: missingMeasurement }, select: value => value.missing !== undefined ? missingMeasurement : measuredValue };
-const measurement = optional({ ref, name: string, unit: string, values: array(measured) }, {
+const bar = optional({}, { label: string, date: string, value: { ...number, min: 0 }, missing: string, marked: boolean });
+bar.oneOf = ["label", "date"];
+bar.check = (value, path) => {
+  if (typeof value.date === "string" && (!/^\d{4}-\d{2}-\d{2}$/.test(value.date) || !Number.isFinite(Date.parse(value.date)) || !new Date(value.date).toISOString().startsWith(value.date))) {
+    return [{ code: "invalid_value", path: `${path}.date`, message: "give a calendar date as YYYY-MM-DD" }];
+  }
+  if ((value.value === undefined) === (value.missing === undefined)) return [{ code: "invalid_union", path, message: "give one value or a reason it is missing" }];
+  return [];
+};
+const chartFields = { name: string, unit: string };
+const chartExtras = { note: string, finding: optional({ title: string }, { detail: string }) };
+const barChart = optional({ ...chartFields, bars: array(bar) }, chartExtras);
+function checkBars(value: Obj, path: string): Diagnostic[] {
+  if (!Array.isArray(value.bars)) return [];
+  const dated = isObj(value.bars[0]) && value.bars[0].date !== undefined;
+  const labels = new Set<string>();
+  return value.bars.flatMap((b, i) => {
+    if (!isObj(b)) return [];
+    const key = dated ? b.date : b.label;
+    if (typeof key !== "string") return [{ code: "invalid_value", path: `${path}.bars[${i}]`, message: "use dates or labels throughout one chart" }];
+    if (labels.has(key)) return [{ code: "invalid_value", path: `${path}.bars[${i}]`, message: `duplicate bar: ${key}` }];
+    labels.add(key);
+    return [];
+  });
+}
+barChart.check = checkBars;
+const measurement = optional({ ref, ...chartFields }, {
+  ...chartExtras, bars: array(bar), values: array(measured), x_unit: string,
   chart: enumeration("line", "scatter", "histogram"), better: enumeration("lower", "higher"), verdict: enumeration("better", "worse", "no-difference", "inconclusive"),
 });
+measurement.oneOf = ["values", "bars"];
 measurement.check = (value, path) => {
+  if (value.x_unit !== undefined && value.chart !== "line" && value.chart !== "scatter") return [{ code: "invalid_value", path: `${path}.x_unit`, message: "x_unit needs a line or scatter chart" }];
+  if (value.bars !== undefined) return value.chart === undefined ? checkBars(value, path)
+    : [{ code: "invalid_value", path: `${path}.chart`, message: "bars replace chart and values" }];
   if (!Array.isArray(value.values)) return [];
   if (value.chart !== undefined && value.values.every(v => isObj(v) && v.missing !== undefined)) {
     return [{ code: "invalid_chart_data", path: `${path}.values`, message: "a chart needs at least one measured series", allowed: "at least one series with chart data" }];
@@ -121,6 +152,9 @@ export const resultContracts: Record<string, Contract> = {
   review: result("Report standards, spec, and blast-radius review findings.", { axes, entries: array(entryContracts.review, 0) }, { proofs }),
 };
 for (const [shape, contract] of Object.entries(resultContracts)) contract.fields!.shape = enumeration(shape);
+resultContracts.metrics!.required = resultContracts.metrics!.required!.filter(key => key !== "series");
+resultContracts.metrics!.check = (value, path) => value.series === undefined && Array.isArray(value.measurements) && value.measurements.some(m => isObj(m) && m.values !== undefined)
+  ? [{ code: "required_field", path: `${path}.series`, message: "measurements with values need series" }] : [];
 resultContracts.table!.check = (value, path) => {
   if (!Array.isArray(value.columns) || !Array.isArray(value.rows)) return [];
   const width = value.columns.length;
@@ -254,7 +288,7 @@ const reading = {
 const readingContract = { ...union(reading), selection: "outcome=resolved selects resolved; otherwise unresolved", select: (value: Obj) => value.outcome === "resolved" ? reading.resolved : reading.unresolved };
 export const contributionKinds: Record<string, Contract> = {
   background: item({ title: string, summary: string, sections: array(object({ heading: string, body: string })), sources: strings }, { ref, figures: array(figure) }),
-  topic: item({ title: string, summary: string, body: string, sources: strings }, { ref }),
+  topic: item({ title: string, summary: string, body: string, sources: strings }, { ref, charts: array(barChart) }),
   attachment: { ...union({ file: attachment, mermaid, artifact }), selection: "type=artifact selects artifact; type=mermaid selects mermaid; otherwise file", select: value => value.type === "artifact" ? artifact : value.type === "mermaid" ? mermaid : attachment },
   result: union(resultContracts, "shape"),
   revise: item({ result: ref }, { base: { ...number, integer: true, min: 1 }, set: { type: "record", items: unknown }, add: array({ type: "record", items: unknown }) }),

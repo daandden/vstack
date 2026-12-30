@@ -14,7 +14,7 @@ type Round = Extract<StageView["items"][number], { type: "round" }>["round"];
 export type ReadingSection =
   | { type: "round"; id: string; round: Round; blocks: Entry[]; through?: Round[]; attempts?: Map<string, Entry[]> }
   | { type: "assumed"; id: string; blocks: Entry[]; count: number }
-  | { type: "entry"; id: string; block: Entry };
+  | { type: "entry"; id: string; block: Entry; expanded?: boolean };
 export type ContentsRow = { id: string; label: string; number?: number; hint?: string; waiting?: boolean };
 type StageEntries = { historical: Entry[]; publications: Entry[] };
 type WaitingItem = { id: string; title: string; q: QuestionView; concern: boolean; lead?: string; status: string; timestamp: number; time: string | undefined };
@@ -32,6 +32,19 @@ export function flowOf({ next, reading, ...content }: Content) {
   const aliases = new Map<string, string>(Object.entries(content.migrated?.anchors ?? {}).filter(([old, target]) => old !== target));
   for (const st of content.stages) aliases.set(`tab-${st.id}`, st.id);
   for (const id of ["overview:topics", "overview:topics-row", "tab-topics"]) aliases.set(id, "topics");
+  for (const { id } of content.topics) {
+    const anchor = `topics:${id}`;
+    for (const suffix of ["-toggle", "-note", "-note-sources", "-note-sources-toggle", "-note-corrected", "-note-corrected-toggle"]) aliases.set(`${anchor}${suffix}`, anchor);
+    aliases.set(`${id}-sources-toggle`, `${id}-sources`);
+  }
+  for (const stage of content.stages) for (const result of stage.results) {
+    if (!result.metrics) continue;
+    for (const version of [result, ...result.history]) {
+      aliases.set(`${version.anchor}-sources-toggle`, `${version.anchor}-sources`);
+    }
+    aliases.set(`${result.id}-row`, result.anchor);
+    aliases.set(`${result.id}-row-toggle`, result.anchor);
+  }
   const question = new Map(content.questions.map((q) => [q.id, q]));
   const byStage = new Map<string, Map<number, number>>();
   const latest = new Map<string, number>();
@@ -109,16 +122,7 @@ export function flowOf({ next, reading, ...content }: Content) {
     topicNotes: index.topics.filter(topic => {
       const entry = byId.get(topic.id);
       return !entry || entry.stage || entry.publication !== undefined;
-    }).map(topic => {
-      const numbers = topic.questions.flatMap(id => {
-        const q = question.get(id);
-        return q ? [`Q${q.q}`] : [];
-      });
-      return {
-        topic, anchor: `topics:${topic.id}`,
-        askedIn: numbers.length ? `asked in ${numbers.join(", ")}` : undefined,
-      };
-    }),
+    }).map(topic => ({ topic, anchor: `topics:${topic.id}` })),
     topicHistory: stageless.map(block => ({ id: block.id, label: blockLabel(index, block) })),
     summaries,
     stageGroups: projectStageGroups(index.stages, waiting.byStage),
@@ -243,6 +247,13 @@ function finishedSections(flow: Flow, sections: ReadingSection[]) {
   const output: ReadingSection[] = [];
   for (let i = 0; i < sections.length; i++) {
     const first = sections[i]!;
+    if (first.type === "entry" && first.block.kind === "result" && first.block.stage) {
+      const last = flow.stage.get(first.block.stage)!.results.at(-1);
+      if (last?.id === first.id && last.metrics) {
+        output.push({ ...first, expanded: true });
+        continue;
+      }
+    }
     output.push(first);
     if (first.type !== "round" || first.blocks.length !== 1) continue;
     let prior = flow.question.get(first.blocks[0]!.id)!;

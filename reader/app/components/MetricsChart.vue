@@ -2,7 +2,7 @@
 import { getCoreRowModel, useVueTable, type ColumnDef } from "@tanstack/vue-table";
 import type { MetricsView } from "#flow/model.ts";
 
-const props = defineProps<{ measurement: MetricsView["measurements"][number] }>();
+const props = defineProps<{ measurement: MetricsView["measurements"][number]; dataOnly?: boolean }>();
 const palette = ["var(--color-blue)", "var(--color-mauve)", "var(--color-teal)", "var(--color-peach)", "var(--color-pink)", "var(--color-green)", "var(--color-lavender)", "var(--color-yellow)"];
 const series = computed(() => props.measurement.values.filter(v => !v.missing).map((v, i) => ({ ...v, color: palette[i % palette.length]!, name: `${v.label}${v.baseline ? " (baseline)" : ""}` })));
 const histogram = computed(() => props.measurement.chart === "histogram");
@@ -13,7 +13,7 @@ const rows = computed<DataRow[]>(() => series.value.flatMap(v => histogram.value
 const columns = computed<ColumnDef<DataRow>[]>(() => [
   { accessorKey: "series", header: "Series" },
   { accessorKey: "index", header: histogram.value ? "Sample" : "Point" },
-  { accessorKey: "x", header: histogram.value ? `Value (${props.measurement.unit})` : "x" },
+  { accessorKey: "x", header: histogram.value ? `Value (${props.measurement.unit})` : props.measurement.x_unit ? `x (${props.measurement.x_unit})` : "x" },
   ...(!histogram.value ? [{ accessorKey: "y", header: `y (${props.measurement.unit})` }] : []),
 ]);
 const table = useVueTable({
@@ -25,13 +25,13 @@ const table = useVueTable({
 
 <template>
   <div class="grid min-w-0 gap-2">
-    <ul class="flex flex-wrap gap-x-3 gap-y-1 text-small" aria-label="Chart series">
+    <ul v-if="!dataOnly" class="flex flex-wrap gap-x-3 gap-y-1 text-small" aria-label="Chart series">
       <li v-for="v in series" :key="v.series" class="inline-flex min-w-0 items-baseline gap-1 [overflow-wrap:anywhere]">
         <span aria-hidden="true" :style="{ color: v.color }">{{ v.baseline ? '◇' : '●' }}</span><span>{{ v.name }}</span>
       </li>
     </ul>
     <div class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] items-start gap-2">
-      <div class="metrics-plot">
+      <div v-if="!dataOnly" class="metrics-plot">
         <MetricsPlot :measurement="measurement" :series="series" />
       </div>
       <div class="w-full overflow-auto">

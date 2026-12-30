@@ -42,7 +42,7 @@ export type Assumed = { id: string; stage: string; decision: string; pick: strin
 export type Retirement = { question: string; reason: string; time?: string };
 export type Section = { heading: string; body: string };
 export type Background = { id: string; stage: string; title: string; summary: string; sections: Section[]; sources: string[]; figures?: Figure[]; jump?: string };
-export type Topic = { id: string; stage?: string; title: string; summary: string; body: string; sources: string[] };
+export type Topic = { id: string; stage?: string; title: string; summary: string; body: string; sources: string[]; charts?: BarChart[] };
 const SHAPES = ["cards", "ledger", "table", "document", "prototype", "comparison", "metrics", "code", "timeline", "quiz", "review"] as const;
 export type Shape = (typeof SHAPES)[number];
 const REVIEW_AXES = ["standards", "spec", "blast-radius"] as const;
@@ -70,7 +70,10 @@ export type Uncertainty = { low: number; high: number; of: string } | { plusminu
 export type MetricPoint = { x: number; y: number };
 export type Measured = { series: string; value?: number; points?: MetricPoint[]; samples?: number | number[]; uncertainty?: Uncertainty } | { series: string; missing: string };
 export const MEASURE_VERDICTS = ["better", "worse", "no-difference", "inconclusive"] as const;
-export type Measurement = { ref: string; name: string; unit: string; chart?: "line" | "scatter" | "histogram"; better?: "lower" | "higher"; verdict?: (typeof MEASURE_VERDICTS)[number]; values: Measured[] };
+type Bar = ({ label: string; date?: never } | { date: string; label?: never }) & ({ value: number; missing?: never } | { missing: string; value?: never }) & { marked?: boolean };
+type ChartFacts = { name: string; unit: string; note?: string; finding?: { title: string; detail?: string } };
+export type BarChart = ChartFacts & { bars: Bar[] };
+export type Measurement = ChartFacts & { ref: string; bars?: Bar[]; x_unit?: string; chart?: "line" | "scatter" | "histogram"; better?: "lower" | "higher"; verdict?: (typeof MEASURE_VERDICTS)[number]; values: Measured[] };
 export type MetricsBody = { workload: string; environment?: string; outcome: string; series: { ref: string; label: string; baseline?: true }[]; measurements: Measurement[] };
 /** Where a Result's content is canonically kept, and which revision of it the Result captured. */
 export type Canonical = { file: string; root: string; sha256: string } | { commit: string } | { tracker: string; revision: string };
@@ -530,8 +533,9 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         claim(ref(o, where), (ids.id = newId(s, "topic")), "topic", where);
       },
       apply(o, where, ids) {
-        fields(o, where, ["kind", "title", "summary", "body", "sources"], ["ref"]);
-        s.topics.push({ id: ids.id!, stage: stage.id, title: text(o, "title", where), summary: text(o, "summary", where), body: text(o, "body", where), sources: texts(o, "sources", where).map((t) => sourceId(s, t)) });
+        fields(o, where, ["kind", "title", "summary", "body", "sources"], ["ref", "charts"]);
+        s.topics.push({ id: ids.id!, stage: stage.id, title: text(o, "title", where), summary: text(o, "summary", where), body: text(o, "body", where), sources: texts(o, "sources", where).map((t) => sourceId(s, t)),
+          ...(o.charts !== undefined ? { charts: o.charts as BarChart[] } : {}) });
         publish("topic", ids.id!);
         newContent.add(ids.id!);
       },
@@ -861,7 +865,7 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
     return head({ comparison: parseComparison(o, where, attachment) });
   }
   if (shape === "metrics") {
-    fields(o, where, ["kind", "shape", "title", "workload", "outcome", "series", "measurements"], [...shared, "environment"]);
+    fields(o, where, ["kind", "shape", "title", "workload", "outcome", "measurements"], [...shared, "series", "environment"]);
     return head({ metrics: parseMetrics(o, where) });
   }
   if (shape === "quiz") {
@@ -1424,7 +1428,7 @@ function parseComparison(o: Obj, where: string, attachment: (v: unknown, where: 
 }
 
 function parseMetrics(o: Obj, where: string): MetricsBody {
-  const rawSeries = list(o, "series", where);
+  const rawSeries = o.series === undefined ? [] : list(o, "series", where);
   const series = localRefs(validatedMap(rawSeries, (x, j) => {
     const sw = `${where}: series ${j + 1}`;
     const so = fields(x, sw, ["ref", "label"], ["baseline"]);
@@ -1436,11 +1440,11 @@ function parseMetrics(o: Obj, where: string): MetricsBody {
     ? rawSeries.map(x => (x as Obj).ref as string) : undefined;
   const measurements = localRefs(validatedMap(list(o, "measurements", where), (m, j): Measurement => {
     const mw = `${where}: measurement ${j + 1}`;
-    const mo = fields(m, mw, ["ref", "name", "unit", "values"], ["better", "verdict", "chart"]);
+    const mo = fields(m, mw, ["ref", "name", "unit"], ["values", "better", "verdict", "chart", "bars", "note", "finding", "x_unit"]);
     if (mo.better !== undefined && mo.better !== "lower" && mo.better !== "higher") reject(mw, `better must be lower or higher, got ${JSON.stringify(mo.better)}`, ["lower", "higher"], "better");
     if (mo.verdict !== undefined && !MEASURE_VERDICTS.includes(mo.verdict as never)) reject(mw, `verdict must be ${listed([...MEASURE_VERDICTS])}, got ${JSON.stringify(mo.verdict)}`, MEASURE_VERDICTS, "verdict");
     const seen = new Set<string>();
-    const values = validatedMap(list(mo, "values", mw), (v, k): Measured => {
+    const values = mo.bars !== undefined ? [] : validatedMap(list(mo, "values", mw), (v, k): Measured => {
       const vw = `${mw}: value ${k + 1}`;
       const vo = fields(v, vw, ["series"], ["missing", "value", "points", "samples", "uncertainty"]);
       const missing = vo.missing !== undefined;
@@ -1474,6 +1478,10 @@ function parseMetrics(o: Obj, where: string): MetricsBody {
     return {
       ref: localRef(mo, mw), name: safeText(mo, "name", mw), unit: safeText(mo, "unit", mw), values,
       ...(mo.chart !== undefined ? { chart: mo.chart as Measurement["chart"] } : {}),
+      ...(mo.bars !== undefined ? { bars: mo.bars as Bar[] } : {}),
+      ...(mo.note !== undefined ? { note: safeText(mo, "note", mw) } : {}),
+      ...(mo.finding !== undefined ? { finding: mo.finding as ChartFacts["finding"] } : {}),
+      ...(mo.x_unit !== undefined ? { x_unit: safeText(mo, "x_unit", mw) } : {}),
       ...(mo.better !== undefined ? { better: mo.better as "lower" | "higher" } : {}), ...(mo.verdict !== undefined ? { verdict: mo.verdict as Measurement["verdict"] } : {}),
     };
   }), where, "measurement");
@@ -2003,6 +2011,7 @@ function metricsView(m: MetricsBody, anchor: string): MetricsView {
   const baseline = m.series.find((x) => x.baseline)?.ref;
   const measurements = m.measurements.map((me, i) => {
     const at = `${anchor}-m${i + 1}`;
+    if (me.bars) return { ...me, anchor: at, values: [] };
     const of = (series: string) => me.values.find((v) => v.series === series);
     const base = baseline === undefined ? undefined : of(baseline);
     const b = base && "value" in base ? base.value : undefined;
@@ -2214,7 +2223,9 @@ export function snapshot(v: View) {
           metrics: {
             ...(r.metrics.baseline ? { baseline: r.metrics.baseline } : {}),
             measurements: r.metrics.measurements.map((me) => ({
-              ref: me.ref, anchor: me.anchor, unit: me.unit, ...(me.better ? { better: me.better } : {}), ...(me.verdict ? { verdict: me.verdict } : {}), chart: typeof me.chart === "string" ? me.chart : me.chart !== undefined,
+              ref: me.ref, anchor: me.anchor, unit: me.unit, ...(me.better ? { better: me.better } : {}), ...(me.verdict ? { verdict: me.verdict } : {}),
+              ...(me.bars ? { bars: me.bars, name: me.name, chart: "bars" } : { chart: typeof me.chart === "string" ? me.chart : me.chart !== undefined }),
+              ...(me.note ? { note: me.note } : {}), ...(me.finding ? { finding: me.finding } : {}), ...(me.x_unit ? { x_unit: me.x_unit } : {}),
               values: me.values.map(({ label: _, missing, ...x }) => ({ ...x, ...(missing ? { missing: true } : {}) })),
             })),
           },
@@ -2243,7 +2254,7 @@ export function snapshot(v: View) {
         id: i.close.id, time: i.close.time, decisions: i.close.decisions, assumed: i.close.assumed,
       })),
     })),
-    topics: v.topics.map((t) => ({ id: t.id, questions: t.questions, ...(t.correction ? { correction: t.correction } : {}), ...(t.corrects.length ? { corrects: t.corrects } : {}) })),
+    topics: v.topics.map((t) => ({ id: t.id, questions: t.questions, ...(t.charts ? { charts: t.charts } : {}), ...(t.correction ? { correction: t.correction } : {}), ...(t.corrects.length ? { corrects: t.corrects } : {}) })),
     sources: v.sources.map((x) => ({ id: x.id, cited_by: x.cited_by })),
     attachments: v.attachments.map((a) => ({
       id: a.id, stage: a.stage, type: a.type, availability: a.availability, time: a.time, used_by: a.used_by,

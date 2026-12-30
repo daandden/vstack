@@ -65,7 +65,8 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
       <EntryAsks :questions="r.questions" :stage="r.stage" />
     </header>
     <header v-else class="grid gap-1">
-      <p class="meta" :data-state="r.correction ? 'failed' : draft || quizState === 'in progress' ? 'in-progress' : 'finished'"><span class="state-dot" aria-hidden="true" />{{ latest ? 'Latest result' : 'Result' }} · {{ SHAPE_LABELS[r.demo ? 'demo' : r.shape] }} · {{ draft ? 'draft, ' : '' }}revision {{ r.revision }}<template v-if="r.correction || r.corrects.length"> · {{ r.correction ? 'corrected' : 'correction' }}</template><template v-if="r.edit !== undefined"> · Edit {{ r.edit }}</template><span v-if="quizState" role="status"> · lesson {{ quizState }}</span><template v-else-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template></p>
+      <div v-if="r.metrics" class="meta"><span><span v-html="inline(r.metrics.workload)" /><template v-if="r.captured"> · <time :datetime="r.captured">{{ shortReadingTime(r.captured) }}</time></template><template v-if="r.revision > 1"> · revision {{ r.revision }}</template></span></div>
+      <p v-else class="meta" :data-state="r.correction ? 'failed' : draft || quizState === 'in progress' ? 'in-progress' : 'finished'"><span class="state-dot" aria-hidden="true" />{{ latest ? 'Latest result' : 'Result' }} · {{ SHAPE_LABELS[r.demo ? 'demo' : r.shape] }} · {{ draft ? 'draft, ' : '' }}revision {{ r.revision }}<template v-if="r.correction || r.corrects.length"> · {{ r.correction ? 'corrected' : 'correction' }}</template><template v-if="r.edit !== undefined"> · Edit {{ r.edit }}</template><span v-if="quizState" role="status"> · lesson {{ quizState }}</span><template v-else-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template></p>
       <h2 :id="`${r.anchor}-title`" v-html="inline(r.title)" />
       <p v-if="r.summary && !r.correction" class="result-summary max-w-[680px]" v-html="inline(r.summary)" />
       <p v-if="r.quiz" class="max-w-[680px]">Practice only. These answers settle no real question and approve no work.</p>
@@ -80,7 +81,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     <DemoBody v-else-if="r.demo" :r="r" :demo="r.demo" />
     <ArtifactView v-else-if="r.artifact && shown.get(r.artifact)" :a="shown.get(r.artifact)!" :runtime="f.runtimes[r.artifact]" :anchor="r.anchor" :heading="r.title" />
     <ComparisonBody v-else-if="r.comparison" :c="r.comparison" :shown="shown" />
-    <MetricsBody v-else-if="r.metrics" :m="r.metrics" />
+    <MetricsBody v-else-if="r.metrics" :m="r.metrics" :anchor="r.anchor" />
     <QuizBody v-else-if="r.quiz" :r="r" />
     <ResultEntries v-else :r="r" />
     <div v-if="remaining.length">
@@ -96,7 +97,8 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     </CorrectedContent>
     <footer v-if="r.history.length || canonical || sources.length" class="result-extras flex flex-wrap items-start gap-x-4 gap-y-2">
       <ResultChanges v-if="r.history.length" :r="r" />
-      <ReaderFold v-if="canonical || sources.length" :id="r.doc?.sourcesAnchor ?? `${r.anchor}-sources`" label="Sources" :count="`· ${sources.length + Number(!!canonical)}`" quiet>
+      <div v-if="r.metrics && canonical" :id="`${r.anchor}-sources`" class="quiet" v-html="canonical" />
+      <ReaderFold v-else-if="canonical || sources.length" :id="r.doc?.sourcesAnchor ?? `${r.anchor}-sources`" label="Sources" :count="`· ${sources.length + Number(!!canonical)}`" quiet>
         <ul v-if="canonical || sources.length" class="bullets"><li v-if="canonical" v-html="canonical" /><li v-for="(s,i) in sources" :key="i" v-html="inline(s)" /></ul>
       </ReaderFold>
     </footer>
@@ -120,6 +122,9 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 .review-result :deep(strong) { font-weight: var(--font-weight-semibold); }
 .review-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px var(--indent); color: var(--color-subtext0); font-size: var(--text-small); line-height: var(--leading-small); }
 .result > header time { color: inherit; }
+.result[data-shape="metrics"], .result[data-shape="metrics"] > header { gap: 10px; text-wrap: wrap; }
+.result[data-shape="metrics"] > header .meta { color: var(--color-subtext0); }
+.result[data-shape="metrics"] > header h2 { font-weight: var(--font-weight-bold); text-wrap: wrap; }
 .result[data-shape="document"] > header > .result-summary { text-wrap: wrap; }
 .result[data-shape="document"] .result-summary + .result-provenance { margin-block-start: 6px; }
 .result-attachment { position: relative; }

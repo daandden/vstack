@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import type { Flow } from "~/utils/flow";
+import type { Flow } from '~/utils/flow';
 
-const { flow } = defineProps<{ flow: Flow }>();
+defineProps<{ flow: Flow }>();
 </script>
 
 <template>
-  <section v-if="flow.topicNotes.length" aria-labelledby="topics-notes-heading">
-    <h2 id="topics-notes-heading" class="quiet mbe-1 font-normal [font-family:inherit]">Notes · {{ flow.topicNotes.length }}</h2>
-    <ReaderFold v-for="{ topic, anchor, askedIn } in flow.topicNotes" :key="topic.id"
-      :id="anchor" :label="topic.title" :count="askedIn" reveal-on-link class="primary-fold">
-      <TopicBlock :topic="topic" :anchor="`${anchor}-note`" class="reader-card" />
-    </ReaderFold>
+  <section v-if="flow.topicNotes.length" id="topics-notes-heading" class="topic-notes" aria-label="Notes">
+    <TopicBlock v-for="{ topic, anchor } in flow.topicNotes" :key="topic.id" :topic="topic" :anchor="anchor" class="reader-card" />
   </section>
   <p v-else class="quiet">No Topic notes yet.</p>
 </template>
+
+<style scoped>
+.topic-notes { display: grid; gap: var(--section-gap); }
+</style>

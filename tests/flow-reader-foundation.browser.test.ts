@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
 import { setReaderTheme, openReader, stagesButton } from "./support/reader-layout.ts";
-import { actThroughReader } from "./support/reader-agent.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-foundation-")));
@@ -189,13 +188,9 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
       await stagesButton(page).click();
       await page.getByRole("dialog", { name: "Stages", exact: true }).getByRole("link", { name: /^Topics\b/ }).click();
       const topics = page.getByRole("region", { name: "Topic notes", exact: true });
-      await topics.getByRole("heading", { name: "Notes · 1", exact: true }).waitFor();
-      expect(await page.getByLabel("Catch-up").getByText("Goal: Check the release before shipping.").isVisible()).toBe(true);
-      const topic = topics.getByRole("button", { name: /^Per-cart cap\b/ });
-      await topic.waitFor();
-      await capture(page, `topics/${theme}`);
-      await actThroughReader(page, "Per-cart cap", "setOpen", true);
       await topics.getByRole("heading", { name: "Per-cart cap", exact: true }).waitFor();
+      expect(await page.getByLabel("Catch-up").getByText("Goal: Check the release before shipping.").isVisible()).toBe(true);
+      await capture(page, `topics/${theme}`);
       expect(new URL(page.url()).hash).toBe("#topics");
     } finally { await context.close(); }
   }
@@ -284,9 +279,7 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     const stageList = page.getByRole("dialog", { name: "Stages" });
     expect(await stageList.getByRole("link", { name: /^Implement\b/ }).getAttribute("href")).toBe(`#${opened.stage}`);
     await stageList.getByRole("link", { name: "Topics" }).click();
-    const topic = page.getByRole("region", { name: "Topic notes" }).getByRole("button", { name: /^Compact spacing\b/ });
     await capture(page, "overview-opened-disclosures");
-    await topic.click();
     await page.getByRole("region", { name: "Topic notes" }).getByRole("heading", { name: "Compact spacing", exact: true }).waitFor();
     const authored = cli(["show"]);
     expect(authored.revision).toBe(submitted.revision);

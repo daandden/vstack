@@ -1,4 +1,6 @@
 import { setReaderTheme } from "./support/reader-layout.ts";
+import { actThroughReader } from "./support/reader-agent.ts";
+import { question, round } from "./support/flow-page-fixture.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +11,7 @@ import { ENV } from "./support/fixture.ts";
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const proof = process.env.FLOW_READER_EVIDENCE;
 
-test("Metrics charts show exact data, baseline identity, keyboard values and live theme colors under the host CSP", async () => {
+async function fixture() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "reader-metrics-")));
   const home = join(root, "home");
   mkdirSync(home);
@@ -24,6 +26,72 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     return JSON.parse(p.stdout.toString());
   };
   const browser = await chromium.launch({ headless: true });
+  return { browser, cli, async close() {
+    await browser.close();
+    cli(["host", "stop"]);
+    rmSync(root, { recursive: true, force: true });
+  } };
+}
+
+test("named and dated measurements keep units, marks, missing data and exact values on a live narrow page", async () => {
+  const { browser, cli, close } = await fixture();
+  try {
+    const opened = cli(["open", "--status", "The check is running.", "--goal", "Compare runs.", "--skill", "implement", "--title", "Measurements"]);
+    const named = { name: "Time", unit: "ms", bars: [{ label: "Before", value: 5 }, { label: "After", value: 0, marked: true }], note: "Blue: after." };
+    const refs = cli(["submit"], [{
+      kind: "result", ref: "measurement", shape: "metrics", title: "The last run took less time", workload: "Clock test",
+      outcome: "No test on Monday.", environment: "A single machine.",
+      series: [{ ref: "local", label: "Clock" }],
+      measurements: [{ ref: "time", ...named }, { ref: "runs", name: "Runs per day", unit: "runs", bars: [
+        { date: "2026-01-04", value: 14, marked: true }, { date: "2026-01-05", missing: "Offline" },
+      ] }, {
+        ref: "size", name: "Elapsed time", unit: "ms", x_unit: "bytes", chart: "scatter",
+        values: [{ series: "local", points: [{ x: 0, y: 4 }, { x: 16, y: 9 }] }],
+      }],
+    }]).refs;
+    const page = await browser.newPage({ viewport: { width: 400, height: 720 } });
+    page.setDefaultTimeout(5000);
+    const response = await page.goto(`${opened.live.url}#${refs.measurement}`);
+    expect(await response!.text()).toContain("Blue: after.");
+    const result = page.locator(`#${refs.measurement}`);
+    await result.getByText("A single machine.").waitFor();
+    expect(await result.innerText()).toContain("Time (ms) Blue: after.");
+    expect(await result.innerText()).toContain("Offline");
+    expect(await result.innerText()).not.toMatch(/reported better|reported worse/);
+    expect(await result.getByRole("definition").nth(1).innerText()).toContain("0 ms, marked");
+    const plot = result.getByRole("img", { name: /Elapsed time/ });
+    await plot.press("End");
+    await result.getByRole("status").filter({ hasText: "16 bytes, 9 ms" }).waitFor();
+    const control = result.getByRole("button", { name: /^Exact numbers/ });
+    await control.focus();
+    await actThroughReader(page, "Exact numbers", "setOpen", true);
+    const day = result.getByRole("row", { name: /2026-01-04/ });
+    expect(await day.innerText()).toMatch(/14 runs.*marked/i);
+    const points = result.getByRole("table", { name: "Elapsed time chart data" });
+    expect(await points.getByRole("columnheader").allTextContents()).toEqual(["Series", "Point", "x (bytes)", "y (ms)"]);
+    expect(await points.getByRole("row").last().innerText()).toMatch(/16\s+9$/);
+    const y = (await control.boundingBox())!.y;
+    cli(["submit"], [{ kind: "status", sentence: "The check is nearly done." }]);
+    await page.getByText("The check is nearly done.", { exact: true }).waitFor();
+    expect(await day.isVisible()).toBe(true);
+    expect(await control.evaluate(el => el === document.activeElement)).toBe(true);
+    expect(Math.abs((await control.boundingBox())!.y - y)).toBeLessThanOrEqual(2);
+    const next = cli(["submit"], [
+      { kind: "topic", ref: "time", title: "Time improved", summary: "Clock tests.", body: "One machine.", sources: ["[Test log](https://example.org/log)"], charts: [named] },
+      round(question("timing", { topics: ["time"] })),
+    ]).refs;
+    await page.getByRole("button", { name: /^Needs you/ }).waitFor();
+    await page.goto(`${opened.live.url}#topics:${next.time}-toggle`);
+    const topics = page.getByRole("region", { name: "Topic notes" });
+    await topics.getByText(/Blue: after/).waitFor();
+    expect(await topics.getByRole("link", { name: "Test log" }).getAttribute("href")).toBe("https://example.org/log");
+    expect(await topics.getByRole("link", { name: "Q1" }).getAttribute("href")).toBe(`#${next.timing}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(400);
+  } finally { await close(); }
+}, 30_000);
+
+test("Metrics charts show exact data, baseline identity, keyboard values and live theme colors under the host CSP", async () => {
+  const { browser, cli, close } = await fixture();
   try {
     const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Metrics charts"]);
     const seeded = cli(["submit"], [{
@@ -190,9 +258,5 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     expect(errors).toEqual([]);
     expect(await page.evaluate(() => (window as any).cspViolations)).toEqual([]);
     await context.close();
-  } finally {
-    await browser.close();
-    cli(["host", "stop"]);
-    rmSync(root, { recursive: true, force: true });
-  }
+  } finally { await close(); }
 }, 120_000);

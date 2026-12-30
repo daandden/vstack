@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { MetricsView, ValueView } from "#flow/model.ts";
+import { measurementsFor } from "~/utils/measurements";
 
-const props = defineProps<{ m: MetricsView }>();
+const props = defineProps<{ m: MetricsView; anchor: string }>();
+const page = computed(() => measurementsFor(props.m));
 const hasBaseline = computed(() => props.m.baseline !== undefined);
-const facts = computed(() => [["Workload", props.m.workload], ...(props.m.environment ? [["Environment", props.m.environment]] : []), ["Outcome", props.m.outcome]] as [string, string][]);
 const unitNames: Readonly<Record<string, string>> = { ms: "milliseconds", s: "seconds", min: "minutes", h: "hours", "%": "percent" };
 function addsUnit({ name, unit }: MetricsView["measurements"][number]) {
   const label = unitNames[unit] ?? unit;
@@ -26,14 +27,21 @@ const change = (v: ValueView, unit: string) => {
 </script>
 
 <template>
-  <div class="grid gap-2 [&>dl+section]:mbs-1">
-    <dl class="grid grid-cols-[min(7rem,32%)_minmax(0,1fr)] gap-y-1 [&_dt]:text-small [&_dt]:leading-body [&_dt]:text-flow-subtext [&_dd]:ms-0"><template v-for="[k, v] in facts" :key="k"><dt>{{ k }}</dt><dd v-html="inline(v)" /></template></dl>
-    <section v-for="me in m.measurements" :id="me.anchor" :key="me.anchor" class="grid gap-1" :aria-labelledby="`${me.anchor}-title`">
+  <div class="measurements">
+    <p v-html="inline(m.outcome)" />
+    <template v-for="me in page.measurements" :key="me.anchor">
+      <p v-if="me.finding"><strong>{{ me.finding.title }}</strong> {{ me.finding.detail }}</p>
+      <template v-if="me.figure">
+        <MeasureFigure :id="me.anchor" :figure="me.figure" />
+        <p v-if="me.report" class="quiet">{{ me.report }}</p>
+      </template>
+      <section v-else :id="me.anchor" class="grid gap-1" :aria-labelledby="`${me.anchor}-title`">
       <h3 :id="`${me.anchor}-title`" class="measure-title flex flex-wrap items-baseline gap-2">
         <span v-html="inline(me.name)" /> <span v-if="addsUnit(me)" class="text-small text-flow-subtext">({{ me.unit }})</span>
-        <span v-if="me.better" class="text-small text-flow-subtext">{{ me.better === "lower" ? "Lower is better" : "Higher is better" }}</span>
+        <span v-if="me.direction" class="text-small text-flow-subtext">{{ me.direction }}</span>
         <span v-if="me.verdict" class="meta" :data-state="me.verdict === 'better' ? 'finished' : me.verdict === 'worse' ? 'failed' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ MEASURE_LABELS[me.verdict] }}</span>
       </h3>
+      <p v-if="me.note" class="quiet" v-html="inline(me.note)" />
       <MetricsChart v-if="typeof me.chart === 'string'" :measurement="me" />
       <dl v-if="me.chart && typeof me.chart === 'object'" class="grid grid-cols-[minmax(6rem,10rem)_minmax(0,1fr)] items-center gap-x-2 gap-y-1" aria-hidden="true">
         <template v-for="v in me.values" :key="v.anchor"><template v-if="v.value !== undefined">
@@ -47,7 +55,7 @@ const change = (v: ValueView, unit: string) => {
       <div class="relative overflow-x-auto mbs-2">
         <table class="metrics-table w-full border-collapse tabular-nums [&_th]:text-small [&_th]:text-flow-subtext [&_th]:pe-2 [&_th]:py-1 [&_thead_th]:border-be [&_thead_th]:border-flow-line [&_thead_th]:font-normal [&_thead_th]:leading-[var(--leading-small)] [&_th]:text-start [&_th]:align-top [&_td]:pe-2 [&_td]:py-1 [&_td]:text-start [&_td]:align-top [&_tr:target]:bg-flow-accented">
           <thead>
-            <tr><th scope="col">Series</th><th scope="col">Value</th><th scope="col">Samples</th><th scope="col">Uncertainty</th><th v-if="hasBaseline" scope="col">Change from baseline</th></tr>
+            <tr><th scope="col">Series</th><th scope="col">Value ({{ me.unit }})</th><th scope="col">Samples</th><th scope="col">Uncertainty ({{ me.unit }})</th><th v-if="hasBaseline" scope="col">Change from baseline ({{ me.unit === '%' ? 'pp' : me.unit }})</th></tr>
           </thead>
           <tbody>
             <tr v-for="v in me.values" :id="v.anchor" :key="v.anchor" :data-missing="v.missing ? '' : undefined">
@@ -70,10 +78,16 @@ const change = (v: ValueView, unit: string) => {
         </table>
       </div>
     </section>
+    </template>
+    <ExactNumbers :id="`${anchor}-numbers`" :tables="page.tables" />
+    <p v-if="m.environment" class="limits" v-html="inline(m.environment)" />
   </div>
 </template>
 
 <style scoped>
+.measurements { display: grid; gap: 10px; }
+.measurements strong { font-weight: var(--font-weight-semibold); }
+.limits { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-subtext0); }
 .measure-title { font: inherit; font-weight: var(--font-weight-semibold); }
 .measure-title > :is(.text-small, .meta) { font-weight: normal; line-height: var(--leading-small); }
 

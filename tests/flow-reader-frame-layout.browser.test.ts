@@ -424,8 +424,8 @@ for (const colorScheme of ["dark", "light"] as const) {
       const heading = page.getByRole("heading", { name: /^Wall time, seconds/ });
       expect(await heading.evaluate(el => [getComputedStyle(el).fontWeight, getComputedStyle(el).fontFamily.startsWith('"IosevkaTerm Nerd Font Mono"'), Math.round(el.getBoundingClientRect().height)])).toEqual(["600", true, 20]);
       const metrics = page.locator(id(refs.metrics!));
-      const outcome = metrics.getByText("Outcome", { exact: true });
-      expect(Math.round((await heading.boundingBox())!.y - (await outcome.boundingBox())!.y)).toBe(32);
+      const outcome = metrics.getByText("Serial is slower.", { exact: true });
+      expect((await heading.boundingBox())!.y).toBeGreaterThan(await bottom(outcome));
       const bars = metrics.getByText("Parallel (baseline)", { exact: true }).first();
       expect(Math.round((await bars.boundingBox())!.y - await bottom(heading))).toBe(4);
       const series = metrics.getByRole("columnheader", { name: "Series" });
@@ -513,10 +513,10 @@ for (const colorScheme of ["dark", "light"] as const) {
       f.cli(["submit"], [{ kind: "topic", ref: "notes", title: "Release checklist", summary: "Check before release.", body: "Check the publish window first.", sources: ["Local release notes"] }]);
       await page.goto(`${opened.live.url}#topics`);
       const topics = page.getByRole("region", { name: "Topic notes" });
-      const notes = topics.getByRole("heading", { name: /^Notes · 1/ });
+      const notes = topics.getByRole("heading", { name: "Release checklist" });
       await notes.waitFor();
       const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link");
-      expect(Math.round((await notes.boundingBox())!.x - (await crumb.boundingBox())!.x)).toBe(0);
+      expect(Math.round((await notes.boundingBox())!.x - (await crumb.boundingBox())!.x)).toBe(16);
     } finally { await f.close(); }
   });
 
@@ -555,7 +555,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       seen.download = await ink(download);
       seen.downloadSeparator = await ink(download.getByText("·", { exact: true }));
       await page.goto(`${opened.live.url}#${refs.notes}`);
-      const topicLink = page.locator(id(refs.notes!)).getByRole("link", { name: "Q1 →", exact: true });
+      const topicLink = page.locator(id(refs.notes!)).getByRole("link", { name: "Q1", exact: true });
       await topicLink.waitFor();
       seen.topicLink = await ink(topicLink);
       await page.goto(`${opened.live.url}#${refs.draft}`);
@@ -571,7 +571,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       seen.decisionOrigin = await ink(decision.locator("..").getByText("Grill me", { exact: true }));
       expect(seen).toEqual({
         askedLabel: meta, askedLinks: [secondary, secondary], askedSeparator: overlay, download: secondary, downloadSeparator: overlay,
-        topicLink: secondary, topicReference: await token(page, "--color-blue"), decision: secondary, decisionOrigin: meta,
+        topicLink: await token(page, "--color-blue"), topicReference: await token(page, "--color-blue"), decision: secondary, decisionOrigin: meta,
       });
     } finally { await f.close(); }
   });

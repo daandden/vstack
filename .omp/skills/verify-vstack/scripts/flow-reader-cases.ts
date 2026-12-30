@@ -108,7 +108,7 @@ export async function results(f: Fixture, filter?: string) {
 					if (!c.state) await fold(/^Evidence for the official tool/);
 				} else if (family === 'metrics') {
 					await entry.getByRole('heading', { name: new RegExp(`reported ${c.state === 'no-difference' ? 'no measurable difference' : c.state ?? 'worse'}`) }).waitFor();
-					await entry.getByRole('button', { name: 'Sources · 1', exact: true }).waitFor();
+					await entry.getByText('trace.json', { exact: true }).waitFor();
 				} else if (family === 'quiz') {
 					const outcome = c.state === 'host-offline' ? /host is unavailable/i : c.state === 'no-storage' ? /Browser storage is unavailable/ :
 						c.state === 'pending' ? /waiting to sync/ : c.state === 'empty' ? /^enter an answer$/ : c.state === 'wrong' ? /^not yet$/ : /^correct$/;
@@ -117,7 +117,7 @@ export async function results(f: Fixture, filter?: string) {
 					await entry.getByText(c.state === 'open' ? 'Open' : 'Folded', { exact: true }).first().waitFor();
 					await fold('How it works');
 					await entry.getByText(/when Has content is yes/).waitFor();
-				} else if (family === 'topic') await fold(/^Sources/);
+				} else if (family === 'topic') await entry.getByText('Both example apps', { exact: true }).waitFor();
 				else if (family === 'summary') {
 					await entry.getByRole('button', { name: /^10 decisions the agent made/ }).and(entry.locator('[aria-expanded=false]')).waitFor();
 					await entry.getByText('Corrects the earlier summary, which said Q6 kept the design in Git.', { exact: true }).waitFor();
@@ -150,7 +150,6 @@ export async function results(f: Fixture, filter?: string) {
 						await entry.getByRole('heading', { name: /Spec: UI SDK controls/ }).first().click();
 					}
 					if (family === 'background') for (const label of ['What exists today', 'What this work decides']) await entry.getByText(label, { exact: true }).waitFor();
-					if (family === 'topic') await unfold(page, /^Sources/);
 					if (family === 'summary') await entry.getByRole('heading', { name: '10 questions decided in this Stage' }).waitFor();
 					if (family === 'table') {
 						await unfold(page, 'Filters');
@@ -262,9 +261,9 @@ export async function states(f: Fixture) {
 	f.send(flow, round(status, q('ninth', 'Call the saved file a Design baseline?', { topics: [topics.design] })), pick('ninth'));
 	await f.view('topics', height, `${base}#topics`, async page => {
 		const notes = page.getByRole('region', { name: 'Topic notes' });
-		await notes.getByRole('heading', { name: 'Notes · 3' }).waitFor();
-		for (const name of ['What agent access means asked in Q7', 'Agent bridge asked in Q7', 'Design baseline asked in Q6, Q9']) {
-			await notes.getByRole('button', { name, exact: true }).waitFor();
+		for (const [name, links] of [['What agent access means', ['Q7']], ['Agent bridge', ['Q7']], ['Design baseline', ['Q6', 'Q9']]] as const) {
+			const note = notes.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
+			for (const label of links) await note.getByRole('link', { name: label, exact: true }).waitFor();
 		}
 	});
 	const response = await fetch(versions);

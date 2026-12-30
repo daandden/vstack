@@ -1,4 +1,5 @@
 import type { Page } from 'playwright-core';
+import { charts, measurements, topics } from './flow-reader-measurements.ts';
 import type { Fixture } from './flow-reader-capture.ts';
 import { decisionBrief } from '../../../../tests/support/decision-brief.ts';
 import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
@@ -79,5 +80,9 @@ const waiting: ScreenFixture = f => {
 	};
 };
 
-export const fixtures: Partial<Record<number, ScreenFixture>> = { 1: waiting, 2: waiting, 3: waiting, 16: reask, 60: code, ...reviewFixtures };
+export const fixtures: Partial<Record<number, ScreenFixture>> = {
+	1: waiting, 2: waiting, 3: waiting, 16: reask, 30: topics, 60: code,
+	62: measurements, 63: measurements, 64: charts, 65: charts, 66: charts,
+	...reviewFixtures,
+};
 export const pageStates: Partial<Record<string, ScreenFixture>> = {};

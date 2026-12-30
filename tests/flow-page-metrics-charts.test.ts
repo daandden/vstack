@@ -71,3 +71,42 @@ test("a chart with only missing series is refused instead of publishing an empty
   expect(checked.code).toBe(1);
   expect(checked.json.diagnostics).toContainEqual(expect.objectContaining({ code: "invalid_chart_data", path: "$.items[0].measurements[0].values" }));
 });
+
+test("named and dated bars round-trip in measurements and Topic notes, without guessing a verdict or a mark", () => {
+  const named = { name: "Time", unit: "ms", bars: [{ label: "Start", value: 0 }, { label: "End", value: 2, marked: true }], note: "Blue: last run." };
+  const dated = { name: "Requests", unit: "requests", bars: [{ date: "2024-02-29", value: 7 }, { date: "2024-03-01", missing: "Offline" }] };
+  const result = { kind: "result", shape: "metrics", title: "Requests fell", workload: "One server", outcome: "No comparison on Friday.", measurements: [{ ref: "days", ...dated }, { ref: "time", ...named }] };
+  const topic = { kind: "topic", title: "Requests", summary: "One count per day.", body: "The server stopped.", sources: ["Log"], charts: [named, dated] };
+  const before = cli(["show"]).json;
+  for (const bar of [{ label: "No number" }, { date: "2026-02-29", value: 3 }, { label: "Early", value: 2, marked: "yes" }, { value: 8 }, { date: "2024-01-01", label: "Both", value: 4 }]) {
+    const items = [result, { ...topic, charts: [{ ...named, bars: [bar] }] }];
+    const refused = cli(["validate"], items);
+    expect(refused.code).toBe(1);
+    expect(refused.json.diagnostics[0].path).toStartWith("$.items[1].charts[0].bars[0]");
+    expect(cli(["submit"], items).json).toEqual(refused.json);
+  }
+  for (const measurement of [
+    { ref: "time", ...named, unit: undefined },
+    { ref: "time", ...named, note: "" },
+    { ref: "time", ...named, finding: { detail: "Missing lead" } },
+    { ref: "time", ...named, bars: [{ label: "One", value: 1 }, { date: "2026-01-01", value: 2 }] },
+    { ref: "time", ...named, bars: [{ label: "One", value: 1 }, { label: "One", value: 2 }] },
+    { ref: "time", ...named, x_unit: "seconds" },
+    { ref: "time", ...named, values: [{ series: "local", value: 1 }] },
+    { ref: "time", name: "Time", unit: "ms", values: [{ series: "local", value: 1 }] },
+  ]) {
+    const items = [topic, { ...result, measurements: [measurement] }];
+    const checked = cli(["validate"], items);
+    expect(checked.code).toBe(1);
+    expect(cli(["submit"], items).json).toEqual(checked.json);
+  }
+  expect(cli(["show"]).json).toEqual(before);
+  expect(cli(["validate"], [result, topic]).code).toBe(0);
+  expect(cli(["submit"], [result, topic]).code).toBe(0);
+  const view = cli(["show"]).json;
+  expect(view.topics.at(-1).charts).toEqual([named, dated]);
+  const measurements = view.stages[0].results.at(-1).metrics.measurements;
+  expect(measurements).toMatchObject(result.measurements);
+  expect(measurements[0]).not.toHaveProperty("note");
+  expect(measurements[1]).not.toHaveProperty("verdict");
+});

@@ -5,7 +5,7 @@ const { flow } = defineProps<{ flow: Flow }>();
 const visit = useState<number | null>('overview-visit-count');
 const entries = computed((): ContentsRow[] => {
   if (tab.value === 'topics') return [
-    ...flow.topicNotes.map(({ topic, anchor }) => ({ id: `${anchor}-toggle`, label: topic.title })),
+    ...flow.topicNotes.map(({ topic, anchor }) => ({ id: anchor, label: topic.title })),
     ...flow.topicHistory,
   ];
   if (tab.value !== 'overview') {

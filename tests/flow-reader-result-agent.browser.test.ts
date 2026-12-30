@@ -161,8 +161,9 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
     await action("Topics", "press");
     const topics = page.getByRole("region", { name: "Topic notes" });
     await topics.waitFor();
-    await action("Release policy", "setOpen", true);
-    expect(await topics.getByText("Keep a rollback window.", { exact: true }).isVisible()).toBe(true);
+    expect(await topics.getByText("Keep a rollback window.", { exact: false }).isVisible()).toBe(true);
+    await action("Q1", "press");
+    await page.waitForURL(url => url.hash === `#${question}`);
     await action("Reader", "setOpen", true);
     await action("Light", "press");
     await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
