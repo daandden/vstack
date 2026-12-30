@@ -246,8 +246,7 @@ test("JSON imports preserve bindings, aliases, comments, learning, and observati
   const socket = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }), port = socket.port;
   socket.stop(true); hosts.push({ home: w.home, cwd: w.cwd, port });
   const live = ok(await cli(w, ["show", "--flow", id], undefined, "fixture-session", port)).live.url;
-  const page = await fetch(live), cookie = page.headers.get("set-cookie")!.split(";")[0]!;
-  expect(await (await fetch(new URL("learning", live), { headers: { cookie } })).json()).toEqual(learning);
+  expect((await (await fetch(new URL("content", live))).json()).learning).toEqual(learning);
   let observed: any;
   for (const end = Date.now() + 2000; Date.now() < end; await Bun.sleep(25)) {
     observed = await (await fetch(new URL("observations", live))).json();
@@ -260,7 +259,7 @@ test("JSON imports preserve bindings, aliases, comments, learning, and observati
   expect(existsSync(folder)).toBe(false);
   expect(ok(await cli(w, ["bound"])).binding).toBeNull();
   expect((await cli(w, ["find", "folder:earlier-folder"])).stderr).toContain("no content any more");
-  for (const route of ["content", "learning"]) expect((await fetch(new URL(route, live), { headers: { cookie } })).status).toBe(404);
+  expect((await fetch(new URL("content", live))).status).toBe(404);
 });
 
 test("simultaneous writers on one project serialize each Flow against its latest revision", async () => {

@@ -7,6 +7,7 @@ const priorities = [
   [{ stoppedSession: { sentence: "Open the session again." } }, "Stopped, and only you can start it again.", "failed"],
   [{ blocker: { sentence: "Allow access on your Mac." } }, "Stuck, and only you can fix it.", "failed"],
   [{ question: { sentence: "The draft is ready." } }, "You decide.", "waiting"],
+  [{ quiz: true }, "A quiz is open in the picker.", "in-progress"],
   [{ review: { verdict: "Do not merge yet.", sentence: "Two problems remain." } }, "Do not merge yet.", "failed"],
   [{ working: { sentence: "Two agents are building." } }, "Two agents are building.", "in-progress"],
   [{ finished: { sentence: "The build passed." } }, "The build passed.", "finished"],

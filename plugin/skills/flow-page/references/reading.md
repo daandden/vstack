@@ -48,6 +48,6 @@ When a new version is ready, the page says so. It loads the new version when you
 
 ## Saved Reader comments
 
-Use the picker's note for feedback. The reader does not display or accept comments. Quiz progress is the only data the reader writes to the Flow database.
+Use the picker's note for feedback. The reader does not display or accept comments. You can skip a quiz in the picker. The page shows saved attempts and writes nothing to the Flow.
 
 `flow-page show` lists comments from earlier releases in `reader_comments`. Each record has `id`, `stage`, `result`, `revision`, `anchor`, `text`, and `time`. The anchor identifies the whole block, an entry, or a quoted passage. `edit` identifies the focused edit's Flow revision, or is `null` before a focused edit. If capture times cannot identify an older comment's version, `show` returns `version_unknown: true` instead of `edit`. Saved comments never answer a question or count as consent.

@@ -102,4 +102,4 @@ export const MEASURE_LABELS: Record<string, string> = { better: "reported better
 const ENTRY_LETTERS: Record<string, string> = { code: "C", ledger: "L", review: "F", cards: "F" };
 export const entryTag = (shape: string, id: string) => `${ENTRY_LETTERS[shape] ?? "E"}${id.slice(1)}`;
 export const PROVENANCE: Record<string, string> = { picked: "your pick", written: "your recorded words", resolved: "read from your words", unresolved: "not your answer", open: "not answered" };
-export const SHAPE_LABELS: Record<string, string> = { cards: "Cards", review: "Review", ledger: "Ledger", table: "Table", document: "Document", code: "Code", timeline: "Timeline", prototype: "Prototype", comparison: "Comparison", metrics: "Metrics", quiz: "Quiz", demo: "Demo" };
+export const SHAPE_LABELS: Record<string, string> = { cards: "Cards", review: "Review", ledger: "Ledger", table: "Table", document: "Document", code: "Code", timeline: "Timeline", prototype: "Prototype", comparison: "Comparison", metrics: "Metrics", quiz: "Quiz", script: "Script", demo: "Demo" };

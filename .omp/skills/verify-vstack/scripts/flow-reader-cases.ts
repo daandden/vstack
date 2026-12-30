@@ -1,6 +1,5 @@
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
-import { chromium } from 'playwright-core';
 import type { Page } from 'playwright-core';
 import { button, themes, unfold, type Fixture } from './flow-reader-capture.ts';
 import { option, pick, q, round, topic } from './flow-reader-stage-cases.ts';
@@ -87,8 +86,10 @@ export async function results(f: Fixture, filter?: string) {
 					f.send(flow, round(now, ...questions), ...questions.map(item => pick(item.ref)));
 				}
 			}
+			if (family === 'quiz' && c.state !== 'empty') f.send(flow,
+				{ kind: 'quiz-attempt', question: `quiz-${target}-r1-who`, answer: c.state === 'wrong' ? 'every' : 'one' },
+				{ kind: 'quiz-attempt', question: `quiz-${target}-r1-how`, answer: '1' });
 			f.finish(writtenIn);
-			const alternate = c.state === 'no-storage' ? await chromium.launch({ headless: true, args: ['--disable-local-storage'] }) : undefined;
 			const final = async (page: Page) => {
 				const entry = page.locator(`[data-reading="${target}"]:visible`);
 				await entry.waitFor();
@@ -110,9 +111,9 @@ export async function results(f: Fixture, filter?: string) {
 					await entry.getByRole('heading', { name: new RegExp(`reported ${c.state === 'no-difference' ? 'no measurable difference' : c.state ?? 'worse'}`) }).waitFor();
 					await entry.getByText('trace.json', { exact: true }).waitFor();
 				} else if (family === 'quiz') {
-					const outcome = c.state === 'host-offline' ? /host is unavailable/i : c.state === 'no-storage' ? /Browser storage is unavailable/ :
-						c.state === 'pending' ? /waiting to sync/ : c.state === 'empty' ? /^enter an answer$/ : c.state === 'wrong' ? /^not yet$/ : /^correct$/;
+					const outcome = c.state === 'empty' ? /You can skip/ : c.state === 'wrong' ? /Your answer, wrong/ : /Your answer. The other steps/;
 					await entry.getByText(outcome).waitFor();
+					if (await entry.locator('form, input, textarea').count()) throw Error('Unexpected quiz controls');
 				} else if (family === 'demo') {
 					await entry.getByText(c.state === 'open' ? 'Open' : 'Folded', { exact: true }).first().waitFor();
 					await fold('How it works');
@@ -134,8 +135,7 @@ export async function results(f: Fixture, filter?: string) {
 					await entry.getByText('▶ 0:42', { exact: true }).waitFor();
 				}
 			};
-			try {
-				await f.view(c.kind, c.height, `${flow.live.url}#${target}`, async page => {
+			await f.view(c.kind, c.height, `${flow.live.url}#${target}`, async page => {
 					const entry = page.locator(`[data-reading="${target}"]`).first();
 					await entry.waitFor();
 					if (family === 'document') {
@@ -152,22 +152,6 @@ export async function results(f: Fixture, filter?: string) {
 					if (family === 'background') for (const label of ['What exists today', 'What this work decides']) await entry.getByText(label, { exact: true }).waitFor();
 					if (family === 'summary') await entry.getByRole('heading', { name: '10 questions decided in this Stage' }).waitFor();
 					if (family === 'comparison' && !c.state) await unfold(page, /^Evidence for the official tool/);
-					if (family === 'quiz') {
-						if (c.state === 'host-offline') {
-							await page.route(new URL('learning', flow.live.url).href, route => route.abort());
-							await page.reload();
-							await entry.getByText(/host is unavailable/i).waitFor();
-							return;
-						}
-						if (c.state === 'pending') await page.context().setOffline(true);
-						if (c.state !== 'empty') await entry.getByRole('radio', { name: c.state === 'wrong' ? 'Every step' : 'One skill' }).click();
-						await entry.getByRole('button', { name: /Check answer: 1/ }).click();
-						await entry.getByRole('textbox').fill(c.state === 'empty' ? '' : 'two');
-						await entry.getByRole('button', { name: /Check answer: 2/ }).click();
-						await page.mouse.move(0, 0);
-						if (c.state === 'no-storage') await entry.getByText(/Browser storage is unavailable/).waitFor();
-						if (c.state === 'pending') await entry.getByText(/waiting to sync/).waitFor();
-					}
 					if (family === 'demo') {
 						if (c.state === 'open') await button(page, 'Unfold').click();
 						await page.getByText('How it works', { exact: true }).click();
@@ -180,8 +164,7 @@ export async function results(f: Fixture, filter?: string) {
 						await page.getByText(/trace.json/).first().waitFor();
 					}
 					await entry.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-				}, { engine: alternate, check: final, keepScroll: true });
-			} finally { await alternate?.close(); }
+			}, { check: final, keepScroll: true });
 		} catch (error) { f.report(c.kind, error); }
 	}
 }

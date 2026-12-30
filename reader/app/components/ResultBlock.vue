@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { defaultDocument, useEventListener } from "@vueuse/core";
-import { grade, learning } from "~/composables/learning";
+import { quizFor } from "~/utils/quiz";
 import { readingAge, useReadingClock } from "~/composables/reading-clock";
 import { useReaderState } from "~/composables/reader";
-const { flow } = useReaderState();
+const { flow, pickers } = useReaderState();
 import type { ResultView } from "~/utils/flow";
 
 const props = defineProps<{ r: ResultView; historical?: boolean; latest?: boolean }>();
@@ -19,18 +19,7 @@ const canonical = computed(() => {
 });
 const now = useReadingClock();
 const draft = computed(() => !props.historical && f.value.stageEntries.get(props.r.stage)?.draft);
-const quizState = computed(() => {
-  const { quiz, id, revision } = props.r;
-  if (!quiz) return;
-  const correct = new Set<string>();
-  const questions = new Map(quiz.questions.map(q => [q.ref, q]));
-  for (const a of learning.value.attempts) {
-    if (a.result !== id || a.revision !== revision || correct.has(a.question)) continue;
-    const q = questions.get(a.question);
-    if (q && grade(q, a.answer)) correct.add(a.question);
-  }
-  return correct.size === questions.size ? 'complete' : 'in progress';
-});
+const quiz = computed(() => quizFor(props.r, f.value, pickers.value));
 const resultTime = computed(() => {
   const { captured, correction, corrects, shape } = props.r;
   if (!captured || correction || corrects.length) return;
@@ -41,7 +30,7 @@ const sources = computed(() => props.r.doc?.sourceTexts ?? []);
 const diagram = computed(() => diagramResult(props.r));
 const review = computed(() => props.r.review ? reviewFor(props.r, f.value.firstReview) : undefined);
 const header = computed(() => rowHeader(props.r, f.value));
-const heading = computed(() => header.value ?? reviewHeader(props.r, review.value));
+const heading = computed(() => quiz.value ? { label: 'Quiz', time: quiz.value.meta, summary: props.r.summary && prose(props.r.summary) } : header.value ?? reviewHeader(props.r, review.value));
 const opened = shallowRef<ResultView>();
 useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   const id = (event as CustomEvent<string>).detail;
@@ -59,7 +48,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
         <span v-if="review?.first">From the <ReaderLink :href="`#${review.first}`">first review</ReaderLink></span>
         <span v-if="header?.links.length">Used for <template v-for="(link, i) in header.links" :key="link.id"><template v-if="i"> · </template><ReaderLink :href="`#${link.id}`">{{ link.label }}</ReaderLink></template></span>
       </div>
-      <h2 :id="`${r.anchor}-title`" v-html="inline(r.title)" />
+      <h2 :id="`${r.anchor}-title`" v-html="inline(quiz?.title ?? r.title)" />
       <div v-if="heading.summary && !r.correction" class="grid gap-2" v-html="heading.summary" />
       <p v-if="r.demo">Runs in this browser only. It answers no question and records no work.</p>
       <EntryAsks v-if="!header" :questions="r.questions" :stage="r.stage" />
@@ -69,10 +58,9 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
         <span :id="diagram.section.anchor">{{ diagram.section.heading }}<template v-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template><template v-if="r.revision > 1"> · revision {{ r.revision }}</template></span>
       </div>
       <div v-else-if="r.metrics" class="meta"><span><span v-html="inline(r.metrics.workload)" /><template v-if="r.captured"> · <time :datetime="r.captured">{{ shortReadingTime(r.captured) }}</time></template><template v-if="r.revision > 1"> · revision {{ r.revision }}</template></span></div>
-      <p v-else class="meta" :data-state="r.correction ? 'failed' : draft || quizState === 'in progress' ? 'in-progress' : 'finished'"><span class="state-dot" aria-hidden="true" />{{ latest ? 'Latest result' : 'Result' }} · {{ SHAPE_LABELS[r.shape] }} · {{ draft ? 'draft, ' : '' }}revision {{ r.revision }}<template v-if="r.correction || r.corrects.length"> · {{ r.correction ? 'corrected' : 'correction' }}</template><template v-if="r.edit !== undefined"> · Edit {{ r.edit }}</template><span v-if="quizState" role="status"> · lesson {{ quizState }}</span><template v-else-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template></p>
+      <p v-else class="meta" :data-state="r.correction ? 'failed' : draft ? 'in-progress' : 'finished'"><span class="state-dot" aria-hidden="true" />{{ latest ? 'Latest result' : 'Result' }} · {{ SHAPE_LABELS[r.shape] }} · {{ draft ? 'draft, ' : '' }}revision {{ r.revision }}<template v-if="r.correction || r.corrects.length"> · {{ r.correction ? 'corrected' : 'correction' }}</template><template v-if="r.edit !== undefined"> · Edit {{ r.edit }}</template><template v-if="resultTime"> · <time :datetime="r.captured">{{ resultTime }}</time></template></p>
       <h2 :id="`${r.anchor}-title`" v-html="inline(r.title)" />
       <p v-if="r.summary && !r.correction" class="result-summary max-w-[680px]" v-html="inline(r.summary)" />
-      <p v-if="r.quiz" class="max-w-[680px]">Practice only. These answers settle no real question and approve no work.</p>
       <EntryAsks :questions="r.questions" :stage="r.stage" class="result-provenance" />
     </header>
     <CorrectedContent :id="r.anchor" :notice="r">
@@ -92,13 +80,14 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     <ArtifactView v-else-if="r.artifact && shown.get(r.artifact)" :a="shown.get(r.artifact)!" :runtime="f.runtimes[r.artifact]" :anchor="r.anchor" :heading="r.title" />
     <ComparisonBody v-else-if="r.comparison" :c="r.comparison" :shown="shown" />
     <MetricsBody v-else-if="r.metrics" :m="r.metrics" :anchor="r.anchor" />
-    <QuizBody v-else-if="r.quiz" :r="r" />
+    <QuizBody v-else-if="quiz" :quiz="quiz" />
+    <ScriptBody v-else-if="r.script" :script="r.script" :summary="r.correction ? undefined : r.summary" />
     <ResultEntries v-else :r="r" />
     <AttachmentFigure v-for="item in attachments.media" :key="item.anchor" :a="item.a" :anchor="item.anchor" class="result-media" />
     <ResultFiles v-if="attachments.files.length" :files="attachments.files" />
     </CorrectedContent>
-    <footer v-if="r.history.length || canonical || sources.length" class="result-extras flex flex-wrap items-start gap-x-4 gap-y-2">
-      <ResultChanges v-if="r.history.length" :r="r" />
+    <footer v-if="r.history.length && !quiz || canonical || sources.length" class="result-extras flex flex-wrap items-start gap-x-4 gap-y-2">
+      <ResultChanges v-if="r.history.length && !quiz" :r="r" />
       <div v-if="(r.metrics || header) && canonical && !sources.length" :id="`${r.anchor}-sources`" class="quiet" v-html="canonical" />
       <ReaderFold v-else-if="canonical || sources.length" :id="r.doc?.sourcesAnchor ?? `${r.anchor}-sources`" label="Sources" :count="`· ${sources.length + Number(!!canonical)}`" quiet>
         <ul v-if="canonical || sources.length" class="bullets"><li v-if="canonical" v-html="canonical" /><li v-for="(s,i) in sources" :key="i" v-html="inline(s)" /></ul>

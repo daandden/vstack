@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import type { Learning } from "./learning.ts";
+import { gradeAttempt } from "./quiz.ts";
 import { parse as parseMermaid } from "pele";
 import { linesOf, parseDiff, type Hunk } from "./code.ts";
 import { progressHandlers, type Progress, PROGRESS_KINDS, type ProgressKind, type ProgressView, progressSnapshot, progressView } from "./progress.ts";
@@ -45,7 +47,7 @@ export type Retirement = { question: string; reason: string; time?: string };
 export type Section = { heading: string; body: string };
 export type Background = { id: string; stage: string; title: string; summary: string; sections: Section[]; sources: string[]; figures?: Figure[]; jump?: string };
 export type Topic = { id: string; stage?: string; title: string; summary: string; body: string; sources: string[]; charts?: BarChart[] };
-const SHAPES = ["cards", "ledger", "table", "document", "prototype", "comparison", "metrics", "code", "timeline", "quiz", "review"] as const;
+const SHAPES = ["cards", "ledger", "table", "document", "prototype", "comparison", "metrics", "code", "timeline", "quiz", "script", "review"] as const;
 export type Shape = (typeof SHAPES)[number];
 const REVIEW_AXES = ["standards", "spec", "blast-radius"] as const;
 const REVIEW_STATES = ["findings", "clean", "skipped", "unavailable", "blocked"] as const;
@@ -97,7 +99,8 @@ export type Demo = {
   actions: { name: string; label: string; transitions: Transition[] }[];
 };
 export type QuizRule = { choice: string } | { text: string[]; case_sensitive: boolean } | { number: number; tolerance: number };
-export type Quiz = { questions: { ref: string; prompt: string; explanation: string; choices?: { ref: string; label: string }[]; answer: QuizRule }[] };
+type QuizChoice = { ref: string; label: string; detail?: string };
+export type Quiz = { questions: { ref: string; prompt: string; context?: string; explanation: string; choices?: QuizChoice[]; answer: QuizRule }[] };
 export type TableColumn = string | { label: string; type?: "text" | "number" | "status" };
 /** `revision` counts whole republications of the Result with `revises`; `captured` is when this one was submitted. */
 export type Result = {
@@ -107,6 +110,7 @@ export type Result = {
   proofs?: { title: string; summary?: string; entries: { tested: string; outcome: typeof PROOF_OUTCOMES[number]; failure: string; detail?: string; evidence?: string }[] };
   edit?: number;
   rows?: { q: number; title: string; answer: string; detail: string }[];
+  script?: { commands: string; leaves: string; worked: string; before?: string };
   document?: DocumentBody; demo?: Demo; artifact?: string; quiz?: Quiz; comparison?: ComparisonBody; metrics?: MetricsBody; attachments?: string[]; canonical?: Canonical; revision?: number; captured?: string; jump?: string;
 };
 export type Source = { id: string; text: string };
@@ -266,7 +270,7 @@ export function retainedReading(s: State): ReadingOrder {
 
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TICKET = /^#?[A-Za-z0-9][A-Za-z0-9._/-]*$/;
-const WHOLE: Record<string, string> = { document: "a Document", prototype: "a demo", comparison: "a Comparison", metrics: "a Metrics Result", quiz: "a Quiz" };
+const WHOLE: Record<string, string> = { document: "a Document", prototype: "a demo", comparison: "a Comparison", metrics: "a Metrics Result", quiz: "a Quiz", script: "a script" };
 export type TimelineOutcome = (typeof OUTCOMES)[number];
 const TIME = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 function realTime(t: string): boolean {
@@ -405,12 +409,13 @@ function ref(o: Obj, where: string): string | undefined {
 }
 
 export type Receipt = { refs: Record<string, string>; ask?: { questions: { id: string; question: string; options: { label: string }[]; multi?: boolean; recommended?: number }[] } };
+type Submission = Receipt & { revision: number; repeated?: true; attempts?: Learning["attempts"] };
 function formQuestion(q: Question) {
   const rec = q.options.findIndex(op => op.recommended !== undefined);
   return { id: q.id, question: `Q${q.q}. ${q.title}`, options: q.options.map(op => ({ label: op.label })), ...(q.multi !== undefined ? { multi: q.multi } : {}), ...(rec >= 0 ? { recommended: rec } : {}) };
 }
 
-const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "reading", "close", "stage", "goal", "status", "wayfinder", ...PROGRESS_KINDS] as const;
+const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "quiz-attempt", "reading", "close", "stage", "goal", "status", "wayfinder", ...PROGRESS_KINDS] as const;
 type ContributionKind = (typeof KINDS)[number];
 type PlannedIds = { id?: string; entries?: string[]; questions?: string[] };
 type ContributionHandler = { plan?: (o: Obj, where: string, ids: PlannedIds) => void; apply: (o: Obj, where: string, ids: PlannedIds) => void };
@@ -422,7 +427,7 @@ const stableJson = (v: unknown): string =>
  * Applies `input` to Stage `stageId` of `s` in place, or throws a Refusal and leaves the caller to discard `s`.
  * A repeat of the Stage's latest contribution changes nothing and returns that contribution's receipt and revision.
  */
-export function contribute(s: State, stageId: string, input: unknown, time: string, io: Io): Receipt & { revision: number; repeated?: true } {
+export function contribute(s: State, stageId: string, input: unknown, time: string, io: Io): Submission {
   const diagnostics = contractDiagnostics(input);
   if (diagnostics.some(d => !d.path.startsWith("$.items["))) throw new ContributionRefusal(diagnostics);
   const structural = [...diagnostics];
@@ -433,7 +438,7 @@ export function contribute(s: State, stageId: string, input: unknown, time: stri
   return collecting(report, () => applyContribution(s, stageId, input, time, io, diagnostics, report));
 }
 
-function applyContribution(s: State, stageId: string, input: unknown, time: string, io: Io, diagnostics: Diagnostic[], report: (error: unknown) => void): Receipt & { revision: number; repeated?: true } {
+function applyContribution(s: State, stageId: string, input: unknown, time: string, io: Io, diagnostics: Diagnostic[], report: (error: unknown) => void): Submission {
   const env = fields(input, "contribution", ["version", "items"]);
   if (env.version !== CONTRIBUTION_VERSION) refuse("contribution", `version ${JSON.stringify(env.version)} is not supported; flow-page reads contribution version ${CONTRIBUTION_VERSION}`);
   const items = list(env, "items", "contribution");
@@ -497,10 +502,17 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     return f;
   };
   const receipt: Receipt = { refs };
+  let attempts: Learning["attempts"] | undefined;
   const sentRounds = new Set<string>();
   const blanks: { index: number; round: string }[] = [];
   let rounds = 0;
   const handlers: Record<ContributionKind, ContributionHandler> = {
+    "quiz-attempt": {
+      apply(o, where) {
+        const id = text(o, "question", where);
+        (attempts ??= []).push(gradeAttempt(s, stage.id, id, text(o, "answer", where), time, where));
+      },
+    },
     goal: {
       apply(o, where) {
         if (s.flow.goal !== undefined) refuse(where, "the Flow already has a goal");
@@ -847,7 +859,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   if (diagnostics.length) throw new ContributionRefusal(diagnostics);
   s.revision = rev;
   s.submissions[stage.id] = { digest, revision: rev, receipt };
-  return { ...receipt, revision: rev };
+  return { ...receipt, revision: rev, attempts };
 }
 
 function sourceId(s: State, t: string): string {
@@ -897,6 +909,13 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
     fields(o, where, ["kind", "shape", "title", "workload", "outcome", "measurements"], [...shared, "series", "environment"]);
     return head({ metrics: parseMetrics(o, where) });
   }
+  if (shape === "script") {
+    fields(o, where, ["kind", "shape", "title", "commands", "leaves", "worked"], [...shared, "before"]);
+    return head({ script: {
+      commands: text(o, "commands", where), leaves: safeText(o, "leaves", where), worked: safeText(o, "worked", where),
+      ...(o.before !== undefined ? { before: safeText(o, "before", where) } : {}),
+    } });
+  }
   if (shape === "quiz") {
     fields(o, where, ["kind", "shape", "title", "questions"], shared);
     return head({ quiz: parseQuiz(o, where) });
@@ -923,23 +942,23 @@ function parseQuiz(o: Obj, where: string): Quiz {
   const seen = new Set<string>();
   const questions = validatedMap(list(o, "questions", where), (raw, i) => {
     const w = `${where}: quiz question ${i + 1}`;
-    const q = fields(raw, w, ["ref", "prompt", "answer", "explanation"], ["choices"]);
+    const q = fields(raw, w, ["ref", "prompt", "answer", "explanation"], ["choices", "context"]);
     const name = text(q, "ref", w);
     if (!REF.test(name) || seen.has(name)) refuse(w, "ref must be unique lowercase letters, digits, and hyphens");
     seen.add(name);
     const a = fields(q.answer, `${w}: answer`, [], ["choice", "text", "case_sensitive", "number", "tolerance"]);
     if (["choice", "text", "number"].filter((k) => a[k] !== undefined).length !== 1) refuse(w, "answer needs exactly one of choice, text, or number");
     let answer: QuizRule;
-    let choices: { ref: string; label: string }[] | undefined;
+    let choices: QuizChoice[] | undefined;
     if (a.choice !== undefined) {
       fields(a, w, ["choice"]);
       const names = new Set<string>();
       choices = validatedMap(list(q, "choices", w), (raw) => {
-        const c = fields(raw, w, ["ref", "label"]);
+        const c = fields(raw, w, ["ref", "label"], ["detail"]);
         const name = text(c, "ref", w);
         if (!REF.test(name) || names.has(name)) refuse(w, "choice refs must be unique lowercase letters, digits, and hyphens");
         names.add(name);
-        return { ref: name, label: safeLinks(text(c, "label", w), w) };
+        return { ref: name, label: safeText(c, "label", w), ...(c.detail !== undefined ? { detail: safeText(c, "detail", w) } : {}) };
       });
       if (choices.length < 2 || !names.has(text(a, "choice", w))) refuse(w, "answer must name one of at least two choices");
       answer = { choice: a.choice as string };
@@ -955,7 +974,7 @@ function parseQuiz(o: Obj, where: string): Quiz {
         answer = { number: a.number as number, tolerance: (a.tolerance as number | undefined) ?? 0 };
       }
     }
-    return { ref: name, prompt: safeLinks(text(q, "prompt", w), w), explanation: safeLinks(text(q, "explanation", w), w), ...(choices ? { choices } : {}), answer };
+    return { ref: name, prompt: safeText(q, "prompt", w), explanation: safeText(q, "explanation", w), ...(q.context !== undefined ? { context: safeText(q, "context", w) } : {}), ...(choices ? { choices } : {}), answer };
   });
   return { questions };
 }
@@ -2266,6 +2285,7 @@ export function snapshot(v: View) {
         ...(r.artifact ? { artifact: r.artifact } : {}),
         ...(r.review ? { review: r.review } : {}),
         ...(r.proofs ? { proofs: r.proofs } : {}),
+        ...(r.script ? { script: r.script } : {}),
         ...(r.label ? { label: r.label } : {}),
         ...(r.columns ? { columns: r.columns } : {}),
         revisions: [...r.history, r].filter((x, i, all) => !all.slice(i + 1).some((later) => later.revision === x.revision)).map((x) => ({ revision: x.revision, ...(x.captured ? { captured: x.captured } : {}), ...(x.canonical ? { canonical: x.canonical } : {}), attachments: x.shown.map((a) => a.id) })),

@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import type { Learning } from "../plugin/skills/flow-page/scripts/host-api.ts";
 
 const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const proof = process.env.FLOW_READER_EVIDENCE;
@@ -106,7 +105,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     }
     expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, quietReset: true, oneStateLine: true, filledCode: true, distinctDiff: true, unsortedMarks: false, rowDividers: false, duplicateFindingLabel: false, standaloneSource: false })));
     const quizRegion = page.getByRole("region", { name: "Quiz", exact: true });
-    expect(await quizRegion.getByRole("radio", { name: "A real ask" }).isVisible()).toBe(true);
+    expect(await quizRegion.getByText("A real ask", { exact: true }).isVisible()).toBe(true);
     for (const ref of ["cards", "review", "ledger", "table", "document", "code", "timeline", "comparison", "metrics", "quiz", "demo", "artifact"]) expect(await page.locator(`#${seeded.refs[ref]}`).isVisible()).toBe(true);
     expect(await review.innerText()).toContain("Keep saved answers");
     const comparison = page.locator(`#${seeded.refs.comparison}`);
@@ -148,110 +147,30 @@ test("all Results retain compact themed rendering, learning progress and isolate
     await page.frameLocator(`#${seeded.refs.artifact} iframe`).getByRole("button", { name: "Try prototype" }).click();
     expect(await page.frameLocator(`#${seeded.refs.artifact} iframe`).getByRole("button", { name: "Prototype works" }).isVisible()).toBe(true);
     const quiz = page.locator(`#${seeded.refs.quiz}`);
-    for (const [colorScheme, text, correct, incorrect] of [
-      ["light", "oklch(0.492 0.038 279.3)", "oklch(0.625 0.177 140.4)", "oklch(0.692 0.20405 42.43)"],
-      ["dark", "oklch(0.817 0.04 272.9)", "oklch(0.858 0.109 142.7)", "oklch(0.824 0.101 52.6)"],
-    ] as const) {
-      const themed = await browser.newContext({ colorScheme });
-      try {
-        await themed.route("**/learning", (route) => route.request().method() === "POST" ? route.abort() : route.continue());
-        const quizPage = await themed.newPage();
-        await quizPage.goto(`${seeded.live.url}#${seeded.refs.quiz}`);
-        await quizPage.waitForFunction(theme => document.documentElement.dataset.theme === theme, colorScheme);
-        const question = quizPage.getByRole("radio", { name: "A real ask" }).locator("xpath=ancestor::form");
-        for (const [option, feedback, color] of [
-          ["A quiz click", /^not yet\b/, incorrect],
-          ["A real ask", /^correct\b/, correct],
-        ] as const) {
-          await question.getByRole("radio", { name: option }).click();
-          await question.getByRole("button", { name: "Check answer" }).click();
-          const status = question.getByRole("status").filter({ hasText: feedback });
-          expect(await status.evaluate(el => getComputedStyle(el).color)).toBe(text);
-          expect(await status.locator(".state-dot").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(color);
-        }
-        expect(await quizPage.getByRole("status").filter({ hasText: "lesson in progress" }).isVisible()).toBe(true);
-      } finally { await themed.close(); }
-    }
-    await page.route("**/learning", (route) => route.request().method() === "POST" ? route.abort() : route.continue());
-    const choice = quiz.locator('form[data-question="authority"]');
-    const numeric = quiz.locator('form[data-question="sum"]');
-    const written = quiz.locator('form[data-question="word"]');
-    const radio = choice.getByRole("radio", { name: "A real ask" });
-    const numberAnswer = numeric.getByRole("textbox", { name: "Answer" });
-    const textAnswer = written.getByRole("textbox", { name: "Answer" });
-    for (const [question, message] of [
-      [choice, "choose an answer"],
-      [written, "enter an answer"],
-      [numeric, "enter a number, such as 5 or 2.5"],
-    ] as const) {
-      const error = question.getByText(message, { exact: true });
-      if (question === numeric) await numberAnswer.fill("about 5");
-      expect(await error.isVisible()).toBe(false);
-      await question.getByRole("button", { name: "Check answer" }).click();
-      await error.waitFor({ timeout: 5000 });
-      const fields = question.getByRole(question === choice ? "radio" : "textbox");
-      for (const field of await fields.all()) {
-        expect(await field.getAttribute("aria-invalid")).toBe("true");
-        expect(await field.getAttribute("aria-describedby")).toBe(await error.evaluate(el => el.closest("[role=alert]")?.id ?? null));
-        expect(await field.getAttribute("aria-describedby")).not.toBeNull();
-      }
-    }
-    expect(await numberAnswer.getAttribute("inputmode")).toBe("decimal");
-    expect(await numberAnswer.inputValue()).toBe("about 5");
-    expect(await quiz.getByText(/Attempts:/).count()).toBe(0);
-    if (proof) {
-      for (const theme of ["Dark", "Light"]) {
-        await setReaderTheme(page, theme);
-        await numberAnswer.focus();
-        const name = `quiz-invalid-${theme.toLowerCase()}`;
-        await quiz.screenshot({ path: join(proof, `${name}.png`) });
-        writeFileSync(join(proof, `${name}.aria.txt`), await quiz.ariaSnapshot());
-      }
-    }
-    await radio.focus();
-    await radio.press("Space");
-    await choice.getByText("choose an answer", { exact: true }).waitFor({ state: "hidden" });
-    expect(await radio.getAttribute("aria-invalid")).not.toBe("true");
-    await radio.press("Enter");
-    await choice.getByRole("status").getByText("correct", { exact: true }).waitFor();
-    await numberAnswer.fill("05.0");
-    await numeric.getByText("enter a number, such as 5 or 2.5", { exact: true }).waitFor({ state: "hidden" });
-    expect(await numberAnswer.getAttribute("aria-describedby")).toBeNull();
-    await numberAnswer.press("Enter");
-    await numeric.getByRole("status").getByText("correct", { exact: true }).waitFor();
-    await textAnswer.fill("Flow");
-    await written.getByText("enter an answer", { exact: true }).waitFor({ state: "hidden" });
-    expect(await textAnswer.getAttribute("aria-invalid")).not.toBe("true");
-    await textAnswer.press("Enter");
-    await written.getByRole("status").getByText("correct", { exact: true }).waitFor();
-    await page.waitForFunction((id) => document.getElementById(id)!.textContent!.includes("3 attempt(s) saved"), seeded.refs.quiz);
-    expect(await quiz.innerText()).toContain("lesson complete");
+    expect(await quiz.locator("input, form, button, textarea").count()).toBe(0);
+    const [choice, sum, word] = seeded.quizzes[0].questions;
+    cli(["submit"], [
+      { kind: "quiz-attempt", question: choice, answer: "ask" },
+      { kind: "quiz-attempt", question: sum, answer: "05.0" },
+      { kind: "quiz-attempt", question: word, answer: "Flow" },
+    ]);
+    await quiz.getByText(/Your answer: 05.0, right/).waitFor();
     await page.goto(`${opened.live.url}#${seeded.refs.quiz}`);
     await page.reload();
     await quiz.waitFor();
-    expect(await quiz.innerText()).toContain("lesson complete");
+    expect(await quiz.innerText()).toContain("Your answer: Flow, right");
     await openEarlierResult(/^Declarative demo\b/);
     expect(await demo.locator("strong").innerText()).toBe("Full");
-    await page.unroute("**/learning");
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await page.waitForFunction((id) => document.getElementById(id)!.textContent!.includes("Progress saved with the Flow."), seeded.refs.quiz);
     cli(["host", "stop"]);
     const resumed = cli(["show", "--flow", opened.flow]);
     await page.reload();
     await quiz.waitFor();
-    expect(await quiz.innerText()).toContain("lesson complete");
-    expect(resumed.revision).toBe(seeded.revision + 1);
-    const fresh = await browser.newContext();
-    try {
-      const restored = await fresh.newPage();
-      await restored.goto(`${opened.live.url}#${seeded.refs.quiz}`);
-      await restored.waitForFunction((id) => document.getElementById(id)?.textContent?.includes("lesson complete"), seeded.refs.quiz);
-      expect(await restored.locator(`#${seeded.refs.quiz}`).innerText()).toContain("Attempts: 1.");
-      const response = await restored.request.get(new URL("learning", opened.live.url).href);
-      expect(response.ok()).toBe(true);
-      const { attempts } = await response.json() as Learning;
-      expect(attempts.find(attempt => attempt.question === "sum")?.answer).toBe("5");
-    } finally { await fresh.close(); }
+    expect(await quiz.innerText()).toContain("Your answer: 05.0, right");
+    expect(resumed.learning.completed).toEqual([{ result: seeded.refs.quiz, revision: 1 }]);
+    const fresh = await browser.newPage();
+    await fresh.goto(`${opened.live.url}#${seeded.refs.quiz}`);
+    await fresh.locator(`#${seeded.refs.quiz}`).getByText(/Your answer: Flow, right/).waitFor();
+    await fresh.close();
     await openEarlierResult(/^Declarative demo\b/);
     await demo.getByRole("button", { name: "Reset", exact: true }).click();
     expect(await demo.locator("strong").innerText()).toBe("Ready");

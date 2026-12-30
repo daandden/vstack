@@ -66,7 +66,7 @@ export function startReader(applyUpdate: (change: () => void) => Promise<void>, 
       seenHost = versions.hostGeneration;
       const live = versions.presences ?? [];
       if (pickers.value.length !== live.length || live.some((p, i) =>
-        p.stage !== pickers.value[i]?.stage || p.question !== pickers.value[i]?.question)) {
+        p.picker !== pickers.value[i]?.picker || p.stage !== pickers.value[i]?.stage || p.question !== pickers.value[i]?.question)) {
         await applyUpdate(() => { pickers.value = live; });
       }
       await follow(live);

@@ -50,37 +50,63 @@ test("a producer publishes a retained Quiz and invalid answer rules leave its do
   expect(before.stages.flatMap((s: any) => s.questions)).toEqual([]);
 });
 
-test("learning attempts authenticate, survive restarts, and replay offline batches exactly once without changing authored work", async () => {
+test("the agent grades the revision asked, even after a change, and no reader can write", async () => {
   const w = world();
   ok(run(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Persistent lesson", "--skill", "teach"]));
   const sent = ok(submit(w, quiz()));
+  const [choice, sum, word] = sent.quizzes[0].questions;
+  const attempt = (question: string, answer: string) => ({ kind: "quiz-attempt", question, answer });
+  const show = () => ok(run(w, ["show", "--flow", sent.flow]));
+  const before = show();
+  expect(before.stages[0].open_questions).toBe(0);
+  for (const item of [
+    attempt(choice, "missing"), attempt(sum, "infinity"), attempt(word, " "), attempt("question-1", "yes"),
+    { kind: "quiz-attempt", question: choice }, { kind: "quiz-attempt", answer: "ask" },
+    { kind: "answer", question: choice, response: { status: "answered", picks: ["A"] } },
+  ]) {
+    expect(run(w, ["validate"], { version: 1, items: [attempt(sum, "5"), item] }).code).toBe(1);
+    expect(submit(w, attempt(sum, "5"), item).code).toBe(1);
+  }
+  expect(show()).toEqual(before);
+  const changed = quiz();
+  changed.questions[1]!.answer = { number: 6, tolerance: 0 };
+  const revision = ok(submit(w, { ...changed, revises: sent.refs.lesson }));
+  expect(ok(run(w, ["ask-status", sum])).refusals[0]).toContain("not a published question");
+  const answers = [attempt(choice, "quiz"), attempt(sum, "5"), attempt(word, " FLOW ")];
+  ok(run(w, ["validate"], { version: 1, items: answers }));
+  expect(show().learning.attempts).toEqual([]);
+  ok(submit(w, ...answers));
+  expect(ok(submit(w, ...answers)).repeated).toBe(true);
+  ok(submit(w, attempt(choice, "ask"), attempt(revision.quizzes[0].questions[1], "5")));
   const url = new URL(sent.live.url);
-  const endpoint = new URL("learning", url);
-  const page = await fetch(url);
-  const cookie = page.headers.get("set-cookie")?.split(";")[0] ?? "";
-  const before = ok(run(w, ["show", "--flow", sent.flow]));
-  const attempt = (id: string, question: string, answer: string) => ({ id, result: sent.refs.lesson, revision: 1, question, answer });
-  const batch = { version: 1, attempts: [attempt("attempt-wrong-001", "authority", "quiz"), attempt("attempt-right-002", "authority", "ask"), attempt("attempt-sum-003", "sum", "5"), attempt("attempt-word-004", "word", "FLOW")] };
-  const send = (body: unknown, c = cookie, origin = url.origin) => fetch(endpoint, { method: "POST", headers: { cookie: c, origin, "content-type": "application/json" }, body: JSON.stringify(body) });
-  expect((await send(batch, "")).status).toBe(401);
-  expect((await send(batch, cookie, "http://evil.example")).status).toBe(403);
-  const accepted = await send(batch);
-  expect(accepted.status).toBe(200);
-  const progress = await accepted.json() as any;
-  expect(progress.attempts.map((a: any) => a.correct)).toEqual([false, true, true, true]);
-  expect(progress.completed).toEqual([{ result: sent.refs.lesson, revision: 1 }]);
-  expect((await (await send(batch)).json() as any).attempts).toHaveLength(4);
-  const conflict = { version: 1, attempts: [attempt("attempt-right-002", "authority", "quiz")] };
-  expect((await send(conflict)).status).toBe(409);
-  const b = ok(run(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Different lesson", "--skill", "teach"]));
-  expect((await fetch(new URL("learning", b.live.url), { method: "POST", headers: { cookie, origin: url.origin, "content-type": "application/json" }, body: JSON.stringify(batch) })).status).toBe(401);
+  expect((await fetch(url)).headers.has("set-cookie")).toBe(false);
+  const post = await fetch(new URL("learning", url), {
+    method: "POST", headers: { origin: url.origin, "content-type": "application/json" },
+    body: JSON.stringify({ version: 1, attempts: [{ id: "another-attempt", result: sent.refs.lesson, revision: 1, question: "sum", answer: "4" }] }),
+  });
+  expect([404, 405]).toContain(post.status);
   ok(run(w, ["host", "stop"]));
-  ok(run(w, ["show", "--flow", sent.flow]));
-  const restored = await fetch(endpoint, { headers: { cookie } });
-  expect(restored.status).toBe(200);
-  expect((await restored.json() as any).attempts).toHaveLength(4);
-  const offline = { version: 1, attempts: [attempt("offline-attempt-005", "sum", "4")] };
-  expect((await (await send(offline)).json() as any).attempts).toHaveLength(5);
-  expect((await (await send(offline)).json() as any).attempts).toHaveLength(5);
-  expect(ok(run(w, ["show", "--flow", sent.flow]))).toEqual(before);
+  const restored = show();
+  const content = await (await fetch(new URL("content", url))).json() as any;
+  expect(content.learning).toEqual(restored.learning);
+  expect(content.learning.attempts.map((a: any) => [a.question, a.revision, a.correct])).toEqual([
+    ["authority", 1, false], ["sum", 1, true], ["word", 1, true], ["authority", 1, true], ["sum", 2, false],
+  ]);
+  expect(content.learning.completed).toEqual([{ result: sent.refs.lesson, revision: 1 }]);
+  expect(restored.stages[0].questions).toEqual([]);
+  expect(restored.progress).toEqual(before.progress);
+});
+
+test("a runnable script needs its side effects and success check, but preparation is optional", () => {
+  const w = world();
+  ok(run(w, ["open", "--status", "Testing the script.", "--goal", "Try the build.", "--title", "Script", "--skill", "prototype"]));
+  const item = { kind: "result", shape: "script", title: "Both cases ran", commands: "bun run.ts", leaves: "one report", worked: "both cases pass" };
+  const before = ok(run(w, ["show"]));
+  for (const field of ["commands", "leaves", "worked"]) {
+    const invalid = { ...item, [field]: undefined };
+    expect(run(w, ["validate"], { version: 1, items: [invalid] }).code).toBe(1);
+    expect(submit(w, invalid).code).toBe(1);
+  }
+  expect(ok(run(w, ["show"]))).toEqual(before);
+  ok(submit(w, item));
 });

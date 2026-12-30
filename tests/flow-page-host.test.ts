@@ -204,7 +204,7 @@ test("the Flow URL server-renders its content with a strict script policy and sh
   const shell = await fetch(opened.live.url);
   expect(shell.status).toBe(200);
   expect(shell.headers.get("content-type")).toContain("text/html");
-  expect(shell.headers.get("set-cookie")).toContain("HttpOnly");
+  expect(shell.headers.has("set-cookie")).toBe(false);
   const html = await shell.text();
   const document = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
   expect(document).toContain("Checkout limits");
@@ -866,10 +866,9 @@ test("retired comment writes return not found and leave saved history and author
   const before = show();
   expect(before.reader_comments).toEqual([saved]);
   const url = new URL(opened.live.url);
-  const cookie = (await fetch(url)).headers.get("set-cookie")!.split(";")[0]!;
   const missing = await fetch(new URL("unregistered", url));
   const post = await fetch(new URL("comments", url), {
-    method: "POST", headers: { cookie, origin: url.origin, "content-type": "application/json" },
+    method: "POST", headers: { origin: url.origin, "content-type": "application/json" },
     body: JSON.stringify({ version: 1, result: sent.refs.report, revision: 1, edit: null, anchor: { kind: "block" }, text: "New comment." }),
   });
   expect(post.status).toBe(404);

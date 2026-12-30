@@ -296,7 +296,14 @@ test("typing holds new questions and outside fragment navigation, then applies o
   try {
     const parallel = submit(other.stage, [documentResult("parallel-target")]).refs["parallel-target"];
     await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
-    const input = page.locator(`#${seed.refs.lesson}`).getByRole("textbox", { name: "Answer", exact: true, includeHidden: true });
+    const input = page.locator("#draft-editor");
+    const addEditor = () => page.locator(`#${seed.refs.lesson}`).evaluate(lesson => {
+      lesson.querySelector("#draft-editor")?.remove();
+      const editor = document.createElement("input");
+      editor.id = "draft-editor";
+      lesson.prepend(editor);
+    });
+    await addEditor();
     await input.fill("My draft");
     const before = await pagePosition(page);
     const fresh = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("held", "Held while typing")] }]).refs.held;
@@ -309,6 +316,7 @@ test("typing holds new questions and outside fragment navigation, then applies o
     expect(await selectedStop(page)).toBe(`#${fresh}`);
 
     await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
+    await addEditor();
     await input.fill("My longer draft");
     submit(opened.stage, [{ ...documentResult("expanded-reading", 500), revises: seed.refs.reading }]);
     await renderedUpdate(page, opened.stage, "expanded-reading");
@@ -350,7 +358,10 @@ for (const field of ["textarea", "select", "contenteditable"]) {
           editor.contentEditable = "true";
           editor.innerHTML = "<span>Keep this draft</span>";
         } else (editor as HTMLTextAreaElement).value = "Keep this draft";
-        lesson.prepend(editor);
+        const second = document.createElement("input");
+        second.id = "second-editor";
+        lesson.querySelector("#second-editor")?.remove();
+        lesson.prepend(editor, second);
         editor.focus();
       }, field);
       await addEditor();
@@ -363,7 +374,7 @@ for (const field of ["textarea", "select", "contenteditable"]) {
       await renderedUpdate(page, opened.stage, "Latest held question");
       expect(await pagePosition(page)).toEqual(before);
       expect(await input.evaluate((el) => document.activeElement === el)).toBe(true);
-      const realInput = page.getByRole("textbox").filter({ visible: true }).last();
+      const realInput = page.locator("#second-editor");
       await realInput.focus();
       expect(await pagePosition(page)).toEqual(before);
       expect(await realInput.evaluate(el => el === document.activeElement)).toBe(true);

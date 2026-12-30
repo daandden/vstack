@@ -165,12 +165,22 @@ export class FlowStore {
     this.requireFolder(id);
     return this.db.select().from(learningProgress).where(eq(learningProgress.flow, id)).get()?.data ?? { version: 1, attempts: [], completed: [] };
   }
-  updateLearning<T>(id: string, fn: (saved: Learning, state: State) => T): T {
-    return this.commit(id, state => {
-      const saved = this.readLearning(id), result = fn(saved, state);
-      this.db.insert(learningProgress).values({ flow: id, data: saved }).onConflictDoUpdate({ target: learningProgress.flow, set: { data: saved } }).run();
-      return result;
-    });
+  saveAttempts(state: State, attempts: Learning["attempts"]): void {
+    const id = state.flow.id;
+    const saved = this.readLearning(id);
+    saved.attempts.push(...attempts);
+    const checked = new Set<string>();
+    for (const { result, revision } of attempts) {
+      const key = `${result}/${revision}`;
+      if (checked.has(key)) continue;
+      checked.add(key);
+      if (saved.completed.some(c => c.result === result && c.revision === revision)) continue;
+      const current = (r: State["results"][number]) => r.id === result && (r.revision ?? 1) === revision;
+      const quiz = (state.results.find(current) ?? state.history.find(current))!.quiz!;
+      const right = new Set(saved.attempts.filter(a => a.result === result && a.revision === revision && a.correct).map(a => a.question));
+      if (quiz.questions.every(q => right.has(q.ref))) saved.completed.push({ result, revision });
+    }
+    this.db.insert(learningProgress).values({ flow: id, data: saved }).onConflictDoUpdate({ target: learningProgress.flow, set: { data: saved } }).run();
   }
   readObservation(id: string): ProjectRegistration {
     this.requireFolder(id);

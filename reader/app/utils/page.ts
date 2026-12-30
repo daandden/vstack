@@ -18,6 +18,7 @@ type Facts = {
   stoppedSession?: Message;
   blocker?: Message;
   question?: Message & { reading?: "ahead" | "back"; picker?: number };
+  quiz?: boolean;
   review?: Message;
   topics?: "empty" | "historical";
   emptyStage?: boolean;
@@ -46,6 +47,10 @@ export function statusLine(facts: Facts): StatusLine {
     detail: `The picker still shows Q${facts.question.picker}. After you answer it, the page follows the picker again.`,
   };
   if (facts.question) return { state: "waiting", lead: facts.question.verdict ?? "You decide.", detail: facts.question.sentence };
+  if (facts.quiz) return {
+    state: "in-progress", lead: "A quiz is open in the picker.",
+    detail: "You can skip it. The work goes on, and nothing is waiting on you.",
+  };
   if (facts.topics === "historical") return { state: "unknown", lead: "These come from before stages were recorded, so their order is unknown." };
   if (facts.topics === "empty") return {
     state: "unknown", lead: "No topics yet.", detail: "The agent writes one when several questions depend on the same finding.",

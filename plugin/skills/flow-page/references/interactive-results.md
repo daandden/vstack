@@ -16,6 +16,11 @@ Use `catalog` to list shapes and `describe prototype --compact` or `describe qui
     - An `artifact` keeps the real HTML bundle, local app route, or terminal launch steps. Read [Runnable artifacts](attachments.md#runnable-artifacts) before publishing an artifact. It is not a second demo and never simulates a missing runtime.
 
   - `quiz` has `questions`, each with a unique `ref`, `prompt`, `explanation`, and `answer`. A choice question has at least two `choices`, each `{ ref, label }`, and `answer: { choice: "<ref>" }`. Other rules are `{ text: ["accepted answer", ...], case_sensitive: false }` or `{ number: 5, tolerance: 0.1 }`. Text rules trim whitespace and ignore case unless `case_sensitive: true`. Numbers and nonnegative tolerances must be finite. Leave out `choices` for text and number questions.
-    - The browser saves attempts locally before sending them to the Flow's separate learning-progress endpoint. A lesson completes when every question in that Quiz revision has a correct attempt. Republished revisions keep their own progress.
-    - The page resumes server-saved attempts across browsers and host restarts. When the host is unavailable, the open page queues attempts and retries after reconnection.
-    - Learning writes use a Flow-scoped HttpOnly, SameSite cookie issued when the live page opens, with same-origin checks. No write credential appears in page data. Quiz attempts never answer real asks, update workflow tasks, or authorize work.
+    - Add `context` to explain the question and `detail` to explain a choice before the user answers. Reserve `explanation` for feedback. When the right answer changes, keep the question and choice refs stable. Explain what changed and when in the new revision.
+
+## Quiz picker
+
+1. Publish the Quiz Result with `submit`. Each entry in the receipt's `quizzes` array gives the Result id, revision, question ids and `html`. Pass that `html` unchanged to ordinary `ask`. Keep it separate from any decision form.
+2. Use only an explicit `User answers:` submission. Ignore blank fields. For a skip, cancellation, timeout, interruption or headless reply, record nothing and continue the work. Never use draft or timeout values.
+3. For each submitted answer, copy the field name and its value into a `quiz-attempt` item. For example, submit `{"version":1,"items":[{"kind":"quiz-attempt","question":"quiz-result-2-r1-file","answer":"editable"}]}`. Use the choice ref or the submitted text, including numbers as strings. A field id names the revision asked. Never replace it with a newer one.
+4. Read `learning.attempts` and `learning.completed` in `show`. A revision is complete once each question has a correct attempt. A later revision keeps the original grade. Quiz answers never settle a decision, clear a blocker, or authorize work.

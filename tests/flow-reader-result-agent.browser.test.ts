@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import type { createAgent } from "@ui-sdk/vue/agent";
-import type { Content, Learning } from "../plugin/skills/flow-page/scripts/host-api.ts";
+import type { Content } from "../plugin/skills/flow-page/scripts/host-api.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { ENV } from "./support/fixture.ts";
 import { actThroughReader } from "./support/reader-agent.ts";
 
-test("the reader bridge navigates the reading views but only saves Quiz progress after approval", async () => {
+test("the bridge navigates Results but offers no way to answer a quiz", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "quiz-agent-")));
   const home = join(root, "flow-home");
   mkdirSync(home);
@@ -30,32 +30,25 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
     const seeded = cli(["submit"], [{ kind: "result", ref: "quiz", shape: "quiz", title: "Practice", questions: [{ ref: "sum", prompt: "Two plus two?", answer: { number: 4 }, explanation: "Four." }] }]);
     const page = await browser.newPage();
     page.setDefaultTimeout(4000);
-    const url = new URL("learning", opened.live.url).href;
-    const attempts = async () => (await (await page.request.get(url)).json() as Learning).attempts;
     await page.goto(`${opened.live.url}#${seeded.refs.quiz}`);
-    await page.getByRole("textbox").waitFor();
-    const act = (approve: boolean) => {
-      let message: string | undefined;
-      page.once("dialog", async dialog => { message = dialog.message(); await (approve ? dialog.accept() : dialog.dismiss()); });
-      return page.evaluate(async () => {
-        const agent = (window as unknown as { flowReaderAgent: ReturnType<typeof createAgent> }).flowReaderAgent;
-        const entries = agent.snapshot().filter(entry => !entry.offPage);
-        const field = entries.find(entry => entry.actions.includes("setValue") && /answer|two plus two/i.test(entry.label ?? ""));
-        const check = entries.find(entry => entry.actions.includes("press") && /check answer/i.test(entry.label ?? ""));
-        if (!field || !check) throw new Error(`Missing quiz controls: ${JSON.stringify(entries)}`);
-        return agent.act({ steps: [{ ref: field.ref, action: "setValue", args: ["4"] }, { ref: check.ref, action: "press" }] });
-      }).then(result => { expect(message).toBe("Save your quiz progress for “Two plus two?” with this Flow?"); return result; });
-    };
-    expect((await act(false)).ok).toBe(false);
-    const refresh = page.waitForResponse(r => r.url() === url);
-    await page.evaluate(() => dispatchEvent(new Event("online")));
-    await refresh;
-    expect(await attempts()).toEqual([]);
-    await page.reload();
-    await page.getByRole("textbox").waitFor();
-    expect((await act(true)).ok).toBe(true);
-    await page.getByText("Progress saved with the Flow.", { exact: true }).waitFor();
-    expect((await attempts()).map(a => [a.question, a.answer])).toEqual([["sum", "4"]]);
+    await page.waitForFunction(() => "flowReaderAgent" in window);
+    const quiz = page.locator(`#${seeded.refs.quiz}`);
+    expect(await quiz.innerText()).toContain("You can skip");
+    expect(await quiz.locator("input, form, button, textarea").count()).toBe(0);
+    const denied = await page.evaluate(async () => {
+      const agent = (window as unknown as { flowReaderAgent: ReturnType<typeof createAgent> }).flowReaderAgent;
+      return agent.act({ steps: [{ ref: "Check answer", action: "press" }] });
+    });
+    expect(denied.ok).toBe(false);
+    expect(cli(["show"]).learning.attempts).toEqual([]);
+    cli(["submit"], [{ kind: "quiz-attempt", question: seeded.quizzes[0].questions[0], answer: "4" }]);
+    await quiz.getByText(/Your answer: 4, right/).waitFor();
+    cli(["submit"], [{ kind: "result", revises: seeded.refs.quiz, shape: "quiz", title: "Practice", questions: [
+      { ref: "sum", prompt: "Two plus three?", answer: { number: 5 }, explanation: "Three more makes five." },
+    ] }]);
+    await quiz.getByText(/Your answer: 4, right in revision 1/).waitFor();
+    await quiz.getByText(/Now: 5/).waitFor();
+    expect(cli(["show"]).learning.attempts).toMatchObject([{ revision: 1, answer: "4", correct: true }]);
 
     const action = async (label: string, action: string, ...args: (string | boolean)[]) => {
       await page.waitForFunction(() => "flowReaderAgent" in window);
@@ -78,6 +71,7 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
     expect(await page.evaluate(() => (window as unknown as { flowReaderAgent: ReturnType<typeof createAgent> }).flowReaderAgent.snapshot().filter(entry => /^(Sort by |Filter|Clear$)/.test(entry.label ?? "")))).toEqual([]);
     expect(await rows.count()).toBe(2);
     await open("notes");
+    await page.getByText("Third draft.", { exact: true }).waitFor();
     await action("Release", "setOpen", true);
     await action("Sources", "setOpen", true);
     expect(await page.getByText("Build manifest", { exact: true }).isVisible()).toBe(true);
@@ -95,8 +89,8 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
     await action("Reset", "press");
     expect(await page.locator(`#${first.refs.demo} strong`).innerText()).toBe("Ready");
     await open("radio");
-    await action("Choose a build", "setValue", "Green build");
-    expect(await page.getByRole("radio", { name: "Green build" }).getAttribute("aria-checked")).toBe("true");
+    expect(await page.getByText("Green build", { exact: true }).isVisible()).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { flowReaderAgent: ReturnType<typeof createAgent> }).flowReaderAgent.snapshot().filter(entry => /Check answer|Choose a build|Green build/i.test(entry.label ?? "")))).toEqual([]);
 
     writeFileSync(join(root, "release.mmd"), "flowchart LR\nStart -->|A| Old\nStart -->|B| New\n");
     const title = "Keep the current release path?";

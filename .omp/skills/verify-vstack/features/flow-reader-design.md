@@ -48,7 +48,7 @@ For every fixture and theme in the map:
 
 Retain both WebPs, ARIA, capture JSON, logs, and the isolated host stop receipt for each run.
 
-The driver uses local HTTP adapter fixtures for observations. For loading and unreadable states, it serves the unmodified shipped bootstrap and delays or refuses its read request. For host loss and Quiz failure, it aborts only the relevant loopback request. For a waiting update, it changes the generation in the loopback response while session storage is full. Keep these controls separate from normal authoring. Do not change the page's DOM or application state to create a view.
+The driver uses local HTTP adapter fixtures for observations. For loading and unreadable states, it serves the unmodified shipped bootstrap and delays or refuses its read request. For host loss, it aborts only the relevant loopback request. For a waiting update, it changes the generation in the loopback response while session storage is full. Keep these controls separate from normal authoring. Do not change the page's DOM or application state to create a view.
 
 ## Check the reader and publishing rules
 
@@ -111,7 +111,7 @@ The driver sets the viewport in CSS pixels. Check each fixture separately in bot
 | `results/table` | 880×812 | Both | Four rows in recorded order with stable links and no table controls |
 | `results/comparison`, `comparison-tie`, `comparison-inconclusive` | 880×812 | Both | Chosen, tied, and inconclusive Comparison outcomes |
 | `results/metrics`, `metrics-better`, `metrics-no-difference`, `metrics-inconclusive` | 880×1136 | Both | Worse, better, no measurable difference, and inconclusive Metrics outcomes |
-| `results/quiz`, `quiz-wrong`, `quiz-empty`, `quiz-pending`, `quiz-host-offline`, `quiz-no-storage` | 880×1136 | Both | Correct, wrong, and empty Quiz answers, pending sync, unavailable host, and unavailable storage |
+| `results/quiz`, `quiz-wrong`, `quiz-empty` | 880×1136 | Both | Saved correct and wrong answers and an unanswered optional quiz. Compare screens 69 and 70 for the changed grade and the open picker. |
 | `results/demo`, `demo-open` | 880×1136 | Both | Demo folded and open |
 | `results/code`, `timeline`, `timeline-noted`, `timeline-unknown`, `ledger` | 880×1024 | Both | Code, Timeline statuses, and Ledger |
 | `results/review`, `review-blocked`, `review-unavailable`, `cards` | 880×1320 | Both | Review outcomes and Cards |

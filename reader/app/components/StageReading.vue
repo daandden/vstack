@@ -25,6 +25,7 @@ withDefaults(defineProps<{ sections: ReadingSection[]; finished?: boolean; showR
 </template>
 
 <style scoped>
+.entry:has(> :deep([data-shape="script"])) + .entry { margin-block-start: var(--section-gap); }
 .round-history:not(:first-child) { margin-block-start: var(--spacing-3); }
 .boundary + .round-history { margin-block-start: 0; }
 .assumed-history:has(> [data-open]) + .round-history { margin-block-start: calc(var(--spacing-3) + var(--spacing-2)); }

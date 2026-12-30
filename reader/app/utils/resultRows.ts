@@ -6,16 +6,16 @@ import { mediaSection } from './resultFiles';
 export const paragraphs = (text: string) => prose(text).replace(/<p>\*\*((?:[^*<]|<code>[^<]*<\/code>)+)\*\*/g, '<p><strong>$1</strong>');
 
 export function rowHeader(result: ResultView, flow: Flow) {
-  if (!hasRows(result)) return;
+  if (!hasRows(result) && !result.script) return;
   const links = result.questions.map(id => {
     const stage = flow.question.get(id)?.stage;
     const other = stage && stage !== result.stage && flow.stage.get(stage);
     return { id, label: askLabel(flow, id) + (other ? ` in ${other.label}` : '') };
   });
   return {
-    links, label: result.demo || result.rows ? SHAPE_LABELS.demo : mediaSection(result)?.heading ?? result.label ?? SHAPE_LABELS[result.shape],
+    links, label: result.script ? 'Proof' : result.demo || result.rows ? SHAPE_LABELS.demo : mediaSection(result)?.heading ?? result.label ?? SHAPE_LABELS[result.shape],
     time: result.captured && shortReadingTime(result.captured),
-    summary: result.summary && paragraphs(result.summary),
+    summary: !result.script && result.summary && paragraphs(result.summary),
   };
 }
 

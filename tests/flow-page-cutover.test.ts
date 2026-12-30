@@ -30,7 +30,7 @@ function seal(w: ReturnType<typeof world>) {
   expect(run.exitCode).toBe(0);
 }
 function previous(w: ReturnType<typeof world>) {
-  for (const name of ["store.ts", "cli.ts", "live.ts", "host.ts", "comments.ts", "generation.ts", "managed-host.ts", "flow-page.ts"]) writeFileSync(join(w.script, "..", name), readFileSync(join(pinned, `${name}.txt`)));
+  for (const name of ["store.ts", "cli.ts", "live.ts", "host.ts", "comments.ts", "learning.ts", "generation.ts", "managed-host.ts", "flow-page.ts"]) writeFileSync(join(w.script, "..", name), readFileSync(join(pinned, `${name}.txt`)));
   seal(w);
 }
 function current(w: ReturnType<typeof world>, broken = false) {
@@ -107,7 +107,6 @@ test("a pinned supervisor starts a SQLite worker and repeated CLIs recognize its
   expect(ready).toBe(true);
   expect((await fetch(storage)).status).toBe(401);
   expect(ok(await cli(w, ["host", "status"])).host.pid).toBe(before.pid);
-  const page = await fetch(opened.live.url), cookie = page.headers.get("set-cookie")!.split(";")[0]!;
   expect((await (await fetch(new URL("content", opened.live.url))).json()).revision).toBe(1);
   const backup = legacySources(w.home, "state.imported")[0]!;
   const bytes = legacyBytes(backup);
@@ -122,13 +121,8 @@ test("a pinned supervisor starts a SQLite worker and repeated CLIs recognize its
     questions: [{ ref: "name", prompt: "What stores the Flow?", answer: { text: ["SQLite"] }, explanation: "The worker uses SQLite." }],
   }] }, { VSTACK_FLOW_HOST: "off" }));
   expect(submitted.revision).toBe(2);
-  const learning = new URL("learning", opened.live.url);
-  const progress = await fetch(learning, {
-    method: "POST", headers: { cookie, origin: learning.origin, "content-type": "application/json" },
-    body: JSON.stringify({ version: 1, attempts: [{ id: "surviving-attempt", result: submitted.refs.lesson, revision: 1, question: "name", answer: "SQLite" }] }),
-  });
-  expect(progress.status).toBe(200);
-  expect((await (await fetch(learning, { headers: { cookie } })).json()).attempts).toMatchObject([{ id: "surviving-attempt", correct: true }]);
+  ok(await cli(w, ["submit"], { version: 1, items: [{ kind: "quiz-attempt", question: submitted.quizzes[0].questions[0], answer: "SQLite" }] }, { VSTACK_FLOW_HOST: "off" }));
+  expect((await (await fetch(new URL("content", opened.live.url))).json()).learning.attempts).toMatchObject([{ result: submitted.refs.lesson, correct: true }]);
 }, 20_000);
 
 test("an explicitly isolated pre-SQLite host is never stopped automatically", async () => {

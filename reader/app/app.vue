@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { startReader, useReaderState } from "~/composables/reader";
 import { applyReaderUpdate, captureReadingPlace, followPickers, restoreReadingPlace, goTo, onClick, onFocusIn, onFocusOut, onHashChange, onKey, onScroll, stageCards, tab } from "~/composables/navigation";
-import { startLearning } from "~/composables/learning";
 import { finishReaderRestore, onReaderReload, readReloadState } from "~/composables/reload";
 const { flow, failure, update, pickers } = useReaderState();
 const page = computed(() => flow.value && pageFor(flow.value, tab.value, stageCards.get(tab.value), failure.value, pickers.value, update.value));
@@ -20,7 +19,6 @@ onMounted(() => {
   watch(flow, async (f) => {
     if (!f || arrived) return;
     arrived = true;
-    startLearning(f.flow.id);
     await nextTick();
     if (!(await restoreReadingPlace(readReloadState("place")))) await goTo(fragment(), false);
     try { finishReaderRestore(); } catch {}

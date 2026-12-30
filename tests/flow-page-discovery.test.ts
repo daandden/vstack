@@ -26,7 +26,7 @@ function run(args: string[], input?: unknown, script = SCRIPT) {
   try { json = JSON.parse(r.stdout.toString()); } catch {}
   return { code: r.exitCode, json, stderr: r.stderr.toString(), stdout: r.stdout.toString() };
 }
-const shapes = ["cards", "ledger", "table", "document", "prototype", "comparison", "metrics", "code", "timeline", "quiz", "review"];
+const shapes = ["cards", "ledger", "table", "document", "prototype", "comparison", "metrics", "code", "timeline", "quiz", "script", "review"];
 
 test("catalog lists every Result shape and its purpose without a binding or host", () => {
   const catalog = run(["catalog"]);
@@ -85,6 +85,7 @@ const examples: Record<string, any> = {
   code: { entries: [{ file: "example.ts", code: "const count = 1;" }] },
   timeline: { entries: [{ title: "Validated", outcome: "succeeded" }] },
   quiz: { questions: [{ ref: "count", prompt: "How many?", explanation: "There is one.", answer: { number: 1 } }] },
+  script: { commands: "bun check.ts", leaves: "one report", worked: "the report lists both cases" },
   review: { axes: ["standards", "spec", "blast-radius"].map(axis => ({ axis, status: "clean", reason: "No findings in this example." })), entries: [] },
 };
 
@@ -166,7 +167,7 @@ test("describe exposes exclusive required content and validate diagnoses its omi
   }
 });
 
-const kinds = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "reading", "close", "stage", "goal", "status", "wayfinder", "task", "blocker", "end-state", "pr", "check"];
+const kinds = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "quiz-attempt", "reading", "close", "stage", "goal", "status", "wayfinder", "task", "blocker", "end-state", "pr", "check"];
 const envelope = (...items: unknown[]) => ({ version: 1, items });
 const describeKind = (kind: string) => {
   const described = run(["describe", kind]);

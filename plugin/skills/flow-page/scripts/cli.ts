@@ -13,6 +13,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { canonicalFile, capture, type Root } from "./assets.ts";
 import { askFormHtml } from "./ask-form.ts";
+import { quizField, quizForm } from "./quiz.ts";
 import { addAliases, aliasesOf, closeFlow, contribute, latestAsks, newFlow, nowIso, openStage, parseAlias, reopenFlow, SLUG, slugOf, snapshot, stageOf, view, type Io, type State } from "./model.ts";
 import { projectStore, type FlowWrite } from "./store.ts";
 import { connect, flowUrl, hostCommand, originOf, prepareStorage } from "./live.ts";
@@ -333,7 +334,7 @@ async function main(): Promise<object> {
       }
       const apply = (write: FlowWrite | undefined, s: State) => {
         try {
-          const { revision, repeated, refs, ask } = contribute(s, t.stage, input, time, io);
+          const { revision, repeated, refs, ask, attempts } = contribute(s, t.stage, input, time, io);
           if (command === "validate") return { ok: true, diagnostics: [] };
           let details: Map<string, string[]> | undefined;
           if (ask && stageOf(s, t.stage, "submit").skill === "clean-wt") {
@@ -344,8 +345,10 @@ async function main(): Promise<object> {
             }
           }
           const form = ask && { ...ask, html: askFormHtml(ask.questions, details) };
+          const quizzes = s.results.filter(r => r.quiz && r.changed === revision).map(quizForm);
           if (!repeated) publish(write!, s);
-          return { flow: s.flow.id, stage: t.stage, revision, ...(repeated ? { repeated } : {}), refs, ...(form ? { ask: form } : {}) };
+          if (attempts) store.saveAttempts(s, attempts);
+          return { flow: s.flow.id, stage: t.stage, revision, ...(repeated ? { repeated } : {}), refs, ...(form ? { ask: form } : {}), ...(quizzes.length ? { quizzes } : {}) };
         } catch (error) {
           if (error instanceof ContributionRefusal) throw error;
           throw new ContributionRefusal([refusalDiagnostic(error, input)]);
@@ -403,8 +406,9 @@ async function main(): Promise<object> {
       if (rest[0] !== "clear" && !b) return { binding: null, presence: false };
       const p = { key, session, picker: opt.picker };
       if (rest[0] === "open" && b) {
-        const asked = view(store.read(locate(b.flow).id)!).questions;
-        Object.assign(p, { flow: b.flow, stage: b.stage, questions: rest.slice(1).filter(id => asked.has(id)), expires: Date.now() + 30_000 });
+        const s = store.read(locate(b.flow).id)!;
+        const questions = rest.slice(1).filter(id => s.questions.some(q => q.id === id) || quizField(s.results, id)?.result.stage === b.stage);
+        Object.assign(p, { flow: b.flow, stage: b.stage, questions, expires: Date.now() + 30_000 });
       } else if (rest[0] === "move") {
         Object.assign(p, { question: rest[1], sequence: Number(rest[2]) });
       }
@@ -427,7 +431,15 @@ async function main(): Promise<object> {
       stageOf(s, binding.stage, "bound");
       const latest = latestAsks(s, binding.stage);
       const refusals: string[] = [];
+      let quiz = false, decision = false;
       for (const name of rest) {
+        const field = quizField(s.results, name);
+        if (field) {
+          quiz = true;
+          if (field.result.stage !== binding.stage) refusals.push(`${JSON.stringify(name)}: quiz belongs to Stage ${field.result.stage}, not the bound Stage ${binding.stage}`);
+          continue;
+        }
+        decision = true;
         const q = s.questions.find(q => q.id === name);
         const reason = !q ? "not a published question"
           : q.stage !== binding.stage ? `belongs to Stage ${q.stage}, not the bound Stage ${binding.stage}`
@@ -437,6 +449,7 @@ async function main(): Promise<object> {
           : undefined;
         if (reason) refusals.push(`${JSON.stringify(name)}: ${reason}`);
       }
+      if (quiz && decision) refusals.push("a form cannot mix quiz questions and decisions");
       return { binding, refusals };
     }
     case "target":
@@ -451,7 +464,7 @@ async function main(): Promise<object> {
     default: {
       const { id } = locate(flowKey());
       const s = store.read(id)!;
-      return { ...snapshot(view(s)), aliases: aliasesOf(s), reader_comments: readComments(store, id).comments };
+      return { ...snapshot(view(s)), aliases: aliasesOf(s), reader_comments: readComments(store, id).comments, learning: store.readLearning(id) };
     }
   }
 }

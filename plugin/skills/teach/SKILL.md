@@ -159,6 +159,6 @@ Before writing or revising a Flow question, follow the ten plain-question rules 
 
 Apply the shared test to missing prior knowledge, topic choices, preferences, and export retention. An explicit retention instruction for the exact export already satisfies the retention choice. A quiz answer does not.
 
-Deliver remaining learner questions through `ask` on the bound Stage under skill://flow-page's "Every ask in a Flow", including CLI publication and separate response recording. In chat, use plain `ask`. Quiz feedback and completion use the separate learning-progress contract, including offline attempts.
+Deliver remaining learner questions through `ask` on the bound Stage under skill://flow-page's "Every ask in a Flow", including CLI publication and separate response recording. In chat, use plain `ask`. For optional practice in a Flow, follow the [Quiz picker](../flow-page/references/interactive-results.md#quiz-picker). Keep quiz attempts separate from decisions.
 
 A timed-out answer is not the learner's answer. Leave ordinary questions unanswered. For an approval, re-ask once through `ask`, with `again` in a Flow. Stop without acting if it times out again. A subagent returns open questions to its parent. An unavailable or headless run cannot grant approval. Report any recommended choice as an assumption, not the learner's answer.

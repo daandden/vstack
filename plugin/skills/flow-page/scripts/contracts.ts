@@ -165,7 +165,8 @@ export const resultContracts: Record<string, Contract> = {
   metrics: result("Report measured values, baselines, and uncertainty.", { workload: string, outcome: string, series: array(optional({ ref, label: string }, { baseline: enumeration(true) })), measurements: array(measurement) }, { environment: string }),
   code: result("Show source excerpts or unified diffs with file locations.", { entries: array(entryContracts.code) }, { label: string }),
   timeline: result("Record events and their outcomes in publication order.", { entries: array(entryContracts.timeline) }, { label: string }),
-  quiz: result("Check understanding with choice, text, or numeric questions.", { questions: array(optional({ ref, prompt: string, answer: quizAnswer, explanation: string }, { choices: array(object({ ref, label: string })) })) }),
+  quiz: result("Offer optional practice in the picker.", { questions: array(optional({ ref, prompt: string, answer: quizAnswer, explanation: string }, { context: string, choices: array(optional({ ref, label: string }, { detail: string })) })) }),
+  script: result("Show how to run a script, what it leaves and how to check success.", { commands: string, leaves: string, worked: string }, { before: string }),
   review: result("Report standards, spec, and blast-radius review findings.", { axes, entries: array(entryContracts.review, 0) }, { proofs }),
 };
 for (const [shape, contract] of Object.entries(resultContracts)) contract.fields!.shape = enumeration(shape);
@@ -337,6 +338,7 @@ export const contributionKinds: Record<string, Contract> = {
     },
   },
   answer: item({ question: ref, response: optional({ status: enumeration("answered", "empty", "cancelled", "timed-out", "headless") }, { picks: strings, text: string, note_on: string }) }, { reading: readingContract }),
+  "quiz-attempt": item({ question: ref, answer: string }),
   reading: item({ question: ref, reading: readingContract }, { ref }),
   close: item({ decisions: array(object({ question: ref, text: string }), 0) }, { ref, extra: strings }),
   stage: item({ state: enumeration("finished") }, { retire: array(object({ question: ref, reason: string })) }),

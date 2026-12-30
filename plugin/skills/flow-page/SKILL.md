@@ -154,8 +154,7 @@ For dirty checkout approvals, the form also shows the full checkout path, source
 
 Before writing or revising a Flow question, follow the ten plain-question rules and round checklist in `skill://flow-page/references/reader-needs.md`.
 
-
-This contract applies only to enrolled runs. Outside a Flow, use plain `ask` as the Stage entry rule says. Inside a Flow, every ordinary question follows this sequence:
+This contract applies only to enrolled runs. Outside a Flow, use plain `ask` as the Stage entry rule says. For optional practice in a Flow, use the [Quiz picker](references/interactive-results.md#quiz-picker) instead of a decision round. Every decision follows this sequence:
 
 1. Prepare the complete round under [Reader needs and Visual kinds](references/reader-needs.md), including the Decision brief and any required visuals. Publish it once with CLI `submit`.
 2. If `live.state` is `serving`, fetch the receipt URL's read-scoped `content` endpoint. Verify its Flow id, committed revision, question ids from `ask.questions`, and authored context. A generic successful Nuxt shell response is not proof. A mismatch needs correction before asking. Publication failure still leaves the question unanswered. Host unavailability or `off` does not block a committed question or authorize an answer.

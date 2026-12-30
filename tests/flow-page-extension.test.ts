@@ -255,6 +255,33 @@ function nativeForms(h: ReturnType<typeof fakeHost>) {
   };
 }
 
+test("a published quiz opens an optional picker but cannot share it with a decision", async () => {
+  const w = setup();
+  const opened = await w.ok(["open", "--status", "Checking a draft.", "--goal", "Learn to publish.", "--title", "Practice", "--skill", "teach", "--session", "practice"]);
+  const decision = await publishQuestions(w, "practice", "release");
+  const sent = await w.ok(["submit", "--session", "practice"], { version: 1, items: [{
+    kind: "result", shape: "quiz", title: "Practice", questions: [
+      { ref: "sum", prompt: "Two plus two?", answer: { number: 4 }, explanation: "Two pairs." },
+      { ref: "safe", prompt: "Who can approve?", choices: [{ ref: "me", label: "You" }, { ref: "agent", label: "The agent" }], answer: { choice: "me" }, explanation: "Only you." },
+    ],
+  }] });
+  const h = w.host("practice");
+  panelUI(h);
+  const { html } = sent.quizzes[0];
+  expect(html).toMatch(/you can skip/i);
+  const fields = parseHtmlForm(html).fields;
+  expect(fields.map(f => f.kind)).toEqual(["text", "choice"]);
+  const mixed = html.replace("</form>", decision.ask.html);
+  expect(await h.emit("tool_call", { toolName: "ask", toolCallId: "mixed", input: { html: mixed } }))
+    .toEqual([{ block: true, reason: expect.stringContaining("mix") }]);
+  const form = await nativeForms(h)("quiz", { html });
+  await until(async () => (await w.ok(["target", "--session", "practice"])).target.endsWith(`#${fields[0]!.name}`));
+  await form.close();
+  const snapshot = await w.ok(["show", "--flow", opened.flow]);
+  expect(snapshot.stages[0].open_questions).toBe(1);
+  expect(snapshot.learning.attempts).toEqual([]);
+});
+
 test("overlapping native asks keep the Flow link and presence on the earliest unsettled call", async () => {
   const w = setup();
   const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Overlapping asks", "--skill", "implement", "--session", "overlap"]);

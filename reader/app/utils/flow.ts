@@ -4,6 +4,8 @@ import type { Content, Observations } from "#flow/host-api.ts";
 import { mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
 import { inline, shortReadingTime } from "./format";
 import { statusLine, type ReadFailure } from "./page";
+import { activeQuiz } from "./quiz";
+import { quizId } from "#flow/quiz.ts";
 import { reviewStatus } from "./review";
 import { reportedQuestion, roundFor } from "./round";
 import { mediaSection } from "./resultFiles";
@@ -53,6 +55,11 @@ export function flowOf({ next, reading, ...content }: Content) {
       }
       const section = mediaSection(version);
       if (section) aliases.set(`${section.anchor}-row-toggle`, section.anchor);
+    }
+    for (const q of result.quiz?.questions ?? []) aliases.set(quizId(result, q.ref), result.id);
+    if (result.quiz) {
+      for (const suffix of ['changes', 'compare', 'compare-toggle', 'earlier']) aliases.set(`${result.id}-${suffix}`, result.id);
+      for (const old of result.history) aliases.set(`${result.id}-changes-${old.changed}`, result.id);
     }
     if (!result.metrics && !hasRows(result)) continue;
     for (const version of [result, ...result.history]) {
@@ -171,6 +178,7 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
   const status = statusLine({
     ...failure, closed,
     blocker: blocker && { sentence: blocker.blocker.text },
+    quiz: !!owner?.results.some(r => activeQuiz(r, pickers) !== undefined),
     question: question && { sentence: flow.rounds.get(question.round)?.now, verdict: flow.stage.get(question.stage)?.status?.verdict, reading, picker: picker?.q },
     emptyStage: emptyStage && !update, topics,
     review: reviewStatus(owner),
@@ -295,8 +303,9 @@ function finishedSections(flow: Flow, sections: ReadingSection[]) {
   for (let i = 0; i < sections.length; i++) {
     const first = sections[i]!;
     if (first.type === "entry" && first.block.kind === "result" && first.block.stage) {
-      const last = flow.stage.get(first.block.stage)!.results.at(-1);
-      if (last?.id === first.id && (last.metrics || hasRows(last) || diagramResult(last))) {
+      const results = flow.stage.get(first.block.stage)!.results;
+      const last = results.at(-1);
+      if (results.some(r => r.id === first.id && (r.script || r.quiz)) || last?.id === first.id && (last.metrics || hasRows(last) || diagramResult(last))) {
         output.push({ ...first, expanded: true });
         continue;
       }
@@ -377,7 +386,7 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
   return {
     card,
     round,
-    showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.shape === "code" || hasRows(r))),
+    showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.quiz || r.script || r.shape === "code" || hasRows(r))),
     answers,
     singleAnswer: blocks.singleAnswer,
     answerHeading: round?.earlier.length || current && answers.length && answers.every(row => row.q.round === current.round) ? "Earlier in this round" : undefined,

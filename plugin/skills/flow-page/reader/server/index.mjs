@@ -37615,19 +37615,6 @@ var init_content = __esm(async () => {
   content = flowHandler((request) => host.flow(request, "content"));
 });
 
-// reader/.output/server/chunks/routes/f/_key/_id/_cap/learning.mjs
-var exports_learning = {};
-__export(exports_learning, {
-  default: () => learning
-});
-var learning;
-var init_learning = __esm(async () => {
-  init_nitro();
-  init_vue();
-  await init_flow_host();
-  learning = flowHandler((request) => host.flow(request, "learning"));
-});
-
 // reader/.output/server/chunks/routes/f/_key/_id/_cap/observations.mjs
 var exports_observations = {};
 __export(exports_observations, {
@@ -41666,110 +41653,15 @@ function writeValue(el, value, options) {
     el.value = value;
   }
 }
-function notify(el, source) {
-  watchers.get(el)?.forEach((listener) => listener(source));
-}
-function watchValue(el, listener) {
-  let listeners = watchers.get(el);
-  if (!listeners) {
-    listeners = /* @__PURE__ */ new Set;
-    watchers.set(el, listeners);
-    intercept(el);
-  }
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size) {
-      return;
-    }
-    watchers.delete(el);
-    release(el);
-  };
-}
-function intercept(el) {
-  let layer = wrapped.get(el);
-  if (!layer || !Object.getOwnPropertyDescriptor(el, "value")) {
-    const own = Object.getOwnPropertyDescriptor(el, "value");
-    const base = own ?? prototypeValue(el);
-    const wrapper2 = {
-      configurable: true,
-      enumerable: base.enumerable,
-      get() {
-        return base.get.call(el);
-      },
-      set(value) {
-        base.set.call(el, value);
-        notify(el, "write");
-      }
-    };
-    Object.defineProperty(el, "value", wrapper2);
-    layer = {
-      wrapper: wrapper2,
-      unwrap: () => {
-        if (own) {
-          Object.defineProperty(el, "value", own);
-        } else {
-          delete el.value;
-        }
-      }
-    };
-    wrapped.set(el, layer);
-  }
-  const { wrapper, unwrap } = layer;
-  const onInput = () => notify(el, "input");
-  const onReset = (event) => {
-    if (event.target === el.form) {
-      afterReset(event, () => notify(el, "reset"));
-    }
-  };
-  const doc = pageDocument(el);
-  el.addEventListener("input", onInput);
-  doc.addEventListener("reset", onReset, true);
-  restores.set(el, () => {
-    el.removeEventListener("input", onInput);
-    doc.removeEventListener("reset", onReset, true);
-    if (Object.getOwnPropertyDescriptor(el, "value")?.set === wrapper.set) {
-      unwrap();
-      wrapped.delete(el);
-    }
-  });
-}
-function release(el) {
-  restores.get(el)?.();
-  restores.delete(el);
-}
 function keepsValueOnReset(value, defaultValue) {
   return value !== undefined && defaultValue === undefined;
 }
-var watchers, scriptWrites, restores, wrapped;
+var scriptWrites;
 var init_value = __esm(() => {
-  watchers = /* @__PURE__ */ new WeakMap;
   scriptWrites = /* @__PURE__ */ new Set;
-  restores = /* @__PURE__ */ new WeakMap;
-  wrapped = /* @__PURE__ */ new WeakMap;
 });
 
 // node_modules/@ui-sdk/core/dist/foundation/forms/form.js
-function focusControl(el) {
-  const focus = focusOf.get(el);
-  if (focus) {
-    focus();
-  } else {
-    el.focus();
-  }
-}
-function claimInvalidFocus(el, form) {
-  const owner = form ?? el.ownerDocument;
-  if (focusing.has(owner)) {
-    return;
-  }
-  focusing.add(owner);
-  setTimeout(() => focusing.delete(owner));
-  focusControl(el);
-}
-function invalidFocusClaimed(el, form) {
-  return focusing.has(form ?? el.ownerDocument);
-}
 function formInternals(el) {
   return el ? internalsOf.get(el)?.internals : undefined;
 }
@@ -41784,16 +41676,6 @@ function valueMissingMessage(type) {
     messages.set(type, control.validationMessage);
   }
   return messages.get(type);
-}
-function onValidityChange(listener) {
-  validityListeners.add(listener);
-  return () => {
-    validityListeners.delete(listener);
-  };
-}
-function componentFlagOf(el) {
-  const held = heldMessages.get(el);
-  return held && el.validationMessage === held.message ? held.flag : undefined;
 }
 function submitImplicitly(form) {
   if (!form) {
@@ -41984,18 +41866,6 @@ function isLabelable(el) {
 function nameFromLabels(el, target = el) {
   return formInternals(el) ? labelledBy(target, () => labelsOf(el), el) : () => {};
 }
-function nameFromLegend(el) {
-  return labelledBy(el, () => {
-    const labels = formInternals(el) ? labelsOf(el) : [];
-    const set = el.parentElement?.closest(setSelector);
-    if (labels.length || !set || el instanceof HTMLFieldSetElement) {
-      return labels;
-    }
-    return [
-      ...set.querySelectorAll(':scope > legend, [data-slot="field-legend"]')
-    ].filter((legend) => legend.closest(setSelector) === set && !legend.contains(el));
-  });
-}
 function labelsOf(el) {
   const labels = [];
   const around = el.closest("label");
@@ -42049,17 +41919,13 @@ function labelledBy(el, findLabels, watch = el) {
   watch.addEventListener("focusin", update);
   return () => watch.removeEventListener("focusin", update);
 }
-var internalsOf, focusOf, focusing, messages, validityListeners, heldMessages, blocksImplicitSubmission, segments, defaultButton = (form) => Array.from(form.getRootNode().querySelectorAll("button, input[type=submit], input[type=image]")).find((el) => el.form === form && (el.type === "submit" || el.type === "image")), blocking = (elements) => elements.filter((el) => el instanceof HTMLInputElement && blocksImplicitSubmission.has(el.type)), hiddenInputStyle = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;opacity:0;pointer-events:none", documentResets, moves, isDisabled = (state) => state.disabled || state.formDisabled, watchFormDisabled = (el, store) => watchFieldsets(el, (formDisabled) => store.set({ formDisabled })), isDisabledElement = (el) => el.matches(":disabled") || el.getAttribute("aria-disabled") === "true", labelCount, fieldControlId = (fieldId) => `${fieldId}-control`, setSelector = 'fieldset, [data-slot="field-set"]';
+var internalsOf, messages, blocksImplicitSubmission, segments, defaultButton = (form) => Array.from(form.getRootNode().querySelectorAll("button, input[type=submit], input[type=image]")).find((el) => el.form === form && (el.type === "submit" || el.type === "image")), blocking = (elements) => elements.filter((el) => el instanceof HTMLInputElement && blocksImplicitSubmission.has(el.type)), hiddenInputStyle = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;opacity:0;pointer-events:none", documentResets, moves, isDisabled = (state) => state.disabled || state.formDisabled, watchFormDisabled = (el, store) => watchFieldsets(el, (formDisabled) => store.set({ formDisabled })), labelCount;
 var init_form = __esm(() => {
   init_order();
   init_trusted();
   init_value();
   internalsOf = /* @__PURE__ */ new WeakMap;
-  focusOf = /* @__PURE__ */ new WeakMap;
-  focusing = /* @__PURE__ */ new WeakSet;
   messages = /* @__PURE__ */ new Map;
-  validityListeners = /* @__PURE__ */ new Set;
-  heldMessages = /* @__PURE__ */ new WeakMap;
   blocksImplicitSubmission = /* @__PURE__ */ new Set([
     "text",
     "search",
@@ -43070,7 +42936,7 @@ function withLifecycle(make) {
   if (outer) {
     outer.starts.push(() => {
       keep2(instance);
-      return () => release2(instance);
+      return () => release(instance);
     });
   } else if (!deferring && typeof document !== "undefined") {
     keep2(instance);
@@ -43127,7 +42993,7 @@ function keep2(instance) {
     }
   }
 }
-function release2(instance) {
+function release(instance) {
   const lifecycle = lifecycles.get(instance);
   const stops = lifecycle?.stops;
   if (!stops) {
@@ -43137,7 +43003,7 @@ function release2(instance) {
   stops.forEach((stop) => stop());
 }
 function discard(instance) {
-  release2(instance);
+  release(instance);
   lifecycles.delete(instance);
 }
 var lifecycles, making, deferring = false, destroying = 0;
@@ -43797,7 +43663,7 @@ function selects(reads) {
             leave(narrowed, key, values[i], listener, moved);
           }
           if (moved !== eachMoved) {
-            release3(narrowed, key, moved, listener);
+            release2(narrowed, key, moved, listener);
           }
         }
       };
@@ -43837,7 +43703,7 @@ function leave(narrowed, key, value, listener, moved) {
   if (selectors && !selectors.size) {
     narrowed.selectors.delete(key);
   }
-  release3(narrowed, key, moved);
+  release2(narrowed, key, moved);
 }
 function hold2({ selecting }, key, moved, reader) {
   let movers = selecting.get(key);
@@ -43853,7 +43719,7 @@ function hold2({ selecting }, key, moved, reader) {
     mover.naming.add(reader);
   }
 }
-function release3({ selecting }, key, moved, reader) {
+function release2({ selecting }, key, moved, reader) {
   const movers = selecting.get(key);
   const mover = movers?.get(moved);
   if (!movers || !mover) {
@@ -44505,7 +44371,7 @@ var emptyState, emptyAttrs, emptyHandlers, viewed, ownerOf = (part) => part.owne
   props,
   store: part.store,
   api: part.api
-}, authorOwned, madeLabel = (value) => typeof value === "string" && value.split(/\s+/).every((id) => id.startsWith("ui-sdk-")), held2 = (part) => part.leases > 0, directNames = (part) => definitionOf(part).direct?.names, selectedKeys = (part, props = part.props) => definitionOf(part).selects?.selection(part, props) ?? "", skipNone, partsOf = (part) => ordered(ownerOf(part)).values(), canHide = 1, canMakeId = 2, slotFlags, attachedSets, references, madeId = (part) => definitionOf(part).attrs?.(part.store.get(), view(part, { ...part.props, id: undefined })).id, idWatchOptions, idParts, idWatcher, idBound = 0;
+}, authorOwned, madeLabel = (value) => typeof value === "string" && value.split(/\s+/).every((id) => id.startsWith("ui-sdk-")), directNames = (part) => definitionOf(part).direct?.names, selectedKeys = (part, props = part.props) => definitionOf(part).selects?.selection(part, props) ?? "", skipNone, partsOf = (part) => ordered(ownerOf(part)).values(), canHide = 1, canMakeId = 2, slotFlags, attachedSets, references, madeId = (part) => definitionOf(part).attrs?.(part.store.get(), view(part, { ...part.props, id: undefined })).id, idWatchOptions, idParts, idWatcher, idBound = 0;
 var init_part = __esm(() => {
   init_after_bind();
   init_dev();
@@ -44568,8 +44434,8 @@ function watchWhileKept(instance, parts, definition, options) {
     let unwatch;
     let waiting;
     let entry;
-    if (watchers2.add) {
-      unwatch = watchers2.add(instance, parts, definition, options);
+    if (watchers.add) {
+      unwatch = watchers.add(instance, parts, definition, options);
     } else if (typeof document !== "undefined") {
       earlier.add(waiting = new WeakRef(instance));
       entry = { parts, definition, options };
@@ -44595,10 +44461,10 @@ function watchWhileKept(instance, parts, definition, options) {
     };
   });
 }
-var watchers2, earlier, watchLater;
+var watchers, earlier, watchLater;
 var init_watchers = __esm(() => {
   init_keep();
-  watchers2 = {};
+  watchers = {};
   earlier = /* @__PURE__ */ new Set;
   watchLater = /* @__PURE__ */ new WeakMap;
 });
@@ -45011,10 +44877,10 @@ function changeFrom(context, source) {
       });
     }
     if (callbackDetails.canceled) {
-      watchers2.cancel?.(context.id, key, callbackDetails.source);
+      watchers.cancel?.(context.id, key, callbackDetails.source);
       return false;
     }
-    watchers2.change?.(context.id, key, value, callbackDetails, previous);
+    watchers.change?.(context.id, key, value, callbackDetails, previous);
     if (isControlled) {
       requested.set(key, { value, source: callbackDetails.source });
       if (dev) {
@@ -45799,59 +45665,6 @@ var init_typeahead = __esm(() => {
 });
 
 // node_modules/@ui-sdk/core/dist/foundation/focus/collection.js
-function stepFor(key, orientation, rtl) {
-  if (orientation === "both") {
-    return radioStep(key, rtl) ?? (key === "Home" ? "first" : key === "End" ? "last" : undefined);
-  }
-  const forward = orientation === "vertical" ? "ArrowDown" : rtl ? "ArrowLeft" : "ArrowRight";
-  const backward = orientation === "vertical" ? "ArrowUp" : rtl ? "ArrowRight" : "ArrowLeft";
-  if (key === forward) {
-    return 1;
-  }
-  if (key === backward) {
-    return -1;
-  }
-  if (key === "Home") {
-    return "first";
-  }
-  if (key === "End") {
-    return "last";
-  }
-}
-function radioStep(key, rtl) {
-  if (key === "ArrowDown" || key === (rtl ? "ArrowLeft" : "ArrowRight")) {
-    return 1;
-  }
-  if (key === "ArrowUp" || key === (rtl ? "ArrowRight" : "ArrowLeft")) {
-    return -1;
-  }
-}
-function rovingStop(items, remembered = null) {
-  let firstFocusable = null;
-  let firstEnabled = null;
-  let firstPreferred = null;
-  for (let index = 0;index < items.length; index++) {
-    const item = items[index];
-    if (!item.focusable) {
-      continue;
-    }
-    if (remembered !== null && item.key === remembered) {
-      return remembered;
-    }
-    if (firstFocusable === null) {
-      firstFocusable = item.key;
-    }
-    if (!item.disabled) {
-      if (firstEnabled === null) {
-        firstEnabled = item.key;
-      }
-      if (firstPreferred === null && item.preferred) {
-        firstPreferred = item.key;
-      }
-    }
-  }
-  return firstPreferred ?? firstEnabled ?? firstFocusable;
-}
 function moveIndex(index, step, count, loop) {
   if (step === "first") {
     return 0;
@@ -50519,311 +50332,8 @@ var init_position = __esm(() => {
 function rovingStopOf(el) {
   return stops.get(el)?.();
 }
-function createClaim() {
-  let claimed;
-  return (key, eligible) => {
-    if (claimed === undefined && eligible) {
-      claimed = key;
-    }
-    return claimed === key;
-  };
-}
-function createRovingFocus(context, options) {
-  const { store } = context;
-  const key = options.key;
-  const remember = options.remember ?? true;
-  const order = createOrder();
-  const claim = createClaim();
-  let remembered = null;
-  let moving = false;
-  const setStop = (itemKey) => {
-    moving = true;
-    store.set({ [key]: itemKey });
-    moving = false;
-  };
-  let pending = null;
-  let holder = null;
-  const orientation = () => options.orientation?.() ?? "vertical";
-  const isDisabled = (item) => options.disabled?.(item) ?? false;
-  const isFocusable = (item) => options.focusable?.(item) ?? true;
-  const isPreferred = (item) => options.preferred?.(item) ?? false;
-  function stopFor(preferred = isPreferred) {
-    const list = order.list();
-    if (!list.length) {
-      return;
-    }
-    if (pending && !list.some(({ part }) => part.key === pending.key && isFocusable(part))) {
-      return;
-    }
-    const candidates = list.map(({ part }) => ({
-      key: part.key,
-      disabled: isDisabled(part),
-      focusable: isFocusable(part),
-      preferred: preferred(part)
-    }));
-    const held = remember ? remembered : list.find(({ el }) => el === holder)?.part.key ?? null;
-    return rovingStop(candidates, held);
-  }
-  function check() {
-    const stop2 = stopFor();
-    if (stop2 !== undefined) {
-      setStop(stop2);
-    }
-  }
-  let queued = false;
-  let joined = false;
-  function queue(joinedOrLeft) {
-    joined ||= joinedOrLeft;
-    if (queued) {
-      return;
-    }
-    queued = true;
-    afterBind(() => {
-      queued = false;
-      check();
-      focusPending();
-      if (joined) {
-        options.onItemsChange?.();
-      }
-      joined = false;
-    });
-  }
-  function moveTo(itemKey, from) {
-    const move = pending = { key: itemKey, from };
-    const before = remembered;
-    if (remember) {
-      remembered = itemKey;
-    }
-    setStop(itemKey);
-    setTimeout(() => {
-      focusPending();
-      if (pending !== move) {
-        return;
-      }
-      pending = null;
-      if (remembered === itemKey) {
-        remembered = before;
-      }
-      queue(false);
-    });
-  }
-  const focusOn = (el) => {
-    el.focus();
-    return el.ownerDocument.activeElement === el;
-  };
-  function focusPending() {
-    if (!pending) {
-      return;
-    }
-    const item = order.list().find(({ part }) => part.key === pending.key);
-    if (!item || !isFocusable(item.part)) {
-      return;
-    }
-    const active = item.el.ownerDocument.activeElement;
-    const untouched = active === pending.from || active === null || active === item.el.ownerDocument.body;
-    if (!untouched || focusOn(item.el)) {
-      pending = null;
-    }
-  }
-  let stop = store.get()[key];
-  context.onDestroy(store.subscribe(() => {
-    const was = stop;
-    stop = store.get()[key];
-    if (stop === null && was !== null && !moving) {
-      remembered = null;
-    }
-    if (stop === was && order.size()) {
-      queue(false);
-    }
-  }));
-  function focusables() {
-    return order.list().filter(({ part }) => isFocusable(part)).map(({ part, el }) => ({ key: part.key, props: part.props, el }));
-  }
-  const roving = {
-    bind(el, part) {
-      const leave = order.add({ key: part.key, el, part });
-      if (pending?.left && pending.from === el) {
-        const was = pending.key;
-        pending.key = part.key;
-        if (remembered === was) {
-          remembered = part.key;
-        }
-        if (store.get()[key] === was) {
-          setStop(part.key);
-        }
-        if (el.ownerDocument.activeElement === el) {
-          holder = el;
-        }
-      }
-      const focused = () => {
-        holder = el;
-        if (remember) {
-          roving.remember(part.key);
-        }
-      };
-      const blurred = () => {
-        if (holder === el) {
-          holder = null;
-          if (!remember) {
-            queue(false);
-          }
-        }
-      };
-      el.addEventListener("focus", focused);
-      el.addEventListener("blur", blurred);
-      stops.set(el, () => {
-        const stop2 = stopFor() ?? store.get()[key];
-        return order.list().find((item) => item.part.key === stop2)?.el;
-      });
-      let unwatch;
-      if (options.disabled || options.preferred) {
-        let wasDisabled = isDisabled(part);
-        let wasPreferred = isPreferred(part);
-        unwatch = onProps(part, () => {
-          const nextDisabled = isDisabled(part);
-          const nextPreferred = isPreferred(part);
-          if (nextDisabled === wasDisabled && nextPreferred === wasPreferred) {
-            return;
-          }
-          wasDisabled = nextDisabled;
-          wasPreferred = nextPreferred;
-          queue(false);
-        });
-      }
-      queue(true);
-      return () => {
-        unwatch?.();
-        el.removeEventListener("focus", focused);
-        el.removeEventListener("blur", blurred);
-        stops.delete(el);
-        const doc = el.ownerDocument;
-        const had = !!doc && (doc.activeElement === el || holder === el && doc.activeElement === doc.body);
-        if (holder === el) {
-          holder = null;
-        }
-        leave();
-        if (had && !pending && store.get()[key] === part.key) {
-          const wait = pending = { key: part.key, from: el, left: true };
-          setTimeout(() => {
-            if (pending !== wait) {
-              return;
-            }
-            pending = null;
-            queue(false);
-          });
-        }
-        queue(true);
-      };
-    },
-    tabIndex(state, part) {
-      const stop2 = state[key] ?? null;
-      if (stop2 !== null) {
-        return stop2 === part.key ? "0" : "-1";
-      }
-      const eligible = options.claims ? options.claims(state, part) : !isDisabled(part) && isFocusable(part);
-      return claim(part.key, eligible) ? "0" : "-1";
-    },
-    keydown(event, el) {
-      if (event.defaultPrevented || event.altKey) {
-        return;
-      }
-      if (!options.move) {
-        if (event.ctrlKey || event.metaKey) {
-          return;
-        }
-        const eventKey = event.key;
-        const dir = orientation();
-        let step;
-        if (eventKey === "Home") {
-          step = "first";
-        } else if (eventKey === "End") {
-          step = "last";
-        } else if (eventKey === "ArrowDown") {
-          if (dir !== "horizontal") {
-            step = 1;
-          }
-        } else if (eventKey === "ArrowUp") {
-          if (dir !== "horizontal") {
-            step = -1;
-          }
-        } else if (eventKey === "ArrowLeft" || eventKey === "ArrowRight") {
-          if (dir !== "vertical") {
-            step = stepFor(eventKey, dir, isRTL(el));
-          }
-        }
-        if (step === undefined) {
-          return;
-        }
-        const list2 = options.focusable ? focusables() : order.list();
-        let fromIndex = -1;
-        for (let index = 0;index < list2.length; index++) {
-          if (list2[index].el === el) {
-            fromIndex = index;
-            break;
-          }
-        }
-        if (fromIndex === -1) {
-          return;
-        }
-        const from2 = list2[fromIndex];
-        const next2 = list2[moveIndex(fromIndex, step, list2.length, options.loop?.() ?? false)];
-        if (!next2) {
-          return;
-        }
-        event.preventDefault();
-        if (next2 !== from2 && !focusOn(next2.el)) {
-          moveTo(next2.key, el);
-        }
-        return { key: next2.key, from: from2.key, shift: event.shiftKey };
-      }
-      const list = focusables();
-      const from = list.find((item) => item.el === el);
-      if (!from) {
-        return;
-      }
-      const to = options.move(event, { from, items: list, rtl: isRTL(el) });
-      if (to === undefined) {
-        return;
-      }
-      event.preventDefault();
-      const next = list.find((item) => item.key === to);
-      if (!next || next !== from && !focusOn(next.el)) {
-        moveTo(to, el);
-      }
-      return { key: to, from: from.key, shift: event.shiftKey };
-    },
-    items: focusables,
-    focus(itemKey) {
-      if (itemKey !== undefined) {
-        const item = order.list().find(({ part }) => part.key === itemKey);
-        if (item && isFocusable(item.part) && focusOn(item.el)) {
-          return;
-        }
-        moveTo(itemKey, typeof document === "undefined" ? null : document.activeElement);
-        return;
-      }
-      const list = order.list();
-      (list.find((item) => item.key === stop) ?? list[0])?.el.focus();
-    },
-    remember(itemKey) {
-      if (!remember) {
-        return;
-      }
-      remembered = itemKey;
-      setStop(itemKey);
-    },
-    check,
-    stopFor: (preferred) => order.list().some(({ part }) => preferred(part)) ? stopFor(preferred) : undefined
-  };
-  return roving;
-}
 var stops;
 var init_roving_focus = __esm(() => {
-  init_after_bind();
-  init_collection();
-  init_env();
-  init_order();
-  init_part();
   stops = /* @__PURE__ */ new WeakMap;
 });
 
@@ -54723,7 +54233,7 @@ function endComposition(context, store, key, value, event) {
   if (typeof callback === "function") {
     callback(value, details);
   }
-  watchers2.change?.(context.id, key, value, details, value);
+  watchers.change?.(context.id, key, value, details, value);
 }
 var hangul;
 var init_composition = __esm(() => {
@@ -56445,73 +55955,6 @@ var init_select_parts = __esm(() => {
   };
 });
 
-// node_modules/@ui-sdk/core/dist/components/field/field-outside.js
-function watchLabel(el, fix) {
-  const observer = new MutationObserver(() => {
-    if (labels(el)) {
-      done();
-    }
-  });
-  observer.observe(el, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["for"]
-  });
-  let timer;
-  const done = () => {
-    observer.disconnect();
-    clearTimeout(timer);
-  };
-  let waits = 0;
-  const wait = () => {
-    timer = setTimeout(() => {
-      if (labels(el)) {
-        return done();
-      }
-      if (!el.isConnected) {
-        return ++waits < 10 ? wait() : done();
-      }
-      done();
-      warn(`A FieldLabel outside a Field labels nothing ("${quote(el)}"). ${fix}`, { component: "field" });
-    }, labelWait);
-  };
-  wait();
-}
-function checkFieldOutside(el, slot, fix = "Put the control inside it, or point its `for` at the control.") {
-  if (!dev || !el || checked2.has(el) || typeof MutationObserver === "undefined") {
-    return;
-  }
-  checked2.add(el);
-  if (slot === "control") {
-    return checkName(el, "A FieldControl outside a Field", {
-      component: "field"
-    });
-  }
-  if (slot === "label" && !labels(el)) {
-    watchLabel(el, fix);
-  }
-}
-var fieldOutsideState, fieldOutsideAttrs = (slot) => ({
-  "data-slot": `field-${slot}`
-}), fieldOutsideErrorShown = (props) => props.match === true, labelWait = 1000, checked2, labels = (el) => el instanceof HTMLLabelElement ? !!el.control || el.htmlFor !== "" : false, quote = (el) => {
-  const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
-  return text.length > 40 ? `${text.slice(0, 40)}\u2026` : text;
-};
-var init_field_outside = __esm(() => {
-  init_dev();
-  init_name_check();
-  fieldOutsideState = {
-    disabled: false,
-    required: false,
-    focused: false,
-    invalid: false,
-    valid: false,
-    message: ""
-  };
-  checked2 = /* @__PURE__ */ new WeakSet;
-});
-
 // node_modules/@ui-sdk/core/dist/foundation/kernel/controlled-lists.js
 function keysOf2(primitive) {
   let keys = keysByPrimitive.get(primitive);
@@ -56615,7 +56058,6 @@ var init_controlled_lists = __esm(() => {
 // node_modules/@ui-sdk/core/dist/renderer.js
 var init_renderer = __esm(() => {
   init_dev();
-  init_field_outside();
   init_action();
   init_controlled_lists();
   init_part();
@@ -89259,5631 +88701,6 @@ var init_sankey = __esm(() => {
   init_W77N5H3K();
 });
 
-// node_modules/@tanstack/store/dist/alien.js
-function createReactiveSystem({ update, notify, unwatched }) {
-  return {
-    link,
-    unlink,
-    propagate,
-    checkDirty,
-    shallowPropagate
-  };
-  function link(dep, sub, version) {
-    const prevDep = sub.depsTail;
-    if (prevDep !== undefined && prevDep.dep === dep)
-      return;
-    const nextDep = prevDep !== undefined ? prevDep.nextDep : sub.deps;
-    if (nextDep !== undefined && nextDep.dep === dep) {
-      nextDep.version = version;
-      sub.depsTail = nextDep;
-      return;
-    }
-    const prevSub = dep.subsTail;
-    if (prevSub !== undefined && prevSub.version === version && prevSub.sub === sub)
-      return;
-    const newLink = sub.depsTail = dep.subsTail = {
-      version,
-      dep,
-      sub,
-      prevDep,
-      nextDep,
-      prevSub,
-      nextSub: undefined
-    };
-    if (nextDep !== undefined)
-      nextDep.prevDep = newLink;
-    if (prevDep !== undefined)
-      prevDep.nextDep = newLink;
-    else
-      sub.deps = newLink;
-    if (prevSub !== undefined)
-      prevSub.nextSub = newLink;
-    else
-      dep.subs = newLink;
-  }
-  function unlink(link, sub = link.sub) {
-    const dep = link.dep;
-    const prevDep = link.prevDep;
-    const nextDep = link.nextDep;
-    const nextSub = link.nextSub;
-    const prevSub = link.prevSub;
-    if (nextDep !== undefined)
-      nextDep.prevDep = prevDep;
-    else
-      sub.depsTail = prevDep;
-    if (prevDep !== undefined)
-      prevDep.nextDep = nextDep;
-    else
-      sub.deps = nextDep;
-    if (nextSub !== undefined)
-      nextSub.prevSub = prevSub;
-    else
-      dep.subsTail = prevSub;
-    if (prevSub !== undefined)
-      prevSub.nextSub = nextSub;
-    else if ((dep.subs = nextSub) === undefined)
-      unwatched(dep);
-    return nextDep;
-  }
-  function propagate(link) {
-    let next = link.nextSub;
-    let stack;
-    top:
-      do {
-        const sub = link.sub;
-        let flags = sub.flags;
-        if (!(flags & 60))
-          sub.flags = flags | 32;
-        else if (!(flags & (4 | 8)))
-          flags = 0;
-        else if (!(flags & 4))
-          sub.flags = flags & ~8 | 32;
-        else if (!(flags & (16 | 32)) && isValidLink(link, sub)) {
-          sub.flags = flags | (8 | 32);
-          flags &= 1;
-        } else
-          flags = 0;
-        if (flags & 2)
-          notify(sub);
-        if (flags & 1) {
-          const subSubs = sub.subs;
-          if (subSubs !== undefined) {
-            const nextSub = (link = subSubs).nextSub;
-            if (nextSub !== undefined) {
-              stack = {
-                value: next,
-                prev: stack
-              };
-              next = nextSub;
-            }
-            continue;
-          }
-        }
-        if ((link = next) !== undefined) {
-          next = link.nextSub;
-          continue;
-        }
-        while (stack !== undefined) {
-          link = stack.value;
-          stack = stack.prev;
-          if (link !== undefined) {
-            next = link.nextSub;
-            continue top;
-          }
-        }
-        break;
-      } while (true);
-  }
-  function checkDirty(link, sub) {
-    let stack;
-    let checkDepth = 0;
-    let dirty = false;
-    top:
-      do {
-        const dep = link.dep;
-        const flags = dep.flags;
-        if (sub.flags & 16)
-          dirty = true;
-        else if ((flags & (1 | 16)) === (1 | 16)) {
-          if (update(dep)) {
-            const subs = dep.subs;
-            if (subs.nextSub !== undefined)
-              shallowPropagate(subs);
-            dirty = true;
-          }
-        } else if ((flags & (1 | 32)) === (1 | 32)) {
-          if (link.nextSub !== undefined || link.prevSub !== undefined)
-            stack = {
-              value: link,
-              prev: stack
-            };
-          link = dep.deps;
-          sub = dep;
-          ++checkDepth;
-          continue;
-        }
-        if (!dirty) {
-          const nextDep = link.nextDep;
-          if (nextDep !== undefined) {
-            link = nextDep;
-            continue;
-          }
-        }
-        while (checkDepth--) {
-          const firstSub = sub.subs;
-          const hasMultipleSubs = firstSub.nextSub !== undefined;
-          if (hasMultipleSubs) {
-            link = stack.value;
-            stack = stack.prev;
-          } else
-            link = firstSub;
-          if (dirty) {
-            if (update(sub)) {
-              if (hasMultipleSubs)
-                shallowPropagate(firstSub);
-              sub = link.sub;
-              continue;
-            }
-            dirty = false;
-          } else
-            sub.flags &= ~32;
-          sub = link.sub;
-          const nextDep = link.nextDep;
-          if (nextDep !== undefined) {
-            link = nextDep;
-            continue top;
-          }
-        }
-        return dirty;
-      } while (true);
-  }
-  function shallowPropagate(link) {
-    do {
-      const sub = link.sub;
-      const flags = sub.flags;
-      if ((flags & (32 | 16)) === 32) {
-        sub.flags = flags | 16;
-        if ((flags & (2 | 4)) === 2)
-          notify(sub);
-      }
-    } while ((link = link.nextSub) !== undefined);
-  }
-  function isValidLink(checkLink, sub) {
-    let link = sub.depsTail;
-    while (link !== undefined) {
-      if (link === checkLink)
-        return true;
-      link = link.prevDep;
-    }
-    return false;
-  }
-}
-var init_alien = () => {};
-
-// node_modules/@tanstack/store/dist/atom.js
-function toObserver(nextHandler, errorHandler, completionHandler) {
-  const isObserver = typeof nextHandler === "object";
-  const self2 = isObserver ? nextHandler : undefined;
-  return {
-    next: (isObserver ? nextHandler.next : nextHandler)?.bind(self2),
-    error: (isObserver ? nextHandler.error : errorHandler)?.bind(self2),
-    complete: (isObserver ? nextHandler.complete : completionHandler)?.bind(self2)
-  };
-}
-function batch(fn) {
-  try {
-    ++batchDepth;
-    fn();
-  } finally {
-    if (!--batchDepth)
-      flush();
-  }
-}
-function purgeDeps(sub) {
-  const depsTail = sub.depsTail;
-  let dep = depsTail !== undefined ? depsTail.nextDep : sub.deps;
-  while (dep !== undefined)
-    dep = unlink(dep, sub);
-}
-function flush() {
-  if (batchDepth > 0)
-    return;
-  while (notifyIndex < queuedEffectsLength) {
-    const effect = queuedEffects[notifyIndex];
-    queuedEffects[notifyIndex++] = undefined;
-    effect.notify();
-  }
-  notifyIndex = 0;
-  queuedEffectsLength = 0;
-}
-function createAtom(valueOrFn, options) {
-  const isComputed = typeof valueOrFn === "function";
-  const getter = valueOrFn;
-  const atom = {
-    _snapshot: isComputed ? undefined : valueOrFn,
-    subs: undefined,
-    subsTail: undefined,
-    deps: undefined,
-    depsTail: undefined,
-    flags: isComputed ? 0 : 1,
-    get() {
-      if (activeSub !== undefined)
-        link(atom, activeSub, cycle);
-      return atom._snapshot;
-    },
-    subscribe(observerOrFn) {
-      const obs = toObserver(observerOrFn);
-      const observed = { current: false };
-      const e = effect(() => {
-        atom.get();
-        if (!observed.current)
-          observed.current = true;
-        else {
-          activeSub = undefined;
-          obs.next?.(atom._snapshot);
-        }
-      });
-      return { unsubscribe: () => {
-        e.stop();
-      } };
-    },
-    _update(getValue) {
-      const prevSub = activeSub;
-      const compare = options?.compare ?? Object.is;
-      if (isComputed) {
-        activeSub = atom;
-        ++cycle;
-        atom.depsTail = undefined;
-      } else if (getValue === undefined)
-        return false;
-      if (isComputed)
-        atom.flags = 1 | 4;
-      try {
-        const oldValue = atom._snapshot;
-        const newValue = typeof getValue === "function" ? getValue(oldValue) : getValue === undefined && isComputed ? getter(oldValue) : getValue;
-        if (oldValue === undefined || !compare(oldValue, newValue)) {
-          atom._snapshot = newValue;
-          return true;
-        }
-        return false;
-      } finally {
-        activeSub = prevSub;
-        if (isComputed)
-          atom.flags &= ~4;
-        purgeDeps(atom);
-      }
-    }
-  };
-  if (isComputed) {
-    atom.flags = 1 | 16;
-    atom.get = function() {
-      const flags = atom.flags;
-      if (flags & 16 || flags & 32 && checkDirty(atom.deps, atom)) {
-        if (atom._update()) {
-          const subs = atom.subs;
-          if (subs !== undefined)
-            shallowPropagate(subs);
-        }
-      } else if (flags & 32)
-        atom.flags = flags & ~32;
-      if (activeSub !== undefined)
-        link(atom, activeSub, cycle);
-      return atom._snapshot;
-    };
-  } else
-    atom.set = function(valueOrFn) {
-      if (atom._update(valueOrFn)) {
-        const subs = atom.subs;
-        if (subs !== undefined) {
-          propagate(subs);
-          shallowPropagate(subs);
-          flush();
-        }
-      }
-    };
-  return atom;
-}
-function effect(fn) {
-  const run = () => {
-    const prevSub = activeSub;
-    activeSub = effectObj;
-    ++cycle;
-    effectObj.depsTail = undefined;
-    effectObj.flags = 2 | 4;
-    try {
-      return fn();
-    } finally {
-      activeSub = prevSub;
-      effectObj.flags &= ~4;
-      purgeDeps(effectObj);
-    }
-  };
-  const effectObj = {
-    deps: undefined,
-    depsTail: undefined,
-    subs: undefined,
-    subsTail: undefined,
-    flags: 2 | 4,
-    notify() {
-      const flags = this.flags;
-      if (flags & 16 || flags & 32 && checkDirty(this.deps, this))
-        run();
-      else
-        this.flags = 2;
-    },
-    stop() {
-      this.flags = 0;
-      this.depsTail = undefined;
-      purgeDeps(this);
-    }
-  };
-  run();
-  return effectObj;
-}
-var queuedEffects, cycle = 0, link, unlink, propagate, checkDirty, shallowPropagate, notifyIndex = 0, queuedEffectsLength = 0, activeSub, batchDepth = 0;
-var init_atom = __esm(() => {
-  init_alien();
-  queuedEffects = [];
-  ({ link, unlink, propagate, checkDirty, shallowPropagate } = /* @__PURE__ */ createReactiveSystem({
-    update(atom) {
-      return atom._update();
-    },
-    notify(effect) {
-      queuedEffects[queuedEffectsLength++] = effect;
-      effect.flags &= ~2;
-    },
-    unwatched(atom) {
-      if (atom.depsTail !== undefined) {
-        atom.depsTail = undefined;
-        atom.flags = 1 | 16;
-        purgeDeps(atom);
-      }
-    }
-  }));
-});
-
-// node_modules/@tanstack/store/dist/store.js
-function createStore2(valueOrFn, actions) {
-  if (typeof valueOrFn === "function")
-    return new ReadonlyStore(valueOrFn);
-  if (actions)
-    return new Store(valueOrFn, actions);
-  return new Store(valueOrFn);
-}
-var Store = class {
-  constructor(valueOrFn, actionsFactory) {
-    this.atom = createAtom(valueOrFn);
-    this.get = this.get.bind(this);
-    this.setState = this.setState.bind(this);
-    this.subscribe = this.subscribe.bind(this);
-    if (actionsFactory)
-      this.actions = actionsFactory(this);
-  }
-  setState(updater) {
-    this.atom.set(updater);
-  }
-  get state() {
-    return this.atom.get();
-  }
-  get() {
-    return this.state;
-  }
-  subscribe(observerOrFn) {
-    return this.atom.subscribe(toObserver(observerOrFn));
-  }
-}, ReadonlyStore = class {
-  constructor(valueOrFn) {
-    this.atom = createAtom(valueOrFn);
-  }
-  get state() {
-    return this.atom.get();
-  }
-  get() {
-    return this.state;
-  }
-  subscribe(observerOrFn) {
-    return this.atom.subscribe(toObserver(observerOrFn));
-  }
-};
-var init_store2 = __esm(() => {
-  init_atom();
-});
-
-// node_modules/@tanstack/store/dist/index.js
-var init_dist4 = __esm(() => {
-  init_atom();
-  init_store2();
-});
-
-// node_modules/@tanstack/pacer-lite/dist/lite-throttler.js
-function liteThrottle(fn, options) {
-  return new LiteThrottler(fn, options).maybeExecute;
-}
-var LiteThrottler = class {
-  constructor(fn, options) {
-    this.fn = fn;
-    this.options = options;
-    this.lastExecutionTime = 0;
-    this.isPending = false;
-    this.maybeExecute = (...args) => {
-      const timeSinceLastExecution = Date.now() - this.lastExecutionTime;
-      if (this.options.leading && timeSinceLastExecution >= this.options.wait)
-        this.execute(...args);
-      else {
-        this.lastArgs = args;
-        if (!this.timeoutId && this.options.trailing) {
-          const timeoutDuration = this.options.wait - timeSinceLastExecution;
-          this.isPending = true;
-          this.timeoutId = setTimeout(() => {
-            if (this.lastArgs !== undefined)
-              this.execute(...this.lastArgs);
-          }, timeoutDuration);
-        }
-      }
-    };
-    this.execute = (...args) => {
-      this.fn(...args);
-      this.options.onExecute?.(args, this);
-      this.lastExecutionTime = Date.now();
-      this.clearTimeout();
-      this.lastArgs = undefined;
-      this.isPending = false;
-    };
-    this.flush = () => {
-      if (this.isPending && this.lastArgs)
-        this.execute(...this.lastArgs);
-    };
-    this.cancel = () => {
-      this.clearTimeout();
-      this.lastArgs = undefined;
-      this.isPending = false;
-    };
-    this.clearTimeout = () => {
-      if (this.timeoutId) {
-        clearTimeout(this.timeoutId);
-        this.timeoutId = undefined;
-      }
-    };
-    if (this.options.leading === undefined && this.options.trailing === undefined) {
-      this.options.leading = true;
-      this.options.trailing = true;
-    }
-  }
-};
-var init_lite_throttler = () => {};
-
-// node_modules/@tanstack/pacer-lite/dist/index.js
-var init_dist5 = __esm(() => {
-  init_lite_throttler();
-});
-
-// node_modules/@tanstack/devtools-event-client/dist/esm/plugin.js
-var EventClient = class {
-  #enabled = true;
-  #pluginId;
-  #eventTarget;
-  #debug;
-  #queuedEvents;
-  #connected;
-  #connectIntervalId;
-  #connectEveryMs;
-  #retryCount = 0;
-  #maxRetries = 5;
-  #connecting = false;
-  #failedToConnect = false;
-  #internalEventTarget = null;
-  #onConnected = () => {
-    this.debugLog("Connected to event bus");
-    this.#connected = true;
-    this.#connecting = false;
-    this.debugLog("Emitting queued events", this.#queuedEvents);
-    this.#queuedEvents.forEach((event) => this.emitEventToBus(event));
-    this.#queuedEvents = [];
-    this.stopConnectLoop();
-    this.#eventTarget().removeEventListener("tanstack-connect-success", this.#onConnected);
-  };
-  #retryConnection = () => {
-    if (this.#retryCount < this.#maxRetries) {
-      this.#retryCount++;
-      this.dispatchCustomEvent("tanstack-connect", {});
-      return;
-    }
-    this.#eventTarget().removeEventListener("tanstack-connect", this.#retryConnection);
-    this.#failedToConnect = true;
-    this.debugLog("Max retries reached, giving up on connection");
-    this.stopConnectLoop();
-  };
-  #connectFunction = () => {
-    if (this.#connecting)
-      return;
-    this.#connecting = true;
-    this.#eventTarget().addEventListener("tanstack-connect-success", this.#onConnected);
-    this.#retryConnection();
-  };
-  constructor({ pluginId, debug = false, enabled = true, reconnectEveryMs = 300 }) {
-    this.#pluginId = pluginId;
-    this.#enabled = enabled;
-    this.#eventTarget = this.getGlobalTarget;
-    this.#debug = debug;
-    this.debugLog(" Initializing event subscription for plugin", this.#pluginId);
-    this.#queuedEvents = [];
-    this.#connected = false;
-    this.#failedToConnect = false;
-    this.#connectIntervalId = null;
-    this.#connectEveryMs = reconnectEveryMs;
-  }
-  startConnectLoop() {
-    if (this.#connectIntervalId !== null || this.#connected)
-      return;
-    this.debugLog(`Starting connect loop (every ${this.#connectEveryMs}ms)`);
-    this.#connectIntervalId = setInterval(this.#retryConnection, this.#connectEveryMs);
-  }
-  stopConnectLoop() {
-    this.#connecting = false;
-    if (this.#connectIntervalId === null)
-      return;
-    clearInterval(this.#connectIntervalId);
-    this.#connectIntervalId = null;
-    this.#queuedEvents = [];
-    this.debugLog("Stopped connect loop");
-  }
-  debugLog(...args) {
-    if (this.#debug)
-      console.log(`\uD83C\uDF34 [tanstack-devtools:${this.#pluginId}-plugin]`, ...args);
-  }
-  getGlobalTarget() {
-    if (typeof globalThis !== "undefined" && globalThis.__TANSTACK_EVENT_TARGET__) {
-      this.debugLog("Using global event target");
-      return globalThis.__TANSTACK_EVENT_TARGET__;
-    }
-    if (typeof window !== "undefined" && typeof window.addEventListener !== "undefined") {
-      this.debugLog("Using window as event target");
-      return window;
-    }
-    const eventTarget = typeof EventTarget !== "undefined" ? new EventTarget : undefined;
-    if (typeof eventTarget === "undefined" || typeof eventTarget.addEventListener === "undefined") {
-      this.debugLog("No event mechanism available, running in non-web environment");
-      return {
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        dispatchEvent: () => false
-      };
-    }
-    this.debugLog("Using new EventTarget as fallback");
-    return eventTarget;
-  }
-  getPluginId() {
-    return this.#pluginId;
-  }
-  dispatchCustomEventShim(eventName, detail) {
-    try {
-      const event = new Event(eventName, { detail });
-      this.#eventTarget().dispatchEvent(event);
-    } catch (e) {
-      this.debugLog("Failed to dispatch shim event");
-    }
-  }
-  dispatchCustomEvent(eventName, detail) {
-    try {
-      this.#eventTarget().dispatchEvent(new CustomEvent(eventName, { detail }));
-    } catch (e) {
-      this.dispatchCustomEventShim(eventName, detail);
-    }
-  }
-  emitEventToBus(event) {
-    this.debugLog("Emitting event to client bus", event);
-    this.dispatchCustomEvent("tanstack-dispatch-event", event);
-  }
-  createEventPayload(eventSuffix, payload) {
-    return {
-      type: `${this.#pluginId}:${eventSuffix}`,
-      payload,
-      pluginId: this.#pluginId
-    };
-  }
-  emit(eventSuffix, payload) {
-    if (!this.#enabled) {
-      this.debugLog("Event bus client is disabled, not emitting event", eventSuffix, payload);
-      return;
-    }
-    if (this.#internalEventTarget) {
-      this.debugLog("Emitting event to internal event target", eventSuffix, payload);
-      this.#internalEventTarget.dispatchEvent(new CustomEvent(`${this.#pluginId}:${eventSuffix}`, { detail: this.createEventPayload(eventSuffix, payload) }));
-    }
-    if (this.#failedToConnect) {
-      this.debugLog("Previously failed to connect, not emitting to bus");
-      return;
-    }
-    if (!this.#connected) {
-      this.debugLog("Bus not available, will be pushed as soon as connected");
-      this.#queuedEvents.push(this.createEventPayload(eventSuffix, payload));
-      if (typeof CustomEvent !== "undefined" && !this.#connecting) {
-        this.#connectFunction();
-        this.startConnectLoop();
-      }
-      return;
-    }
-    return this.emitEventToBus(this.createEventPayload(eventSuffix, payload));
-  }
-  on(eventSuffix, cb, options) {
-    const withEventTarget = options?.withEventTarget ?? false;
-    const eventName = `${this.#pluginId}:${eventSuffix}`;
-    if (withEventTarget) {
-      if (!this.#internalEventTarget)
-        this.#internalEventTarget = new EventTarget;
-      this.#internalEventTarget.addEventListener(eventName, (e) => {
-        cb(e.detail);
-      });
-    }
-    if (!this.#enabled) {
-      this.debugLog("Event bus client is disabled, not registering event", eventName);
-      return () => {};
-    }
-    const handler = (e) => {
-      this.debugLog("Received event from bus", e.detail);
-      cb(e.detail);
-    };
-    this.#eventTarget().addEventListener(eventName, handler);
-    this.debugLog("Registered event to bus", eventName);
-    return () => {
-      if (withEventTarget)
-        this.#internalEventTarget?.removeEventListener(eventName, handler);
-      this.#eventTarget().removeEventListener(eventName, handler);
-    };
-  }
-  onAll(cb) {
-    if (!this.#enabled) {
-      this.debugLog("Event bus client is disabled, not registering event");
-      return () => {};
-    }
-    const handler = (e) => {
-      const event = e.detail;
-      cb(event);
-    };
-    this.#eventTarget().addEventListener("tanstack-devtools-global", handler);
-    return () => this.#eventTarget().removeEventListener("tanstack-devtools-global", handler);
-  }
-  onAllPluginEvents(cb) {
-    if (!this.#enabled) {
-      this.debugLog("Event bus client is disabled, not registering event");
-      return () => {};
-    }
-    const handler = (e) => {
-      const event = e.detail;
-      if (this.#pluginId && event.pluginId !== this.#pluginId)
-        return;
-      cb(event);
-    };
-    this.#eventTarget().addEventListener("tanstack-devtools-global", handler);
-    return () => this.#eventTarget().removeEventListener("tanstack-devtools-global", handler);
-  }
-};
-var init_plugin = () => {};
-
-// node_modules/@tanstack/devtools-event-client/dist/esm/index.js
-var init_esm = __esm(() => {
-  init_plugin();
-});
-
-// node_modules/@tanstack/form-core/dist/esm/EventClient.js
-var FormEventClient, formEventClient;
-var init_EventClient = __esm(() => {
-  init_esm();
-  FormEventClient = class FormEventClient extends EventClient {
-    constructor() {
-      super({
-        pluginId: "form-devtools",
-        reconnectEveryMs: 1000
-      });
-    }
-  };
-  formEventClient = new FormEventClient;
-});
-
-// node_modules/@tanstack/form-core/dist/esm/utils.js
-function functionalUpdate2(updater, input) {
-  return typeof updater === "function" ? updater(input) : updater;
-}
-function getBy(obj, path) {
-  const pathObj = makePathArray(path);
-  return pathObj.reduce((current, pathPart) => {
-    if (current === null)
-      return null;
-    if (typeof current !== "undefined") {
-      return current[pathPart];
-    }
-    return;
-  }, obj);
-}
-function setBy(obj, _path, updater) {
-  const path = makePathArray(_path);
-  function doSet(parent) {
-    if (!path.length) {
-      return functionalUpdate2(updater, parent);
-    }
-    const key = path.shift();
-    if (typeof key === "string" || typeof key === "number" && !Array.isArray(parent)) {
-      if (typeof parent === "object") {
-        if (parent === null) {
-          parent = {};
-        }
-        return {
-          ...parent,
-          [key]: doSet(parent[key])
-        };
-      }
-      return {
-        [key]: doSet()
-      };
-    }
-    if (Array.isArray(parent) && typeof key === "number") {
-      const prefix = parent.slice(0, key);
-      return [
-        ...prefix.length ? prefix : new Array(key),
-        doSet(parent[key]),
-        ...parent.slice(key + 1)
-      ];
-    }
-    return [...new Array(key), doSet()];
-  }
-  return doSet(obj);
-}
-function deleteBy(obj, _path) {
-  const path = makePathArray(_path);
-  function doDelete(parent) {
-    if (!parent)
-      return;
-    if (path.length === 1) {
-      const finalPath = path[0];
-      if (Array.isArray(parent) && typeof finalPath === "number") {
-        return parent.filter((_, i) => i !== finalPath);
-      }
-      const { [finalPath]: remove, ...rest } = parent;
-      return rest;
-    }
-    const key = path.shift();
-    if (typeof key === "string" || typeof key === "number" && !Array.isArray(parent)) {
-      if (typeof parent === "object") {
-        return {
-          ...parent,
-          [key]: doDelete(parent[key])
-        };
-      }
-    }
-    if (typeof key === "number") {
-      if (Array.isArray(parent)) {
-        if (key >= parent.length) {
-          return parent;
-        }
-        const prefix = parent.slice(0, key);
-        return [
-          ...prefix.length ? prefix : new Array(key),
-          doDelete(parent[key]),
-          ...parent.slice(key + 1)
-        ];
-      }
-    }
-    throw new Error("It seems we have created an infinite loop in deleteBy. ");
-  }
-  return doDelete(obj);
-}
-function makePathArray(str) {
-  if (Array.isArray(str)) {
-    return [...str];
-  }
-  if (typeof str !== "string") {
-    throw new Error("Path must be a string.");
-  }
-  const len = str.length;
-  const result = [];
-  let segStart = len > 0 && str.charCodeAt(0) === CC_OPEN ? 1 : 0;
-  let allDigits = true;
-  let prev = -1;
-  for (let i = segStart;i <= len; i++) {
-    const char = i < len ? str.charCodeAt(i) : -1;
-    if (i === len || char === CC_DOT || char === CC_OPEN || char === CC_CLOSE) {
-      const segLen = i - segStart;
-      if (segLen > 0) {
-        const treatAsNumber = allDigits && (segLen === 1 || str.charCodeAt(segStart) !== CC_ZERO);
-        const seg = str.slice(segStart, i);
-        if (treatAsNumber) {
-          const num = parseInt(seg, 10);
-          if (segLen <= 15 || String(num) === seg) {
-            result.push(num);
-          } else {
-            result.push(seg);
-          }
-        } else {
-          result.push(seg);
-        }
-      } else if (prev !== CC_CLOSE && !(prev === -1 && char === CC_CLOSE) && !(prev === char && (char === CC_DOT || char === CC_OPEN))) {
-        result.push("");
-      }
-      segStart = i + 1;
-      allDigits = true;
-    } else if (char < CC_ZERO || char > CC_NINE) {
-      allDigits = false;
-    }
-    prev = char;
-  }
-  if (!result.length)
-    result.push("");
-  return result;
-}
-function isNonEmptyArray(obj) {
-  return !(Array.isArray(obj) && obj.length === 0);
-}
-function getSyncValidatorArray(cause, options) {
-  const runValidation = (props) => {
-    return props.validators.filter(Boolean).map((validator) => {
-      return {
-        cause: validator.cause,
-        validate: validator.fn
-      };
-    });
-  };
-  return options.validationLogic({
-    form: options.form,
-    group: options.group,
-    validators: options.validators,
-    event: { type: cause, fieldName: options.fieldName, async: false },
-    runValidation
-  });
-}
-function getAsyncValidatorArray(cause, options) {
-  const { asyncDebounceMs } = options;
-  const {
-    onBlurAsyncDebounceMs,
-    onChangeAsyncDebounceMs,
-    onDynamicAsyncDebounceMs
-  } = options.validators || {};
-  const defaultDebounceMs = asyncDebounceMs ?? 0;
-  const runValidation = (props) => {
-    return props.validators.filter(Boolean).map((validator) => {
-      const validatorCause = validator?.cause || cause;
-      let debounceMs = defaultDebounceMs;
-      switch (validatorCause) {
-        case "change":
-          debounceMs = onChangeAsyncDebounceMs ?? defaultDebounceMs;
-          break;
-        case "blur":
-          debounceMs = onBlurAsyncDebounceMs ?? defaultDebounceMs;
-          break;
-        case "dynamic":
-          debounceMs = onDynamicAsyncDebounceMs ?? defaultDebounceMs;
-          break;
-        case "submit":
-          debounceMs = 0;
-          break;
-      }
-      if (cause === "submit") {
-        debounceMs = 0;
-      }
-      return {
-        cause: validatorCause,
-        validate: validator.fn,
-        debounceMs
-      };
-    });
-  };
-  return options.validationLogic({
-    form: options.form,
-    group: options.group,
-    validators: options.validators,
-    event: { type: cause, fieldName: options.fieldName, async: true },
-    runValidation
-  });
-}
-function evaluate(objA, objB) {
-  if (Object.is(objA, objB)) {
-    return true;
-  }
-  if (typeof objA !== "object" || objA === null || typeof objB !== "object" || objB === null) {
-    return false;
-  }
-  if (objA instanceof Date && objB instanceof Date) {
-    return objA.getTime() === objB.getTime();
-  }
-  if (objA instanceof Map && objB instanceof Map) {
-    if (objA.size !== objB.size)
-      return false;
-    for (const [k, v] of objA) {
-      if (!objB.has(k) || !Object.is(v, objB.get(k)))
-        return false;
-    }
-    return true;
-  }
-  if (objA instanceof Set && objB instanceof Set) {
-    if (objA.size !== objB.size)
-      return false;
-    for (const v of objA) {
-      if (!objB.has(v))
-        return false;
-    }
-    return true;
-  }
-  const keysA = Object.keys(objA);
-  const keysB = Object.keys(objB);
-  if (keysA.length !== keysB.length) {
-    return false;
-  }
-  if (keysA.length === 0 && !Array.isArray(objA) && !Array.isArray(objB) && (Object.getPrototypeOf(objA) !== Object.prototype || Object.getPrototypeOf(objB) !== Object.prototype)) {
-    return false;
-  }
-  for (const key of keysA) {
-    if (!keysB.includes(key) || !evaluate(objA[key], objB[key])) {
-      return false;
-    }
-  }
-  return true;
-}
-function mergeOpts(originalOpts, overrides) {
-  if (originalOpts === undefined || originalOpts === null) {
-    return overrides;
-  }
-  return { ...originalOpts, ...overrides };
-}
-function uuid() {
-  let i = 0;
-  let num;
-  let out = "";
-  if (!BUFFER || IDX + 16 > 256) {
-    BUFFER = new Array(256);
-    i = 256;
-    while (i--) {
-      BUFFER[i] = 256 * Math.random() | 0;
-    }
-    i = 0;
-    IDX = 0;
-  }
-  for (;i < 16; i++) {
-    num = BUFFER[IDX + i];
-    if (i === 6)
-      out += HEX[num & 15 | 64];
-    else if (i === 8)
-      out += HEX[num & 63 | 128];
-    else
-      out += HEX[num];
-    if (i & 1 && i > 1 && i < 11)
-      out += "-";
-  }
-  IDX++;
-  return out;
-}
-function isFieldInGroup(groupName, fieldName) {
-  return fieldName === groupName || fieldName.startsWith(`${groupName}.`) || fieldName.startsWith(`${groupName}[`);
-}
-var CC_DOT = 46, CC_OPEN = 91, CC_CLOSE = 93, CC_ZERO = 48, CC_NINE = 57, isGlobalFormValidationError = (error) => {
-  return !!error && typeof error === "object" && "fields" in error;
-}, determineFormLevelErrorSourceAndValue = ({
-  newFormValidatorError,
-  isPreviousErrorFromFormValidator,
-  previousErrorValue
-}) => {
-  if (newFormValidatorError) {
-    return { newErrorValue: newFormValidatorError, newSource: "form" };
-  }
-  if (isPreviousErrorFromFormValidator) {
-    return { newErrorValue: undefined, newSource: undefined };
-  }
-  if (previousErrorValue) {
-    return { newErrorValue: previousErrorValue, newSource: "field" };
-  }
-  return { newErrorValue: undefined, newSource: undefined };
-}, determineFieldLevelErrorSourceAndValue = ({
-  formLevelError,
-  fieldLevelError
-}) => {
-  if (fieldLevelError) {
-    return { newErrorValue: fieldLevelError, newSource: "field" };
-  }
-  if (formLevelError) {
-    return { newErrorValue: formLevelError, newSource: "form" };
-  }
-  return { newErrorValue: undefined, newSource: undefined };
-}, IDX = 256, HEX, BUFFER, throttleFormState;
-var init_utils3 = __esm(() => {
-  init_dist5();
-  init_EventClient();
-  HEX = [];
-  while (IDX--) {
-    HEX[IDX] = (IDX + 256).toString(16).substring(1);
-  }
-  throttleFormState = liteThrottle((form) => formEventClient.emit("form-state", {
-    id: form.formId,
-    state: form.store.state
-  }), {
-    wait: 300
-  });
-});
-
-// node_modules/@tanstack/form-core/dist/esm/ValidationLogic.js
-var revalidateLogic = ({
-  mode = "submit",
-  modeAfterSubmission = "change"
-} = {}) => (props) => {
-  const validatorNames = Object.keys(props.validators ?? {});
-  if (validatorNames.length === 0) {
-    return props.runValidation({
-      validators: [],
-      form: props.form
-    });
-  }
-  const dynamicValidator = {
-    fn: props.event.async ? props.validators["onDynamicAsync"] : props.validators["onDynamic"],
-    cause: "dynamic"
-  };
-  const validatorsToAdd = [];
-  const submissionAttempts = props.group ? props.group.state.meta.submissionAttempts : props.form.state.submissionAttempts;
-  const modeToWatch = submissionAttempts === 0 ? mode : modeAfterSubmission;
-  if ([modeToWatch, "submit"].includes(props.event.type)) {
-    validatorsToAdd.push(dynamicValidator);
-  }
-  let defaultValidators = [];
-  defaultValidationLogic({
-    ...props,
-    runValidation: (vProps) => {
-      defaultValidators = vProps.validators;
-    }
-  });
-  if (validatorsToAdd.length === 0) {
-    return props.runValidation({
-      validators: defaultValidators,
-      form: props.form
-    });
-  }
-  return props.runValidation({
-    validators: [...defaultValidators, ...validatorsToAdd],
-    form: props.form
-  });
-}, defaultValidationLogic = (props) => {
-  if (!props.validators) {
-    return props.runValidation({
-      validators: [],
-      form: props.form
-    });
-  }
-  const isAsync = props.event.async;
-  const onMountValidator = isAsync ? undefined : { fn: props.validators.onMount, cause: "mount" };
-  const onChangeValidator = {
-    fn: isAsync ? props.validators.onChangeAsync : props.validators.onChange,
-    cause: "change"
-  };
-  const onBlurValidator = {
-    fn: isAsync ? props.validators.onBlurAsync : props.validators.onBlur,
-    cause: "blur"
-  };
-  const onSubmitValidator = {
-    fn: isAsync ? props.validators.onSubmitAsync : props.validators.onSubmit,
-    cause: "submit"
-  };
-  const onServerValidator = isAsync ? undefined : { fn: () => {
-    return;
-  }, cause: "server" };
-  switch (props.event.type) {
-    case "mount": {
-      return props.runValidation({
-        validators: [onMountValidator],
-        form: props.form
-      });
-    }
-    case "submit": {
-      return props.runValidation({
-        validators: [
-          onChangeValidator,
-          onBlurValidator,
-          onSubmitValidator,
-          onServerValidator
-        ],
-        form: props.form
-      });
-    }
-    case "server": {
-      return props.runValidation({
-        validators: [],
-        form: props.form
-      });
-    }
-    case "blur": {
-      return props.runValidation({
-        validators: [onBlurValidator, onServerValidator],
-        form: props.form
-      });
-    }
-    case "change": {
-      return props.runValidation({
-        validators: [onChangeValidator, onServerValidator],
-        form: props.form
-      });
-    }
-    default: {
-      throw new Error(`Unknown validation event type: ${props.event.type}`);
-    }
-  }
-};
-var init_ValidationLogic = () => {};
-
-// node_modules/@tanstack/form-core/dist/esm/standardSchemaValidator.js
-function prefixSchemaToErrors(issues, formValue) {
-  const schema = /* @__PURE__ */ new Map;
-  for (const issue of issues) {
-    const issuePath = issue.path ?? [];
-    let currentFormValue = formValue;
-    let path = "";
-    for (let i = 0;i < issuePath.length; i++) {
-      const pathSegment = issuePath[i];
-      if (pathSegment === undefined)
-        continue;
-      const segment = typeof pathSegment === "object" ? pathSegment.key : pathSegment;
-      const segmentAsNumber = Number(segment);
-      if (Array.isArray(currentFormValue) && !Number.isNaN(segmentAsNumber)) {
-        path += `[${segmentAsNumber}]`;
-      } else {
-        path += (i > 0 ? "." : "") + String(segment);
-      }
-      if (typeof currentFormValue === "object" && currentFormValue !== null) {
-        currentFormValue = currentFormValue[segment];
-      } else {
-        currentFormValue = undefined;
-      }
-    }
-    schema.set(path, (schema.get(path) ?? []).concat(issue));
-  }
-  return Object.fromEntries(schema);
-}
-var transformFormIssues = (issues, formValue) => {
-  const schemaErrors = prefixSchemaToErrors(issues, formValue);
-  return {
-    form: schemaErrors,
-    fields: schemaErrors
-  };
-}, standardSchemaValidators, isStandardSchemaValidator = (validator) => !!validator && ("~standard" in validator);
-var init_standardSchemaValidator = __esm(() => {
-  standardSchemaValidators = {
-    validate({
-      value,
-      validationSource
-    }, schema) {
-      const result = schema["~standard"].validate(value);
-      if (result instanceof Promise) {
-        throw new Error("async function passed to sync validator");
-      }
-      if (!result.issues)
-        return;
-      if (validationSource === "field") {
-        return result.issues;
-      }
-      return transformFormIssues(result.issues, value);
-    },
-    async validateAsync({
-      value,
-      validationSource
-    }, schema) {
-      const result = await schema["~standard"].validate(value);
-      if (!result.issues)
-        return;
-      if (validationSource === "field") {
-        return result.issues;
-      }
-      return transformFormIssues(result.issues, value);
-    }
-  };
-});
-
-// node_modules/@tanstack/form-core/dist/esm/metaHelper.js
-function metaHelper(formApi) {
-  function bumpArrayVersion(field) {
-    const currentMeta = formApi.getFieldMeta(field) ?? defaultFieldMeta;
-    formApi.setFieldMeta(field, {
-      ...currentMeta,
-      _arrayVersion: (currentMeta._arrayVersion || 0) + 1
-    });
-  }
-  function handleArrayMove(field, fromIndex, toIndex) {
-    bumpArrayVersion(field);
-    const affectedFields = getAffectedFields(field, fromIndex, "move", toIndex);
-    const startIndex = Math.min(fromIndex, toIndex);
-    const endIndex = Math.max(fromIndex, toIndex);
-    for (let i = startIndex;i <= endIndex; i++) {
-      affectedFields.push(getFieldPath(field, i));
-    }
-    const fromFields = Object.keys(formApi.fieldInfo).reduce((fieldMap, fieldKey) => {
-      if (fieldKey.startsWith(getFieldPath(field, fromIndex))) {
-        fieldMap.set(fieldKey, formApi.getFieldMeta(fieldKey));
-      }
-      return fieldMap;
-    }, /* @__PURE__ */ new Map);
-    shiftMeta(affectedFields, fromIndex < toIndex ? "up" : "down");
-    Object.keys(formApi.fieldInfo).filter((fieldKey) => fieldKey.startsWith(getFieldPath(field, toIndex))).forEach((fieldKey) => {
-      const fromKey = fieldKey.replace(getFieldPath(field, toIndex), getFieldPath(field, fromIndex));
-      const fromMeta = fromFields.get(fromKey);
-      if (fromMeta) {
-        formApi.setFieldMeta(fieldKey, fromMeta);
-      }
-    });
-  }
-  function handleArrayRemove(field, index) {
-    bumpArrayVersion(field);
-    const affectedFields = getAffectedFields(field, index, "remove");
-    shiftMeta(affectedFields, "up");
-  }
-  function handleArraySwap(field, index, secondIndex) {
-    bumpArrayVersion(field);
-    const affectedFields = getAffectedFields(field, index, "swap", secondIndex);
-    affectedFields.forEach((fieldKey) => {
-      if (!fieldKey.toString().startsWith(getFieldPath(field, index))) {
-        return;
-      }
-      const swappedKey = fieldKey.toString().replace(getFieldPath(field, index), getFieldPath(field, secondIndex));
-      const [meta1, meta2] = [
-        formApi.getFieldMeta(fieldKey),
-        formApi.getFieldMeta(swappedKey)
-      ];
-      if (meta1)
-        formApi.setFieldMeta(swappedKey, meta1);
-      if (meta2)
-        formApi.setFieldMeta(fieldKey, meta2);
-    });
-  }
-  function handleArrayInsert(field, insertIndex) {
-    bumpArrayVersion(field);
-    const affectedFields = getAffectedFields(field, insertIndex, "insert");
-    shiftMeta(affectedFields, "down");
-    affectedFields.forEach((fieldKey) => {
-      if (fieldKey.toString().startsWith(getFieldPath(field, insertIndex))) {
-        formApi.setFieldMeta(fieldKey, getEmptyFieldMeta());
-      }
-    });
-  }
-  function getFieldPath(field, index) {
-    return `${field}[${index}]`;
-  }
-  function getAffectedFields(field, index, mode, secondIndex) {
-    const affectedFieldKeys = [getFieldPath(field, index)];
-    switch (mode) {
-      case "swap":
-        affectedFieldKeys.push(getFieldPath(field, secondIndex));
-        break;
-      case "move": {
-        const [startIndex, endIndex] = [
-          Math.min(index, secondIndex),
-          Math.max(index, secondIndex)
-        ];
-        for (let i = startIndex;i <= endIndex; i++) {
-          affectedFieldKeys.push(getFieldPath(field, i));
-        }
-        break;
-      }
-      default: {
-        const currentValue = formApi.getFieldValue(field);
-        const fieldItems = Array.isArray(currentValue) ? currentValue.length : 0;
-        for (let i = index + 1;i < fieldItems; i++) {
-          affectedFieldKeys.push(getFieldPath(field, i));
-        }
-        break;
-      }
-    }
-    return Object.keys(formApi.fieldInfo).filter((fieldKey) => affectedFieldKeys.some((key) => fieldKey.startsWith(key)));
-  }
-  function updateIndex(fieldKey, direction) {
-    return fieldKey.replace(/\[(\d+)\]/, (_, num) => {
-      const currIndex = parseInt(num, 10);
-      const newIndex = direction === "up" ? currIndex + 1 : Math.max(0, currIndex - 1);
-      return `[${newIndex}]`;
-    });
-  }
-  function shiftMeta(fields, direction) {
-    const sortedFields = direction === "up" ? fields : [...fields].reverse();
-    sortedFields.forEach((fieldKey) => {
-      const nextFieldKey = updateIndex(fieldKey.toString(), direction);
-      const nextFieldMeta = formApi.getFieldMeta(nextFieldKey);
-      if (nextFieldMeta) {
-        formApi.setFieldMeta(fieldKey, nextFieldMeta);
-      } else {
-        formApi.setFieldMeta(fieldKey, getEmptyFieldMeta());
-      }
-    });
-  }
-  const getEmptyFieldMeta = () => defaultFieldMeta;
-  return {
-    bumpArrayVersion,
-    handleArrayMove,
-    handleArrayRemove,
-    handleArraySwap,
-    handleArrayInsert
-  };
-}
-var defaultFieldMeta;
-var init_metaHelper = __esm(() => {
-  defaultFieldMeta = {
-    isValidating: false,
-    isTouched: false,
-    isBlurred: false,
-    isDirty: false,
-    isPristine: true,
-    isValid: true,
-    isDefaultValue: true,
-    errors: [],
-    errorMap: {},
-    errorSourceMap: {},
-    _arrayVersion: 0,
-    _pendingValidationsCount: 0
-  };
-});
-
-// node_modules/@tanstack/form-core/dist/esm/FormApi.js
-function getDefaultFormState(defaultState) {
-  return {
-    values: defaultState.values ?? {},
-    errorMap: defaultState.errorMap ?? {},
-    fieldMetaBase: defaultState.fieldMetaBase ?? {},
-    formGroupStateBase: defaultState.formGroupStateBase ?? {},
-    isSubmitted: defaultState.isSubmitted ?? false,
-    isSubmitting: defaultState.isSubmitting ?? false,
-    isValidating: defaultState.isValidating ?? false,
-    submissionAttempts: defaultState.submissionAttempts ?? 0,
-    isSubmitSuccessful: defaultState.isSubmitSuccessful ?? false,
-    validationMetaMap: defaultState.validationMetaMap ?? {
-      onChange: undefined,
-      onBlur: undefined,
-      onSubmit: undefined,
-      onMount: undefined,
-      onServer: undefined,
-      onDynamic: undefined
-    }
-  };
-}
-
-class FormApi {
-  constructor(opts) {
-    this.options = {};
-    this.fieldInfo = {};
-    this.formGroupApis = /* @__PURE__ */ new Set;
-    this.mount = () => {
-      const cleanupDevtoolBroadcast = this.store.subscribe(() => {
-        throttleFormState(this);
-      });
-      const cleanupFormStateListener = formEventClient.on("request-form-state", (e) => {
-        if (e.payload.id === this._formId) {
-          formEventClient.emit("form-api", {
-            id: this._formId,
-            state: this.store.state,
-            options: this.options
-          });
-        }
-      });
-      const cleanupFormResetListener = formEventClient.on("request-form-reset", (e) => {
-        if (e.payload.id === this._formId) {
-          this.reset();
-        }
-      });
-      const cleanupFormForceSubmitListener = formEventClient.on("request-form-force-submit", (e) => {
-        if (e.payload.id === this._formId) {
-          this._devtoolsSubmissionOverride = true;
-          this.handleSubmit();
-          this._devtoolsSubmissionOverride = false;
-        }
-      });
-      const cleanup = () => {
-        cleanupFormForceSubmitListener();
-        cleanupFormResetListener();
-        cleanupFormStateListener();
-        cleanupDevtoolBroadcast.unsubscribe();
-        formEventClient.emit("form-unmounted", {
-          id: this._formId
-        });
-      };
-      this.options.listeners?.onMount?.({ formApi: this });
-      const { onMount } = this.options.validators || {};
-      formEventClient.emit("form-api", {
-        id: this._formId,
-        state: this.store.state,
-        options: this.options
-      });
-      if (!onMount)
-        return cleanup;
-      this.validateSync("mount");
-      return cleanup;
-    };
-    this.update = (options) => {
-      if (!options)
-        return;
-      const oldOptions = this.options;
-      this.options = options;
-      const shouldUpdateValues = options.defaultValues && !evaluate(options.defaultValues, oldOptions.defaultValues) && !this.state.isTouched;
-      const shouldUpdateState = !evaluate(options.defaultState, oldOptions.defaultState) && !this.state.isTouched;
-      if (!shouldUpdateValues && !shouldUpdateState)
-        return;
-      batch(() => {
-        this.baseStore.setState(() => getDefaultFormState(Object.assign({}, this.state, shouldUpdateState ? options.defaultState : {}, shouldUpdateValues ? {
-          values: options.defaultValues
-        } : {})));
-      });
-      if (shouldUpdateValues) {
-        const helper = metaHelper(this);
-        for (const fieldKey of Object.keys(this.fieldInfo)) {
-          if (Array.isArray(this.getFieldValue(fieldKey))) {
-            helper.bumpArrayVersion(fieldKey);
-          }
-        }
-      }
-      formEventClient.emit("form-api", {
-        id: this._formId,
-        state: this.store.state,
-        options: this.options
-      });
-    };
-    this.reset = (values, opts2) => {
-      const { fieldMeta: currentFieldMeta } = this.state;
-      const fieldMetaBase = this.resetFieldMeta(currentFieldMeta);
-      if (values && !opts2?.keepDefaultValues) {
-        this.options = {
-          ...this.options,
-          defaultValues: values
-        };
-      }
-      this.baseStore.setState(() => {
-        let nextValues = values ?? this.options.defaultValues ?? this.options.defaultState?.values;
-        if (!values) {
-          Object.values(this.fieldInfo).forEach((fieldInfo) => {
-            if (fieldInfo.instance && fieldInfo.instance.options.defaultValue !== undefined) {
-              nextValues = setBy(nextValues, fieldInfo.instance.name, fieldInfo.instance.options.defaultValue);
-            }
-          });
-        }
-        return getDefaultFormState({
-          ...this.options.defaultState,
-          values: nextValues,
-          fieldMetaBase
-        });
-      });
-    };
-    this.validateAllFields = async (cause) => {
-      const fieldValidationPromises = [];
-      batch(() => {
-        Object.values(this.fieldInfo).forEach((field) => {
-          if (!field.instance)
-            return;
-          const fieldInstance = field.instance;
-          fieldValidationPromises.push(Promise.resolve().then(() => fieldInstance.validate(cause, {
-            skipFormValidation: true,
-            skipGroupValidation: true
-          })));
-          if (!field.instance.store.state.meta.isTouched) {
-            field.instance.setMeta((prev) => ({ ...prev, isTouched: true }));
-          }
-        });
-      });
-      const fieldErrorMapMap = await Promise.all(fieldValidationPromises);
-      return fieldErrorMapMap.flat();
-    };
-    this.validateArrayFieldsStartingFrom = async (field, index, cause) => {
-      const currentValue = this.getFieldValue(field);
-      const lastIndex = Array.isArray(currentValue) ? Math.max(currentValue.length - 1, 0) : null;
-      const fieldKeysToValidate = [`${field}[${index}]`];
-      for (let i = index + 1;i <= (lastIndex ?? 0); i++) {
-        fieldKeysToValidate.push(`${field}[${i}]`);
-      }
-      const fieldsToValidate = Object.keys(this.fieldInfo).filter((fieldKey) => fieldKeysToValidate.some((key) => fieldKey.startsWith(key)));
-      const fieldValidationPromises = [];
-      batch(() => {
-        fieldsToValidate.forEach((nestedField) => {
-          fieldValidationPromises.push(Promise.resolve().then(() => this.validateField(nestedField, cause)));
-        });
-      });
-      const fieldErrorMapMap = await Promise.all(fieldValidationPromises);
-      return fieldErrorMapMap.flat();
-    };
-    this.validateField = (field, cause) => {
-      const fieldInstance = this.fieldInfo[field]?.instance;
-      if (!fieldInstance) {
-        const { hasErrored } = this.validateSync(cause);
-        if (hasErrored && !this.options.asyncAlways) {
-          return this.getFieldMeta(field)?.errors ?? [];
-        }
-        return this.validateAsync(cause).then(() => {
-          return this.getFieldMeta(field)?.errors ?? [];
-        });
-      }
-      if (!fieldInstance.store.state.meta.isTouched) {
-        fieldInstance.setMeta((prev) => ({ ...prev, isTouched: true }));
-      }
-      return fieldInstance.validate(cause);
-    };
-    this.validateSync = (cause, validateOpts) => {
-      const validates = getSyncValidatorArray(cause, {
-        ...this.options,
-        form: this,
-        group: validateOpts?.group,
-        validationLogic: this.options.validationLogic || defaultValidationLogic
-      });
-      let hasErrored = false;
-      const currentValidationErrorMap = {};
-      batch(() => {
-        for (const validateObj of validates) {
-          if (!validateObj.validate)
-            continue;
-          const rawError = this.runValidator({
-            validate: validateObj.validate,
-            value: {
-              value: this.state.values,
-              formApi: this,
-              validationSource: "form"
-            },
-            type: "validate"
-          });
-          const { formError, fieldErrors } = normalizeError(rawError);
-          const errorMapKey = getErrorMapKey(validateObj.cause);
-          let allFieldsToProcess = /* @__PURE__ */ new Set([
-            ...Object.keys(this.state.fieldMeta),
-            ...Object.keys(fieldErrors || {})
-          ]);
-          if (validateOpts?.filterFieldNames) {
-            allFieldsToProcess = new Set([...allFieldsToProcess].filter(validateOpts.filterFieldNames));
-          }
-          for (const field of allFieldsToProcess) {
-            if (this.baseStore.state.fieldMetaBase[field] === undefined && !fieldErrors?.[field]) {
-              continue;
-            }
-            const fieldMeta = this.getFieldMeta(field) ?? defaultFieldMeta;
-            const {
-              errorMap: currentErrorMap,
-              errorSourceMap: currentErrorMapSource
-            } = fieldMeta;
-            const newFormValidatorError = fieldErrors?.[field];
-            const { newErrorValue, newSource } = determineFormLevelErrorSourceAndValue({
-              newFormValidatorError,
-              isPreviousErrorFromFormValidator: currentErrorMapSource?.[errorMapKey] === "form",
-              previousErrorValue: currentErrorMap?.[errorMapKey]
-            });
-            if (newSource === "form") {
-              currentValidationErrorMap[field] = {
-                ...currentValidationErrorMap[field],
-                [errorMapKey]: newFormValidatorError
-              };
-            }
-            if (currentErrorMap?.[errorMapKey] !== newErrorValue) {
-              this.setFieldMeta(field, (prev = defaultFieldMeta) => ({
-                ...prev,
-                errorMap: {
-                  ...prev.errorMap,
-                  [errorMapKey]: newErrorValue
-                },
-                errorSourceMap: {
-                  ...prev.errorSourceMap,
-                  [errorMapKey]: newSource
-                }
-              }));
-            }
-          }
-          if (!validateOpts?.dontUpdateFormErrorMap) {
-            if (this.state.errorMap?.[errorMapKey] !== formError) {
-              this.baseStore.setState((prev) => ({
-                ...prev,
-                errorMap: {
-                  ...prev.errorMap,
-                  [errorMapKey]: formError
-                }
-              }));
-            }
-          }
-          if (formError || fieldErrors) {
-            hasErrored = true;
-          }
-        }
-        if (validateOpts?.dontUpdateFormErrorMap) {
-          return;
-        }
-        const submitErrKey = getErrorMapKey("submit");
-        if (this.state.errorMap?.[submitErrKey] && cause !== "submit" && !hasErrored) {
-          this.baseStore.setState((prev) => ({
-            ...prev,
-            errorMap: {
-              ...prev.errorMap,
-              [submitErrKey]: undefined
-            }
-          }));
-        }
-        const serverErrKey = getErrorMapKey("server");
-        if (this.state.errorMap?.[serverErrKey] && cause !== "server" && !hasErrored) {
-          this.baseStore.setState((prev) => ({
-            ...prev,
-            errorMap: {
-              ...prev.errorMap,
-              [serverErrKey]: undefined
-            }
-          }));
-        }
-      });
-      return { hasErrored, fieldsErrorMap: currentValidationErrorMap };
-    };
-    this.validateAsync = async (cause, validateOpts) => {
-      const validates = getAsyncValidatorArray(cause, {
-        ...this.options,
-        form: this,
-        group: validateOpts?.group,
-        validationLogic: this.options.validationLogic || defaultValidationLogic
-      });
-      if (!this.state.isFormValidating) {
-        this.baseStore.setState((prev) => ({ ...prev, isFormValidating: true }));
-      }
-      const promises = [];
-      let fieldErrorsFromFormValidators;
-      for (const validateObj of validates) {
-        if (!validateObj.validate)
-          continue;
-        const key = getErrorMapKey(validateObj.cause);
-        const fieldValidatorMeta = this.state.validationMetaMap[key];
-        fieldValidatorMeta?.lastAbortController.abort();
-        const controller = new AbortController;
-        this.state.validationMetaMap[key] = {
-          lastAbortController: controller
-        };
-        promises.push(new Promise(async (resolve) => {
-          let rawError;
-          try {
-            rawError = await new Promise((rawResolve, rawReject) => {
-              setTimeout(async () => {
-                if (controller.signal.aborted)
-                  return rawResolve(undefined);
-                try {
-                  rawResolve(await this.runValidator({
-                    validate: validateObj.validate,
-                    value: {
-                      value: this.state.values,
-                      formApi: this,
-                      validationSource: "form",
-                      signal: controller.signal
-                    },
-                    type: "validateAsync"
-                  }));
-                } catch (e) {
-                  rawReject(e);
-                }
-              }, validateObj.debounceMs);
-            });
-          } catch (e) {
-            rawError = e;
-          }
-          const { formError, fieldErrors: fieldErrorsFromNormalizeError } = normalizeError(rawError);
-          if (fieldErrorsFromNormalizeError) {
-            fieldErrorsFromFormValidators = fieldErrorsFromFormValidators ? {
-              ...fieldErrorsFromFormValidators,
-              ...fieldErrorsFromNormalizeError
-            } : fieldErrorsFromNormalizeError;
-          }
-          const errorMapKey = getErrorMapKey(validateObj.cause);
-          const allFieldsToProcess = /* @__PURE__ */ new Set([
-            ...Object.keys(this.state.fieldMeta),
-            ...Object.keys(fieldErrorsFromFormValidators || {})
-          ]);
-          let fields = Array.from(allFieldsToProcess);
-          if (validateOpts?.filterFieldNames) {
-            fields = fields.filter(validateOpts.filterFieldNames);
-          }
-          for (const field of fields) {
-            if (this.baseStore.state.fieldMetaBase[field] === undefined && !fieldErrorsFromFormValidators?.[field]) {
-              continue;
-            }
-            const fieldMeta = this.getFieldMeta(field) ?? defaultFieldMeta;
-            const {
-              errorMap: currentErrorMap,
-              errorSourceMap: currentErrorMapSource
-            } = fieldMeta;
-            const newFormValidatorError = fieldErrorsFromFormValidators?.[field];
-            const { newErrorValue, newSource } = determineFormLevelErrorSourceAndValue({
-              newFormValidatorError,
-              isPreviousErrorFromFormValidator: currentErrorMapSource?.[errorMapKey] === "form",
-              previousErrorValue: currentErrorMap?.[errorMapKey]
-            });
-            if (currentErrorMap?.[errorMapKey] !== newErrorValue) {
-              this.setFieldMeta(field, (prev = defaultFieldMeta) => ({
-                ...prev,
-                errorMap: {
-                  ...prev.errorMap,
-                  [errorMapKey]: newErrorValue
-                },
-                errorSourceMap: {
-                  ...prev.errorSourceMap,
-                  [errorMapKey]: newSource
-                }
-              }));
-            }
-          }
-          if (!validateOpts?.dontUpdateFormErrorMap) {
-            this.baseStore.setState((prev) => ({
-              ...prev,
-              errorMap: {
-                ...prev.errorMap,
-                [errorMapKey]: formError
-              }
-            }));
-          }
-          resolve(fieldErrorsFromFormValidators ? { fieldErrors: fieldErrorsFromFormValidators, errorMapKey } : undefined);
-        }));
-      }
-      let results = [];
-      const fieldsErrorMap = {};
-      if (promises.length) {
-        results = await Promise.all(promises);
-        for (const fieldValidationResult of results) {
-          if (fieldValidationResult?.fieldErrors) {
-            const { errorMapKey } = fieldValidationResult;
-            for (const [field, fieldError] of Object.entries(fieldValidationResult.fieldErrors)) {
-              const oldErrorMap = fieldsErrorMap[field] || {};
-              const newErrorMap = {
-                ...oldErrorMap,
-                [errorMapKey]: fieldError
-              };
-              fieldsErrorMap[field] = newErrorMap;
-            }
-          }
-        }
-      }
-      this.baseStore.setState((prev) => ({
-        ...prev,
-        isFormValidating: false
-      }));
-      return fieldsErrorMap;
-    };
-    this.validate = (cause, validateOpts) => {
-      const { hasErrored, fieldsErrorMap } = this.validateSync(cause, validateOpts);
-      if (hasErrored && !this.options.asyncAlways) {
-        return fieldsErrorMap;
-      }
-      return this.validateAsync(cause, validateOpts);
-    };
-    this._handleSubmit = async (submitMeta) => {
-      this.baseStore.setState((old) => ({
-        ...old,
-        isSubmitted: false,
-        submissionAttempts: old.submissionAttempts + 1,
-        isSubmitSuccessful: false
-      }));
-      batch(() => {
-        Object.values(this.fieldInfo).forEach((field) => {
-          if (!field.instance)
-            return;
-          if (!field.instance.store.state.meta.isTouched) {
-            field.instance.setMeta((prev) => ({ ...prev, isTouched: true }));
-          }
-        });
-      });
-      const submitMetaArg = submitMeta ?? this.options.onSubmitMeta;
-      if (!this.state.canSubmit && !this._devtoolsSubmissionOverride) {
-        if (this.baseStore.state.submissionAttempts <= 1) {
-          this.options.onSubmitInvalid?.({
-            value: this.state.values,
-            formApi: this,
-            meta: submitMetaArg
-          });
-          return;
-        }
-      }
-      this.baseStore.setState((d) => ({ ...d, isSubmitting: true }));
-      const done = () => {
-        this.baseStore.setState((prev) => ({ ...prev, isSubmitting: false }));
-      };
-      await this.validateAllFields("submit");
-      if (!this.state.isFieldsValid) {
-        done();
-        this.options.onSubmitInvalid?.({
-          value: this.state.values,
-          formApi: this,
-          meta: submitMetaArg
-        });
-        formEventClient.emit("form-submission", {
-          id: this._formId,
-          submissionAttempt: this.state.submissionAttempts,
-          successful: false,
-          stage: "validateAllFields",
-          errors: Object.values(this.state.fieldMeta).map((meta) => meta.errors).flat()
-        });
-        return;
-      }
-      await this.validate("submit");
-      if (!this.state.isValid) {
-        done();
-        this.options.onSubmitInvalid?.({
-          value: this.state.values,
-          formApi: this,
-          meta: submitMetaArg
-        });
-        formEventClient.emit("form-submission", {
-          id: this._formId,
-          submissionAttempt: this.state.submissionAttempts,
-          successful: false,
-          stage: "validate",
-          errors: this.state.errors
-        });
-        return;
-      }
-      batch(() => {
-        Object.values(this.fieldInfo).forEach((field) => {
-          field.instance?.triggerOnSubmitListener();
-        });
-      });
-      this.options.listeners?.onSubmit?.({ formApi: this, meta: submitMetaArg });
-      try {
-        await this.options.onSubmit?.({
-          value: this.state.values,
-          formApi: this,
-          meta: submitMetaArg
-        });
-        batch(() => {
-          this.baseStore.setState((prev) => ({
-            ...prev,
-            isSubmitted: true,
-            isSubmitSuccessful: true
-          }));
-          formEventClient.emit("form-submission", {
-            id: this._formId,
-            submissionAttempt: this.state.submissionAttempts,
-            successful: true
-          });
-          done();
-        });
-      } catch (err) {
-        this.baseStore.setState((prev) => ({
-          ...prev,
-          isSubmitSuccessful: false
-        }));
-        formEventClient.emit("form-submission", {
-          id: this._formId,
-          submissionAttempt: this.state.submissionAttempts,
-          successful: false,
-          stage: "inflight",
-          onError: err
-        });
-        done();
-        throw err;
-      }
-    };
-    this.getFieldValue = (field) => getBy(this.state.values, field);
-    this.getFieldMeta = (field) => {
-      return this.state.fieldMeta[field];
-    };
-    this.getFormGroupMeta = (name) => {
-      return this.formGroupMetaDerived.state[name];
-    };
-    this.getFieldInfo = (field) => {
-      return this.fieldInfo[field] ||= {
-        instance: null,
-        validationMetaMap: {
-          onChange: undefined,
-          onBlur: undefined,
-          onSubmit: undefined,
-          onMount: undefined,
-          onServer: undefined,
-          onDynamic: undefined
-        }
-      };
-    };
-    this.setFieldMeta = (field, updater) => {
-      this.baseStore.setState((prev) => {
-        return {
-          ...prev,
-          fieldMetaBase: {
-            ...prev.fieldMetaBase,
-            [field]: functionalUpdate2(updater, prev.fieldMetaBase[field])
-          }
-        };
-      });
-    };
-    this.resetFieldMeta = (fieldMeta) => {
-      return Object.keys(fieldMeta).reduce((acc, key) => {
-        const fieldKey = key;
-        acc[fieldKey] = defaultFieldMeta;
-        return acc;
-      }, {});
-    };
-    this.setFieldValue = (field, updater, opts2) => {
-      const dontUpdateMeta = opts2?.dontUpdateMeta ?? false;
-      const dontRunListeners = opts2?.dontRunListeners ?? false;
-      const dontValidate = opts2?.dontValidate ?? false;
-      batch(() => {
-        if (!dontUpdateMeta) {
-          this.setFieldMeta(field, (prev) => ({
-            ...prev,
-            isTouched: true,
-            isDirty: true,
-            errorMap: {
-              ...prev?.errorMap,
-              onMount: undefined
-            }
-          }));
-        }
-        this.baseStore.setState((prev) => {
-          return {
-            ...prev,
-            values: setBy(prev.values, field, updater)
-          };
-        });
-      });
-      if (!dontRunListeners) {
-        this.getFieldInfo(field).instance?.triggerOnChangeListener();
-      }
-      if (!dontValidate) {
-        this.validateField(field, "change");
-      }
-    };
-    this.deleteField = (field) => {
-      const subFieldsToDelete = Object.keys(this.fieldInfo).filter((f) => {
-        const fieldStr = field.toString();
-        return f.startsWith(`${fieldStr}.`) || f.startsWith(`${fieldStr}[`);
-      });
-      const fieldsToDelete = [...subFieldsToDelete, field];
-      this.baseStore.setState((prev) => {
-        const newState = { ...prev };
-        fieldsToDelete.forEach((f) => {
-          newState.values = deleteBy(newState.values, f);
-          delete this.fieldInfo[f];
-          delete newState.fieldMetaBase[f];
-        });
-        return newState;
-      });
-    };
-    this.pushFieldValue = (field, value, options) => {
-      this.setFieldValue(field, (prev) => [...Array.isArray(prev) ? prev : [], value], options);
-      metaHelper(this).bumpArrayVersion(field);
-    };
-    this.insertFieldValue = async (field, index, value, options) => {
-      this.setFieldValue(field, (prev) => {
-        return [
-          ...prev.slice(0, index),
-          value,
-          ...prev.slice(index)
-        ];
-      }, mergeOpts(options, { dontValidate: true }));
-      const dontValidate = options?.dontValidate ?? false;
-      if (!dontValidate) {
-        await this.validateField(field, "change");
-      }
-      metaHelper(this).handleArrayInsert(field, index);
-      if (!dontValidate) {
-        await this.validateArrayFieldsStartingFrom(field, index, "change");
-      }
-    };
-    this.replaceFieldValue = async (field, index, value, options) => {
-      this.setFieldValue(field, (prev) => {
-        return prev.map((d, i) => i === index ? value : d);
-      }, mergeOpts(options, { dontValidate: true }));
-      metaHelper(this).bumpArrayVersion(field);
-      const dontValidate = options?.dontValidate ?? false;
-      if (!dontValidate) {
-        await this.validateField(field, "change");
-        await this.validateArrayFieldsStartingFrom(field, index, "change");
-      }
-    };
-    this.removeFieldValue = async (field, index, options) => {
-      const fieldValue = this.getFieldValue(field);
-      const lastIndex = Array.isArray(fieldValue) ? Math.max(fieldValue.length - 1, 0) : null;
-      this.setFieldValue(field, (prev) => {
-        return prev.filter((_d, i) => i !== index);
-      }, mergeOpts(options, { dontValidate: true }));
-      metaHelper(this).handleArrayRemove(field, index);
-      if (lastIndex !== null) {
-        const start = `${field}[${lastIndex}]`;
-        this.deleteField(start);
-      }
-      const dontValidate = options?.dontValidate ?? false;
-      if (!dontValidate) {
-        await this.validateField(field, "change");
-        await this.validateArrayFieldsStartingFrom(field, index, "change");
-      }
-    };
-    this.swapFieldValues = (field, index1, index2, options) => {
-      this.setFieldValue(field, (prev) => {
-        const prev1 = prev[index1];
-        const prev2 = prev[index2];
-        return setBy(setBy(prev, `${index1}`, prev2), `${index2}`, prev1);
-      }, mergeOpts(options, { dontValidate: true }));
-      metaHelper(this).handleArraySwap(field, index1, index2);
-      const dontValidate = options?.dontValidate ?? false;
-      if (!dontValidate) {
-        this.validateField(field, "change");
-        this.validateField(`${field}[${index1}]`, "change");
-        this.validateField(`${field}[${index2}]`, "change");
-      }
-    };
-    this.moveFieldValues = (field, index1, index2, options) => {
-      this.setFieldValue(field, (prev) => {
-        const next = [...prev];
-        next.splice(index2, 0, next.splice(index1, 1)[0]);
-        return next;
-      }, mergeOpts(options, { dontValidate: true }));
-      metaHelper(this).handleArrayMove(field, index1, index2);
-      const dontValidate = options?.dontValidate ?? false;
-      if (!dontValidate) {
-        this.validateField(field, "change");
-        this.validateField(`${field}[${index1}]`, "change");
-        this.validateField(`${field}[${index2}]`, "change");
-      }
-    };
-    this.clearFieldValues = (field, options) => {
-      const fieldValue = this.getFieldValue(field);
-      const lastIndex = Array.isArray(fieldValue) ? Math.max(fieldValue.length - 1, 0) : null;
-      this.setFieldValue(field, [], mergeOpts(options, { dontValidate: true }));
-      metaHelper(this).bumpArrayVersion(field);
-      if (lastIndex !== null) {
-        for (let i = 0;i <= lastIndex; i++) {
-          const fieldKey = `${field}[${i}]`;
-          this.deleteField(fieldKey);
-        }
-      }
-      const dontValidate = options?.dontValidate ?? false;
-      if (!dontValidate) {
-        this.validateField(field, "change");
-      }
-    };
-    this.resetField = (field) => {
-      this.baseStore.setState((prev) => {
-        const fieldDefault = this.getFieldInfo(field).instance?.options.defaultValue;
-        const formDefault = getBy(this.options.defaultValues, field);
-        const targetValue = fieldDefault ?? formDefault;
-        return {
-          ...prev,
-          fieldMetaBase: {
-            ...prev.fieldMetaBase,
-            [field]: defaultFieldMeta
-          },
-          values: targetValue !== undefined ? setBy(prev.values, field, targetValue) : prev.values
-        };
-      });
-    };
-    this.setErrorMap = (errorMap) => {
-      batch(() => {
-        Object.entries(errorMap).forEach(([key, value]) => {
-          const errorMapKey = key;
-          if (isGlobalFormValidationError(value)) {
-            const { formError, fieldErrors } = normalizeError(value);
-            for (const fieldName of Object.keys(this.fieldInfo)) {
-              const fieldMeta = this.getFieldMeta(fieldName);
-              if (!fieldMeta)
-                continue;
-              this.setFieldMeta(fieldName, (prev) => ({
-                ...prev,
-                errorMap: {
-                  ...prev.errorMap,
-                  [errorMapKey]: fieldErrors?.[fieldName]
-                },
-                errorSourceMap: {
-                  ...prev.errorSourceMap,
-                  [errorMapKey]: "form"
-                }
-              }));
-            }
-            this.baseStore.setState((prev) => ({
-              ...prev,
-              errorMap: {
-                ...prev.errorMap,
-                [errorMapKey]: formError
-              }
-            }));
-          } else {
-            this.baseStore.setState((prev) => ({
-              ...prev,
-              errorMap: {
-                ...prev.errorMap,
-                [errorMapKey]: value
-              }
-            }));
-          }
-        });
-      });
-    };
-    this.getAllErrors = () => {
-      return {
-        form: {
-          errors: this.state.errors,
-          errorMap: this.state.errorMap
-        },
-        fields: Object.entries(this.state.fieldMeta).reduce((acc, [fieldName, fieldMeta]) => {
-          if (Object.keys(fieldMeta).length && fieldMeta.errors.length) {
-            acc[fieldName] = {
-              errors: fieldMeta.errors,
-              errorMap: fieldMeta.errorMap
-            };
-          }
-          return acc;
-        }, {})
-      };
-    };
-    this.parseValuesWithSchema = (schema) => {
-      return standardSchemaValidators.validate({ value: this.state.values, validationSource: "form" }, schema);
-    };
-    this.parseValuesWithSchemaAsync = (schema) => {
-      return standardSchemaValidators.validateAsync({ value: this.state.values, validationSource: "form" }, schema);
-    };
-    this.timeoutIds = {
-      validations: {},
-      listeners: {},
-      formListeners: {}
-    };
-    this._formId = opts?.formId ?? uuid();
-    this._devtoolsSubmissionOverride = false;
-    let baseStoreVal = getDefaultFormState({
-      ...opts?.defaultState,
-      values: opts?.defaultValues ?? opts?.defaultState?.values
-    });
-    if (opts?.transform) {
-      baseStoreVal = opts.transform({ state: baseStoreVal }).state;
-      for (const errKey of Object.keys(baseStoreVal.errorMap)) {
-        const errKeyMap = baseStoreVal.errorMap[errKey];
-        if (errKeyMap === undefined || !isGlobalFormValidationError(errKeyMap)) {
-          continue;
-        }
-        for (const fieldName of Object.keys(errKeyMap.fields)) {
-          const fieldErr = errKeyMap.fields[fieldName];
-          if (fieldErr === undefined) {
-            continue;
-          }
-          const existingFieldMeta = baseStoreVal.fieldMetaBase[fieldName];
-          baseStoreVal.fieldMetaBase[fieldName] = {
-            isTouched: false,
-            isValidating: false,
-            isBlurred: false,
-            isDirty: false,
-            _arrayVersion: 0,
-            _pendingValidationsCount: 0,
-            ...existingFieldMeta ?? {},
-            errorSourceMap: {
-              ...existingFieldMeta?.["errorSourceMap"] ?? {},
-              onChange: "form"
-            },
-            errorMap: {
-              ...existingFieldMeta?.["errorMap"] ?? {},
-              [errKey]: fieldErr
-            }
-          };
-        }
-      }
-    }
-    this.baseStore = createStore2(baseStoreVal);
-    let prevBaseStore = undefined;
-    this.fieldMetaDerived = createStore2((prevVal) => {
-      const currBaseStore = this.baseStore.get();
-      let originalMetaCount = 0;
-      const fieldMeta = {};
-      for (const fieldName of Object.keys(currBaseStore.fieldMetaBase)) {
-        const currBaseMeta = currBaseStore.fieldMetaBase[fieldName];
-        const prevBaseMeta = prevBaseStore?.fieldMetaBase[fieldName];
-        const prevFieldInfo = prevVal?.[fieldName];
-        const curFieldVal = getBy(currBaseStore.values, fieldName);
-        let fieldErrors = prevFieldInfo?.errors;
-        if (!prevBaseMeta || currBaseMeta.errorMap !== prevBaseMeta.errorMap) {
-          fieldErrors = Object.values(currBaseMeta.errorMap ?? {}).filter((val) => val !== undefined);
-          const fieldInstance = this.getFieldInfo(fieldName)?.instance;
-          if (!fieldInstance || !fieldInstance.options.disableErrorFlat) {
-            fieldErrors = fieldErrors.flat(1);
-          }
-        }
-        const isFieldValid = !isNonEmptyArray(fieldErrors);
-        const isFieldPristine = !currBaseMeta.isDirty;
-        const isDefaultValue = evaluate(curFieldVal, this.getFieldInfo(fieldName)?.instance?.options.defaultValue ?? getBy(this.options.defaultValues, fieldName));
-        if (prevFieldInfo && prevFieldInfo.isPristine === isFieldPristine && prevFieldInfo.isValid === isFieldValid && prevFieldInfo.isDefaultValue === isDefaultValue && prevFieldInfo.errors === fieldErrors && currBaseMeta === prevBaseMeta) {
-          fieldMeta[fieldName] = prevFieldInfo;
-          originalMetaCount++;
-          continue;
-        }
-        fieldMeta[fieldName] = {
-          ...currBaseMeta,
-          errors: fieldErrors ?? [],
-          isPristine: isFieldPristine,
-          isValid: isFieldValid,
-          isDefaultValue
-        };
-      }
-      if (!Object.keys(currBaseStore.fieldMetaBase).length)
-        return fieldMeta;
-      if (prevVal && originalMetaCount === Object.keys(currBaseStore.fieldMetaBase).length) {
-        return prevVal;
-      }
-      prevBaseStore = this.baseStore.get();
-      return fieldMeta;
-    });
-    this.formGroupMetaDerived = createStore2((prevVal) => {
-      const currBaseStore = this.baseStore.get();
-      const currFieldMeta = this.fieldMetaDerived.get();
-      const result = {};
-      for (const group of this.formGroupApis) {
-        const groupName = group.name;
-        const lifecycle = currBaseStore.formGroupStateBase[groupName] ?? {
-          isSubmitted: false,
-          isSubmitting: false,
-          isValidating: false,
-          submissionAttempts: 0,
-          isSubmitSuccessful: false
-        };
-        const ownFieldMeta = currFieldMeta[groupName];
-        let isFieldsValidating = false;
-        let isFieldsValid = true;
-        let aggIsTouched = false;
-        let aggIsBlurred = false;
-        let aggIsDefaultValue = true;
-        let aggIsDirty = false;
-        for (const fieldName in currFieldMeta) {
-          if (fieldName === groupName)
-            continue;
-          if (!isFieldInGroup(groupName, fieldName))
-            continue;
-          const m = currFieldMeta[fieldName];
-          if (!m)
-            continue;
-          if (m.isValidating)
-            isFieldsValidating = true;
-          if (!m.isValid)
-            isFieldsValid = false;
-          if (m.isTouched)
-            aggIsTouched = true;
-          if (m.isBlurred)
-            aggIsBlurred = true;
-          if (!m.isDefaultValue)
-            aggIsDefaultValue = false;
-          if (m.isDirty)
-            aggIsDirty = true;
-        }
-        const isPristine = !aggIsDirty;
-        const isValidating = !!isFieldsValidating || lifecycle.isValidating;
-        const errorMap = ownFieldMeta?.errorMap ?? {};
-        const errorSourceMap = ownFieldMeta?.errorSourceMap ?? {};
-        const hasOnMountError = Boolean(errorMap.onMount || Object.entries(currFieldMeta).some(([fieldName, field]) => field && fieldName !== groupName && isFieldInGroup(groupName, fieldName) && field.errorMap.onMount));
-        const prevGroupMeta = prevVal?.[groupName];
-        let errors = prevGroupMeta?.errors ?? [];
-        if (!prevGroupMeta || prevGroupMeta.__srcErrorMap !== errorMap) {
-          errors = Object.values(errorMap).reduce((acc, curr) => {
-            if (curr === undefined)
-              return acc;
-            if (curr && typeof curr === "object" && "fields" in curr) {
-              const groupErr = curr.group;
-              if (groupErr !== undefined)
-                acc.push(groupErr);
-              return acc;
-            }
-            acc.push(curr);
-            return acc;
-          }, []);
-        }
-        const isGroupValid = errors.length === 0;
-        const isValid = isFieldsValid && isGroupValid;
-        const submitInvalid = group.options.canSubmitWhenInvalid ?? false;
-        const canSubmit = lifecycle.submissionAttempts === 0 && !aggIsTouched && !hasOnMountError || !isValidating && !lifecycle.isSubmitting && isValid || submitInvalid;
-        if (prevGroupMeta && prevGroupMeta.errorMap === errorMap && prevGroupMeta.errorSourceMap === errorSourceMap && prevGroupMeta.errors === errors && prevGroupMeta.isFieldsValidating === isFieldsValidating && prevGroupMeta.isFieldsValid === isFieldsValid && prevGroupMeta.isGroupValid === isGroupValid && prevGroupMeta.isValid === isValid && prevGroupMeta.canSubmit === canSubmit && prevGroupMeta.isTouched === aggIsTouched && prevGroupMeta.isBlurred === aggIsBlurred && prevGroupMeta.isPristine === isPristine && prevGroupMeta.isDefaultValue === aggIsDefaultValue && prevGroupMeta.isDirty === aggIsDirty && prevGroupMeta.isValidating === isValidating && prevGroupMeta.isSubmitting === lifecycle.isSubmitting && prevGroupMeta.isSubmitted === lifecycle.isSubmitted && prevGroupMeta.submissionAttempts === lifecycle.submissionAttempts && prevGroupMeta.isSubmitSuccessful === lifecycle.isSubmitSuccessful) {
-          result[groupName] = prevGroupMeta;
-          continue;
-        }
-        const meta = {
-          ...lifecycle,
-          errorMap,
-          errorSourceMap,
-          _arrayVersion: ownFieldMeta?._arrayVersion ?? 0,
-          isTouched: aggIsTouched,
-          isBlurred: aggIsBlurred,
-          isDirty: aggIsDirty,
-          isPristine,
-          isDefaultValue: aggIsDefaultValue,
-          isValid,
-          errors,
-          isValidating,
-          isFieldsValidating,
-          isFieldsValid,
-          isGroupValid,
-          canSubmit
-        };
-        Object.defineProperty(meta, "__srcErrorMap", {
-          value: errorMap,
-          enumerable: false,
-          configurable: true
-        });
-        result[groupName] = meta;
-      }
-      return result;
-    });
-    let prevBaseStoreForStore = undefined;
-    this.store = createStore2((prevVal) => {
-      const currBaseStore = this.baseStore.get();
-      const currFieldMeta = this.fieldMetaDerived.get();
-      const fieldMetaValues = Object.values(currFieldMeta).filter(Boolean);
-      const isFieldsValidating = fieldMetaValues.some((field) => field.isValidating);
-      const isFieldsValid = fieldMetaValues.every((field) => field.isValid);
-      const isTouched = fieldMetaValues.some((field) => field.isTouched);
-      const isBlurred = fieldMetaValues.some((field) => field.isBlurred);
-      const isDefaultValue = fieldMetaValues.every((field) => field.isDefaultValue);
-      const shouldInvalidateOnMount = isTouched && currBaseStore.errorMap?.onMount;
-      const isDirty = fieldMetaValues.some((field) => field.isDirty);
-      const isPristine = !isDirty;
-      const hasOnMountError = Boolean(currBaseStore.errorMap?.onMount || fieldMetaValues.some((f) => f?.errorMap?.onMount));
-      const isValidating = !!isFieldsValidating;
-      let errors = prevVal?.errors ?? [];
-      if (!prevBaseStoreForStore || currBaseStore.errorMap !== prevBaseStoreForStore.errorMap) {
-        errors = Object.values(currBaseStore.errorMap).reduce((prev, curr) => {
-          if (curr === undefined)
-            return prev;
-          if (curr && isGlobalFormValidationError(curr)) {
-            prev.push(curr.form);
-            return prev;
-          }
-          prev.push(curr);
-          return prev;
-        }, []);
-      }
-      const isFormValid = errors.length === 0;
-      const isValid = isFieldsValid && isFormValid;
-      const submitInvalid = this.options.canSubmitWhenInvalid ?? false;
-      const canSubmit = currBaseStore.submissionAttempts === 0 && !isTouched && !hasOnMountError || !isValidating && !currBaseStore.isSubmitting && isValid || submitInvalid;
-      let errorMap = currBaseStore.errorMap;
-      if (shouldInvalidateOnMount) {
-        errors = errors.filter((err) => err !== currBaseStore.errorMap.onMount);
-        errorMap = Object.assign(errorMap, { onMount: undefined });
-      }
-      if (prevVal && prevBaseStoreForStore && prevVal.errorMap === errorMap && prevVal.fieldMeta === this.fieldMetaDerived.state && prevVal.errors === errors && prevVal.isFieldsValidating === isFieldsValidating && prevVal.isFieldsValid === isFieldsValid && prevVal.isFormValid === isFormValid && prevVal.isValid === isValid && prevVal.canSubmit === canSubmit && prevVal.isTouched === isTouched && prevVal.isBlurred === isBlurred && prevVal.isPristine === isPristine && prevVal.isDefaultValue === isDefaultValue && prevVal.isDirty === isDirty && evaluate(prevBaseStoreForStore, currBaseStore)) {
-        return prevVal;
-      }
-      const state = {
-        ...currBaseStore,
-        errorMap,
-        fieldMeta: this.fieldMetaDerived.state,
-        errors,
-        isFieldsValidating,
-        isFieldsValid,
-        isFormValid,
-        isValid,
-        canSubmit,
-        isTouched,
-        isBlurred,
-        isPristine,
-        isDefaultValue,
-        isDirty
-      };
-      prevBaseStoreForStore = this.baseStore.get();
-      return state;
-    });
-    this.handleSubmit = this.handleSubmit.bind(this);
-    this.update(opts || {});
-  }
-  get state() {
-    return this.store.state;
-  }
-  get formId() {
-    return this._formId;
-  }
-  runValidator(props) {
-    if (isStandardSchemaValidator(props.validate)) {
-      return standardSchemaValidators[props.type](props.value, props.validate);
-    }
-    return props.validate(props.value);
-  }
-  handleSubmit(submitMeta) {
-    return this._handleSubmit(submitMeta);
-  }
-}
-function normalizeError(rawError) {
-  if (rawError) {
-    if (isGlobalFormValidationError(rawError)) {
-      const formError = normalizeError(rawError.form).formError;
-      const fieldErrors = rawError.fields;
-      return { formError, fieldErrors };
-    }
-    return { formError: rawError };
-  }
-  return { formError: undefined };
-}
-function getErrorMapKey(cause) {
-  switch (cause) {
-    case "submit":
-      return "onSubmit";
-    case "blur":
-      return "onBlur";
-    case "mount":
-      return "onMount";
-    case "server":
-      return "onServer";
-    case "dynamic":
-      return "onDynamic";
-    case "change":
-    default:
-      return "onChange";
-  }
-}
-var init_FormApi = __esm(() => {
-  init_dist4();
-  init_utils3();
-  init_ValidationLogic();
-  init_standardSchemaValidator();
-  init_metaHelper();
-  init_EventClient();
-});
-
-// node_modules/@tanstack/form-core/dist/esm/FieldApi.js
-class FieldApi {
-  constructor(opts) {
-    this.options = {};
-    this.mount = () => {
-      if (this.options.defaultValue !== undefined && !this.getMeta().isTouched) {
-        this.form.setFieldValue(this.name, this.options.defaultValue, {
-          dontUpdateMeta: true
-        });
-      }
-      const info = this.getInfo();
-      info.instance = this;
-      this.update(this.options);
-      const { onMount } = this.options.validators || {};
-      if (onMount) {
-        const error = this.runValidator({
-          validate: onMount,
-          value: {
-            value: this.state.value,
-            fieldApi: this,
-            validationSource: "field"
-          },
-          type: "validate"
-        });
-        if (error) {
-          this.setMeta((prev) => ({
-            ...prev,
-            errorMap: { ...prev?.errorMap, onMount: error },
-            errorSourceMap: {
-              ...prev?.errorSourceMap,
-              onMount: "field"
-            }
-          }));
-        }
-      }
-      this.options.listeners?.onMount?.({
-        value: this.state.value,
-        fieldApi: this
-      });
-      return () => {
-        for (const [key, timeout] of Object.entries(this.timeoutIds.validations)) {
-          if (timeout) {
-            clearTimeout(timeout);
-            this.timeoutIds.validations[key] = null;
-          }
-        }
-        for (const [key, timeout] of Object.entries(this.timeoutIds.listeners)) {
-          if (timeout) {
-            clearTimeout(timeout);
-            this.timeoutIds.listeners[key] = null;
-          }
-        }
-        for (const [key, timeout] of Object.entries(this.timeoutIds.formListeners)) {
-          if (timeout) {
-            clearTimeout(timeout);
-            this.timeoutIds.formListeners[key] = null;
-          }
-        }
-        const fieldInfo = this.form.fieldInfo[this.name];
-        if (!fieldInfo)
-          return;
-        if (fieldInfo.instance !== this)
-          return;
-        for (const [key, validationMeta] of Object.entries(fieldInfo.validationMetaMap)) {
-          validationMeta?.lastAbortController.abort();
-          fieldInfo.validationMetaMap[key] = undefined;
-        }
-        this.form.baseStore.setState((prev) => ({
-          ...prev,
-          fieldMetaBase: {
-            ...prev.fieldMetaBase,
-            [this.name]: {
-              ...defaultFieldMeta,
-              isTouched: prev.fieldMetaBase[this.name]?.isTouched ?? defaultFieldMeta.isTouched,
-              isBlurred: prev.fieldMetaBase[this.name]?.isBlurred ?? defaultFieldMeta.isBlurred,
-              isDirty: prev.fieldMetaBase[this.name]?.isDirty ?? defaultFieldMeta.isDirty
-            }
-          }
-        }));
-        fieldInfo.instance = null;
-        this.options.listeners?.onUnmount?.({
-          value: this.state.value,
-          fieldApi: this
-        });
-        this.form.options.listeners?.onFieldUnmount?.({
-          formApi: this.form,
-          fieldApi: this
-        });
-      };
-    };
-    this.update = (opts2) => {
-      this.options = opts2;
-      this.name = opts2.name;
-      if (!this.state.meta.isTouched && this.options.defaultValue !== undefined) {
-        const formField = this.form.getFieldValue(this.name);
-        if (!evaluate(formField, opts2.defaultValue)) {
-          this.form.setFieldValue(this.name, opts2.defaultValue, {
-            dontUpdateMeta: true,
-            dontValidate: true,
-            dontRunListeners: true
-          });
-        }
-      }
-      if (!this.form.getFieldMeta(this.name)) {
-        this.form.setFieldMeta(this.name, this.state.meta);
-      }
-    };
-    this.getValue = () => {
-      return this.form.getFieldValue(this.name);
-    };
-    this.setValue = (updater, options) => {
-      this.form.setFieldValue(this.name, updater, mergeOpts(options, { dontRunListeners: true, dontValidate: true }));
-      if (!options?.dontRunListeners) {
-        this.triggerOnChangeListener();
-      }
-      if (!options?.dontValidate) {
-        this.validate("change");
-      }
-    };
-    this.getMeta = () => this.store.state.meta;
-    this.setMeta = (updater) => this.form.setFieldMeta(this.name, updater);
-    this.getInfo = () => this.form.getFieldInfo(this.name);
-    this.pushValue = (value, options) => {
-      this.form.pushFieldValue(this.name, value, mergeOpts(options, { dontRunListeners: true }));
-      if (!options?.dontRunListeners) {
-        this.triggerOnChangeListener();
-      }
-    };
-    this.insertValue = (index, value, options) => {
-      this.form.insertFieldValue(this.name, index, value, mergeOpts(options, { dontRunListeners: true }));
-      if (!options?.dontRunListeners) {
-        this.triggerOnChangeListener();
-      }
-    };
-    this.replaceValue = (index, value, options) => {
-      this.form.replaceFieldValue(this.name, index, value, mergeOpts(options, { dontRunListeners: true }));
-      if (!options?.dontRunListeners) {
-        this.triggerOnChangeListener();
-      }
-    };
-    this.removeValue = (index, options) => {
-      this.form.removeFieldValue(this.name, index, mergeOpts(options, { dontRunListeners: true }));
-      if (!options?.dontRunListeners) {
-        this.triggerOnChangeListener();
-      }
-    };
-    this.swapValues = (aIndex, bIndex, options) => {
-      this.form.swapFieldValues(this.name, aIndex, bIndex, mergeOpts(options, { dontRunListeners: true }));
-      if (!options?.dontRunListeners) {
-        this.triggerOnChangeListener();
-      }
-    };
-    this.moveValue = (aIndex, bIndex, options) => {
-      this.form.moveFieldValues(this.name, aIndex, bIndex, mergeOpts(options, { dontRunListeners: true }));
-      if (!options?.dontRunListeners) {
-        this.triggerOnChangeListener();
-      }
-    };
-    this.clearValues = (options) => {
-      this.form.clearFieldValues(this.name, mergeOpts(options, { dontRunListeners: true }));
-      if (!options?.dontRunListeners) {
-        this.triggerOnChangeListener();
-      }
-    };
-    this.getLinkedFields = (cause) => {
-      const fields = Object.values(this.form.fieldInfo);
-      const linkedFields = [];
-      for (const field of fields) {
-        if (!field.instance)
-          continue;
-        if (!(field.instance instanceof FieldApi)) {
-          continue;
-        }
-        const { onChangeListenTo, onBlurListenTo } = field.instance.options.validators || {};
-        if (cause === "change" && onChangeListenTo?.includes(this.name)) {
-          linkedFields.push(field.instance);
-        }
-        if (cause === "blur" && onBlurListenTo?.includes(this.name)) {
-          linkedFields.push(field.instance);
-        }
-      }
-      return linkedFields;
-    };
-    this.validateSync = (cause, errorFromForm) => {
-      const validates = getSyncValidatorArray(cause, {
-        ...this.options,
-        form: this.form,
-        fieldName: this.name,
-        validationLogic: this.form.options.validationLogic || defaultValidationLogic
-      });
-      const linkedFields = this.getLinkedFields(cause);
-      const linkedFieldValidates = linkedFields.reduce((acc, field) => {
-        const fieldValidates = getSyncValidatorArray(cause, {
-          ...field.options,
-          form: field.form,
-          fieldName: field.name,
-          validationLogic: field.form.options.validationLogic || defaultValidationLogic
-        });
-        fieldValidates.forEach((validate) => {
-          validate.field = field;
-        });
-        return acc.concat(fieldValidates);
-      }, []);
-      let hasErrored = false;
-      batch(() => {
-        const validateFieldFn = (field, validateObj) => {
-          const errorMapKey = getErrorMapKey2(validateObj.cause);
-          const fieldLevelError = validateObj.validate ? normalizeError2(field.runValidator({
-            validate: validateObj.validate,
-            value: {
-              value: field.store.state.value,
-              validationSource: "field",
-              fieldApi: field
-            },
-            type: "validate"
-          })) : undefined;
-          const formLevelError = errorFromForm[errorMapKey];
-          const { newErrorValue, newSource } = determineFieldLevelErrorSourceAndValue({
-            formLevelError,
-            fieldLevelError
-          });
-          if (field.state.meta.errorMap?.[errorMapKey] !== newErrorValue) {
-            field.setMeta((prev) => ({
-              ...prev,
-              errorMap: {
-                ...prev.errorMap,
-                [errorMapKey]: newErrorValue
-              },
-              errorSourceMap: {
-                ...prev.errorSourceMap,
-                [errorMapKey]: newSource
-              }
-            }));
-          }
-          if (newErrorValue) {
-            hasErrored = true;
-          }
-        };
-        for (const validateObj of validates) {
-          validateFieldFn(this, validateObj);
-        }
-        for (const fieldValitateObj of linkedFieldValidates) {
-          if (!fieldValitateObj.validate)
-            continue;
-          validateFieldFn(fieldValitateObj.field, fieldValitateObj);
-        }
-      });
-      const submitErrKey = getErrorMapKey2("submit");
-      if (this.state.meta.errorMap?.[submitErrKey] && cause !== "submit" && !hasErrored) {
-        this.setMeta((prev) => ({
-          ...prev,
-          errorMap: {
-            ...prev.errorMap,
-            [submitErrKey]: undefined
-          },
-          errorSourceMap: {
-            ...prev.errorSourceMap,
-            [submitErrKey]: undefined
-          }
-        }));
-      }
-      return { hasErrored };
-    };
-    this.validateAsync = async (cause, formValidationResultPromise) => {
-      const validates = getAsyncValidatorArray(cause, {
-        ...this.options,
-        form: this.form,
-        fieldName: this.name,
-        validationLogic: this.form.options.validationLogic || defaultValidationLogic
-      });
-      const asyncFormValidationResults = await formValidationResultPromise;
-      const linkedFields = this.getLinkedFields(cause);
-      const linkedFieldValidates = linkedFields.reduce((acc, field) => {
-        const fieldValidates = getAsyncValidatorArray(cause, {
-          ...field.options,
-          form: field.form,
-          fieldName: field.name,
-          validationLogic: field.form.options.validationLogic || defaultValidationLogic
-        });
-        fieldValidates.forEach((validate) => {
-          validate.field = field;
-        });
-        return acc.concat(fieldValidates);
-      }, []);
-      const validatesPromises = [];
-      const linkedPromises = [];
-      const hasAsyncValidators = validates.some((v) => v.validate);
-      const linkedFieldsWithAsyncValidators = Array.from(new Set(linkedFieldValidates.filter((v) => v.validate).map((v) => v.field)));
-      batch(() => {
-        if (hasAsyncValidators) {
-          this.startValidation();
-        }
-        for (const linkedField of linkedFieldsWithAsyncValidators) {
-          linkedField.startValidation();
-        }
-      });
-      const validateFieldAsyncFn = (field, validateObj, promises) => {
-        const errorMapKey = getErrorMapKey2(validateObj.cause);
-        const fieldInfo = field.getInfo();
-        const fieldValidatorMeta = fieldInfo.validationMetaMap[errorMapKey];
-        fieldValidatorMeta?.lastAbortController.abort();
-        const controller = new AbortController;
-        fieldInfo.validationMetaMap[errorMapKey] = {
-          lastAbortController: controller
-        };
-        promises.push(new Promise(async (resolve) => {
-          let rawError;
-          try {
-            rawError = await new Promise((rawResolve, rawReject) => {
-              if (field.timeoutIds.validations[validateObj.cause]) {
-                clearTimeout(field.timeoutIds.validations[validateObj.cause]);
-                field.endValidation();
-              }
-              field.timeoutIds.validations[validateObj.cause] = setTimeout(async () => {
-                if (controller.signal.aborted)
-                  return rawResolve(undefined);
-                try {
-                  rawResolve(await this.runValidator({
-                    validate: validateObj.validate,
-                    value: {
-                      value: field.store.state.value,
-                      fieldApi: field,
-                      signal: controller.signal,
-                      validationSource: "field"
-                    },
-                    type: "validateAsync"
-                  }));
-                } catch (e) {
-                  rawReject(e);
-                }
-              }, validateObj.debounceMs);
-            });
-          } catch (e) {
-            rawError = e;
-          }
-          if (controller.signal.aborted)
-            return resolve(undefined);
-          const fieldLevelError = normalizeError2(rawError);
-          const formLevelError = asyncFormValidationResults[field.name]?.[errorMapKey];
-          const { newErrorValue, newSource } = determineFieldLevelErrorSourceAndValue({
-            formLevelError,
-            fieldLevelError
-          });
-          if (field.getInfo().instance !== field) {
-            return resolve(undefined);
-          }
-          field.setMeta((prev) => {
-            return {
-              ...prev,
-              errorMap: {
-                ...prev?.errorMap,
-                [errorMapKey]: newErrorValue
-              },
-              errorSourceMap: {
-                ...prev.errorSourceMap,
-                [errorMapKey]: newSource
-              }
-            };
-          });
-          resolve(newErrorValue);
-        }));
-      };
-      for (const validateObj of validates) {
-        if (!validateObj.validate)
-          continue;
-        validateFieldAsyncFn(this, validateObj, validatesPromises);
-      }
-      for (const fieldValitateObj of linkedFieldValidates) {
-        if (!fieldValitateObj.validate)
-          continue;
-        validateFieldAsyncFn(fieldValitateObj.field, fieldValitateObj, linkedPromises);
-      }
-      let results = [];
-      if (validatesPromises.length || linkedPromises.length) {
-        results = await Promise.all(validatesPromises);
-        await Promise.all(linkedPromises);
-      }
-      batch(() => {
-        if (hasAsyncValidators) {
-          this.endValidation();
-        }
-        for (const linkedField of linkedFieldsWithAsyncValidators) {
-          linkedField.endValidation();
-        }
-      });
-      return results.filter(Boolean);
-    };
-    this.validate = (cause, opts2) => {
-      if (!this.state.meta.isTouched)
-        return [];
-      const encompassingGroups = opts2?.skipGroupValidation ? [] : Array.from(this.form.formGroupApis).filter((group) => this.name.startsWith(group.name));
-      const formSyncResult = opts2?.skipFormValidation ? { fieldsErrorMap: {} } : this.form.validateSync(cause);
-      let fieldsErrorMap = formSyncResult.fieldsErrorMap[this.name] ?? {};
-      if (!opts2?.skipFormValidation) {
-        for (const group of encompassingGroups) {
-          if (group.state.meta.submissionAttempts === 0)
-            continue;
-          const { fieldsErrorMap: groupFormErrors } = this.form.validateSync(cause, {
-            group,
-            dontUpdateFormErrorMap: true,
-            filterFieldNames: (fieldName) => isFieldInGroup(group.name, fieldName)
-          });
-          fieldsErrorMap = {
-            ...fieldsErrorMap,
-            ...groupFormErrors[this.name] ?? {}
-          };
-        }
-      }
-      const { hasErrored } = this.validateSync(cause, fieldsErrorMap);
-      const groupHasErroredWeakMap = /* @__PURE__ */ new WeakMap;
-      for (const group of encompassingGroups) {
-        const { hasErrored: groupHasErrored } = group.validateSync(cause, {}, { skipRelatedFieldValidation: true });
-        groupHasErroredWeakMap.set(group, groupHasErrored);
-      }
-      if (hasErrored && !this.options.asyncAlways) {
-        this.getInfo().validationMetaMap[getErrorMapKey2(cause)]?.lastAbortController.abort();
-        const groupErrors = [];
-        for (const group of encompassingGroups) {
-          group.getInfo().validationMetaMap[getErrorMapKey2(cause)]?.lastAbortController.abort();
-          groupErrors.push(group.state.meta.errors);
-        }
-        return [...this.state.meta.errors, ...groupErrors.flat()];
-      }
-      const formValidationResultPromise = opts2?.skipFormValidation ? Promise.resolve({}) : this.form.validateAsync(cause);
-      const fieldAsyncResults = this.validateAsync(cause, formValidationResultPromise);
-      const groupAsyncResults = [];
-      for (const group of encompassingGroups) {
-        if (groupHasErroredWeakMap.get(group) && !group.options.asyncAlways) {
-          continue;
-        }
-        groupAsyncResults.push(group.validateAsync(cause, formValidationResultPromise, {
-          skipRelatedFieldValidation: true
-        }));
-      }
-      if (groupAsyncResults.length === 0) {
-        return fieldAsyncResults;
-      }
-      return Promise.all([fieldAsyncResults, ...groupAsyncResults]).then((results) => results.flat());
-    };
-    this.handleChange = (updater) => {
-      this.setValue(updater);
-    };
-    this.handleBlur = () => {
-      const prevTouched = this.state.meta.isTouched;
-      if (!prevTouched) {
-        this.setMeta((prev) => ({ ...prev, isTouched: true }));
-      }
-      if (!this.state.meta.isBlurred) {
-        this.setMeta((prev) => ({ ...prev, isBlurred: true }));
-      }
-      this.validate("blur");
-      this.triggerOnBlurListener();
-    };
-    this.setErrorMap = (errorMap) => {
-      this.setMeta((prev) => ({
-        ...prev,
-        errorMap: {
-          ...prev.errorMap,
-          ...errorMap
-        }
-      }));
-    };
-    this.parseValueWithSchema = (schema) => {
-      return standardSchemaValidators.validate({ value: this.state.value, validationSource: "field" }, schema);
-    };
-    this.parseValueWithSchemaAsync = (schema) => {
-      return standardSchemaValidators.validateAsync({ value: this.state.value, validationSource: "field" }, schema);
-    };
-    this.triggerOnBlurListener = () => {
-      const formDebounceMs = this.form.options.listeners?.onBlurDebounceMs;
-      if (formDebounceMs && formDebounceMs > 0) {
-        if (this.timeoutIds.formListeners.blur) {
-          clearTimeout(this.timeoutIds.formListeners.blur);
-        }
-        this.timeoutIds.formListeners.blur = setTimeout(() => {
-          this.form.options.listeners?.onBlur?.({
-            formApi: this.form,
-            fieldApi: this
-          });
-        }, formDebounceMs);
-      } else {
-        this.form.options.listeners?.onBlur?.({
-          formApi: this.form,
-          fieldApi: this
-        });
-      }
-      const fieldDebounceMs = this.options.listeners?.onBlurDebounceMs;
-      if (fieldDebounceMs && fieldDebounceMs > 0) {
-        if (this.timeoutIds.listeners.blur) {
-          clearTimeout(this.timeoutIds.listeners.blur);
-        }
-        this.timeoutIds.listeners.blur = setTimeout(() => {
-          this.options.listeners?.onBlur?.({
-            value: this.state.value,
-            fieldApi: this
-          });
-        }, fieldDebounceMs);
-      } else {
-        this.options.listeners?.onBlur?.({
-          value: this.state.value,
-          fieldApi: this
-        });
-      }
-    };
-    this.triggerOnChangeListener = () => {
-      const formDebounceMs = this.form.options.listeners?.onChangeDebounceMs;
-      if (formDebounceMs && formDebounceMs > 0) {
-        if (this.timeoutIds.formListeners.change) {
-          clearTimeout(this.timeoutIds.formListeners.change);
-        }
-        this.timeoutIds.formListeners.change = setTimeout(() => {
-          this.form.options.listeners?.onChange?.({
-            formApi: this.form,
-            fieldApi: this
-          });
-        }, formDebounceMs);
-      } else {
-        this.form.options.listeners?.onChange?.({
-          formApi: this.form,
-          fieldApi: this
-        });
-      }
-      const fieldDebounceMs = this.options.listeners?.onChangeDebounceMs;
-      if (fieldDebounceMs && fieldDebounceMs > 0) {
-        if (this.timeoutIds.listeners.change) {
-          clearTimeout(this.timeoutIds.listeners.change);
-        }
-        this.timeoutIds.listeners.change = setTimeout(() => {
-          this.options.listeners?.onChange?.({
-            value: this.state.value,
-            fieldApi: this
-          });
-        }, fieldDebounceMs);
-      } else {
-        this.options.listeners?.onChange?.({
-          value: this.state.value,
-          fieldApi: this
-        });
-      }
-      for (const group of this.form.formGroupApis) {
-        if (isFieldInGroup(group.name, this.name)) {
-          group.triggerOnChangeListener();
-        }
-      }
-    };
-    this.triggerOnSubmitListener = () => {
-      this.options.listeners?.onSubmit?.({
-        value: this.state.value,
-        fieldApi: this
-      });
-    };
-    this.form = opts.form;
-    this.name = opts.name;
-    this.options = opts;
-    this.timeoutIds = {
-      validations: {},
-      listeners: {},
-      formListeners: {}
-    };
-    this.store = createStore2((prevVal) => {
-      this.form.store.get();
-      const meta = this.form.getFieldMeta(this.name) ?? {
-        ...defaultFieldMeta,
-        ...opts.defaultMeta
-      };
-      let value = this.form.getFieldValue(this.name);
-      if (!meta.isTouched && value === undefined && this.options.defaultValue !== undefined && !evaluate(value, this.options.defaultValue)) {
-        value = this.options.defaultValue;
-      }
-      if (prevVal && prevVal.value === value && prevVal.meta === meta) {
-        return prevVal;
-      }
-      return {
-        value,
-        meta
-      };
-    });
-  }
-  get state() {
-    return this.store.state;
-  }
-  runValidator(props) {
-    if (isStandardSchemaValidator(props.validate)) {
-      return standardSchemaValidators[props.type](props.value, props.validate);
-    }
-    return props.validate(props.value);
-  }
-  startValidation() {
-    this.setMeta((prev) => {
-      const newCount = prev._pendingValidationsCount + 1;
-      return {
-        ...prev,
-        _pendingValidationsCount: newCount,
-        isValidating: newCount > 0 && !prev.isValidating ? true : prev.isValidating
-      };
-    });
-  }
-  endValidation() {
-    this.setMeta((prev) => {
-      const newCount = Math.max(0, prev._pendingValidationsCount - 1);
-      return {
-        ...prev,
-        _pendingValidationsCount: newCount,
-        isValidating: newCount === 0 && prev.isValidating ? false : prev.isValidating
-      };
-    });
-  }
-}
-function normalizeError2(rawError) {
-  if (rawError) {
-    return rawError;
-  }
-  return;
-}
-function getErrorMapKey2(cause) {
-  switch (cause) {
-    case "submit":
-      return "onSubmit";
-    case "blur":
-      return "onBlur";
-    case "mount":
-      return "onMount";
-    case "server":
-      return "onServer";
-    case "dynamic":
-      return "onDynamic";
-    case "change":
-    default:
-      return "onChange";
-  }
-}
-var init_FieldApi = __esm(() => {
-  init_dist4();
-  init_standardSchemaValidator();
-  init_metaHelper();
-  init_utils3();
-  init_ValidationLogic();
-});
-
-// node_modules/@tanstack/form-core/dist/esm/FormGroupApi.js
-function getDefaultFormGroupState(defaultState) {
-  return {
-    isSubmitted: defaultState.isSubmitted ?? false,
-    isSubmitting: defaultState.isSubmitting ?? false,
-    isValidating: defaultState.isValidating ?? false,
-    submissionAttempts: defaultState.submissionAttempts ?? 0,
-    isSubmitSuccessful: defaultState.isSubmitSuccessful ?? false
-  };
-}
-function getDefaultFormGroupMeta(defaultMeta) {
-  return {
-    ...defaultFieldMeta,
-    ...defaultMeta,
-    errors: [],
-    isPristine: true,
-    isValid: true,
-    isDefaultValue: true,
-    isFieldsValidating: false,
-    isFieldsValid: true,
-    isGroupValid: true,
-    canSubmit: true,
-    isSubmitting: false,
-    isSubmitted: false,
-    isValidating: false,
-    submissionAttempts: 0,
-    isSubmitSuccessful: false
-  };
-}
-
-class FormGroupApi {
-  constructor(opts) {
-    this.options = {};
-    this.setFormGroupState = (updater) => {
-      this.form.baseStore.setState((prev) => {
-        const prevGroupState = prev.formGroupStateBase[this.name] ?? getDefaultFormGroupState({});
-        return {
-          ...prev,
-          formGroupStateBase: {
-            ...prev.formGroupStateBase,
-            [this.name]: updater(prevGroupState)
-          }
-        };
-      });
-    };
-    this._lastDistributedFieldNames = {};
-    this.update = (opts2) => {
-      this.options = opts2;
-      this.name = opts2.name;
-      if (!this.state.meta.isTouched && this.options.defaultValue !== undefined) {
-        const formField = this.form.getFieldValue(this.name);
-        if (!evaluate(formField, opts2.defaultValue)) {
-          this.form.setFieldValue(this.name, opts2.defaultValue, {
-            dontUpdateMeta: true,
-            dontValidate: true,
-            dontRunListeners: true
-          });
-        }
-      }
-      if (!this.form.getFieldMeta(this.name)) {
-        this.form.setFieldMeta(this.name, {
-          ...defaultFieldMeta,
-          ...this.options.defaultMeta
-        });
-      }
-    };
-    this.mount = () => {
-      this.update(this.options);
-      this.form.formGroupApis.add(this);
-      this.fieldInfo.instance = this;
-      this.form.baseStore.setState((prev) => ({
-        ...prev,
-        formGroupStateBase: {
-          ...prev.formGroupStateBase,
-          [this.name]: prev.formGroupStateBase[this.name] ?? getDefaultFormGroupState({
-            ...this.options.defaultState
-          })
-        }
-      }));
-      const { onMount } = this.options.validators || {};
-      if (onMount) {
-        const rawError = this.runValidator({
-          validate: onMount,
-          value: {
-            value: this.state.value,
-            groupApi: this,
-            validationSource: "form"
-          },
-          type: "validate"
-        });
-        let groupOwnRawError = rawError;
-        let groupFieldErrors = undefined;
-        if (isGlobalGroupValidationError(rawError)) {
-          groupOwnRawError = rawError.group;
-          groupFieldErrors = rawError.fields;
-        }
-        const error = normalizeError3(groupOwnRawError);
-        if (error) {
-          this.setMeta((prev) => ({
-            ...prev,
-            errorMap: {
-              ...prev.errorMap,
-              onMount: error
-            },
-            errorSourceMap: {
-              ...prev.errorSourceMap,
-              onMount: "field"
-            }
-          }));
-        }
-        this.distributeFieldErrors("onMount", groupFieldErrors);
-      }
-      this.options.listeners?.onMount?.({
-        value: this.state.value,
-        groupApi: this
-      });
-      return () => {
-        for (const [key, timeout] of Object.entries(this.timeoutIds.validations)) {
-          if (timeout) {
-            clearTimeout(timeout);
-            this.timeoutIds.validations[key] = null;
-          }
-        }
-        for (const [key, timeout] of Object.entries(this.timeoutIds.listeners)) {
-          if (timeout) {
-            clearTimeout(timeout);
-            this.timeoutIds.listeners[key] = null;
-          }
-        }
-        for (const [key, timeout] of Object.entries(this.timeoutIds.formListeners)) {
-          if (timeout) {
-            clearTimeout(timeout);
-            this.timeoutIds.formListeners[key] = null;
-          }
-        }
-        if (this.fieldInfo.instance !== this)
-          return;
-        for (const [key, validationMeta] of Object.entries(this.fieldInfo.validationMetaMap)) {
-          validationMeta?.lastAbortController.abort();
-          this.fieldInfo.validationMetaMap[key] = undefined;
-        }
-        this.form.formGroupApis.delete(this);
-        this.form.baseStore.setState((prev) => ({
-          ...prev,
-          formGroupStateBase: {
-            ...prev.formGroupStateBase,
-            [this.name]: getDefaultFormGroupState({})
-          }
-        }));
-        this.fieldInfo.instance = null;
-        this.options.listeners?.onUnmount?.({
-          value: this.state.value,
-          groupApi: this
-        });
-      };
-    };
-    this.setValue = (updater, options) => {
-      this.form.setFieldValue(this.name, updater, mergeOpts(options, { dontRunListeners: true, dontValidate: true }));
-      if (!options?.dontRunListeners) {
-        this.triggerOnChangeListener();
-      }
-      if (!options?.dontValidate) {
-        this.validate("change");
-      }
-    };
-    this.getMeta = () => this.store.state.meta;
-    this.setMeta = (updater) => this.form.setFieldMeta(this.name, updater);
-    this.getInfo = () => this.fieldInfo;
-    this.getRelatedFields = () => {
-      const fields = Object.values(this.form.fieldInfo);
-      const relatedFields = [];
-      for (const field of fields) {
-        if (!field.instance)
-          continue;
-        if (!(field.instance instanceof FieldApi))
-          continue;
-        if (field.instance.name.startsWith(this.name)) {
-          relatedFields.push(field.instance);
-        }
-      }
-      return relatedFields;
-    };
-    this.getRelatedFieldMetasDerived = () => {
-      const fields = Object.entries(this.form.fieldMetaDerived.state);
-      const relatedFieldMetas = [];
-      for (const [fieldName, fieldMeta] of fields) {
-        if (fieldName === this.name)
-          continue;
-        if (isFieldInGroup(this.name, fieldName)) {
-          relatedFieldMetas.push({ ...fieldMeta, name: fieldName });
-        }
-      }
-      return relatedFieldMetas;
-    };
-    this.buildChildFieldName = (relativeName) => {
-      if (relativeName === "")
-        return this.name;
-      if (relativeName.startsWith("["))
-        return `${this.name}${relativeName}`;
-      return `${this.name}.${relativeName}`;
-    };
-    this.distributeFieldErrors = (errorMapKey, fieldErrors) => {
-      const previousNames = this._lastDistributedFieldNames[errorMapKey] ?? /* @__PURE__ */ new Set;
-      const currentNames = /* @__PURE__ */ new Set;
-      if (fieldErrors) {
-        for (const [relativeName, err] of Object.entries(fieldErrors)) {
-          if (err === undefined || err === null || err === false)
-            continue;
-          currentNames.add(this.buildChildFieldName(relativeName));
-        }
-      }
-      const allNames = /* @__PURE__ */ new Set([...previousNames, ...currentNames]);
-      let hasErrored = false;
-      for (const fullName of allNames) {
-        const relativeName = fullName.startsWith(this.name + "[") ? fullName.slice(this.name.length) : fullName.slice(this.name.length + 1);
-        const newFormValidatorError = fieldErrors?.[relativeName];
-        const fieldMeta = this.form.getFieldMeta(fullName);
-        if (!fieldMeta && !newFormValidatorError)
-          continue;
-        const previousErrorValue = fieldMeta?.errorMap[errorMapKey];
-        const isPreviousErrorFromFormValidator = fieldMeta?.errorSourceMap[errorMapKey] === "form";
-        const { newErrorValue, newSource } = determineFormLevelErrorSourceAndValue({
-          newFormValidatorError,
-          isPreviousErrorFromFormValidator,
-          previousErrorValue
-        });
-        if (newErrorValue)
-          hasErrored = true;
-        if (previousErrorValue === newErrorValue && fieldMeta?.errorSourceMap[errorMapKey] === newSource) {
-          continue;
-        }
-        this.form.setFieldMeta(fullName, (prev = defaultFieldMeta) => ({
-          ...prev,
-          errorMap: {
-            ...prev.errorMap,
-            [errorMapKey]: newErrorValue
-          },
-          errorSourceMap: {
-            ...prev.errorSourceMap,
-            [errorMapKey]: newSource
-          }
-        }));
-      }
-      this._lastDistributedFieldNames[errorMapKey] = currentNames;
-      return hasErrored;
-    };
-    this.validateSync = (cause, errorFromForm, opts2 = {}) => {
-      const validates = getSyncValidatorArray(cause, {
-        ...this.options,
-        form: this.form,
-        group: this,
-        validationLogic: this.options.validationLogic || this.form.options.validationLogic || defaultValidationLogic
-      });
-      const relatedFields = opts2.skipRelatedFieldValidation ? [] : this.getRelatedFields();
-      const relatedFieldValidates = relatedFields.reduce((acc, field) => {
-        const fieldValidates = getSyncValidatorArray(cause, {
-          ...field.options,
-          form: field.form,
-          validationLogic: field.form.options.validationLogic || defaultValidationLogic
-        });
-        fieldValidates.forEach((validate) => {
-          validate.field = field;
-        });
-        return acc.concat(fieldValidates);
-      }, []);
-      let hasErrored = false;
-      batch(() => {
-        const validateFieldOrGroupFn = (fieldOrGroup, validateObj) => {
-          const errorMapKey = getErrorMapKey3(validateObj.cause);
-          const isGroup = fieldOrGroup === this;
-          let rawError = undefined;
-          if (validateObj.validate) {
-            rawError = fieldOrGroup.runValidator({
-              validate: validateObj.validate,
-              value: {
-                value: fieldOrGroup.store.state.value,
-                validationSource: isGroup ? "form" : "field",
-                ...fieldOrGroup instanceof FormGroupApi ? {
-                  groupApi: fieldOrGroup
-                } : { fieldApi: fieldOrGroup }
-              },
-              type: "validate"
-            });
-          }
-          let groupOwnRawError = rawError;
-          let groupFieldErrors = undefined;
-          if (isGroup && isGlobalGroupValidationError(rawError)) {
-            groupOwnRawError = rawError.group;
-            groupFieldErrors = rawError.fields;
-          }
-          const fieldLevelError = normalizeError3(groupOwnRawError);
-          const formLevelError = errorFromForm[errorMapKey];
-          const { newErrorValue, newSource } = determineFieldLevelErrorSourceAndValue({
-            formLevelError,
-            fieldLevelError
-          });
-          if (fieldOrGroup.state.meta.errorMap?.[errorMapKey] !== newErrorValue) {
-            fieldOrGroup.setMeta((prev) => ({
-              ...prev,
-              errorMap: {
-                ...prev.errorMap,
-                [errorMapKey]: newErrorValue
-              },
-              errorSourceMap: {
-                ...prev.errorSourceMap,
-                [errorMapKey]: newSource
-              }
-            }));
-          }
-          if (newErrorValue) {
-            hasErrored = true;
-          }
-          if (isGroup) {
-            const distributedHasErrored = this.distributeFieldErrors(errorMapKey, groupFieldErrors);
-            if (distributedHasErrored) {
-              hasErrored = true;
-            }
-          }
-        };
-        for (const validateObj of validates) {
-          validateFieldOrGroupFn(this, validateObj);
-        }
-        for (const fieldValidateObj of relatedFieldValidates) {
-          if (!fieldValidateObj.validate)
-            continue;
-          validateFieldOrGroupFn(fieldValidateObj.field, fieldValidateObj);
-        }
-      });
-      const submitErrKey = getErrorMapKey3("submit");
-      if (this.state.meta.errorMap?.[submitErrKey] && cause !== "submit" && !hasErrored) {
-        this.setMeta((prev) => ({
-          ...prev,
-          errorMap: {
-            ...prev.errorMap,
-            [submitErrKey]: undefined
-          },
-          errorSourceMap: {
-            ...prev.errorSourceMap,
-            [submitErrKey]: undefined
-          }
-        }));
-      }
-      return { hasErrored };
-    };
-    this.validateAsync = async (cause, formValidationResultPromise, opts2 = {}) => {
-      const validates = getAsyncValidatorArray(cause, {
-        ...this.options,
-        form: this.form,
-        group: this,
-        validationLogic: this.options.validationLogic || this.form.options.validationLogic || defaultValidationLogic
-      });
-      const asyncFormValidationResults = await formValidationResultPromise;
-      const relatedFields = opts2.skipRelatedFieldValidation ? [] : this.getRelatedFields();
-      const relatedFieldValidates = relatedFields.reduce((acc, field) => {
-        const fieldValidates = getAsyncValidatorArray(cause, {
-          ...field.options,
-          form: field.form,
-          validationLogic: field.form.options.validationLogic || defaultValidationLogic
-        });
-        fieldValidates.forEach((validate) => {
-          validate.field = field;
-        });
-        return acc.concat(fieldValidates);
-      }, []);
-      const validatesPromises = [];
-      const linkedPromises = [];
-      const hasAsyncValidators = validates.some((v) => v.validate) || relatedFieldValidates.some((v) => v.validate);
-      if (hasAsyncValidators) {
-        if (!this.state.meta.isValidating) {
-          this.setMeta((prev) => ({ ...prev, isValidating: true }));
-        }
-        for (const linkedField of relatedFields) {
-          linkedField.setMeta((prev) => ({ ...prev, isValidating: true }));
-        }
-      }
-      const validateFieldOrGroupAsyncFn = (fieldOrGroup, validateObj, promises) => {
-        const errorMapKey = getErrorMapKey3(validateObj.cause);
-        const fieldInfo = fieldOrGroup.getInfo();
-        const fieldValidatorMeta = fieldInfo.validationMetaMap[errorMapKey];
-        fieldValidatorMeta?.lastAbortController.abort();
-        const controller = new AbortController;
-        fieldInfo.validationMetaMap[errorMapKey] = {
-          lastAbortController: controller
-        };
-        const isGroup = fieldOrGroup === this;
-        promises.push(new Promise(async (resolve) => {
-          let rawError;
-          try {
-            rawError = await new Promise((rawResolve, rawReject) => {
-              if (fieldOrGroup.timeoutIds.validations[validateObj.cause]) {
-                clearTimeout(fieldOrGroup.timeoutIds.validations[validateObj.cause]);
-              }
-              fieldOrGroup.timeoutIds.validations[validateObj.cause] = setTimeout(async () => {
-                if (controller.signal.aborted)
-                  return rawResolve(undefined);
-                try {
-                  rawResolve(await this.runValidator({
-                    validate: validateObj.validate,
-                    value: {
-                      value: fieldOrGroup.store.state.value,
-                      signal: controller.signal,
-                      validationSource: isGroup ? "form" : "field",
-                      ...fieldOrGroup instanceof FormGroupApi ? {
-                        groupApi: fieldOrGroup
-                      } : { fieldApi: fieldOrGroup }
-                    },
-                    type: "validateAsync"
-                  }));
-                } catch (e) {
-                  rawReject(e);
-                }
-              }, validateObj.debounceMs);
-            });
-          } catch (e) {
-            rawError = e;
-          }
-          if (controller.signal.aborted)
-            return resolve(undefined);
-          let groupOwnRawError = rawError;
-          let groupFieldErrors = undefined;
-          if (isGroup && isGlobalGroupValidationError(rawError)) {
-            groupOwnRawError = rawError.group;
-            groupFieldErrors = rawError.fields;
-          }
-          const fieldLevelError = normalizeError3(groupOwnRawError);
-          const formLevelError = asyncFormValidationResults[fieldOrGroup.name]?.[errorMapKey];
-          const { newErrorValue, newSource } = determineFieldLevelErrorSourceAndValue({
-            formLevelError,
-            fieldLevelError
-          });
-          if (fieldOrGroup.getInfo().instance !== fieldOrGroup) {
-            return resolve(undefined);
-          }
-          fieldOrGroup.setMeta((prev) => {
-            return {
-              ...prev,
-              errorMap: {
-                ...prev?.errorMap,
-                [errorMapKey]: newErrorValue
-              },
-              errorSourceMap: {
-                ...prev.errorSourceMap,
-                [errorMapKey]: newSource
-              }
-            };
-          });
-          if (isGroup) {
-            this.distributeFieldErrors(errorMapKey, groupFieldErrors);
-          }
-          resolve(newErrorValue);
-        }));
-      };
-      for (const validateObj of validates) {
-        if (!validateObj.validate)
-          continue;
-        validateFieldOrGroupAsyncFn(this, validateObj, validatesPromises);
-      }
-      for (const fieldValitateObj of relatedFieldValidates) {
-        if (!fieldValitateObj.validate)
-          continue;
-        validateFieldOrGroupAsyncFn(fieldValitateObj.field, fieldValitateObj, linkedPromises);
-      }
-      let results = [];
-      if (validatesPromises.length || linkedPromises.length) {
-        results = await Promise.all(validatesPromises);
-        await Promise.all(linkedPromises);
-      }
-      if (hasAsyncValidators) {
-        this.setMeta((prev) => ({ ...prev, isValidating: false }));
-        for (const linkedField of relatedFields) {
-          linkedField.setMeta((prev) => ({ ...prev, isValidating: false }));
-        }
-      }
-      return results.filter(Boolean);
-    };
-    this.validateAllFields = async (cause) => {
-      const fieldValidationPromises = [];
-      batch(() => {
-        Object.values(this.getRelatedFields()).forEach((fieldInstance) => {
-          fieldValidationPromises.push(Promise.resolve().then(() => fieldInstance.validate(cause, {
-            skipFormValidation: true,
-            skipGroupValidation: true
-          })));
-          if (!fieldInstance.store.state.meta.isTouched) {
-            fieldInstance.setMeta((prev) => ({ ...prev, isTouched: true }));
-          }
-        });
-      });
-      const fieldErrorMapMap = await Promise.all(fieldValidationPromises);
-      return fieldErrorMapMap.flat();
-    };
-    this.validateArrayFieldsStartingFrom = (field, index, cause) => {
-      return this.form.validateArrayFieldsStartingFrom(field, index, cause);
-    };
-    this.validateField = (field, cause) => {
-      return this.form.validateField(field, cause);
-    };
-    this.getFieldValue = (field) => {
-      return this.form.getFieldValue(field);
-    };
-    this.getFieldMeta = (field) => {
-      return this.form.getFieldMeta(field);
-    };
-    this.setFieldMeta = (field, updater) => {
-      return this.form.setFieldMeta(field, updater);
-    };
-    this.setFieldValue = (field, value) => {
-      return this.form.setFieldValue(field, value);
-    };
-    this.deleteField = (field) => {
-      return this.form.deleteField(field);
-    };
-    this.pushFieldValue = (field, value) => {
-      return this.form.pushFieldValue(field, value);
-    };
-    this.insertFieldValue = (field, index, value) => {
-      return this.form.insertFieldValue(field, index, value);
-    };
-    this.replaceFieldValue = (field, index, value) => {
-      return this.form.replaceFieldValue(field, index, value);
-    };
-    this.swapFieldValues = (field, index1, index2) => {
-      return this.form.swapFieldValues(field, index1, index2);
-    };
-    this.moveFieldValues = (field, fromIndex, toIndex) => {
-      return this.form.moveFieldValues(field, fromIndex, toIndex);
-    };
-    this.clearFieldValues = (field) => {
-      return this.form.clearFieldValues(field);
-    };
-    this.resetField = (field) => {
-      return this.form.resetField(field);
-    };
-    this.removeFieldValue = (field, index) => {
-      return this.form.removeFieldValue(field, index);
-    };
-    this.areRelatedFieldsValid = () => {
-      return Object.values(this.getRelatedFields()).every((field) => field.state.meta.isValid);
-    };
-    this.validate = (cause, opts2) => {
-      const { fieldsErrorMap } = opts2?.skipFormValidation ? { fieldsErrorMap: {} } : this.form.validateSync(cause, {
-        dontUpdateFormErrorMap: true,
-        filterFieldNames: (fieldName) => isFieldInGroup(this.name, fieldName)
-      });
-      const { hasErrored } = this.validateSync(cause, fieldsErrorMap[this.name] ?? {}, { skipRelatedFieldValidation: opts2?.skipRelatedFieldValidation });
-      if (hasErrored && !this.options.asyncAlways) {
-        this.getInfo().validationMetaMap[getErrorMapKey3(cause)]?.lastAbortController.abort();
-        return this.state.meta.errors;
-      }
-      const formValidationResultPromise = opts2?.skipFormValidation ? Promise.resolve({}) : this.form.validateAsync(cause, {
-        dontUpdateFormErrorMap: true,
-        filterFieldNames: (fieldName) => isFieldInGroup(this.name, fieldName)
-      });
-      return this.validateAsync(cause, formValidationResultPromise, {
-        skipRelatedFieldValidation: opts2?.skipRelatedFieldValidation
-      });
-    };
-    this.triggerOnChangeListener = () => {
-      const formDebounceMs = this.form.options.listeners?.onChangeGroupDebounceMs;
-      if (formDebounceMs && formDebounceMs > 0) {
-        if (this.timeoutIds.formListeners.change) {
-          clearTimeout(this.timeoutIds.formListeners.change);
-        }
-        this.timeoutIds.formListeners.change = setTimeout(() => {
-          this.form.options.listeners?.onChangeGroup?.({
-            formApi: this.form,
-            groupApi: this
-          });
-        }, formDebounceMs);
-      } else {
-        this.form.options.listeners?.onChangeGroup?.({
-          formApi: this.form,
-          groupApi: this
-        });
-      }
-      const fieldDebounceMs = this.options.listeners?.onChangeDebounceMs;
-      if (fieldDebounceMs && fieldDebounceMs > 0) {
-        if (this.timeoutIds.listeners.change) {
-          clearTimeout(this.timeoutIds.listeners.change);
-        }
-        this.timeoutIds.listeners.change = setTimeout(() => {
-          this.options.listeners?.onChange?.({
-            value: this.state.value,
-            groupApi: this
-          });
-        }, fieldDebounceMs);
-      } else {
-        this.options.listeners?.onChange?.({
-          value: this.state.value,
-          groupApi: this
-        });
-      }
-    };
-    this.triggerOnSubmitListener = () => {
-      this.options.listeners?.onSubmit?.({
-        value: this.state.value,
-        groupApi: this
-      });
-    };
-    this._handleSubmit = async (submitMeta) => {
-      this.setFormGroupState((old) => ({
-        ...old,
-        isSubmitted: false,
-        submissionAttempts: old.submissionAttempts + 1,
-        isSubmitSuccessful: false
-      }));
-      batch(() => {
-        Object.values(this.getRelatedFields()).forEach((field) => {
-          if (!field.state.meta.isTouched) {
-            field.setMeta((prev) => ({ ...prev, isTouched: true }));
-          }
-        });
-      });
-      const submitMetaArg = submitMeta ?? this.options.onSubmitMeta;
-      this.setFormGroupState((d) => ({ ...d, isSubmitting: true }));
-      const done = () => {
-        this.setFormGroupState((prev) => ({ ...prev, isSubmitting: false }));
-      };
-      await this.validateAllFields("submit");
-      if (!this.areRelatedFieldsValid()) {
-        done();
-        this.options.onGroupSubmitInvalid?.({
-          value: this.state.value,
-          groupApi: this,
-          meta: submitMetaArg
-        });
-        return;
-      }
-      await this.validate("submit", {
-        skipRelatedFieldValidation: true
-      });
-      if (!this.areRelatedFieldsValid() || !this.state.meta.isValid) {
-        done();
-        this.options.onGroupSubmitInvalid?.({
-          value: this.state.value,
-          groupApi: this,
-          meta: submitMetaArg
-        });
-        return;
-      }
-      batch(() => {
-        Object.values(this.getRelatedFields()).forEach((field) => {
-          field.options.listeners?.onGroupSubmit?.({
-            value: field.state.value,
-            fieldApi: field
-          });
-        });
-      });
-      this.options.listeners?.onSubmit?.({
-        groupApi: this,
-        value: this.state.value
-      });
-      try {
-        await this.options.onGroupSubmit?.({
-          value: this.state.value,
-          groupApi: this,
-          meta: submitMetaArg
-        });
-        batch(() => {
-          this.setFormGroupState((prev) => ({
-            ...prev,
-            isSubmitted: true,
-            isSubmitSuccessful: true
-          }));
-          done();
-        });
-      } catch (err) {
-        this.setFormGroupState((prev) => ({
-          ...prev,
-          isSubmitSuccessful: false
-        }));
-        done();
-        throw err;
-      }
-    };
-    this.form = opts.form;
-    this.name = opts.name;
-    this.options = opts;
-    this.timeoutIds = {
-      validations: {},
-      listeners: {},
-      formListeners: {}
-    };
-    this.fieldInfo = {
-      instance: null,
-      validationMetaMap: {
-        onChange: undefined,
-        onBlur: undefined,
-        onSubmit: undefined,
-        onMount: undefined,
-        onServer: undefined,
-        onDynamic: undefined
-      }
-    };
-    this.store = createStore2((prevVal) => {
-      this.form.formGroupMetaDerived.get();
-      this.form.baseStore.get();
-      const meta = this.form.getFormGroupMeta(this.name) ?? getDefaultFormGroupMeta(opts.defaultMeta);
-      let value = this.form.getFieldValue(this.name);
-      if (!meta.isTouched && value === undefined && this.options.defaultValue !== undefined && !evaluate(value, this.options.defaultValue)) {
-        value = this.options.defaultValue;
-      }
-      if (prevVal && prevVal.value === value && prevVal.meta === meta) {
-        return prevVal;
-      }
-      return {
-        value,
-        meta
-      };
-    });
-    this.handleSubmit = this.handleSubmit.bind(this);
-  }
-  get state() {
-    return this.store.state;
-  }
-  runValidator(props) {
-    if (isStandardSchemaValidator(props.validate)) {
-      const result = standardSchemaValidators[props.type](props.value, props.validate);
-      if (props.type === "validate") {
-        return remapStandardSchemaResultForGroup(result);
-      }
-      return result.then(remapStandardSchemaResultForGroup);
-    }
-    return props.validate(props.value);
-  }
-  handleSubmit(submitMeta) {
-    return this._handleSubmit(submitMeta);
-  }
-}
-function normalizeError3(rawError) {
-  if (rawError) {
-    return rawError;
-  }
-  return;
-}
-function isGlobalGroupValidationError(error) {
-  return !!error && typeof error === "object" && "fields" in error;
-}
-function remapStandardSchemaResultForGroup(result) {
-  if (!result || typeof result !== "object")
-    return result;
-  if (!("form" in result) && !("fields" in result))
-    return result;
-  const { form, fields, ...rest } = result;
-  return { ...rest, group: form, fields };
-}
-function getErrorMapKey3(cause) {
-  switch (cause) {
-    case "submit":
-      return "onSubmit";
-    case "blur":
-      return "onBlur";
-    case "mount":
-      return "onMount";
-    case "server":
-      return "onServer";
-    case "dynamic":
-      return "onDynamic";
-    case "change":
-    default:
-      return "onChange";
-  }
-}
-var init_FormGroupApi = __esm(() => {
-  init_dist4();
-  init_utils3();
-  init_ValidationLogic();
-  init_standardSchemaValidator();
-  init_metaHelper();
-  init_FieldApi();
-});
-
-// node_modules/@tanstack/form-core/dist/esm/index.js
-var init_esm2 = __esm(() => {
-  init_FormApi();
-  init_FieldApi();
-  init_FormGroupApi();
-  init_utils3();
-  init_ValidationLogic();
-});
-
-// node_modules/vue-demi/lib/index.mjs
-var exports_lib = {};
-var init_lib3 = __esm(() => {
-  init_vue();
-  init_vue();
-  __reExport(exports_lib, exports_vue);
-});
-
-// node_modules/@tanstack/vue-store/dist/useSelector.js
-function defaultCompare(a, b) {
-  return a === b;
-}
-function useSelector(source, selector = (s) => s, options) {
-  const compare = options?.compare ?? defaultCompare;
-  const slice = exports_lib.shallowRef(selector(source.get()));
-  const unsubscribe = source.subscribe((snapshot) => {
-    const selected = selector(snapshot);
-    if (compare(exports_lib.toRaw(slice.value), selected))
-      return;
-    slice.value = selected;
-  }).unsubscribe;
-  exports_lib.onScopeDispose(() => {
-    unsubscribe();
-  });
-  return exports_lib.readonly(slice);
-}
-var init_useSelector = __esm(() => {
-  init_lib3();
-});
-
-// node_modules/@tanstack/vue-store/dist/index.js
-var init_dist6 = __esm(() => {
-  init_useSelector();
-  init_dist4();
-});
-
-// node_modules/@tanstack/vue-form/dist/esm/useField.js
-function useField(opts) {
-  const fieldApi = (() => {
-    const api = new FieldApi({
-      ...opts,
-      form: opts.form,
-      name: opts.name
-    });
-    return api;
-  })();
-  const reactiveStateValue = useSelector(fieldApi.store, opts.mode === "array" ? (state) => state.meta._arrayVersion || 0 : (state) => state.value);
-  const reactiveMetaIsTouched = useSelector(fieldApi.store, (state) => state.meta.isTouched);
-  const reactiveMetaIsBlurred = useSelector(fieldApi.store, (state) => state.meta.isBlurred);
-  const reactiveMetaIsDirty = useSelector(fieldApi.store, (state) => state.meta.isDirty);
-  const reactiveMetaErrorMap = useSelector(fieldApi.store, (state) => state.meta.errorMap);
-  const reactiveMetaErrorSourceMap = useSelector(fieldApi.store, (state) => state.meta.errorSourceMap);
-  const reactiveMetaIsValidating = useSelector(fieldApi.store, (state) => state.meta.isValidating);
-  const fieldState = exports_vue.computed(() => {
-    const trackedValue = reactiveStateValue.value;
-    const isTouched = reactiveMetaIsTouched.value;
-    const isBlurred = reactiveMetaIsBlurred.value;
-    const isDirty = reactiveMetaIsDirty.value;
-    const errorMap = reactiveMetaErrorMap.value;
-    const errorSourceMap = reactiveMetaErrorSourceMap.value;
-    const isValidating = reactiveMetaIsValidating.value;
-    return {
-      value: opts.mode === "array" ? fieldApi.state.value : trackedValue,
-      meta: {
-        ...fieldApi.state.meta,
-        isTouched,
-        isBlurred,
-        isDirty,
-        errorMap,
-        errorSourceMap,
-        isValidating
-      }
-    };
-  });
-  const extendedFieldApi = exports_vue.computed(() => {
-    const reactiveFieldApi = {
-      ...fieldApi,
-      get state() {
-        return fieldState.value;
-      }
-    };
-    const extendedApi = reactiveFieldApi;
-    return extendedApi;
-  });
-  let cleanup;
-  exports_vue.onMounted(() => {
-    cleanup = fieldApi.mount();
-  });
-  exports_vue.onUnmounted(() => {
-    cleanup();
-  });
-  exports_vue.watch(() => opts, () => {
-    fieldApi.update({ ...opts, form: opts.form });
-  });
-  return {
-    api: extendedFieldApi.value,
-    get state() {
-      return fieldState.value;
-    }
-  };
-}
-var Field;
-var init_useField = __esm(() => {
-  init_esm2();
-  init_dist6();
-  init_vue();
-  Field = exports_vue.defineComponent((fieldOptions, context) => {
-    const fieldApi = useField({ ...fieldOptions, ...context.attrs });
-    return () => context.slots.default({
-      field: fieldApi.api,
-      state: fieldApi.state
-    });
-  }, { name: "Field", inheritAttrs: false });
-});
-
-// node_modules/@tanstack/vue-form/dist/esm/useFormGroup.js
-function useFormGroup(opts) {
-  const formGroupApi = (() => {
-    const api = new FormGroupApi({
-      ...opts
-    });
-    return api;
-  })();
-  const groupState = useSelector(formGroupApi.store, (state) => state);
-  let cleanup;
-  exports_vue.onMounted(() => {
-    cleanup = formGroupApi.mount();
-  });
-  exports_vue.onUnmounted(() => {
-    cleanup();
-  });
-  exports_vue.watch(() => opts, () => {
-    formGroupApi.update({ ...opts });
-  });
-  return { api: formGroupApi, state: groupState };
-}
-var FormGroup;
-var init_useFormGroup = __esm(() => {
-  init_esm2();
-  init_dist6();
-  init_vue();
-  FormGroup = exports_vue.defineComponent((formGroupOptions, context) => {
-    const groupApi = useFormGroup({ ...formGroupOptions, ...context.attrs });
-    return () => context.slots.default({
-      group: groupApi.api,
-      state: groupApi.state.value
-    });
-  }, { name: "FormGroup", inheritAttrs: false });
-});
-
-// node_modules/@tanstack/vue-form/dist/esm/useFormId.js
-function useFormId() {
-  const useId = vueUseId.useId;
-  if (useId && exports_vue.getCurrentInstance()) {
-    return useId();
-  }
-  return uuid();
-}
-var vueUseId;
-var init_useFormId = __esm(() => {
-  init_vue();
-  init_esm2();
-  vueUseId = exports_vue;
-});
-
-// node_modules/@tanstack/vue-form/dist/esm/useForm.js
-function useForm(opts) {
-  const fallbackFormId = useFormId();
-  const formApi = (() => {
-    const api = new FormApi({ ...opts, formId: opts?.formId ?? fallbackFormId });
-    const extendedApi = api;
-    extendedApi.Field = exports_vue.defineComponent((props, context) => {
-      return () => exports_vue.h(Field, { ...props, ...context.attrs, form: api }, context.slots);
-    }, {
-      name: "APIField",
-      inheritAttrs: false
-    });
-    extendedApi.FormGroup = exports_vue.defineComponent((props, context) => {
-      return () => exports_vue.h(FormGroup, { ...props, ...context.attrs, form: api }, context.slots);
-    }, {
-      name: "APIFormGroup",
-      inheritAttrs: false
-    });
-    const subscribeToStore = (selector) => useSelector(api.store, selector);
-    extendedApi.useSelector = subscribeToStore;
-    extendedApi.useStore = subscribeToStore;
-    extendedApi.Subscribe = exports_vue.defineComponent((props, context) => {
-      const allProps = { ...props, ...context.attrs };
-      const selector = allProps.selector ?? ((state) => state);
-      const data = useSelector(api.store, selector);
-      return () => context.slots.default(data.value);
-    }, {
-      name: "Subscribe",
-      inheritAttrs: false
-    });
-    return extendedApi;
-  })();
-  exports_vue.onMounted(formApi.mount);
-  formApi.update(opts);
-  return formApi;
-}
-var init_useForm = __esm(() => {
-  init_esm2();
-  init_dist6();
-  init_vue();
-  init_useField();
-  init_useFormGroup();
-  init_useFormId();
-});
-
-// node_modules/@tanstack/vue-form/dist/esm/index.js
-var init_esm3 = __esm(() => {
-  init_useForm();
-  init_esm2();
-});
-
-// node_modules/@ui-sdk/core/dist/components/radio/radio-api.js
-function radioGroupState(options, extra = {}) {
-  const value = options.value !== undefined ? options.value : options.defaultValue ?? null;
-  return {
-    value,
-    initial: value,
-    disabled: !!options.disabled,
-    readOnly: !!options.readOnly,
-    required: !!options.required,
-    name: options.name,
-    form: options.form,
-    formDisabled: false,
-    stop: null,
-    exiting: [],
-    ...extra
-  };
-}
-function syncRadioGroup(options) {
-  return {
-    disabled: !!options.disabled,
-    readOnly: !!options.readOnly,
-    required: !!options.required,
-    name: options.name,
-    form: options.form,
-    ...options.defaultValue === undefined ? {} : { initial: options.defaultValue },
-    ...options.value === undefined ? {} : { value: options.value }
-  };
-}
-function radioGroupApiBody(context, slots = { group: "group", item: "root" }) {
-  const { id, store, options, element, props } = context;
-  const change = createChange(context);
-  let changed = false;
-  const enabled = (item) => !item.props?.disabled && !isDisabled(store.get());
-  const roving = createRovingFocus(context, {
-    slot: slots.item,
-    key: "stop",
-    remember: false,
-    disabled: (item) => !enabled(item),
-    focusable: enabled,
-    preferred: (item) => store.get().value === item.key,
-    claims: (state, item) => (state.value ?? item.key) === item.key,
-    move(event, { from, items, rtl }) {
-      if (event.shiftKey) {
-        return;
-      }
-      const step = radioStep(event.key, rtl);
-      if (step === undefined) {
-        return;
-      }
-      return items[moveIndex(items.indexOf(from), step, items.length, options().loop ?? true)].key;
-    }
-  });
-  const exitingAfter = (from, value, exiting) => [
-    ...exiting.filter((key) => key !== value),
-    ...from !== null && hasIndicator(from) && !exiting.includes(from) ? [from] : []
-  ];
-  deriveFromOptions(context, ["exiting", "stop"], (synced, state) => {
-    if (!("value" in synced) || synced.value === state.value) {
-      return;
-    }
-    const value = synced.value ?? null;
-    const stop = roving.stopFor((item) => item.key === value);
-    return {
-      exiting: exitingAfter(state.value, value, state.exiting),
-      ...stop !== undefined && { stop }
-    };
-  });
-  let previous = store.get().value;
-  store.subscribe(() => {
-    const { value, exiting } = store.get();
-    if (value === previous) {
-      return;
-    }
-    const from = previous;
-    previous = value;
-    changed = true;
-    store.set({ exiting: exitingAfter(from, value, exiting) });
-    roving.check();
-  });
-  const hasIndicator = (value) => !!element("indicator", value)?.isConnected;
-  const formElement = () => {
-    const root = element(slots.group);
-    if (formInternals(root)) {
-      return root;
-    }
-    const { value } = store.get();
-    return value === null ? undefined : element("input", value);
-  };
-  const api = {
-    id,
-    getValue: () => store.get().value,
-    isChanged: () => changed,
-    setValue(value, { reason = "imperative", event } = {}) {
-      const details = { reason, event };
-      const state = store.get();
-      if (isDisabled(state) || state.readOnly) {
-        return false;
-      }
-      if (value !== null && props(slots.item, value)?.disabled) {
-        return false;
-      }
-      const done = change("value", value, details);
-      if (done && reason !== "restore") {
-        dispatchChange(formElement());
-      }
-      return done;
-    },
-    focus: () => roving.focus(),
-    form: () => formInternals(element(slots.group))?.form ?? elements(context, "input")[0]?.el?.form ?? null,
-    internal: {
-      check: (key, details) => api.setValue(key, details),
-      reset() {
-        if (keepsValueOnReset(options().value, options().defaultValue)) {
-          return;
-        }
-        change("value", store.get().initial, { reason: "reset" });
-      },
-      restore(saved) {
-        change("value", saved || null, { reason: "restore" });
-      },
-      setFormDisabled(formDisabled) {
-        store.set({ formDisabled });
-      },
-      finishExit(key) {
-        store.set({
-          exiting: store.get().exiting.filter((value) => value !== key)
-        });
-      },
-      roving,
-      group: () => element(slots.group),
-      radio: (key) => element(slots.item, key),
-      itemProps: (key) => props(slots.item, key) ?? {},
-      anchor: () => (roving.items()[0] ?? elements(context, slots.item)[0])?.el,
-      onKeyDown(event, el) {
-        if (event.altKey || event.ctrlKey || event.metaKey) {
-          return;
-        }
-        if (event.key === "Enter") {
-          event.preventDefault();
-          if (!event.repeat) {
-            submitImplicitly(api.form());
-          }
-          return;
-        }
-        if (event.key === " ") {
-          if (!isNativeButton2(el)) {
-            event.preventDefault();
-          }
-          return;
-        }
-        const moved = roving.keydown(event, el);
-        if (moved && moved.key !== moved.from && !store.get().readOnly) {
-          api.setValue(moved.key, { reason: "list-navigation", event });
-        }
-      }
-    }
-  };
-  return api;
-}
-function itemState2(state, key, props) {
-  return {
-    checked: state.value === key,
-    disabled: !!props.disabled || isDisabled(state),
-    readOnly: state.readOnly,
-    required: state.required
-  };
-}
-function itemData(state, key, props) {
-  const { checked, disabled } = itemState2(state, key, props);
-  return {
-    "data-checked": checked ? "" : undefined,
-    "data-unchecked": checked ? undefined : "",
-    "data-disabled": disabled ? "" : undefined,
-    "data-readonly": state.readOnly ? "" : undefined,
-    "data-required": state.required ? "" : undefined
-  };
-}
-var isNativeButton2 = (el) => el instanceof HTMLButtonElement, radioGroupApi;
-var init_radio_api = __esm(() => {
-  init_collection();
-  init_roving_focus();
-  init_form();
-  init_derive();
-  init_input_source();
-  init_elements();
-  init_value();
-  radioGroupApi = radioGroupApiBody;
-});
-
-// node_modules/@ui-sdk/core/dist/components/radio/radio-parts.js
-function bindRadioGroup(el, api, store) {
-  const unbind = bindInternals(el, {
-    value: () => store.get().value,
-    state: () => store.get().value ?? "",
-    restore: api.internal.restore,
-    valueMissing: () => store.get().required && store.get().value === null,
-    message: () => valueMissingMessage("radio"),
-    anchor: api.internal.anchor,
-    focus: api.focus,
-    reset: api.internal.reset,
-    disabled: api.internal.setFormDisabled,
-    subscribe: store.subscribe
-  });
-  const onClick = (event) => {
-    if (event.target === el) {
-      api.focus();
-    }
-  };
-  let pressedLabel = null;
-  const onPointerDown = (event) => {
-    pressedLabel = isDisabled(store.get()) ? event.target?.closest?.("label") ?? null : null;
-  };
-  const onFocusIn = (event) => {
-    const label = pressedLabel;
-    pressedLabel = null;
-    const target = event.target;
-    if (label?.control === target && target !== el) {
-      target.blur();
-    }
-  };
-  const doc = el.ownerDocument;
-  el.addEventListener("click", onClick);
-  el.addEventListener("focusin", onFocusIn);
-  doc.addEventListener("pointerdown", onPointerDown, true);
-  const unname = nameFromLegend(el);
-  return () => {
-    unname();
-    unbind();
-    el.removeEventListener("click", onClick);
-    el.removeEventListener("focusin", onFocusIn);
-    doc.removeEventListener("pointerdown", onPointerDown, true);
-  };
-}
-function radioSlots(slot, groupState, radioAttrs = () => ({})) {
-  return {
-    group: slot({
-      role: "radiogroup",
-      keys: { none: "Focus stays on a radio, whose keydown handles them." },
-      state: groupState,
-      attrs: radioGroupAttrs,
-      bind: (el, { api, store }) => bindRadioGroup(el, api, store)
-    }),
-    item: slot({
-      role: "radio",
-      focus: "roving",
-      keys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " "],
-      props: { value: "string", disabled: "boolean" },
-      selects: selects({
-        value: ({ key }) => [key, null],
-        stop: ({ key }) => [key, null],
-        exiting: []
-      }),
-      state: (state, { key, props }) => itemState2(state, key, props),
-      attrs: (state, { key, props, api }) => {
-        const { checked, disabled } = itemState2(state, key, props);
-        return {
-          type: "button",
-          "aria-checked": String(checked),
-          disabled: props.disabled ? "" : undefined,
-          "aria-disabled": disabled ? "true" : undefined,
-          tabindex: disabled ? props.disabled ? undefined : "-1" : api.internal.roving.tabIndex(state, { key, props }),
-          ...itemData(state, key, props),
-          ...radioAttrs(state, key, api)
-        };
-      },
-      press({ api, key, props }, event) {
-        event?.preventDefault();
-        if (props.disabled) {
-          return;
-        }
-        api.internal.check(key, { reason: "item-press", event });
-      },
-      on: {
-        mousedown: (event, { store, key, props }) => {
-          if (itemState2(store.get(), key, props).disabled) {
-            event.preventDefault();
-          }
-        },
-        keydown: (event, { api, el }) => api.internal.onKeyDown(event, el),
-        keyup: (event, { api, el, key, props }) => {
-          if (event.key === " " && !isNativeButton2(el) && !props.disabled) {
-            api.internal.check(key, { reason: "item-press", event });
-          }
-        }
-      },
-      bind(el, part) {
-        const unregister = part.api.internal.roving.bind(el, part);
-        const unname = nameFromLabels(el);
-        return () => {
-          unname();
-          unregister();
-        };
-      }
-    }),
-    input: slot({
-      props: { value: "string", disabled: "boolean" },
-      attrs: (state, { id, key, props }) => ({
-        type: "radio",
-        name: state.name ?? (state.required ? id : undefined),
-        value: key,
-        form: state.form,
-        checked: state.initial === key ? "" : undefined,
-        required: state.required ? "" : undefined,
-        disabled: state.disabled || props.disabled ? "" : undefined,
-        "aria-hidden": "true",
-        tabindex: "-1",
-        style: hiddenInputStyle
-      }),
-      bind: (el, { api, store, key }) => bindHiddenInput(el, {
-        checked: () => store.get().value === key,
-        subscribe: store.subscribe,
-        focus: api.focus,
-        control: () => api.internal.radio(key),
-        activate: (event) => {
-          if (!api.internal.itemProps(key).disabled) {
-            api.internal.check(key, { reason: "item-press", event });
-          }
-        },
-        reset: api.internal.reset,
-        disabled: api.internal.setFormDisabled
-      })
-    })
-  };
-}
-var radioGroupAttrs = (state) => ({
-  "aria-orientation": state.orientation,
-  "data-orientation": state.orientation,
-  "aria-required": state.required ? "true" : undefined,
-  "aria-readonly": state.readOnly ? "true" : undefined,
-  "aria-disabled": isDisabled(state) ? "true" : undefined,
-  "data-disabled": isDisabled(state) ? "" : undefined,
-  "data-readonly": state.readOnly ? "" : undefined,
-  "data-required": state.required ? "" : undefined
-});
-var init_radio_parts = __esm(() => {
-  init_form();
-  init_selects();
-  init_radio_api();
-});
-
-// node_modules/@ui-sdk/core/dist/components/radio/radio.js
-var radioGroupPrimitive, radioGroup2;
-var init_radio = __esm(() => {
-  init_presence2();
-  init_form();
-  init_primitive();
-  init_selects();
-  init_part();
-  init_radio_api();
-  init_radio_parts();
-  radioGroupPrimitive = /* @__PURE__ */ definePrimitive({
-    name: "radio",
-    options: {
-      value: "string",
-      defaultValue: "string",
-      onValueChange: "callback",
-      disabled: "boolean",
-      readOnly: "boolean",
-      required: "boolean",
-      name: "string",
-      form: "string",
-      loop: "boolean",
-      controller: "value"
-    },
-    state: radioGroupState,
-    sync: syncRadioGroup,
-    api: (context) => radioGroupApi(context),
-    slots: (slot) => {
-      const { group, item, input } = radioSlots(slot, (state) => ({
-        value: state.value,
-        disabled: isDisabled(state),
-        readOnly: state.readOnly,
-        required: state.required
-      }));
-      return {
-        group,
-        root: item,
-        input,
-        indicator: slot({
-          props: {
-            value: { kind: "string", from: "root" },
-            keepMounted: "boolean"
-          },
-          selects: selects({
-            value: ({ props }) => [props.value],
-            stop: [],
-            exiting: ({ props }) => [props.value]
-          }),
-          present: (state, { props: { value, keepMounted } }) => !!keepMounted || state.value === value || state.exiting.includes(value),
-          state: (state, { props: { value }, api }) => itemState2(state, value, api.internal.itemProps(value)),
-          attrs: (state, { props: { value }, api }) => itemData(state, value, api.internal.itemProps(value)),
-          bind(el, part) {
-            const { api, store, props } = part;
-            const key = props.value;
-            let stop;
-            let shown = store.get().value === key;
-            if (shown && api.isChanged()) {
-              stop = animateIn(el);
-            }
-            const unsubscribe = subscribe(part, () => {
-              const { value, exiting } = store.get();
-              if (value === key === shown) {
-                return;
-              }
-              shown = value === key;
-              stop?.();
-              stop = undefined;
-              el.toggleAttribute("data-checked", shown);
-              el.toggleAttribute("data-unchecked", !shown);
-              if (shown) {
-                stop = animateIn(el);
-              } else if (exiting.includes(key) || props.keepMounted) {
-                stop = animateOut(el, () => {
-                  stop = undefined;
-                  api.internal.finishExit(key);
-                });
-              }
-            });
-            return () => {
-              unsubscribe();
-              stop?.();
-            };
-          }
-        })
-      };
-    },
-    agent: { actions: ["setValue"], closed: true }
-  });
-  radioGroup2 = radioGroupPrimitive;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/forms/control.js
-function findControl(root, accepts = () => true) {
-  if (isControl(root)) {
-    return root;
-  }
-  for (const el of Array.from(root.querySelectorAll(controlSelector))) {
-    if (accepts(el) && !isSingleSlider(el)) {
-      return el;
-    }
-  }
-}
-function activateControl(control, event) {
-  const role = control.getAttribute("role");
-  const checkable = role === "checkbox" || role === "switch" || role === "radio" || control instanceof HTMLInputElement && (control.type === "checkbox" || control.type === "radio");
-  const plainButton = control instanceof HTMLButtonElement && !role;
-  if (checkable || plainButton || role === "radiogroup") {
-    if (checkable && !isDisabledElement(control)) {
-      control.focus();
-    }
-    control.click();
-  } else if (role === "group") {
-    (control.querySelector("input:not([type='hidden'])") ?? control.querySelector('[tabindex="0"]'))?.focus();
-  } else {
-    control.focus();
-  }
-  event?.preventDefault();
-}
-function unfocusableControl(label) {
-  const control = label instanceof HTMLLabelElement ? label.control : null;
-  return control instanceof HTMLElement && control.tabIndex < 0 && !control.hasAttribute("tabindex") ? control : undefined;
-}
-function pressesInside(event, el, control) {
-  const target = event.target;
-  if (control?.contains(target) && !(control.contains(el) && el.contains(target))) {
-    return true;
-  }
-  const inner = target.closest?.("a[href], button, input, select, textarea");
-  return !!inner && inner !== el && el.contains(inner);
-}
-var controlSelector = '[data-slot="slider"],[data-slot="color-picker"],[data-slot="date-input"],[data-slot="time-input"],input:not([type="hidden"]):not([aria-hidden="true"]),select,textarea,[data-slot="checkbox-group"],[role="checkbox"],[role="switch"],[role="radiogroup"],[role="radio"],[role="combobox"],[role="slider"],[role="spinbutton"],[role="textbox"],[role="listbox"],[data-slot="file-input-trigger"]', isSingleSlider = (el) => el.matches('[data-slot="slider"]') && !el.querySelector('[data-slot="slider-thumb"][data-index="1"]'), isControl = (el) => el.matches(controlSelector) && !isSingleSlider(el);
-var init_control = __esm(() => {
-  init_form();
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/forms/field-root.js
-function holdRoot(el) {
-  roots2.add(el);
-  return () => roots2.delete(el);
-}
-function fieldOf(el) {
-  const slotted = el.closest('[data-slot="field"]');
-  for (let node = el;node && node !== slotted; node = node.parentElement) {
-    if (roots2.has(node)) {
-      return node;
-    }
-  }
-  return slotted;
-}
-var roots2;
-var init_field_root = __esm(() => {
-  roots2 = /* @__PURE__ */ new WeakSet;
-});
-
-// node_modules/@ui-sdk/core/dist/components/field/field-control.js
-function validates(el) {
-  return el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || !!formInternals(el) || isFormAssociated(el);
-}
-function isFormAssociated(el) {
-  return !!el.constructor.formAssociated && "validity" in el;
-}
-function controlsIn(root) {
-  return Array.from(root.querySelectorAll("*")).filter((el) => validates(el) && el.type !== "hidden" && fieldOf(el) === root);
-}
-function validityOf(el) {
-  const internals = formInternals(el);
-  const target = internals ?? el;
-  return {
-    willValidate: target.willValidate,
-    validity: target.validity,
-    message: target.validationMessage
-  };
-}
-var validityKeys, valid, isRequired = (el) => el.hasAttribute("required") || el.getAttribute("aria-required") === "true";
-var init_field_control = __esm(() => {
-  init_field_root();
-  init_form();
-  validityKeys = [
-    "valueMissing",
-    "typeMismatch",
-    "patternMismatch",
-    "tooLong",
-    "tooShort",
-    "rangeUnderflow",
-    "rangeOverflow",
-    "stepMismatch",
-    "badInput",
-    "customError"
-  ];
-  valid = { valid: true, flags: {}, message: "" };
-});
-
-// node_modules/@ui-sdk/core/dist/components/field/field-attrs.js
-function fieldState(state, api) {
-  const show = api.shown();
-  const bad = api.invalid();
-  return {
-    disabled: api.disabled(),
-    required: state.required,
-    focused: state.focused,
-    invalid: show && bad,
-    valid: state.external === undefined && show && !bad
-  };
-}
-function dataAttrs(state, api) {
-  const { disabled, required, focused, invalid, valid } = fieldState(state, api);
-  return {
-    "data-disabled": disabled ? "" : undefined,
-    "data-required": required ? "" : undefined,
-    "data-focused": focused ? "" : undefined,
-    "data-invalid": invalid ? "" : undefined,
-    "data-valid": valid ? "" : undefined
-  };
-}
-function errorState(state, api) {
-  return { ...fieldState(state, api), message: state.validity.message };
-}
-function errorShown(state, api, props) {
-  if (typeof props.match === "boolean") {
-    return props.match;
-  }
-  if (api.disabled() || !api.shown() || !api.invalid()) {
-    return false;
-  }
-  if (typeof props.match === "string") {
-    return state.external === undefined && !!state.validity.flags[props.match];
-  }
-  return true;
-}
-function references2(state, api) {
-  if (state.bound) {
-    return state;
-  }
-  return {
-    labels: [`${api.id}-label`],
-    descriptions: [`${api.id}-description`],
-    errors: errorShown(state, api, {}) ? [`${api.id}-error`] : []
-  };
-}
-function controlAttrs(state, api, props, fallback) {
-  const { invalid } = fieldState(state, api);
-  const { labels, descriptions, errors } = references2(state, api);
-  const described = [props.describedBy, ...descriptions, ...errors].filter(Boolean);
-  const id = props.id ?? fallback;
-  const named = state.namedByContent && labels.length ? [...labels, id] : labels;
-  return {
-    id,
-    "aria-labelledby": named.length ? named.join(" ") : undefined,
-    "aria-describedby": described.length ? described.join(" ") : undefined,
-    "aria-invalid": invalid ? "true" : undefined,
-    disabled: state.disabled ? "" : undefined,
-    ...dataAttrs(state, api)
-  };
-}
-function bindFoundControl(root, api, store) {
-  let current;
-  let written = /* @__PURE__ */ new Map;
-  let added = /* @__PURE__ */ new Set;
-  let gave;
-  let replaced;
-  let had = /* @__PURE__ */ new Map;
-  const write = () => {
-    const control = current;
-    if (!control || !root.contains(control) || api.internal.hasControlPart()) {
-      return;
-    }
-    const state = store.get();
-    const describedBy = (control.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id && !added.has(id)).join(" ");
-    const { id: _id, ...attrs } = controlAttrs(state, api, { id: control.id, describedBy }, fieldControlId(api.id));
-    const { descriptions, errors } = references2(state, api);
-    added = /* @__PURE__ */ new Set([...descriptions, ...errors]);
-    const next = /* @__PURE__ */ new Map;
-    for (const [name2, value] of Object.entries(attrs)) {
-      if (value === undefined) {
-        if (written.has(name2)) {
-          if (name2 === "aria-labelledby" && replaced) {
-            control.setAttribute(name2, replaced);
-          } else {
-            control.removeAttribute(name2);
-          }
-        }
-        continue;
-      }
-      const current2 = control.getAttribute(name2);
-      if (name2 === "aria-labelledby" && current2 !== null && current2 !== written.get(name2)) {
-        if (!madeLabel(current2)) {
-          continue;
-        }
-        replaced = current2;
-      } else if (current2 !== null && !written.has(name2)) {
-        had.set(name2, current2);
-      }
-      next.set(name2, value);
-      if (current2 !== value) {
-        control.setAttribute(name2, value);
-      }
-    }
-    written = next;
-    const name = state.name;
-    const named = submitterOf(control, root);
-    const own = named?.getAttribute("name");
-    if (!named || own != null && (gave?.el !== named || own !== gave.name)) {
-      return;
-    }
-    if (name) {
-      named.setAttribute("name", name);
-    } else if (own != null) {
-      named.removeAttribute("name");
-    }
-    gave = { el: named, name };
-  };
-  const release = (control) => {
-    for (const [name, value] of written) {
-      const now = control.getAttribute(name);
-      if (name === "aria-describedby") {
-        const own = (now ?? "").split(/\s+/).filter((id) => id && !added.has(id)).join(" ");
-        if (own) {
-          control.setAttribute(name, own);
-        } else {
-          control.removeAttribute(name);
-        }
-      } else if (now === value) {
-        const kept = name === "aria-labelledby" ? replaced : had.get(name);
-        if (kept != null) {
-          control.setAttribute(name, kept);
-        } else {
-          control.removeAttribute(name);
-        }
-      }
-    }
-    if (gave?.name && gave.el.getAttribute("name") === gave.name) {
-      gave.el.removeAttribute("name");
-    }
-    if (control.id === fieldControlId(api.id)) {
-      control.removeAttribute("id");
-    }
-    written = /* @__PURE__ */ new Map;
-    added = /* @__PURE__ */ new Set;
-    replaced = undefined;
-    had = /* @__PURE__ */ new Map;
-    gave = undefined;
-  };
-  const adopt = (control) => {
-    if (!control.id) {
-      control.id = fieldControlId(api.id);
-    }
-    api.internal.adopt(control);
-  };
-  const described = typeof MutationObserver === "undefined" ? undefined : new MutationObserver((records) => {
-    if (current && records.some((record) => record.attributeName === "id")) {
-      adopt(current);
-    }
-    write();
-  });
-  const find = () => {
-    if (api.internal.hasControlPart()) {
-      return;
-    }
-    const next = api.control();
-    if (next === current) {
-      return;
-    }
-    if (current) {
-      release(current);
-    }
-    current = next;
-    if (!next) {
-      described?.disconnect();
-      store.set({ controlId: null, labelable: true, namedByContent: false });
-      return;
-    }
-    adopt(next);
-    described?.disconnect();
-    described?.observe(next, { attributeFilter: ["aria-describedby", "id"] });
-    write();
-  };
-  queueMicrotask(find);
-  const unsubscribe = store.subscribe(() => {
-    find();
-    write();
-  });
-  const observer = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(find);
-  observer?.observe(root, {
-    childList: true,
-    subtree: true,
-    attributeFilter: ["role", "data-slot"]
-  });
-  return () => {
-    unsubscribe();
-    observer?.disconnect();
-    described?.disconnect();
-  };
-}
-function submitterOf(control, root) {
-  for (let node = control;node && node !== root; node = node.parentElement) {
-    if (formInternals(node)) {
-      return node;
-    }
-  }
-  return control.matches("input, select, textarea") ? control : undefined;
-}
-function descriptionId(parts, id, key) {
-  const first = [...parts].find((part) => part.slot === "description")?.key;
-  return !key || first === key ? `${id}-description` : `${id}-description-${key}`;
-}
-var init_field_attrs = __esm(() => {
-  init_form();
-  init_part();
-});
-
-// node_modules/@ui-sdk/core/dist/components/field/field-set.js
-function registerById(el, register) {
-  let id = el.id;
-  let unregister = register(id);
-  if (typeof MutationObserver === "undefined") {
-    return () => unregister();
-  }
-  const observer = new MutationObserver(() => {
-    if (el.id === id) {
-      return;
-    }
-    id = el.id;
-    unregister();
-    unregister = register(id);
-  });
-  observer.observe(el, { attributeFilter: ["id"] });
-  return () => {
-    observer.disconnect();
-    unregister();
-  };
-}
-var fieldSetState = (state) => ({
-  disabled: state.disabled || state.inherited
-}), disabledAttrs = (state) => ({
-  "data-disabled": state.disabled || state.inherited ? "" : undefined
-}), fieldSetPrimitive, fieldSet, fieldGroupPrimitive, fieldGroup;
-var init_field_set = __esm(() => {
-  init_form();
-  init_primitive();
-  init_field_attrs();
-  fieldSetPrimitive = /* @__PURE__ */ definePrimitive({
-    name: "field",
-    options: { disabled: "boolean" },
-    state: (options) => ({
-      disabled: !!options.disabled,
-      inherited: false,
-      legends: [],
-      descriptions: []
-    }),
-    sync: (options) => ({ disabled: !!options.disabled }),
-    api: ({ id, store, parts }) => ({
-      descriptionId: (key) => descriptionId(parts(), id, key),
-      register(list, partId) {
-        let active = true;
-        queueMicrotask(() => {
-          if (active) {
-            store.set({
-              [list]: [
-                ...store.get()[list].filter((item) => item !== partId),
-                partId
-              ]
-            });
-          }
-        });
-        return () => {
-          active = false;
-          queueMicrotask(() => store.set({
-            [list]: store.get()[list].filter((item) => item !== partId)
-          }));
-        };
-      }
-    }),
-    slots: (slot) => ({
-      set: slot({
-        state: fieldSetState,
-        attrs: (state) => ({
-          disabled: state.disabled ? "" : undefined,
-          "aria-labelledby": state.legends.length ? state.legends.join(" ") : undefined,
-          "aria-describedby": state.descriptions.length ? state.descriptions.join(" ") : undefined,
-          ...disabledAttrs(state)
-        }),
-        bind: (el, { store }) => watchFieldsets(el, (inherited) => store.set({ inherited }))
-      }),
-      legend: slot({
-        props: { id: "string" },
-        state: fieldSetState,
-        attrs: (state, { id, props }) => ({
-          id: props.id ?? `${id}-legend`,
-          ...disabledAttrs(state)
-        }),
-        bind: (el, { api }) => registerById(el, (id) => api.register("legends", id))
-      }),
-      description: slot({
-        props: { id: "string", value: { kind: "string", from: "field" } },
-        state: fieldSetState,
-        attrs: (state, { key, props, api }) => ({
-          id: props.id ?? api.descriptionId(key),
-          ...disabledAttrs(state)
-        }),
-        bind: (el, { api }) => registerById(el, (id) => api.register("descriptions", id))
-      })
-    }),
-    agent: { shown: () => false }
-  });
-  fieldSet = fieldSetPrimitive;
-  fieldGroupPrimitive = /* @__PURE__ */ definePrimitive({
-    name: "field",
-    state: (_options) => ({}),
-    api: (_context) => ({}),
-    slots: (slot) => ({
-      group: slot({ attrs: () => ({}) })
-    }),
-    agent: { shown: () => false }
-  });
-  fieldGroup = fieldGroupPrimitive;
-});
-
-// node_modules/@ui-sdk/core/dist/components/field/field.js
-function fieldApiBody(context) {
-  const { id, store, element, parts } = context;
-  let root;
-  const shown = () => store.get().external ?? store.get().revealed;
-  const disabled = () => store.get().disabled || store.get().formDisabled;
-  const invalid = () => store.get().external ?? !store.get().validity.valid;
-  const errorInPage = () => {
-    const state = store.get();
-    for (const part of parts()) {
-      if (part.slot !== "error" || !held2(part) || part.el?.isConnected === false) {
-        continue;
-      }
-      if (errorShown(state, api, part.props)) {
-        return true;
-      }
-    }
-    return false;
-  };
-  let holder;
-  const errorId = (state, key) => {
-    const first = holder ?? [...parts()].find((part) => part.slot === "error" && part.props.id === undefined && errorShown(state, api, part.props))?.key;
-    return !key || first === key ? `${id}-error` : `${id}-error-${key}`;
-  };
-  let wired = [];
-  let quiet = true;
-  let quietTimer;
-  function hush() {
-    quiet = true;
-    clearTimeout(quietTimer);
-    quietTimer = setTimeout(() => quiet = false);
-  }
-  function readValidity(controls) {
-    wired = controls;
-    let next = valid;
-    for (const el of controls) {
-      const { willValidate, validity, message } = validityOf(el);
-      if (!willValidate || validity.valid) {
-        continue;
-      }
-      const flags = {};
-      for (const key of validityKeys) {
-        if (validity[key]) {
-          flags[key] = true;
-        }
-      }
-      const flag = componentFlagOf(el);
-      if (flag && flags.customError) {
-        delete flags.customError;
-        flags[flag] = true;
-      }
-      next = { valid: false, flags, message };
-      break;
-    }
-    const required = controls.some(isRequired);
-    if (required !== store.get().required) {
-      store.set({ required });
-    }
-    const current = store.get().validity;
-    if (current.valid !== next.valid || current.message !== next.message || validityKeys.some((key) => !!current.flags[key] !== !!next.flags[key])) {
-      store.set({ validity: next });
-    }
-  }
-  const api = {
-    id,
-    shown,
-    disabled,
-    invalid,
-    control: () => element("control") ?? (root ? findControl(root, ownControl(root)) : undefined),
-    activate(event) {
-      const control = api.control();
-      if (control && !disabled()) {
-        activateControl(control, event);
-      }
-    },
-    internal: {
-      errorId,
-      descriptionId: (key) => descriptionId(parts(), id, key),
-      bindRoot(el) {
-        root = el;
-        const release = holdRoot(el);
-        const cleanup = bindRoot(el);
-        return () => {
-          release();
-          cleanup();
-        };
-      },
-      register(list, partId) {
-        let active = true;
-        let added = false;
-        afterBind(() => {
-          if (active) {
-            added = true;
-            store.set({ [list]: [...store.get()[list], partId] });
-          }
-        });
-        return () => {
-          active = false;
-          afterBind(() => {
-            const items = store.get()[list];
-            const index = items.indexOf(partId);
-            if (added && index !== -1) {
-              store.set({ [list]: items.filter((_, at) => at !== index) });
-            }
-          });
-        };
-      },
-      holdError(el, key) {
-        if (el.id !== `${id}-error`) {
-          return () => {};
-        }
-        holder = key;
-        return () => queueMicrotask(() => {
-          if (holder === key && !el.isConnected) {
-            holder = undefined;
-          }
-        });
-      },
-      message: () => store.get().validity.message,
-      hasControlPart: () => !!element("control"),
-      announce(el) {
-        if (typeof MutationObserver === "undefined") {
-          return () => {};
-        }
-        const textOf = () => el.textContent?.replace(/\s+/g, " ").trim() ?? "";
-        let silent = quiet;
-        let said = "";
-        const say = () => {
-          const text = textOf();
-          if (!text || text === said) {
-            return;
-          }
-          said = text;
-          if (silent) {
-            return;
-          }
-          Promise.resolve().then(() => (init_announce(), {})).then(({}) => el.isConnected && announce(text, { doc: el.ownerDocument }), () => {});
-        };
-        const timer = setTimeout(() => {
-          if (silent) {
-            said = textOf();
-          }
-          silent = false;
-          say();
-        });
-        const observer = new MutationObserver(say);
-        observer.observe(el, {
-          childList: true,
-          characterData: true,
-          subtree: true
-        });
-        return () => {
-          clearTimeout(timer);
-          observer.disconnect();
-        };
-      },
-      adopt(el) {
-        const namedByContent = el instanceof HTMLButtonElement && !el.hasAttribute("role");
-        afterBind(() => store.set({
-          controlId: el.id || null,
-          labelable: isLabelable(el) && !namedByContent,
-          namedByContent
-        }));
-      }
-    }
-  };
-  let queued = false;
-  const check = () => {
-    if (queued) {
-      return;
-    }
-    queued = true;
-    queueMicrotask(() => {
-      queued = false;
-      if (root) {
-        readValidity(controlsIn(root));
-      }
-    });
-  };
-  function bindRoot(el) {
-    check();
-    hush();
-    afterBind(() => store.set({ bound: true }));
-    const form = () => {
-      const control = controlsIn(el)[0];
-      return formInternals(control)?.form ?? control?.form ?? el.closest("form");
-    };
-    const cleanups = [
-      watchFieldsets(el, (formDisabled) => store.set({ formDisabled })),
-      on(el, "focusin", () => store.set({ focused: true })),
-      on(el, "focusout", (event) => {
-        if (event.relatedTarget instanceof Node && el.contains(event.relatedTarget)) {
-          return;
-        }
-        store.set({ focused: false });
-      })
-    ];
-    const focused = el.contains(el.ownerDocument.activeElement);
-    if (focused !== store.get().focused) {
-      store.set({ focused });
-    }
-    const onChange = (event) => {
-      if (event.target instanceof Node && el.contains(event.target)) {
-        check();
-      }
-    };
-    for (const type of ["input", "change"]) {
-      el.ownerDocument.addEventListener(type, onChange);
-      cleanups.push(() => el.ownerDocument.removeEventListener(type, onChange));
-    }
-    const onInvalid = (event) => {
-      const target = event.target;
-      hush();
-      store.set({ revealed: true });
-      readValidity(controlsIn(el));
-      if (!errorInPage()) {
-        if (invalidFocusClaimed(target, form())) {
-          event.preventDefault();
-        }
-        return;
-      }
-      event.preventDefault();
-      claimInvalidFocus(target, form());
-    };
-    el.addEventListener("invalid", onInvalid, true);
-    cleanups.push(() => el.removeEventListener("invalid", onInvalid, true));
-    const onReset = (event) => {
-      if (event.target !== form()) {
-        return;
-      }
-      afterReset(event, () => {
-        store.set({ revealed: false });
-        readValidity(controlsIn(el));
-      });
-    };
-    el.ownerDocument.addEventListener("reset", onReset, true);
-    cleanups.push(() => el.ownerDocument.removeEventListener("reset", onReset, true));
-    let external = store.get().external;
-    cleanups.push(store.subscribe(() => {
-      const next = store.get().external;
-      if (next === undefined === (external === undefined)) {
-        external = next;
-        return;
-      }
-      external = next;
-      store.set({ revealed: false });
-      check();
-    }));
-    cleanups.push(onValidityChange((control) => {
-      if (el.contains(control)) {
-        check();
-      }
-    }));
-    if (typeof MutationObserver !== "undefined") {
-      const observer = new MutationObserver((records) => {
-        const left = wired.some((control) => !el.contains(control));
-        if (left || records.some((record) => record.type === "attributes")) {
-          check();
-        }
-      });
-      observer.observe(el, {
-        subtree: true,
-        childList: true,
-        attributeFilter: ["required", "aria-required", "disabled", "pattern"]
-      });
-      cleanups.push(() => observer.disconnect());
-    }
-    return () => {
-      clearTimeout(quietTimer);
-      cleanups.forEach((cleanup) => cleanup());
-    };
-  }
-  return api;
-}
-var matchAttribute = (attribute) => attribute === null ? undefined : attribute === "" || attribute === "true" ? true : attribute === "false" ? false : attribute, ownControl = (root) => (el) => fieldOf(el) === root, fieldApi, fieldPrimitive, field;
-var init_field = __esm(() => {
-  init_after_bind();
-  init_form();
-  init_value();
-  init_control();
-  init_field_control();
-  init_field_root();
-  init_field_attrs();
-  init_field_set();
-  init_part();
-  init_events();
-  init_primitive();
-  init_field_set();
-  fieldApi = fieldApiBody;
-  fieldPrimitive = /* @__PURE__ */ definePrimitive({
-    name: "field",
-    options: {
-      name: "string",
-      disabled: "boolean",
-      invalid: "boolean"
-    },
-    state: (options) => ({
-      disabled: !!options.disabled,
-      name: options.name,
-      external: options.invalid,
-      focused: false,
-      revealed: false,
-      formDisabled: false,
-      validity: valid,
-      labels: [],
-      descriptions: [],
-      errors: [],
-      bound: false,
-      controlId: null,
-      labelable: true,
-      namedByContent: false,
-      required: false
-    }),
-    sync: (options) => ({
-      disabled: !!options.disabled,
-      name: options.name,
-      external: options.invalid
-    }),
-    api: (context) => fieldApi(context),
-    slots: (slot) => ({
-      root: slot({
-        state: (state, { api }) => fieldState(state, api),
-        attrs: (state, { api }) => dataAttrs(state, api),
-        bind: (el, { api, store }) => {
-          const cleanups = [api.internal.bindRoot(el)];
-          if (!api.internal.hasControlPart()) {
-            cleanups.push(bindFoundControl(el, api, store));
-          }
-          return () => cleanups.forEach((cleanup) => cleanup());
-        }
-      }),
-      label: slot({
-        props: { id: "string" },
-        state: (state, { api }) => fieldState(state, api),
-        attrs: (state, { id, props, api }) => ({
-          id: props.id ?? `${id}-label`,
-          for: state.labelable ? state.controlId ?? fieldControlId(id) : undefined,
-          ...dataAttrs(state, api)
-        }),
-        press({ api, el }, event) {
-          const label = el instanceof HTMLLabelElement ? el : undefined;
-          if (label?.control && (!unfocusableControl(label) || event && pressesInside(event, label, label.control))) {
-            return;
-          }
-          api.activate(event);
-        },
-        bind: (el, { api }) => registerById(el, (id) => api.internal.register("labels", id))
-      }),
-      description: slot({
-        props: { id: "string", value: { kind: "string", from: "field" } },
-        state: (state, { api }) => fieldState(state, api),
-        attrs: (state, { key, props, api }) => ({
-          id: props.id ?? api.internal.descriptionId(key),
-          ...dataAttrs(state, api)
-        }),
-        bind: (el, { api }) => registerById(el, (id) => api.internal.register("descriptions", id))
-      }),
-      error: slot({
-        props: {
-          id: "id",
-          match: matchAttribute,
-          value: { kind: "string", from: "field" }
-        },
-        present: (state, { props, api }) => errorShown(state, api, props),
-        state: (state, { api }) => errorState(state, api),
-        attrs: (state, { id, key, props, api }) => ({
-          id: props.id ?? api.internal.errorId(state, key),
-          ...dataAttrs(state, api)
-        }),
-        bind: (el, { api, key }) => {
-          const unregister = registerById(el, (id) => api.internal.register("errors", id));
-          const unhold = api.internal.holdError(el, key);
-          const unannounce = api.internal.announce(el);
-          return () => {
-            unregister();
-            unhold();
-            unannounce();
-          };
-        }
-      }),
-      control: slot({
-        props: { id: "string", describedBy: "string" },
-        state: (state, { api }) => fieldState(state, api),
-        attrs: (state, { id, props, api }) => controlAttrs(state, api, props, fieldControlId(id)),
-        bind: (el, { api }) => {
-          api.internal.adopt(el);
-          return () => {};
-        }
-      })
-    }),
-    agent: { shown: (state) => !!state.errors.length }
-  });
-  field = fieldPrimitive;
-});
-
-// node_modules/@ui-sdk/core/dist/foundation/forms/text-field.js
-function textFieldApi({
-  store,
-  options,
-  element
-}, change, slot) {
-  const control = () => element(slot);
-  const isControlled = () => options().value !== undefined;
-  let writing = false;
-  const read = (value) => store.set({ value, filled: value !== "" });
-  function write(value, reason, event) {
-    const el = control();
-    if (el?.type === "file" && value !== "") {
-      return false;
-    }
-    if (!change("value", value, { reason, event })) {
-      return false;
-    }
-    if (!isControlled()) {
-      read(value);
-    }
-    if (!el || el.value === value) {
-      return true;
-    }
-    writing = true;
-    writeValue(el, value, { asUser: true });
-    writing = false;
-    return true;
-  }
-  function typed(el, event) {
-    if (writing) {
-      return;
-    }
-    const previous = store.get().value;
-    const next = el.value;
-    if (next === previous) {
-      return;
-    }
-    if (change("value", next, { reason: "input-change", event })) {
-      if (!isControlled()) {
-        read(next);
-      }
-      return;
-    }
-    if (event.isComposing) {
-      return;
-    }
-    const { selectionStart } = el;
-    el.value = previous;
-    if (selectionStart !== null) {
-      const caret = Math.max(0, selectionStart - (next.length - previous.length));
-      el.setSelectionRange(caret, caret);
-    }
-  }
-  const api = {
-    getValue: () => store.get().value,
-    setValue: (value, {
-      reason = "imperative",
-      event
-    } = {}) => write(value, reason, event),
-    clear: ({
-      reason = "imperative",
-      event
-    } = {}) => write("", reason, event),
-    focus: () => control()?.focus(),
-    internal: {
-      control,
-      clearPress: (event) => write("", "clear-press", event),
-      bind(el) {
-        textFields.set(el, api);
-        if (!isControlled()) {
-          if (el.value === "" && el.defaultValue === "") {
-            writeValue(el, store.get().value);
-          }
-          read(el.value);
-        }
-        const cleanups = [
-          watchValue(el, (source) => {
-            if (source === "write" && !isControlled()) {
-              read(el.value);
-            }
-          }),
-          on(el, "input", (event) => typed(el, event)),
-          on(el, "compositionend", (event) => typed(el, event)),
-          on(pageDocument(el), "reset", (event) => {
-            if (event.target !== el.form) {
-              return;
-            }
-            afterReset(event, () => {
-              const target = options().defaultValue ?? el.value;
-              const show = (value) => {
-                if (el.value !== value) {
-                  el.value = value;
-                }
-              };
-              if (target === store.get().value) {
-                show(target);
-                return;
-              }
-              if (!change("value", target, { reason: "reset" })) {
-                show(store.get().value);
-              } else if (!isControlled()) {
-                show(target);
-                read(target);
-              }
-            });
-          }, { capture: true })
-        ];
-        return () => {
-          textFields.delete(el);
-          cleanups.forEach((cleanup) => cleanup());
-        };
-      }
-    }
-  };
-  return api;
-}
-function focusFromSurroundings(event, container, field) {
-  const target = event?.target;
-  if (!(target instanceof Element) || !target.isConnected || !container || !field) {
-    return;
-  }
-  const interactive = target.closest("button, a[href], input, textarea, select, label, [tabindex]");
-  if (interactive && container.contains(interactive)) {
-    return;
-  }
-  field.focus();
-}
-var textFields, initialText = (options) => {
-  const value = options.value ?? options.defaultValue ?? "";
-  return { value, filled: value !== "" };
-}, syncText = (options) => options.value === undefined ? {} : { value: options.value, filled: options.value !== "" };
-var init_text_field = __esm(() => {
-  init_value();
-  init_events();
-  textFields = /* @__PURE__ */ new WeakMap;
-});
-
-// node_modules/@ui-sdk/core/dist/components/input/input.js
-function textState(state, props) {
-  return {
-    filled: state.filled,
-    disabled: !!props.disabled,
-    readOnly: !!props.readOnly,
-    required: !!props.required
-  };
-}
-function textAttrs(state, props) {
-  return {
-    "data-filled": state.filled ? "" : undefined,
-    "data-disabled": props.disabled ? "" : undefined,
-    "data-readonly": props.readOnly ? "" : undefined,
-    "data-required": props.required ? "" : undefined
-  };
-}
-function groupAttrs(state) {
-  return {
-    "data-filled": state.filled ? "" : undefined,
-    "data-disabled": state.disabled ? "" : undefined,
-    "data-readonly": state.readOnly ? "" : undefined
-  };
-}
-var inputPrimitive, input, fieldSelector = 'input:not([type="hidden"]), textarea', inputGroupPrimitive, inputGroup;
-var init_input = __esm(() => {
-  init_value();
-  init_form();
-  init_events();
-  init_primitive();
-  init_text_field();
-  init_input_source();
-  inputPrimitive = /* @__PURE__ */ definePrimitive({
-    name: "input",
-    options: {
-      value: "string",
-      defaultValue: "string",
-      onValueChange: "callback",
-      controller: "value"
-    },
-    state: (options) => initialText(options),
-    live: ["value"],
-    sync: syncText,
-    api: (context) => textFieldApi(context, createChange(context), "root"),
-    slots: (slot) => ({
-      root: slot({
-        props: { disabled: "boolean", readOnly: "boolean", required: "boolean" },
-        state: (state, { props }) => textState(state, props),
-        attrs: (state, { props }) => textAttrs(state, props),
-        bind: (el, { api }) => api.internal.bind(el)
-      })
-    }),
-    agent: { actions: ["setValue", "clear"] }
-  });
-  input = inputPrimitive;
-  inputGroupPrimitive = /* @__PURE__ */ definePrimitive({
-    name: "input",
-    state: (_options) => ({
-      filled: false,
-      disabled: false,
-      readOnly: false
-    }),
-    api: ({ store, element }) => {
-      inputSource();
-      const control = () => element("group")?.querySelector(fieldSelector) ?? undefined;
-      function clear(event) {
-        const el = control();
-        if (!el || store.get().disabled || store.get().readOnly) {
-          return;
-        }
-        const field = textFields.get(el);
-        if (field) {
-          field.internal.clearPress(event);
-        } else {
-          writeValue(el, "", { asUser: true });
-        }
-        el.focus();
-      }
-      return {
-        control,
-        clear,
-        internal: {
-          update: (state) => store.set(state),
-          escapeKey(event) {
-            const { filled, disabled, readOnly } = store.get();
-            if (event.key !== "Escape" || event.defaultPrevented || isComposing(event) || event.target !== control() || !element("clear") || !filled || disabled || readOnly) {
-              return;
-            }
-            event.preventDefault();
-            clear(event);
-          }
-        }
-      };
-    },
-    slots: (slot) => ({
-      group: slot({
-        state: (state) => state,
-        attrs: (state) => groupAttrs(state),
-        press: ({ api, el }, event) => focusFromSurroundings(event, el, api.control()),
-        on: { keydown: (event, { api }) => api.internal.escapeKey(event) },
-        bind: (el, { store, api }) => {
-          let field;
-          let fieldsetDisabled = false;
-          let cleanups = [];
-          let active = true;
-          const update = () => {
-            if (!field) {
-              return;
-            }
-            store.set({
-              filled: field.value !== "",
-              disabled: field.disabled || fieldsetDisabled,
-              readOnly: field.readOnly
-            });
-          };
-          const find = () => {
-            if (!active) {
-              return;
-            }
-            const next = api.control();
-            if (next === field) {
-              return;
-            }
-            cleanups.forEach((cleanup) => cleanup());
-            cleanups = [];
-            field = next;
-            if (!field) {
-              return;
-            }
-            const observer = new MutationObserver(update);
-            observer.observe(field, { attributeFilter: ["disabled", "readonly"] });
-            cleanups = [
-              watchValue(field, update),
-              watchFieldsets(field, (disabled) => {
-                fieldsetDisabled = disabled;
-                update();
-              }),
-              () => observer.disconnect()
-            ];
-            update();
-          };
-          find();
-          queueMicrotask(find);
-          const children = new MutationObserver(find);
-          children.observe(el, { childList: true, subtree: true });
-          return () => {
-            active = false;
-            children.disconnect();
-            cleanups.forEach((cleanup) => cleanup());
-          };
-        }
-      }),
-      clear: slot({
-        present: (state) => state.filled && !state.disabled && !state.readOnly,
-        state: (state) => state,
-        attrs: (state) => ({ type: "button", ...groupAttrs(state) }),
-        press: ({ api }, event) => api.clear(event)
-      })
-    }),
-    agent: { shown: () => false }
-  });
-  inputGroup = inputGroupPrimitive;
-});
-
 // node_modules/@ui-sdk/core/dist/components/select/select.js
 var selectPrimitive, select;
 var init_select = __esm(() => {
@@ -94975,7 +88792,7 @@ function i4() {
   }
   return a;
 }
-function h5(e) {
+function h4(e) {
   if (e < 170 || e > 65500)
     return false;
   let a = f5 ??= i4(), n = 0, t = (a.length >> 1) - 1;
@@ -95000,7 +88817,7 @@ function x6(e, t) {
     s ? s.push(t[n]) : e.set(o, [t[n]]);
   }
 }
-function h6(e, t, n, o) {
+function h5(e, t, n, o) {
   if (t === 0)
     return e.x;
   let s = e.y - e.h / 2, r = e.x - e.w / 2, i = t / 2, l = [r + o - 6 + i, e.x, r + e.w - o + 6 - i], u = n.get(Math.round(s));
@@ -95103,12 +88920,12 @@ function A6(e, n = "") {
   return g4.set(r, t), t;
 }
 function O5(e, n) {
-  let r = h7.exec(e), t = r && !h7.test(n) ? y5(r[1]) : undefined;
+  let r = h6.exec(e), t = r && !h6.test(n) ? y5(r[1]) : undefined;
   if (t && t[1] * w4(e) >= 0.5)
     return t[0] > _5 ? E5 : M4;
 }
 function T5(e) {
-  let n = h7.exec(e)?.[1].trim().toLowerCase();
+  let n = h6.exec(e)?.[1].trim().toLowerCase();
   if (!n || n === "none" || n === "transparent")
     return false;
   let r = w4(e);
@@ -95118,11 +88935,11 @@ function H4(e, n) {
   let r = A6(e.shape, e.text) ?? n;
   return r ? ` fill="${r}"` : "";
 }
-var x7, q5, E5 = "var(--pele-fg-on-light,#1f1f1f)", M4 = "var(--pele-fg-on-dark,#fff)", h7, I4, R5, $4, k5, f6 = (e) => e <= 0.04045 ? e / 12.92 : ((e + 0.055) / 1.055) ** 2.4, p4 = (e, n, r) => 0.2126 * f6(e) + 0.7152 * f6(n) + 0.0722 * f6(r), L5 = (e) => Math.min(Math.max(e, 0), 1), _5, g4;
+var x7, q5, E5 = "var(--pele-fg-on-light,#1f1f1f)", M4 = "var(--pele-fg-on-dark,#fff)", h6, I4, R5, $4, k5, f6 = (e) => e <= 0.04045 ? e / 12.92 : ((e + 0.055) / 1.055) ** 2.4, p4 = (e, n, r) => 0.2126 * f6(e) + 0.7152 * f6(n) + 0.0722 * f6(r), L5 = (e) => Math.min(Math.max(e, 0), 1), _5, g4;
 var init__2CHDFZHC = __esm(() => {
   x7 = new Set("black blue blueviolet brown crimson darkblue darkcyan darkgreen darkmagenta darkolivegreen darkorchid darkred darkslateblue darkslategray darkviolet dimgray firebrick forestgreen green indigo maroon mediumblue mediumslateblue mediumvioletred midnightblue navy olive purple rebeccapurple royalblue saddlebrown seagreen sienna slateblue steelblue teal".split(" "));
   q5 = new Set("aliceblue antiquewhite aqua aquamarine azure beige bisque blanchedalmond burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk cyan darkgoldenrod darkgray darkkhaki darkorange darksalmon darkseagreen darkturquoise deeppink deepskyblue dodgerblue floralwhite fuchsia gainsboro ghostwhite gold goldenrod gray greenyellow honeydew hotpink indianred ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightpink lightsalmon lightseagreen lightskyblue lightslategray lightsteelblue lightyellow lime limegreen linen magenta mediumaquamarine mediumorchid mediumpurple mediumseagreen mediumspringgreen mediumturquoise mintcream mistyrose moccasin navajowhite oldlace olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue red rosybrown salmon sandybrown seashell silver skyblue slategray snow springgreen tan thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen".split(" "));
-  h7 = /[";]fill:([^;"]*)/;
+  h6 = /[";]fill:([^;"]*)/;
   I4 = /[";](?:fill-)?opacity:([^;"]*)/g;
   R5 = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i;
   $4 = /^(rgba?|hsla?)\(([^()]*)\)$/i;
@@ -97153,7 +90970,7 @@ function _6(e) {
 function A7(e) {
   return _6(ee(e));
 }
-function h8(e, t) {
+function h7(e, t) {
   if (I5.test(e))
     return false;
   let n = x9.exec(e);
@@ -97161,7 +90978,7 @@ function h8(e, t) {
 }
 function L6(e, t) {
   let n = l4(e, true);
-  return n !== undefined && h8(e, t) && h8(n, t) ? e : undefined;
+  return n !== undefined && h7(e, t) && h7(n, t) ? e : undefined;
 }
 function d4(e, t) {
   return t.links === false ? undefined : L6(e, t.linkSchemes ?? w5);
@@ -97264,7 +91081,7 @@ function F5(n, t, e, s) {
     n[t] += $ === 3 ? a : -a;
   }
 }
-var o4 = 18, i5 = 12, f7 = 12, p5 = (n, t, e) => (e ? t : n) - 2 * f7, x10 = (n) => (t, e, s) => s ? 0 : t - 2 * n(e) - 2 * f7, m6 = (n, t, e, s) => e & 1 ? H6(s, t / 2, n / 2) : H6(s, n / 2, t / 2), y6 = (n, t, e) => (e ? t : n) * 0.6, q6 = (n, t, e, s) => e & 1 ? 0 : H6(s, n / 2, Math.min(12, Math.max(6, n / 14))), h9 = (n, t) => () => ({ w: n, h: t, dy: 0 }), w6 = (n, t, e) => e & 1 ? t / 8 : 0, g7 = (n, t) => ({ w: Math.max(n + 2 * o4, 2 * o4 + 12), h: t + 2 * i5, dy: 0 }), Z4, L7, z4;
+var o4 = 18, i5 = 12, f7 = 12, p5 = (n, t, e) => (e ? t : n) - 2 * f7, x10 = (n) => (t, e, s) => s ? 0 : t - 2 * n(e) - 2 * f7, m6 = (n, t, e, s) => e & 1 ? H6(s, t / 2, n / 2) : H6(s, n / 2, t / 2), y6 = (n, t, e) => (e ? t : n) * 0.6, q6 = (n, t, e, s) => e & 1 ? 0 : H6(s, n / 2, Math.min(12, Math.max(6, n / 14))), h8 = (n, t) => () => ({ w: n, h: t, dy: 0 }), w6 = (n, t, e) => e & 1 ? t / 8 : 0, g7 = (n, t) => ({ w: Math.max(n + 2 * o4, 2 * o4 + 12), h: t + 2 * i5, dy: 0 }), Z4, L7, z4;
 var init_VSWIZJ7B = __esm(() => {
   init_KHUP5TOH();
   Z4 = { rect: { size: g7, span: p5, draw: (n, t, e) => u4(n, t, ae2(e)) }, rounded: { size: g7, span: p5, draw: (n, t, e) => u4(n, t, e, ` rx="${x5(Math.min(12, t / 2))}"`) }, stadium: { inset: (n, t, e, s) => e & 1 ? H6(s, t / 2, t / 2) : 0, span: (n, t, e) => e ? t * 0.6 : n - t, size: (n, t) => {
@@ -97324,7 +91141,7 @@ var init_VSWIZJ7B = __esm(() => {
   }, draw: (n, t, e) => {
     let s = t / 4;
     return l5([-n / 2, -t / 2, n / 2, -t / 2, n / 2 - s, t / 2, -n / 2 + s, t / 2], e);
-  } }, text: { bare: true, span: p5, size: (n, t) => ({ w: n + 8, h: t + 8, dy: 0 }), draw: (n, t) => u4(n, t, ' fill="none" stroke="none"') }, "sm-circ": { noLabel: true, inset: m6, span: y6, size: h9(14, 14), draw: (n, t, e) => `<circle r="${x5(n / 2)}"${e}/>` }, "f-circ": { noLabel: true, inset: m6, span: y6, size: h9(14, 14), draw: (n, t, e, s) => `<circle r="${x5(n / 2)}" fill="var(--_l)"${s}/>` }, "fr-circ": { noLabel: true, inset: m6, span: y6, size: h9(18, 18), draw: (n, t, e, s) => `<circle r="${x5(n / 2)}"${e}/><circle r="${x5(n / 2 - 4)}" fill="var(--_l)"${s}/>` }, fork: { noLabel: true, span: (n, t, e) => (e ? t : n) - 8, size: h9(72, 8), draw: (n, t, e, s) => u4(n, t, ` fill="var(--_l)"${s}`, ' rx="2"') }, "notch-rect": { size: g7, span: p5, draw: (n, t, e) => l5([-n / 2 + 10, -t / 2, n / 2, -t / 2, n / 2, t / 2, -n / 2, t / 2, -n / 2, -t / 2 + 10], e) }, "lin-rect": { span: p5, size: (n, t) => ({ w: n + 2 * o4 + 8, h: t + 2 * i5, dy: 0 }), draw: (n, t, e, s) => u4(n, t, ae2(e)) + `<path d="M${x5(-n / 2 + 8)},${x5(-t / 2)}V${x5(t / 2)}" fill="none"${s}/>` }, "div-rect": { span: p5, size: (n, t) => ({ w: n + 2 * o4, h: t + 2 * i5 + 8, dy: 4 }), draw: (n, t, e, s) => u4(n, t, ae2(e)) + `<path d="M${x5(-n / 2)},${x5(-t / 2 + 8)}H${x5(n / 2)}" fill="none"${s}/>` }, "win-pane": { span: p5, size: (n, t) => ({ w: n + 2 * o4 + 8, h: t + 2 * i5 + 8, dy: 4 }), draw: (n, t, e, s) => u4(n, t, ae2(e)) + `<path d="M${x5(-n / 2 + 8)},${x5(-t / 2)}V${x5(t / 2)}M${x5(-n / 2)},${x5(-t / 2 + 8)}H${x5(n / 2)}" fill="none"${s}/>` }, tri: { inset: (n, t, e) => e & 1 ? n / 4 : 0, size: (n, t) => V5(n, t, false), draw: (n, t, e) => l5([0, -t / 2, n / 2, t / 2, -n / 2, t / 2], e) }, "flip-tri": { inset: (n, t, e) => e & 1 ? n / 4 : 0, size: (n, t) => V5(n, t, true), draw: (n, t, e) => l5([-n / 2, -t / 2, n / 2, -t / 2, 0, t / 2], e) }, "sl-rect": { inset: (n, t, e) => e === 0 ? 5 : 0, size: (n, t) => ({ w: n + 2 * o4, h: t + 2 * i5 + 10, dy: 5 }), draw: (n, t, e) => l5([-n / 2, -t / 2 + 10, n / 2, -t / 2, n / 2, t / 2, -n / 2, t / 2], e) }, "notch-pent": { span: p5, size: (n, t) => ({ w: n + 2 * o4, h: t + 2 * i5, dy: 0 }), draw: (n, t, e) => l5([-n / 2 + 10, -t / 2, n / 2 - 10, -t / 2, n / 2, -t / 2 + 10, n / 2, t / 2, -n / 2, t / 2, -n / 2, -t / 2 + 10], e) }, hourglass: { noLabel: true, inset: (n, t, e) => e & 1 ? n / 2 : 0, size: h9(32, 40), draw: (n, t, e) => l5([-n / 2, -t / 2, n / 2, -t / 2, -n / 2, t / 2, n / 2, t / 2], e) }, delay: { size: (n, t) => {
+  } }, text: { bare: true, span: p5, size: (n, t) => ({ w: n + 8, h: t + 8, dy: 0 }), draw: (n, t) => u4(n, t, ' fill="none" stroke="none"') }, "sm-circ": { noLabel: true, inset: m6, span: y6, size: h8(14, 14), draw: (n, t, e) => `<circle r="${x5(n / 2)}"${e}/>` }, "f-circ": { noLabel: true, inset: m6, span: y6, size: h8(14, 14), draw: (n, t, e, s) => `<circle r="${x5(n / 2)}" fill="var(--_l)"${s}/>` }, "fr-circ": { noLabel: true, inset: m6, span: y6, size: h8(18, 18), draw: (n, t, e, s) => `<circle r="${x5(n / 2)}"${e}/><circle r="${x5(n / 2 - 4)}" fill="var(--_l)"${s}/>` }, fork: { noLabel: true, span: (n, t, e) => (e ? t : n) - 8, size: h8(72, 8), draw: (n, t, e, s) => u4(n, t, ` fill="var(--_l)"${s}`, ' rx="2"') }, "notch-rect": { size: g7, span: p5, draw: (n, t, e) => l5([-n / 2 + 10, -t / 2, n / 2, -t / 2, n / 2, t / 2, -n / 2, t / 2, -n / 2, -t / 2 + 10], e) }, "lin-rect": { span: p5, size: (n, t) => ({ w: n + 2 * o4 + 8, h: t + 2 * i5, dy: 0 }), draw: (n, t, e, s) => u4(n, t, ae2(e)) + `<path d="M${x5(-n / 2 + 8)},${x5(-t / 2)}V${x5(t / 2)}" fill="none"${s}/>` }, "div-rect": { span: p5, size: (n, t) => ({ w: n + 2 * o4, h: t + 2 * i5 + 8, dy: 4 }), draw: (n, t, e, s) => u4(n, t, ae2(e)) + `<path d="M${x5(-n / 2)},${x5(-t / 2 + 8)}H${x5(n / 2)}" fill="none"${s}/>` }, "win-pane": { span: p5, size: (n, t) => ({ w: n + 2 * o4 + 8, h: t + 2 * i5 + 8, dy: 4 }), draw: (n, t, e, s) => u4(n, t, ae2(e)) + `<path d="M${x5(-n / 2 + 8)},${x5(-t / 2)}V${x5(t / 2)}M${x5(-n / 2)},${x5(-t / 2 + 8)}H${x5(n / 2)}" fill="none"${s}/>` }, tri: { inset: (n, t, e) => e & 1 ? n / 4 : 0, size: (n, t) => V5(n, t, false), draw: (n, t, e) => l5([0, -t / 2, n / 2, t / 2, -n / 2, t / 2], e) }, "flip-tri": { inset: (n, t, e) => e & 1 ? n / 4 : 0, size: (n, t) => V5(n, t, true), draw: (n, t, e) => l5([-n / 2, -t / 2, n / 2, -t / 2, 0, t / 2], e) }, "sl-rect": { inset: (n, t, e) => e === 0 ? 5 : 0, size: (n, t) => ({ w: n + 2 * o4, h: t + 2 * i5 + 10, dy: 5 }), draw: (n, t, e) => l5([-n / 2, -t / 2 + 10, n / 2, -t / 2, n / 2, t / 2, -n / 2, t / 2], e) }, "notch-pent": { span: p5, size: (n, t) => ({ w: n + 2 * o4, h: t + 2 * i5, dy: 0 }), draw: (n, t, e) => l5([-n / 2 + 10, -t / 2, n / 2 - 10, -t / 2, n / 2, -t / 2 + 10, n / 2, t / 2, -n / 2, t / 2, -n / 2, -t / 2 + 10], e) }, hourglass: { noLabel: true, inset: (n, t, e) => e & 1 ? n / 2 : 0, size: h8(32, 40), draw: (n, t, e) => l5([-n / 2, -t / 2, n / 2, -t / 2, -n / 2, t / 2, n / 2, t / 2], e) }, delay: { size: (n, t) => {
     let e = t + 2 * i5;
     return { w: n + 2 * o4 + e / 4, h: e, dy: 0 };
   }, draw: (n, t, e) => {
@@ -97336,7 +91153,7 @@ var init_VSWIZJ7B = __esm(() => {
   }, draw: (n, t, e, s) => {
     let $ = t / 2, a = Math.min(12, t / 4), c = -n / 2 + a, d = n / 2 - a;
     return `<path d="M${x5(c)},${x5(-$)}H${x5(d)}A${x5(a)},${x5($)} 0 0 1 ${x5(d)},${x5($)}H${x5(c)}A${x5(a)},${x5($)} 0 0 1 ${x5(c)},${x5(-$)}Z"${e}/><path d="M${x5(d)},${x5(-$)}A${x5(a)},${x5($)} 0 0 0 ${x5(d)},${x5($)}" fill="none"${s}/>`;
-  } }, "cross-circ": { noLabel: true, inset: m6, span: y6, size: h9(44, 44), draw: (n, t, e, s) => {
+  } }, "cross-circ": { noLabel: true, inset: m6, span: y6, size: h8(44, 44), draw: (n, t, e, s) => {
     let $ = n / 2, a = $ * Math.SQRT1_2;
     return `<circle r="${x5($)}"${e}/><path d="M${x5(-a)},${x5(-a)}L${x5(a)},${x5(a)}M${x5(a)},${x5(-a)}L${x5(-a)},${x5(a)}" fill="none"${s}/>`;
   } }, "st-rect": { span: (n, t, e) => (e ? t : n) - 2 * f7 - 8, size: (n, t) => ({ w: n + 2 * o4 + 8, h: t + 2 * i5 + 8, dy: 4 }), draw: (n, t, e) => {
@@ -97373,7 +91190,7 @@ var init_VSWIZJ7B = __esm(() => {
   } }, cloud: { size: (n, t) => ({ w: n + 2 * o4 + 32, h: t + 2 * i5 + 24, dy: 0 }), inset: (n, t, e) => e & 1 ? 2 : 1, draw: (n, t, e) => {
     let s = n / 2, $ = t / 2, a = $ * 0.55;
     return M5(`M${x5(-s + a)},${x5($)}A${x5(a)},${x5(a)} 0 0 1 ${x5(-s + a * 0.6)},${x5(-$ * 0.1)}A${x5(s * 0.42)},${x5($ * 0.7)} 0 0 1 ${x5(-s * 0.1)},${x5(-$ * 0.72)}A${x5(s * 0.4)},${x5($ * 0.62)} 0 0 1 ${x5(s * 0.62)},${x5(-$ * 0.42)}A${x5(a * 1.05)},${x5(a * 1.05)} 0 0 1 ${x5(s - a)},${x5($)}Z`, e);
-  } }, brace: { bare: true, size: (n, t) => ({ w: n + 2 * o4 + 12, h: t + 2 * i5, dy: 0 }), draw: (n, t, e, s) => u4(n, t, ' fill="none" stroke="none"') + S6(-n / 2 + 12, t, -1, s) }, "brace-r": { bare: true, size: (n, t) => ({ w: n + 2 * o4 + 12, h: t + 2 * i5, dy: 0 }), draw: (n, t, e, s) => u4(n, t, ' fill="none" stroke="none"') + S6(n / 2 - 12, t, 1, s) }, braces: { bare: true, size: (n, t) => ({ w: n + 2 * o4 + 24, h: t + 2 * i5, dy: 0 }), draw: (n, t, e, s) => u4(n, t, ' fill="none" stroke="none"') + S6(-n / 2 + 12, t, -1, s) + S6(n / 2 - 12, t, 1, s) }, bolt: { noLabel: true, size: h9(36, 56), inset: (n, t, e) => e & 1 ? n / 4 : 0, draw: (n, t, e) => l5([n * 0.15, -t / 2, -n / 2, t * 0.08, -n * 0.05, t * 0.08, -n * 0.15, t / 2, n / 2, -t * 0.08, n * 0.05, -t * 0.08], e) }, "lin-cyl": { inset: q6, span: (n, t, e) => e ? t - 2 * f7 - 20 : n * 0.6, size: (n, t) => {
+  } }, brace: { bare: true, size: (n, t) => ({ w: n + 2 * o4 + 12, h: t + 2 * i5, dy: 0 }), draw: (n, t, e, s) => u4(n, t, ' fill="none" stroke="none"') + S6(-n / 2 + 12, t, -1, s) }, "brace-r": { bare: true, size: (n, t) => ({ w: n + 2 * o4 + 12, h: t + 2 * i5, dy: 0 }), draw: (n, t, e, s) => u4(n, t, ' fill="none" stroke="none"') + S6(n / 2 - 12, t, 1, s) }, braces: { bare: true, size: (n, t) => ({ w: n + 2 * o4 + 24, h: t + 2 * i5, dy: 0 }), draw: (n, t, e, s) => u4(n, t, ' fill="none" stroke="none"') + S6(-n / 2 + 12, t, -1, s) + S6(n / 2 - 12, t, 1, s) }, bolt: { noLabel: true, size: h8(36, 56), inset: (n, t, e) => e & 1 ? n / 4 : 0, draw: (n, t, e) => l5([n * 0.15, -t / 2, -n / 2, t * 0.08, -n * 0.05, t * 0.08, -n * 0.15, t / 2, n / 2, -t * 0.08, n * 0.05, -t * 0.08], e) }, "lin-cyl": { inset: q6, span: (n, t, e) => e ? t - 2 * f7 - 20 : n * 0.6, size: (n, t) => {
     let e = Math.max(n + 2 * o4, 56), s = Math.min(12, Math.max(6, e / 14));
     return { w: e, h: t + 2 * i5 + 2 * s + 8, dy: s / 2 + 4 };
   }, draw: (n, t, e, s) => {
@@ -97685,7 +91502,7 @@ function Pt3(o) {
       case 118:
         return i(o.charCodeAt(e2 + 1)) ? q() : (f(63, e2, e2 + 1), true);
     }
-    return e(t) ? J(t) ? true : (a = g(rn4, e2)) >= 0 ? (f(74, e2, a), true) : (a = g(on3, e2)) >= 0 ? (f(75, e2, a), true) : false : t < 128 ? q() : h5(t) ? (f(66, e2, e2 + 1), true) : false;
+    return e(t) ? J(t) ? true : (a = g(rn4, e2)) >= 0 ? (f(74, e2, a), true) : (a = g(on3, e2)) >= 0 ? (f(75, e2, a), true) : false : t < 128 ? q() : h4(t) ? (f(66, e2, e2 + 1), true) : false;
   }, l = (t, a, r, E) => {
     if (t === 34)
       return P(), true;
@@ -98504,7 +92321,7 @@ function En3(o, s, c, i, u, A) {
     }
     if (R.isGroup) {
       T5(p.style.shape) && re.push({ box: [H - R.w / 2, W - R.h / 2, H + R.w / 2, W + R.h / 2], shape: p.style.shape });
-      let M = h6(R, p.label.width, r, n), Q = W - R.h / 2 + 8 + p.label.height / 2, Z = y4(R, p.label.width, M, r), ee = ` class="pele-cluster-label"${Z ? ' fill="var(--_m)"' : H4(p.style, "var(--_m)")}${p.style.text}`;
+      let M = h5(R, p.label.width, r, n), Q = W - R.h / 2 + 8 + p.label.height / 2, Z = y4(R, p.label.width, M, r), ee = ` class="pele-cluster-label"${Z ? ' fill="var(--_m)"' : H4(p.style, "var(--_m)")}${p.style.text}`;
       Z && (z += C5(p.label, M, Q, ee, k, b, S, x)), I += `<g class="pele-cluster${v}" data-id="${k}"><rect x="${x5(H - R.w / 2)}" y="${x5(W - R.h / 2)}" width="${x5(R.w)}" height="${x5(R.h)}" fill="var(--_a)"${fe(p.style.shape) ? "" : ' fill-opacity="0.5"'} stroke="var(--_b)"${ae2(p.style.shape)}/>` + (Z ? "" : Wt3(p.label, M, Q, ee, x)) + "</g>";
       continue;
     }
@@ -98878,18 +92695,18 @@ function v4(n) {
 function Y4(n) {
   return { name: n, pattern: new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:(?=%%)|(?!\\S))", "y"), first: n[0] };
 }
-function h10(n) {
+function h9(n) {
   return n.trim().replace(/[\t ]{2,}/gm, " ");
 }
 function z5(n) {
-  return h10(R8.exec(n)[1]);
+  return h9(R8.exec(n)[1]);
 }
 function B7(n) {
-  return h10(A9.exec(n)[1]);
+  return h9(A9.exec(n)[1]);
 }
 function U5(n) {
   let e = _7.exec(n);
-  return e[1] !== undefined ? h10(e[1]) : e[2].replace(/^\s*/gm, "").replace(/\s+$/gm, "").replace(/[\t ]{2,}/gm, " ").replace(/[\n\r]{2,}/gm, `
+  return e[1] !== undefined ? h9(e[1]) : e[2].replace(/^\s*/gm, "").replace(/\s+$/gm, "").replace(/[\t ]{2,}/gm, " ").replace(/[\n\r]{2,}/gm, `
 `);
 }
 function j4(n) {
@@ -99828,7 +93645,7 @@ function Pt4(s, r, n, l) {
     let o = C[y], m = R[y], A = o.node, M = de3(A.cssClasses.replace(/^default\s?/, ""));
     if (m.isGroup) {
       o.w = m.w, o.h = m.h;
-      let _ = m.x - m.w / 2, G = m.y - m.h / 2, Q = h6(m, o.label.width, i, be3);
+      let _ = m.x - m.w / 2, G = m.y - m.h / 2, Q = h5(m, o.label.width, i, be3);
       T5(o.style.shape) && ue.push({ box: [_, G, _ + m.w, G + m.h], shape: o.style.shape }), v += `<g class="pele-cluster${M}" data-id="${L4(A.id)}"><rect x="${x5(_)}" y="${x5(G)}" width="${x5(m.w)}" height="${x5(m.h)}" fill="var(--_a)"${fe(o.style.shape) ? "" : ' fill-opacity="0.5"'} stroke="var(--_b)"${ae2(o.style.shape)}/>` + Wt3(o.label, Q, G + 8 + o.label.height / 2, ` class="pele-cluster-label"${H4(o.style, "var(--_m)")}${o.style.text}`, g) + "</g>";
       continue;
     }
@@ -100205,13 +94022,13 @@ function Y5(E, D, r) {
       e++;
     if (i[e] === 0)
       return;
-    h11[i[e]] === 0 && t(C8 + ", 'SPACELIST', 'ICON', 'CLASS', 'NODE_DSTART', 'NODE_ID'");
+    h10[i[e]] === 0 && t(C8 + ", 'SPACELIST', 'ICON', 'CLASS', 'NODE_DSTART', 'NODE_ID'");
   }
 }
 function X6(E, D, r, T, i) {
   return `<svg class="pele-icon" data-icon="${L4(E)}" x="${x5(D)}" y="${x5(r)}" width="${x5(T)}" height="${x5(T)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${i?.(E) ?? ""}</svg>`;
 }
-var x12, O8, y7, d5, H8, v5, w7, k6, $6, B8, C8 = "'SPACELINE', 'NL', 'EOF'", h11;
+var x12, O8, y7, d5, H8, v5, w7, k6, $6, B8, C8 = "'SPACELINE', 'NL', 'EOF'", h10;
 var init_SXSLPWUD = __esm(() => {
   init_GUJTEFZK();
   init_KHUP5TOH();
@@ -100226,9 +94043,9 @@ var init_SXSLPWUD = __esm(() => {
   k6 = /[^`"]+/y;
   $6 = /[^}^"]+/y;
   B8 = /\n\s*/g;
-  h11 = new Uint8Array(14);
+  h10 = new Uint8Array(14);
   for (let E of [2, 6, 7, 8, 9, 10])
-    h11[E] = 1;
+    h10[E] = 1;
 });
 
 // node_modules/pele/dist/esm/chunks/GP5YUCAR.js
@@ -100544,7 +94361,7 @@ var init_ZFRCZTLK = __esm(() => {
 });
 
 // node_modules/pele/dist/esm/chunks/XLHPVVFU.js
-function h12(e, r) {
+function h11(e, r) {
   let t = e.indexOf(`
 `, r);
   return t === -1 ? e.length : t;
@@ -100560,7 +94377,7 @@ function g8(e2, r) {
   for (;n < t; ) {
     let u = e2.charCodeAt(n);
     if (u === 37 && e2.charCodeAt(n + 1) !== 123)
-      n = h12(e2, n);
+      n = h11(e2, n);
     else {
       if (u === 10)
         return n;
@@ -100569,7 +94386,7 @@ function g8(e2, r) {
           n++;
         while (n < t && e(e2.charCodeAt(n)));
       else if (u === 35)
-        n = h12(e2, n);
+        n = h11(e2, n);
       else
         return n;
     }
@@ -100591,7 +94408,7 @@ function x13(e, r, t, n) {
   };
   if (m === 58) {
     i = c6(e, i + 1);
-    let o = h12(e, i);
+    let o = h11(e, i);
     return s(u ? n + 2 : n, r, i), s(u ? n + 3 : n + 1, i, o), o;
   }
   if (!u || m !== 123)
@@ -100673,7 +94490,7 @@ function Be5(n) {
       }
       let g = n.charCodeAt(i2 + 5);
       if (g !== 13 && e(g)) {
-        s(7, h12(n, i2 + 6));
+        s(7, h11(n, i2 + 6));
         continue;
       }
     }
@@ -101276,7 +95093,7 @@ function Qt6(f) {
         _++;
       return d(27, e2, _);
     }
-    return h5(a) && d(53, e2, e2 + 1);
+    return h4(a) && d(53, e2, e2 + 1);
   }, K = () => {
     if (x === -1 || e2 < R || (x < e2 && (x = f.indexOf("direction", e2)), x === -1) || (L < e2 && (Ze5.lastIndex = e2, L = Ze5.test(f) ? Ze5.lastIndex - 1 : t), x >= L))
       return false;
@@ -101975,7 +95792,7 @@ function Cs2(f, t, n, o, p) {
   for (let s = 0;s < F.length; s++) {
     let i = F[s], c = H[s], h = i.node, b = c.x + j, C = c.y + le2, y = L4(h.id), I = c.isGroup ? c.w : i.w, A = c.isGroup ? c.h : i.h;
     if (h.isGroup) {
-      let M = c.isGroup ? h6(c, i.label.width, Fe, ie2) : c.x, T = C - A / 2 + 8 + i.label.height / 2, U = ' class="pele-cluster-label" fill="var(--_m)"', G = c.isGroup && y4(c, i.label.width, M, Fe);
+      let M = c.isGroup ? h5(c, i.label.width, Fe, ie2) : c.x, T = C - A / 2 + 8 + i.label.height / 2, U = ' class="pele-cluster-label" fill="var(--_m)"', G = c.isGroup && y4(c, i.label.width, M, Fe);
       G && (Ye += C5(i.label, M + j, T, U, y, m.nodes, s)), Ke += `<g class="pele-cluster pele-namespace" data-id="${y}"><rect x="${x5(b - I / 2)}" y="${x5(C - A / 2)}" width="${x5(I)}" height="${x5(A)}" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)"${jt2}/>` + (G ? "" : Wt3(i.label, M + j, T, U)) + "</g>";
       continue;
     }
@@ -112228,7 +106045,7 @@ function Yt13(n) {
       }
       return u > e2 ? v(77, u) : v(78, e2 + 1), true;
     }
-    return l < 128 ? b() : h5(l) ? (T(69, e2 + 1), true) : false;
+    return l < 128 ? b() : h4(l) ? (T(69, e2 + 1), true) : false;
   };
   e:
     for (;; ) {
@@ -113103,7 +106920,7 @@ function en8(n, t, i, o) {
     let m = O[h], C = E[h], R = m.node, { x: X, y: Y } = C, V = de3(R.cssClasses.replace(/^default\s?/, "")), P = L4(R.id);
     if (C.isGroup) {
       T5(m.style.shape) && I.push({ box: [X - C.w / 2, Y - C.h / 2, X + C.w / 2, Y + C.h / 2], shape: m.style.shape });
-      let B = h6(C, m.label.width, ie, Te8);
+      let B = h5(C, m.label.width, ie, Te8);
       c += `<g class="pele-cluster pele-flow${V}" data-id="${P}"><rect x="${x5(X - C.w / 2)}" y="${x5(Y - C.h / 2)}" width="${x5(C.w)}" height="${x5(C.h)}"${ae2(nt10(R.colorIndex ?? fe6.size, "0.06", m.style) + m.style.shape)}/>` + Wt3(m.label, B, Y - C.h / 2 + 8 + m.label.height / 2, ` class="pele-cluster-label"${H4(m.style, "var(--_m)")}${m.style.text}`, y) + "</g>";
       continue;
     }
@@ -117857,9 +111674,6 @@ var init_error_404 = __esm(() => {
   init_pele();
   init_core();
   init_sankey();
-  init_radio();
-  init_field();
-  init_input();
   init_select();
   NuxtLink = /* @__PURE__ */ defineNuxtLink(nuxtLinkDefaults);
   _sfc_main = {
@@ -117956,9 +111770,6 @@ var init_error_500 = __esm(() => {
   init_pele();
   init_core();
   init_sankey();
-  init_radio();
-  init_field();
-  init_input();
   init_select();
   _sfc_main2 = {
     __name: "error-500",
@@ -118876,7 +112687,7 @@ function usePrimitive(primitive, options) {
   });
   const partRef = useBindings();
   const watchPart = createPartWatcher(instance);
-  watchers3.set(instance, watchPart);
+  watchers2.set(instance, watchPart);
   const track = (part) => {
     const owner = exports_vue.getCurrentInstance();
     if (owner)
@@ -119041,7 +112852,7 @@ function trackedState(instance, name, props, component = exports_vue.getCurrentI
     read.clear();
     tick.value++;
   };
-  const shared = component && watchers3.get(instance);
+  const shared = component && watchers2.get(instance);
   let watch;
   let subscribed;
   let selected;
@@ -119584,6 +113395,12 @@ function statusLine(facts) {
       lead: facts.question.verdict ?? "You decide.",
       detail: facts.question.sentence
     };
+  if (facts.quiz)
+    return {
+      state: "in-progress",
+      lead: "A quiz is open in the picker.",
+      detail: "You can skip it. The work goes on, and nothing is waiting on you."
+    };
   if (facts.topics === "historical")
     return {
       state: "unknown",
@@ -119613,6 +113430,89 @@ function statusLine(facts) {
     state,
     lead: message.verdict ?? message.sentence,
     detail: message.verdict ? `${message.sentence} ${nothing}` : nothing
+  };
+}
+function activeQuiz(r, pickers) {
+  if (!r.quiz)
+    return;
+  for (const picker of pickers) {
+    if (picker.stage !== r.stage)
+      continue;
+    const id = picker.question ?? picker.questions[0];
+    const index = r.quiz.questions.findIndex((q) => quizId(r, q.ref) === id);
+    if (index >= 0)
+      return index;
+  }
+}
+function quizFor(r, flow, pickers) {
+  if (!r.quiz)
+    return;
+  const current = activeQuiz(r, pickers);
+  const questions = r.quiz.questions;
+  const live = current !== undefined;
+  const attempts = flow.learning.attempts.filter((a) => a.result === r.id && a.revision <= r.revision);
+  const latest = /* @__PURE__ */ new Map;
+  for (const a of attempts)
+    if ((latest.get(a.question)?.revision ?? 0) <= a.revision)
+      latest.set(a.question, a);
+  const used = /* @__PURE__ */ new Set;
+  let answered = 0, right = 0;
+  const rows = (live ? [questions[current]] : questions).map((q) => {
+    const attempt = !live && latest.get(q.ref);
+    const rule = q.answer;
+    const choice = "choice" in rule ? rule.choice : undefined;
+    const selected = attempt && q.choices?.find((c) => c.ref === attempt.answer);
+    const nowRight = attempt && (choice ? choice === attempt.answer : attempt.correct);
+    const now = attempt && attempt.revision !== r.revision && !choice && ("number" in rule ? rule.number : ("text" in rule) ? rule.text.join(" or ") : undefined);
+    if (attempt) {
+      answered++;
+      if (nowRight)
+        right++;
+      if (selected || !q.choices)
+        used.add(attempt.id);
+    }
+    const choices = q.choices?.map((c, i) => {
+      const picked = selected === c;
+      const correct = !!attempt && choice === c.ref;
+      let note = attempt ? undefined : c.detail;
+      if (picked && attempt && nowRight !== attempt.correct)
+        note = attempt.correct ? "Your answer, now wrong. It was right until that day." : "Your answer, now right. It was wrong before.";
+      else if (picked)
+        note = correct ? `Your answer. ${q.explanation}` : "Your answer, wrong.";
+      if (correct && !picked)
+        note = q.explanation;
+      return {
+        ...c,
+        letter: String.fromCharCode(65 + i),
+        picked,
+        correct,
+        note
+      };
+    });
+    return {
+      id: quizId(r, q.ref),
+      prompt: !live && q.prompt,
+      context: !attempt && q.context,
+      choices,
+      answer: attempt && !q.choices && `Your answer: ${attempt.answer}, ${attempt.correct ? "right" : "wrong"}${attempt.revision === r.revision ? "" : ` in revision ${attempt.revision}`}.`,
+      now: typeof now === "number" || typeof now === "string" ? `Now: ${now}.` : undefined,
+      explanation: attempt && !q.choices && q.explanation
+    };
+  });
+  const earlier = attempts.filter((a) => !used.has(a.id)).map((a) => {
+    const q = (r.history.find((h) => h.revision === a.revision) ?? r).quiz?.questions.find((q) => q.ref === a.question);
+    const answer = q?.choices?.find((c) => c.ref === a.answer)?.label ?? a.answer;
+    return {
+      id: a.id,
+      text: `Revision ${a.revision} \xB7 ${q?.prompt ?? a.question} Your answer: ${answer}, ${a.correct ? "right" : "wrong"}.`
+    };
+  });
+  return {
+    title: live ? questions[current].prompt : answered > 1 ? `${count2(right)} of ${count2(answered).toLowerCase()} answers ${right === 1 ? "was" : "were"} right` : r.title,
+    rows,
+    earlier,
+    optional: live ? !!flow.waiting.oldest : answered < questions.length,
+    meta: live ? `question ${current + 1} of ${questions.length}` : r.captured && shortReadingTime(r.captured)
   };
 }
 function parseDiff(diff) {
@@ -120102,6 +114002,19 @@ function flowOf({ next, reading, ...content }) {
         if (section)
           aliases.set(`${section.anchor}-row-toggle`, section.anchor);
       }
+      for (const q of result.quiz?.questions ?? [])
+        aliases.set(quizId(result, q.ref), result.id);
+      if (result.quiz) {
+        for (const suffix of [
+          "changes",
+          "compare",
+          "compare-toggle",
+          "earlier"
+        ])
+          aliases.set(`${result.id}-${suffix}`, result.id);
+        for (const old of result.history)
+          aliases.set(`${result.id}-changes-${old.changed}`, result.id);
+      }
       if (!result.metrics && !hasRows(result))
         continue;
       for (const version of [result, ...result.history]) {
@@ -120239,6 +114152,7 @@ function pageFor(flow, tab, selected, failure, pickers, update) {
     ...failure,
     closed,
     blocker: blocker && { sentence: blocker.blocker.text },
+    quiz: !!owner?.results.some((r) => activeQuiz(r, pickers) !== undefined),
     question: question && {
       sentence: flow.rounds.get(question.round)?.now,
       verdict: flow.stage.get(question.stage)?.status?.verdict,
@@ -120433,8 +114347,9 @@ function finishedSections(flow, sections) {
   for (let i = 0;i < sections.length; i++) {
     const first = sections[i];
     if (first.type === "entry" && first.block.kind === "result" && first.block.stage) {
-      const last = flow.stage.get(first.block.stage).results.at(-1);
-      if (last?.id === first.id && (last.metrics || hasRows(last) || diagramResult(last))) {
+      const results = flow.stage.get(first.block.stage).results;
+      const last = results.at(-1);
+      if (results.some((r) => r.id === first.id && (r.script || r.quiz)) || last?.id === first.id && (last.metrics || hasRows(last) || diagramResult(last))) {
         output.push({
           ...first,
           expanded: true
@@ -120531,7 +114446,7 @@ function stageView(flow, stage, selected, pickers) {
   return {
     card,
     round,
-    showsResultStatus: !!card && flow.stage.get(stage)?.results.some((r) => r.id === card.id && (r.review || r.shape === "code" || hasRows(r))),
+    showsResultStatus: !!card && flow.stage.get(stage)?.results.some((r) => r.id === card.id && (r.review || r.quiz || r.script || r.shape === "code" || hasRows(r))),
     answers,
     singleAnswer: blocks.singleAnswer,
     answerHeading: round?.earlier.length || current && answers.length && answers.every((row) => row.q.round === current.round) ? "Earlier in this round" : undefined,
@@ -120800,19 +114715,19 @@ function blockLabel(flow, b) {
   return "Summary";
 }
 function savedState(value, required, optional) {
-  if (!checks$1.record(value))
+  if (!checks.record(value))
     return;
   const record = value;
-  if (Object.entries(required).some(([name, kind]) => !checks$1[kind](record[name])))
+  if (Object.entries(required).some(([name, kind]) => !checks[kind](record[name])))
     return;
   return {
-    ...Object.fromEntries(Object.entries(optional ?? {}).filter(([name, kind]) => checks$1[kind](record[name])).map(([name]) => [name, record[name]])),
+    ...Object.fromEntries(Object.entries(optional ?? {}).filter(([name, kind]) => checks[kind](record[name])).map(([name]) => [name, record[name]])),
     ...Object.fromEntries(Object.keys(required).map((name) => [name, record[name]]))
   };
 }
 function saveReaderState() {
   const saved = Object.fromEntries([...captures].map(([name, capture]) => [name, capture()]));
-  sessionStorage.setItem(key$1(), JSON.stringify(saved));
+  sessionStorage.setItem(key(), JSON.stringify(saved));
 }
 function useReaderState() {
   return {
@@ -121144,53 +115059,6 @@ function useFieldControl(own) {
         "data-slot": props["data-slot"]
       };
     }
-  };
-}
-function received(value, modifiers) {
-  if (modifiers?.number) {
-    const number = parseFloat(value);
-    return Number.isNaN(number) ? value : number;
-  }
-  return modifiers?.trim ? value.trim() : value;
-}
-function textOptions(props, emit) {
-  const component = exports_vue.getCurrentInstance();
-  const keep = (value) => {
-    exports_vue.nextTick(() => {
-      const kept = orModel(props.value, props.modelValue);
-      const key = props.value === undefined ? "modelModifiers" : "valueModifiers";
-      const modifiers = component?.vnode.props?.[key];
-      if (kept !== undefined && kept !== received(value, modifiers))
-        component?.proxy?.$forceUpdate();
-    });
-  };
-  return () => ({
-    value: orModel(props.value, props.modelValue),
-    defaultValue: props.defaultValue,
-    controller: props.controller,
-    debug: props.debug,
-    onValueChange: (value, details) => {
-      emit("valueChange", value, details);
-      if (details.canceled)
-        return;
-      emit("update:value", value);
-      emit("update:modelValue", value);
-      if (!details.event?.isComposing)
-        keep(value);
-    }
-  });
-}
-function elementProps(props, field, attrs, tag) {
-  const controlled = orModel(props.value, props.modelValue);
-  const value = controlled !== undefined ? { value: controlled } : { "^value": props.defaultValue };
-  const { modelModifiers, valueModifiers, ...rest } = attrs;
-  return {
-    name: field?.name(),
-    ...rest,
-    disabled: props.disabled || field?.disabled(),
-    readonly: readOnlyOf(props, attrs) || undefined,
-    required: props.required,
-    ...value
   };
 }
 function tryOnScopeDispose(fn, failSilently) {
@@ -123344,7 +117212,7 @@ function questionFor(flow, q) {
   };
 }
 function rowHeader(result, flow) {
-  if (!hasRows(result))
+  if (!hasRows(result) && !result.script)
     return;
   return {
     links: result.questions.map((id) => {
@@ -123355,9 +117223,9 @@ function rowHeader(result, flow) {
         label: askLabel(flow, id) + (other ? ` in ${other.label}` : "")
       };
     }),
-    label: result.demo || result.rows ? SHAPE_LABELS.demo : mediaSection(result)?.heading ?? result.label ?? SHAPE_LABELS[result.shape],
+    label: result.script ? "Proof" : result.demo || result.rows ? SHAPE_LABELS.demo : mediaSection(result)?.heading ?? result.label ?? SHAPE_LABELS[result.shape],
     time: result.captured && shortReadingTime(result.captured),
-    summary: result.summary && paragraphs(result.summary)
+    summary: !result.script && result.summary && paragraphs(result.summary)
   };
 }
 function tableFor(r) {
@@ -123520,5371 +117388,6 @@ function timelineFor(r) {
     summary: rows.length > 6 && notes > 0 && notes < rows.length,
     allId: `${r.anchor}-all`
   };
-}
-function grade(q, answer) {
-  const rule = q.answer;
-  if ("choice" in rule)
-    return answer === rule.choice;
-  if ("number" in rule)
-    return answer.trim() !== "" && Number.isFinite(Number(answer)) && Math.abs(Number(answer) - rule.number) <= rule.tolerance;
-  const normalize = (s) => rule.case_sensitive ? s.trim() : s.trim().toLowerCase();
-  return rule.text.some((s) => normalize(s) === normalize(answer));
-}
-function save() {
-  try {
-    localStorage.setItem(key(), JSON.stringify(learning2.value));
-    durableLocal.value = true;
-  } catch {
-    durableLocal.value = false;
-  }
-}
-function merge(incoming, accepted) {
-  const all = new Map(learning2.value.attempts.map((a) => [a.id, a]));
-  for (const a of incoming)
-    all.set(a.id, {
-      id: a.id,
-      result: a.result,
-      revision: a.revision,
-      question: a.question,
-      answer: a.answer
-    });
-  learning2.value = {
-    attempts: [...all.values()],
-    accepted: [.../* @__PURE__ */ new Set([...learning2.value.accepted, ...accepted])]
-  };
-}
-async function syncLearning() {
-  if (syncing || !undefined.querySelector(".quiz"))
-    return;
-  syncing = true;
-  try {
-    const pending = learning2.value.attempts.filter((a) => !learning2.value.accepted.includes(a.id)).slice(0, 100);
-    const url = new URL("learning", undefined.href);
-    const r = await fetch(url, pending.length ? {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        version: 1,
-        attempts: pending
-      })
-    } : {
-      credentials: "same-origin",
-      cache: "no-store"
-    });
-    if (!r.ok)
-      throw new Error(`learning sync ${r.status}`);
-    const progress = await r.json();
-    merge(progress.attempts, progress.attempts.map((a) => a.id));
-    syncError.value = false;
-    save();
-  } catch {
-    syncError.value = true;
-  } finally {
-    syncing = false;
-  }
-}
-function attempt(a) {
-  learning2.value = {
-    ...learning2.value,
-    attempts: [...learning2.value.attempts, {
-      id: crypto.randomUUID(),
-      ...a
-    }]
-  };
-  save();
-  syncLearning();
-}
-function useOutside(slot, element, shown = () => true) {
-  const attrs = exports_vue.useAttrs();
-  const slots = exports_vue.useSlots();
-  const ref = outsideRefs[slot];
-  return () => {
-    if (!shown())
-      return null;
-    return renderElement({
-      ...fieldOutsideAttrs(slot),
-      ...attrs,
-      ...ref && { ref }
-    }, slots, fieldOutsideState, element);
-  };
-}
-function useIdProp() {
-  const attrs = exports_vue.useAttrs();
-  return () => ({ id: attrs.id });
-}
-function format2(override, context, fallback) {
-  return typeof override === "function" ? override(context) : override ?? fallback;
-}
-function stringifyValue(data) {
-  const seen = /* @__PURE__ */ new WeakSet;
-  return JSON.stringify(data, (_key, value) => {
-    if (typeof value !== "object" || value === null)
-      return value;
-    if (seen.has(value))
-      return "(cycle)";
-    seen.add(value);
-    return value;
-  }) ?? "an object";
-}
-function describeValue(data, code) {
-  if (data === MISSING)
-    return "missing";
-  if (code === "undeclared")
-    return "";
-  if (code === "referenceSame")
-    return "";
-  if (code === "domain")
-    return describeKind(data);
-  if (data === null)
-    return "null";
-  if (Array.isArray(data))
-    return "an array";
-  switch (typeof data) {
-    case "string":
-      return data.length <= 40 ? JSON.stringify(data) : `a string (length ${data.length})`;
-    case "number":
-      return String(data);
-    case "bigint":
-      return `${data}n`;
-    case "boolean":
-      return String(data);
-    case "undefined":
-      return "undefined";
-    case "object":
-      return stringifyValue(data);
-    case "function":
-      return "a function";
-    default:
-      return "a symbol";
-  }
-}
-function describeKind(data) {
-  if (data === MISSING)
-    return "missing";
-  if (typeof data === "number" && Number.isNaN(data))
-    return "NaN";
-  if (data === null)
-    return "null";
-  if (Array.isArray(data))
-    return "an object";
-  switch (typeof data) {
-    case "string":
-      return "a string";
-    case "number":
-      return "a number";
-    case "bigint":
-      return "a bigint";
-    case "boolean":
-      return "boolean";
-    case "undefined":
-      return "undefined";
-    case "object": {
-      const ctor = Object.getPrototypeOf(data)?.constructor;
-      return typeof ctor?.name === "string" && ctor.name !== "Object" ? ctor.name : "an object";
-    }
-    case "function":
-      return "a function";
-    default:
-      return "a symbol";
-  }
-}
-function describeExpectation(expected) {
-  const divisor = /divisible by (\d+(?:\.\d+)?)/.exec(expected);
-  if (divisor) {
-    const rule = Number(divisor[1]);
-    return {
-      description: rule === 2 ? "even" : `divisible by ${rule}`,
-      rule
-    };
-  }
-  return { description: expected.replace(/^(?:an?|the) /, "") };
-}
-function formatPath(path) {
-  let out = "";
-  for (const key of path)
-    if (typeof key === "number")
-      out += `[${key}]`;
-    else if (typeof key === "symbol")
-      out += `[${String(key)}]`;
-    else
-      out += out.length === 0 ? key : `.${key}`;
-  return out;
-}
-function errorCode(expected, data) {
-  if (data === MISSING)
-    return "required";
-  if (expected === "removed")
-    return "undeclared";
-  if (expected.includes("serialized to the same value"))
-    return "referenceSame";
-  if (expected.includes("divisible by") || expected.includes("integer"))
-    return "divisor";
-  if (expected === "true" || expected === "false" || expected === "null" || expected === "undefined" || expected === "NaN" || expected === "Infinity" || expected === "-Infinity" || /^-?\d+(?:\.\d+)?n?$/.test(expected) || expected.includes(" or ") && expected.split(" or ").every((part) => /^".*"$|^-?\d+(?:\.\d+)?n?$|^(?:true|false|null|undefined)$/.test(part)))
-    return "unit";
-  if (expected.includes("at least") || expected.includes("more than") || expected.includes("timestamp after") || expected === "non-negative" || expected === "positive")
-    return "min";
-  if (expected.includes("at most") || expected.includes("less than") || expected.includes("timestamp before") || expected === "non-positive" || expected === "negative")
-    return "max";
-  if (expected.includes("matching") || expected.includes("format") || expected.includes("email") || expected.includes("parsable") || expected.includes("only digits"))
-    return "pattern";
-  if (expected.includes("predicate") || expected.includes("satisfying") || expected.includes("according to"))
-    return "predicate";
-  if (expected.startsWith('"') || expected.startsWith("the date "))
-    return "unit";
-  if (expected === "an Error" || expected === "a Date" || expected.startsWith("an instance of "))
-    return "domain";
-  if (expected.includes(" or ") && !expected.includes("IPv") || expected.endsWith(" instance") || expected.startsWith("a number representing") || [
-    "a string",
-    "a number",
-    "a bigint",
-    "a symbol",
-    "boolean",
-    "an object",
-    "an array",
-    "a tuple",
-    "undefined",
-    "null",
-    "unknown",
-    "never"
-  ].includes(expected))
-    return "domain";
-  return "predicate";
-}
-function pattern(regex, expected, format) {
-  return {
-    k: "refine",
-    base: { k: "string" },
-    pred: (value) => {
-      regex.lastIndex = 0;
-      return regex.test(value);
-    },
-    expected,
-    json: format === undefined ? { pattern: regex.source } : {
-      pattern: regex.source,
-      format
-    }
-  };
-}
-function morph(input, fn, out) {
-  return {
-    k: "morph",
-    input,
-    fn: (value, context) => fn(value, context),
-    out
-  };
-}
-function parsableJson() {
-  return {
-    k: "refine",
-    base: { k: "string" },
-    pred: (value) => {
-      try {
-        JSON.parse(value);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    expected: "a JSON string",
-    json: { contentMediaType: "application/json" }
-  };
-}
-function parsableDate(expected = "a parsable date") {
-  return {
-    k: "refine",
-    base: { k: "string" },
-    pred: (value) => !Number.isNaN(new Date(value).valueOf()),
-    expected,
-    json: { format: "date-time" }
-  };
-}
-function normalize4(form) {
-  return morph({ k: "string" }, (value) => value.normalize(form), patternForNormalized(form));
-}
-function patternForNormalized(form) {
-  return {
-    k: "refine",
-    base: { k: "string" },
-    pred: (value) => value.normalize(form) === value,
-    expected: `${form}-normalized unicode`
-  };
-}
-function uuidVersion(version) {
-  return pattern(new RegExp(`^[\\da-f]{8}-[\\da-f]{4}-${version}[\\da-f]{3}-[89ab][\\da-f]{3}-[\\da-f]{12}$`, "i"), `a UUIDv${version}`, "uuid");
-}
-function isLuhnValid(input) {
-  const value = input.replace(/[ -]+/g, "");
-  let sum = 0;
-  let double = false;
-  for (let index = value.length - 1;index >= 0; index--) {
-    let digit = Number(value[index]);
-    if (double) {
-      digit *= 2;
-      if (digit > 9)
-        digit -= 9;
-    }
-    sum += digit;
-    double = !double;
-  }
-  return value.length > 0 && sum % 10 === 0;
-}
-function finiteNumber(expected = "a number") {
-  return {
-    k: "refine",
-    base: { k: "unknown" },
-    pred: (value) => typeof value === "number" && !Number.isNaN(value),
-    expected
-  };
-}
-function jsonObject() {
-  const value = {};
-  const resolveValue = () => value.current;
-  const object = {
-    k: "object",
-    props: [],
-    index: {
-      k: "alias",
-      name: "$jsonValue",
-      resolve: resolveValue
-    },
-    extras: "keep"
-  };
-  value.current = {
-    k: "union",
-    members: [
-      object,
-      {
-        k: "array",
-        el: {
-          k: "alias",
-          name: "$jsonValue",
-          resolve: resolveValue
-        },
-        desc: "an object"
-      },
-      { k: "number" },
-      { k: "string" },
-      {
-        k: "lit",
-        v: false
-      },
-      { k: "null" },
-      {
-        k: "lit",
-        v: true
-      }
-    ]
-  };
-  return object;
-}
-function instance(ctor, name) {
-  return {
-    k: "instance",
-    ctor,
-    expected: `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name} instance`
-  };
-}
-function keywordIR(name) {
-  return keywordFactories[name]?.();
-}
-function patternIR(regex) {
-  return pattern(regex, `a string matching ${regex}`);
-}
-function templateIR(source) {
-  let patternSource = "^";
-  let index = 0;
-  const placeholder = /\$\{(string|number|bigint|boolean)\}/g;
-  for (let match = placeholder.exec(source);match; match = placeholder.exec(source)) {
-    patternSource += escapeRegex(source.slice(index, match.index));
-    switch (match[1]) {
-      case "number":
-        patternSource += "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)";
-        break;
-      case "bigint":
-        patternSource += "[+-]?\\d+";
-        break;
-      case "boolean":
-        patternSource += "(?:true|false)";
-        break;
-      default:
-        patternSource += ".*";
-    }
-    index = match.index + match[0].length;
-  }
-  patternSource += `${escapeRegex(source.slice(index))}$`;
-  return pattern(new RegExp(patternSource), `a string matching \`${source}\``);
-}
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function tokenize(src) {
-  const toks = [];
-  let i = 0;
-  const n = src.length;
-  while (i < n) {
-    const c = src[i];
-    if (c === " " || c === "\t" || c === `
-` || c === "\r") {
-      i++;
-      continue;
-    }
-    if (c === "d" && (src[i + 1] === "'" || src[i + 1] === '"')) {
-      const quote = src[i + 1];
-      const end = src.indexOf(quote, i + 2);
-      if (end < 0)
-        throw new OmpTypeError(`unterminated date literal in "${src}"`);
-      const source = src.slice(i + 2, end).trim();
-      const value = /^\d+$/.test(source) ? new Date(Number(source)) : new Date(source);
-      if (Number.isNaN(value.valueOf()))
-        throw new OmpTypeError(`invalid date literal in "${src}"`);
-      toks.push({
-        t: "date",
-        v: value
-      });
-      i = end + 1;
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      let j = i + 1;
-      let value = "";
-      for (;j < n && src[j] !== c; j++) {
-        if (src[j] === "\\") {
-          j++;
-          if (j >= n)
-            break;
-        }
-        value += src[j];
-      }
-      if (j >= n)
-        throw new OmpTypeError(`unterminated string literal in "${src}"`);
-      toks.push({
-        t: "str",
-        v: value
-      });
-      i = j + 1;
-      continue;
-    }
-    if (c === "/") {
-      let j = i + 1;
-      for (;j < n; j++)
-        if (src[j] === "\\")
-          j++;
-        else if (src[j] === "/")
-          break;
-      if (j >= n)
-        throw new OmpTypeError(`unterminated regular expression in "${src}"`);
-      let end = j + 1;
-      while (end < n && /[dgimsuvy]/.test(src[end]))
-        end++;
-      const source = src.slice(i + 1, j);
-      const flags = src.slice(j + 1, end);
-      try {
-        toks.push({
-          t: "regex",
-          v: new RegExp(source, flags)
-        });
-      } catch {
-        throw new OmpTypeError(`invalid regular expression "${src.slice(i, end)}"`);
-      }
-      i = end;
-      continue;
-    }
-    if (c >= "0" && c <= "9" || c === "-" && i + 1 < n && src[i + 1] >= "0" && src[i + 1] <= "9") {
-      let j = i + 1;
-      while (j < n && /[\w.+-]/.test(src[j]))
-        j++;
-      const raw = src.slice(i, j);
-      if (/^-?(?:0|[1-9]\d*)n$/.test(raw) && raw !== "-0n")
-        toks.push({
-          t: "bigint",
-          v: BigInt(raw.slice(0, -1))
-        });
-      else {
-        if (!(/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw) && !Object.is(Number(raw), -0) && String(Number(raw)) === raw))
-          throw new OmpTypeError(`Malformed number literal '${raw}'`);
-        toks.push({
-          t: "num",
-          v: Number(raw)
-        });
-      }
-      i = j;
-      continue;
-    }
-    if (/[a-zA-Z_$]/.test(c)) {
-      let j = i + 1;
-      while (j < n && /[\w.$]/.test(src[j]))
-        j++;
-      toks.push({
-        t: "id",
-        v: src.slice(i, j)
-      });
-      i = j;
-      continue;
-    }
-    if (c === "<" || c === ">") {
-      if (src[i + 1] === "=") {
-        toks.push({
-          t: "op",
-          v: `${c}=`
-        });
-        i += 2;
-      } else {
-        toks.push({
-          t: "op",
-          v: c
-        });
-        i++;
-      }
-      continue;
-    }
-    if (c === "=" && src[i + 1] === "=") {
-      toks.push({
-        t: "op",
-        v: "=="
-      });
-      i += 2;
-      continue;
-    }
-    if (SIMPLE_OPS.includes(c)) {
-      toks.push({
-        t: "op",
-        v: c
-      });
-      i++;
-      continue;
-    }
-    throw new OmpTypeError(`unexpected character '${c}' in "${src}"`);
-  }
-  return toks;
-}
-function markThisOnlyResolver(resolve) {
-  THIS_ONLY_RESOLVERS.add(resolve);
-}
-function isWhitespaceAt(src, index) {
-  const code = src.charCodeAt(index);
-  return code === 32 || code >= 9 && code <= 13 || code > 127 && /\s/.test(src[index]);
-}
-function parseLiteralUnion(src) {
-  const members = [];
-  let index = 0;
-  while (index < src.length && isWhitespaceAt(src, index))
-    index++;
-  for (;; ) {
-    const quote = src[index];
-    if (quote !== "'" && quote !== '"')
-      return;
-    const end = src.indexOf(quote, index + 1);
-    if (end < 0)
-      return;
-    members.push({
-      k: "lit",
-      v: src.slice(index + 1, end)
-    });
-    index = end + 1;
-    while (index < src.length && isWhitespaceAt(src, index))
-      index++;
-    if (index === src.length) {
-      const ir = members.length === 1 ? members[0] : {
-        k: "union",
-        members
-      };
-      let simple = true;
-      for (let member = 1;simple && member < members.length; member++)
-        for (let previous = 0;previous < member; previous++)
-          if (members[previous].k === "lit" && members[previous].v === members[member].v) {
-            simple = false;
-            break;
-          }
-      ir[kSimple] = simple;
-      ir[kSimpleOwner] = ir;
-      return ir;
-    }
-    if (src[index] !== "|")
-      return;
-    index++;
-    while (index < src.length && isWhitespaceAt(src, index))
-      index++;
-  }
-}
-function genericArguments(src) {
-  const open = src.indexOf("<");
-  if (open < 1 || !src.endsWith(">"))
-    return;
-  const name = src.slice(0, open).trim();
-  const body = src.slice(open + 1, -1);
-  const args = [];
-  let depth = 0;
-  let quote = "";
-  let start = 0;
-  for (let index = 0;index < body.length; index++) {
-    const char = body[index];
-    if (quote !== "") {
-      if (char === quote && body[index - 1] !== "\\")
-        quote = "";
-      continue;
-    }
-    if (char === "'" || char === '"' || char === "`")
-      quote = char;
-    else if (char === "<" || char === "(" || char === "[")
-      depth++;
-    else if (char === ">" || char === ")" || char === "]")
-      depth--;
-    else if (char === "," && depth === 0) {
-      args.push(body.slice(start, index).trim());
-      start = index + 1;
-    }
-  }
-  args.push(body.slice(start).trim());
-  return {
-    name,
-    args
-  };
-}
-function genericKeys(ir) {
-  const keys = /* @__PURE__ */ new Set;
-  const visit = (node) => {
-    if (node.k === "lit" && typeof node.v === "string")
-      keys.add(node.v);
-    else if (node.k === "union")
-      for (const member of node.members)
-        visit(member);
-  };
-  visit(ir);
-  return keys;
-}
-function resolveStructuralIR(ir) {
-  const seen = /* @__PURE__ */ new Set;
-  while (ir.k === "alias") {
-    if (seen.has(ir))
-      throw new OmpTypeError(`cannot structurally transform recursive alias "${ir.name}"`);
-    seen.add(ir);
-    ir = ir.resolve();
-  }
-  return ir;
-}
-function mergeObjectIR(left, right) {
-  left = resolveStructuralIR(left);
-  right = resolveStructuralIR(right);
-  if (left.k !== "object" || right.k !== "object")
-    throw new OmpTypeError("Merge requires object arguments");
-  const props = [...left.props];
-  for (const prop of right.props) {
-    const index = props.findIndex((candidate) => candidate.key === prop.key);
-    if (index < 0)
-      props.push(prop);
-    else
-      props[index] = prop;
-  }
-  return {
-    k: "object",
-    props,
-    index: right.index ?? left.index,
-    symbolIndex: right.symbolIndex ?? left.symbolIndex,
-    patternIndexes: left.patternIndexes === undefined && right.patternIndexes === undefined ? undefined : [...left.patternIndexes ?? [], ...right.patternIndexes ?? []],
-    extras: right.extras === "keep" ? left.extras : right.extras
-  };
-}
-function parseGeneric(src, resolve) {
-  const generic = genericArguments(src);
-  if (generic === undefined)
-    return;
-  if (generic.name === "Array.liftFrom" && generic.args.length === 1) {
-    const element = parseDef(generic.args[0], resolve);
-    const array = {
-      k: "array",
-      el: element,
-      desc: "an object"
-    };
-    return {
-      k: "morph",
-      input: {
-        k: "union",
-        members: [element, array]
-      },
-      fn: (value) => Array.isArray(value) ? value : [value],
-      out: array
-    };
-  }
-  if (generic.name === "Record" && generic.args.length === 2)
-    return {
-      k: "object",
-      props: [],
-      index: parseDef(generic.args[1], resolve),
-      extras: "keep"
-    };
-  if ((generic.name === "Extract" || generic.name === "Exclude") && generic.args.length === 2)
-    return distributeFilter(parseDef(generic.args[0], resolve), parseDef(generic.args[1], resolve), generic.name === "Extract");
-  if ((generic.name === "Partial" || generic.name === "Required") && generic.args.length === 1) {
-    const object = resolveStructuralIR(parseDef(generic.args[0], resolve));
-    if (object.k !== "object")
-      throw new OmpTypeError(`${generic.name} requires an object`);
-    const optional = generic.name === "Partial";
-    return {
-      ...object,
-      props: object.props.map((prop) => ({
-        ...prop,
-        opt: optional
-      }))
-    };
-  }
-  if ((generic.name === "Pick" || generic.name === "Omit") && generic.args.length === 2) {
-    const object = resolveStructuralIR(parseDef(generic.args[0], resolve));
-    if (object.k !== "object")
-      throw new OmpTypeError(`${generic.name} requires an object`);
-    const keys = genericKeys(parseDef(generic.args[1], resolve));
-    const pick = generic.name === "Pick";
-    return {
-      ...object,
-      props: object.props.filter((prop) => keys.has(prop.key) === pick)
-    };
-  }
-  if (generic.name === "Merge" && generic.args.length === 2)
-    return mergeObjectIR(parseDef(generic.args[0], resolve), parseDef(generic.args[1], resolve));
-}
-function useAssignability(compare) {
-  isAssignable = compare;
-}
-function distributeFilter(base, target, keepAssignable) {
-  const resolved = base.k === "alias" ? base.resolve() : base;
-  const retained = (resolved.k === "union" ? resolved.members : [resolved]).filter((member) => isAssignable(member, target) === keepAssignable);
-  if (retained.length === 0)
-    return { k: "never" };
-  return retained.length === 1 ? retained[0] : {
-    k: "union",
-    members: retained
-  };
-}
-function parseRegexExec(src) {
-  if (!src.startsWith("x/"))
-    return;
-  const end = src.lastIndexOf("/");
-  if (end < 2)
-    throw new OmpTypeError(`unterminated regular expression in "${src}"`);
-  let regex;
-  try {
-    regex = new RegExp(src.slice(2, end), src.slice(end + 1));
-  } catch {
-    throw new OmpTypeError(`invalid regular expression "${src.slice(1)}"`);
-  }
-  return {
-    k: "morph",
-    input: patternIR(regex),
-    fn: (value, context) => {
-      regex.lastIndex = 0;
-      return regex.exec(value) ?? context.error(`a string matching ${regex}`);
-    }
-  };
-}
-function parseStringDef(src, resolve) {
-  const cacheable = resolve === undefined || !src.includes("this") && THIS_ONLY_RESOLVERS.has(resolve);
-  if (cacheable) {
-    const cached = stringDefCache.get(src);
-    if (cached)
-      return cached;
-  }
-  const pipeIndex = src.indexOf("|>");
-  if (pipeIndex >= 0) {
-    const input = src.slice(0, pipeIndex).trim();
-    const output = src.slice(pipeIndex + 2).trim();
-    if (input.length === 0 || output.length === 0)
-      throw new OmpTypeError(`pipe expression requires operands in "${src}"`);
-    const parsedInput = parseStringDef(input, resolve);
-    if (parsedInput.hasDefault)
-      throw new OmpTypeError(`unexpected pipe expression after default in "${src}"`);
-    const parsed = {
-      ir: {
-        k: "morph",
-        input: parsedInput.ir,
-        fn: (value) => value,
-        out: parseStringDef(output, resolve).ir
-      },
-      hasDefault: false,
-      optional: false
-    };
-    if (cacheable && stringDefCache.size < STRING_DEF_CACHE_MAX)
-      stringDefCache.set(src, parsed);
-    return parsed;
-  }
-  let ir = parseLiteralUnion(src) ?? parseRegexExec(src) ?? parseGeneric(src, resolve);
-  if (ir === undefined && src.startsWith("`") && src.endsWith("`"))
-    ir = templateIR(src.slice(1, -1));
-  const parsed = ir === undefined ? new StrParser(src, resolve).parseTop() : {
-    ir,
-    hasDefault: false,
-    optional: false
-  };
-  if (cacheable && stringDefCache.size < STRING_DEF_CACHE_MAX)
-    stringDefCache.set(src, parsed);
-  return parsed;
-}
-function flip(op) {
-  switch (op) {
-    case "<":
-      return ">";
-    case "<=":
-      return ">=";
-    case ">":
-      return "<";
-    default:
-      return "<=";
-  }
-}
-function applyEquality(node, value, src) {
-  if (node.k === "union")
-    return {
-      k: "union",
-      members: node.members.map((member) => applyEquality(member, value, src))
-    };
-  if (value instanceof Date) {
-    if (!acceptsDate(node))
-      throw new OmpTypeError(`Date equality requires Date in "${src}"`);
-    return {
-      k: "lit",
-      v: value
-    };
-  }
-  if (node.k === "number" && typeof value === "number")
-    return {
-      k: "lit",
-      v: value
-    };
-  if (node.k === "bigint" && typeof value === "bigint")
-    return {
-      k: "lit",
-      v: value
-    };
-  if ((node.k === "string" || node.k === "array") && typeof value === "number") {
-    if (!Number.isInteger(value) || value < 0)
-      throw new OmpTypeError(`exact length must be a non-negative integer in "${src}"`);
-    return {
-      ...node,
-      min: value,
-      max: value
-    };
-  }
-  throw new OmpTypeError(`equality literal is incompatible with ${node.k} in "${src}"`);
-}
-function applyBound(node, op, value, src) {
-  if (node.k === "alias")
-    return applyBound(node.resolve(), op, value, src);
-  if (node.k === "refine" && !(value instanceof Date))
-    return {
-      ...node,
-      base: applyBound(node.base, op, value, src)
-    };
-  if (node.k === "union") {
-    if (new Set(node.members.map(boundKind)).size !== 1)
-      throw new OmpTypeError(`cannot apply one bound to multiple bound kinds in "${src}"`);
-    return {
-      k: "union",
-      members: node.members.map((member) => applyBound(member, op, value, src))
-    };
-  }
-  if (!(value instanceof Date) && acceptsDate(node))
-    return applyBound(node, op, new Date(value), src);
-  if (value instanceof Date) {
-    if (!acceptsDate(node))
-      throw new OmpTypeError(`date bound requires Date in "${src}"`);
-    const limit = value.valueOf();
-    return {
-      k: "refine",
-      base: node,
-      pred: (input) => {
-        if (!(input instanceof Date))
-          return false;
-        const time = input.valueOf();
-        return op === ">=" ? time >= limit : op === ">" ? time > limit : op === "<=" ? time <= limit : time < limit;
-      },
-      expected: `a Date ${op === ">=" ? "on or after" : op === ">" ? "later than" : op === "<=" ? "on or before" : "earlier than"} ${value.toISOString()}`
-    };
-  }
-  if (node.k === "number") {
-    const bounded = { ...node };
-    switch (op) {
-      case ">=":
-        bounded.min = value;
-        bounded.xmin = false;
-        break;
-      case ">":
-        bounded.min = value;
-        bounded.xmin = true;
-        break;
-      case "<=":
-        bounded.max = value;
-        bounded.xmax = false;
-        break;
-      case "<":
-        bounded.max = value;
-        bounded.xmax = true;
-    }
-    if (bounded.min !== undefined && bounded.max !== undefined && (bounded.min > bounded.max || bounded.min === bounded.max && (bounded.xmin || bounded.xmax)))
-      throw new OmpTypeError(`numeric range is unsatisfiable in "${src}"`);
-    return bounded;
-  }
-  if (node.k === "string" || node.k === "array") {
-    if (!Number.isInteger(value) || value < 0)
-      throw new OmpTypeError(`length bound must be a non-negative integer in "${src}"`);
-    const bounded = { ...node };
-    switch (op) {
-      case ">=":
-        bounded.min = value;
-        break;
-      case ">":
-        bounded.min = value + 1;
-        break;
-      case "<=":
-        bounded.max = value;
-        break;
-      case "<":
-        bounded.max = value - 1;
-    }
-    if (bounded.min !== undefined && bounded.max !== undefined && bounded.min > bounded.max || (bounded.max ?? 0) < 0)
-      throw new OmpTypeError(`length range is unsatisfiable in "${src}"`);
-    return bounded;
-  }
-  throw new OmpTypeError(`cannot bound ${node.k} in "${src}"`);
-}
-function acceptsDate(node) {
-  return node.k === "instance" && node.ctor === Date || node.k === "refine" && acceptsDate(node.base);
-}
-function isEmbedded(def) {
-  return (typeof def === "function" || typeof def === "object" && def !== null) && IR_BRAND in def;
-}
-function embed(schema) {
-  if (schema.hasSteps)
-    return {
-      k: "sub",
-      schema,
-      desc: schema.description,
-      descAuto: schema.ir.desc === undefined
-    };
-  if (schema.description !== undefined && schema.ir.desc === undefined)
-    return {
-      ...schema.ir,
-      desc: schema.description,
-      descAuto: true
-    };
-  return schema.ir;
-}
-function boundKind(node) {
-  if (node.k === "number")
-    return "number";
-  if (node.k === "string" || node.k === "array")
-    return "length";
-  if (acceptsDate(node))
-    return "date";
-}
-function isCallback(value) {
-  return typeof value === "function";
-}
-function isConstructor(value) {
-  return typeof value === "function" && value.prototype !== undefined;
-}
-function parseTupleItem(def, resolve) {
-  if (Array.isArray(def) && def.length === 2 && def[1] === "?")
-    return {
-      val: parseDef(def[0], resolve),
-      opt: true
-    };
-  if (Array.isArray(def) && def.length === 3 && def[1] === "=")
-    return {
-      val: parseDef(def[0], resolve),
-      opt: true,
-      def: def[2],
-      defFactory: typeof def[2] === "function",
-      hasDefault: true
-    };
-  if (typeof def === "string") {
-    const parsed = parseStringDef(def, resolve);
-    return {
-      val: parsed.ir,
-      opt: parsed.optional || parsed.hasDefault,
-      def: parsed.def,
-      hasDefault: parsed.hasDefault
-    };
-  }
-  return {
-    val: parseDef(def, resolve),
-    opt: false
-  };
-}
-function cloneTuple(tuple) {
-  return {
-    ...tuple,
-    prefix: tuple.prefix.map((item) => ({ ...item })),
-    postfix: [...tuple.postfix]
-  };
-}
-function hasOptionalPrefix(tuple) {
-  return tuple.prefix.some((item) => item.opt || item.hasDefault === true);
-}
-function appendTupleItem(tuple, item) {
-  if (tuple.variadic !== undefined) {
-    if (item.opt || item.hasDefault)
-      throw new OmpTypeError("An optional element may not follow a variadic element");
-    if (hasOptionalPrefix(tuple))
-      throw new OmpTypeError("A postfix required element cannot follow an optional or defaultable element");
-    tuple.postfix.push(item.val);
-    return;
-  }
-  if (item.hasDefault && tuple.prefix.some((prefixItem) => prefixItem.opt && !prefixItem.hasDefault))
-    throw new OmpTypeError("A defaultable element may not follow an optional element without a default");
-  if (hasOptionalPrefix(tuple) && !item.opt)
-    throw new OmpTypeError("required tuple elements cannot follow optional elements");
-  tuple.prefix.push(item);
-}
-function appendTuple(target, spread) {
-  if (target.variadic !== undefined && spread.variadic !== undefined)
-    throw new OmpTypeError("a tuple may have one spread followed by an array definition");
-  for (const item of spread.prefix)
-    appendTupleItem(target, { ...item });
-  if (spread.variadic !== undefined)
-    target.variadic = spread.variadic;
-  for (const item of spread.postfix)
-    appendTupleItem(target, {
-      val: item,
-      opt: false
-    });
-}
-function spreadAlternatives(spread) {
-  if (spread.k === "alias")
-    return spreadAlternatives(spread.resolve());
-  if (spread.k === "sub")
-    return spreadAlternatives(spread.schema.ir);
-  if (spread.k === "union")
-    return spread.members.flatMap(spreadAlternatives);
-  if (spread.k === "array")
-    return [{
-      k: "tuple",
-      prefix: [],
-      variadic: spread.el,
-      postfix: []
-    }];
-  if (spread.k === "tuple")
-    return [spread];
-  throw new OmpTypeError("tuple spread element must be an array");
-}
-function parseTuple(def, resolve) {
-  let branches = [{
-    k: "tuple",
-    prefix: [],
-    postfix: []
-  }];
-  for (let index = 0;index < def.length; index++) {
-    if (def[index] === "...") {
-      if (index + 1 >= def.length)
-        throw new OmpTypeError("a tuple may have one spread followed by an array definition");
-      const alternatives = spreadAlternatives(parseDef(def[++index], resolve));
-      const distributed = [];
-      for (const branch of branches)
-        for (const alternative of alternatives) {
-          const next = cloneTuple(branch);
-          appendTuple(next, alternative);
-          distributed.push(next);
-        }
-      branches = distributed;
-      continue;
-    }
-    const item = parseTupleItem(def[index], resolve);
-    for (const branch of branches)
-      appendTupleItem(branch, { ...item });
-  }
-  return branches.length === 1 ? branches[0] : {
-    k: "union",
-    members: branches
-  };
-}
-function keyOf2(node) {
-  if (node.k === "alias")
-    return keyOf2(node.resolve());
-  if (node.k === "sub")
-    return keyOf2(node.schema.ir);
-  if (node.k === "refine")
-    return keyOf2(node.base);
-  if (node.k === "intersection") {
-    const members = node.members.flatMap((member) => {
-      const keys = keyOf2(member);
-      return keys.k === "union" ? keys.members : [keys];
-    });
-    return members.length === 1 ? members[0] : {
-      k: "union",
-      members
-    };
-  }
-  if (node.k === "object") {
-    const members = node.props.map((prop) => ({
-      k: "lit",
-      v: prop.key
-    }));
-    if (node.index !== undefined || (node.patternIndexes?.length ?? 0) > 0)
-      members.push({ k: "string" });
-    if (node.symbolIndex !== undefined)
-      members.push({ k: "symbol" });
-    if (members.length === 0)
-      return { k: "never" };
-    return members.length === 1 ? members[0] : {
-      k: "union",
-      members
-    };
-  }
-  if (node.k === "tuple")
-    return {
-      k: "number",
-      int: true,
-      min: 0
-    };
-  if (node.k === "union") {
-    if (node.members.length === 0)
-      return { k: "never" };
-    const literalSets = node.members.map((member) => {
-      const keyed = keyOf2(member);
-      const literals = keyed.k === "union" ? keyed.members : [keyed];
-      const keys = /* @__PURE__ */ new Set;
-      for (const literal of literals)
-        if (literal.k === "lit" && (typeof literal.v === "string" || typeof literal.v === "number" || typeof literal.v === "symbol"))
-          keys.add(literal.v);
-      return keys;
-    });
-    const common = [...literalSets[0]].filter((key) => literalSets.slice(1).every((keys) => keys.has(key)));
-    if (common.length === 0)
-      throw new OmpTypeError("keyof operand must be an object");
-    const members = common.map((value) => ({
-      k: "lit",
-      v: value
-    }));
-    return members.length === 1 ? members[0] : {
-      k: "union",
-      members
-    };
-  }
-  throw new OmpTypeError("keyof operand must be an object");
-}
-function parseArrayExpression(def, resolve) {
-  if (def.length === 2 && def[1] === "[]")
-    return {
-      k: "array",
-      el: parseDef(def[0], resolve)
-    };
-  if (def.length === 2 && def[0] === "keyof")
-    return keyOf2(parseDef(def[1], resolve));
-  if (def[0] === "instanceof") {
-    const members = [];
-    for (let index = 1;index < def.length; index++) {
-      const ctor = def[index];
-      if (!isConstructor(ctor))
-        throw new OmpTypeError("instanceof operands must be constructors");
-      members.push({
-        k: "instance",
-        ctor,
-        expected: ctor === Error ? "an Error" : `an instance of ${ctor.name || "the constructor"}`
-      });
-    }
-    return members.length === 1 ? members[0] : {
-      k: "union",
-      members
-    };
-  }
-  if (def[0] === "===") {
-    const members = def.slice(1).map((value) => ({
-      k: "lit",
-      v: value
-    }));
-    if (members.length === 0)
-      return { k: "never" };
-    return members.length === 1 ? members[0] : {
-      k: "union",
-      members
-    };
-  }
-  if (def.length >= 3 && def[1] === "|")
-    return {
-      k: "union",
-      members: [parseDef(def[0], resolve), parseDef(def[2], resolve)]
-    };
-  if (def.length >= 3 && def[1] === "&")
-    return {
-      k: "intersection",
-      members: [parseDef(def[0], resolve), parseDef(def[2], resolve)]
-    };
-  if (def.length === 3 && def[1] === "=>") {
-    if (!isCallback(def[2]))
-      throw new OmpTypeError("morph operator requires a function");
-    return {
-      k: "morph",
-      input: parseDef(def[0], resolve),
-      fn: def[2]
-    };
-  }
-  if (def.length === 3 && def[1] === "|>")
-    return {
-      k: "morph",
-      input: parseDef(def[0], resolve),
-      fn: (value) => value,
-      out: parseDef(def[2], resolve)
-    };
-  if (def.length === 3 && def[1] === ":") {
-    if (!isCallback(def[2]))
-      throw new OmpTypeError("narrow operator requires a predicate");
-    const predicate = def[2];
-    const name = predicate.name;
-    const expected = name.length === 0 ? "valid according to an anonymous predicate" : `valid according to ${name}`;
-    return {
-      k: "refine",
-      base: parseDef(def[0], resolve),
-      pred: (value) => {
-        let errors;
-        const error = (input) => {
-          const detail = typeof input === "string" ? { expected: input } : input;
-          const next = OmpErrors.single([...detail.path ?? detail.relativePath ?? []], detail.expected, value, {
-            preserveActual: true,
-            ...Object.hasOwn(detail, "actual") ? { actual: String(detail.actual) } : {}
-          });
-          if (errors)
-            errors.append(next);
-          else
-            errors = next;
-          return next;
-        };
-        const result = predicate(value, {
-          error,
-          reject: error
-        });
-        return errors ?? (result instanceof OmpErrors ? result : result === true);
-      },
-      expected
-    };
-  }
-  if (def.length >= 3 && def[1] === "@") {
-    const base = parseDef(def[0], resolve);
-    const meta = def[2];
-    if (typeof meta === "string")
-      return {
-        ...base,
-        desc: meta,
-        cfg: {
-          ...base.cfg,
-          expected: meta
-        }
-      };
-    if (typeof meta === "object" && meta !== null) {
-      const config = meta;
-      return {
-        ...base,
-        cfg: {
-          ...typeof config.description === "string" ? { expected: config.description } : {},
-          ...config
-        },
-        ...typeof config.description === "string" ? { desc: config.description } : {}
-      };
-    }
-    return base;
-  }
-  return parseTuple(def, resolve);
-}
-function isObjectDefinition(def) {
-  return typeof def === "object" && def !== null && !Array.isArray(def) && !(def instanceof RegExp) && !(def instanceof Date);
-}
-function spreadObjectOf(ir) {
-  if (ir.k === "alias")
-    return spreadObjectOf(ir.resolve());
-  if (ir.k === "sub")
-    return spreadObjectOf(ir.schema.ir);
-  if (ir.k === "refine")
-    return spreadObjectOf(ir.base);
-  if (ir.k === "anyobject")
-    return {
-      k: "object",
-      props: [],
-      extras: "keep"
-    };
-  if (ir.k === "object")
-    return ir;
-  if (ir.k !== "intersection")
-    return;
-  let result = {
-    k: "object",
-    props: [],
-    extras: "keep"
-  };
-  for (const member of ir.members) {
-    const object = spreadObjectOf(member);
-    if (object === undefined)
-      return;
-    result = mergeObjectIR(result, object);
-  }
-  return result;
-}
-function indexKeyKind(key, value, props, indexes) {
-  if (key.k === "alias")
-    return indexKeyKind(key.resolve(), value, props, indexes);
-  if (key.k === "union") {
-    for (const member of key.members)
-      indexKeyKind(member, value, props, indexes);
-    return;
-  }
-  if (key.k === "lit" && (typeof key.v === "string" || typeof key.v === "symbol")) {
-    props.push({
-      key: key.v,
-      opt: false,
-      val: value
-    });
-    return;
-  }
-  if (key.k === "string") {
-    indexes.string = value;
-    return;
-  }
-  if (key.k === "symbol") {
-    indexes.symbol = value;
-    return;
-  }
-  if (key.k === "refine" && key.base.k === "string") {
-    indexes.patterns.push({
-      key,
-      val: value
-    });
-    return;
-  }
-  throw new OmpTypeError(`indexed key definition must resolve to a string or symbol (was ${expectedOf(key)})`);
-}
-function addObjectProp(props, spreadKeys, prop) {
-  if (spreadKeys === undefined) {
-    props.push(prop);
-    return;
-  }
-  const previous = props.findIndex((candidate) => candidate.key === prop.key);
-  if (previous < 0) {
-    props.push(prop);
-    return;
-  }
-  if (!spreadKeys.delete(prop.key))
-    throw new OmpTypeError(`duplicate object key ${String(prop.key)}`);
-  props[previous] = prop;
-}
-function parseObjectDefinition(def, resolve) {
-  const props = [];
-  let spreadKeys;
-  let normalizedKey;
-  let normalizedKeys;
-  let indexes;
-  let extras = "keep";
-  let simple = true;
-  for (const originalKey in def) {
-    if (!Object.hasOwn(def, originalKey))
-      continue;
-    const val = def[originalKey];
-    if (originalKey === "+") {
-      if (val === "reject" || val === "delete") {
-        extras = val;
-        if (val === "delete")
-          simple = false;
-      } else if (val === "ignore")
-        extras = "keep";
-      else
-        throw new OmpTypeError(`bad "+" value ${String(val)}`);
-      continue;
-    }
-    if (originalKey === "...") {
-      const parsed = parseDef(val, resolve);
-      const spread = spreadObjectOf(parsed);
-      if (spread === undefined)
-        throw new OmpTypeError(`object spread must resolve to an object literal (was ${expectedOf(parsed)})`);
-      if (simple && !isSimpleIR(spread))
-        simple = false;
-      spreadKeys ??= /* @__PURE__ */ new Set;
-      for (const prop of spread.props) {
-        const previous = props.findIndex((candidate) => candidate.key === prop.key);
-        if (previous < 0)
-          props.push(prop);
-        else
-          props[previous] = prop;
-        spreadKeys.add(prop.key);
-      }
-      if (spread.index !== undefined || spread.symbolIndex !== undefined || spread.patternIndexes !== undefined) {
-        const objectIndexes = indexes ?? { patterns: [] };
-        indexes = objectIndexes;
-        objectIndexes.string ??= spread.index;
-        objectIndexes.symbol ??= spread.symbolIndex;
-        if (spread.patternIndexes !== undefined)
-          objectIndexes.patterns.push(...spread.patternIndexes);
-      }
-      if (spread.extras !== "keep")
-        extras = spread.extras;
-      continue;
-    }
-    if (typeof originalKey === "string" && originalKey.startsWith("[") && originalKey.endsWith("]")) {
-      let value;
-      if (typeof val === "string") {
-        const parsed = parseStringDef(val, resolve);
-        if (parsed.hasDefault)
-          throw new OmpTypeError("index signatures cannot specify a default");
-        value = parsed.ir;
-      } else {
-        if (Array.isArray(val) && val.length === 3 && val[1] === "=")
-          throw new OmpTypeError("index signatures cannot specify a default");
-        value = parseDef(val, resolve);
-        if (isEmbedded(val) && val.hasDefault)
-          throw new OmpTypeError("index signatures cannot specify a default");
-      }
-      const keyDefinition = originalKey.slice(1, -1);
-      const regex = /^\/((?:\\.|[^\\/])*)\/([dgimsuvy]*)$/.exec(keyDefinition);
-      let key;
-      if (regex === null)
-        key = parseDef(keyDefinition, resolve);
-      else
-        try {
-          key = patternIR(new RegExp(regex[1], regex[2]));
-        } catch {
-          throw new OmpTypeError(`invalid index signature pattern ${keyDefinition}`);
-        }
-      const objectIndexes = indexes ?? { patterns: [] };
-      indexes = objectIndexes;
-      indexKeyKind(key, value, props, objectIndexes);
-      if (simple && (!isSimpleIR(key) || !isSimpleIR(value)))
-        simple = false;
-      continue;
-    }
-    const escapedOptional = typeof originalKey === "string" && originalKey.endsWith("\\?");
-    const escapedMeta = typeof originalKey === "string" && (originalKey === "\\+" || originalKey === "\\..." || originalKey.startsWith("\\["));
-    const rawKey = escapedOptional ? `${originalKey.slice(0, -2)}?` : escapedMeta ? originalKey.slice(1) : originalKey;
-    const opt = typeof rawKey === "string" && !escapedOptional && !escapedMeta && rawKey.endsWith("?");
-    const key = opt ? rawKey.slice(0, -1) : rawKey;
-    let prop;
-    if (typeof val === "string") {
-      const parsed = parseStringDef(val, resolve);
-      prop = {
-        key,
-        opt: opt || parsed.optional,
-        val: parsed.ir
-      };
-      if (parsed.hasDefault) {
-        prop.def = parsed.def;
-        prop.hasDefault = true;
-      }
-    } else if (Array.isArray(val) && val.length === 2 && val[1] === "?")
-      prop = {
-        key,
-        opt: true,
-        val: parseDef(val[0], resolve)
-      };
-    else if (Array.isArray(val) && val.length === 3 && val[1] === "=")
-      prop = {
-        key,
-        opt,
-        val: parseDef(val[0], resolve),
-        def: val[2],
-        defFactory: typeof val[2] === "function",
-        hasDefault: true
-      };
-    else if (isEmbedded(val))
-      prop = val.hasDefault ? {
-        key,
-        opt,
-        val: embed(val),
-        def: val.hasDefaultOutput ? val.defaultOutput : val.defaultValue,
-        defFactory: typeof val.defaultValue === "function",
-        hasDefault: true,
-        defValidated: val.hasDefaultOutput
-      } : {
-        key,
-        opt,
-        val: embed(val)
-      };
-    else
-      prop = {
-        key,
-        opt,
-        val: isObjectDefinition(val) ? parseObjectDefinition(val, resolve) : parseDef(val, resolve)
-      };
-    if (key !== originalKey) {
-      if (!spreadKeys?.has(key) && props.some((candidate) => candidate.key === key))
-        throw new OmpTypeError(`duplicate object key ${String(key)}`);
-      if (normalizedKey === undefined)
-        normalizedKey = key;
-      else {
-        normalizedKeys ??= [normalizedKey];
-        normalizedKeys.push(key);
-      }
-    } else if (!spreadKeys?.has(key) && (key === normalizedKey || normalizedKeys?.includes(key)))
-      throw new OmpTypeError(`duplicate object key ${String(key)}`);
-    if (opt && prop.hasDefault)
-      throw new OmpTypeError(`optional key ${String(key)} cannot specify a default`);
-    if (simple && (prop.hasDefault || !isSimpleIR(prop.val)))
-      simple = false;
-    addObjectProp(props, spreadKeys, prop);
-  }
-  for (const key of Object.getOwnPropertySymbols(def)) {
-    if (!Object.prototype.propertyIsEnumerable.call(def, key))
-      continue;
-    const val = def[key];
-    let prop;
-    if (typeof val === "string") {
-      const parsed = parseStringDef(val, resolve);
-      prop = {
-        key,
-        opt: parsed.optional,
-        val: parsed.ir
-      };
-      if (parsed.hasDefault) {
-        prop.def = parsed.def;
-        prop.hasDefault = true;
-      }
-    } else if (Array.isArray(val) && val.length === 2 && val[1] === "?")
-      prop = {
-        key,
-        opt: true,
-        val: parseDef(val[0], resolve)
-      };
-    else if (Array.isArray(val) && val.length === 3 && val[1] === "=")
-      prop = {
-        key,
-        opt: false,
-        val: parseDef(val[0], resolve),
-        def: val[2],
-        defFactory: typeof val[2] === "function",
-        hasDefault: true
-      };
-    else if (isEmbedded(val))
-      prop = val.hasDefault ? {
-        key,
-        opt: false,
-        val: embed(val),
-        def: val.hasDefaultOutput ? val.defaultOutput : val.defaultValue,
-        defFactory: typeof val.defaultValue === "function",
-        hasDefault: true,
-        defValidated: val.hasDefaultOutput
-      } : {
-        key,
-        opt: false,
-        val: embed(val)
-      };
-    else
-      prop = {
-        key,
-        opt: false,
-        val: isObjectDefinition(val) ? parseObjectDefinition(val, resolve) : parseDef(val, resolve)
-      };
-    if (simple && (prop.hasDefault || !isSimpleIR(prop.val)))
-      simple = false;
-    addObjectProp(props, spreadKeys, prop);
-  }
-  const object = {
-    k: "object",
-    props,
-    index: indexes?.string,
-    symbolIndex: indexes?.symbol,
-    patternIndexes: indexes === undefined || indexes.patterns.length === 0 ? undefined : indexes.patterns,
-    extras
-  };
-  object[kSimple] = simple;
-  object[kSimpleOwner] = object;
-  return object;
-}
-function parseDef(def, resolve) {
-  if (typeof def === "string") {
-    const parsed = parseStringDef(def, resolve);
-    if (parsed.hasDefault)
-      throw new OmpTypeError("A default may only be specified for an object property or tuple element");
-    if (parsed.optional)
-      throw new OmpTypeError(`optional "?" marker is only valid on object property values`);
-    return parsed.ir;
-  }
-  if (Array.isArray(def)) {
-    if (def.length === 3 && def[1] === "=")
-      throw new OmpTypeError("A default may only be specified for an object property or tuple element");
-    return parseArrayExpression(def, resolve);
-  }
-  if (def instanceof RegExp)
-    return patternIR(def);
-  if (def instanceof Date)
-    return {
-      k: "lit",
-      v: def
-    };
-  if (isEmbedded(def))
-    return embed(def);
-  if (typeof def === "function") {
-    const resolved = Reflect.apply(def, undefined, []);
-    if (!isEmbedded(resolved))
-      throw new OmpTypeError(`thunk must return a Type (was ${typeof resolved})`);
-    return embed(resolved);
-  }
-  if (isObjectDefinition(def))
-    return parseObjectDefinition(def, resolve);
-  throw new OmpTypeError(`unsupported definition ${String(def)} (was ${typeof def})`);
-}
-function isSimpleIR(ir) {
-  const cached = ir[kSimpleOwner] === ir ? ir[kSimple] : undefined;
-  if (cached !== undefined)
-    return cached;
-  const simple = scanSimpleIR(ir);
-  ir[kSimple] = simple;
-  ir[kSimpleOwner] = ir;
-  return simple;
-}
-function scanSimpleIR(ir) {
-  switch (ir.k) {
-    case "intersection":
-    case "morph":
-    case "sub":
-    case "alias":
-      return false;
-    case "refine":
-      return scanSimpleIR(ir.base);
-    case "union":
-      if (ir.members.length < 2)
-        return false;
-      if (ir.members.length === 2 && ir.members.every((member) => member.k === "lit" && typeof member.v === "boolean"))
-        return false;
-      for (let index = 0;index < ir.members.length; index++) {
-        const member = ir.members[index];
-        if (member.k !== "lit" || member.v !== null && (typeof member.v === "object" || typeof member.v === "function"))
-          return false;
-        for (let previous = 0;previous < index; previous++) {
-          const candidate = ir.members[previous];
-          if (candidate.k === "lit" && candidate.v === member.v)
-            return false;
-        }
-      }
-      return true;
-    case "array":
-      return scanSimpleIR(ir.el);
-    case "tuple":
-      for (const item of ir.prefix)
-        if (item.hasDefault || !scanSimpleIR(item.val))
-          return false;
-      if (ir.variadic !== undefined && !scanSimpleIR(ir.variadic))
-        return false;
-      for (const item of ir.postfix)
-        if (!scanSimpleIR(item))
-          return false;
-      return true;
-    case "object":
-      if (ir.extras === "delete")
-        return false;
-      for (const prop of ir.props)
-        if (prop.hasDefault || !scanSimpleIR(prop.val))
-          return false;
-      if (ir.index !== undefined && !scanSimpleIR(ir.index))
-        return false;
-      if (ir.symbolIndex !== undefined && !scanSimpleIR(ir.symbolIndex))
-        return false;
-      if (ir.patternIndexes !== undefined) {
-        for (const pattern of ir.patternIndexes)
-          if (!scanSimpleIR(pattern.key) || !scanSimpleIR(pattern.val))
-            return false;
-      }
-      return true;
-    default:
-      return true;
-  }
-}
-function hasMorph(ir) {
-  const cached = ir[kMorphOwner] === ir ? ir[kMorph] : undefined;
-  if (cached !== undefined)
-    return cached;
-  const result = scanMorph(ir);
-  ir[kMorph] = result;
-  ir[kMorphOwner] = ir;
-  return result;
-}
-function scanMorph(ir, activeAliases) {
-  const cached = ir[kMorphOwner] === ir ? ir[kMorph] : undefined;
-  if (cached !== undefined)
-    return cached;
-  let result = false;
-  switch (ir.k) {
-    case "sub":
-    case "morph":
-      result = true;
-      break;
-    case "alias": {
-      if (activeAliases?.has(ir))
-        return false;
-      const aliases = activeAliases ?? /* @__PURE__ */ new Set;
-      aliases.add(ir);
-      result = scanMorph(ir.resolve(), aliases);
-      aliases.delete(ir);
-      return result;
-    }
-    case "object":
-      result = ir.extras === "delete";
-      for (let index = 0;!result && index < ir.props.length; index++) {
-        const prop = ir.props[index];
-        result = prop.hasDefault === true || scanMorph(prop.val, activeAliases);
-      }
-      if (!result && ir.index !== undefined)
-        result = scanMorph(ir.index, activeAliases);
-      if (!result && ir.symbolIndex !== undefined)
-        result = scanMorph(ir.symbolIndex, activeAliases);
-      if (!result && ir.patternIndexes !== undefined) {
-        for (const pattern of ir.patternIndexes)
-          if (scanMorph(pattern.val, activeAliases)) {
-            result = true;
-            break;
-          }
-      }
-      break;
-    case "array":
-      result = scanMorph(ir.el, activeAliases);
-      break;
-    case "union":
-    case "intersection":
-      for (const member of ir.members)
-        if (scanMorph(member, activeAliases)) {
-          result = true;
-          break;
-        }
-      break;
-    case "refine":
-      result = scanMorph(ir.base, activeAliases);
-      break;
-    case "tuple":
-      for (const item of ir.prefix)
-        if (item.hasDefault === true || scanMorph(item.val, activeAliases)) {
-          result = true;
-          break;
-        }
-      if (!result && ir.variadic !== undefined)
-        result = scanMorph(ir.variadic, activeAliases);
-      if (!result) {
-        for (const item of ir.postfix)
-          if (scanMorph(item, activeAliases)) {
-            result = true;
-            break;
-          }
-      }
-  }
-  return result;
-}
-function hasAlias(ir) {
-  const cached = ir[kAliasOwner] === ir ? ir[kAlias] : undefined;
-  if (cached !== undefined)
-    return cached;
-  const result = scanAlias(ir);
-  ir[kAlias] = result;
-  ir[kAliasOwner] = ir;
-  return result;
-}
-function scanAlias(ir) {
-  const cached = ir[kAliasOwner] === ir ? ir[kAlias] : undefined;
-  if (cached !== undefined)
-    return cached;
-  switch (ir.k) {
-    case "alias":
-      return true;
-    case "object":
-      for (const prop of ir.props)
-        if (scanAlias(prop.val))
-          return true;
-      if (ir.index !== undefined && scanAlias(ir.index))
-        return true;
-      if (ir.symbolIndex !== undefined && scanAlias(ir.symbolIndex))
-        return true;
-      if (ir.patternIndexes !== undefined) {
-        for (const pattern of ir.patternIndexes)
-          if (scanAlias(pattern.key) || scanAlias(pattern.val))
-            return true;
-      }
-      return false;
-    case "array":
-      return scanAlias(ir.el);
-    case "tuple":
-      for (const item of ir.prefix)
-        if (scanAlias(item.val))
-          return true;
-      if (ir.variadic !== undefined && scanAlias(ir.variadic))
-        return true;
-      for (const item of ir.postfix)
-        if (scanAlias(item))
-          return true;
-      return false;
-    case "union":
-    case "intersection":
-      for (const member of ir.members)
-        if (scanAlias(member))
-          return true;
-      return false;
-    case "refine":
-      return scanAlias(ir.base);
-    case "morph":
-      return scanAlias(ir.input) || ir.out !== undefined && scanAlias(ir.out);
-    default:
-      return false;
-  }
-}
-function expectedOf(ir) {
-  if (ir.desc !== undefined)
-    return ir.desc;
-  switch (ir.k) {
-    case "unknown":
-      return "unknown";
-    case "null":
-      return "null";
-    case "undefined":
-      return "undefined";
-    case "boolean":
-      return "boolean";
-    case "bigint":
-      return "a bigint";
-    case "symbol":
-      return "a symbol";
-    case "never":
-      return "never";
-    case "anyobject":
-      return "an object";
-    case "string": {
-      let out = ir.url ? "a URL string" : "a string";
-      if (ir.min !== undefined && ir.max !== undefined)
-        out += ` (length ${ir.min} to ${ir.max})`;
-      else if (ir.min !== undefined)
-        out += ` (length at least ${ir.min})`;
-      else if (ir.max !== undefined)
-        out += ` (length at most ${ir.max})`;
-      return out;
-    }
-    case "number": {
-      let out = ir.int ? "an integer" : "a number";
-      if (ir.min !== undefined)
-        out += ` ${ir.xmin ? "more than" : "at least"} ${ir.min}`;
-      if (ir.max !== undefined)
-        out += `${ir.min !== undefined ? " and" : ""} ${ir.xmax ? "less than" : "at most"} ${ir.max}`;
-      if (ir.divisor !== undefined)
-        out += ` divisible by ${ir.divisor}`;
-      return out;
-    }
-    case "lit":
-      return ir.v instanceof Date ? `the date ${ir.v.toISOString()}` : typeof ir.v === "string" ? JSON.stringify(ir.v) : String(ir.v);
-    case "union": {
-      if (ir.members.length === 0)
-        return "";
-      const first = expectedOf(ir.members[0]);
-      if (ir.members.length === 1)
-        return first;
-      const second = expectedOf(ir.members[1]);
-      if (ir.members.length === 2)
-        return first === second ? first : `${first} or ${second}`;
-      const expectations = first === second ? [first] : [first, second];
-      for (let i = 2;i < ir.members.length; i++) {
-        const expected = expectedOf(ir.members[i]);
-        if (!expectations.includes(expected))
-          expectations.push(expected);
-      }
-      return expectations.join(" or ");
-    }
-    case "intersection":
-      return ir.members.map(expectedOf).join(" and ");
-    case "array":
-      return "an array";
-    case "tuple":
-      return "a tuple";
-    case "object":
-      return "an object";
-    case "instance":
-      return ir.expected;
-    case "refine":
-      return ir.expected;
-    case "morph":
-      return expectedOf(ir.input);
-    case "alias":
-      return ir.name === "this" ? expectedOf(ir.resolve()) : ir.name;
-    case "sub":
-      return ir.desc ?? ir.schema.description ?? expectedOf(ir.schema.ir);
-  }
-}
-function materializeDefault(payload) {
-  if (payload === null || typeof payload !== "object")
-    return payload;
-  if (payload instanceof Date)
-    return new Date(payload);
-  return structuredClone(payload);
-}
-function walk(ir, value, path = []) {
-  const previousVisits = activeVisits;
-  const previousChecks = activeChecks;
-  activeVisits = undefined;
-  activeChecks = undefined;
-  try {
-    return visit(ir, value, path);
-  } finally {
-    activeVisits = previousVisits;
-    activeChecks = previousChecks;
-  }
-}
-function fail(path, expected, data) {
-  return new OmpErrors(path.length === 0 ? undefined : path.length === 1 ? path[0] : [...path], expected, data);
-}
-function checks(ir, v) {
-  if (typeof v !== "object" || v === null || !hasAlias(ir))
-    return checkNode(ir, v);
-  activeChecks ??= /* @__PURE__ */ new WeakMap;
-  const visits = activeChecks;
-  let visited = visits.get(v);
-  if (visited?.has(ir))
-    return true;
-  if (visited === undefined) {
-    visited = /* @__PURE__ */ new Set;
-    visits.set(v, visited);
-  }
-  visited.add(ir);
-  try {
-    return checkNode(ir, v);
-  } finally {
-    visited.delete(ir);
-  }
-}
-function checkNode(ir, v) {
-  switch (ir.k) {
-    case "unknown":
-      return true;
-    case "null":
-      return v === null;
-    case "undefined":
-      return v === undefined;
-    case "boolean":
-      return typeof v === "boolean";
-    case "bigint":
-      return typeof v === "bigint";
-    case "symbol":
-      return typeof v === "symbol";
-    case "never":
-      return false;
-    case "anyobject":
-      return typeof v === "object" && v !== null;
-    case "string":
-      return typeof v === "string" && (ir.min === undefined || v.length >= ir.min) && (ir.max === undefined || v.length <= ir.max) && (!ir.url || URL.canParse(v));
-    case "number":
-      if (typeof v !== "number")
-        return false;
-      return (ir.int ? Number.isInteger(v) : Number.isFinite(v)) && (ir.divisor === undefined || v % ir.divisor === 0) && (ir.min === undefined || (ir.xmin ? v > ir.min : v >= ir.min)) && (ir.max === undefined || (ir.xmax ? v < ir.max : v <= ir.max));
-    case "lit":
-      return ir.v instanceof Date ? v instanceof Date && v.valueOf() === ir.v.valueOf() : v === ir.v;
-    case "union":
-      return ir.members.some((m) => checks(m, v));
-    case "intersection":
-      return ir.members.every((member) => checks(member, v));
-    case "array":
-      if (!Array.isArray(v))
-        return false;
-      if (ir.min !== undefined && v.length < ir.min)
-        return false;
-      if (ir.max !== undefined && v.length > ir.max)
-        return false;
-      for (const element of v)
-        if (!checks(ir.el, element))
-          return false;
-      return true;
-    case "tuple": {
-      if (!Array.isArray(v))
-        return false;
-      let required = ir.postfix.length;
-      for (const item of ir.prefix)
-        if (!item.opt && !item.hasDefault)
-          required++;
-      if (v.length < required)
-        return false;
-      if (ir.variadic === undefined && v.length > ir.prefix.length + ir.postfix.length)
-        return false;
-      const postfixStart = v.length - ir.postfix.length;
-      const prefixCount = Math.min(ir.prefix.length, postfixStart);
-      for (let index = 0;index < prefixCount; index++)
-        if (!checks(ir.prefix[index].val, v[index]))
-          return false;
-      for (let index = prefixCount;index < ir.prefix.length; index++) {
-        const item = ir.prefix[index];
-        if (!item.opt && !item.hasDefault)
-          return false;
-      }
-      if (ir.variadic !== undefined) {
-        for (let index = prefixCount;index < postfixStart; index++)
-          if (!checks(ir.variadic, v[index]))
-            return false;
-      }
-      for (let index = 0;index < ir.postfix.length; index++)
-        if (!checks(ir.postfix[index], v[postfixStart + index]))
-          return false;
-      return true;
-    }
-    case "object": {
-      if (typeof v !== "object" || v === null)
-        return false;
-      const rec = v;
-      for (const p of ir.props) {
-        if (!(p.key in rec)) {
-          if (!p.opt && !p.hasDefault)
-            return false;
-          continue;
-        }
-        if (!checks(p.val, rec[p.key]))
-          return false;
-      }
-      for (const key in rec) {
-        if (!own$1.call(rec, key))
-          continue;
-        if (ir.index !== undefined && !checks(ir.index, rec[key]))
-          return false;
-        let patternMatched = false;
-        if (ir.patternIndexes !== undefined)
-          for (const pattern of ir.patternIndexes) {
-            if (!checks(pattern.key, key))
-              continue;
-            patternMatched = true;
-            if (!checks(pattern.val, rec[key]))
-              return false;
-          }
-        if (ir.extras === "reject" && ir.index === undefined && !patternMatched && !ir.props.some((prop) => prop.key === key))
-          return false;
-      }
-      for (const key of Object.getOwnPropertySymbols(rec)) {
-        if (!Object.prototype.propertyIsEnumerable.call(rec, key))
-          continue;
-        if (ir.symbolIndex !== undefined && !checks(ir.symbolIndex, rec[key]))
-          return false;
-        if (ir.extras === "reject" && ir.symbolIndex === undefined && !ir.props.some((prop) => prop.key === key))
-          return false;
-      }
-      return true;
-    }
-    case "instance":
-      return v instanceof ir.ctor;
-    case "refine":
-      if (!checks(ir.base, v))
-        return false;
-      if (ir.check !== undefined)
-        return ir.check(v);
-      try {
-        return ir.pred(v) === true;
-      } catch {
-        return false;
-      }
-    case "alias":
-      return checks(ir.resolve(), v);
-    case "morph":
-      return checks(ir.input, v);
-    case "sub":
-      return !(ir.schema.run(v) instanceof OmpErrors);
-  }
-}
-function visit(ir, v, path) {
-  if (typeof v !== "object" || v === null || !hasAlias(ir))
-    return visitFinish(ir, v, path);
-  activeVisits ??= /* @__PURE__ */ new WeakMap;
-  const visits = activeVisits;
-  let visited = visits.get(v);
-  if (visited?.has(ir))
-    return v;
-  if (visited === undefined) {
-    visited = /* @__PURE__ */ new Set;
-    visits.set(v, visited);
-  }
-  visited.add(ir);
-  try {
-    return visitFinish(ir, v, path);
-  } finally {
-    visited.delete(ir);
-  }
-}
-function visitFinish(ir, v, path) {
-  const out = visitNode(ir, v, path);
-  if (!(out instanceof OmpErrors) || ir.cfg === undefined)
-    return out;
-  for (const error of out)
-    if (error.path.length !== path.length)
-      return out;
-  return out.configure(ir.cfg);
-}
-function visitNode(ir, v, path) {
-  switch (ir.k) {
-    case "alias":
-      return visit(ir.resolve(), v, path);
-    case "refine": {
-      const base = visit(ir.base, v, path);
-      if (base instanceof OmpErrors)
-        return base;
-      try {
-        const result = ir.pred(base);
-        if (result instanceof OmpErrors)
-          return path.length === 0 ? result : prefixAll(result, path);
-        return result ? base : fail(path, ir.expected, base);
-      } catch {
-        return fail(path, ir.expected, base);
-      }
-    }
-    case "morph": {
-      const input = visit(ir.input, v, path);
-      if (input instanceof OmpErrors)
-        return input;
-      const output = ir.fn(input, {
-        error: (expected, data = input) => fail(path, expected, data),
-        reject: (problem, data = input) => fail(path, problem, data)
-      });
-      if (output instanceof OmpErrors)
-        return output;
-      return ir.out === undefined ? output : visit(ir.out, output, path);
-    }
-    case "intersection": {
-      let output = v;
-      for (const member of ir.members) {
-        output = visit(member, output, path);
-        if (output instanceof OmpErrors)
-          return output;
-      }
-      return output;
-    }
-    case "sub": {
-      const out = ir.schema.run(v, path);
-      if (out instanceof OmpErrors)
-        return path.length === 0 ? out : prefixAll(out, path);
-      return out;
-    }
-    case "union": {
-      for (const m of ir.members)
-        if (m.k !== "sub" && checks(m, v)) {
-          if (hasMorph(m))
-            break;
-          return v;
-        }
-      let targeted;
-      let targetCount = 0;
-      for (const member of ir.members)
-        if (member.k === "sub" || hasMorph(member)) {
-          const out = visit(member, v, path);
-          if (!(out instanceof OmpErrors))
-            return out;
-          if (kindMatches(unwrapBase(member), v)) {
-            targetCount++;
-            targeted ??= out;
-          }
-        }
-      if (targetCount === 1 && targeted !== undefined)
-        return targeted;
-      return ir.members.some(canRefineUnionFailure) ? unionFail(ir, v, path) : fail(path, expectedOf(ir), v);
-    }
-    case "array": {
-      if (!Array.isArray(v))
-        return fail(path, "an array", v);
-      if (ir.min !== undefined && v.length < ir.min)
-        return fail(path, `at least length ${ir.min}`, v.length);
-      if (ir.max !== undefined && v.length > ir.max)
-        return fail(path, `at most length ${ir.max}`, v.length);
-      const morph = hasMorph(ir.el);
-      const out = morph ? new Array(v.length) : v;
-      let errors;
-      for (let index = 0;index < v.length; index++) {
-        path.push(index);
-        const element = visit(ir.el, v[index], path);
-        path.pop();
-        if (element instanceof OmpErrors) {
-          if (errors)
-            errors.append(element);
-          else
-            errors = element;
-        } else if (morph)
-          out[index] = element;
-      }
-      return errors ?? out;
-    }
-    case "tuple": {
-      if (!Array.isArray(v))
-        return fail(path, "an array", v);
-      let required = ir.postfix.length;
-      for (const item of ir.prefix)
-        if (!item.opt && !item.hasDefault)
-          required++;
-      if (v.length < required)
-        return fail(path, `an array of at least length ${required}`, v);
-      const maximum = ir.prefix.length + ir.postfix.length;
-      if (ir.variadic === undefined && v.length > maximum)
-        return fail(path, `an array of at most length ${maximum}`, v);
-      const postfixStart = v.length - ir.postfix.length;
-      const prefixCount = Math.min(ir.prefix.length, postfixStart);
-      const morph = hasMorph(ir);
-      const output = morph ? [...v] : v;
-      let errors;
-      for (let index = 0;index < prefixCount; index++) {
-        path.push(index);
-        const item = visit(ir.prefix[index].val, v[index], path);
-        path.pop();
-        if (item instanceof OmpErrors) {
-          if (errors)
-            errors.append(item);
-          else
-            errors = item;
-        } else if (morph)
-          output[index] = item;
-      }
-      for (let index = prefixCount;index < ir.prefix.length; index++) {
-        const item = ir.prefix[index];
-        if (item.hasDefault && morph) {
-          const payload = item.def;
-          if (item.defFactory && typeof payload === "function") {
-            path.push(index);
-            const resolved = visit(item.val, payload(), path);
-            path.pop();
-            if (resolved instanceof OmpErrors) {
-              if (errors)
-                errors.append(resolved);
-              else
-                errors = resolved;
-            } else
-              output[index] = resolved;
-          } else
-            output[index] = materializeDefault(payload);
-        } else if (!item.opt) {
-          path.push(index);
-          const error = fail(path, expectedOf(item.val), MISSING);
-          path.pop();
-          if (errors)
-            errors.append(error);
-          else
-            errors = error;
-        }
-      }
-      if (ir.variadic !== undefined)
-        for (let index = prefixCount;index < postfixStart; index++) {
-          path.push(index);
-          const item = visit(ir.variadic, v[index], path);
-          path.pop();
-          if (item instanceof OmpErrors) {
-            if (errors)
-              errors.append(item);
-            else
-              errors = item;
-          } else if (morph)
-            output[index] = item;
-        }
-      for (let index = 0;index < ir.postfix.length; index++) {
-        const inputIndex = postfixStart + index;
-        path.push(inputIndex);
-        const item = visit(ir.postfix[index], v[inputIndex], path);
-        path.pop();
-        if (item instanceof OmpErrors) {
-          if (errors)
-            errors.append(item);
-          else
-            errors = item;
-        } else if (morph)
-          output[inputIndex] = item;
-      }
-      return errors ?? output;
-    }
-    case "object": {
-      if (typeof v !== "object" || v === null)
-        return fail(path, "an object", v);
-      const rec = v;
-      const morph = hasMorph(ir);
-      let out;
-      let errors;
-      if (morph) {
-        if (ir.extras === "delete" && ir.index === undefined && ir.symbolIndex === undefined && ir.patternIndexes === undefined)
-          out = {};
-        else
-          out = { ...rec };
-      }
-      for (const p of ir.props) {
-        if (!(p.key in rec)) {
-          if (p.hasDefault && out) {
-            const payload = p.def;
-            if (p.defFactory && typeof payload === "function") {
-              path.push(p.key);
-              const resolved = visit(p.val, payload(), path);
-              path.pop();
-              if (resolved instanceof OmpErrors) {
-                if (errors)
-                  errors.append(resolved);
-                else
-                  errors = resolved;
-              } else
-                out[p.key] = resolved;
-            } else
-              out[p.key] = materializeDefault(payload);
-            continue;
-          }
-          if (p.opt || p.hasDefault)
-            continue;
-          path.push(p.key);
-          const error = fail(path, expectedOf(p.val), MISSING);
-          path.pop();
-          if (errors)
-            errors.append(error);
-          else
-            errors = error;
-          continue;
-        }
-        path.push(p.key);
-        const result = visit(p.val, rec[p.key], path);
-        path.pop();
-        if (result instanceof OmpErrors) {
-          if (errors)
-            errors.append(result);
-          else
-            errors = result;
-        } else if (out)
-          out[p.key] = result;
-      }
-      for (const key in rec) {
-        if (!own$1.call(rec, key))
-          continue;
-        let indexed = false;
-        if (ir.index !== undefined) {
-          indexed = true;
-          path.push(key);
-          const result = visit(ir.index, rec[key], path);
-          path.pop();
-          if (result instanceof OmpErrors) {
-            if (errors)
-              errors.append(result);
-            else
-              errors = result;
-          } else if (out)
-            out[key] = result;
-        }
-        if (ir.patternIndexes !== undefined)
-          for (const pattern of ir.patternIndexes) {
-            if (!checks(pattern.key, key))
-              continue;
-            indexed = true;
-            path.push(key);
-            const result = visit(pattern.val, rec[key], path);
-            path.pop();
-            if (result instanceof OmpErrors) {
-              if (errors)
-                errors.append(result);
-              else
-                errors = result;
-            } else if (out)
-              out[key] = result;
-          }
-        if (ir.extras === "reject" && !indexed && !ir.props.some((prop) => prop.key === key)) {
-          path.push(key);
-          const error = fail(path, "removed", rec[key]);
-          path.pop();
-          if (errors)
-            errors.append(error);
-          else
-            errors = error;
-        }
-      }
-      for (const key of Object.getOwnPropertySymbols(rec)) {
-        if (!Object.prototype.propertyIsEnumerable.call(rec, key))
-          continue;
-        if (ir.symbolIndex !== undefined) {
-          path.push(key);
-          const result = visit(ir.symbolIndex, rec[key], path);
-          path.pop();
-          if (result instanceof OmpErrors) {
-            if (errors)
-              errors.append(result);
-            else
-              errors = result;
-          } else if (out)
-            out[key] = result;
-        } else if (ir.extras === "reject" && !ir.props.some((prop) => prop.key === key)) {
-          path.push(key);
-          const error = fail(path, "removed", rec[key]);
-          path.pop();
-          if (errors)
-            errors.append(error);
-          else
-            errors = error;
-        }
-      }
-      return errors ?? out ?? v;
-    }
-    case "string":
-      if (typeof v !== "string")
-        return fail(path, "a string", v);
-      if (ir.min !== undefined && v.length < ir.min)
-        return fail(path, `at least length ${ir.min}`, v.length);
-      if (ir.max !== undefined && v.length > ir.max)
-        return fail(path, `at most length ${ir.max}`, v.length);
-      if (ir.url && !URL.canParse(v))
-        return fail(path, "a URL string", v);
-      return v;
-    case "number": {
-      if (typeof v !== "number" || !Number.isFinite(v))
-        return fail(path, ir.int ? "an integer" : "a number", v);
-      let errors;
-      const add = (expected) => {
-        const error = fail(path, expected, v);
-        if (errors)
-          errors.append(error);
-        else
-          errors = error;
-      };
-      if (ir.int && !Number.isInteger(v))
-        add("an integer");
-      if (ir.divisor !== undefined && v % ir.divisor !== 0)
-        add(`a number divisible by ${ir.divisor}`);
-      if (ir.min !== undefined && (ir.xmin ? v <= ir.min : v < ir.min))
-        add(ir.min === 0 ? ir.xmin ? "positive" : "non-negative" : `a number ${ir.xmin ? "more than" : "at least"} ${ir.min}`);
-      if (ir.max !== undefined && (ir.xmax ? v >= ir.max : v > ir.max))
-        add(ir.max === 0 ? ir.xmax ? "negative" : "non-positive" : `a number ${ir.xmax ? "less than" : "at most"} ${ir.max}`);
-      return errors ?? v;
-    }
-    case "lit":
-      if (checks(ir, v))
-        return v;
-      if (typeof ir.v === "object" && ir.v !== null || typeof ir.v === "function") {
-        let expected = "the specified reference";
-        try {
-          const serialized = JSON.stringify(ir.v);
-          if (serialized !== undefined) {
-            expected = `reference equal to ${serialized}`;
-            if (typeof v === "object" && v !== null && JSON.stringify(v) === serialized)
-              expected += " (serialized to the same value)";
-          }
-        } catch {}
-        return fail(path, expected, v);
-      }
-      return fail(path, expectedOf(ir), v);
-    default:
-      return checks(ir, v) ? v : fail(path, expectedOf(ir), v);
-  }
-}
-function prefixAll(errs, path) {
-  for (let i = path.length - 1;i >= 0; i--)
-    errs.prefix(path[i]);
-  return errs;
-}
-function canRefineUnionFailure(member) {
-  const base = unwrapBase(member);
-  if (base.k === "array" || base.k === "object")
-    return true;
-  if (base.k === "string")
-    return base.min !== undefined || base.max !== undefined || base.url === true;
-  return base.k === "number" && (base.int === true || base.min !== undefined || base.max !== undefined);
-}
-function unionFail(ir, v, path, expected) {
-  let best;
-  for (const member of ir.members) {
-    if (!kindMatches(unwrapBase(member), v))
-      continue;
-    if (best !== undefined) {
-      best = undefined;
-      break;
-    }
-    best = member;
-  }
-  if (best === undefined) {
-    const discriminated = discriminateFailure(ir.members, v, path);
-    if (discriminated !== undefined)
-      return discriminated;
-  }
-  if (best !== undefined) {
-    const out = visit(best, v, path);
-    if (out instanceof OmpErrors)
-      return out;
-  }
-  if (ir.members.every((member) => unwrapBase(member).k === "object")) {
-    const branches = ir.members.flatMap((member) => {
-      const result = visit(member, v, path);
-      return result instanceof OmpErrors ? [[...result]] : [];
-    });
-    if (branches.length !== 0) {
-      const common = branches[0].filter((entry2, index, first) => first.findIndex((candidate) => pathsEqual(candidate.path, entry2.path)) === index && branches.every((branch) => branch.some((candidate) => pathsEqual(candidate.path, entry2.path))));
-      const alternatives = [];
-      if (common.length !== 0)
-        for (const entry2 of common) {
-          const expectations = /* @__PURE__ */ new Set;
-          for (const branch of branches)
-            for (const candidate of branch)
-              if (pathsEqual(candidate.path, entry2.path))
-                expectations.add(candidate.expected.endsWith(" instance") ? "an object" : candidate.expected);
-          alternatives.push(new OmpErrors(entry2.path, [...expectations].join(" or "), entry2.data, { preserveActual: true }));
-        }
-      else
-        for (const branch of branches)
-          for (const entry2 of branch)
-            alternatives.push(new OmpErrors(entry2.path, entry2.expected.endsWith(" instance") ? "an object" : entry2.expected, entry2.data, { preserveActual: true }));
-      const combined = alternatives[0];
-      for (let index = 1;index < alternatives.length; index++)
-        combined.append(alternatives[index]);
-      return alternatives.length === 1 ? combined : combined.asAlternatives();
-    }
-  }
-  return fail(path, expected ?? expectedOf(ir), v);
-}
-function unwrapBase(member, seen = /* @__PURE__ */ new Set) {
-  if (seen.has(member))
-    return member;
-  seen.add(member);
-  if (member.k === "sub")
-    return unwrapBase(member.schema.ir, seen);
-  if (member.k === "alias")
-    return unwrapBase(member.resolve(), seen);
-  if (member.k === "refine")
-    return unwrapBase(member.base, seen);
-  return member;
-}
-function collectDiscriminants(member, prefix = [], seen = /* @__PURE__ */ new Set) {
-  if (seen.has(member))
-    return [];
-  seen.add(member);
-  if (member.k === "alias")
-    return collectDiscriminants(member.resolve(), prefix, seen);
-  if (member.k === "sub")
-    return collectDiscriminants(member.schema.ir, prefix, seen);
-  if (member.k === "refine")
-    return collectDiscriminants(member.base, prefix, seen);
-  if (member.k !== "object")
-    return [];
-  const result = [];
-  for (const property of member.props) {
-    const propertyPath = [...prefix, property.key];
-    const value = unwrapBase(property.val);
-    if (value.k === "lit")
-      result.push({
-        path: propertyPath,
-        value: value.v
-      });
-    else
-      result.push(...collectDiscriminants(property.val, propertyPath, new Set(seen)));
-  }
-  return result;
-}
-function pathsEqual(left, right) {
-  return left.length === right.length && left.every((key, index) => key === right[index]);
-}
-function valueAtPath(value, path) {
-  let cursor = value;
-  for (const key of path) {
-    if (typeof cursor !== "object" && typeof cursor !== "function" || cursor === null || !(key in cursor))
-      return { present: false };
-    cursor = cursor[key];
-  }
-  return {
-    present: true,
-    value: cursor
-  };
-}
-function discriminateFailure(members, value, path) {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    return;
-  const byMember = members.map((member) => collectDiscriminants(member));
-  const candidates = [];
-  for (const discriminants of byMember)
-    for (const discriminant of discriminants) {
-      if (candidates.some((candidate) => pathsEqual(candidate.path, discriminant.path)))
-        continue;
-      const values = [];
-      let declared = 0;
-      for (const branch of byMember) {
-        const match = branch.find((candidate) => pathsEqual(candidate.path, discriminant.path));
-        if (match === undefined)
-          continue;
-        declared++;
-        if (!values.some((candidate) => Object.is(candidate, match.value)))
-          values.push(match.value);
-      }
-      if (values.length > 1)
-        candidates.push({
-          path: discriminant.path,
-          distinct: values.length,
-          declared
-        });
-    }
-  candidates.sort((left, right) => right.distinct - left.distinct || right.declared - left.declared);
-  for (const candidate of candidates) {
-    const actual = valueAtPath(value, candidate.path);
-    const exact = [];
-    const defaults = [];
-    const expectedMembers = [];
-    for (let index = 0;index < members.length; index++) {
-      const discriminant = byMember[index].find((item) => pathsEqual(item.path, candidate.path));
-      if (discriminant === undefined) {
-        defaults.push(members[index]);
-        continue;
-      }
-      expectedMembers.push({
-        k: "lit",
-        v: discriminant.value
-      });
-      if (actual.present && Object.is(actual.value, discriminant.value))
-        exact.push(members[index]);
-    }
-    if (!actual.present) {
-      if (defaults.length !== 0 && defaults.length < members.length)
-        return discriminateFailure(defaults, value, path);
-      return fail([...path, ...candidate.path], expectedOf({
-        k: "union",
-        members: expectedMembers
-      }), undefined);
-    }
-    if (exact.length === 0) {
-      if (defaults.length !== 0)
-        return discriminateFailure(defaults, value, path);
-      return fail([...path, ...candidate.path], expectedOf({
-        k: "union",
-        members: expectedMembers
-      }), actual.value);
-    }
-    if (exact.length === 1) {
-      const result = visit(exact[0], value, path);
-      return result instanceof OmpErrors ? result : undefined;
-    }
-    const nested = discriminateFailure(exact, value, path);
-    if (nested !== undefined)
-      return nested;
-  }
-}
-function kindMatches(base, v) {
-  switch (base.k) {
-    case "array":
-      return Array.isArray(v);
-    case "object":
-    case "anyobject":
-      return typeof v === "object" && v !== null && !Array.isArray(v);
-    case "string":
-      return typeof v === "string";
-    case "number":
-      return typeof v === "number";
-    default:
-      return false;
-  }
-}
-function litSource(v) {
-  if (v === null)
-    return "null";
-  if (v === undefined)
-    return "undefined";
-  switch (typeof v) {
-    case "string":
-    case "boolean":
-      return JSON.stringify(v);
-    case "number":
-      return Number.isFinite(v) ? String(v) : undefined;
-    default:
-      return;
-  }
-}
-function isPrimitiveLiteral(node) {
-  return node.k === "lit" && (node.v === null || typeof node.v !== "object" && typeof node.v !== "function");
-}
-function rejectsUndefined(node) {
-  switch (node.k) {
-    case "unknown":
-    case "undefined":
-    case "alias":
-    case "sub":
-      return false;
-    case "lit":
-      return node.v !== undefined;
-    case "union":
-      return node.members.every(rejectsUndefined);
-    case "intersection":
-      return node.members.some(rejectsUndefined);
-    case "refine":
-      return rejectsUndefined(node.base);
-    case "morph":
-      return rejectsUndefined(node.input);
-    default:
-      return true;
-  }
-}
-function prefixErrors(errs, parts) {
-  for (let i = parts.length - 1;i >= 0; i--)
-    errs.prefix(parts[i]);
-  return errs;
-}
-function boundWalk(node) {
-  const tagged = node;
-  let fn = tagged[kWalk];
-  if (!fn) {
-    fn = (value, path) => walk(node, value, path);
-    tagged[kWalk] = fn;
-  }
-  return fn;
-}
-function resolvedRoot(ir) {
-  return ir.k === "alias" ? ir.resolve() : ir;
-}
-function tryBuild(build) {
-  if (jitBlocked)
-    return;
-  try {
-    return build();
-  } catch (error) {
-    if (!(error instanceof EvalError))
-      throw error;
-    jitBlocked = true;
-    return;
-  }
-}
-function compile(ir) {
-  const root = resolvedRoot(ir);
-  const validator = compiledCache.get(root);
-  if (validator === undefined) {
-    const built = {};
-    const deferred = (value) => built.value === undefined ? walk(root, value) : built.value(value);
-    compiledCache.set(root, deferred);
-    const compiled = tryBuild(() => new Builder().build(root)) ?? ((value) => walk(root, value));
-    built.value = compiled;
-    compiledCache.set(root, compiled);
-    return compiled;
-  }
-  return validator;
-}
-function compileAllows(ir) {
-  const root = resolvedRoot(ir);
-  const validator = allowsCache.get(root);
-  if (validator === undefined) {
-    const built = {};
-    allowsCache.set(root, (value) => built.value === undefined ? !(walk(root, value) instanceof OmpErrors) : built.value(value));
-    const compiled = tryBuild(() => new Builder().buildAllows(root)) ?? ((value) => !(walk(root, value) instanceof OmpErrors));
-    built.value = compiled;
-    allowsCache.set(root, compiled);
-    return compiled;
-  }
-  return validator;
-}
-function irToJsonSchema(ir, options) {
-  const ctx = {
-    options,
-    defs: /* @__PURE__ */ new Map,
-    refs: /* @__PURE__ */ new Map
-  };
-  let schema = emit2(ir, ctx);
-  if (ctx.defs.size > 0)
-    schema.$defs = Object.fromEntries(ctx.defs);
-  if (options?.target === "draft-07")
-    schema = toDraft7(schema);
-  const dialect = options?.dialect === null ? undefined : options?.dialect ?? dialectFor(options?.target);
-  if (dialect !== undefined)
-    schema.$schema = dialect;
-  if (options?.description !== undefined)
-    schema.description = options.description;
-  return schema;
-}
-function dialectFor(target) {
-  if (target === "draft-2020-12")
-    return "https://json-schema.org/draft/2020-12/schema";
-  if (target === "draft-07")
-    return "http://json-schema.org/draft-07/schema#";
-  return target !== undefined && (target.startsWith("http://") || target.startsWith("https://")) ? target : undefined;
-}
-function fallback(schema, ctx) {
-  const replacement = ctx.options?.fallback?.({ base: schema });
-  if (replacement === true)
-    return {};
-  if (replacement === false)
-    return { not: {} };
-  return typeof replacement === "object" && replacement !== null ? replacement : schema;
-}
-function toDraft7(schema) {
-  const converted = {};
-  for (const key in schema) {
-    const value = schema[key];
-    if (key === "$ref" && typeof value === "string")
-      converted.$ref = value.replace("#/$defs/", "#/definitions/");
-    else if (key === "$defs")
-      converted.definitions = toDraft7(value);
-    else if (key === "prefixItems" && Array.isArray(value))
-      converted.items = value.map((item) => typeof item === "object" && item !== null ? toDraft7(item) : item);
-    else if (key === "items" && "prefixItems" in schema)
-      converted.additionalItems = typeof value === "object" && value !== null ? toDraft7(value) : value;
-    else if (Array.isArray(value))
-      converted[key] = value.map((item) => typeof item === "object" && item !== null ? toDraft7(item) : item);
-    else if (typeof value === "object" && value !== null)
-      converted[key] = toDraft7(value);
-    else
-      converted[key] = value;
-  }
-  return converted;
-}
-function emit2(ir, ctx) {
-  let schema;
-  switch (ir.k) {
-    case "unknown":
-      schema = {};
-      break;
-    case "undefined":
-      schema = fallback({}, ctx);
-      break;
-    case "null":
-      schema = { type: "null" };
-      break;
-    case "boolean":
-      schema = { type: "boolean" };
-      break;
-    case "bigint":
-      schema = { type: "integer" };
-      break;
-    case "symbol":
-      schema = fallback({}, ctx);
-      break;
-    case "never":
-      schema = { not: {} };
-      break;
-    case "anyobject":
-      schema = { type: "object" };
-      break;
-    case "string":
-      schema = emitString(ir);
-      break;
-    case "number":
-      schema = emitNumber(ir);
-      break;
-    case "lit":
-      schema = emitLiteral(ir.v);
-      break;
-    case "union":
-      schema = emitUnion(ir.members, ctx);
-      break;
-    case "intersection":
-      schema = { allOf: ir.members.map((member) => emit2(member, ctx)) };
-      break;
-    case "array":
-      schema = {
-        type: "array",
-        items: emit2(ir.el, ctx)
-      };
-      if (ir.min !== undefined)
-        schema.minItems = ir.min;
-      if (ir.max !== undefined)
-        schema.maxItems = ir.max;
-      break;
-    case "tuple":
-      schema = {
-        type: "array",
-        prefixItems: ir.prefix.map((item) => {
-          const itemSchema = emit2(item.val, ctx);
-          if (item.hasDefault)
-            itemSchema.default = item.defFactory && typeof item.def === "function" ? item.def() : item.def;
-          return itemSchema;
-        }),
-        minItems: ir.prefix.reduce((count, item) => count + (item.opt || item.hasDefault ? 0 : 1), ir.postfix.length)
-      };
-      if (ir.variadic === undefined)
-        schema.items = false;
-      else
-        schema.items = emit2(ir.variadic, ctx);
-      break;
-    case "object":
-      schema = emitObject(ir.props, ir.index, ir.extras, ctx);
-      break;
-    case "instance":
-      schema = ir.ctor === Date ? {
-        type: "string",
-        format: "date-time"
-      } : fallback({ type: "object" }, ctx);
-      break;
-    case "refine":
-      schema = emit2(ir.base, ctx);
-      if (ir.json !== undefined)
-        Object.assign(schema, ir.json);
-      break;
-    case "morph":
-      schema = ctx.options?.io === "input" ? emit2(ir.input, ctx) : fallback(emit2(ir.out ?? ir.input, ctx), ctx);
-      break;
-    case "alias": {
-      const known = ctx.refs.get(ir.resolve);
-      if (known !== undefined) {
-        schema = { $ref: `#/$defs/${known}` };
-        break;
-      }
-      let name = ir.name.replace(/[^\w.-]/g, "_");
-      while ([...ctx.refs.values()].includes(name))
-        name = `${name}_`;
-      ctx.refs.set(ir.resolve, name);
-      ctx.defs.set(name, emit2(ir.resolve(), ctx));
-      schema = { $ref: `#/$defs/${name}` };
-      break;
-    }
-    case "sub":
-      if (ctx.options?.io === "output" && ir.schema.opaqueOutput)
-        schema = {};
-      else if (ctx.options?.io === "output" && ir.schema.stepOut !== undefined)
-        schema = emit2(ir.schema.stepOut, ctx);
-      else if (ctx.options?.io === "input")
-        schema = emit2(ir.schema.ir, ctx);
-      else
-        schema = ir.schema.hasSteps ? fallback(emit2(ir.schema.ir, ctx), ctx) : emit2(ir.schema.ir, ctx);
-      if (ir.schema.ir.desc !== undefined)
-        schema.description = ir.schema.ir.desc;
-      else if (ir.schema.description !== undefined && ir.descAuto !== true)
-        schema.description = ir.schema.description;
-  }
-  if (ir.desc !== undefined && ir.descAuto !== true)
-    schema.description = ir.desc;
-  return schema;
-}
-function emitString(ir) {
-  const schema = { type: "string" };
-  if (ir.min !== undefined)
-    schema.minLength = ir.min;
-  if (ir.max !== undefined)
-    schema.maxLength = ir.max;
-  if (ir.url)
-    schema.format = "uri";
-  return schema;
-}
-function emitNumber(ir) {
-  const schema = { type: ir.int ? "integer" : "number" };
-  if (ir.min !== undefined)
-    schema[ir.xmin ? "exclusiveMinimum" : "minimum"] = ir.min;
-  if (ir.max !== undefined)
-    schema[ir.xmax ? "exclusiveMaximum" : "maximum"] = ir.max;
-  if (ir.divisor !== undefined)
-    schema.multipleOf = ir.divisor;
-  return schema;
-}
-function emitLiteral(value) {
-  if (value instanceof Date)
-    return {
-      type: "string",
-      format: "date-time",
-      const: value.toISOString()
-    };
-  if (isJsonValue(value))
-    return { const: value };
-  switch (typeof value) {
-    case "string":
-      return { type: "string" };
-    case "number":
-      return { type: "number" };
-    case "boolean":
-      return { type: "boolean" };
-    case "bigint":
-      return { type: "integer" };
-    case "object":
-      return { type: "object" };
-    default:
-      return {};
-  }
-}
-function emitUnion(members, ctx) {
-  const defined = members.filter((member) => member.k !== "undefined");
-  if (defined.length === 0)
-    return {};
-  if (defined.length === 1)
-    return emit2(defined[0], ctx);
-  if (defined.every((member) => member.k === "lit" && isJsonValue(member.v))) {
-    const values = defined.map((member) => member.v);
-    const schema = { enum: values };
-    const scalarType = homogeneousScalarType(values);
-    if (scalarType !== undefined)
-      schema.type = scalarType;
-    return schema;
-  }
-  return { anyOf: defined.map((member) => emit2(member, ctx)) };
-}
-function homogeneousScalarType(values) {
-  const first = jsonScalarType(values[0]);
-  if (first === undefined)
-    return;
-  for (let i = 1;i < values.length; i++)
-    if (jsonScalarType(values[i]) !== first)
-      return;
-  return first;
-}
-function jsonScalarType(value) {
-  if (value === null)
-    return "null";
-  switch (typeof value) {
-    case "string":
-    case "number":
-    case "boolean":
-      return typeof value;
-    default:
-      return;
-  }
-}
-function emitObject(props, index, extras, ctx) {
-  const properties = {};
-  const required = [];
-  const filled = (prop) => !prop.opt && (ctx.options?.io === "output" || !prop.hasDefault);
-  const ordered = [...props.filter(filled), ...props.filter((prop) => !filled(prop))];
-  for (const prop of ordered) {
-    if (typeof prop.key === "symbol")
-      throw new TypeError("Cannot convert a symbol to a string");
-    const key = String(prop.key);
-    const propertySchema = emit2(prop.val, ctx);
-    if (prop.hasDefault)
-      propertySchema.default = prop.defFactory ? prop.def() : prop.def;
-    properties[key] = propertySchema;
-    if (filled(prop))
-      required.push(key);
-  }
-  const schema = {
-    type: "object",
-    properties
-  };
-  if (required.length > 0)
-    schema.required = required;
-  if (index !== undefined)
-    schema.additionalProperties = emit2(index, ctx);
-  else if (extras === "reject")
-    schema.additionalProperties = false;
-  return schema;
-}
-function isJsonValue(value, seen = /* @__PURE__ */ new Set) {
-  if (value === null || typeof value === "string" || typeof value === "boolean")
-    return true;
-  if (typeof value === "number")
-    return Number.isFinite(value);
-  if (typeof value !== "object" || seen.has(value))
-    return false;
-  seen.add(value);
-  if (Array.isArray(value)) {
-    for (const item of value)
-      if (!isJsonValue(item, seen))
-        return false;
-    seen.delete(value);
-    return true;
-  }
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null)
-    return false;
-  for (const key in value)
-    if (Object.hasOwn(value, key) && !isJsonValue(value[key], seen))
-      return false;
-  seen.delete(value);
-  return true;
-}
-function descriptionOf(ir, seen = /* @__PURE__ */ new Set) {
-  if (ir.desc !== undefined)
-    return ir.desc;
-  if (seen.has(ir))
-    return ir.k === "alias" ? ir.name : expectedOf(ir);
-  seen.add(ir);
-  if (ir.k === "alias")
-    return descriptionOf(ir.resolve(), seen);
-  if (ir.k === "object")
-    return `{ ${ir.props.map((prop) => `${String(prop.key)}${prop.opt ? "?" : ""}: ${descriptionOf(prop.val, seen)}`).join(", ")} }`;
-  return expectedOf(ir);
-}
-function errorConfigOf(config) {
-  return {
-    ...config.description === undefined || config.expected !== undefined ? {} : { expected: config.description },
-    ...config.expected === undefined ? {} : { expected: config.expected },
-    ...config.actual === undefined ? {} : { actual: config.actual },
-    ...config.problem === undefined ? {} : { problem: config.problem },
-    ...config.message === undefined ? {} : { message: config.message }
-  };
-}
-function configureNode(ir, config) {
-  return {
-    ...ir,
-    cfg: {
-      ...ir.cfg,
-      ...errorConfigOf(config)
-    },
-    ...config.description === undefined ? {} : { desc: config.description }
-  };
-}
-function configureSelected(ir, config, selector) {
-  const domain = ir.k === "string" || ir.k === "number" || ir.k === "boolean" || ir.k === "bigint" || ir.k === "symbol" ? ir.k : ir.k === "object" || ir.k === "array" || ir.k === "tuple" || ir.k === "instance" || ir.k === "anyobject" ? "object" : undefined;
-  const kind = ir.k === "number" && ir.divisor !== undefined ? "divisor" : "domain";
-  if ((selector.kind === undefined || selector.kind === kind) && (selector.where === undefined || selector.where({
-    kind,
-    domain
-  })))
-    return configureNode(ir, config);
-  switch (ir.k) {
-    case "array":
-      return {
-        ...ir,
-        el: configureSelected(ir.el, config, selector)
-      };
-    case "tuple":
-      return {
-        ...ir,
-        prefix: ir.prefix.map((item) => ({
-          ...item,
-          val: configureSelected(item.val, config, selector)
-        })),
-        ...ir.variadic === undefined ? {} : { variadic: configureSelected(ir.variadic, config, selector) },
-        postfix: ir.postfix.map((item) => configureSelected(item, config, selector))
-      };
-    case "object":
-      return {
-        ...ir,
-        props: ir.props.map((prop) => ({
-          ...prop,
-          val: configureSelected(prop.val, config, selector)
-        })),
-        ...ir.index === undefined ? {} : { index: configureSelected(ir.index, config, selector) },
-        symbolIndex: ir.symbolIndex === undefined ? undefined : configureSelected(ir.symbolIndex, config, selector),
-        patternIndexes: ir.patternIndexes?.map((index) => ({
-          key: configureSelected(index.key, config, selector),
-          val: configureSelected(index.val, config, selector)
-        }))
-      };
-    case "union":
-    case "intersection":
-      return {
-        ...ir,
-        members: ir.members.map((member) => configureSelected(member, config, selector))
-      };
-    case "refine":
-      return {
-        ...ir,
-        base: configureSelected(ir.base, config, selector)
-      };
-    case "morph":
-      return {
-        ...ir,
-        input: configureSelected(ir.input, config, selector),
-        ...ir.out === undefined ? {} : { out: configureSelected(ir.out, config, selector) }
-      };
-    default:
-      return ir;
-  }
-}
-function metaOf(schema) {
-  return {
-    description: schema.description,
-    defaultValue: schema.defaultValue,
-    hasDefault: schema.hasDefault,
-    defaultOutput: schema.defaultOutput,
-    hasDefaultOutput: schema.hasDefaultOutput,
-    errorConfig: schema.errorConfig,
-    clone: schema.clone
-  };
-}
-function inheritScope(source, target) {
-  if (source.resolver === undefined)
-    return target;
-  target.resolver = source.resolver;
-  Reflect.set(target, "$", source.$);
-  return target;
-}
-function invalidDefault(label, errors) {
-  const error = errors[0];
-  let heading = label;
-  for (let index = 0;index < error.path.length; index++) {
-    const segment = error.path[index];
-    if (typeof segment === "number") {
-      if (label === "Default" && index === 0)
-        heading = "Default value";
-      heading += ` at [${segment}]`;
-    } else if (label === "Default" && index === 0)
-      heading += ` ${String(segment)}`;
-    else
-      heading += `.${String(segment)}`;
-  }
-  throw new OmpTypeError(`ParseError: ${heading} ${error.problem}`);
-}
-function rejectMutableStaticDefault(value) {
-  if (value !== null && typeof value === "object" && !(value instanceof Date))
-    throw new OmpTypeError("ParseError: A mutable default value must be specified as a factory");
-}
-function normalizeDefaults(ir, seen = /* @__PURE__ */ new WeakSet) {
-  if (seen.has(ir))
-    return;
-  seen.add(ir);
-  switch (ir.k) {
-    case "object":
-      for (const prop of ir.props) {
-        normalizeDefaults(prop.val, seen);
-        if (!prop.hasDefault || prop.defValidated)
-          continue;
-        let candidate;
-        let factory = false;
-        if (prop.defFactory && typeof prop.def === "function") {
-          candidate = prop.def();
-          factory = true;
-        } else {
-          rejectMutableStaticDefault(prop.def);
-          candidate = prop.def;
-        }
-        const output = walk(prop.val, candidate);
-        if (output instanceof OmpErrors)
-          invalidDefault(`Default for ${String(prop.key)}`, output);
-        if (!factory)
-          prop.def = output;
-        prop.defValidated = true;
-      }
-      if (ir.index)
-        normalizeDefaults(ir.index, seen);
-      if (ir.symbolIndex)
-        normalizeDefaults(ir.symbolIndex, seen);
-      if (ir.patternIndexes)
-        for (const index of ir.patternIndexes) {
-          normalizeDefaults(index.key, seen);
-          normalizeDefaults(index.val, seen);
-        }
-      return;
-    case "tuple":
-      for (let index = 0;index < ir.prefix.length; index++) {
-        const item = ir.prefix[index];
-        normalizeDefaults(item.val, seen);
-        if (!item.hasDefault || item.defValidated)
-          continue;
-        let candidate;
-        let factory = false;
-        if (item.defFactory && typeof item.def === "function") {
-          candidate = item.def();
-          factory = true;
-        } else {
-          rejectMutableStaticDefault(item.def);
-          candidate = item.def;
-        }
-        const output = walk(item.val, candidate);
-        if (output instanceof OmpErrors)
-          invalidDefault(`Default for [${index}]`, output);
-        if (!factory)
-          item.def = output;
-        item.defValidated = true;
-      }
-      if (ir.variadic)
-        normalizeDefaults(ir.variadic, seen);
-      for (const item of ir.postfix)
-        normalizeDefaults(item, seen);
-      return;
-    case "array":
-      normalizeDefaults(ir.el, seen);
-      return;
-    case "union":
-    case "intersection":
-      for (const member of ir.members)
-        normalizeDefaults(member, seen);
-      return;
-    case "refine":
-      normalizeDefaults(ir.base, seen);
-      return;
-    case "morph":
-      normalizeDefaults(ir.input, seen);
-      if (ir.out)
-        normalizeDefaults(ir.out, seen);
-      return;
-    default:
-      return;
-  }
-}
-function makeType(ir, steps, meta) {
-  let morph = false;
-  if (!isSimpleIR(ir)) {
-    ir = normalizeIR(ir);
-    morph = hasMorph(ir);
-    if (morph) {
-      normalizeDefaults(ir);
-      assertDeterminateMorphUnions(ir);
-    }
-  }
-  let calls = 0;
-  let impl = (data) => {
-    if (++calls >= JIT_THRESHOLD) {
-      impl = compile(ir);
-      return impl(data);
-    }
-    return walk(ir, data);
-  };
-  const base = (data) => impl(data);
-  const errorConfig = meta.errorConfig ?? ir.cfg;
-  const filterInput = steps.some((step) => step.kind === "filter") ? projectIO(ir, "in") : undefined;
-  const validate = steps.length === 0 ? base : (data, contextPath = []) => {
-    if (filterInput !== undefined) {
-      const inputResult = walk(filterInput, data);
-      if (inputResult instanceof OmpErrors)
-        return inputResult;
-    }
-    for (const step of steps) {
-      if (step.kind !== "filter")
-        continue;
-      const ctx = new Ctx(data, contextPath);
-      const result = step.fn(data, ctx);
-      if (result instanceof OmpErrors)
-        return errorConfig === undefined ? result : result.configure(errorConfig);
-      if (ctx.errors)
-        return errorConfig === undefined ? ctx.errors : ctx.errors.configure(errorConfig);
-      if (!result)
-        return OmpErrors.single([], ctx.expectation ?? (step.fn.name ? `valid according to ${step.fn.name}` : "valid (input predicate failed)"), data, errorConfig);
-    }
-    let out = base(data);
-    if (out instanceof OmpErrors)
-      return out;
-    for (const step of steps) {
-      if (step.kind === "filter")
-        continue;
-      const ctx = new Ctx(out, contextPath);
-      if (step.kind === "narrow") {
-        const result = step.fn(out, ctx);
-        if (result instanceof OmpErrors)
-          return errorConfig === undefined ? result : result.configure(errorConfig);
-        if (ctx.errors)
-          return errorConfig === undefined ? ctx.errors : ctx.errors.configure(errorConfig);
-        if (!result)
-          return OmpErrors.single([], ctx.expectation ?? (step.fn.name ? `valid according to ${step.fn.name}` : "valid (narrow predicate failed)"), out, errorConfig);
-      } else {
-        try {
-          out = step.fn(out, ctx);
-        } catch (error) {
-          if (!step.try)
-            throw error;
-          const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-          return OmpErrors.single([], `valid (morph threw ${detail})`, out, errorConfig);
-        }
-        if (out instanceof OmpErrors)
-          return errorConfig === undefined ? out : out.configure(errorConfig);
-      }
-    }
-    return out;
-  };
-  const needsClone = morph || steps.some((step) => step.kind === "pipe");
-  const clone = meta.clone;
-  let callable = validate;
-  if (needsClone && clone !== undefined) {
-    if (clone === false)
-      callable = (data, path) => {
-        const out = validate(data, path);
-        if (out instanceof OmpErrors || out === data || typeof data !== "object" || data === null || typeof out !== "object" || out === null)
-          return out;
-        if (Array.isArray(data) && Array.isArray(out))
-          data.splice(0, data.length, ...out);
-        else {
-          const target = data;
-          const source = out;
-          for (const key of Reflect.ownKeys(target))
-            if (!Object.hasOwn(source, key))
-              Reflect.deleteProperty(target, key);
-          for (const key of Reflect.ownKeys(source))
-            target[key] = source[key];
-        }
-        return data;
-      };
-    else
-      callable = (data, path) => validate(clone(data), path);
-  }
-  if (meta.hasDefault === true) {
-    const inner = callable;
-    const value = meta.defaultValue;
-    callable = (data, path) => {
-      if (data !== undefined)
-        return inner(data, path);
-      if (meta.hasDefaultOutput === true)
-        return meta.defaultOutput;
-      return inner(typeof value === "function" ? value() : value, path);
-    };
-  }
-  const self2 = callable;
-  self2[IR_BRAND] = true;
-  self2[kBase] = base;
-  self2[kSteps] = steps;
-  self2.ir = ir;
-  self2.hasSteps = steps.length > 0;
-  self2.hasDefault = meta.hasDefault === true;
-  self2.defaultValue = meta.defaultValue;
-  self2.defaultOutput = meta.defaultOutput;
-  self2.hasDefaultOutput = meta.hasDefaultOutput === true;
-  self2.errorConfig = meta.errorConfig ?? ir.cfg;
-  self2.clone = meta.clone;
-  self2.run = callable;
-  self2.$ = ARK_COMPAT_SCOPE;
-  for (let i = steps.length - 1;i >= 0; i--) {
-    const step = steps[i];
-    if (step.kind !== "pipe")
-      continue;
-    self2.stepOut = step.out;
-    self2.opaqueOutput = step.out === undefined;
-    break;
-  }
-  Object.setPrototypeOf(self2, typeMethods);
-  return self2;
-}
-function appendPipes(source, pipes, catchErrors, forcePipeline = false) {
-  let schema = source;
-  for (const candidate of pipes) {
-    if ((typeof candidate === "function" || typeof candidate === "object" && candidate !== null) && IR_BRAND in candidate) {
-      const target = candidate;
-      if (!forcePipeline && schema[kSteps].length === 0 && !target.hasSteps && !hasMorph(schema.ir) && !hasMorph(target.ir)) {
-        schema = makeType(intersect(schema.ir, target.ir), [], metaOf(schema));
-        continue;
-      }
-      const out = target.opaqueOutput ? undefined : target.stepOut ?? target.ir;
-      schema = makeType(schema.ir, [...schema[kSteps], {
-        kind: "pipe",
-        fn: (value) => target.run(value),
-        out,
-        try: catchErrors
-      }], metaOf(schema));
-      continue;
-    }
-    if (typeof candidate !== "function")
-      throw new OmpTypeError("pipe operands must be functions or Types");
-    schema = makeType(schema.ir, [...schema[kSteps], {
-      kind: "pipe",
-      fn: candidate,
-      try: catchErrors
-    }], metaOf(schema));
-  }
-  return inheritScope(source, schema);
-}
-function projectIO(ir, io) {
-  switch (ir.k) {
-    case "morph":
-      return projectIO(io === "in" || ir.out === undefined ? ir.input : ir.out, io);
-    case "sub":
-      if (io === "out" && ir.schema.opaqueOutput)
-        return { k: "unknown" };
-      return projectIO(io === "out" ? ir.schema.stepOut ?? ir.schema.ir : ir.schema.ir, io);
-    case "array":
-      return {
-        ...ir,
-        el: projectIO(ir.el, io)
-      };
-    case "tuple":
-      return {
-        ...ir,
-        prefix: ir.prefix.map((item) => ({
-          ...item,
-          opt: io === "in" ? item.opt || item.hasDefault === true : item.opt && !item.hasDefault,
-          val: projectIO(item.val, io),
-          hasDefault: false,
-          def: undefined,
-          defFactory: false,
-          defValidated: false
-        })),
-        variadic: ir.variadic === undefined ? undefined : projectIO(ir.variadic, io),
-        postfix: ir.postfix.map((item) => projectIO(item, io))
-      };
-    case "object":
-      return {
-        ...ir,
-        props: ir.props.map((prop) => ({
-          ...prop,
-          opt: io === "in" ? prop.opt || prop.hasDefault === true : prop.opt && !prop.hasDefault,
-          val: projectIO(prop.val, io),
-          hasDefault: false,
-          def: undefined,
-          defFactory: false,
-          defValidated: false
-        })),
-        index: ir.index === undefined ? undefined : projectIO(ir.index, io),
-        symbolIndex: ir.symbolIndex === undefined ? undefined : projectIO(ir.symbolIndex, io),
-        patternIndexes: ir.patternIndexes?.map((index) => ({
-          key: projectIO(index.key, io),
-          val: projectIO(index.val, io)
-        })),
-        extras: ir.extras === "delete" ? io === "in" ? "keep" : "reject" : ir.extras
-      };
-    case "union":
-    case "intersection":
-      return {
-        ...ir,
-        members: ir.members.map((member) => projectIO(member, io))
-      };
-    case "refine":
-      return {
-        ...ir,
-        base: projectIO(ir.base, io)
-      };
-    case "alias":
-      return {
-        ...ir,
-        resolve: () => projectIO(ir.resolve(), io)
-      };
-    default:
-      return ir;
-  }
-}
-function morphIdentities(ir, identities = [], seen = /* @__PURE__ */ new Set) {
-  if (seen.has(ir))
-    return identities;
-  seen.add(ir);
-  switch (ir.k) {
-    case "morph":
-      identities.push(ir.out === undefined ? ir.fn : `declared:${expressionOf(projectIO(ir.input, "in"))}=>${expressionOf(projectIO(ir.out, "out"))}`);
-      morphIdentities(ir.input, identities, seen);
-      if (ir.out !== undefined)
-        morphIdentities(ir.out, identities, seen);
-      break;
-    case "sub": {
-      const schema = ir.schema;
-      for (const step of schema[kSteps])
-        if (step.kind === "pipe")
-          identities.push(step.fn);
-      morphIdentities(schema.ir, identities, seen);
-      break;
-    }
-    case "array":
-      morphIdentities(ir.el, identities, seen);
-      break;
-    case "tuple":
-      for (const item of ir.prefix)
-        morphIdentities(item.val, identities, seen);
-      if (ir.variadic !== undefined)
-        morphIdentities(ir.variadic, identities, seen);
-      for (const item of ir.postfix)
-        morphIdentities(item, identities, seen);
-      break;
-    case "object":
-      if (ir.extras === "delete")
-        identities.push(ir);
-      for (const prop of ir.props)
-        morphIdentities(prop.val, identities, seen);
-      if (ir.index !== undefined)
-        morphIdentities(ir.index, identities, seen);
-      if (ir.symbolIndex !== undefined)
-        morphIdentities(ir.symbolIndex, identities, seen);
-      for (const index of ir.patternIndexes ?? [])
-        morphIdentities(index.val, identities, seen);
-      break;
-    case "union":
-    case "intersection":
-      for (const member of ir.members)
-        morphIdentities(member, identities, seen);
-      break;
-    case "refine":
-      morphIdentities(ir.base, identities, seen);
-      break;
-    case "alias":
-      morphIdentities(ir.resolve(), identities, seen);
-  }
-  return identities;
-}
-function assertDeterminateMorphUnions(ir, seen = /* @__PURE__ */ new Set) {
-  if (seen.has(ir))
-    return;
-  seen.add(ir);
-  if (ir.k === "union")
-    for (let leftIndex = 0;leftIndex < ir.members.length; leftIndex++) {
-      const left = ir.members[leftIndex];
-      const leftMorphs = morphIdentities(left);
-      for (let rightIndex = leftIndex + 1;rightIndex < ir.members.length; rightIndex++) {
-        const right = ir.members[rightIndex];
-        const rightMorphs = morphIdentities(right);
-        if (leftMorphs.length === 0 && rightMorphs.length === 0)
-          continue;
-        if (leftMorphs.length === rightMorphs.length && leftMorphs.every((identity, index) => identity === rightMorphs[index]))
-          continue;
-        let leftInput = projectIO(left, "in");
-        let rightInput = projectIO(right, "in");
-        if (leftInput.k === "alias")
-          leftInput = leftInput.resolve();
-        if (rightInput.k === "alias")
-          rightInput = rightInput.resolve();
-        if (leftInput.k === "object" && rightInput.k === "object") {
-          const leftKeys = new Set(leftInput.props.map((prop) => prop.key));
-          const rightKeys = new Set(rightInput.props.map((prop) => prop.key));
-          const leftRejectsRequiredRight = leftInput.extras === "reject" && rightInput.props.some((prop) => !prop.opt && !prop.hasDefault && !leftKeys.has(prop.key));
-          const rightRejectsRequiredLeft = rightInput.extras === "reject" && leftInput.props.some((prop) => !prop.opt && !prop.hasDefault && !rightKeys.has(prop.key));
-          if (leftRejectsRequiredRight || rightRejectsRequiredLeft)
-            continue;
-        }
-        try {
-          intersect(leftInput, rightInput);
-        } catch (error) {
-          if (error instanceof OmpTypeError)
-            continue;
-          throw error;
-        }
-        throw new OmpTypeError("an unordered union with overlapping morph inputs is indeterminate");
-      }
-    }
-  switch (ir.k) {
-    case "alias":
-      assertDeterminateMorphUnions(ir.resolve(), seen);
-      break;
-    case "morph":
-      assertDeterminateMorphUnions(ir.input, seen);
-      if (ir.out !== undefined)
-        assertDeterminateMorphUnions(ir.out, seen);
-      break;
-    case "sub":
-      assertDeterminateMorphUnions(ir.schema.ir, seen);
-      break;
-    case "array":
-      assertDeterminateMorphUnions(ir.el, seen);
-      break;
-    case "tuple":
-      for (const item of ir.prefix)
-        assertDeterminateMorphUnions(item.val, seen);
-      if (ir.variadic !== undefined)
-        assertDeterminateMorphUnions(ir.variadic, seen);
-      for (const item of ir.postfix)
-        assertDeterminateMorphUnions(item, seen);
-      break;
-    case "object":
-      for (const prop of ir.props)
-        assertDeterminateMorphUnions(prop.val, seen);
-      if (ir.index !== undefined)
-        assertDeterminateMorphUnions(ir.index, seen);
-      if (ir.symbolIndex !== undefined)
-        assertDeterminateMorphUnions(ir.symbolIndex, seen);
-      for (const index of ir.patternIndexes ?? [])
-        assertDeterminateMorphUnions(index.val, seen);
-      break;
-    case "union":
-    case "intersection":
-      for (const member of ir.members)
-        assertDeterminateMorphUnions(member, seen);
-      break;
-    case "refine":
-      assertDeterminateMorphUnions(ir.base, seen);
-  }
-}
-function getPathIR(ir, requestedKey) {
-  let key = requestedKey;
-  if ((typeof key === "function" || typeof key === "object" && key !== null) && IR_BRAND in key) {
-    const keySchema = key;
-    if (keySchema.ir.k === "symbol")
-      key = Symbol.for("omptype.index");
-    else if (keySchema === type.arrayIndex)
-      key = 0;
-    else
-      throw new OmpTypeError(`${keySchema.expression} is not allowed as an array or object index; use a concrete property key`);
-  }
-  if (typeof key !== "string" && typeof key !== "number" && typeof key !== "symbol")
-    throw new OmpTypeError(`get keys must be strings, numbers, or symbols`);
-  if (ir.k === "alias")
-    return getPathIR(ir.resolve(), key);
-  if (ir.k === "sub")
-    return getPathIR(ir.schema.ir, key);
-  if (ir.k === "union")
-    return unionOf(ir.members.map((member) => getPathIR(member, key)));
-  if (ir.k === "array") {
-    const index = typeof key === "number" ? key : typeof key === "string" && /^\d+$/.test(key) ? Number(key) : -1;
-    if (!Number.isSafeInteger(index) || index < 0)
-      throw new OmpTypeError(`key ${String(key)} is not declared`);
-    return unionOf([ir.el, { k: "undefined" }]);
-  }
-  if (ir.k === "tuple") {
-    const index = typeof key === "number" ? key : typeof key === "string" && /^\d+$/.test(key) ? Number(key) : -1;
-    if (!Number.isSafeInteger(index) || index < 0)
-      throw new OmpTypeError(`key ${String(key)} is not declared`);
-    if (index < ir.prefix.length) {
-      const item = ir.prefix[index];
-      return item.opt ? unionOf([{ k: "undefined" }, item.val]) : item.val;
-    }
-    if (ir.variadic === undefined)
-      throw new OmpTypeError(`key ${String(key)} is not declared`);
-    return unionOf([
-      { k: "undefined" },
-      ir.variadic,
-      ...ir.postfix
-    ]);
-  }
-  if (ir.k === "undefined")
-    return ir;
-  if (ir.k !== "object")
-    throw new OmpTypeError("get requires an object schema");
-  const matches = [];
-  const prop = ir.props.find((candidate) => candidate.key === String(key));
-  if (prop !== undefined)
-    matches.push(prop.val);
-  if (typeof key === "string") {
-    if (ir.index !== undefined)
-      matches.push(ir.index);
-    for (const index of ir.patternIndexes ?? [])
-      if (!(walk(index.key, key) instanceof OmpErrors))
-        matches.push(index.val);
-  } else if (typeof key === "symbol" && ir.symbolIndex !== undefined)
-    matches.push(ir.symbolIndex);
-  if (matches.length === 0)
-    throw new OmpTypeError(`key ${String(key)} is not declared`);
-  const value = matches.reduce((left, right) => intersect(left, right));
-  return prop !== undefined && !prop.opt ? value : unionOf([value, { k: "undefined" }]);
-}
-function unionOf(members) {
-  const flattened = members.flatMap((member) => member.k === "union" ? member.members : [member]);
-  return flattened.length === 1 ? flattened[0] : {
-    k: "union",
-    members: flattened
-  };
-}
-function expressionOf(ir, ancestors = /* @__PURE__ */ new Set) {
-  if (ancestors.has(ir))
-    return ir.k === "alias" ? ir.name : ir.k;
-  const nextAncestors = new Set(ancestors);
-  nextAncestors.add(ir);
-  const child = (node) => expressionOf(node, nextAncestors);
-  switch (ir.k) {
-    case "alias":
-      return child(ir.resolve());
-    case "sub":
-      return child(ir.schema.ir);
-    case "unknown":
-    case "null":
-    case "undefined":
-    case "boolean":
-    case "bigint":
-    case "symbol":
-    case "never":
-      return ir.k;
-    case "anyobject":
-      return "object";
-    case "string":
-      return "string";
-    case "number":
-      return ir.divisor !== undefined ? `number % ${ir.divisor}` : ir.int ? "number % 1" : "number";
-    case "lit":
-      return typeof ir.v === "string" ? JSON.stringify(ir.v) : String(ir.v);
-    case "array": {
-      const element = child(ir.el);
-      return `${ir.el.k === "union" || ir.el.k === "intersection" ? `(${element})` : element}[]`;
-    }
-    case "tuple": {
-      const items = ir.prefix.map((item) => {
-        const value = child(item.val);
-        if (item.hasDefault)
-          return `${value} = ${child({
-            k: "lit",
-            v: item.def
-          })}`;
-        return `${value}${item.opt ? "?" : ""}`;
-      });
-      if (ir.variadic !== undefined)
-        items.push(`...${child(ir.variadic)}[]`);
-      items.push(...ir.postfix.map(child));
-      return `[${items.join(", ")}]`;
-    }
-    case "object": {
-      const properties = ir.props.map((prop) => `${String(prop.key)}${prop.opt ? "?" : ""}: ${child(prop.val)}`);
-      if (ir.index !== undefined)
-        properties.unshift(`[string]: ${child(ir.index)}`);
-      if (ir.symbolIndex !== undefined)
-        properties.unshift(`[symbol]: ${child(ir.symbolIndex)}`);
-      return `{ ${properties.join(", ")} }`;
-    }
-    case "union":
-      return [...new Set(ir.members.map(child))].join(" | ");
-    case "intersection":
-      return ir.members.map(child).join(" & ");
-    case "refine":
-      return child(ir.base);
-    case "morph":
-      return `(In: ${child(ir.input)}) => Out<${child(ir.out ?? { k: "unknown" })}>`;
-    case "instance":
-      return ir.ctor.name || "object";
-  }
-}
-function arkJsonOf(ir, ancestors = /* @__PURE__ */ new Set) {
-  if (ancestors.has(ir))
-    return ir.k === "alias" ? { alias: ir.name } : { cyclic: ir.k };
-  const nextAncestors = new Set(ancestors);
-  nextAncestors.add(ir);
-  const child = (node) => arkJsonOf(node, nextAncestors);
-  switch (ir.k) {
-    case "alias":
-      return child(ir.resolve());
-    case "sub":
-      return child(ir.schema.ir);
-    case "lit":
-      return { unit: ir.v === undefined ? "undefined" : typeof ir.v === "bigint" ? `${ir.v}n` : ir.v };
-    case "null":
-      return { unit: null };
-    case "undefined":
-      return { unit: "undefined" };
-    case "boolean":
-      return [{ unit: false }, { unit: true }];
-    case "union":
-    case "intersection":
-      return ir.members.map(child);
-    case "array":
-      return {
-        proto: "Array",
-        sequence: child(ir.el)
-      };
-    case "tuple":
-      return {
-        proto: "Array",
-        sequence: {
-          prefix: ir.prefix.map((item) => child(item.val)),
-          ...ir.variadic === undefined ? {} : { variadic: child(ir.variadic) },
-          ...ir.postfix.length === 0 ? {} : { postfix: ir.postfix.map(child) }
-        }
-      };
-    case "object":
-      return {
-        domain: "object",
-        required: ir.props.filter((prop) => !prop.opt && !prop.hasDefault).map((prop) => ({
-          key: prop.key,
-          value: child(prop.val)
-        })),
-        optional: ir.props.filter((prop) => prop.opt || prop.hasDefault).map((prop) => ({
-          key: prop.key,
-          value: child(prop.val),
-          ...prop.hasDefault ? { default: prop.defFactory && typeof prop.def === "function" ? `$ark.${prop.def.name || "default"}` : prop.def } : {}
-        }))
-      };
-    case "refine":
-      return child(ir.base);
-    case "morph":
-      return {
-        in: child(ir.input),
-        ...ir.out === undefined ? {} : { declaredOut: child(ir.out) }
-      };
-    case "instance":
-      return { proto: ir.ctor.name };
-    case "anyobject":
-      return { domain: "object" };
-    default:
-      return ir.k;
-  }
-}
-function requireObject(ir, operation) {
-  if (ir.k !== "object")
-    throw new OmpTypeError(`${operation} requires an object schema`);
-  return ir;
-}
-function selectObjectProps(ir, keys, keepSelected, operation) {
-  const object = requireObject(ir, operation);
-  const selected = new Set(keys);
-  for (const key of selected)
-    if (!object.props.some((prop) => prop.key === key))
-      throw new OmpTypeError(`key ${String(key)} does not exist`);
-  return {
-    ...object,
-    props: object.props.filter((prop) => selected.has(prop.key) === keepSelected)
-  };
-}
-function setObjectOptionality(ir, optional, operation) {
-  const object = requireObject(ir, operation);
-  return {
-    ...object,
-    props: object.props.map((prop) => ({
-      ...prop,
-      opt: optional
-    }))
-  };
-}
-function mergeObjectDefinition(ir, definition, resolve) {
-  return mergeObjects(requireObject(ir, "merge"), requireObject(parseDef(definition, resolve), "merge"));
-}
-function propertyFromIR(prop) {
-  return {
-    kind: prop.opt ? "optional" : "required",
-    key: prop.key,
-    value: makeType(prop.val, [], {}),
-    ...prop.hasDefault ? { default: prop.def } : {},
-    meta: {}
-  };
-}
-function propertyToIR(property) {
-  if (property.kind !== "required" && property.kind !== "optional")
-    throw new OmpTypeError(`mapped property ${String(property.key)} has invalid kind`);
-  if (!(IR_BRAND in property.value))
-    throw new OmpTypeError(`mapped property ${String(property.key)} must contain a schema value`);
-  const hasDefault = Object.hasOwn(property, "default");
-  return {
-    key: property.key,
-    opt: property.kind === "optional",
-    val: embed(property.value),
-    ...hasDefault ? {
-      def: property.default,
-      defFactory: typeof property.default === "function",
-      hasDefault: true
-    } : {}
-  };
-}
-function acceptsDateIR(ir) {
-  if (ir.k === "instance")
-    return ir.ctor === Date;
-  if (ir.k === "refine")
-    return acceptsDateIR(ir.base);
-  if (ir.k === "union")
-    return ir.members.every(acceptsDateIR);
-  return false;
-}
-function dateRefinement(schema, timestamp, relation, predicate) {
-  if (!Number.isFinite(timestamp))
-    throw new OmpTypeError("date bound must be valid");
-  if (!acceptsDateIR(schema.ir))
-    throw new OmpTypeError("date bounds require a Date type");
-  const bound = new Date(timestamp);
-  return makeType({
-    k: "refine",
-    base: schema.ir,
-    pred: (value) => value instanceof Date && predicate(value.valueOf()),
-    expected: `a Date ${relation} ${bound.toISOString()}`,
-    json: relation.includes("after") ? { minimum: bound.toISOString() } : { maximum: bound.toISOString() }
-  }, schema[kSteps], metaOf(schema));
-}
-function selectNodes(root, kind) {
-  const selected = [];
-  const seen = /* @__PURE__ */ new Set;
-  const visit = (node) => {
-    if (seen.has(node))
-      return;
-    seen.add(node);
-    const nodeKind = node.k === "lit" ? "unit" : node.k;
-    if (kind === nodeKind || kind === node.k)
-      selected.push(node.k === "lit" ? {
-        kind: nodeKind,
-        node,
-        unit: node.v
-      } : {
-        kind: nodeKind,
-        node
-      });
-    switch (node.k) {
-      case "alias":
-        visit(node.resolve());
-        break;
-      case "array":
-        visit(node.el);
-        break;
-      case "tuple":
-        for (const item of node.prefix)
-          visit(item.val);
-        if (node.variadic !== undefined)
-          visit(node.variadic);
-        for (const item of node.postfix)
-          visit(item);
-        break;
-      case "object":
-        for (const prop of node.props)
-          visit(prop.val);
-        if (node.index !== undefined)
-          visit(node.index);
-        if (node.symbolIndex !== undefined)
-          visit(node.symbolIndex);
-        for (const index of node.patternIndexes ?? []) {
-          visit(index.key);
-          visit(index.val);
-        }
-        break;
-      case "union":
-      case "intersection":
-        for (const member of node.members)
-          visit(member);
-        break;
-      case "refine":
-        visit(node.base);
-        break;
-      case "morph":
-        visit(node.input);
-        if (node.out !== undefined)
-          visit(node.out);
-        break;
-      case "sub":
-        visit(node.schema.ir);
-    }
-  };
-  visit(root);
-  return selected;
-}
-function mergeObjects(left, right) {
-  const props = [...left.props];
-  for (const prop of right.props) {
-    const index = props.findIndex((candidate) => candidate.key === prop.key);
-    if (index < 0)
-      props.push(prop);
-    else
-      props[index] = prop;
-  }
-  return {
-    k: "object",
-    props,
-    index: right.index ?? left.index,
-    symbolIndex: right.symbolIndex ?? left.symbolIndex,
-    patternIndexes: left.patternIndexes === undefined && right.patternIndexes === undefined ? undefined : [...left.patternIndexes ?? [], ...right.patternIndexes ?? []],
-    extras: right.extras === "keep" ? left.extras : right.extras
-  };
-}
-function withShallowExtras(ir, extras) {
-  if (ir.k === "object")
-    return {
-      ...ir,
-      extras
-    };
-  if (ir.k === "union")
-    return {
-      ...ir,
-      members: ir.members.map((member) => withShallowExtras(member, extras))
-    };
-  if (ir.k === "alias")
-    return withShallowExtras(ir.resolve(), extras);
-  throw new OmpTypeError("onUndeclaredKey requires an object schema");
-}
-function withDeepExtras(ir, extras) {
-  switch (ir.k) {
-    case "object":
-      return {
-        ...ir,
-        extras,
-        props: ir.props.map((prop) => ({
-          ...prop,
-          val: withDeepExtras(prop.val, extras)
-        })),
-        index: ir.index === undefined ? undefined : withDeepExtras(ir.index, extras),
-        symbolIndex: ir.symbolIndex === undefined ? undefined : withDeepExtras(ir.symbolIndex, extras),
-        patternIndexes: ir.patternIndexes?.map((index) => ({
-          key: withDeepExtras(index.key, extras),
-          val: withDeepExtras(index.val, extras)
-        }))
-      };
-    case "array":
-      return {
-        ...ir,
-        el: withDeepExtras(ir.el, extras)
-      };
-    case "tuple":
-      return {
-        ...ir,
-        prefix: ir.prefix.map((item) => ({
-          ...item,
-          val: withDeepExtras(item.val, extras)
-        })),
-        variadic: ir.variadic === undefined ? undefined : withDeepExtras(ir.variadic, extras),
-        postfix: ir.postfix.map((item) => withDeepExtras(item, extras))
-      };
-    case "union":
-    case "intersection":
-      return {
-        ...ir,
-        members: ir.members.map((member) => withDeepExtras(member, extras))
-      };
-    case "refine":
-      return {
-        ...ir,
-        base: withDeepExtras(ir.base, extras)
-      };
-    case "morph":
-      return {
-        ...ir,
-        input: withDeepExtras(ir.input, extras),
-        out: ir.out === undefined ? undefined : withDeepExtras(ir.out, extras)
-      };
-    default:
-      return ir;
-  }
-}
-function intersectTupleWithArray(tuple, array) {
-  if (array.min !== undefined || array.max !== undefined)
-    return {
-      k: "intersection",
-      members: [tuple, array]
-    };
-  return {
-    ...tuple,
-    prefix: tuple.prefix.map((item) => ({
-      ...item,
-      val: intersect(item.val, array.el)
-    })),
-    variadic: tuple.variadic === undefined ? undefined : intersect(tuple.variadic, array.el),
-    postfix: tuple.postfix.map((item) => intersect(item, array.el))
-  };
-}
-function intersectTuples(left, right) {
-  if (left.postfix.length !== 0 || right.postfix.length !== 0 || left.prefix.some((item) => item.hasDefault) || right.prefix.some((item) => item.hasDefault))
-    return {
-      k: "intersection",
-      members: [left, right]
-    };
-  const leftRequired = left.prefix.filter((item) => !item.opt).length;
-  const rightRequired = right.prefix.filter((item) => !item.opt).length;
-  const minimum = Math.max(leftRequired, rightRequired);
-  const leftMaximum = left.variadic === undefined ? left.prefix.length : Number.POSITIVE_INFINITY;
-  const rightMaximum = right.variadic === undefined ? right.prefix.length : Number.POSITIVE_INFINITY;
-  const maximum = Math.min(leftMaximum, rightMaximum);
-  if (minimum > maximum)
-    throw new OmpTypeError("tuple length intersection is unsatisfiable");
-  const prefixLength = Number.isFinite(maximum) ? maximum : Math.max(left.prefix.length, right.prefix.length);
-  const prefix = [];
-  for (let index = 0;index < prefixLength; index++) {
-    const leftItem = left.prefix[index];
-    const rightItem = right.prefix[index];
-    const leftNode = leftItem?.val ?? left.variadic;
-    const rightNode = rightItem?.val ?? right.variadic;
-    if (leftNode === undefined || rightNode === undefined)
-      break;
-    const required = leftItem !== undefined && !leftItem.opt || rightItem !== undefined && !rightItem.opt;
-    try {
-      prefix.push({
-        val: intersect(leftNode, rightNode),
-        opt: !required
-      });
-    } catch (error) {
-      if (required || !(error instanceof OmpTypeError))
-        throw error;
-      break;
-    }
-  }
-  return {
-    k: "tuple",
-    prefix,
-    variadic: leftMaximum === Number.POSITIVE_INFINITY && rightMaximum === Number.POSITIVE_INFINITY ? intersect(left.variadic, right.variadic) : undefined,
-    postfix: []
-  };
-}
-function intersect(a, b) {
-  if (a.k === "alias" || b.k === "alias") {
-    const target = a;
-    target[kIntersections] ??= /* @__PURE__ */ new WeakMap;
-    const cache = target[kIntersections];
-    const existing = cache.get(b);
-    if (existing !== undefined)
-      return existing;
-    let resolved;
-    const reference = {
-      k: "alias",
-      name: a.k === "alias" ? a.name : b.k === "alias" ? b.name : "intersection",
-      resolve: () => resolved ??= intersectResolved(a.k === "alias" ? a.resolve() : a, b.k === "alias" ? b.resolve() : b)
-    };
-    cache.set(b, reference);
-    return reference;
-  }
-  return intersectResolved(a, b);
-}
-function intersectResolved(a, b) {
-  if (a.k === "never" || b.k === "never")
-    throw new OmpTypeError("intersection with never is unsatisfiable");
-  if (a.k === "unknown")
-    return b;
-  if (b.k === "unknown")
-    return a;
-  if (a === b)
-    return a;
-  if (a.k === "morph" && b.k === "morph") {
-    if (a.fn !== b.fn || a.out !== b.out)
-      throw new OmpTypeError("intersection of distinct morphs is indeterminate");
-    return {
-      ...a,
-      input: intersect(a.input, b.input)
-    };
-  }
-  if (a.k === "morph")
-    return {
-      ...a,
-      input: intersect(a.input, b)
-    };
-  if (b.k === "morph")
-    return {
-      ...b,
-      input: intersect(a, b.input)
-    };
-  if (a.k === "sub" && a.schema.hasSteps) {
-    if (b.k === "sub" && b.schema.hasSteps) {
-      if (a.schema === b.schema)
-        return a;
-      throw new OmpTypeError("intersection of distinct morphs is indeterminate");
-    }
-    const schema = a.schema;
-    return embed(makeType(intersect(schema.ir, b), schema[kSteps], metaOf(schema)));
-  }
-  if (b.k === "sub" && b.schema.hasSteps)
-    return intersect(b, a);
-  if (a.k === "union" || b.k === "union") {
-    const union = a.k === "union" ? a : b.k === "union" ? b : undefined;
-    if (union === undefined)
-      throw new OmpTypeError("union intersection invariant failed");
-    const branches = union.members;
-    const other = a.k === "union" ? b : a;
-    const members = [];
-    for (const branch of branches)
-      try {
-        members.push(intersect(branch, other));
-      } catch (error) {
-        if (!(error instanceof OmpTypeError))
-          throw error;
-      }
-    if (members.length === 0)
-      throw new OmpTypeError("intersection has no satisfiable branches");
-    return members.length === 1 ? members[0] : {
-      k: "union",
-      members
-    };
-  }
-  if (a.k === "lit") {
-    if (walk(b, a.v) instanceof OmpErrors)
-      throw new OmpTypeError("literal is excluded by the intersection");
-    return a;
-  }
-  if (b.k === "lit")
-    return intersect(b, a);
-  if (a.k === "object" && b.k === "object") {
-    const props = [...a.props];
-    for (const bp of b.props) {
-      const index = props.findIndex((prop) => prop.key === bp.key);
-      if (index < 0)
-        props.push(bp);
-      else {
-        const ap = props[index];
-        const required = !ap.opt && !ap.hasDefault || !bp.opt && !bp.hasDefault;
-        if (ap.hasDefault && bp.hasDefault && !Object.is(ap.def, bp.def))
-          throw new OmpTypeError(`ParseError: Invalid intersection of default values ${String(ap.def)} & ${String(bp.def)}`);
-        const defaulted = required ? undefined : ap.hasDefault ? ap : bp.hasDefault ? bp : undefined;
-        props[index] = {
-          key: ap.key,
-          opt: ap.opt && bp.opt,
-          val: intersect(ap.val, bp.val),
-          ...defaulted ? {
-            def: defaulted.def,
-            defFactory: defaulted.defFactory,
-            hasDefault: true,
-            defValidated: defaulted.defValidated
-          } : {}
-        };
-      }
-    }
-    const extras = a.extras === "reject" || b.extras === "reject" ? "reject" : a.extras === "delete" || b.extras === "delete" ? "delete" : "keep";
-    return {
-      k: "object",
-      props,
-      index: a.index && b.index ? intersect(a.index, b.index) : a.index ?? b.index,
-      extras
-    };
-  }
-  if (a.k === "string" && b.k === "string") {
-    const min = maxOf(a.min, b.min);
-    const max = minOf(a.max, b.max);
-    if (min !== undefined && max !== undefined && min > max)
-      throw new OmpTypeError("string length intersection is unsatisfiable");
-    return {
-      k: "string",
-      min,
-      max,
-      url: a.url || b.url
-    };
-  }
-  if (a.k === "number" && b.k === "number") {
-    const min = maxOf(a.min, b.min);
-    const max = minOf(a.max, b.max);
-    const xmin = min !== undefined && (a.min === min && a.xmin === true || b.min === min && b.xmin === true);
-    const xmax = max !== undefined && (a.max === max && a.xmax === true || b.max === max && b.xmax === true);
-    if (min !== undefined && max !== undefined && (min > max || min === max && (xmin || xmax)))
-      throw new OmpTypeError("numeric range intersection is unsatisfiable");
-    if (a.divisor !== undefined && b.divisor !== undefined && a.divisor !== b.divisor)
-      return {
-        k: "intersection",
-        members: [a, b]
-      };
-    return {
-      k: "number",
-      int: a.int || b.int,
-      divisor: a.divisor ?? b.divisor,
-      min,
-      max,
-      xmin,
-      xmax
-    };
-  }
-  if (a.k === "array" && b.k === "array") {
-    const min = maxOf(a.min, b.min);
-    const max = minOf(a.max, b.max);
-    if (min !== undefined && max !== undefined && min > max)
-      throw new OmpTypeError("array length intersection is unsatisfiable");
-    return {
-      k: "array",
-      el: intersect(a.el, b.el),
-      min,
-      max
-    };
-  }
-  if (a.k === "tuple" && b.k === "tuple")
-    return intersectTuples(a, b);
-  if (a.k === "tuple" && b.k === "array")
-    return intersectTupleWithArray(a, b);
-  if (a.k === "array" && b.k === "tuple")
-    return intersectTupleWithArray(b, a);
-  if (a.k === "instance" && b.k === "instance") {
-    if (a.ctor === b.ctor || a.ctor.prototype instanceof b.ctor)
-      return a;
-    if (b.ctor.prototype instanceof a.ctor)
-      return b;
-    throw new OmpTypeError(`intersection of ${a.expected} and ${b.expected} is unsatisfiable`);
-  }
-  if (a.k === b.k && [
-    "null",
-    "undefined",
-    "boolean",
-    "bigint",
-    "symbol",
-    "anyobject"
-  ].includes(a.k))
-    return a;
-  if (a.k === "object" && (b.k === "array" || b.k === "tuple") || b.k === "object" && (a.k === "array" || a.k === "tuple"))
-    return {
-      k: "intersection",
-      members: [a, b]
-    };
-  const leftDomain = domainOf(a);
-  const rightDomain = domainOf(b);
-  if (leftDomain !== undefined && rightDomain !== undefined && leftDomain !== rightDomain)
-    throw new OmpTypeError(`intersection of ${leftDomain} and ${rightDomain} is unsatisfiable`);
-  if (a.k === "anyobject" && rightDomain === "object")
-    return b;
-  if (b.k === "anyobject" && leftDomain === "object")
-    return a;
-  return {
-    k: "intersection",
-    members: [...a.k === "intersection" ? a.members : [a], ...b.k === "intersection" ? b.members : [b]]
-  };
-}
-function normalizeIR(ir) {
-  switch (ir.k) {
-    case "intersection": {
-      const members = ir.members.map(normalizeIR);
-      if (members.length === 0)
-        return { k: "unknown" };
-      return members.slice(1).reduce(intersect, members[0]);
-    }
-    case "union": {
-      const members = [];
-      let changed = false;
-      for (let index = 0;index < ir.members.length; index++) {
-        const original = ir.members[index];
-        const member = normalizeIR(original);
-        changed ||= member !== original;
-        if (member.k === "union") {
-          members.push(...member.members);
-          changed = true;
-        } else if (member.k === "never")
-          changed = true;
-        else if (member.k === "unknown")
-          return { k: "unknown" };
-        else
-          members.push(member);
-      }
-      if (members.every((member) => member.k === "lit" && (member.v === null || typeof member.v !== "object" && typeof member.v !== "function"))) {
-        const pruned = [];
-        for (const member of members)
-          if (member.k === "lit" && pruned.some((candidate) => candidate.k === "lit" && candidate.v === member.v))
-            changed = true;
-          else
-            pruned.push(member);
-        if (pruned.length === 0)
-          return { k: "never" };
-        if (pruned.length === 1)
-          return pruned[0];
-        if (pruned.length === 2 && pruned.every((member) => member.k === "lit" && typeof member.v === "boolean"))
-          return { k: "boolean" };
-        return changed ? {
-          ...ir,
-          members: pruned
-        } : ir;
-      }
-      const pruned = members.filter((member, index) => !members.some((candidate, candidateIndex) => candidateIndex !== index && !hasMorph(member) && !hasMorph(candidate) && isSubtype(member, candidate) && (!isSubtype(candidate, member) || candidateIndex < index)));
-      if (pruned.length === 0)
-        return { k: "never" };
-      if (pruned.length === 1)
-        return pruned[0];
-      if (pruned.length === 2 && pruned.every((member) => member.k === "lit" && typeof member.v === "boolean"))
-        return { k: "boolean" };
-      if (!changed && !pruned.some((member) => member.k === "alias") && pruned.length === ir.members.length && pruned.every((member, index) => member === ir.members[index]))
-        return ir;
-      return {
-        ...ir,
-        members: pruned
-      };
-    }
-    case "array": {
-      const element = normalizeIR(ir.el);
-      return element === ir.el && ir.el.k !== "alias" ? ir : {
-        ...ir,
-        el: element
-      };
-    }
-    case "tuple": {
-      const prefix = ir.prefix.map((item) => {
-        const value = normalizeIR(item.val);
-        return value === item.val ? item : {
-          ...item,
-          val: value
-        };
-      });
-      const variadic = ir.variadic === undefined ? undefined : normalizeIR(ir.variadic);
-      const postfix = ir.postfix.map(normalizeIR);
-      if (!ir.prefix.some((item) => item.val.k === "alias") && ir.variadic?.k !== "alias" && !ir.postfix.some((item) => item.k === "alias") && prefix.every((item, index) => item === ir.prefix[index]) && variadic === ir.variadic && postfix.every((item, index) => item === ir.postfix[index]))
-        return ir;
-      return {
-        ...ir,
-        prefix,
-        variadic,
-        postfix
-      };
-    }
-    case "object": {
-      let props;
-      for (let index = 0;index < ir.props.length; index++) {
-        const prop = ir.props[index];
-        const value = normalizeIR(prop.val);
-        if (value === prop.val)
-          continue;
-        props ??= [...ir.props];
-        props[index] = {
-          ...prop,
-          val: value
-        };
-      }
-      const index = ir.index === undefined ? undefined : normalizeIR(ir.index);
-      const symbolIndex = ir.symbolIndex === undefined ? undefined : normalizeIR(ir.symbolIndex);
-      const patternIndexes = ir.patternIndexes?.map((pattern) => {
-        const key = normalizeIR(pattern.key);
-        const val = normalizeIR(pattern.val);
-        return key === pattern.key && val === pattern.val ? pattern : {
-          key,
-          val
-        };
-      });
-      if (props === undefined && !ir.props.some((prop) => prop.val.k === "alias") && ir.index?.k !== "alias" && ir.symbolIndex?.k !== "alias" && !ir.patternIndexes?.some((pattern) => pattern.key.k === "alias" || pattern.val.k === "alias") && index === ir.index && symbolIndex === ir.symbolIndex && patternIndexes?.every((pattern, patternIndex) => pattern === ir.patternIndexes?.[patternIndex]) !== false)
-        return ir;
-      return {
-        ...ir,
-        props: props ?? ir.props,
-        index,
-        symbolIndex,
-        patternIndexes
-      };
-    }
-    case "refine": {
-      const base = normalizeIR(ir.base);
-      return base === ir.base && ir.base.k !== "alias" ? ir : {
-        ...ir,
-        base
-      };
-    }
-    case "morph": {
-      const input = normalizeIR(ir.input);
-      const out = ir.out === undefined ? undefined : normalizeIR(ir.out);
-      return input === ir.input && out === ir.out && ir.input.k !== "alias" && ir.out?.k !== "alias" ? ir : {
-        ...ir,
-        input,
-        out
-      };
-    }
-    case "alias":
-      return ir;
-    default:
-      return ir;
-  }
-}
-function domainOf(ir) {
-  switch (ir.k) {
-    case "null":
-      return "null";
-    case "undefined":
-    case "boolean":
-    case "bigint":
-    case "symbol":
-    case "string":
-    case "number":
-      return ir.k;
-    case "array":
-    case "tuple":
-      return "array";
-    case "object":
-    case "anyobject":
-    case "instance":
-      return "object";
-    case "lit":
-      return ir.v === null ? "null" : Array.isArray(ir.v) ? "array" : typeof ir.v;
-    case "refine":
-      return domainOf(ir.base);
-    case "morph":
-      return domainOf(ir.input);
-    case "sub":
-      return domainOf(ir.schema.ir);
-    case "alias":
-      return domainOf(ir.resolve());
-    case "union":
-    case "intersection": {
-      const first = domainOf(ir.members[0] ?? { k: "never" });
-      return ir.members.every((member) => domainOf(member) === first) ? first : undefined;
-    }
-    default:
-      return;
-  }
-}
-function lowerBoundWithin(source, target) {
-  if (target.min === undefined)
-    return true;
-  if (source.min === undefined || source.min < target.min)
-    return false;
-  return source.min !== target.min || target.xmin !== true || source.xmin === true;
-}
-function upperBoundWithin(source, target) {
-  if (target.max === undefined)
-    return true;
-  if (source.max === undefined || source.max > target.max)
-    return false;
-  return source.max !== target.max || target.xmax !== true || source.xmax === true;
-}
-function lengthWithin(source, target) {
-  return (target.min === undefined || source.min !== undefined && source.min >= target.min) && (target.max === undefined || source.max !== undefined && source.max <= target.max);
-}
-function isSubtype(source, target, seen = /* @__PURE__ */ new WeakMap) {
-  if (source === target || target.k === "unknown" || source.k === "never")
-    return true;
-  let targets = seen.get(source);
-  if (targets?.has(target))
-    return true;
-  if (targets === undefined) {
-    targets = /* @__PURE__ */ new Set;
-    seen.set(source, targets);
-  }
-  targets.add(target);
-  if (source.k === "alias")
-    return isSubtype(source.resolve(), target, seen);
-  if (target.k === "alias")
-    return isSubtype(source, target.resolve(), seen);
-  if (source.k === "union")
-    return source.members.every((member) => isSubtype(member, target, seen));
-  if (target.k === "union")
-    return target.members.some((member) => isSubtype(source, member, seen));
-  if (target.k === "intersection")
-    return target.members.every((member) => isSubtype(source, member, seen));
-  if (source.k === "intersection")
-    return source.members.some((member) => isSubtype(member, target, seen));
-  if (source.k === "lit")
-    return !(walk(target, source.v) instanceof OmpErrors);
-  if (source.k === "refine")
-    return isSubtype(source.base, target, seen);
-  if (source.k === "morph")
-    return isSubtype(source.out ?? source.input, target, seen);
-  if (source.k === "sub")
-    return isSubtype(source.schema.ir, target, seen);
-  if (target.k === "refine" || target.k === "morph" || target.k === "sub")
-    return false;
-  if (source.k === "string" && target.k === "string")
-    return lengthWithin(source, target) && (!target.url || source.url === true);
-  if (source.k === "number" && target.k === "number")
-    return lowerBoundWithin(source, target) && upperBoundWithin(source, target) && (!target.int || source.int === true) && (target.divisor === undefined || source.divisor !== undefined && source.divisor % target.divisor === 0);
-  if (source.k === "array" && target.k === "array")
-    return lengthWithin(source, target) && isSubtype(source.el, target.el, seen);
-  if (source.k === "object" && target.k === "object") {
-    for (const targetProp of target.props) {
-      const sourceProp = source.props.find((prop) => prop.key === targetProp.key);
-      if (sourceProp === undefined) {
-        if (!targetProp.opt)
-          return false;
-        continue;
-      }
-      if (!targetProp.opt && sourceProp.opt)
-        return false;
-      if (!isSubtype(sourceProp.val, targetProp.val, seen))
-        return false;
-    }
-    if (target.extras === "reject") {
-      if (source.extras !== "reject")
-        return false;
-      if (target.index === undefined && source.props.some((sourceProp) => !target.props.some((targetProp) => targetProp.key === sourceProp.key)))
-        return false;
-    }
-    return true;
-  }
-  if (source.k === "instance" && target.k === "instance")
-    return source.ctor === target.ctor || source.ctor.prototype instanceof target.ctor;
-  if (source.k === "object" && target.k === "anyobject")
-    return true;
-  if (source.k === "instance" && target.k === "anyobject")
-    return true;
-  if (source.k === "tuple" && target.k === "array")
-    return source.prefix.every((item) => isSubtype(item.val, target.el, seen)) && source.postfix.every((item) => isSubtype(item, target.el, seen)) && (source.variadic === undefined || isSubtype(source.variadic, target.el, seen));
-  if (source.k !== target.k)
-    return false;
-  switch (source.k) {
-    case "null":
-    case "undefined":
-    case "boolean":
-    case "bigint":
-    case "symbol":
-    case "anyobject":
-      return true;
-    case "tuple":
-      return target.k === "tuple" && expectedTuple(source) === expectedTuple(target);
-    case "instance":
-      return target.k === "instance" && source.ctor === target.ctor;
-    default:
-      return false;
-  }
-}
-function expectedTuple(tuple) {
-  return JSON.stringify({
-    prefix: tuple.prefix.map((item) => [
-      item.opt,
-      item.hasDefault,
-      expectedOf(item.val)
-    ]),
-    variadic: tuple.variadic === undefined ? undefined : expectedOf(tuple.variadic),
-    postfix: tuple.postfix.map(expectedOf)
-  });
-}
-function irEquals(left, right) {
-  return isSubtype(left, right) && isSubtype(right, left);
-}
-function maxOf(a, b) {
-  if (a === undefined)
-    return b;
-  if (b === undefined)
-    return a;
-  return Math.max(a, b);
-}
-function minOf(a, b) {
-  if (a === undefined)
-    return b;
-  if (b === undefined)
-    return a;
-  return Math.min(a, b);
-}
-function withLengthBound(ir, side, bound) {
-  if (ir.k === "array" || ir.k === "string")
-    return side === "min" ? {
-      ...ir,
-      min: bound
-    } : {
-      ...ir,
-      max: bound
-    };
-  throw new OmpTypeError(`cannot apply length bound to ${ir.k}`);
-}
-function withNumericBound(ir, side, bound, exclusive = false) {
-  if (!Number.isFinite(bound))
-    throw new OmpTypeError("numeric bound must be finite");
-  if (ir.k === "number")
-    return side === "min" ? {
-      ...ir,
-      min: bound,
-      xmin: exclusive
-    } : {
-      ...ir,
-      max: bound,
-      xmax: exclusive
-    };
-  if (ir.k === "union")
-    return {
-      ...ir,
-      members: ir.members.map((member) => withNumericBound(member, side, bound, exclusive))
-    };
-  throw new OmpTypeError(`cannot apply numeric bound to ${ir.k}`);
-}
-function validateGenericParameters(parameters) {
-  const names = /* @__PURE__ */ new Set;
-  for (const parameter of parameters) {
-    if (!/^[A-Za-z_$]\w*$/.test(parameter.name))
-      throw new OmpTypeError(`invalid generic parameter "${parameter.name}"`);
-    if (names.has(parameter.name))
-      throw new OmpTypeError(`duplicate generic parameter "${parameter.name}"`);
-    names.add(parameter.name);
-  }
-  if (parameters.length === 0)
-    throw new OmpTypeError("generic declarations require at least one parameter");
-}
-function parseGenericParameters(source) {
-  const trimmed = source.trim();
-  const body = trimmed.startsWith("<") && trimmed.endsWith(">") ? trimmed.slice(1, -1) : trimmed;
-  const parts = [];
-  let start = 0;
-  let depth = 0;
-  let quote = "";
-  for (let index = 0;index < body.length; index++) {
-    const char = body[index];
-    if (quote !== "") {
-      if (char === quote && body[index - 1] !== "\\")
-        quote = "";
-      continue;
-    }
-    if (char === "'" || char === '"' || char === "`")
-      quote = char;
-    else if (char === "<" || char === "(" || char === "[")
-      depth++;
-    else if (char === ">" || char === ")" || char === "]")
-      depth = Math.max(0, depth - 1);
-    else if (char === "," && depth === 0) {
-      parts.push(body.slice(start, index).trim());
-      start = index + 1;
-    }
-  }
-  parts.push(body.slice(start).trim());
-  const parameters = parts.map((part) => {
-    const constrained = part.match(/^([A-Za-z_$]\w*)\s+extends\s+(.+)$/s);
-    return constrained === null ? { name: part } : {
-      name: constrained[1],
-      constraintDef: constrained[2].trim()
-    };
-  });
-  validateGenericParameters(parameters);
-  return parameters;
-}
-function parseGenericDeclaration(source) {
-  const match = source.trim().match(/^([A-Za-z_$]\w*)\s*(<.*>)$/s);
-  if (match === null)
-    return;
-  return {
-    name: match[1],
-    parameters: parseGenericParameters(match[2])
-  };
-}
-function isRuntimeGeneric(value) {
-  return typeof value === "function" && GENERIC_META in value;
-}
-function genericResolver(parameters, arguments_, outer) {
-  const byName = /* @__PURE__ */ new Map;
-  for (let index = 0;index < parameters.length; index++)
-    byName.set(parameters[index].name, arguments_[index]);
-  const resolve = (name) => byName.get(name) ?? outer?.(name);
-  resolve.hasGeneric = outer?.hasGeneric;
-  resolve.generic = outer?.generic;
-  return resolve;
-}
-function parseGenericArgument(definition, outer) {
-  if (outer === undefined)
-    try {
-      return parseDef(definition);
-    } catch (error) {
-      if (!(error instanceof OmpTypeError) || !error.message.includes('unknown keyword "this"'))
-        throw error;
-    }
-  const root = {};
-  const self2 = {
-    k: "alias",
-    name: "this",
-    resolve: () => {
-      if (root.current === undefined || root.current === self2)
-        throw new OmpTypeError('"this" cannot be used as a root definition');
-      return root.current;
-    }
-  };
-  const resolve = (name) => name === "this" ? self2 : outer?.(name);
-  if (outer !== undefined) {
-    resolve.hasGeneric = outer.hasGeneric;
-    resolve.generic = outer.generic;
-  } else
-    markThisOnlyResolver(resolve);
-  root.current = parseDef(definition, resolve);
-  if (root.current === self2)
-    throw new OmpTypeError('"this" cannot be used as a root definition');
-  return root.current;
-}
-function genericBodyIR(parameters, definition, arguments_, outer) {
-  const resolve = genericResolver(parameters, arguments_, outer);
-  return parseDef(typeof definition === "function" && !(IR_BRAND in definition) ? definition(Object.fromEntries(parameters.map((parameter, index) => [parameter.name, makeType(arguments_[index], EMPTY_STEPS, EMPTY_META)]))) : definition, resolve);
-}
-function createRuntimeGeneric(parameters, definition, outer, validateBody = true) {
-  const constraintResolve = (name) => outer?.(name);
-  constraintResolve.hasGeneric = outer?.hasGeneric;
-  constraintResolve.generic = outer?.generic;
-  validateGenericParameters(parameters);
-  const placeholders = parameters.map((parameter) => parameter.constraintDef === undefined ? { k: "unknown" } : parseDef(parameter.constraintDef, constraintResolve));
-  if (validateBody)
-    genericBodyIR(parameters, definition, placeholders, outer);
-  const meta = {
-    parameters,
-    instantiateIR(arguments_) {
-      if (arguments_.length !== parameters.length)
-        throw new OmpTypeError(`generic expects ${parameters.length} arguments (received ${arguments_.length})`);
-      for (let index = 0;index < parameters.length; index++) {
-        const parameter = parameters[index];
-        if (parameter.constraintDef === undefined)
-          continue;
-        const constraint = parseDef(parameter.constraintDef, constraintResolve);
-        if (!isSubtype(arguments_[index], constraint))
-          throw new OmpTypeError(`${parameter.name} must be assignable to its constraint`);
-      }
-      return genericBodyIR(parameters, definition, arguments_, outer);
-    }
-  };
-  const generic = Object.assign((...arguments_) => makeType(meta.instantiateIR(arguments_.map((argument) => parseGenericArgument(argument, outer))), EMPTY_STEPS, EMPTY_META), { [GENERIC_META]: meta });
-  Object.defineProperty(generic, GENERIC_META, { value: meta });
-  return generic;
-}
-function type(first) {
-  const count = arguments.length;
-  if (count === 2 && typeof first === "string" && first.trimStart().startsWith("<"))
-    return createRuntimeGeneric(parseGenericParameters(first), arguments[1]);
-  let definition = first;
-  if (count !== 1) {
-    const expression = new Array(count);
-    for (let index = 0;index < count; index++)
-      expression[index] = arguments[index];
-    definition = expression;
-  }
-  return makeType(parseGenericArgument(definition), EMPTY_STEPS, EMPTY_META);
-}
-function keywordSchema(name) {
-  const ir = keywordIR(name);
-  if (ir === undefined)
-    throw new OmpTypeError(`missing built-in keyword ${name}`);
-  return makeType(ir, [], {});
-}
-function parsedKeyword(name) {
-  return Object.assign(keywordSchema(name), { parse: keywordSchema(`${name}.parse`) });
-}
-function preformattedKeyword(name) {
-  return Object.assign(keywordSchema(name), { preformatted: keywordSchema(`${name}.preformatted`) });
-}
-function caseResolver(value) {
-  if (typeof value !== "function")
-    throw new OmpTypeError("match case values must be functions");
-  return (input, ...args) => Reflect.apply(value, undefined, [input, ...args]);
-}
-function unionIR(branches) {
-  const members = branches.map((branch) => branch.schema.ir);
-  if (members.length === 0)
-    return { k: "never" };
-  if (members.length === 1)
-    return members[0];
-  return {
-    k: "union",
-    members
-  };
-}
-function publicMatcher(state, fallback) {
-  const fallbackResolver = typeof fallback === "function" ? caseResolver(fallback) : undefined;
-  const casesIR = unionIR(state.branches);
-  let casesSchema;
-  if (state.key === undefined || state.branches.length === 0)
-    casesSchema = state.key === undefined ? makeType(casesIR, EMPTY_STEPS, EMPTY_META) : state.parse({ [state.key]: "never" });
-  else {
-    const first = state.branches[0].schema.ir;
-    if (first.k !== "object")
-      throw new OmpTypeError("match.at cases must define object schemas");
-    const propertyKey = String(state.key);
-    const values = [];
-    for (const branch of state.branches) {
-      if (branch.schema.ir.k !== "object")
-        throw new OmpTypeError("match.at cases must define object schemas");
-      const property = branch.schema.ir.props.find((candidate) => candidate.key === propertyKey);
-      if (property === undefined)
-        throw new OmpTypeError(`match.at case is missing ${propertyKey}`);
-      values.push(property.val);
-    }
-    const value = values.length === 1 ? values[0] : {
-      k: "union",
-      members: values
-    };
-    casesSchema = makeType({
-      ...first,
-      props: first.props.map((property) => property.key === propertyKey ? {
-        ...property,
-        val: value
-      } : property)
-    }, EMPTY_STEPS, EMPTY_META);
-  }
-  const execute = (input, args) => {
-    let matchedInput = input;
-    if (state.input !== undefined) {
-      const validated = state.input.run(input);
-      if (validated instanceof OmpErrors)
-        return validated;
-      matchedInput = validated;
-    }
-    for (const branch of state.branches) {
-      const matched = branch.schema.run(matchedInput);
-      if (!(matched instanceof OmpErrors))
-        return branch.resolve(matched, ...args);
-    }
-    if (fallbackResolver !== undefined)
-      return fallbackResolver(matchedInput, ...args);
-    return casesSchema.run(matchedInput);
-  };
-  const schema = makeType({ k: "unknown" }, [{
-    kind: "pipe",
-    fn: (input) => execute(input, [])
-  }], EMPTY_META);
-  const callable = (value, ...args) => {
-    const result = execute(value, args);
-    if ((fallback === "assert" || fallback === "never") && result instanceof OmpErrors)
-      throw new TraversalError(result);
-    return result;
-  };
-  Object.assign(callable, schema);
-  Object.setPrototypeOf(callable, typeMethods);
-  return callable;
-}
-function addMatchCases(state, cases) {
-  const branches = [...state.branches];
-  let fallback;
-  for (const rawDefinition of Reflect.ownKeys(cases)) {
-    const value = Reflect.get(cases, rawDefinition);
-    if (rawDefinition === "default") {
-      if (value !== "assert" && value !== "never" && value !== "reject" && typeof value !== "function")
-        throw new OmpTypeError('match default must be "assert", "never", "reject" or a function');
-      fallback = value;
-      continue;
-    }
-    const definition = typeof rawDefinition === "symbol" ? rawDefinition : String(rawDefinition);
-    const caseDefinition = state.key === undefined ? definition : { [state.key]: definition };
-    branches.push({
-      definition,
-      schema: state.parse(caseDefinition),
-      resolve: caseResolver(value)
-    });
-  }
-  const next = {
-    ...state,
-    branches
-  };
-  return fallback === undefined ? createMatchParser(next) : publicMatcher(next, fallback);
-}
-function createMatchParser(state) {
-  const parser = (cases) => addMatchCases(state, cases);
-  parser.case = (definition, resolver) => {
-    const caseDefinition = state.key === undefined ? definition : { [state.key]: definition };
-    return createMatchParser({
-      ...state,
-      branches: [...state.branches, {
-        definition,
-        schema: state.parse(caseDefinition),
-        resolve: caseResolver(resolver)
-      }]
-    });
-  };
-  parser.match = (cases) => addMatchCases(state, cases);
-  parser.default = (fallback) => publicMatcher(state, fallback);
-  function at(key, cases) {
-    if (state.key !== undefined)
-      throw new OmpTypeError("match.at may only be specified once");
-    const next = createMatchParser({
-      ...state,
-      key
-    });
-    return cases === undefined ? next : next.match(cases);
-  }
-  parser.at = at;
-  parser.strings = (cases) => {
-    if (state.key === undefined)
-      throw new OmpTypeError("match.strings requires match.at(key)");
-    const definitions = {};
-    for (const key of Reflect.ownKeys(cases))
-      definitions[key === "default" ? key : JSON.stringify(String(key))] = Reflect.get(cases, key);
-    return addMatchCases(state, definitions);
-  };
-  parser.in = (...args) => {
-    if (state.input !== undefined)
-      throw new OmpTypeError("match.in may only be specified once");
-    return createMatchParser({
-      ...state,
-      ...args.length === 0 ? {} : { input: state.parse(args[0]) }
-    });
-  };
-  return parser;
-}
-function fnExpression(ir) {
-  switch (ir.k) {
-    case "unknown":
-    case "null":
-    case "undefined":
-    case "boolean":
-    case "bigint":
-    case "symbol":
-    case "never":
-    case "string":
-    case "number":
-      return ir.k;
-    case "anyobject":
-      return "object";
-    case "lit":
-      return typeof ir.v === "string" ? JSON.stringify(ir.v) : String(ir.v);
-    case "union":
-      return ir.members.map(fnExpression).join(" | ");
-    case "intersection":
-      return ir.members.map(fnExpression).join(" & ");
-    case "array": {
-      const element = fnExpression(ir.el);
-      return ir.el.k === "unknown" ? "Array" : `${element.includes(" | ") ? `(${element})` : element}[]`;
-    }
-    case "tuple": {
-      const elements = ir.prefix.map((item) => {
-        const expression = fnExpression(item.val);
-        if (item.hasDefault)
-          return `${expression} = ${String(item.def)}`;
-        return item.opt ? `${expression}?` : expression;
-      });
-      if (ir.variadic !== undefined)
-        elements.push(`...${fnExpression({
-          k: "array",
-          el: ir.variadic
-        })}`);
-      elements.push(...ir.postfix.map(fnExpression));
-      return `[${elements.join(", ")}]`;
-    }
-    case "object":
-      return `{ ${ir.props.map((property) => `${String(property.key)}${property.opt ? "?" : ""}: ${fnExpression(property.val)}`).join(", ")} }`;
-    case "refine":
-      return fnExpression(ir.base);
-    case "morph":
-      return `(In: ${fnExpression(ir.input)}) => To<${fnExpression(ir.out ?? { k: "unknown" })}>`;
-    case "instance":
-      return ir.ctor.name || "object";
-    case "alias":
-      return fnExpression(ir.resolve());
-    case "sub": {
-      const schema = ir.schema;
-      if (!schema.hasSteps)
-        return fnExpression(schema.ir);
-      return `(In: ${fnExpression(schema.ir)}) => To<${fnExpression(schema.stepOut ?? { k: "unknown" })}>`;
-    }
-  }
-}
-function normalizeFnParameter(definition) {
-  if (typeof definition !== "string")
-    return definition;
-  const optional = definition.match(/^(.*[^\s])\?$/);
-  if (optional)
-    return [optional[1], "?"];
-  const defaulted = definition.match(/^(.*?)\s*=\s*(.+)$/);
-  if (defaulted) {
-    const source = defaulted[2];
-    const value = source === "true" ? true : source === "false" ? false : source === "null" ? null : Number.isNaN(Number(source)) ? source : Number(source);
-    return [
-      defaulted[1],
-      "=",
-      value
-    ];
-  }
-  return definition;
-}
-function makeFn(resolve) {
-  function parser(...definitions) {
-    const marker = definitions.indexOf(":");
-    if (marker !== -1 && (marker !== definitions.length - 2 || definitions.lastIndexOf(":") !== marker))
-      throw new OmpTypeError(`":" must be followed by exactly one return type e.g:
-fn("string", ":", "number")(s => s.length)`);
-    const spreadIndexes = [];
-    for (let index = 0;index < definitions.length; index++)
-      if (definitions[index] === "...")
-        spreadIndexes.push(index);
-    if (spreadIndexes.length > 1) {
-      const secondSpread = definitions[spreadIndexes[1] + 1];
-      if (Array.isArray(secondSpread) && secondSpread.some((element) => typeof element === "string" && (element.endsWith("?") || element.includes("="))))
-        throw new OmpTypeError("An optional element may not follow a variadic element");
-      throw new OmpTypeError("A tuple may have at most one variadic element");
-    }
-    if (spreadIndexes.length === 1 && spreadIndexes[0] + 2 < (marker === -1 ? definitions.length : marker)) {
-      if (definitions.slice(0, spreadIndexes[0]).some((element) => typeof element === "string" && (element.endsWith("?") || /\s=\s/.test(element))))
-        throw new OmpTypeError("A postfix required element cannot follow an optional or defaultable element");
-    }
-    const params = makeType(parseDef((marker === -1 ? definitions : definitions.slice(0, marker)).map(normalizeFnParameter), resolve), [], {});
-    const returns = marker === -1 ? makeType({ k: "unknown" }, [], {}) : makeType(parseDef(definitions[marker + 1], resolve), [], {});
-    const parameterExpression = fnExpression(params.ir);
-    const returnsExpression = fnExpression(returns.ir);
-    return (implementation) => {
-      if (typeof implementation !== "function")
-        throw new OmpTypeError("type.fn requires a function implementation");
-      const raw = (...arguments_) => {
-        const validatedArguments = params.assert(arguments_);
-        const result = Reflect.apply(implementation, undefined, validatedArguments);
-        return returns.assert(result);
-      };
-      const typed = raw.bind(undefined);
-      Object.defineProperties(typed, {
-        name: {
-          value: `bound typed ${implementation.name}`,
-          configurable: true
-        },
-        raw: {
-          value: implementation,
-          enumerable: true
-        },
-        params: {
-          value: params,
-          enumerable: true
-        },
-        returns: {
-          value: returns,
-          enumerable: true
-        },
-        expression: {
-          value: `(${parameterExpression.slice(1, -1)}) => ${returnsExpression}`,
-          enumerable: true
-        }
-      });
-      return typed;
-    };
-  }
-  return Object.assign(parser, { raw: parser });
-}
-function isTypeValue(value) {
-  return (typeof value === "function" || typeof value === "object" && value !== null) && IR_BRAND in value;
-}
-function resolveAlias(ir) {
-  const seen = /* @__PURE__ */ new Set;
-  let current = ir;
-  while (current.k === "alias" && !seen.has(current)) {
-    seen.add(current);
-    current = current.resolve();
-  }
-  return current;
-}
-function sameUnionMember(left, right) {
-  const a = resolveAlias(left);
-  const b = resolveAlias(right);
-  if (a.k === "lit" && b.k === "lit")
-    return Object.is(a.v, b.v);
-  if (a.k !== b.k)
-    return false;
-  switch (a.k) {
-    case "unknown":
-    case "never":
-    case "null":
-    case "undefined":
-    case "boolean":
-    case "bigint":
-    case "symbol":
-    case "anyobject":
-      return true;
-    default:
-      return false;
-  }
-}
-function buildOr(definitions, resolve) {
-  const members = [];
-  const add = (candidate) => {
-    const resolved = resolveAlias(candidate);
-    if (resolved.k === "unknown") {
-      members.length = 0;
-      members.push(resolved);
-      return false;
-    }
-    if (resolved.k === "never")
-      return true;
-    if (resolved.k === "union") {
-      for (const member of resolved.members)
-        if (!add(member))
-          return false;
-      return true;
-    }
-    if (!members.some((member) => sameUnionMember(member, candidate)))
-      members.push(candidate);
-    return true;
-  };
-  for (const definition of definitions)
-    if (!add(parseDef(definition, resolve)))
-      break;
-  return makeType(members.length === 0 ? { k: "never" } : members.length === 1 ? members[0] : {
-    k: "union",
-    members
-  }, [], {});
-}
-function buildAnd(definitions, resolve) {
-  if (definitions.length === 0)
-    return makeType({ k: "unknown" }, [], {});
-  let ir = parseDef(definitions[0], resolve);
-  for (let index = 1;index < definitions.length; index++)
-    ir = intersect(ir, parseDef(definitions[index], resolve));
-  return makeType(ir, [], {});
-}
-function requireNaryObject(ir) {
-  const resolved = resolveAlias(ir);
-  if (resolved.k !== "object")
-    throw new OmpTypeError("merge requires an object schema");
-  return resolved;
-}
-function buildMerge(definitions, resolve) {
-  if (definitions.length === 0)
-    return makeType({ k: "anyobject" }, [], {});
-  let object = requireNaryObject(parseDef(definitions[0], resolve));
-  for (let index = 1;index < definitions.length; index++)
-    object = mergeObjects(object, requireNaryObject(parseDef(definitions[index], resolve)));
-  return makeType(object, [], {});
-}
-function buildPipe(definitions, resolve) {
-  if (definitions.length === 0)
-    return makeType({ k: "unknown" }, [], {});
-  const first = definitions[0];
-  let schema = typeof first === "function" && !isTypeValue(first) ? appendPipes(makeType({ k: "unknown" }, [], {}), [first], false, true) : isTypeValue(first) ? first : makeType(parseDef(first, resolve), [], {});
-  for (let index = 1;index < definitions.length; index++) {
-    const definition = definitions[index];
-    const pipe = typeof definition === "function" && !isTypeValue(definition) ? definition : isTypeValue(definition) ? definition : makeType(parseDef(definition, resolve), [], {});
-    schema = appendPipes(schema, [pipe], false, true);
-  }
-  return schema;
-}
-function naryStatics(resolve) {
-  return {
-    or: (...definitions) => buildOr(definitions, resolve),
-    and: (...definitions) => buildAnd(definitions, resolve),
-    merge: (...definitions) => buildMerge(definitions, resolve),
-    pipe: (...definitions) => buildPipe(definitions, resolve)
-  };
-}
-function scope(aliases, options) {
-  return buildScope(aliases, options);
-}
-function isRuntimeModule(value) {
-  return typeof value === "object" && value !== null && MODULE_SCOPE in value;
-}
-function buildScope(aliases, options) {
-  const scopeMeta = options?.clone === undefined ? EMPTY_META : { clone: options.clone };
-  const withScopeConfig = (ir) => options?.divisor === undefined ? ir : configureSelected(ir, options.divisor, { kind: "divisor" });
-  const entries = /* @__PURE__ */ new Map;
-  for (const sourceName in aliases) {
-    const isPrivate = sourceName.startsWith("#");
-    const visibleName = isPrivate ? sourceName.slice(1) : sourceName;
-    const declaration = parseGenericDeclaration(visibleName);
-    const external = isRuntimeGeneric(aliases[sourceName]) ? aliases[sourceName] : undefined;
-    const name = declaration?.name ?? visibleName;
-    if (entries.has(name))
-      throw new OmpTypeError(`alias "${name}" is declared as both public and private`);
-    entries.set(name, {
-      name,
-      sourceName,
-      private: isPrivate,
-      genericParameters: declaration?.parameters ?? external?.[GENERIC_META].parameters,
-      definition: aliases[sourceName],
-      generic: external,
-      materialized: false
-    });
-  }
-  const references = /* @__PURE__ */ new Map;
-  const targets = /* @__PURE__ */ new Map;
-  const scopeValue = {};
-  const materialize = (entry2) => {
-    if (entry2.materialized)
-      return entry2.definition;
-    entry2.materialized = true;
-    if (entry2.genericParameters === undefined && typeof entry2.definition === "function" && !(IR_BRAND in entry2.definition))
-      entry2.definition = Reflect.apply(entry2.definition, undefined, []);
-    return entry2.definition;
-  };
-  const moduleSchema = (module, parts) => {
-    let current = module;
-    for (const part of parts) {
-      if (!isRuntimeModule(current))
-        return;
-      const next = current[part];
-      if (next === undefined)
-        return;
-      current = next;
-    }
-    if (isRuntimeModule(current)) {
-      const root = current.root;
-      return root !== undefined && !isRuntimeModule(root) ? root : undefined;
-    }
-    return current;
-  };
-  const resolve = (path) => {
-    const [name, ...parts] = path.split(".");
-    const entry2 = entries.get(name);
-    if (entry2 === undefined || entry2.genericParameters !== undefined)
-      return;
-    const definition = materialize(entry2);
-    if (isRuntimeModule(definition)) {
-      const schema = moduleSchema(definition, parts);
-      return schema === undefined ? undefined : embed(schema);
-    }
-    if (parts.length !== 0)
-      return;
-    const existing = references.get(name);
-    if (existing !== undefined)
-      return existing;
-    const reference = {
-      k: "alias",
-      name,
-      resolve: () => {
-        const target = targets.get(name);
-        if (target !== undefined)
-          return target;
-        const parsed = parseDef(definition, resolve);
-        targets.set(name, parsed);
-        return parsed;
-      }
-    };
-    references.set(name, reference);
-    return reference;
-  };
-  const genericFor = (entry2) => {
-    if (entry2.generic !== undefined)
-      return entry2.generic;
-    const parameters = entry2.genericParameters;
-    if (parameters === undefined)
-      throw new OmpTypeError(`alias "${entry2.name}" is not generic`);
-    entry2.generic = createRuntimeGeneric(parameters, entry2.definition, resolve, false);
-    return entry2.generic;
-  };
-  const genericInstantiations = /* @__PURE__ */ new Map;
-  resolve.hasGeneric = (name) => entries.get(name)?.genericParameters !== undefined;
-  resolve.generic = (name, arguments_) => {
-    const entry2 = entries.get(name);
-    if (entry2 === undefined || entry2.genericParameters === undefined)
-      return;
-    const key = `${name}<${arguments_.map(expectedOf).join(",")}>`;
-    const existing = genericInstantiations.get(key);
-    if (existing !== undefined)
-      return existing;
-    let target;
-    const reference = {
-      k: "alias",
-      name: key,
-      resolve: () => {
-        target ??= genericFor(entry2)[GENERIC_META].instantiateIR(arguments_);
-        return target;
-      }
-    };
-    genericInstantiations.set(key, reference);
-    target = genericFor(entry2)[GENERIC_META].instantiateIR(arguments_);
-    return target;
-  };
-  const bind = (schema) => {
-    Reflect.set(schema, "$", scopeValue.current);
-    Reflect.set(schema, "resolver", resolve);
-    return schema;
-  };
-  const parseScoped = (definition) => bind(makeType(withScopeConfig(parseDef(definition, resolve)), EMPTY_STEPS, scopeMeta));
-  const scopedMatch = createMatchParser({
-    parse: (definition) => parseScoped(definition),
-    branches: []
-  });
-  const scoped = Object.assign((definition) => parseScoped(definition), type, {
-    fn: makeFn(resolve),
-    match: scopedMatch,
-    ...naryStatics(resolve)
-  });
-  const targetFor = (name) => {
-    const resolved = resolve(name);
-    if (resolved === undefined)
-      throw new OmpTypeError(`unknown alias "${name}"`);
-    return resolved.k === "alias" ? resolved.resolve() : resolved;
-  };
-  const schemaFor = (name) => bind(makeType(withScopeConfig(targetFor(name)), EMPTY_STEPS, scopeMeta));
-  const bindModule = (names) => {
-    const module = {};
-    Object.defineProperty(module, MODULE_SCOPE, { value: scopeValue.current });
-    for (const name of names) {
-      const entry2 = entries.get(name);
-      if (entry2 === undefined)
-        continue;
-      if (entry2.genericParameters !== undefined) {
-        module[name] = genericFor(entry2);
-        continue;
-      }
-      const definition = materialize(entry2);
-      module[name] = isRuntimeModule(definition) ? definition : schemaFor(name);
-    }
-    return module;
-  };
-  scopeValue.current = {
-    type: scoped,
-    match: scopedMatch,
-    define(definition) {
-      return definition;
-    },
-    resolve(name) {
-      return schemaFor(name);
-    },
-    import(...names) {
-      const selected = names.length === 0 ? [...entries.values()].filter((entry2) => !entry2.private) : names.map((name) => {
-        const entry2 = entries.get(name);
-        if (entry2 === undefined)
-          throw new OmpTypeError(`unknown alias "${name}"`);
-        return entry2;
-      });
-      const imported = {};
-      for (const entry2 of selected)
-        imported[`#${entry2.sourceName.startsWith("#") ? entry2.sourceName.slice(1) : entry2.sourceName}`] = entry2.genericParameters === undefined ? schemaFor(entry2.name) : genericFor(entry2);
-      return imported;
-    },
-    export(...names) {
-      const selected = names.length === 0 ? [...entries.values()].filter((entry2) => !entry2.private).map((entry2) => entry2.name) : names;
-      for (const entry2 of entries.values())
-        if (entry2.genericParameters !== undefined)
-          genericFor(entry2);
-        else if (!isRuntimeModule(materialize(entry2)))
-          targetFor(entry2.name);
-      return bindModule(selected);
-    },
-    get json() {
-      const json = {};
-      const add = (prefix, module) => {
-        for (const name of Object.keys(module)) {
-          const value = module[name];
-          const path = prefix === "" ? name : `${prefix}.${name}`;
-          if (isRuntimeModule(value))
-            add(path, value);
-          else
-            json[path] = Reflect.get(value, "json");
-        }
-      };
-      add("", bindModule([...entries.values()].filter((entry2) => !entry2.private).map((entry2) => entry2.name)));
-      return json;
-    }
-  };
-  return scopeValue.current;
 }
 function markSegments(segments) {
   return segments.map(({ text, match }) => match ? exports_vue.h("mark", text) : text);
@@ -129205,7 +117708,7 @@ var _WeakRef, _globalThis, globalKey$1 = "__unctx__", defaultNamespace, getConte
 }, _sfc_setup$82, FlowCatchUp_default, notLabelKey, placedKey, NotPlaced, optionalBoolean, orModel = (value, model) => value === undefined ? model : value, combined, styles, listenerProps, neverHas = () => false, refOptions, emptyObject, cachedVueHandlers, partRenders, scopes, pascal = (name) => name.replace(/(^|-)(\w)/g, (_, _dash, char) => char.toUpperCase()), memo2 = (compute) => {
   const value = exports_vue.computed(compute);
   return () => value.value;
-}, watchers3, SlotHost, fallbacks, contents2, hooks, hooked, withPartRef, partListeners, warned, kindOf = (spec) => typeof spec === "string" ? spec : typeof spec === "object" ? spec.kind : "value", fromOf = (spec, key) => {
+}, watchers2, SlotHost, fallbacks, contents2, hooks, hooked, withPartRef, partListeners, warned, kindOf = (spec) => typeof spec === "string" ? spec : typeof spec === "object" ? spec.kind : "value", fromOf = (spec, key) => {
   if (typeof spec !== "object")
     return;
   const [slot, prop = key] = spec.from.split(".");
@@ -129213,7 +117716,7 @@ var _WeakRef, _globalThis, globalKey$1 = "__unctx__", defaultNamespace, getConte
     slot,
     prop
   };
-}, emptyRecord, emptyAround, emptySlotProps = () => emptyRecord, propTypes, models, modelOf = (events) => models.find((key) => events.some(({ update }) => update === `update:${key}`)), emitsOf = (events) => events.flatMap(({ event, update }) => update ? [event, update] : [event]), Button, waitingOrder = (item) => Number.isFinite(item.timestamp) ? item.timestamp : Infinity, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, eventClock, size = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${Number((n / 1024).toFixed(1))} KB` : `${Number((n / 1024 / 1024).toFixed(1))} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, inlineEndLabel = (value) => END_LABELS[value]?.replace(/^./, (first) => first.toLowerCase()), PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, ENTRY_LETTERS, entryTag = (shape, id) => `${ENTRY_LETTERS[shape] ?? "E"}${id.slice(1)}`, PROVENANCE, SHAPE_LABELS, HEADER, HUNK, linesOf = (s) => {
+}, emptyRecord, emptyAround, emptySlotProps = () => emptyRecord, propTypes, models, modelOf = (events) => models.find((key) => events.some(({ update }) => update === `update:${key}`)), emitsOf = (events) => events.flatMap(({ event, update }) => update ? [event, update] : [event]), Button, waitingOrder = (item) => Number.isFinite(item.timestamp) ? item.timestamp : Infinity, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, eventClock, size = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${Number((n / 1024).toFixed(1))} KB` : `${Number((n / 1024 / 1024).toFixed(1))} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, inlineEndLabel = (value) => END_LABELS[value]?.replace(/^./, (first) => first.toLowerCase()), PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, ENTRY_LETTERS, entryTag = (shape, id) => `${ENTRY_LETTERS[shape] ?? "E"}${id.slice(1)}`, PROVENANCE, SHAPE_LABELS, VISUAL_KINDS, quizId = (r, ref) => `quiz-${r.id}-r${r.revision ?? 1}-${ref}`, words, count2 = (n) => words[n] ?? String(n), HEADER, HUNK, linesOf = (s) => {
   const ls = s.split(`
 `);
   if (ls.at(-1) === "")
@@ -129233,9 +117736,9 @@ var _WeakRef, _globalThis, globalKey$1 = "__unctx__", defaultNamespace, getConte
   quotes: ['"', "'"],
   keywords,
   hashNeedsSpace: true
-}), LANGS, NUMBER, WORD, roundKey, sentences, isDecided = (q) => q.answer.state === "picked" || q.answer.state === "resolved", optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, ROW_NON_CONSENT, pickText = (q, picks, separator = ", ") => (q.needs ? picks.map((label) => label.replace(/^[A-Z]\.\s+/, "")) : picks).join(separator), captures, key$1 = () => `flow-reader:reload:${undefined.pathname}`, checks$1, headingKey = () => `flow-reader:heading:${undefined.pathname}`, ReaderOpening_vue_vue_type_script_setup_true_lang_default, _sfc_setup$81, ReaderOpening_default, ReaderLink_vue_vue_type_script_setup_true_lang_default, _sfc_setup$80, ReaderLink_default, controlled, connectedKeys, containerProp, InheritedContainer, ContainerScope, PopupTeleport, withPayload = (part) => part, ContainerKey$1, TriggerKey$1, parts$4, Popover, PopoverTrigger, PopoverContent, ShortcutBinding, current, openMenu, singleKeys, tab, stageCards, readerFolds, shown = (el) => el.getClientRects().length > 0, stops2 = () => [...undefined.querySelectorAll("[data-stop]")].filter(shown), tabOf = (el) => el.closest("[data-tab]")?.dataset.tab, spacedView, editable = (el) => el instanceof Element && (el.isContentEditable || el.closest("input, textarea, select, video, audio") !== null), typingField = (el) => el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select") !== null), BarMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$79, BarMenu_default, MAX_VFOR_LENGTH = 1e4, renderList$2 = (source, ...rest) => exports_vue.renderList(bound(source), ...rest), StagesMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$78, StagesMenu_default, ContentsMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$77, ContentsMenu_default, useColorMode = () => {
+}), LANGS, NUMBER, WORD, roundKey, sentences, isDecided = (q) => q.answer.state === "picked" || q.answer.state === "resolved", optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, ROW_NON_CONSENT, pickText = (q, picks, separator = ", ") => (q.needs ? picks.map((label) => label.replace(/^[A-Z]\.\s+/, "")) : picks).join(separator), captures, key = () => `flow-reader:reload:${undefined.pathname}`, checks, headingKey = () => `flow-reader:heading:${undefined.pathname}`, ReaderOpening_vue_vue_type_script_setup_true_lang_default, _sfc_setup$81, ReaderOpening_default, ReaderLink_vue_vue_type_script_setup_true_lang_default, _sfc_setup$80, ReaderLink_default, controlled, connectedKeys, containerProp, InheritedContainer, ContainerScope, PopupTeleport, withPayload = (part) => part, ContainerKey$1, TriggerKey$1, parts$4, Popover, PopoverTrigger, PopoverContent, ShortcutBinding, current, openMenu, singleKeys, tab, stageCards, readerFolds, shown = (el) => el.getClientRects().length > 0, stops2 = () => [...undefined.querySelectorAll("[data-stop]")].filter(shown), tabOf = (el) => el.closest("[data-tab]")?.dataset.tab, spacedView, editable = (el) => el instanceof Element && (el.isContentEditable || el.closest("input, textarea, select, video, audio") !== null), typingField = (el) => el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select") !== null), BarMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$79, BarMenu_default, MAX_VFOR_LENGTH = 1e4, renderList$2 = (source, ...rest) => exports_vue.renderList(bound(source), ...rest), StagesMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$78, StagesMenu_default, ContentsMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$77, ContentsMenu_default, useColorMode = () => {
   return useState("color-mode").value;
-}, FieldKey, toggleProps, textProps, textEmits, readOnlyOf = (props, attrs) => props.readOnly ?? (attrs.readonly != null && attrs.readonly !== false), parts$3, Switch, ReaderSettings_vue_vue_type_script_setup_true_lang_default, _sfc_setup$76, ReaderSettings_default, localProvidedStateMap, injectLocal = (...args) => {
+}, FieldKey, toggleProps, readOnlyOf = (props, attrs) => props.readOnly ?? (attrs.readonly != null && attrs.readonly !== false), parts$3, Switch, ReaderSettings_vue_vue_type_script_setup_true_lang_default, _sfc_setup$76, ReaderSettings_default, localProvidedStateMap, injectLocal = (...args) => {
   var _getCurrentInstance;
   const key = args[0];
   const instance = (_getCurrentInstance = exports_vue.getCurrentInstance()) === null || _getCurrentInstance === undefined ? undefined : _getCurrentInstance.proxy;
@@ -129257,1094 +117760,7 @@ var _WeakRef, _globalThis, globalKey$1 = "__unctx__", defaultNamespace, getConte
 svg { display: block; max-inline-size: none; block-size: auto; }
 :host([data-fit]) { inline-size: 100%; }
 :host([data-fit]) svg { inline-size: 100%; }
-text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, DiagramFigure_default, caption = "Tickets and what blocks what. Green is done, red is blocked, plain ones wait.", WayfinderMap_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, WayfinderMap_default, DecidedRows_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, DecidedRows_default, OverviewDecided_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, OverviewDecided_default, FlowOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, FlowOverview_default, QuestionRound_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, QuestionRound_default, QuestionAnswer_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, QuestionAnswer_default, EarlierAttempt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$51, EarlierAttempt_default, FigureSource_vue_vue_type_script_setup_true_lang_default, _sfc_setup$50, FigureSource_default, FigureCaption_vue_vue_type_script_setup_true_lang_default, _sfc_setup$49, FigureCaption_default, FigureList_vue_vue_type_script_setup_true_lang_default, _sfc_setup$48, FigureList_default, VISUAL_KINDS, QuestionFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$47, QuestionFigure_default, QuestionFigures_vue_vue_type_script_setup_true_lang_default, _sfc_setup$46, QuestionFigures_default, QuestionTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$45, QuestionTable_default, OptionPreview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$44, OptionPreview_default, QuestionOptions_vue_vue_type_script_setup_true_lang_default, _sfc_setup$43, QuestionOptions_default, QuestionBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$42, QuestionBlock_default, QuestionRecord_vue_vue_type_script_setup_true_lang_default, _sfc_setup$41, QuestionRecord_default, EntryAsks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$40, EntryAsks_default, CodeFrame_vue_vue_type_script_setup_true_lang_default, _sfc_setup$39, CodeFrame_default, ArtifactView_vue_vue_type_script_setup_true_lang_default, _sfc_setup$38, ArtifactView_default, VideoFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$37, VideoFigure_default, AttachmentFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$36, AttachmentFigure_default, ReviewRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$35, ReviewRow_default, SourceExcerpt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$34, SourceExcerpt_default, ReviewFinding_vue_vue_type_script_setup_true_lang_default, _sfc_setup$33, ReviewFinding_default, ReviewSummary_vue_vue_type_script_setup_true_lang_default, _sfc_setup$32, ReviewSummary_default, DocumentBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$31, DocumentBody_default, demoControl = "demo-control border border-flow-line bg-flow-muted text-small text-flow-text", DemoBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$30, DemoBody_default, DemoRows_vue_vue_type_script_setup_true_lang_default, _sfc_setup$29, DemoRows_default, paragraphs = (text) => prose(text).replace(/<p>\*\*((?:[^*<]|<code>[^<]*<\/code>)+)\*\*/g, "<p><strong>$1</strong>"), statusStates, ComparisonBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$28, ComparisonBody_default, MetricsBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$27, MetricsBody_default, learning2, durableLocal, syncError, flowId = "", syncing = false, key = () => `flow-page:learning:${flowId}`, GroupFieldKey, RadioGroup, Radio, RadioIndicator, DescribedKey, outsideRefs, Field3, FieldLabel, FieldError, groupParts, Input, OmpError = class {
-  path;
-  data;
-  #rawExpected;
-  #config;
-  constructor(path, expected, data, config) {
-    this.path = path;
-    this.data = data;
-    this.#rawExpected = expected;
-    this.#config = config;
-  }
-  prefix(key) {
-    this.path.unshift(key);
-    return this;
-  }
-  configure(config) {
-    this.#config = {
-      ...this.#config,
-      ...config
-    };
-    return this;
-  }
-  get code() {
-    return errorCode(this.#rawExpected, this.data);
-  }
-  #context(expected, actual, problem = "") {
-    const { description, rule } = describeExpectation(this.#rawExpected);
-    return {
-      code: this.code,
-      path: this.path,
-      propString: formatPath(this.path),
-      data: this.data,
-      expected,
-      actual,
-      problem,
-      description,
-      ...rule === undefined ? {} : { rule }
-    };
-  }
-  get expected() {
-    const actual = describeValue(this.data, this.#config?.preserveActual ? "predicate" : this.code);
-    const parts = this.#rawExpected.split(" or ");
-    const fallback = parts.length < 3 ? this.#rawExpected : `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}`;
-    return format2(this.#config?.expected, this.#context(fallback, actual), fallback);
-  }
-  get actual() {
-    const actual = describeValue(this.data, this.#config?.preserveActual ? "predicate" : this.code);
-    const override = this.#config?.actual;
-    return typeof override === "function" ? override(this.data) : override ?? actual;
-  }
-  get problem() {
-    const expected = this.expected;
-    const actual = this.actual;
-    const fallback = this.data === MISSING ? `must be ${expected} (was missing)` : actual === "" ? `must be ${expected}` : `must be ${expected} (was ${actual})`;
-    return format2(this.#config?.problem, this.#context(expected, actual, fallback), fallback);
-  }
-  get message() {
-    const expected = this.expected;
-    const actual = this.actual;
-    const problem = this.problem;
-    const at = this.path.length === 0 ? "" : `${formatPath(this.path)} `;
-    const messageActual = this.#config?.actual === undefined ? describeKind(this.data) : actual;
-    return format2(this.#config?.message, this.#context(expected, messageActual, problem), `${at}${problem}`);
-  }
-  toString() {
-    return this.message;
-  }
-}, MISSING, OmpErrors, TraversalError, OmpTypeError, NUMERIC, INTEGER, EMAIL, SEMVER, UUID, IPV4_SEGMENT = "(?:[0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])", IPV4_ADDRESS, IPV4, IPV6_SEGMENT = "(?:[0-9a-fA-F]{1,4})", IPV6, ISO_DATE, keywordFactories, IR_BRAND, kMorph, kMorphOwner, kAlias, kAliasOwner, kSimple, kSimpleOwner, SIMPLE_OPS = "|&()[]=?%,#", CMP, KEYWORDS, THIS_ONLY_RESOLVERS, StrParser = class {
-  #toks;
-  #pos = 0;
-  #src;
-  #resolve;
-  constructor(src, resolve) {
-    this.#src = src;
-    this.#resolve = resolve;
-    this.#toks = tokenize(src);
-  }
-  #peek(offset = 0) {
-    return this.#toks[this.#pos + offset];
-  }
-  #next() {
-    const t = this.#toks[this.#pos++];
-    if (!t)
-      throw new OmpTypeError(`unexpected end of definition "${this.#src}"`);
-    return t;
-  }
-  #eatOp(v) {
-    const t = this.#peek();
-    if (t?.t === "op" && t.v === v) {
-      this.#pos++;
-      return true;
-    }
-    return false;
-  }
-  parseTop() {
-    const ir = this.parseUnion();
-    let def;
-    let hasDefault = false;
-    if (this.#eatOp("=")) {
-      const t = this.#next();
-      if (t.t === "num" || t.t === "bigint" || t.t === "date" || t.t === "str")
-        def = t.v;
-      else if (t.t === "id" && (t.v === "true" || t.v === "false"))
-        def = t.v === "true";
-      else if (t.t === "id" && t.v === "null")
-        def = null;
-      else if (t.t === "id" && t.v === "undefined")
-        def = undefined;
-      else
-        throw new OmpTypeError(`unsupported default literal in "${this.#src}"`);
-      hasDefault = true;
-    }
-    const optional = this.#eatOp("?");
-    this.#expectEnd();
-    return {
-      ir,
-      def,
-      hasDefault,
-      optional
-    };
-  }
-  #expectEnd() {
-    if (this.#pos < this.#toks.length)
-      throw new OmpTypeError(`trailing tokens in definition "${this.#src}"`);
-  }
-  parseUnion() {
-    const first = this.parseIntersection();
-    if (!this.#eatOp("|"))
-      return first;
-    const members = [first, this.parseIntersection()];
-    while (this.#eatOp("|"))
-      members.push(this.parseIntersection());
-    return {
-      k: "union",
-      members
-    };
-  }
-  parseIntersection() {
-    const first = this.parseBounded();
-    if (!this.#eatOp("&"))
-      return first;
-    const members = [first, this.parseBounded()];
-    while (this.#eatOp("&"))
-      members.push(this.parseBounded());
-    const literal = members.find((member) => member.k === "lit");
-    if (literal && typeof literal.v === "number") {
-      for (const member of members)
-        if (member.k === "number" && (member.int && !Number.isInteger(literal.v) || member.divisor !== undefined && literal.v % member.divisor !== 0 || member.min !== undefined && (member.xmin ? literal.v <= member.min : literal.v < member.min) || member.max !== undefined && (member.xmax ? literal.v >= member.max : literal.v > member.max)))
-          throw new OmpTypeError("literal is excluded by intersection");
-      return literal;
-    }
-    return {
-      k: "intersection",
-      members
-    };
-  }
-  parseBounded() {
-    const t = this.#peek();
-    const t1 = this.#peek(1);
-    if ((t?.t === "num" || t?.t === "date") && t1?.t === "op" && (t1.v === "<" || t1.v === "<=")) {
-      const lo = t.v;
-      this.#pos += 2;
-      let node = this.#eatDivisor(this.parsePostfix());
-      node = applyBound(node, flip(t1.v), lo, this.#src);
-      const t2 = this.#peek();
-      if (!(t2?.t === "op" && CMP[t2.v]))
-        throw new OmpTypeError(`left bound requires a corresponding right bound in "${this.#src}"`);
-      if (t2.v === ">" || t2.v === ">=")
-        throw new OmpTypeError(`right bound must use < or <= in "${this.#src}"`);
-      this.#pos++;
-      const hi = this.#next();
-      if (hi.t !== "num" && hi.t !== "date")
-        throw new OmpTypeError(`expected bound after comparator in "${this.#src}"`);
-      node = applyBound(node, t2.v, hi.v, this.#src);
-      return this.#eatArraySuffixes(node);
-    }
-    let node = this.#eatDivisor(this.parsePostfix());
-    const t2 = this.#peek();
-    if (t2?.t === "op" && t2.v === "==") {
-      this.#pos++;
-      const limit = this.#next();
-      if (limit.t !== "num" && limit.t !== "bigint" && limit.t !== "date")
-        throw new OmpTypeError(`expected literal after == in "${this.#src}"`);
-      node = applyEquality(node, limit.v, this.#src);
-    } else if (t2?.t === "op" && CMP[t2.v] && (this.#peek(1)?.t === "num" || this.#peek(1)?.t === "date")) {
-      this.#pos++;
-      const limit = this.#next();
-      node = applyBound(node, t2.v, limit.v, this.#src);
-      node = this.#eatArraySuffixes(node);
-    }
-    return node;
-  }
-  #eatDivisor(node) {
-    if (!this.#eatOp("%"))
-      return node;
-    const divisor = this.#next();
-    if (divisor.t !== "num")
-      throw new OmpTypeError(`expected number after % in "${this.#src}"`);
-    if (node.k !== "number")
-      throw new OmpTypeError(`% requires number in "${this.#src}"`);
-    if (!Number.isFinite(divisor.v) || !Number.isInteger(divisor.v) || divisor.v === 0)
-      throw new OmpTypeError(`divisor must be a non-zero integer in "${this.#src}"`);
-    return {
-      ...node,
-      divisor: Math.abs(divisor.v)
-    };
-  }
-  #eatArraySuffixes(node) {
-    for (;; ) {
-      const t = this.#peek();
-      if (!(t?.t === "op" && t.v === "["))
-        return node;
-      this.#pos++;
-      if (!this.#eatOp("]"))
-        throw new OmpTypeError(`expected ']' in "${this.#src}"`);
-      node = {
-        k: "array",
-        el: node
-      };
-    }
-  }
-  parsePostfix() {
-    let node = this.parsePrimary();
-    for (;; ) {
-      const t = this.#peek();
-      if (t?.t === "op" && t.v === "[") {
-        this.#pos++;
-        if (!this.#eatOp("]"))
-          throw new OmpTypeError(`expected ']' in "${this.#src}"`);
-        node = {
-          k: "array",
-          el: node
-        };
-        continue;
-      }
-      if (t?.t === "op" && t.v === "#") {
-        this.#pos++;
-        if (this.#next().t !== "id")
-          throw new OmpTypeError(`expected brand name after # in "${this.#src}"`);
-        continue;
-      }
-      break;
-    }
-    return node;
-  }
-  #parseGenericArguments() {
-    this.#eatOp("<");
-    const arguments_ = [];
-    if (this.#eatOp(">"))
-      return arguments_;
-    for (;; ) {
-      arguments_.push(this.parseUnion());
-      if (this.#eatOp(">"))
-        return arguments_;
-      if (!this.#eatOp(","))
-        throw new OmpTypeError(`expected ',' or '>' in "${this.#src}"`);
-      const next = this.#peek();
-      if (next?.t === "op" && (next.v === "," || next.v === ">"))
-        throw new OmpTypeError(`generic arguments cannot be empty in "${this.#src}"`);
-    }
-  }
-  parsePrimary() {
-    const t = this.#next();
-    if (t.t === "op" && t.v === "(") {
-      const inner = this.parseUnion();
-      if (!this.#eatOp(")"))
-        throw new OmpTypeError(`expected ')' in "${this.#src}"`);
-      return inner;
-    }
-    if (t.t === "str" || t.t === "num" || t.t === "bigint" || t.t === "date")
-      return {
-        k: "lit",
-        v: t.v
-      };
-    if (t.t === "regex")
-      return patternIR(t.v);
-    if (t.t === "id") {
-      if (t.v === "keyof")
-        try {
-          return keyOf2(this.parsePostfix());
-        } catch (error) {
-          if (error instanceof OmpTypeError)
-            throw new OmpTypeError("keyof operand must be an object");
-          throw error;
-        }
-      if (t.v === "Array.liftFrom" && this.#peek()?.t === "op" && this.#peek()?.v === "<") {
-        this.#pos++;
-        const element = this.parsePrimary();
-        if (!this.#eatOp(">"))
-          throw new OmpTypeError(`expected '>' in "${this.#src}"`);
-        const array = {
-          k: "array",
-          el: element,
-          desc: "an object"
-        };
-        return {
-          k: "morph",
-          input: {
-            k: "union",
-            members: [element, array]
-          },
-          fn: (value) => Array.isArray(value) ? value : [value],
-          out: array
-        };
-      }
-      if (t.v === "Record" && this.#peek()?.t === "op" && this.#peek()?.v === "<") {
-        const arguments_ = this.#parseGenericArguments();
-        if (arguments_.length !== 2)
-          throw new OmpTypeError("Record requires two arguments");
-        return {
-          k: "object",
-          props: [],
-          index: arguments_[1],
-          extras: "keep"
-        };
-      }
-      if (this.#peek()?.t === "op" && this.#peek()?.v === "<" && this.#resolve?.hasGeneric?.(t.v)) {
-        const arguments_ = this.#parseGenericArguments();
-        const instantiated = this.#resolve.generic?.(t.v, arguments_);
-        if (!instantiated)
-          throw new OmpTypeError(`unknown generic "${t.v}" in "${this.#src}"`);
-        return instantiated;
-      }
-      const scoped = this.#resolve?.(t.v);
-      const make = KEYWORDS[t.v];
-      const keyword = scoped ?? make?.() ?? keywordIR(t.v);
-      if (!keyword)
-        throw new OmpTypeError(`unknown keyword "${t.v}" in "${this.#src}"`);
-      return keyword;
-    }
-    throw new OmpTypeError(`unexpected token in "${this.#src}"`);
-  }
-}, STRING_DEF_CACHE_MAX = 1024, stringDefCache, isAssignable = () => false, own$1, activeVisits, activeChecks, own, IDENT, CompiledMorphContext = class {
-  #path;
-  #data;
-  constructor(path, data) {
-    this.#path = path;
-    this.#data = data;
-  }
-  error(expectation) {
-    return new OmpErrors(this.#path, expectation, this.#data);
-  }
-  reject(expectation) {
-    return this.error(expectation);
-  }
-}, Builder = class {
-  #lines = [];
-  #refs = [];
-  #activeAliases;
-  #id = 0;
-  next(prefix) {
-    return `${prefix}${this.#id++}`;
-  }
-  push(line) {
-    this.#lines.push(line);
-  }
-  ref(value) {
-    const idx = this.#refs.indexOf(value);
-    if (idx >= 0)
-      return `R[${idx}]`;
-    this.#refs.push(value);
-    return `R[${this.#refs.length - 1}]`;
-  }
-  lit(v) {
-    return litSource(v) ?? this.ref(v);
-  }
-  access(base, key) {
-    return typeof key === "string" && IDENT.test(key) ? `${base}.${key}` : `${base}[${this.lit(key)}]`;
-  }
-  pathExpr(segs) {
-    return `[${segs.map((seg) => ("s" in seg) ? this.lit(seg.s) : seg.d).join(",")}]`;
-  }
-  storedPathExpr(segs) {
-    if (segs.length === 0)
-      return "undefined";
-    if (segs.length === 1) {
-      const seg = segs[0];
-      return "s" in seg ? this.lit(seg.s) : seg.d;
-    }
-    const staticParts = [];
-    for (const seg of segs) {
-      if ("d" in seg)
-        return this.pathExpr(segs);
-      staticParts.push(seg.s);
-    }
-    return this.ref(staticParts);
-  }
-  error(segs, expected, dataExpr) {
-    return `new AE(${this.storedPathExpr(segs)},${JSON.stringify(expected)},${dataExpr})`;
-  }
-  fail(segs, expected, dataExpr) {
-    return `return ${this.error(segs, expected, dataExpr)}`;
-  }
-  appendError(errors, error) {
-    return `if(${errors}===undefined)${errors}=${error};else ${errors}.append(${error});`;
-  }
-  predicate(node, v) {
-    switch (node.k) {
-      case "unknown":
-        return "true";
-      case "null":
-        return `${v}===null`;
-      case "undefined":
-        return `${v}===undefined`;
-      case "boolean":
-        return `typeof ${v}==="boolean"`;
-      case "bigint":
-        return `typeof ${v}==="bigint"`;
-      case "symbol":
-        return `typeof ${v}==="symbol"`;
-      case "never":
-        return "false";
-      case "anyobject":
-        return `(typeof ${v}==="object"&&${v}!==null)`;
-      case "lit":
-        return node.v instanceof Date ? `(${v} instanceof Date&&${v}.valueOf()===${node.v.valueOf()})` : `${v}===${this.lit(node.v)}`;
-      case "instance":
-        return `${v} instanceof ${this.ref(node.ctor)}`;
-      case "string": {
-        let out = `typeof ${v}==="string"`;
-        if (node.min !== undefined)
-          out += `&&${v}.length>=${node.min}`;
-        if (node.max !== undefined)
-          out += `&&${v}.length<=${node.max}`;
-        if (node.url)
-          out += `&&URL.canParse(${v})`;
-        return out;
-      }
-      case "number": {
-        let out = node.int ? `Number.isInteger(${v})` : `Number.isFinite(${v})`;
-        if (node.divisor !== undefined)
-          out += `&&${v}%${node.divisor}===0`;
-        if (node.min !== undefined)
-          out += `&&${v}${node.xmin ? ">" : ">="}${node.min}`;
-        if (node.max !== undefined)
-          out += `&&${v}${node.xmax ? "<" : "<="}${node.max}`;
-        return out;
-      }
-      case "union": {
-        const lits = node.members.filter(isPrimitiveLiteral);
-        if (lits.length > 8) {
-          const values = this.ref(new Set(lits.map((member) => member.v)));
-          const literalNodes = new Set(lits);
-          const rest = node.members.filter((member) => !literalNodes.has(member));
-          let out = `${values}.has(${v})`;
-          for (const m of rest)
-            out += `||(${this.predicate(m, v)})`;
-          return `(${out})`;
-        }
-        return `(${node.members.map((m) => `(${this.predicate(m, v)})`).join("||")})`;
-      }
-      case "intersection":
-        return `(${node.members.map((member) => `(${this.predicate(member, v)})`).join("&&")})`;
-      case "array": {
-        const array = this.next("a");
-        const index = this.next("i");
-        let out = `Array.isArray(${v})`;
-        if (node.min !== undefined)
-          out += `&&${v}.length>=${node.min}`;
-        if (node.max !== undefined)
-          out += `&&${v}.length<=${node.max}`;
-        const item = `${array}[${index}]`;
-        out += `&&((${array})=>{for(let ${index}=0;${index}<${array}.length;${index}++)if(!(${this.predicate(node.el, item)}))return false;return true})(${v})`;
-        return out;
-      }
-      case "object": {
-        const checks = [`typeof ${v}==="object"`, `${v}!==null`];
-        for (const p of node.props) {
-          const av = this.access(v, p.key);
-          const present = `${this.lit(p.key)} in ${v}`;
-          const predicate = this.predicate(p.val, av);
-          checks.push(p.opt || p.hasDefault ? rejectsUndefined(p.val) ? `((${av}!==undefined&&(${predicate}))||!(${present}))` : `(!(${present})||(${predicate}))` : rejectsUndefined(p.val) ? predicate : `((${present})&&(${predicate}))`);
-        }
-        const stringKey = this.next("k");
-        if (node.index !== undefined)
-          checks.push(`(()=>{for(const ${stringKey} in ${v})if(own.call(${v},${stringKey})&&!(${this.predicate(node.index, `${v}[${stringKey}]`)}))return false;return true})()`);
-        if (node.patternIndexes !== undefined)
-          for (const pattern of node.patternIndexes)
-            checks.push(`(()=>{for(const ${stringKey} in ${v})if(own.call(${v},${stringKey})&&(${this.predicate(pattern.key, stringKey)})&&!(${this.predicate(pattern.val, `${v}[${stringKey}]`)}))return false;return true})()`);
-        if (node.symbolIndex !== undefined) {
-          const symbol = this.next("s");
-          checks.push(`(()=>{for(const ${symbol} of Object.getOwnPropertySymbols(${v}))if(Object.prototype.propertyIsEnumerable.call(${v},${symbol})&&!(${this.predicate(node.symbolIndex, `${v}[${symbol}]`)}))return false;return true})()`);
-        }
-        if (node.extras === "reject") {
-          const patternMatch = node.patternIndexes?.map((pattern) => `(${this.predicate(pattern.key, stringKey)})`).join("||") ?? "false";
-          if (node.index === undefined)
-            checks.push(`(()=>{for(const ${stringKey} in ${v})if(own.call(${v},${stringKey})&&!(${this.declaredCheck(node.props, stringKey)})&&!(${patternMatch}))return false;return true})()`);
-          if (node.symbolIndex === undefined) {
-            const symbol = this.next("s");
-            checks.push(`(()=>{for(const ${symbol} of Object.getOwnPropertySymbols(${v}))if(Object.prototype.propertyIsEnumerable.call(${v},${symbol})&&!(${this.declaredCheck(node.props, symbol)}))return false;return true})()`);
-          }
-        }
-        return `(${checks.join("&&")})`;
-      }
-      case "sub":
-        return `!(${this.ref(node.schema.run)}(${v}) instanceof AE)`;
-      case "refine":
-        if (node.check !== undefined)
-          return `(${this.predicate(node.base, v)})&&${this.ref(node.check)}(${v})`;
-        return `!(${this.ref(boundWalk(node))}(${v}) instanceof AE)`;
-      default:
-        return `!(${this.ref(boundWalk(node))}(${v}) instanceof AE)`;
-    }
-  }
-  declaredCheck(props, keyVar) {
-    if (props.length === 0)
-      return "false";
-    if (props.length > 6)
-      return `${this.ref(new Set(props.map((p) => p.key)))}.has(${keyVar})`;
-    return `(${props.map((p) => `${keyVar}===${this.lit(p.key)}`).join("||")})`;
-  }
-  emitCollectDelegate(node, v, segs, errors, brk, out) {
-    const sub = node.k === "sub";
-    const runner = sub ? node.schema.run : boundWalk(node);
-    const result = this.next("r");
-    const args = segs.length > 0 ? `${v},${this.pathExpr(segs)}` : v;
-    this.push(`const ${result}=${this.ref(runner)}(${args});`);
-    const failure = sub && segs.length > 0 ? `PF(${result},${this.pathExpr(segs)})` : result;
-    this.push(`if(${result} instanceof AE){${this.appendError(errors, failure)}${brk === undefined ? "" : `break ${brk};`}}`);
-    if (out !== undefined)
-      this.push(`${out}=${result};`);
-  }
-  markErrors(errors) {
-    const mark = this.next("n");
-    this.push(`const ${mark}=${errors}===void 0?0:${errors}.length;`);
-    return mark;
-  }
-  guardGrowth(errors, mark, brk) {
-    this.push(`if((${errors}===void 0?0:${errors}.length)!==${mark})break ${brk};`);
-  }
-  emitCollectCheck(node, v, segs, errors, failureData = v) {
-    if (node.cfg !== undefined || node.k === "refine") {
-      this.emitCollectDelegate(node, v, segs, errors);
-      return;
-    }
-    switch (node.k) {
-      case "unknown":
-        return;
-      case "array": {
-        this.push(`if(!Array.isArray(${v})){${this.appendError(errors, this.error(segs, "an array", failureData))}}`);
-        if (node.min !== undefined)
-          this.push(`else if(${v}.length<${node.min}){${this.appendError(errors, this.error(segs, `at least length ${node.min}`, `${v}.length`))}}`);
-        if (node.max !== undefined)
-          this.push(`else if(${v}.length>${node.max}){${this.appendError(errors, this.error(segs, `at most length ${node.max}`, `${v}.length`))}}`);
-        this.push("else{");
-        const index = this.next("i");
-        this.push(`for(let ${index}=0;${index}<${v}.length;${index}++){`);
-        this.emitCollectCheck(node.el, `${v}[${index}]`, [...segs, { d: index }], errors);
-        this.push("}}");
-        return;
-      }
-      case "tuple": {
-        this.push(`if(!Array.isArray(${v})){${this.appendError(errors, this.error(segs, "an array", failureData))}}else{`);
-        const requiredPrefix = node.prefix.filter((item) => !item.opt && !item.hasDefault).length;
-        const minimum = requiredPrefix + node.postfix.length;
-        const maximum = node.prefix.length + node.postfix.length;
-        if (minimum > 0)
-          this.push(`if(${v}.length<${minimum}){${this.appendError(errors, this.error(segs, `an array of at least length ${minimum}`, failureData))}}else{`);
-        if (node.variadic === undefined)
-          this.push(`if(${v}.length>${maximum}){${this.appendError(errors, this.error(segs, `an array of at most length ${maximum}`, failureData))}}else{`);
-        let postfixStart = `${v}.length`;
-        if (node.postfix.length > 0) {
-          postfixStart = this.next("p");
-          this.push(`const ${postfixStart}=${v}.length-${node.postfix.length};`);
-        }
-        let prefixCount = String(node.prefix.length);
-        if (requiredPrefix !== node.prefix.length) {
-          prefixCount = this.next("n");
-          this.push(`const ${prefixCount}=Math.min(${node.prefix.length},${postfixStart});`);
-        }
-        for (let index = 0;index < node.prefix.length; index++) {
-          if (index >= requiredPrefix)
-            this.push(`if(${index}<${prefixCount}){`);
-          this.emitCollectCheck(node.prefix[index].val, `${v}[${index}]`, [...segs, { d: String(index) }], errors);
-          if (index >= requiredPrefix)
-            this.push("}");
-        }
-        if (node.variadic !== undefined) {
-          const index = this.next("i");
-          this.push(`for(let ${index}=${prefixCount};${index}<${postfixStart};${index}++){`);
-          this.emitCollectCheck(node.variadic, `${v}[${index}]`, [...segs, { d: index }], errors);
-          this.push("}");
-        }
-        for (let index = 0;index < node.postfix.length; index++) {
-          const inputIndex = index === 0 ? postfixStart : `${postfixStart}+${index}`;
-          this.emitCollectCheck(node.postfix[index], `${v}[${inputIndex}]`, [...segs, { d: inputIndex }], errors);
-        }
-        if (node.variadic === undefined)
-          this.push("}");
-        if (minimum > 0)
-          this.push("}");
-        this.push("}");
-        return;
-      }
-      case "object":
-        if (node.patternIndexes !== undefined || node.symbolIndex !== undefined || node.props.some((prop) => typeof prop.key === "symbol")) {
-          this.emitCollectDelegate(node, v, segs, errors);
-          return;
-        }
-        this.push(`if(typeof ${v}!=="object"||${v}===null){${this.appendError(errors, this.error(segs, "an object", failureData))}}else{`);
-        for (const prop of node.props) {
-          const present = `${this.lit(prop.key)} in ${v}`;
-          const propSegs = [...segs, { s: prop.key }];
-          if (prop.opt || prop.hasDefault) {
-            this.push(`if(${present}){`);
-            this.emitCollectCheck(prop.val, this.access(v, prop.key), propSegs, errors);
-            this.push("}");
-          } else {
-            this.push(`if(!(${present})){${this.appendError(errors, this.error(propSegs, expectedOf(prop.val), "M"))}}else{`);
-            this.emitCollectCheck(prop.val, this.access(v, prop.key), propSegs, errors);
-            this.push("}");
-          }
-        }
-        if (node.index !== undefined) {
-          const key = this.next("k");
-          this.push(`for(const ${key} in ${v})if(own.call(${v},${key})){`);
-          this.emitCollectCheck(node.index, `${v}[${key}]`, [...segs, { d: key }], errors);
-          this.push("}");
-        } else if (node.extras === "reject") {
-          const key = this.next("k");
-          this.push(`for(const ${key} in ${v})if(own.call(${v},${key})&&!(${this.declaredCheck(node.props, key)})){`);
-          this.push(this.appendError(errors, this.error([...segs, { d: key }], "removed", `${v}[${key}]`)));
-          this.push("}");
-        }
-        if (node.extras === "reject") {
-          const symbol = this.next("s");
-          this.push(`for(const ${symbol} of Object.getOwnPropertySymbols(${v}))if(Object.prototype.propertyIsEnumerable.call(${v},${symbol})&&!(${this.declaredCheck(node.props, symbol)})){${this.appendError(errors, this.error([...segs, { d: symbol }], "removed", `${v}[${symbol}]`))}}`);
-        }
-        this.push("}");
-        return;
-      case "union": {
-        const failure = node.members.some(canRefineUnionFailure) ? `UF(${this.ref(node)},${failureData},${this.pathExpr(segs)},${JSON.stringify(expectedOf(node))})` : this.error(segs, expectedOf(node), failureData);
-        this.push(`if(!(${this.predicate(node, v)})){${this.appendError(errors, failure)}}`);
-        return;
-      }
-      case "string":
-        this.push(`if(typeof ${v}!=="string"){${this.appendError(errors, this.error(segs, "a string", failureData))}}`);
-        if (node.min !== undefined)
-          this.push(`else if(${v}.length<${node.min}){${this.appendError(errors, this.error(segs, `at least length ${node.min}`, `${v}.length`))}}`);
-        if (node.max !== undefined)
-          this.push(`else if(${v}.length>${node.max}){${this.appendError(errors, this.error(segs, `at most length ${node.max}`, `${v}.length`))}}`);
-        if (node.url)
-          this.push(`else if(!URL.canParse(${v})){${this.appendError(errors, this.error(segs, "a URL string", failureData))}}`);
-        return;
-      case "number":
-        this.push(`if(typeof ${v}!=="number"||!Number.isFinite(${v})){${this.appendError(errors, this.error(segs, node.int ? "an integer" : "a number", failureData))}}else{`);
-        if (node.int)
-          this.push(`if(!Number.isInteger(${v})){${this.appendError(errors, this.error(segs, "an integer", failureData))}}`);
-        if (node.divisor !== undefined)
-          this.push(`if(${v}%${node.divisor}!==0){${this.appendError(errors, this.error(segs, `a number divisible by ${node.divisor}`, failureData))}}`);
-        if (node.min !== undefined) {
-          const expected = node.min === 0 ? node.xmin ? "positive" : "non-negative" : `a number ${node.xmin ? "more than" : "at least"} ${node.min}`;
-          this.push(`if(${v}${node.xmin ? "<=" : "<"}${node.min}){${this.appendError(errors, this.error(segs, expected, failureData))}}`);
-        }
-        if (node.max !== undefined) {
-          const expected = node.max === 0 ? node.xmax ? "negative" : "non-positive" : `a number ${node.xmax ? "less than" : "at most"} ${node.max}`;
-          this.push(`if(${v}${node.xmax ? ">=" : ">"}${node.max}){${this.appendError(errors, this.error(segs, expected, failureData))}}`);
-        }
-        this.push("}");
-        return;
-      case "lit":
-        if (node.v !== null && typeof node.v === "object" && !(node.v instanceof Date) || typeof node.v === "function")
-          this.emitCollectDelegate(node, v, segs, errors);
-        else
-          this.push(`if(!(${this.predicate(node, v)})){${this.appendError(errors, this.error(segs, expectedOf(node), failureData))}}`);
-        return;
-      case "intersection":
-      case "sub":
-        this.emitCollectDelegate(node, v, segs, errors);
-        return;
-      case "null":
-      case "undefined":
-      case "boolean":
-      case "bigint":
-      case "symbol":
-      case "never":
-      case "anyobject":
-      case "instance":
-        this.push(`if(!(${this.predicate(node, v)})){${this.appendError(errors, this.error(segs, expectedOf(node), failureData))}}`);
-        return;
-      default:
-        this.emitCollectDelegate(node, v, segs, errors);
-    }
-  }
-  emitTupleShape(node, v, segs, errors, brk, failureData) {
-    this.push(`if(!Array.isArray(${v})){${this.appendError(errors, this.error(segs, "an array", failureData))}break ${brk};}`);
-    const requiredPrefix = node.prefix.filter((item) => !item.opt && !item.hasDefault).length;
-    const minimum = requiredPrefix + node.postfix.length;
-    if (minimum > 0)
-      this.push(`if(${v}.length<${minimum}){${this.appendError(errors, this.error(segs, `an array of at least length ${minimum}`, failureData))}break ${brk};}`);
-    if (node.variadic === undefined) {
-      const maximum = node.prefix.length + node.postfix.length;
-      this.push(`if(${v}.length>${maximum}){${this.appendError(errors, this.error(segs, `an array of at most length ${maximum}`, failureData))}break ${brk};}`);
-    }
-    let postfixStart = `${v}.length`;
-    if (node.postfix.length > 0) {
-      postfixStart = this.next("p");
-      this.push(`const ${postfixStart}=${v}.length-${node.postfix.length};`);
-    }
-    let prefixCount = String(node.prefix.length);
-    if (requiredPrefix !== node.prefix.length) {
-      prefixCount = this.next("n");
-      this.push(`const ${prefixCount}=Math.min(${node.prefix.length},${postfixStart});`);
-    }
-    return {
-      postfixStart,
-      prefixCount,
-      requiredPrefix
-    };
-  }
-  emitDefaultFill(val, def, isFactory, target, segs, errors) {
-    if (isFactory && typeof def === "function") {
-      const candidate = this.next("d");
-      const resolved = this.next("t");
-      const label = this.next("L");
-      this.push(`const ${candidate}=${this.ref(def)}();let ${resolved};${label}:{`);
-      this.emitCollectProduce(val, candidate, segs, resolved, errors, label);
-      this.push(`${target}=${resolved};}`);
-    } else
-      this.push(`${target}=${litSource(def) ?? `MD(${this.ref(def)})`};`);
-  }
-  emitCollectProduce(node, v, segs, out, errors, brk, failureData = v) {
-    if (node.cfg !== undefined || node.k === "refine") {
-      this.emitCollectDelegate(node, v, segs, errors, brk, out);
-      return;
-    }
-    if (!hasMorph(node)) {
-      this.emitCollectCheck(node, v, segs, errors, failureData);
-      this.push(`${out}=${v};`);
-      return;
-    }
-    switch (node.k) {
-      case "sub":
-        this.emitCollectDelegate(node, v, segs, errors, brk, out);
-        return;
-      case "morph": {
-        const input = this.next("t");
-        this.push(`let ${input};`);
-        const mark = this.markErrors(errors);
-        this.emitCollectProduce(node.input, v, segs, input, errors, brk, failureData);
-        this.guardGrowth(errors, mark, brk);
-        const context = this.next("c");
-        const result = this.next("r");
-        this.push(`const ${context}=new MC(${this.storedPathExpr(segs)},${input});`);
-        this.push(`const ${result}=${this.ref(node.fn)}(${input},${context});`);
-        this.push(`if(${result} instanceof AE){${this.appendError(errors, result)}break ${brk};}`);
-        if (node.out === undefined)
-          this.push(`${out}=${result};`);
-        else
-          this.emitCollectProduce(node.out, result, segs, out, errors, brk);
-        return;
-      }
-      case "alias": {
-        let active = this.#activeAliases;
-        if (active === undefined) {
-          active = /* @__PURE__ */ new Set;
-          this.#activeAliases = active;
-        }
-        if (active.has(node)) {
-          this.emitCollectDelegate(node, v, segs, errors, brk, out);
-          return;
-        }
-        active.add(node);
-        try {
-          this.emitCollectProduce(node.resolve(), v, segs, out, errors, brk, failureData);
-        } finally {
-          active.delete(node);
-        }
-        return;
-      }
-      case "union": {
-        const ok = this.next("u");
-        this.push(`let ${ok}=false;`);
-        const label = this.next("b");
-        this.push(`${label}:{`);
-        for (const m of node.members)
-          if (m.k !== "sub" && !hasMorph(m))
-            this.push(`if(${this.predicate(m, v)}){${out}=${v};${ok}=true;break ${label};}`);
-        for (const m of node.members)
-          if (m.k === "sub" || hasMorph(m)) {
-            const runner = m.k === "sub" ? m.schema.run : m.k === "alias" ? boundWalk(m) : compile(m);
-            const r = this.next("r");
-            this.push(`const ${r}=${this.ref(runner)}(${v});`);
-            this.push(`if(!(${r} instanceof AE)){${out}=${r};${ok}=true;break ${label};}`);
-          }
-        this.push("}");
-        const failure = `UF(${this.ref(node)},${failureData},${this.pathExpr(segs)},${JSON.stringify(expectedOf(node))})`;
-        this.push(`if(!${ok}){${this.appendError(errors, failure)}break ${brk};}`);
-        return;
-      }
-      case "array": {
-        this.push(`if(!Array.isArray(${v})){${this.appendError(errors, this.error(segs, "an array", failureData))}break ${brk};}`);
-        if (node.min !== undefined)
-          this.push(`if(${v}.length<${node.min}){${this.appendError(errors, this.error(segs, `at least length ${node.min}`, `${v}.length`))}break ${brk};}`);
-        if (node.max !== undefined)
-          this.push(`if(${v}.length>${node.max}){${this.appendError(errors, this.error(segs, `at most length ${node.max}`, `${v}.length`))}break ${brk};}`);
-        const array = this.next("a");
-        const index = this.next("i");
-        const input = this.next("x");
-        const element = this.next("t");
-        const label = this.next("L");
-        this.push(`const ${array}=new Array(${v}.length);`);
-        this.push(`for(let ${index}=0;${index}<${v}.length;${index}++){const ${input}=${v}[${index}];let ${element};${label}:{`);
-        this.emitCollectProduce(node.el, input, [...segs, { d: index }], element, errors, label);
-        this.push(`${array}[${index}]=${element};}}`);
-        this.push(`${out}=${array};`);
-        return;
-      }
-      case "tuple": {
-        const { postfixStart, prefixCount, requiredPrefix } = this.emitTupleShape(node, v, segs, errors, brk, failureData);
-        const tuple = this.next("a");
-        this.push(`const ${tuple}=[...${v}];`);
-        for (let index = 0;index < node.prefix.length; index++) {
-          const item = node.prefix[index];
-          const itemSegs = [...segs, { s: index }];
-          const input = `${v}[${index}]`;
-          const output = `${tuple}[${index}]`;
-          const label = this.next("L");
-          if (index >= requiredPrefix)
-            this.push(`if(${index}<${prefixCount}){`);
-          this.push(`${label}:{`);
-          if (hasMorph(item.val)) {
-            const temporary = this.next("t");
-            this.push(`let ${temporary};`);
-            this.emitCollectProduce(item.val, input, itemSegs, temporary, errors, label);
-            this.push(`${output}=${temporary};`);
-          } else
-            this.emitCollectCheck(item.val, input, itemSegs, errors);
-          this.push("}");
-          if (index >= requiredPrefix) {
-            if (item.hasDefault) {
-              this.push("}else{");
-              this.emitDefaultFill(item.val, item.def, item.defFactory === true, output, itemSegs, errors);
-              this.push("}");
-            } else
-              this.push("}");
-          }
-        }
-        if (node.variadic !== undefined) {
-          const index = this.next("i");
-          const input = this.next("x");
-          const label = this.next("L");
-          this.push(`for(let ${index}=${prefixCount};${index}<${postfixStart};${index}++){const ${input}=${v}[${index}];${label}:{`);
-          if (hasMorph(node.variadic)) {
-            const temporary = this.next("t");
-            this.push(`let ${temporary};`);
-            this.emitCollectProduce(node.variadic, input, [...segs, { d: index }], temporary, errors, label);
-            this.push(`${tuple}[${index}]=${temporary};`);
-          } else
-            this.emitCollectCheck(node.variadic, input, [...segs, { d: index }], errors);
-          this.push("}}");
-        }
-        for (let index = 0;index < node.postfix.length; index++) {
-          const inputIndex = index === 0 ? postfixStart : `${postfixStart}+${index}`;
-          const input = `${v}[${inputIndex}]`;
-          const item = node.postfix[index];
-          const label = this.next("L");
-          this.push(`${label}:{`);
-          if (hasMorph(item)) {
-            const temporary = this.next("t");
-            this.push(`let ${temporary};`);
-            this.emitCollectProduce(item, input, [...segs, { d: inputIndex }], temporary, errors, label);
-            this.push(`${tuple}[${inputIndex}]=${temporary};`);
-          } else
-            this.emitCollectCheck(item, input, [...segs, { d: inputIndex }], errors);
-          this.push("}");
-        }
-        this.push(`${out}=${tuple};`);
-        return;
-      }
-      case "object": {
-        if (node.patternIndexes !== undefined || node.symbolIndex !== undefined || node.props.some((prop) => typeof prop.key === "symbol")) {
-          this.emitCollectDelegate(node, v, segs, errors, brk, out);
-          return;
-        }
-        this.push(`if(typeof ${v}!=="object"||${v}===null){${this.appendError(errors, this.error(segs, "an object", failureData))}break ${brk};}`);
-        const object = this.next("o");
-        const fresh = node.extras === "delete" && node.index === undefined;
-        this.push(fresh ? `const ${object}={};` : `const ${object}={...${v}};`);
-        for (const prop of node.props) {
-          const present = `${this.lit(prop.key)} in ${v}`;
-          const propSegs = [...segs, { s: prop.key }];
-          const input = this.access(v, prop.key);
-          const output = this.access(object, prop.key);
-          const label = this.next("L");
-          this.push(`if(!(${present})){`);
-          if (prop.hasDefault)
-            this.emitDefaultFill(prop.val, prop.def, prop.defFactory === true, output, propSegs, errors);
-          else if (!prop.opt)
-            this.push(this.appendError(errors, this.error(propSegs, expectedOf(prop.val), "M")));
-          this.push(`}else{${label}:{`);
-          if (hasMorph(prop.val)) {
-            const temporary = this.next("t");
-            this.push(`let ${temporary};`);
-            this.emitCollectProduce(prop.val, input, propSegs, temporary, errors, label);
-            this.push(`${output}=${temporary};`);
-          } else {
-            this.emitCollectCheck(prop.val, input, propSegs, errors);
-            if (fresh)
-              this.push(`${output}=${input};`);
-          }
-          this.push("}}");
-        }
-        if (node.index !== undefined) {
-          const key = this.next("k");
-          const label = this.next("L");
-          this.push(`for(const ${key} in ${v})if(own.call(${v},${key})){${label}:{`);
-          if (hasMorph(node.index)) {
-            const temporary = this.next("t");
-            this.push(`let ${temporary};`);
-            this.emitCollectProduce(node.index, `${v}[${key}]`, [...segs, { d: key }], temporary, errors, label);
-            this.push(`${object}[${key}]=${temporary};`);
-          } else
-            this.emitCollectCheck(node.index, `${v}[${key}]`, [...segs, { d: key }], errors);
-          this.push("}}");
-        } else if (node.extras === "reject") {
-          const key = this.next("k");
-          this.push(`for(const ${key} in ${v})if(own.call(${v},${key})&&!(${this.declaredCheck(node.props, key)})){${this.appendError(errors, this.error([...segs, { d: key }], "removed", `${v}[${key}]`))}}`);
-        }
-        if (node.extras === "reject") {
-          const symbol = this.next("s");
-          this.push(`for(const ${symbol} of Object.getOwnPropertySymbols(${v}))if(Object.prototype.propertyIsEnumerable.call(${v},${symbol})&&!(${this.declaredCheck(node.props, symbol)})){${this.appendError(errors, this.error([...segs, { d: symbol }], "removed", `${v}[${symbol}]`))}}`);
-        }
-        this.push(`${out}=${object};`);
-        return;
-      }
-      case "intersection": {
-        const current = this.next("t");
-        this.push(`let ${current}=${v};`);
-        const mark = this.markErrors(errors);
-        for (let index = 0;index < node.members.length; index++) {
-          if (index > 0)
-            this.guardGrowth(errors, mark, brk);
-          const member = node.members[index];
-          if (hasMorph(member))
-            this.emitCollectProduce(member, current, segs, current, errors, brk);
-          else
-            this.emitCollectCheck(member, current, segs, errors);
-        }
-        this.push(`${out}=${current};`);
-        return;
-      }
-      default:
-        this.emitCollectDelegate(node, v, segs, errors, brk, out);
-    }
-  }
-  build(ir) {
-    const errors = this.next("e");
-    let ret;
-    if (hasMorph(ir)) {
-      const label = this.next("L");
-      this.push(`let ${errors};let o;${label}:{`);
-      this.emitCollectProduce(ir, "v", [], "o", errors, label);
-      this.push("}");
-      ret = "o";
-    } else {
-      this.push(`let ${errors};`);
-      this.emitCollectCheck(ir, "v", [], errors);
-      ret = "v";
-    }
-    this.push(`if(${errors}!==undefined)return ${errors};`);
-    const src = `return function(v){${this.#lines.join("")}return ${ret}}`;
-    return new Function("R", "AE", "M", "PF", "UF", "MC", "own", "MD", src)(this.#refs, OmpErrors, MISSING, prefixErrors, unionFail, CompiledMorphContext, own, materializeDefault);
-  }
-  emitAllows(node, v) {
-    switch (node.k) {
-      case "array": {
-        const array = this.next("a");
-        const index = this.next("i");
-        this.push(`const ${array}=${v};if(!Array.isArray(${array}))return false;`);
-        if (node.min !== undefined)
-          this.push(`if(${array}.length<${node.min})return false;`);
-        if (node.max !== undefined)
-          this.push(`if(${array}.length>${node.max})return false;`);
-        this.push(`for(let ${index}=0;${index}<${array}.length;${index}++){`);
-        this.emitAllows(node.el, `${array}[${index}]`);
-        this.push("}");
-        return;
-      }
-      case "object": {
-        const object = this.next("o");
-        this.push(`const ${object}=${v};if(typeof ${object}!=="object"||${object}===null)return false;`);
-        for (const prop of node.props) {
-          const value = this.next("p");
-          const present = `${this.lit(prop.key)} in ${object}`;
-          this.push(`const ${value}=${this.access(object, prop.key)};`);
-          if (prop.opt || prop.hasDefault) {
-            if (rejectsUndefined(prop.val)) {
-              this.push(`if(${value}!==undefined){`);
-              this.emitAllows(prop.val, value);
-              this.push(`}else if(${present})return false;`);
-            } else {
-              this.push(`if(${present}){`);
-              this.emitAllows(prop.val, value);
-              this.push("}");
-            }
-          } else {
-            if (!rejectsUndefined(prop.val))
-              this.push(`if(!(${present}))return false;`);
-            this.emitAllows(prop.val, value);
-          }
-        }
-        const stringKey = this.next("k");
-        if (node.index !== undefined) {
-          this.push(`for(const ${stringKey} in ${object}){if(!own.call(${object},${stringKey}))continue;`);
-          this.emitAllows(node.index, `${object}[${stringKey}]`);
-          this.push("}");
-        }
-        if (node.patternIndexes !== undefined)
-          for (const pattern of node.patternIndexes)
-            this.push(`for(const ${stringKey} in ${object})if(own.call(${object},${stringKey})&&(${this.predicate(pattern.key, stringKey)})&&!(${this.predicate(pattern.val, `${object}[${stringKey}]`)}))return false;`);
-        if (node.symbolIndex !== undefined) {
-          const symbol = this.next("s");
-          this.push(`for(const ${symbol} of Object.getOwnPropertySymbols(${object})){if(!Object.prototype.propertyIsEnumerable.call(${object},${symbol}))continue;`);
-          this.emitAllows(node.symbolIndex, `${object}[${symbol}]`);
-          this.push("}");
-        }
-        if (node.extras === "reject") {
-          const patternMatch = node.patternIndexes?.map((pattern) => `(${this.predicate(pattern.key, stringKey)})`).join("||") ?? "false";
-          if (node.index === undefined)
-            this.push(`for(const ${stringKey} in ${object})if(own.call(${object},${stringKey})&&!(${this.declaredCheck(node.props, stringKey)})&&!(${patternMatch}))return false;`);
-          if (node.symbolIndex === undefined) {
-            const symbol = this.next("s");
-            this.push(`for(const ${symbol} of Object.getOwnPropertySymbols(${object}))if(Object.prototype.propertyIsEnumerable.call(${object},${symbol})&&!(${this.declaredCheck(node.props, symbol)}))return false;`);
-          }
-        }
-        return;
-      }
-      case "union": {
-        const sources = [];
-        for (const member of node.members) {
-          if (!isPrimitiveLiteral(member))
-            break;
-          const source = litSource(member.v);
-          if (source === undefined)
-            break;
-          sources.push(source);
-        }
-        if (sources.length === node.members.length && sources.length >= 4) {
-          this.push(`switch(${v}){${sources.map((source) => `case ${source}:`).join("")}break;default:return false;}`);
-          return;
-        }
-        this.push(`if(!(${this.predicate(node, v)}))return false;`);
-        return;
-      }
-      default:
-        this.push(`if(!(${this.predicate(node, v)}))return false;`);
-    }
-  }
-  buildAllows(ir) {
-    this.emitAllows(ir, "v");
-    const src = `return function(v){${this.#lines.join("")}return true}`;
-    return new Function("R", "AE", "own", src)(this.#refs, OmpErrors, own);
-  }
-}, kWalk, jitBlocked = false, compiledCache, allowsCache, Ctx = class {
-  expectation;
-  errors;
-  path;
-  #data;
-  constructor(data, path = []) {
-    this.#data = data;
-    this.path = path.map((key) => typeof key === "symbol" ? String(key) : key);
-  }
-  error(input) {
-    const detail = typeof input === "string" ? { expected: input } : input;
-    const error = OmpErrors.single([...detail.path ?? detail.relativePath ?? []], detail.expected, this.#data, {
-      preserveActual: true,
-      ...Object.hasOwn(detail, "actual") ? { actual: String(detail.actual) } : {}
-    });
-    if (this.errors)
-      this.errors.append(error);
-    else
-      this.errors = error;
-    return error;
-  }
-  mustBe(expectation) {
-    this.expectation = expectation;
-    return false;
-  }
-  reject(input) {
-    if (typeof input === "string") {
-      this.expectation = input;
-      return false;
-    }
-    this.error(input);
-    return false;
-  }
-}, kBase, kSteps, EMPTY_STEPS, EMPTY_META, ARK_COMPAT_SCOPE, JIT_THRESHOLD = 3, OPAQUE_OUTPUT_IR, typeMethods, allowsMethod, assertMethod, fromMethod, kIntersections, GENERIC_META, matchBuilder, MODULE_SCOPE, answered, choiceSchema, textSchema, decimal, numberSchema, QuizQuestion_vue_vue_type_script_setup_true_lang_default, _sfc_setup$26, QuizQuestion_default, QuizBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$25, QuizBody_default, ResultTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$24, ResultTable_default, CodeEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$23, CodeEntry_default, ResultTimeline_vue_vue_type_script_setup_true_lang_default, _sfc_setup$22, ResultTimeline_default, ResultEntries_vue_vue_type_script_setup_true_lang_default, _sfc_setup$21, ResultEntries_default, ResultFiles_vue_vue_type_script_setup_true_lang_default, _sfc_setup$20, ResultFiles_default, ListItems, FormInputs, ContainerKey, useSelect = () => useHandle(select), parts, anyValue, Select, SelectTrigger, unselected, SelectValue, SelectContent, SelectItem, SelectItemIndicator, itemDecorations, SelectGroup, SelectGroupLabel, SelectSeparator, SelectItems, listParts, ReaderSelect_vue_vue_type_script_setup_true_lang_default, _sfc_setup$19, ReaderSelect_default, object2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v), title = (s) => s.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()), tokens = (text) => text.match(/\p{L}[\p{L}\p{M}'\u2019]*|\p{N}+(?:[.,]\p{N}+)*|\s+|[^]/gu) ?? [], ResultChanges_vue_vue_type_script_setup_true_lang_default, _sfc_setup$18, ResultChanges_default, ResultBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$17, ResultBlock_default, ReaderSources_vue_vue_type_script_setup_true_lang_default, _sfc_setup$16, ReaderSources_default, BackgroundBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$15, BackgroundBlock_default, AssumedBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$14, AssumedBlock_default, AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$13, AnswerReadingBlock_default, SummaryDecision_vue_vue_type_script_setup_true_lang_default, _sfc_setup$12, SummaryDecision_default, SummaryBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$11, SummaryBlock_default, ReadingEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$10, ReadingEntry_default, AnswerRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$9, AnswerRow_default, RoundHeader_vue_vue_type_script_setup_true_lang_default, _sfc_setup$8, RoundHeader_default, FinishedAttemptsRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$7, FinishedAttemptsRow_default, StageEntryRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$6, StageEntryRow_default, StageReading_vue_vue_type_script_setup_true_lang_default, _sfc_setup$5, StageReading_default, StagePanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$4, StagePanel_default, TopicLinks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$3, TopicLinks_default, app_vue_vue_type_script_setup_true_lang_default, _sfc_setup$2, app_default, _sfc_main$1, _sfc_setup$1, IslandRenderer = () => null, _sfc_main3, _sfc_setup3, entry$1 = async function createNuxtAppServer(ssrContext) {
+text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, DiagramFigure_default, caption = "Tickets and what blocks what. Green is done, red is blocked, plain ones wait.", WayfinderMap_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, WayfinderMap_default, DecidedRows_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, DecidedRows_default, OverviewDecided_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, OverviewDecided_default, FlowOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, FlowOverview_default, QuestionRound_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, QuestionRound_default, QuestionAnswer_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, QuestionAnswer_default, EarlierAttempt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$51, EarlierAttempt_default, FigureSource_vue_vue_type_script_setup_true_lang_default, _sfc_setup$50, FigureSource_default, FigureCaption_vue_vue_type_script_setup_true_lang_default, _sfc_setup$49, FigureCaption_default, FigureList_vue_vue_type_script_setup_true_lang_default, _sfc_setup$48, FigureList_default, QuestionFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$47, QuestionFigure_default, QuestionFigures_vue_vue_type_script_setup_true_lang_default, _sfc_setup$46, QuestionFigures_default, QuestionTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$45, QuestionTable_default, OptionPreview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$44, OptionPreview_default, QuestionOptions_vue_vue_type_script_setup_true_lang_default, _sfc_setup$43, QuestionOptions_default, QuestionBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$42, QuestionBlock_default, QuestionRecord_vue_vue_type_script_setup_true_lang_default, _sfc_setup$41, QuestionRecord_default, EntryAsks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$40, EntryAsks_default, CodeFrame_vue_vue_type_script_setup_true_lang_default, _sfc_setup$39, CodeFrame_default, ArtifactView_vue_vue_type_script_setup_true_lang_default, _sfc_setup$38, ArtifactView_default, VideoFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$37, VideoFigure_default, AttachmentFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$36, AttachmentFigure_default, ReviewRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$35, ReviewRow_default, SourceExcerpt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$34, SourceExcerpt_default, ReviewFinding_vue_vue_type_script_setup_true_lang_default, _sfc_setup$33, ReviewFinding_default, ReviewSummary_vue_vue_type_script_setup_true_lang_default, _sfc_setup$32, ReviewSummary_default, DocumentBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$31, DocumentBody_default, demoControl = "demo-control border border-flow-line bg-flow-muted text-small text-flow-text", DemoBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$30, DemoBody_default, DemoRows_vue_vue_type_script_setup_true_lang_default, _sfc_setup$29, DemoRows_default, paragraphs = (text) => prose(text).replace(/<p>\*\*((?:[^*<]|<code>[^<]*<\/code>)+)\*\*/g, "<p><strong>$1</strong>"), statusStates, ComparisonBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$28, ComparisonBody_default, MetricsBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$27, MetricsBody_default, QuizBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$26, QuizBody_default, ScriptBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$25, ScriptBody_default, ResultTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$24, ResultTable_default, CodeEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$23, CodeEntry_default, ResultTimeline_vue_vue_type_script_setup_true_lang_default, _sfc_setup$22, ResultTimeline_default, ResultEntries_vue_vue_type_script_setup_true_lang_default, _sfc_setup$21, ResultEntries_default, ResultFiles_vue_vue_type_script_setup_true_lang_default, _sfc_setup$20, ResultFiles_default, ListItems, FormInputs, ContainerKey, useSelect = () => useHandle(select), parts, anyValue, Select, SelectTrigger, unselected, SelectValue, SelectContent, SelectItem, SelectItemIndicator, itemDecorations, SelectGroup, SelectGroupLabel, SelectSeparator, SelectItems, listParts, ReaderSelect_vue_vue_type_script_setup_true_lang_default, _sfc_setup$19, ReaderSelect_default, object2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v), title = (s) => s.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()), tokens = (text) => text.match(/\p{L}[\p{L}\p{M}'\u2019]*|\p{N}+(?:[.,]\p{N}+)*|\s+|[^]/gu) ?? [], ResultChanges_vue_vue_type_script_setup_true_lang_default, _sfc_setup$18, ResultChanges_default, ResultBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$17, ResultBlock_default, ReaderSources_vue_vue_type_script_setup_true_lang_default, _sfc_setup$16, ReaderSources_default, BackgroundBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$15, BackgroundBlock_default, AssumedBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$14, AssumedBlock_default, AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$13, AnswerReadingBlock_default, SummaryDecision_vue_vue_type_script_setup_true_lang_default, _sfc_setup$12, SummaryDecision_default, SummaryBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$11, SummaryBlock_default, ReadingEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$10, ReadingEntry_default, AnswerRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$9, AnswerRow_default, RoundHeader_vue_vue_type_script_setup_true_lang_default, _sfc_setup$8, RoundHeader_default, FinishedAttemptsRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$7, FinishedAttemptsRow_default, StageEntryRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$6, StageEntryRow_default, StageReading_vue_vue_type_script_setup_true_lang_default, _sfc_setup$5, StageReading_default, StagePanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$4, StagePanel_default, TopicLinks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$3, TopicLinks_default, app_vue_vue_type_script_setup_true_lang_default, _sfc_setup$2, app_default, _sfc_main$1, _sfc_setup$1, IslandRenderer = () => null, _sfc_main3, _sfc_setup3, entry$1 = async function createNuxtAppServer(ssrContext) {
   const vueApp = exports_vue.createApp(_sfc_main3);
   const nuxt = createNuxtApp({
     vueApp,
@@ -130383,10 +117799,6 @@ var init_entry = __esm(() => {
   init_pele();
   init_core();
   init_sankey();
-  init_esm3();
-  init_radio();
-  init_field();
-  init_input();
   init_select();
   _WeakRef = globalThis.WeakRef || class StrongRef {
     #value;
@@ -130773,7 +118185,7 @@ var init_entry = __esm(() => {
   cachedVueHandlers = /* @__PURE__ */ new WeakMap;
   partRenders = /* @__PURE__ */ new WeakMap;
   scopes = /* @__PURE__ */ new WeakMap;
-  watchers3 = /* @__PURE__ */ new WeakMap;
+  watchers2 = /* @__PURE__ */ new WeakMap;
   SlotHost = exports_vue.defineComponent({
     name: "SlotHost",
     props: {
@@ -130962,8 +118374,34 @@ var init_entry = __esm(() => {
     comparison: "Comparison",
     metrics: "Metrics",
     quiz: "Quiz",
+    script: "Script",
     demo: "Demo"
   };
+  VISUAL_KINDS = {
+    "source-view": "Source view",
+    "source-excerpt": "Source excerpt",
+    "context-diagram": "Context diagram",
+    "option-diagram": "Option diagram",
+    "option-preview": "Option preview",
+    "before-after": "Before and after",
+    "comparison-table": "Comparison table",
+    "data-chart": "Data chart",
+    scenario: "Scenario walkthrough",
+    prose: "Prose"
+  };
+  words = [
+    "No",
+    "One",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+    "Seven",
+    "Eight",
+    "Nine",
+    "Ten"
+  ];
   HEADER = /^(diff |index |--- |\+\+\+ |new file mode|deleted file mode|old mode|new mode|similarity index|dissimilarity index|rename from|rename to|copy from|copy to)/;
   HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
   JS2 = kw("async await break case catch class const continue debugger default delete do else enum export extends false finally for from function if implements import in instanceof interface let new null of private protected public readonly return satisfies static super switch this throw true try type typeof undefined var void while with yield as declare keyof");
@@ -131052,7 +118490,7 @@ var init_entry = __esm(() => {
     empty: "not answered: empty"
   };
   captures = /* @__PURE__ */ new Map;
-  checks$1 = {
+  checks = {
     string: (v) => typeof v === "string",
     number: (v) => typeof v === "number",
     record: (v) => !!v && typeof v === "object" && !Array.isArray(v),
@@ -131754,30 +119192,6 @@ var init_entry = __esm(() => {
     value: String,
     form: String,
     debug: optionalBoolean
-  };
-  textProps = {
-    value: {
-      type: String,
-      default: undefined
-    },
-    modelValue: {
-      type: String,
-      default: undefined
-    },
-    defaultValue: {
-      type: String,
-      default: undefined
-    },
-    disabled: optionalBoolean,
-    readOnly: optionalBoolean,
-    required: optionalBoolean,
-    controller: Object,
-    debug: optionalBoolean
-  };
-  textEmits = {
-    "update:value": (_value) => true,
-    "update:modelValue": (_value) => true,
-    valueChange: (_value, _details) => true
   };
   parts$3 = createParts(switchPrimitive, { thumb: "span" });
   Switch = /* @__PURE__ */ withElement("button", exports_vue.defineComponent({
@@ -135525,18 +122939,6 @@ ${drawn.css}`;
     return _sfc_setup$48 ? _sfc_setup$48(props, ctx) : undefined;
   };
   FigureList_default = Object.assign(FigureList_vue_vue_type_script_setup_true_lang_default, { __name: "FigureList" });
-  VISUAL_KINDS = {
-    "source-view": "Source view",
-    "source-excerpt": "Source excerpt",
-    "context-diagram": "Context diagram",
-    "option-diagram": "Option diagram",
-    "option-preview": "Option preview",
-    "before-after": "Before and after",
-    "comparison-table": "Comparison table",
-    "data-chart": "Data chart",
-    scenario: "Scenario walkthrough",
-    prose: "Prose"
-  };
   QuestionFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "QuestionFigure",
     __ssrInlineRender: true,
@@ -137800,1874 +125202,106 @@ ${drawn.css}`;
     return _sfc_setup$27 ? _sfc_setup$27(props, ctx) : undefined;
   };
   MetricsBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MetricsBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-1351d86e"]]), { __name: "MetricsBody" });
-  learning2 = exports_vue.ref({
-    attempts: [],
-    accepted: []
-  });
-  durableLocal = exports_vue.ref(true);
-  syncError = exports_vue.ref(false);
-  GroupFieldKey = /* @__PURE__ */ Symbol("radio-group-field");
-  RadioGroup = /* @__PURE__ */ withElement("div", exports_vue.defineComponent({
-    name: "RadioGroup",
-    inheritAttrs: false,
-    props: {
-      value: {
-        type: String,
-        default: undefined
-      },
-      modelValue: {
-        type: String,
-        default: undefined
-      },
-      defaultValue: {
-        type: String,
-        default: undefined
-      },
-      disabled: optionalBoolean,
-      readOnly: optionalBoolean,
-      required: optionalBoolean,
-      name: String,
-      form: String,
-      loop: optionalBoolean,
-      controller: Object,
-      debug: optionalBoolean
-    },
-    emits: {
-      "update:value": (_value) => true,
-      "update:modelValue": (_value) => true,
-      valueChange: (_value, _details) => true
-    },
-    slots: Object,
-    setup(props, { attrs, emit }) {
-      exports_vue.provide(GroupFieldKey, exports_vue.inject(FieldKey, null));
-      const field = useFieldControl();
-      return usePart(usePrimitive(radioGroup2, () => ({
-        value: orModel(props.value, props.modelValue),
-        defaultValue: props.defaultValue,
-        disabled: props.disabled || field?.disabled(),
-        readOnly: readOnlyOf(props, attrs),
-        required: props.required,
-        name: props.name ?? field?.name(),
-        form: props.form,
-        loop: props.loop,
-        controller: props.controller,
-        debug: props.debug,
-        onValueChange: (value, details) => {
-          emit("valueChange", value, details);
-          if (details.canceled)
-            return;
-          emit("update:value", value);
-          emit("update:modelValue", value);
-        }
-      })), "group", undefined, undefined, {
-        tag: "div",
-        extend: field?.props
-      });
-    }
-  }));
-  Radio = /* @__PURE__ */ withElement("button", exports_vue.defineComponent({
-    name: "Radio",
-    inheritAttrs: false,
-    props: {
-      value: {
-        type: String,
-        required: true
-      },
-      disabled: optionalBoolean
-    },
-    slots: Object,
-    setup(props) {
-      const group = useScope(radioGroup2)?.handle;
-      if (!group)
-        throw new Error("Radio group parts must be used inside <RadioGroup>.");
-      const nearest = exports_vue.inject(FieldKey, null);
-      const field = nearest && nearest !== exports_vue.inject(GroupFieldKey, null) ? useFieldControl() : null;
-      const item = () => ({
-        value: props.value,
-        disabled: props.disabled || field?.disabled()
-      });
-      provideProps(radioGroup2, "root", item);
-      const radio = usePart(group, "root", item, undefined, {
-        tag: "button",
-        extend: field?.props
-      });
-      return () => [radio(), exports_vue.h("input", group.slot("input", item()))];
-    }
-  }));
-  RadioIndicator = /* @__PURE__ */ withElement("span", exports_vue.defineComponent({
-    name: "RadioIndicator",
-    inheritAttrs: false,
-    props: { keepMounted: optionalBoolean },
-    slots: Object,
-    setup(props) {
-      const radio = useScope(radioGroup2)?.around.root;
-      if (!radio)
-        throw new Error("RadioIndicator must be used inside <Radio>.");
-      const indicator = () => ({
-        value: String(radio().value),
-        keepMounted: props.keepMounted
-      });
-      return usePart(radioGroup2, "indicator", indicator, undefined, "span");
-    }
-  }));
-  DescribedKey = /* @__PURE__ */ Symbol("field-described");
-  outsideRefs = {
-    label: (el) => checkFieldOutside(el, "label"),
-    control: (el) => checkFieldOutside(el, "control")
-  };
-  Field3 = /* @__PURE__ */ withElement("div", exports_vue.defineComponent({
-    name: "Field",
-    inheritAttrs: false,
-    props: {
-      name: String,
-      disabled: optionalBoolean,
-      invalid: optionalBoolean,
-      debug: optionalBoolean
-    },
-    slots: Object,
-    setup(props) {
-      const field$1 = usePrimitive(field, () => ({
-        name: props.name,
-        disabled: props.disabled,
-        invalid: props.invalid,
-        debug: props.debug
-      }));
-      const context = {
-        ...field$1,
-        name: () => props.name,
-        disabled: () => props.disabled
-      };
-      exports_vue.provide(FieldKey, context);
-      exports_vue.provide(DescribedKey, context);
-      return usePart(field$1, "root");
-    }
-  }));
-  FieldLabel = /* @__PURE__ */ withElement("label", exports_vue.defineComponent({
-    name: "FieldLabel",
-    inheritAttrs: false,
-    slots: Object,
-    setup() {
-      const field = exports_vue.inject(FieldKey, null);
-      if (!field)
-        return useOutside("label", { tag: "label" });
-      return usePart(field, "label", useIdProp(), undefined, "label");
-    }
-  }));
-  exports_vue.defineComponent({
-    name: "FieldDescription",
-    inheritAttrs: false,
-    slots: Object,
-    setup() {
-      const described = exports_vue.inject(DescribedKey, null);
-      if (!described)
-        return useOutside("description", { tag: "p" });
-      const attrs = exports_vue.useAttrs();
-      const made = exports_vue.useId();
-      return usePart(described, "description", () => ({
-        id: attrs.id,
-        value: made
-      }), undefined, "p");
-    }
-  });
-  FieldError = /* @__PURE__ */ withElement("div", exports_vue.defineComponent({
-    name: "FieldError",
-    inheritAttrs: false,
-    props: { match: {
-      type: [Boolean, String],
-      default: undefined
-    } },
-    slots: Object,
-    setup(props, { slots }) {
-      const attrs = exports_vue.useAttrs();
-      const made = exports_vue.useId();
-      const field = exports_vue.inject(FieldKey, null);
-      const element = {
-        tag: "div",
-        children: (state) => slotContent(slots.default, { state }) ?? state.message
-      };
-      if (!field)
-        return useOutside("error", element, () => fieldOutsideErrorShown({ match: props.match }));
-      return usePart(field, "error", () => ({
-        id: attrs.id,
-        value: made,
-        match: props.match
-      }), undefined, element);
-    }
-  }));
-  exports_vue.defineComponent({
-    name: "FieldControl",
-    inheritAttrs: false,
-    slots: Object,
-    setup() {
-      const field = exports_vue.inject(FieldKey, null);
-      if (!field)
-        return useOutside("control", { tag: "input" });
-      const attrs = exports_vue.useAttrs();
-      const control = () => ({
-        id: attrs.id,
-        describedBy: attrs["aria-describedby"]
-      });
-      return usePart(field, "control", control, () => ({
-        name: field.name(),
-        ...attrs
-      }), "input");
-    }
-  });
-  exports_vue.defineComponent({
-    name: "FieldSet",
-    inheritAttrs: false,
-    props: {
-      disabled: optionalBoolean,
-      debug: optionalBoolean
-    },
-    slots: Object,
-    setup(props) {
-      const set = usePrimitive(fieldSet, () => ({
-        disabled: props.disabled,
-        debug: props.debug
-      }));
-      exports_vue.provide(DescribedKey, set);
-      return usePart(set, "set", undefined, undefined, "fieldset");
-    }
-  });
-  exports_vue.defineComponent({
-    name: "FieldLegend",
-    inheritAttrs: false,
-    slots: Object,
-    setup() {
-      const set = useScope(fieldSet)?.handle;
-      if (!set)
-        throw new Error("FieldLegend must be used inside <FieldSet>.");
-      return usePart(set, "legend", useIdProp(), undefined, "legend");
-    }
-  });
-  exports_vue.defineComponent({
-    name: "FieldGroup",
-    inheritAttrs: false,
-    slots: Object,
-    setup() {
-      return usePart(usePrimitive(fieldGroup, () => ({})), "group");
-    }
-  });
-  groupParts = createParts(inputGroup, { clear: "button" });
-  Input = /* @__PURE__ */ withElement("input", exports_vue.defineComponent({
-    name: "Input",
-    inheritAttrs: false,
-    props: textProps,
-    emits: textEmits,
-    slots: Object,
-    setup(props, { attrs, emit }) {
-      const field = useFieldControl();
-      const input$1 = usePrimitive(input, textOptions(props, emit));
-      const part = () => ({
-        disabled: props.disabled || field?.disabled(),
-        readOnly: readOnlyOf(props, attrs),
-        required: props.required
-      });
-      return usePart(input$1, "root", part, () => elementProps(props, field, attrs), {
-        tag: "input",
-        extend: field?.props
-      });
-    }
-  }));
-  exports_vue.defineComponent({
-    name: "InputGroup",
-    inheritAttrs: false,
-    props: { debug: optionalBoolean },
-    slots: Object,
-    setup(props) {
-      return usePart(usePrimitive(inputGroup, () => ({ debug: props.debug })), "group");
-    }
-  });
-  groupParts.Clear;
-  MISSING = Symbol("omptype.missing");
-  OmpErrors = class OmpErrors {
-    #path;
-    #expected;
-    #data;
-    #entry;
-    #entries;
-    #config;
-    #separator = `
-`;
-    constructor(path, expected, data, config) {
-      this.#path = path;
-      this.#expected = expected;
-      this.#data = data;
-      this.#config = config;
-    }
-    get length() {
-      return this.#entries?.length ?? 1;
-    }
-    get 0() {
-      return this.#entries?.[0] ?? this.#getEntry();
-    }
-    static single(path, expected, data, config) {
-      return new OmpErrors(path, expected, data, config);
-    }
-    #getEntry() {
-      if (this.#entry)
-        return this.#entry;
-      const entry2 = new OmpError(this.#path === undefined ? [] : Array.isArray(this.#path) ? [...this.#path] : [this.#path], this.#expected, this.#data, this.#config);
-      this.#entry = entry2;
-      return entry2;
-    }
-    append(other) {
-      this.#entries ??= [this.#getEntry()];
-      const entries = this.#entries;
-      for (const entry2 of other)
-        entries.push(entry2);
-      return this;
-    }
-    prefix(key) {
-      if (this.#entries)
-        for (const entry2 of this.#entries)
-          entry2.prefix(key);
-      else {
-        const path = this.#path;
-        this.#path = path === undefined ? [key] : Array.isArray(path) ? [key, ...path] : [key, path];
-        this.#entry = undefined;
-      }
-      return this;
-    }
-    configure(config) {
-      if (this.#entries)
-        for (const entry2 of this.#entries)
-          entry2.configure(config);
-      else {
-        this.#config = {
-          ...this.#config,
-          ...config
-        };
-        this.#entry = undefined;
-      }
-      return this;
-    }
-    get byPath() {
-      const result = {};
-      for (const entry2 of this)
-        result[entry2.path.map(String).join(".")] = entry2;
-      return result;
-    }
-    map(fn) {
-      const result = [];
-      let index = 0;
-      for (const entry2 of this)
-        result.push(fn(entry2, index++, this));
-      return result;
-    }
-    filter(fn) {
-      const result = [];
-      let index = 0;
-      for (const entry2 of this)
-        if (fn(entry2, index++, this))
-          result.push(entry2);
-      return result;
-    }
-    *[Symbol.iterator]() {
-      if (this.#entries)
-        yield* this.#entries;
-      else
-        yield this.#getEntry();
-    }
-    asAlternatives() {
-      this.#separator = " or ";
-      return this;
-    }
-    get summary() {
-      const entries = [...this];
-      if (this.#separator === `
-` && entries.length > 1 && entries.every((entry2) => Object.is(entry2.data, entries[0].data) && entry2.path.length === entries[0].path.length && entry2.path.every((key, index) => key === entries[0].path[index]))) {
-        const at = formatPath(entries[0].path);
-        const actual = typeof entries[0].data === "string" ? JSON.stringify(entries[0].data) : String(entries[0].data);
-        return `${at}${at === "" ? "" : " "}(${actual}) must be...
-${entries.map((entry2) => `  \u25E6 ${entry2.expected}`).join(`
-`)}`;
-      }
-      return entries.map((error) => error.message).join(this.#separator);
-    }
-    toString() {
-      return this.summary;
-    }
-    throw() {
-      throw new TraversalError(this);
-    }
-  };
-  TraversalError = class extends Error {
-    errors;
-    constructor(errors) {
-      super(errors.summary);
-      this.errors = errors;
-      this.name = "TraversalError";
-    }
-  };
-  OmpTypeError = class extends Error {
-    constructor(message) {
-      super(message);
-      this.name = "OmpTypeError";
-    }
-  };
-  NUMERIC = /^(?:(?!^-0\.?0*$)(?:-?(?:(?:0|[1-9]\d*)(?:\.\d+)?)|\.\d+?))$/;
-  INTEGER = /^[+-]?(?:0|[1-9]\d*)$/;
-  EMAIL = /^[\w%+.-]+@[\d.A-Za-z-]+\.[A-Za-z]{2,}$/;
-  SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*))*))?(?:\+([\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*))?$/;
-  UUID = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
-  IPV4_ADDRESS = `(?:${IPV4_SEGMENT}[.]){3}${IPV4_SEGMENT}`;
-  IPV4 = new RegExp(`^${IPV4_ADDRESS}$`);
-  IPV6 = new RegExp(`^((?:${IPV6_SEGMENT}:){7}(?:${IPV6_SEGMENT}|:)|(?:${IPV6_SEGMENT}:){6}(?:${IPV4_ADDRESS}|:${IPV6_SEGMENT}|:)|(?:${IPV6_SEGMENT}:){5}(?::${IPV4_ADDRESS}|(:${IPV6_SEGMENT}){1,2}|:)|(?:${IPV6_SEGMENT}:){4}(?:(:${IPV6_SEGMENT}){0,1}:${IPV4_ADDRESS}|(:${IPV6_SEGMENT}){1,3}|:)|(?:${IPV6_SEGMENT}:){3}(?:(:${IPV6_SEGMENT}){0,2}:${IPV4_ADDRESS}|(:${IPV6_SEGMENT}){1,4}|:)|(?:${IPV6_SEGMENT}:){2}(?:(:${IPV6_SEGMENT}){0,3}:${IPV4_ADDRESS}|(:${IPV6_SEGMENT}){1,5}|:)|(?:${IPV6_SEGMENT}:){1}(?:(:${IPV6_SEGMENT}){0,4}:${IPV4_ADDRESS}|(:${IPV6_SEGMENT}){1,6}|:)|(?::((?::${IPV6_SEGMENT}){0,5}:${IPV4_ADDRESS}|(?::${IPV6_SEGMENT}){1,7}|:)))(?:%[\\d.A-Za-z]{1,})?$`);
-  ISO_DATE = /^([+-]?\d{4}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?|W([0-4]\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))(T((([01]\d|2[0-3])((:?)[0-5]\d)?|24:?00)([,.]\d+(?!:))?)?(\17[0-5]\d([,.]\d+)?)?([Zz]|([+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?$/;
-  keywordFactories = {
-    string: () => ({ k: "string" }),
-    Key: () => ({
-      k: "union",
-      members: [{ k: "string" }, { k: "symbol" }]
-    }),
-    "unknown.any": () => ({ k: "unknown" }),
-    Array: () => ({
-      k: "array",
-      el: { k: "unknown" }
-    }),
-    Function: () => instance(Function, "Function"),
-    RegExp: () => instance(RegExp, "RegExp"),
-    File: () => instance(File, "File"),
-    Error: () => instance(Error, "Error"),
-    Set: () => instance(Set, "Set"),
-    Map: () => instance(Map, "Map"),
-    WeakSet: () => instance(WeakSet, "WeakSet"),
-    WeakMap: () => instance(WeakMap, "WeakMap"),
-    Promise: () => instance(Promise, "Promise"),
-    FormData: () => instance(FormData, "FormData"),
-    "FormData.parse": () => ({
-      k: "morph",
-      input: instance(FormData, "FormData"),
-      fn: (value) => {
-        const out = {};
-        for (const [key, entry2] of value.entries()) {
-          const current = out[key];
-          out[key] = current === undefined ? entry2 : Array.isArray(current) ? [...current, entry2] : [current, entry2];
-        }
-        return out;
-      },
-      out: {
-        k: "object",
-        props: [],
-        index: { k: "unknown" },
-        extras: "keep"
-      }
-    }),
-    "object.json": jsonObject,
-    "object.json.stringify": () => ({
-      k: "morph",
-      input: jsonObject(),
-      fn: (value) => JSON.stringify(value),
-      out: { k: "string" }
-    }),
-    "number.epoch": () => ({
-      k: "refine",
-      base: {
-        k: "refine",
-        base: {
-          k: "refine",
-          base: finiteNumber("a number representing a Unix timestamp"),
-          pred: (value) => Number.isInteger(value),
-          expected: "an integer representing a Unix timestamp"
-        },
-        pred: (value) => value >= -8640000000000000,
-        expected: "a Unix timestamp after -8640000000000000"
-      },
-      pred: (value) => value <= 8640000000000000,
-      expected: "a Unix timestamp before 8640000000000000"
-    }),
-    "number.safe": () => ({
-      k: "refine",
-      base: {
-        k: "refine",
-        base: finiteNumber(),
-        pred: (value) => value >= Number.MIN_SAFE_INTEGER,
-        expected: `at least ${Number.MIN_SAFE_INTEGER}`
-      },
-      pred: (value) => value <= Number.MAX_SAFE_INTEGER,
-      expected: `at most ${Number.MAX_SAFE_INTEGER}`
-    }),
-    "number.NaN": () => ({
-      k: "refine",
-      base: { k: "unknown" },
-      pred: Number.isNaN,
-      expected: "NaN"
-    }),
-    "number.Infinity": () => ({
-      k: "lit",
-      v: Number.POSITIVE_INFINITY
-    }),
-    "number.NegativeInfinity": () => ({
-      k: "lit",
-      v: Number.NEGATIVE_INFINITY
-    }),
-    "string.alpha": () => pattern(/^[A-Za-z]*$/, "only letters"),
-    "string.alphanumeric": () => pattern(/^[\dA-Za-z]*$/, "only letters and digits 0-9"),
-    "string.hex": () => pattern(/^[\dA-Fa-f]+$/, "hex characters only"),
-    "string.base64": () => pattern(/^(?:[\d+/A-Za-z]{4})*(?:[\d+/A-Za-z]{2}==|[\d+/A-Za-z]{3}=)?$/, "base64-encoded"),
-    "string.base64.url": () => pattern(/^(?:[\w-]{4})*(?:[\w-]{2}(?:==|%3D%3D)?|[\w-]{3}(?:=|%3D)?)?$/, "base64url-encoded"),
-    "string.capitalize": () => morph({ k: "string" }, (value) => value.charAt(0).toUpperCase() + value.slice(1)),
-    "string.capitalize.preformatted": () => pattern(/^[A-Z].*$/, "capitalized"),
-    "string.creditCard": () => ({
-      k: "refine",
-      base: pattern(/^(?:4\d{12}(?:\d{3,6})?|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d\d)\d{12,15})$/, "a credit card number"),
-      pred: (value) => isLuhnValid(value),
-      expected: "a credit card number"
-    }),
-    "string.date": () => parsableDate(),
-    "string.date.parse": () => morph(parsableDate(), (value) => new Date(value), {
-      k: "instance",
-      ctor: Date,
-      expected: "a Date"
-    }),
-    "string.date.iso": () => pattern(ISO_DATE, "an ISO 8601 date", "date-time"),
-    "string.date.iso.parse": () => morph(pattern(ISO_DATE, "an ISO 8601 date", "date-time"), (value) => new Date(value), {
-      k: "instance",
-      ctor: Date,
-      expected: "a Date"
-    }),
-    "string.date.epoch": () => pattern(INTEGER, "an integer string representing a Unix timestamp"),
-    "string.date.epoch.parse": () => morph(pattern(INTEGER, "an integer string representing a Unix timestamp"), (value) => new Date(Number(value)), {
-      k: "instance",
-      ctor: Date,
-      expected: "a Date"
-    }),
-    "string.digits": () => pattern(/^\d*$/, "only digits 0-9"),
-    "string.email": () => pattern(EMAIL, "an email address", "email"),
-    "string.integer": () => pattern(INTEGER, "a well-formed integer string"),
-    "string.integer.parse": () => morph(pattern(INTEGER, "a well-formed integer string"), (value, context) => {
-      const parsed = Number.parseInt(value, 10);
-      return Number.isSafeInteger(parsed) ? parsed : context.error("a safe integer string");
-    }, {
-      k: "number",
-      int: true
-    }),
-    "string.ip": () => ({
-      k: "union",
-      members: [pattern(IPV4, "an IPv4 address", "ipv4"), pattern(IPV6, "an IPv6 address", "ipv6")]
-    }),
-    "string.ip.v4": () => pattern(IPV4, "an IPv4 address", "ipv4"),
-    "string.ip.v6": () => pattern(IPV6, "an IPv6 address", "ipv6"),
-    "string.json": () => parsableJson(),
-    "string.json.parse": () => morph(parsableJson(), (value, context) => {
-      try {
-        return JSON.parse(value);
-      } catch {
-        return context.error("a JSON string");
-      }
-    }),
-    "string.lower": () => morph({ k: "string" }, (value) => value.toLowerCase()),
-    "string.lower.preformatted": () => pattern(/^[a-z]*$/, "only lowercase letters"),
-    "string.normalize": () => normalize4("NFC"),
-    "string.normalize.NFC": () => normalize4("NFC"),
-    "string.normalize.NFC.preformatted": () => patternForNormalized("NFC"),
-    "string.normalize.NFD": () => normalize4("NFD"),
-    "string.normalize.NFD.preformatted": () => patternForNormalized("NFD"),
-    "string.normalize.NFKC": () => normalize4("NFKC"),
-    "string.normalize.NFKC.preformatted": () => patternForNormalized("NFKC"),
-    "string.normalize.NFKD": () => normalize4("NFKD"),
-    "string.normalize.NFKD.preformatted": () => patternForNormalized("NFKD"),
-    "string.numeric": () => pattern(NUMERIC, "a well-formed numeric string"),
-    "string.numeric.parse": () => morph(pattern(NUMERIC, "a well-formed numeric string"), (value) => Number.parseFloat(value), { k: "number" }),
-    "string.regex": () => ({
-      k: "refine",
-      base: { k: "string" },
-      pred: (value) => {
-        try {
-          new RegExp(value);
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      expected: "a regex pattern",
-      json: { format: "regex" }
-    }),
-    "string.semver": () => pattern(SEMVER, "a semantic version"),
-    "string.trim": () => morph({ k: "string" }, (value) => value.trim()),
-    "string.trim.preformatted": () => pattern(/^\S.*\S$|^\S?$/, "trimmed"),
-    "string.upper": () => morph({ k: "string" }, (value) => value.toUpperCase()),
-    "string.upper.preformatted": () => pattern(/^[A-Z]*$/, "only uppercase letters"),
-    "string.url": () => ({
-      k: "string",
-      url: true
-    }),
-    "string.url.parse": () => morph({
-      k: "string",
-      url: true
-    }, (value) => new URL(value), {
-      k: "instance",
-      ctor: URL,
-      expected: "a URL"
-    }),
-    "string.uuid": () => pattern(UUID, "a UUID", "uuid"),
-    "string.uuid.v1": () => uuidVersion("1"),
-    "string.uuid.v2": () => uuidVersion("2"),
-    "string.uuid.v3": () => uuidVersion("3"),
-    "string.uuid.v4": () => uuidVersion("4"),
-    "string.uuid.v5": () => uuidVersion("5"),
-    "string.uuid.v6": () => uuidVersion("6"),
-    "string.uuid.v7": () => uuidVersion("7"),
-    "string.uuid.v8": () => uuidVersion("8"),
-    "parse.number": () => morph(pattern(NUMERIC, "a well-formed numeric string"), (value) => Number.parseFloat(value), { k: "number" }),
-    "parse.integer": () => morph(pattern(INTEGER, "a well-formed integer string"), (value) => Number.parseInt(value, 10), {
-      k: "number",
-      int: true
-    }),
-    "parse.json": () => keywordFactories["string.json.parse"](),
-    "parse.date": () => keywordFactories["string.date.parse"](),
-    "parse.url": () => keywordFactories["string.url.parse"](),
-    "parse.boolean": () => morph(pattern(/^(?:true|false)$/, "a boolean string"), (value) => value === "true", { k: "boolean" }),
-    "parse.bigint": () => morph(pattern(INTEGER, "an integer string"), (value) => BigInt(value), { k: "bigint" })
-  };
-  IR_BRAND = Symbol("omptype.schema");
-  kMorph = Symbol("omptype.hasMorph");
-  kMorphOwner = Symbol("omptype.hasMorphOwner");
-  kAlias = Symbol("omptype.hasAlias");
-  kAliasOwner = Symbol("omptype.hasAliasOwner");
-  kSimple = Symbol("omptype.simple");
-  kSimpleOwner = Symbol("omptype.simpleOwner");
-  CMP = {
-    "<": true,
-    "<=": true,
-    ">": true,
-    ">=": true
-  };
-  KEYWORDS = {
-    number: () => ({ k: "number" }),
-    "number.integer": () => ({
-      k: "number",
-      int: true
-    }),
-    boolean: () => ({ k: "boolean" }),
-    bigint: () => ({ k: "bigint" }),
-    symbol: () => ({ k: "symbol" }),
-    never: () => ({ k: "never" }),
-    null: () => ({ k: "null" }),
-    undefined: () => ({ k: "undefined" }),
-    unknown: () => ({ k: "unknown" }),
-    any: () => ({ k: "unknown" }),
-    object: () => ({ k: "anyobject" }),
-    Date: () => ({
-      k: "instance",
-      ctor: Date,
-      expected: "a Date"
-    }),
-    true: () => ({
-      k: "lit",
-      v: true
-    }),
-    false: () => ({
-      k: "lit",
-      v: false
-    })
-  };
-  THIS_ONLY_RESOLVERS = /* @__PURE__ */ new WeakSet;
-  stringDefCache = /* @__PURE__ */ new Map;
-  own$1 = Object.prototype.hasOwnProperty;
-  own = Object.prototype.hasOwnProperty;
-  IDENT = /^[A-Za-z_$][\w$]*$/;
-  kWalk = Symbol("omptype.boundWalk");
-  compiledCache = /* @__PURE__ */ new WeakMap;
-  allowsCache = /* @__PURE__ */ new WeakMap;
-  useAssignability(isSubtype);
-  kBase = Symbol("omptype.base");
-  kSteps = Symbol("omptype.steps");
-  EMPTY_STEPS = [];
-  EMPTY_META = {};
-  ARK_COMPAT_SCOPE = Object.freeze({ internal: Object.freeze({ name: "ark" }) });
-  OPAQUE_OUTPUT_IR = { k: "unknown" };
-  typeMethods = {
-    describe(description) {
-      return makeType({
-        ...this.ir,
-        desc: description,
-        cfg: {
-          ...this.ir.cfg,
-          expected: description
-        }
-      }, this[kSteps], {
-        ...metaOf(this)
-      });
-    },
-    configure(config, selector = "self") {
-      return makeType(selector === "self" ? configureNode(this.ir, config) : configureSelected(this.ir, config, selector), this[kSteps], {
-        ...metaOf(this),
-        errorConfig: {
-          ...this.errorConfig,
-          ...errorConfigOf(config)
-        },
-        ...config.description === undefined ? {} : { description: config.description }
-      });
-    },
-    default(value) {
-      const factory = typeof value === "function";
-      if (!factory)
-        rejectMutableStaticDefault(value);
-      const candidate = factory ? value() : value;
-      const output = this.run(candidate);
-      if (output instanceof OmpErrors)
-        invalidDefault("Default", output);
-      return makeType(this.ir, this[kSteps], {
-        ...metaOf(this),
-        defaultValue: value,
-        hasDefault: true,
-        ...factory ? {} : {
-          defaultOutput: output,
-          hasDefaultOutput: true
-        }
-      });
-    },
-    optional() {
-      return [this, "?"];
-    },
-    or(def) {
-      const other = parseDef(def, this.resolver);
-      const a = embed(this);
-      const members = [...a.k === "union" ? a.members : [a], ...other.k === "union" ? other.members : [other]];
-      return inheritScope(this, makeType({
-        k: "union",
-        members
-      }, [], {}));
-    },
-    equals(def) {
-      return irEquals(embed(this), parseDef(def, this.resolver));
-    },
-    ifEquals(def) {
-      return irEquals(embed(this), parseDef(def, this.resolver)) ? this : undefined;
-    },
-    ifExtends(def) {
-      return isSubtype(embed(this), parseDef(def, this.resolver)) ? this : undefined;
-    },
-    extends(def) {
-      return isSubtype(embed(this), parseDef(def, this.resolver));
-    },
-    overlaps(def) {
-      try {
-        intersect(embed(this), parseDef(def, this.resolver));
-        return true;
-      } catch (error) {
-        if (error instanceof OmpTypeError)
-          return false;
-        throw error;
-      }
-    },
-    distribute(mapper, reducer) {
-      const mapped = (this.ir.k === "union" ? this.ir.members : [embed(this)]).map((branch) => mapper(makeType(branch, [], {})));
-      if (reducer !== undefined)
-        return reducer(mapped);
-      const members = mapped.map((branch) => embed(branch));
-      return makeType(members.length === 1 ? members[0] : {
-        k: "union",
-        members
-      }, [], {});
-    },
-    select(kind) {
-      return selectNodes(this.ir, kind);
-    },
-    and(def) {
-      return inheritScope(this, makeType(intersect(embed(this), parseDef(def, this.resolver)), [], {}));
-    },
-    array() {
-      return inheritScope(this, makeType({
-        k: "array",
-        el: embed(this)
-      }, [], {}));
-    },
-    atLeastLength(bound) {
-      return makeType(withLengthBound(this.ir, "min", bound), this[kSteps], metaOf(this));
-    },
-    atMostLength(bound) {
-      return makeType(withLengthBound(this.ir, "max", bound), this[kSteps], metaOf(this));
-    },
-    moreThanLength(bound) {
-      return makeType(withLengthBound(this.ir, "min", bound + 1), this[kSteps], metaOf(this));
-    },
-    lessThanLength(bound) {
-      return makeType(withLengthBound(this.ir, "max", bound - 1), this[kSteps], metaOf(this));
-    },
-    exactlyLength(bound) {
-      return makeType(withLengthBound(withLengthBound(this.ir, "min", bound), "max", bound), this[kSteps], metaOf(this));
-    },
-    atLeast(bound) {
-      return makeType(withNumericBound(this.ir, "min", bound), this[kSteps], metaOf(this));
-    },
-    atMost(bound) {
-      return makeType(withNumericBound(this.ir, "max", bound), this[kSteps], metaOf(this));
-    },
-    moreThan(bound) {
-      return makeType(withNumericBound(this.ir, "min", bound, true), this[kSteps], metaOf(this));
-    },
-    lessThan(bound) {
-      return makeType(withNumericBound(this.ir, "max", bound, true), this[kSteps], metaOf(this));
-    },
-    divisibleBy(divisor) {
-      if (this.ir.k !== "number")
-        throw new OmpTypeError(`cannot apply divisibility to ${this.ir.k}`);
-      if (!Number.isFinite(divisor) || divisor === 0)
-        throw new OmpTypeError("divisor must be non-zero");
-      return makeType({
-        ...this.ir,
-        divisor
-      }, this[kSteps], metaOf(this));
-    },
-    positive() {
-      return makeType(withNumericBound(this.ir, "min", 0, true), this[kSteps], metaOf(this));
-    },
-    negative() {
-      return makeType(withNumericBound(this.ir, "max", 0, true), this[kSteps], metaOf(this));
-    },
-    nonNegative() {
-      return makeType(withNumericBound(this.ir, "min", 0), this[kSteps], metaOf(this));
-    },
-    nonPositive() {
-      return makeType(withNumericBound(this.ir, "max", 0), this[kSteps], metaOf(this));
-    },
-    matching(pattern) {
-      return makeType(intersect(this.ir, patternIR(pattern)), this[kSteps], metaOf(this));
-    },
-    atOrAfter(bound) {
-      const timestamp = bound instanceof Date ? bound.valueOf() : bound;
-      return dateRefinement(this, timestamp, "at or after", (value) => value >= timestamp);
-    },
-    atOrBefore(bound) {
-      const timestamp = bound instanceof Date ? bound.valueOf() : bound;
-      return dateRefinement(this, timestamp, "at or before", (value) => value <= timestamp);
-    },
-    laterThan(bound) {
-      const timestamp = bound instanceof Date ? bound.valueOf() : bound;
-      return dateRefinement(this, timestamp, "later than", (value) => value > timestamp);
-    },
-    earlierThan(bound) {
-      const timestamp = bound instanceof Date ? bound.valueOf() : bound;
-      return dateRefinement(this, timestamp, "earlier than", (value) => value < timestamp);
-    },
-    pipe(...pipes) {
-      return appendPipes(this, pipes, false);
-    },
-    to(def) {
-      return appendPipes(this, [makeType(parseDef(def, this.resolver), [], {})], false, true);
-    },
-    filter(fn) {
-      return makeType(this.ir, [{
-        kind: "filter",
-        fn
-      }, ...this[kSteps]], metaOf(this));
-    },
-    narrow(fn) {
-      return makeType(this.ir, [...this[kSteps], {
-        kind: "narrow",
-        fn
-      }], metaOf(this));
-    },
-    brand() {
-      return this;
-    },
-    as() {
-      return this;
-    },
-    readonly() {
-      return this;
-    },
-    keyof() {
-      return makeType(keyOf2(this.ir), [], {});
-    },
-    get(...path) {
-      if (path.length === 0)
-        return this;
-      let result = this.ir;
-      for (const key of path)
-        result = getPathIR(result, key);
-      return makeType(result, [], {});
-    },
-    pick(...keys) {
-      return makeType(selectObjectProps(this.ir, keys, true, "pick"), [], {});
-    },
-    omit(...keys) {
-      return makeType(selectObjectProps(this.ir, keys, false, "omit"), [], {});
-    },
-    partial() {
-      return makeType(setObjectOptionality(this.ir, true, "partial"), [], {});
-    },
-    required() {
-      return makeType(setObjectOptionality(this.ir, false, "required"), [], {});
-    },
-    map(mapper) {
-      const object = requireObject(this.ir, "map");
-      const props = object.props.flatMap((prop) => {
-        const original = propertyFromIR(prop);
-        const mapped = mapper(original);
-        return (Array.isArray(mapped) ? mapped : [mapped]).map((property) => propertyToIR(property.kind === "required" || property.kind === "optional" ? property : {
-          ...property,
-          kind: original.kind
-        }));
-      });
-      return makeType({
-        ...object,
-        props
-      }, [], {});
-    },
-    merge(def) {
-      const merged = mergeObjectDefinition(this.ir, def, this.resolver);
-      return inheritScope(this, makeType(merged, [], {}));
-    },
-    extract(def) {
-      return inheritScope(this, makeType(distributeFilter(this.ir, parseDef(def, this.resolver), true), [], {}));
-    },
-    exclude(def) {
-      return inheritScope(this, makeType(distributeFilter(this.ir, parseDef(def, this.resolver), false), [], {}));
-    },
-    onUndeclaredKey(behavior) {
-      const extras = behavior === "ignore" ? "keep" : behavior;
-      const ir = withShallowExtras(this.ir, extras);
-      if (extras === "delete" && ir.k === "union") {
-        const objects = ir.members.filter((member) => member.k === "object");
-        for (let left = 0;left < objects.length; left++)
-          for (let right = left + 1;right < objects.length; right++)
-            if (!objects[left].props.some((leftProp) => !leftProp.opt && objects[right].props.some((rightProp) => !rightProp.opt && rightProp.key === leftProp.key)))
-              throw new OmpTypeError(`ParseError: An unordered union of a type including a morph and a type with overlapping input is indeterminate:
-Left: ${expressionOf(objects[left]).replace(/ }$/, ", + (undeclared): delete }")}
-Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }")}`);
-      }
-      return makeType(ir, this[kSteps], metaOf(this));
-    },
-    onDeepUndeclaredKey(behavior) {
-      return makeType(withDeepExtras(this.ir, behavior === "ignore" ? "keep" : behavior), this[kSteps], metaOf(this));
-    },
-    allows(data) {
-      const steps = this[kSteps];
-      let needsPredicates = false;
-      for (const step of steps)
-        if (step.kind !== "pipe") {
-          needsPredicates = true;
-          break;
-        }
-      if (!needsPredicates) {
-        const allows = compileAllows(this.ir);
-        this.allows = allows;
-        return allows(data);
-      }
-      for (const step of steps)
-        if (step.kind === "filter" && !step.fn(data, new Ctx(data)))
-          return false;
-      const out = this[kBase](data);
-      if (out instanceof OmpErrors)
-        return false;
-      for (const step of steps)
-        if (step.kind === "narrow" && !step.fn(out, new Ctx(out)))
-          return false;
-      return true;
-    },
-    assert(data) {
-      const out = this.run(data);
-      if (out instanceof OmpErrors)
-        throw new TraversalError(out);
-      return out;
-    },
-    from(data) {
-      const out = this.run(data);
-      if (out instanceof OmpErrors)
-        throw new TraversalError(out);
-      return out;
-    },
-    toJsonSchema(options) {
-      const ir = options?.io === "output" ? this.opaqueOutput ? OPAQUE_OUTPUT_IR : this.stepOut ?? this.ir : this.ir;
-      const description = options?.description ?? this.ir.desc;
-      if (description === undefined)
-        return irToJsonSchema(ir, options);
-      return irToJsonSchema(ir, {
-        ...options,
-        description
-      });
-    }
-  };
-  Object.defineProperty(typeMethods, "expression", { get() {
-    const input = expressionOf(this.ir);
-    if (!this.hasSteps)
-      return input;
-    if (this.opaqueOutput)
-      return `(In: ${input}) => Out<unknown>`;
-    return `(In: ${input}) => To<${expressionOf(this.stepOut ?? this.ir)}>`;
-  } });
-  Object.defineProperty(typeMethods, "json", { get() {
-    return arkJsonOf(this.ir);
-  } });
-  Object.defineProperty(typeMethods, "props", { get() {
-    return requireObject(this.ir, "props").props.map((prop) => propertyFromIR(prop));
-  } });
-  Object.defineProperty(typeMethods, "~standard", { get() {
-    const jsonSchema = (io, options) => {
-      if (options.target !== "draft-2020-12" && options.target !== "draft-07")
-        throw new OmpTypeError(`JSONSchema target '${options.target}' is not supported (must be "draft-2020-12" or "draft-07")`);
-      return this.toJsonSchema({
-        ...options.libraryOptions,
-        target: options.target,
-        io
-      });
-    };
-    return {
-      version: 1,
-      vendor: "omptype",
-      validate: (value) => {
-        const out = this.run(value);
-        return out instanceof OmpErrors ? { issues: out } : { value: out };
-      },
-      jsonSchema: {
-        input: (options) => jsonSchema("input", options),
-        output: (options) => jsonSchema("output", options)
-      }
-    };
-  } });
-  Object.defineProperty(typeMethods, "in", { get() {
-    return makeType(projectIO(this.ir, "in"), [], {});
-  } });
-  Object.defineProperty(typeMethods, "out", { get() {
-    if (this.opaqueOutput)
-      return makeType({ k: "unknown" }, [], {});
-    return makeType(projectIO(this.stepOut ?? this.ir, "out"), [], {});
-  } });
-  allowsMethod = typeMethods.allows;
-  assertMethod = typeMethods.assert;
-  fromMethod = typeMethods.from;
-  Object.defineProperties(typeMethods, {
-    description: { get() {
-      return descriptionOf(this.ir);
-    } },
-    allows: { get() {
-      const allows = (data) => allowsMethod.call(this, data);
-      Object.defineProperty(this, "allows", {
-        value: allows,
-        writable: true
-      });
-      return allows;
-    } },
-    assert: { get() {
-      const assert = assertMethod.bind(this);
-      Object.defineProperty(this, "assert", { value: assert });
-      return assert;
-    } },
-    from: { get() {
-      const from = fromMethod.bind(this);
-      Object.defineProperty(this, "from", { value: from });
-      return from;
-    } },
-    pipe: { get() {
-      const pipe = Object.assign((...pipes) => appendPipes(this, pipes, false), { try: (...pipes) => appendPipes(this, pipes, true) });
-      Object.defineProperty(this, "pipe", { value: pipe });
-      return pipe;
-    } }
-  });
-  Object.setPrototypeOf(typeMethods, Function.prototype);
-  Object.defineProperty(typeMethods, "bind", { value: undefined });
-  kIntersections = Symbol("omptype.intersections");
-  GENERIC_META = Symbol("omptype.generic");
-  matchBuilder = createMatchParser({
-    parse: (definition) => type.raw(definition),
-    branches: []
-  });
-  (function(_type) {
-    _type.errors = OmpErrors;
-    function or(...definitions) {
-      return buildOr(definitions);
-    }
-    _type.or = or;
-    function array(definition) {
-      return type(definition).array();
-    }
-    _type.array = array;
-    function union(definitions) {
-      return buildOr(definitions);
-    }
-    _type.union = union;
-    function tuple(definitions) {
-      return type(definitions);
-    }
-    _type.tuple = tuple;
-    function record(key, value) {
-      return keywords.Record(key, value);
-    }
-    _type.record = record;
-    function and(...definitions) {
-      return buildAnd(definitions);
-    }
-    _type.and = and;
-    function merge(...definitions) {
-      return buildMerge(definitions);
-    }
-    _type.merge = merge;
-    function pipe(...definitions) {
-      return buildPipe(definitions);
-    }
-    _type.pipe = pipe;
-    const normalize = Object.assign(keywordSchema("string.normalize"), {
-      preformatted: keywordSchema("string.normalize.NFC.preformatted"),
-      NFC: preformattedKeyword("string.normalize.NFC"),
-      NFD: preformattedKeyword("string.normalize.NFD"),
-      NFKC: preformattedKeyword("string.normalize.NFKC"),
-      NFKD: preformattedKeyword("string.normalize.NFKD")
-    });
-    const base64 = Object.assign(keywordSchema("string.base64"), { url: keywordSchema("string.base64.url") });
-    const date = Object.assign(parsedKeyword("string.date"), {
-      iso: parsedKeyword("string.date.iso"),
-      epoch: parsedKeyword("string.date.epoch")
-    });
-    const ip = Object.assign(keywordSchema("string.ip"), {
-      v4: keywordSchema("string.ip.v4"),
-      v6: keywordSchema("string.ip.v6")
-    });
-    const uuid = Object.assign(keywordSchema("string.uuid"), {
-      v1: keywordSchema("string.uuid.v1"),
-      v2: keywordSchema("string.uuid.v2"),
-      v3: keywordSchema("string.uuid.v3"),
-      v4: keywordSchema("string.uuid.v4"),
-      v5: keywordSchema("string.uuid.v5"),
-      v6: keywordSchema("string.uuid.v6"),
-      v7: keywordSchema("string.uuid.v7"),
-      v8: keywordSchema("string.uuid.v8")
-    });
-    _type.string = Object.defineProperties(makeType({ k: "string" }, [], {}), Object.getOwnPropertyDescriptors({
-      alpha: keywordSchema("string.alpha"),
-      alphanumeric: keywordSchema("string.alphanumeric"),
-      base64,
-      capitalize: preformattedKeyword("string.capitalize"),
-      creditCard: keywordSchema("string.creditCard"),
-      date,
-      digits: keywordSchema("string.digits"),
-      email: keywordSchema("string.email"),
-      hex: keywordSchema("string.hex"),
-      integer: parsedKeyword("string.integer"),
-      ip,
-      json: parsedKeyword("string.json"),
-      lower: preformattedKeyword("string.lower"),
-      normalize,
-      numeric: parsedKeyword("string.numeric"),
-      regex: keywordSchema("string.regex"),
-      semver: keywordSchema("string.semver"),
-      trim: preformattedKeyword("string.trim"),
-      upper: preformattedKeyword("string.upper"),
-      url: parsedKeyword("string.url"),
-      uuid
-    }));
-    _type.parse = {
-      number: keywordSchema("parse.number"),
-      integer: keywordSchema("parse.integer"),
-      json: keywordSchema("parse.json"),
-      date: keywordSchema("parse.date"),
-      url: keywordSchema("parse.url"),
-      boolean: keywordSchema("parse.boolean"),
-      bigint: keywordSchema("parse.bigint")
-    };
-    const number = _type.number = Object.assign(makeType({ k: "number" }, [], {}), { integer: makeType({
-      k: "number",
-      int: true
-    }, [], {}) });
-    _type.arrayIndex = makeType({
-      k: "refine",
-      base: { k: "string" },
-      pred: (value) => typeof value === "string" && /^(?:0|[1-9]\d*)$/.test(value),
-      expected: "a non-negative integer string"
-    }, [], {});
-    _type.boolean = makeType({ k: "boolean" }, [], {});
-    _type.bigint = makeType({ k: "bigint" }, [], {});
-    _type.symbol = makeType({ k: "symbol" }, [], {});
-    _type.object = makeType({ k: "anyobject" }, [], {});
-    _type.any = _type.unknown = makeType({ k: "unknown" }, [], {});
-    _type.never = makeType({ k: "never" }, [], {});
-    const keywords = _type.keywords = {
-      number: { integer: number.integer },
-      Map: keywordSchema("Map"),
-      Set: keywordSchema("Set"),
-      RegExp: keywordSchema("RegExp"),
-      File: keywordSchema("File"),
-      Error: keywordSchema("Error"),
-      Function: keywordSchema("Function"),
-      Array: { liftFrom(definition) {
-        const element = parseDef(definition);
-        const array = {
-          k: "array",
-          el: element,
-          desc: "an object"
-        };
-        return makeType({
-          k: "morph",
-          input: {
-            k: "union",
-            members: [element, array]
-          },
-          fn: (value) => globalThis.Array.isArray(value) ? value : [value],
-          out: array
-        }, [], {});
-      } },
-      Record(key, value) {
-        const keyIR = parseDef(key);
-        if (keyIR.k !== "string" && keyIR.k !== "symbol")
-          throw new OmpTypeError("Record key must be assignable to string or symbol");
-        const valueIR = parseDef(value);
-        return makeType(keyIR.k === "symbol" ? {
-          k: "object",
-          props: [],
-          symbolIndex: valueIR,
-          extras: "keep"
-        } : {
-          k: "object",
-          props: [],
-          index: valueIR,
-          extras: "keep"
-        }, [], {});
-      },
-      Partial(definition) {
-        return makeType(setObjectOptionality(parseDef(definition), true, "partial"), [], {});
-      },
-      Required(definition) {
-        return makeType(setObjectOptionality(parseDef(definition), false, "required"), [], {});
-      },
-      Pick(definition, ...keys) {
-        return makeType(selectObjectProps(parseDef(definition), keys, true, "pick"), [], {});
-      },
-      Omit(definition, ...keys) {
-        return makeType(selectObjectProps(parseDef(definition), keys, false, "omit"), [], {});
-      },
-      Merge(left, right) {
-        return makeType(mergeObjectDefinition(parseDef(left), right), [], {});
-      },
-      object: { json: Object.defineProperties(keywordSchema("object.json"), { stringify: {
-        value: keywordSchema("object.json.stringify"),
-        enumerable: true
-      } }) },
-      unknown: { any: keywordSchema("unknown.any") }
-    };
-    _type.Date = makeType({
-      k: "instance",
-      ctor: globalThis.Date,
-      expected: "a Date"
-    }, [], {});
-    function instanceOf(ctor) {
-      if (typeof ctor !== "function" || ctor.prototype === undefined)
-        throw new OmpTypeError("instanceof operands must be constructors");
-      const name = Reflect.get(ctor, "name");
-      return makeType({
-        k: "instance",
-        ctor,
-        expected: ctor.prototype === Error.prototype ? "an Error" : typeof name === "string" && name.length > 0 ? `an instance of ${name}` : "an instance"
-      }, [], {});
-    }
-    _type.instanceOf = instanceOf;
-    function unit(value) {
-      return makeType({
-        k: "lit",
-        v: value
-      }, [], {});
-    }
-    _type.unit = unit;
-    function enumerated(...values) {
-      const members = values.map((value) => ({
-        k: "lit",
-        v: value
-      }));
-      return makeType(members.length === 0 ? { k: "never" } : members.length === 1 ? members[0] : {
-        k: "union",
-        members
-      }, [], {});
-    }
-    _type.enumerated = enumerated;
-    function enumeration(values) {
-      return enumerated(...values);
-    }
-    _type.enumeration = enumeration;
-    function valueOf(values) {
-      const members = [];
-      for (const key in values) {
-        if (/^(?:0|[1-9]\d*)$/.test(key))
-          continue;
-        members.push({
-          k: "lit",
-          v: values[key]
-        });
-      }
-      return makeType(members.length === 0 ? { k: "never" } : members.length === 1 ? members[0] : {
-        k: "union",
-        members
-      }, [], {});
-    }
-    _type.valueOf = valueOf;
-    _type.match = matchBuilder;
-    function define2(definition) {
-      return definition;
-    }
-    _type.define = define2;
-    _type.fn = makeFn();
-    _type.declare = () => ({ type: (definition) => type(definition) });
-    function scope(aliases, options) {
-      return buildScope(aliases, options);
-    }
-    _type.scope = scope;
-    function module(definitions, options) {
-      return scope(definitions, options).export();
-    }
-    _type.module = module;
-    function generic(...arguments_) {
-      if (arguments_.length === 2 && typeof arguments_[0] === "string" && arguments_[0].trimStart().startsWith("<"))
-        return createRuntimeGeneric(parseGenericParameters(arguments_[0]), arguments_[1]);
-      const parameters = arguments_.map((parameter) => {
-        if (typeof parameter === "string")
-          return { name: parameter.trim() };
-        if (Array.isArray(parameter) && typeof parameter[0] === "string")
-          return {
-            name: parameter[0].trim(),
-            constraintDef: parameter[1]
-          };
-        throw new OmpTypeError("generic parameters must be names or [name, constraint] pairs");
-      });
-      validateGenericParameters(parameters);
-      return (definition) => createRuntimeGeneric(parameters, definition);
-    }
-    _type.generic = generic;
-    function raw(def) {
-      return makeType(parseDef(def), [], {});
-    }
-    _type.raw = raw;
-    function withJsonSchema(schema, json) {
-      const internal = schema;
-      if (internal.hasDefault || hasMorph(internal.ir) || internal[kSteps].some((step) => step.kind === "pipe"))
-        throw new OmpTypeError("type.withJsonSchema cannot wrap schemas with defaults or output-changing morphs");
-      return makeType({
-        k: "refine",
-        base: { k: "unknown" },
-        pred: (value) => {
-          const result = schema(value);
-          return result instanceof OmpErrors ? result : true;
-        },
-        expected: schema.expression,
-        json: { ...json }
-      }, [], {});
-    }
-    _type.withJsonSchema = withJsonSchema;
-  })(type || (type = {}));
-  Object.assign(type, {
-    null: makeType({ k: "null" }, [], {}),
-    undefined: makeType({ k: "undefined" }, [], {}),
-    true: makeType({
-      k: "lit",
-      v: true
-    }, [], {}),
-    false: makeType({
-      k: "lit",
-      v: false
-    }, [], {})
-  });
-  MODULE_SCOPE = Symbol("omptype.moduleScope");
-  (function(_scope) {
-    function define2(definitions) {
-      return definitions;
-    }
-    _scope.define = define2;
-  })(scope || (scope = {}));
-  answered = type("string").narrow((answer) => answer.trim().length > 0);
-  choiceSchema = type({ answer: answered.configure({ message: "choose an answer" }) });
-  textSchema = type({ answer: answered.configure({ message: "enter an answer" }) });
-  decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-  numberSchema = type({ answer: type("string").narrow((answer) => decimal.test(answer.trim()) && Number.isFinite(Number(answer))).configure({ message: ({ data }) => typeof data === "string" && data.trim() ? "enter a number, such as 5 or 2.5" : "enter an answer" }).pipe(Number) });
-  QuizQuestion_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
-    __name: "QuizQuestion",
-    __ssrInlineRender: true,
-    props: {
-      q: {},
-      attempts: {}
-    },
-    emits: ["answer"],
-    setup(__props, { emit: __emit }) {
-      const emit = __emit;
-      const id = exports_vue.useId();
-      const checkLabel = exports_vue.computed(() => `Check answer: ${__props.q.prompt}`);
-      const confirmSave = exports_vue.computed(() => `Save your quiz progress for \u201C${__props.q.prompt}\u201D with this Flow?`);
-      const errorId = `${id}-error`;
-      function messages(errors) {
-        return [...new Set(errors.flatMap((error) => {
-          const message = typeof error === "string" ? error : error?.message;
-          return message ? [message] : [];
-        }))];
-      }
-      const isNumber = exports_vue.computed(() => ("number" in __props.q.answer));
-      const schema = exports_vue.computed(() => __props.q.choices ? choiceSchema : isNumber.value ? numberSchema : textSchema);
-      const validator = exports_vue.computed(() => schema.value);
-      const form = useForm({
-        defaultValues: { answer: "" },
-        validationLogic: revalidateLogic(),
-        validators: { onDynamic: validator.value },
-        onSubmit: ({ value }) => {
-          const parsed = schema.value(value);
-          if (!(parsed instanceof type.errors))
-            emit("answer", String(parsed.answer));
-        }
-      });
-      exports_vue.watch(validator, (onDynamic) => form.update({
-        ...form.options,
-        validators: { onDynamic }
-      }));
-      const correct = exports_vue.computed(() => {
-        const last = __props.attempts.at(-1);
-        return last ? grade(__props.q, last.answer) : undefined;
-      });
-      return (_ctx, _push, _parent, _attrs) => {
-        _push(`<form${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
-          "data-question": __props.q.ref,
-          class: "quiz-form flex flex-wrap items-center gap-x-2 gap-y-1",
-          novalidate: ""
-        }, _attrs))} data-v-689b055a>`);
-        exports_server_renderer.ssrRenderVNode(_push, exports_vue.createVNode(exports_vue.resolveDynamicComponent(exports_vue.unref(form).Field), { name: "answer" }, {
-          default: exports_vue.withCtx(({ field }, _push, _parent, _scopeId) => {
-            if (_push) {
-              _push(`<fieldset class="m-0 min-w-0 basis-full border-0 p-0" data-v-689b055a${_scopeId}><legend class="mbe-1" data-v-689b055a${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.prompt) ?? ""}</legend>`);
-              _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Field3), {
-                invalid: field.state.meta.errors.length ? true : undefined,
-                class: __props.q.choices ? "grid min-w-0 gap-1" : "flex min-w-0 flex-wrap items-center gap-2"
-              }, {
-                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                  if (_push) {
-                    if (__props.q.choices) {
-                      _push(`<div class="grid gap-1" data-v-689b055a${_scopeId}>`);
-                      _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(RadioGroup), {
-                        name: exports_vue.unref(id),
-                        "aria-label": __props.q.prompt,
-                        value: field.state.value,
-                        class: "grid gap-1",
-                        onValueChange: ($event) => field.handleChange($event ?? "")
-                      }, {
-                        default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                          if (_push) {
-                            _push(`<!--[-->`);
-                            ssrRenderList$2(__props.q.choices, (c) => {
-                              _push(`<label class="flex min-h-6 flex-wrap items-center gap-2" data-v-689b055a${_scopeId}>`);
-                              _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Radio), {
-                                value: c.ref,
-                                "aria-label": c.label,
-                                "aria-invalid": field.state.meta.errors.length ? true : undefined,
-                                "aria-describedby": field.state.meta.errors.length ? errorId : undefined,
-                                class: "quiz-radio grid size-3 place-items-center rounded-full border border-flow-border",
-                                onBlur: ($event) => field.handleBlur(),
-                                onKeydown: ($event) => exports_vue.unref(form).handleSubmit()
-                              }, {
-                                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                                  if (_push)
-                                    _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(RadioIndicator), { class: "size-1 rounded-full bg-flow-muted" }, null, _parent, _scopeId));
-                                  else
-                                    return [exports_vue.createVNode(exports_vue.unref(RadioIndicator), { class: "size-1 rounded-full bg-flow-muted" })];
-                                }),
-                                _: 2
-                              }, _parent, _scopeId));
-                              _push(` ${exports_server_renderer.ssrInterpolate(c.label)}</label>`);
-                            });
-                            _push(`<!--]-->`);
-                          } else
-                            return [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(__props.q.choices, (c) => {
-                              return exports_vue.openBlock(), exports_vue.createBlock("label", {
-                                key: c.ref,
-                                class: "flex min-h-6 flex-wrap items-center gap-2"
-                              }, [exports_vue.createVNode(exports_vue.unref(Radio), {
-                                value: c.ref,
-                                "aria-label": c.label,
-                                "aria-invalid": field.state.meta.errors.length ? true : undefined,
-                                "aria-describedby": field.state.meta.errors.length ? errorId : undefined,
-                                class: "quiz-radio grid size-3 place-items-center rounded-full border border-flow-border",
-                                onBlur: ($event) => field.handleBlur(),
-                                onKeydown: exports_vue.withKeys(exports_vue.withModifiers(($event) => exports_vue.unref(form).handleSubmit(), ["prevent"]), ["enter"])
-                              }, {
-                                default: exports_vue.withCtx(() => [exports_vue.createVNode(exports_vue.unref(RadioIndicator), { class: "size-1 rounded-full bg-flow-muted" })]),
-                                _: 1
-                              }, 8, [
-                                "value",
-                                "aria-label",
-                                "aria-invalid",
-                                "aria-describedby",
-                                "onBlur",
-                                "onKeydown"
-                              ]), exports_vue.createTextVNode(" " + exports_vue.toDisplayString(c.label), 1)]);
-                            }), 128))];
-                        }),
-                        _: 2
-                      }, _parent, _scopeId));
-                      _push(`</div>`);
-                    } else {
-                      _push(`<div class="flex flex-wrap items-center gap-2" data-v-689b055a${_scopeId}>`);
-                      _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(FieldLabel), { class: "sr-only" }, {
-                        default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                          if (_push)
-                            _push(`Answer`);
-                          else
-                            return [exports_vue.createTextVNode("Answer")];
-                        }),
-                        _: 2
-                      }, _parent, _scopeId));
-                      _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Input), {
-                        value: field.state.value,
-                        "aria-label": `Answer: ${__props.q.prompt}`,
-                        inputmode: exports_vue.unref(isNumber) ? "decimal" : undefined,
-                        type: "text",
-                        class: "max-w-30",
-                        onValueChange: field.handleChange,
-                        onBlur: ($event) => field.handleBlur()
-                      }, null, _parent, _scopeId));
-                      _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
-                        type: "submit",
-                        "data-agent-confirm": exports_vue.unref(confirmSave),
-                        "aria-label": exports_vue.unref(checkLabel),
-                        "data-reader-button": "normal",
-                        class: "quiz-check"
-                      }, {
-                        default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                          if (_push)
-                            _push(`Check answer`);
-                          else
-                            return [exports_vue.createTextVNode("Check answer")];
-                        }),
-                        _: 2
-                      }, _parent, _scopeId));
-                      _push(`</div>`);
-                    }
-                    if (field.state.meta.errors.length)
-                      _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(FieldError), {
-                        id: errorId,
-                        match: "",
-                        role: "alert",
-                        class: "grid gap-1 text-small text-flow-subtext",
-                        "data-state": "failed"
-                      }, {
-                        default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                          if (_push) {
-                            _push(`<!--[-->`);
-                            ssrRenderList$2(messages(field.state.meta.errors), (message) => {
-                              _push(`<span class="meta" data-v-689b055a${_scopeId}><span class="state-dot" aria-hidden="true" data-v-689b055a${_scopeId}></span><span data-v-689b055a${_scopeId}>${exports_server_renderer.ssrInterpolate(message)}</span></span>`);
-                            });
-                            _push(`<!--]-->`);
-                          } else
-                            return [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(messages(field.state.meta.errors), (message) => {
-                              return exports_vue.openBlock(), exports_vue.createBlock("span", {
-                                key: message,
-                                class: "meta"
-                              }, [exports_vue.createVNode("span", {
-                                class: "state-dot",
-                                "aria-hidden": "true"
-                              }), exports_vue.createVNode("span", null, exports_vue.toDisplayString(message), 1)]);
-                            }), 128))];
-                        }),
-                        _: 2
-                      }, _parent, _scopeId));
-                    else
-                      _push(`<!---->`);
-                  } else
-                    return [__props.q.choices ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
-                      key: 0,
-                      class: "grid gap-1"
-                    }, [exports_vue.createVNode(exports_vue.unref(RadioGroup), {
-                      name: exports_vue.unref(id),
-                      "aria-label": __props.q.prompt,
-                      value: field.state.value,
-                      class: "grid gap-1",
-                      onValueChange: ($event) => field.handleChange($event ?? "")
-                    }, {
-                      default: exports_vue.withCtx(() => [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(__props.q.choices, (c) => {
-                        return exports_vue.openBlock(), exports_vue.createBlock("label", {
-                          key: c.ref,
-                          class: "flex min-h-6 flex-wrap items-center gap-2"
-                        }, [exports_vue.createVNode(exports_vue.unref(Radio), {
-                          value: c.ref,
-                          "aria-label": c.label,
-                          "aria-invalid": field.state.meta.errors.length ? true : undefined,
-                          "aria-describedby": field.state.meta.errors.length ? errorId : undefined,
-                          class: "quiz-radio grid size-3 place-items-center rounded-full border border-flow-border",
-                          onBlur: ($event) => field.handleBlur(),
-                          onKeydown: exports_vue.withKeys(exports_vue.withModifiers(($event) => exports_vue.unref(form).handleSubmit(), ["prevent"]), ["enter"])
-                        }, {
-                          default: exports_vue.withCtx(() => [exports_vue.createVNode(exports_vue.unref(RadioIndicator), { class: "size-1 rounded-full bg-flow-muted" })]),
-                          _: 1
-                        }, 8, [
-                          "value",
-                          "aria-label",
-                          "aria-invalid",
-                          "aria-describedby",
-                          "onBlur",
-                          "onKeydown"
-                        ]), exports_vue.createTextVNode(" " + exports_vue.toDisplayString(c.label), 1)]);
-                      }), 128))]),
-                      _: 2
-                    }, 1032, [
-                      "name",
-                      "aria-label",
-                      "value",
-                      "onValueChange"
-                    ])])) : (exports_vue.openBlock(), exports_vue.createBlock("div", {
-                      key: 1,
-                      class: "flex flex-wrap items-center gap-2"
-                    }, [
-                      exports_vue.createVNode(exports_vue.unref(FieldLabel), { class: "sr-only" }, {
-                        default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Answer")]),
-                        _: 1
-                      }),
-                      exports_vue.createVNode(exports_vue.unref(Input), {
-                        value: field.state.value,
-                        "aria-label": `Answer: ${__props.q.prompt}`,
-                        inputmode: exports_vue.unref(isNumber) ? "decimal" : undefined,
-                        type: "text",
-                        class: "max-w-30",
-                        onValueChange: field.handleChange,
-                        onBlur: ($event) => field.handleBlur()
-                      }, null, 8, [
-                        "value",
-                        "aria-label",
-                        "inputmode",
-                        "onValueChange",
-                        "onBlur"
-                      ]),
-                      exports_vue.createVNode(exports_vue.unref(Button), {
-                        type: "submit",
-                        "data-agent-confirm": exports_vue.unref(confirmSave),
-                        "aria-label": exports_vue.unref(checkLabel),
-                        "data-reader-button": "normal",
-                        class: "quiz-check"
-                      }, {
-                        default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Check answer")]),
-                        _: 1
-                      }, 8, ["data-agent-confirm", "aria-label"])
-                    ])), field.state.meta.errors.length ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.unref(FieldError), {
-                      key: 2,
-                      id: errorId,
-                      match: "",
-                      role: "alert",
-                      class: "grid gap-1 text-small text-flow-subtext",
-                      "data-state": "failed"
-                    }, {
-                      default: exports_vue.withCtx(() => [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(messages(field.state.meta.errors), (message) => {
-                        return exports_vue.openBlock(), exports_vue.createBlock("span", {
-                          key: message,
-                          class: "meta"
-                        }, [exports_vue.createVNode("span", {
-                          class: "state-dot",
-                          "aria-hidden": "true"
-                        }), exports_vue.createVNode("span", null, exports_vue.toDisplayString(message), 1)]);
-                      }), 128))]),
-                      _: 2
-                    }, 1024)) : exports_vue.createCommentVNode("", true)];
-                }),
-                _: 2
-              }, _parent, _scopeId));
-              _push(`</fieldset>`);
-              if (__props.q.choices)
-                _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Button), {
-                  type: "submit",
-                  "data-agent-confirm": exports_vue.unref(confirmSave),
-                  "aria-label": exports_vue.unref(checkLabel),
-                  "data-reader-button": "normal",
-                  class: "quiz-check"
-                }, {
-                  default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                    if (_push)
-                      _push(`Check answer`);
-                    else
-                      return [exports_vue.createTextVNode("Check answer")];
-                  }),
-                  _: 2
-                }, _parent, _scopeId));
-              else
-                _push(`<!---->`);
-              _push(`<p class="quiz-feedback meta empty:absolute" role="status"${exports_server_renderer.ssrRenderAttr("data-correct", exports_vue.unref(correct))}${exports_server_renderer.ssrRenderAttr("data-state", exports_vue.unref(correct) === undefined ? undefined : exports_vue.unref(correct) ? "finished" : "waiting")} data-v-689b055a${_scopeId}>`);
-              if (exports_vue.unref(correct) !== undefined && !field.state.meta.errors.length)
-                _push(`<!--[--><span class="state-dot" aria-hidden="true" data-v-689b055a${_scopeId}></span><span data-v-689b055a${_scopeId}><span data-v-689b055a${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(correct) ? "correct" : "not yet")}</span> <span class="text-flow-subtext" data-v-689b055a${_scopeId}>${exports_server_renderer.ssrInterpolate(__props.q.explanation)} Attempts: ${exports_server_renderer.ssrInterpolate(__props.attempts.length)}.</span></span><!--]-->`);
-              else
-                _push(`<!---->`);
-              _push(`</p>`);
-            } else
-              return [
-                exports_vue.createVNode("fieldset", { class: "m-0 min-w-0 basis-full border-0 p-0" }, [exports_vue.createVNode("legend", {
-                  class: "mbe-1",
-                  innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.prompt)
-                }, null, 8, ["innerHTML"]), exports_vue.createVNode(exports_vue.unref(Field3), {
-                  invalid: field.state.meta.errors.length ? true : undefined,
-                  class: __props.q.choices ? "grid min-w-0 gap-1" : "flex min-w-0 flex-wrap items-center gap-2"
-                }, {
-                  default: exports_vue.withCtx(() => [__props.q.choices ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
-                    key: 0,
-                    class: "grid gap-1"
-                  }, [exports_vue.createVNode(exports_vue.unref(RadioGroup), {
-                    name: exports_vue.unref(id),
-                    "aria-label": __props.q.prompt,
-                    value: field.state.value,
-                    class: "grid gap-1",
-                    onValueChange: ($event) => field.handleChange($event ?? "")
-                  }, {
-                    default: exports_vue.withCtx(() => [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(__props.q.choices, (c) => {
-                      return exports_vue.openBlock(), exports_vue.createBlock("label", {
-                        key: c.ref,
-                        class: "flex min-h-6 flex-wrap items-center gap-2"
-                      }, [exports_vue.createVNode(exports_vue.unref(Radio), {
-                        value: c.ref,
-                        "aria-label": c.label,
-                        "aria-invalid": field.state.meta.errors.length ? true : undefined,
-                        "aria-describedby": field.state.meta.errors.length ? errorId : undefined,
-                        class: "quiz-radio grid size-3 place-items-center rounded-full border border-flow-border",
-                        onBlur: ($event) => field.handleBlur(),
-                        onKeydown: exports_vue.withKeys(exports_vue.withModifiers(($event) => exports_vue.unref(form).handleSubmit(), ["prevent"]), ["enter"])
-                      }, {
-                        default: exports_vue.withCtx(() => [exports_vue.createVNode(exports_vue.unref(RadioIndicator), { class: "size-1 rounded-full bg-flow-muted" })]),
-                        _: 1
-                      }, 8, [
-                        "value",
-                        "aria-label",
-                        "aria-invalid",
-                        "aria-describedby",
-                        "onBlur",
-                        "onKeydown"
-                      ]), exports_vue.createTextVNode(" " + exports_vue.toDisplayString(c.label), 1)]);
-                    }), 128))]),
-                    _: 2
-                  }, 1032, [
-                    "name",
-                    "aria-label",
-                    "value",
-                    "onValueChange"
-                  ])])) : (exports_vue.openBlock(), exports_vue.createBlock("div", {
-                    key: 1,
-                    class: "flex flex-wrap items-center gap-2"
-                  }, [
-                    exports_vue.createVNode(exports_vue.unref(FieldLabel), { class: "sr-only" }, {
-                      default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Answer")]),
-                      _: 1
-                    }),
-                    exports_vue.createVNode(exports_vue.unref(Input), {
-                      value: field.state.value,
-                      "aria-label": `Answer: ${__props.q.prompt}`,
-                      inputmode: exports_vue.unref(isNumber) ? "decimal" : undefined,
-                      type: "text",
-                      class: "max-w-30",
-                      onValueChange: field.handleChange,
-                      onBlur: ($event) => field.handleBlur()
-                    }, null, 8, [
-                      "value",
-                      "aria-label",
-                      "inputmode",
-                      "onValueChange",
-                      "onBlur"
-                    ]),
-                    exports_vue.createVNode(exports_vue.unref(Button), {
-                      type: "submit",
-                      "data-agent-confirm": exports_vue.unref(confirmSave),
-                      "aria-label": exports_vue.unref(checkLabel),
-                      "data-reader-button": "normal",
-                      class: "quiz-check"
-                    }, {
-                      default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Check answer")]),
-                      _: 1
-                    }, 8, ["data-agent-confirm", "aria-label"])
-                  ])), field.state.meta.errors.length ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.unref(FieldError), {
-                    key: 2,
-                    id: errorId,
-                    match: "",
-                    role: "alert",
-                    class: "grid gap-1 text-small text-flow-subtext",
-                    "data-state": "failed"
-                  }, {
-                    default: exports_vue.withCtx(() => [(exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(messages(field.state.meta.errors), (message) => {
-                      return exports_vue.openBlock(), exports_vue.createBlock("span", {
-                        key: message,
-                        class: "meta"
-                      }, [exports_vue.createVNode("span", {
-                        class: "state-dot",
-                        "aria-hidden": "true"
-                      }), exports_vue.createVNode("span", null, exports_vue.toDisplayString(message), 1)]);
-                    }), 128))]),
-                    _: 2
-                  }, 1024)) : exports_vue.createCommentVNode("", true)]),
-                  _: 2
-                }, 1032, ["invalid", "class"])]),
-                __props.q.choices ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.unref(Button), {
-                  key: 0,
-                  type: "submit",
-                  "data-agent-confirm": exports_vue.unref(confirmSave),
-                  "aria-label": exports_vue.unref(checkLabel),
-                  "data-reader-button": "normal",
-                  class: "quiz-check"
-                }, {
-                  default: exports_vue.withCtx(() => [exports_vue.createTextVNode("Check answer")]),
-                  _: 1
-                }, 8, ["data-agent-confirm", "aria-label"])) : exports_vue.createCommentVNode("", true),
-                exports_vue.createVNode("p", {
-                  class: "quiz-feedback meta empty:absolute",
-                  role: "status",
-                  "data-correct": exports_vue.unref(correct),
-                  "data-state": exports_vue.unref(correct) === undefined ? undefined : exports_vue.unref(correct) ? "finished" : "waiting"
-                }, [exports_vue.unref(correct) !== undefined && !field.state.meta.errors.length ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.Fragment, { key: 0 }, [exports_vue.createVNode("span", {
-                  class: "state-dot",
-                  "aria-hidden": "true"
-                }), exports_vue.createVNode("span", null, [
-                  exports_vue.createVNode("span", null, exports_vue.toDisplayString(exports_vue.unref(correct) ? "correct" : "not yet"), 1),
-                  exports_vue.createTextVNode(),
-                  exports_vue.createVNode("span", { class: "text-flow-subtext" }, exports_vue.toDisplayString(__props.q.explanation) + " Attempts: " + exports_vue.toDisplayString(__props.attempts.length) + ".", 1)
-                ])], 64)) : exports_vue.createCommentVNode("", true)], 8, ["data-correct", "data-state"])
-              ];
-          }),
-          _: 1
-        }), _parent);
-        _push(`</form>`);
-      };
-    }
-  });
-  _sfc_setup$26 = QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup;
-  QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
-    const ssrContext = exports_vue.useSSRContext();
-    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuizQuestion.vue");
-    return _sfc_setup$26 ? _sfc_setup$26(props, ctx) : undefined;
-  };
-  QuizQuestion_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuizQuestion_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-689b055a"]]), { __name: "QuizQuestion" });
   QuizBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "QuizBody",
     __ssrInlineRender: true,
-    props: { r: {} },
+    props: { quiz: {} },
     setup(__props) {
-      const props = __props;
-      const quiz = exports_vue.computed(() => props.r.quiz);
-      const mine = exports_vue.computed(() => learning2.value.attempts.filter((a) => a.result === props.r.id && a.revision === props.r.revision));
-      const tries = (ref) => mine.value.filter((a) => a.question === ref);
-      const pending = exports_vue.computed(() => mine.value.filter((a) => !learning2.value.accepted.includes(a.id)).length);
-      function recordAnswer(question, answer) {
-        attempt({
-          result: props.r.id,
-          revision: props.r.revision,
-          question,
-          answer
-        });
-      }
       return (_ctx, _push, _parent, _attrs) => {
-        const _component_QuizQuestion = QuizQuestion_default;
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "quiz grid gap-1" }, _attrs))}><!--[-->`);
-        ssrRenderList$2(exports_vue.unref(quiz).questions, (q) => {
-          _push(exports_server_renderer.ssrRenderComponent(_component_QuizQuestion, {
-            key: q.ref,
-            q,
-            attempts: tries(q.ref),
-            onAnswer: ($event) => recordAnswer(q.ref, $event)
-          }, null, _parent));
-        });
-        _push(`<!--]--><p class="mbs-2 text-small text-flow-subtext" role="status">`);
-        if (!exports_vue.unref(durableLocal))
-          _push(`<!--[-->Browser storage is unavailable. Unsynced attempts may be lost when this page closes.<!--]-->`);
-        else if (exports_vue.unref(pending))
-          _push(`<!--[-->${exports_server_renderer.ssrInterpolate(exports_vue.unref(pending))} attempt(s) saved in this browser, waiting to sync.<!--]-->`);
-        else if (exports_vue.unref(syncError))
-          _push(`<!--[-->The Local Flow host is unavailable. Saved progress remains in this browser.<!--]-->`);
+        _push(`<!--[-->`);
+        if (__props.quiz.optional)
+          _push(`<p data-v-44ddc0dc>You can skip this quiz. It does not approve any work.</p>`);
         else
-          _push(`<!--[-->Progress saved with the Flow.<!--]-->`);
-        _push(`</p></div>`);
+          _push(`<!---->`);
+        _push(`<!--[-->`);
+        ssrRenderList$2(__props.quiz.rows, (q) => {
+          _push(`<div${exports_server_renderer.ssrRenderAttr("id", q.id)} class="quiz-question" data-v-44ddc0dc>`);
+          if (q.prompt)
+            _push(`<p data-v-44ddc0dc><strong data-v-44ddc0dc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(q.prompt) ?? ""}</strong></p>`);
+          else
+            _push(`<!---->`);
+          if (q.context)
+            _push(`<p data-v-44ddc0dc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(q.context) ?? ""}</p>`);
+          else
+            _push(`<!---->`);
+          if (q.choices) {
+            _push(`<ol class="choices" data-v-44ddc0dc><!--[-->`);
+            ssrRenderList$2(q.choices, (choice) => {
+              _push(`<li class="choice" data-v-44ddc0dc><span class="${exports_server_renderer.ssrRenderClass([{ picked: choice.picked }, "letter"])}" data-v-44ddc0dc>${exports_server_renderer.ssrInterpolate(choice.letter)}</span><div class="grid min-w-0 gap-1" data-v-44ddc0dc><p data-v-44ddc0dc><strong data-v-44ddc0dc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(choice.label) ?? ""}</strong>`);
+              if (choice.correct)
+                _push(`<span class="right" data-v-44ddc0dc>right</span>`);
+              else
+                _push(`<!---->`);
+              _push(`</p>`);
+              if (choice.note)
+                _push(`<p data-v-44ddc0dc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(choice.note) ?? ""}</p>`);
+              else
+                _push(`<!---->`);
+              _push(`</div></li>`);
+            });
+            _push(`<!--]--></ol>`);
+          } else
+            _push(`<!---->`);
+          if (q.answer) {
+            _push(`<p data-v-44ddc0dc>${exports_server_renderer.ssrInterpolate(q.answer)} `);
+            if (q.now)
+              _push(`<span data-v-44ddc0dc>${exports_server_renderer.ssrInterpolate(q.now)}</span>`);
+            else
+              _push(`<!---->`);
+            if (q.explanation)
+              _push(`<span data-v-44ddc0dc>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(q.explanation) ?? ""}</span>`);
+            else
+              _push(`<!---->`);
+            _push(`</p>`);
+          } else
+            _push(`<!---->`);
+          _push(`</div>`);
+        });
+        _push(`<!--]--><!--[-->`);
+        ssrRenderList$2(__props.quiz.earlier, (a) => {
+          _push(`<p data-v-44ddc0dc>${exports_server_renderer.ssrInterpolate(a.text)}</p>`);
+        });
+        _push(`<!--]--><!--]-->`);
       };
     }
   });
-  _sfc_setup$25 = QuizBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$26 = QuizBody_vue_vue_type_script_setup_true_lang_default.setup;
   QuizBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuizBody.vue");
+    return _sfc_setup$26 ? _sfc_setup$26(props, ctx) : undefined;
+  };
+  QuizBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuizBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-44ddc0dc"]]), { __name: "QuizBody" });
+  ScriptBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "ScriptBody",
+    __ssrInlineRender: true,
+    props: {
+      script: {},
+      summary: {}
+    },
+    setup(__props) {
+      return (_ctx, _push, _parent, _attrs) => {
+        _push(`<!--[--><div class="grid gap-2" data-v-ba75d8a6>`);
+        if (__props.summary)
+          _push(`<div class="grid gap-2" data-v-ba75d8a6>${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(__props.summary) ?? ""}</div>`);
+        else
+          _push(`<!---->`);
+        _push(`<p data-v-ba75d8a6><strong data-v-ba75d8a6>What it leaves behind:</strong> <span data-v-ba75d8a6>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.script.leaves) ?? ""}</span></p>`);
+        if (__props.script.before)
+          _push(`<p data-v-ba75d8a6><strong data-v-ba75d8a6>Before you start:</strong> <span data-v-ba75d8a6>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.script.before) ?? ""}</span></p>`);
+        else
+          _push(`<!---->`);
+        _push(`</div><pre class="commands" data-v-ba75d8a6>${exports_server_renderer.ssrInterpolate(__props.script.commands)}</pre><p data-v-ba75d8a6><strong data-v-ba75d8a6>It worked when</strong> <span data-v-ba75d8a6>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.script.worked) ?? ""}</span></p><!--]-->`);
+      };
+    }
+  });
+  _sfc_setup$25 = ScriptBody_vue_vue_type_script_setup_true_lang_default.setup;
+  ScriptBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ScriptBody.vue");
     return _sfc_setup$25 ? _sfc_setup$25(props, ctx) : undefined;
   };
-  QuizBody_default = Object.assign(QuizBody_vue_vue_type_script_setup_true_lang_default, { __name: "QuizBody" });
+  ScriptBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ScriptBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-ba75d8a6"]]), { __name: "ScriptBody" });
   ResultTable_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "ResultTable",
     __ssrInlineRender: true,
@@ -140890,6 +126524,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           demo: r.demo,
           rows: r.rows,
           quiz: r.quiz,
+          script: r.script,
           artifact: r.artifact,
           attachments: r.shown.map(({ id, type, caption, description, origin, availability, revision, reason, url }) => ({
             id,
@@ -140967,7 +126602,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           class: ["revision-compare grid min-w-0 gap-1.5 text-small", { "revision-compare-table": __props.r.shape === "table" }],
           "aria-label": `Changes to ${__props.r.title}`,
           "data-expanded": exports_vue.unref(open) ? "" : undefined
-        }, _attrs))} data-v-a11840df>`);
+        }, _attrs))} data-v-9a9185f1>`);
         _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
           id: `${__props.r.anchor}-compare`,
           label: "Compare revisions",
@@ -140976,7 +126611,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         }, {
           default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
             if (_push) {
-              _push(`<div${exports_server_renderer.ssrRenderAttr("id", anchor(exports_vue.unref(earlier)))} class="grid gap-1" data-v-a11840df${_scopeId}><div class="flex flex-wrap items-center gap-2" data-v-a11840df${_scopeId}><label class="compare-meta quiet"${exports_server_renderer.ssrRenderAttr("for", `${__props.r.id}-earlier`)} data-v-a11840df${_scopeId}>Compare with</label>`);
+              _push(`<div${exports_server_renderer.ssrRenderAttr("id", anchor(exports_vue.unref(earlier)))} class="grid gap-1" data-v-9a9185f1${_scopeId}><div class="flex flex-wrap items-center gap-2" data-v-9a9185f1${_scopeId}><label class="compare-meta quiet"${exports_server_renderer.ssrRenderAttr("for", `${__props.r.id}-earlier`)} data-v-9a9185f1${_scopeId}>Compare with</label>`);
               _push(exports_server_renderer.ssrRenderComponent(_component_ReaderSelect, {
                 id: `${__props.r.id}-earlier`,
                 label: "Earlier snapshot",
@@ -141006,23 +126641,23 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                 }),
                 _: 1
               }, _parent, _scopeId));
-              _push(`</div><p class="compare-meta quiet" data-v-a11840df${_scopeId}>Only changed parts are shown: what was removed, then what was added.</p>`);
+              _push(`</div><p class="compare-meta quiet" data-v-9a9185f1${_scopeId}>Only changed parts are shown: what was removed, then what was added.</p>`);
               if (exports_vue.unref(changes).length) {
-                _push(`<ul class="change-list list-none" data-v-a11840df${_scopeId}><!--[-->`);
+                _push(`<ul class="change-list list-none" data-v-9a9185f1${_scopeId}><!--[-->`);
                 ssrRenderList$2(exports_vue.unref(changes), (group) => {
-                  _push(`<li data-v-a11840df${_scopeId}><p class="compare-meta quiet" data-v-a11840df${_scopeId}>${exports_server_renderer.ssrInterpolate(group.name)}</p><div data-v-a11840df${_scopeId}><!--[-->`);
+                  _push(`<li data-v-9a9185f1${_scopeId}><p class="compare-meta quiet" data-v-9a9185f1${_scopeId}>${exports_server_renderer.ssrInterpolate(group.name)}</p><div data-v-9a9185f1${_scopeId}><!--[-->`);
                   ssrRenderList$2(group.changes, (c, i) => {
                     _push(`<!--[-->`);
                     if (c.before === "")
-                      _push(`<p class="empty-snapshot" data-v-a11840df${_scopeId}>(previously empty)</p>`);
+                      _push(`<p class="empty-snapshot" data-v-9a9185f1${_scopeId}>(previously empty)</p>`);
                     else if (c.removed)
-                      _push(`<p class="change-line removed" data-v-a11840df${_scopeId}><span data-v-a11840df${_scopeId}>\u2212</span><span data-v-a11840df${_scopeId}>${exports_server_renderer.ssrInterpolate(c.prefix)}<del data-v-a11840df${_scopeId}>${exports_server_renderer.ssrInterpolate(c.removed)}</del>${exports_server_renderer.ssrInterpolate(c.suffix)}</span></p>`);
+                      _push(`<p class="change-line removed" data-v-9a9185f1${_scopeId}><span data-v-9a9185f1${_scopeId}>\u2212</span><span data-v-9a9185f1${_scopeId}>${exports_server_renderer.ssrInterpolate(c.prefix)}<del data-v-9a9185f1${_scopeId}>${exports_server_renderer.ssrInterpolate(c.removed)}</del>${exports_server_renderer.ssrInterpolate(c.suffix)}</span></p>`);
                     else
                       _push(`<!---->`);
                     if (c.after === "")
-                      _push(`<p class="empty-snapshot" data-v-a11840df${_scopeId}>(now empty)</p>`);
+                      _push(`<p class="empty-snapshot" data-v-9a9185f1${_scopeId}>(now empty)</p>`);
                     else if (c.added)
-                      _push(`<p class="change-line added" data-v-a11840df${_scopeId}><span data-v-a11840df${_scopeId}>+</span><span data-v-a11840df${_scopeId}>${exports_server_renderer.ssrInterpolate(c.prefix)}<ins data-v-a11840df${_scopeId}>${exports_server_renderer.ssrInterpolate(c.added)}</ins>${exports_server_renderer.ssrInterpolate(c.suffix)}</span></p>`);
+                      _push(`<p class="change-line added" data-v-9a9185f1${_scopeId}><span data-v-9a9185f1${_scopeId}>+</span><span data-v-9a9185f1${_scopeId}>${exports_server_renderer.ssrInterpolate(c.prefix)}<ins data-v-9a9185f1${_scopeId}>${exports_server_renderer.ssrInterpolate(c.added)}</ins>${exports_server_renderer.ssrInterpolate(c.suffix)}</span></p>`);
                     else
                       _push(`<!---->`);
                     _push(`<!--]-->`);
@@ -141031,7 +126666,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                 });
                 _push(`<!--]--></ul>`);
               } else
-                _push(`<p class="quiet" data-v-a11840df${_scopeId}>No content changes between these snapshots.</p>`);
+                _push(`<p class="quiet" data-v-9a9185f1${_scopeId}>No content changes between these snapshots.</p>`);
               _push(`</div>`);
             } else
               return [exports_vue.createVNode("div", {
@@ -141114,7 +126749,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultChanges.vue");
     return _sfc_setup$18 ? _sfc_setup$18(props, ctx) : undefined;
   };
-  ResultChanges_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultChanges_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-a11840df"]]), { __name: "ResultChanges" });
+  ResultChanges_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultChanges_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-9a9185f1"]]), { __name: "ResultChanges" });
   ResultBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "ResultBlock",
     __ssrInlineRender: true,
@@ -141124,7 +126759,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       latest: { type: Boolean }
     },
     setup(__props) {
-      const { flow } = useReaderState();
+      const { flow, pickers } = useReaderState();
       const props = __props;
       const f = exports_vue.computed(() => flow.value);
       const shown = exports_vue.computed(() => new Map(props.r.shown.map((a) => [a.id, a])));
@@ -141141,21 +126776,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       });
       const now = useReadingClock();
       const draft = exports_vue.computed(() => !props.historical && f.value.stageEntries.get(props.r.stage)?.draft);
-      const quizState = exports_vue.computed(() => {
-        const { quiz, id, revision } = props.r;
-        if (!quiz)
-          return;
-        const correct = /* @__PURE__ */ new Set;
-        const questions = new Map(quiz.questions.map((q) => [q.ref, q]));
-        for (const a of learning2.value.attempts) {
-          if (a.result !== id || a.revision !== revision || correct.has(a.question))
-            continue;
-          const q = questions.get(a.question);
-          if (q && grade(q, a.answer))
-            correct.add(a.question);
-        }
-        return correct.size === questions.size ? "complete" : "in progress";
-      });
+      const quiz = exports_vue.computed(() => quizFor(props.r, f.value, pickers.value));
       const resultTime = exports_vue.computed(() => {
         const { captured, correction, corrects, shape } = props.r;
         if (!captured || correction || corrects.length)
@@ -141169,7 +126790,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       const diagram = exports_vue.computed(() => diagramResult(props.r));
       const review = exports_vue.computed(() => props.r.review ? reviewFor(props.r, f.value.firstReview) : undefined);
       const header = exports_vue.computed(() => rowHeader(props.r, f.value));
-      const heading = exports_vue.computed(() => header.value ?? reviewHeader(props.r, review.value));
+      const heading = exports_vue.computed(() => quiz.value ? {
+        label: "Quiz",
+        time: quiz.value.meta,
+        summary: props.r.summary && prose(props.r.summary)
+      } : header.value ?? reviewHeader(props.r, review.value));
       const opened = exports_vue.shallowRef();
       useEventListener(defaultDocument, "flow-reveal", (event) => {
         const id = event.detail;
@@ -141190,6 +126815,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         const _component_ComparisonBody = ComparisonBody_default;
         const _component_MetricsBody = MetricsBody_default;
         const _component_QuizBody = QuizBody_default;
+        const _component_ScriptBody = ScriptBody_default;
         const _component_ResultEntries = ResultEntries_default;
         const _component_ResultFiles = ResultFiles_default;
         const _component_ResultChanges = ResultChanges_default;
@@ -141212,18 +126838,18 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
             if (_push) {
               if (__props.r.review && !__props.historical)
-                _push(`<span${exports_server_renderer.ssrRenderAttr("id", `${__props.r.stage}-review`)} class="absolute" data-v-a211b4ac${_scopeId}></span>`);
+                _push(`<span${exports_server_renderer.ssrRenderAttr("id", `${__props.r.stage}-review`)} class="absolute" data-v-a3d3f173${_scopeId}></span>`);
               else
                 _push(`<!---->`);
               if (exports_vue.unref(heading)) {
-                _push(`<header class="grid gap-2.5" data-v-a211b4ac${_scopeId}><div${exports_server_renderer.ssrRenderAttr("id", exports_vue.unref(attachments).section && `${exports_vue.unref(attachments).section.anchor}-row`)} class="review-meta" data-v-a211b4ac${_scopeId}><span${exports_server_renderer.ssrRenderAttr("id", exports_vue.unref(attachments).section?.anchor)} data-v-a211b4ac${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(heading).label)}`);
+                _push(`<header class="grid gap-2.5" data-v-a3d3f173${_scopeId}><div${exports_server_renderer.ssrRenderAttr("id", exports_vue.unref(attachments).section && `${exports_vue.unref(attachments).section.anchor}-row`)} class="review-meta" data-v-a3d3f173${_scopeId}><span${exports_server_renderer.ssrRenderAttr("id", exports_vue.unref(attachments).section?.anchor)} data-v-a3d3f173${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(heading).label)}`);
                 if (exports_vue.unref(heading).time)
                   _push(`<!--[--> \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(heading).time)}<!--]-->`);
                 else
                   _push(`<!---->`);
                 _push(`</span>`);
                 if (exports_vue.unref(review)?.first) {
-                  _push(`<span data-v-a211b4ac${_scopeId}>From the `);
+                  _push(`<span data-v-a3d3f173${_scopeId}>From the `);
                   _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, { href: `#${exports_vue.unref(review).first}` }, {
                     default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
                       if (_push)
@@ -141237,7 +126863,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                 } else
                   _push(`<!---->`);
                 if (exports_vue.unref(header)?.links.length) {
-                  _push(`<span data-v-a211b4ac${_scopeId}>Used for <!--[-->`);
+                  _push(`<span data-v-a3d3f173${_scopeId}>Used for <!--[-->`);
                   ssrRenderList$2(exports_vue.unref(header).links, (link, i) => {
                     _push(`<!--[-->`);
                     if (i)
@@ -141258,13 +126884,13 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                   _push(`<!--]--></span>`);
                 } else
                   _push(`<!---->`);
-                _push(`</div><h2${exports_server_renderer.ssrRenderAttr("id", `${__props.r.anchor}-title`)} data-v-a211b4ac${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.title) ?? ""}</h2>`);
+                _push(`</div><h2${exports_server_renderer.ssrRenderAttr("id", `${__props.r.anchor}-title`)} data-v-a3d3f173${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(quiz)?.title ?? __props.r.title) ?? ""}</h2>`);
                 if (exports_vue.unref(heading).summary && !__props.r.correction)
-                  _push(`<div class="grid gap-2" data-v-a211b4ac${_scopeId}>${exports_vue.unref(heading).summary ?? ""}</div>`);
+                  _push(`<div class="grid gap-2" data-v-a3d3f173${_scopeId}>${exports_vue.unref(heading).summary ?? ""}</div>`);
                 else
                   _push(`<!---->`);
                 if (__props.r.demo)
-                  _push(`<p data-v-a211b4ac${_scopeId}>Runs in this browser only. It answers no question and records no work.</p>`);
+                  _push(`<p data-v-a3d3f173${_scopeId}>Runs in this browser only. It answers no question and records no work.</p>`);
                 else
                   _push(`<!---->`);
                 if (!exports_vue.unref(header))
@@ -141276,11 +126902,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                   _push(`<!---->`);
                 _push(`</header>`);
               } else {
-                _push(`<header class="grid gap-1" data-v-a211b4ac${_scopeId}>`);
+                _push(`<header class="grid gap-1" data-v-a3d3f173${_scopeId}>`);
                 if (exports_vue.unref(diagram)) {
-                  _push(`<div${exports_server_renderer.ssrRenderAttr("id", `${exports_vue.unref(diagram).section.anchor}-row`)} class="meta" data-v-a211b4ac${_scopeId}><span${exports_server_renderer.ssrRenderAttr("id", exports_vue.unref(diagram).section.anchor)} data-v-a211b4ac${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(diagram).section.heading)}`);
+                  _push(`<div${exports_server_renderer.ssrRenderAttr("id", `${exports_vue.unref(diagram).section.anchor}-row`)} class="meta" data-v-a3d3f173${_scopeId}><span${exports_server_renderer.ssrRenderAttr("id", exports_vue.unref(diagram).section.anchor)} data-v-a3d3f173${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(diagram).section.heading)}`);
                   if (exports_vue.unref(resultTime))
-                    _push(`<!--[--> \xB7 <time${exports_server_renderer.ssrRenderAttr("datetime", __props.r.captured)} data-v-a211b4ac${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(resultTime))}</time><!--]-->`);
+                    _push(`<!--[--> \xB7 <time${exports_server_renderer.ssrRenderAttr("datetime", __props.r.captured)} data-v-a3d3f173${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(resultTime))}</time><!--]-->`);
                   else
                     _push(`<!---->`);
                   if (__props.r.revision > 1)
@@ -141289,9 +126915,9 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                     _push(`<!---->`);
                   _push(`</span></div>`);
                 } else if (__props.r.metrics) {
-                  _push(`<div class="meta" data-v-a211b4ac${_scopeId}><span data-v-a211b4ac${_scopeId}><span data-v-a211b4ac${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.metrics.workload) ?? ""}</span>`);
+                  _push(`<div class="meta" data-v-a3d3f173${_scopeId}><span data-v-a3d3f173${_scopeId}><span data-v-a3d3f173${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.metrics.workload) ?? ""}</span>`);
                   if (__props.r.captured)
-                    _push(`<!--[--> \xB7 <time${exports_server_renderer.ssrRenderAttr("datetime", __props.r.captured)} data-v-a211b4ac${_scopeId}>${exports_server_renderer.ssrInterpolate(("shortReadingTime" in _ctx ? _ctx.shortReadingTime : exports_vue.unref(shortReadingTime))(__props.r.captured))}</time><!--]-->`);
+                    _push(`<!--[--> \xB7 <time${exports_server_renderer.ssrRenderAttr("datetime", __props.r.captured)} data-v-a3d3f173${_scopeId}>${exports_server_renderer.ssrInterpolate(("shortReadingTime" in _ctx ? _ctx.shortReadingTime : exports_vue.unref(shortReadingTime))(__props.r.captured))}</time><!--]-->`);
                   else
                     _push(`<!---->`);
                   if (__props.r.revision > 1)
@@ -141300,7 +126926,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                     _push(`<!---->`);
                   _push(`</span></div>`);
                 } else {
-                  _push(`<p class="meta"${exports_server_renderer.ssrRenderAttr("data-state", __props.r.correction ? "failed" : exports_vue.unref(draft) || exports_vue.unref(quizState) === "in progress" ? "in-progress" : "finished")} data-v-a211b4ac${_scopeId}><span class="state-dot" aria-hidden="true" data-v-a211b4ac${_scopeId}></span>${exports_server_renderer.ssrInterpolate(__props.latest ? "Latest result" : "Result")} \xB7 ${exports_server_renderer.ssrInterpolate(("SHAPE_LABELS" in _ctx ? _ctx.SHAPE_LABELS : exports_vue.unref(SHAPE_LABELS))[__props.r.shape])} \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(draft) ? "draft, " : "")}revision ${exports_server_renderer.ssrInterpolate(__props.r.revision)}`);
+                  _push(`<p class="meta"${exports_server_renderer.ssrRenderAttr("data-state", __props.r.correction ? "failed" : exports_vue.unref(draft) ? "in-progress" : "finished")} data-v-a3d3f173${_scopeId}><span class="state-dot" aria-hidden="true" data-v-a3d3f173${_scopeId}></span>${exports_server_renderer.ssrInterpolate(__props.latest ? "Latest result" : "Result")} \xB7 ${exports_server_renderer.ssrInterpolate(("SHAPE_LABELS" in _ctx ? _ctx.SHAPE_LABELS : exports_vue.unref(SHAPE_LABELS))[__props.r.shape])} \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(draft) ? "draft, " : "")}revision ${exports_server_renderer.ssrInterpolate(__props.r.revision)}`);
                   if (__props.r.correction || __props.r.corrects.length)
                     _push(`<!--[--> \xB7 ${exports_server_renderer.ssrInterpolate(__props.r.correction ? "corrected" : "correction")}<!--]-->`);
                   else
@@ -141309,21 +126935,15 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                     _push(`<!--[--> \xB7 Edit ${exports_server_renderer.ssrInterpolate(__props.r.edit)}<!--]-->`);
                   else
                     _push(`<!---->`);
-                  if (exports_vue.unref(quizState))
-                    _push(`<span role="status" data-v-a211b4ac${_scopeId}> \xB7 lesson ${exports_server_renderer.ssrInterpolate(exports_vue.unref(quizState))}</span>`);
-                  else if (exports_vue.unref(resultTime))
-                    _push(`<!--[--> \xB7 <time${exports_server_renderer.ssrRenderAttr("datetime", __props.r.captured)} data-v-a211b4ac${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(resultTime))}</time><!--]-->`);
+                  if (exports_vue.unref(resultTime))
+                    _push(`<!--[--> \xB7 <time${exports_server_renderer.ssrRenderAttr("datetime", __props.r.captured)} data-v-a3d3f173${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(resultTime))}</time><!--]-->`);
                   else
                     _push(`<!---->`);
                   _push(`</p>`);
                 }
-                _push(`<h2${exports_server_renderer.ssrRenderAttr("id", `${__props.r.anchor}-title`)} data-v-a211b4ac${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.title) ?? ""}</h2>`);
+                _push(`<h2${exports_server_renderer.ssrRenderAttr("id", `${__props.r.anchor}-title`)} data-v-a3d3f173${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.title) ?? ""}</h2>`);
                 if (__props.r.summary && !__props.r.correction)
-                  _push(`<p class="result-summary max-w-[680px]" data-v-a211b4ac${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.summary) ?? ""}</p>`);
-                else
-                  _push(`<!---->`);
-                if (__props.r.quiz)
-                  _push(`<p class="max-w-[680px]" data-v-a211b4ac${_scopeId}>Practice only. These answers settle no real question and approve no work.</p>`);
+                  _push(`<p class="result-summary max-w-[680px]" data-v-a3d3f173${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.summary) ?? ""}</p>`);
                 else
                   _push(`<!---->`);
                 _push(exports_server_renderer.ssrRenderComponent(_component_EntryAsks, {
@@ -141340,7 +126960,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                 default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
                   if (_push) {
                     if (__props.r.summary && __props.r.correction)
-                      _push(`<p class="max-w-[680px]" data-v-a211b4ac${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.summary) ?? ""}</p>`);
+                      _push(`<p class="max-w-[680px]" data-v-a3d3f173${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.summary) ?? ""}</p>`);
                     else
                       _push(`<!---->`);
                     if (exports_vue.unref(attachments).lead)
@@ -141364,7 +126984,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                       ssrRenderList$2(exports_vue.unref(attachments).blocks, (block) => {
                         _push(`<!--[-->`);
                         if (block.prose !== undefined)
-                          _push(`<div class="grid gap-2" data-v-a211b4ac${_scopeId}>${("paragraphs" in _ctx ? _ctx.paragraphs : exports_vue.unref(paragraphs))(block.prose) ?? ""}</div>`);
+                          _push(`<div class="grid gap-2" data-v-a3d3f173${_scopeId}>${("paragraphs" in _ctx ? _ctx.paragraphs : exports_vue.unref(paragraphs))(block.prose) ?? ""}</div>`);
                         else
                           _push(exports_server_renderer.ssrRenderComponent(_component_AttachmentFigure, {
                             a: block.a,
@@ -141408,8 +127028,13 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                         m: __props.r.metrics,
                         anchor: __props.r.anchor
                       }, null, _parent, _scopeId));
-                    else if (__props.r.quiz)
-                      _push(exports_server_renderer.ssrRenderComponent(_component_QuizBody, { r: __props.r }, null, _parent, _scopeId));
+                    else if (exports_vue.unref(quiz))
+                      _push(exports_server_renderer.ssrRenderComponent(_component_QuizBody, { quiz: exports_vue.unref(quiz) }, null, _parent, _scopeId));
+                    else if (__props.r.script)
+                      _push(exports_server_renderer.ssrRenderComponent(_component_ScriptBody, {
+                        script: __props.r.script,
+                        summary: __props.r.correction ? undefined : __props.r.summary
+                      }, null, _parent, _scopeId));
                     else
                       _push(exports_server_renderer.ssrRenderComponent(_component_ResultEntries, { r: __props.r }, null, _parent, _scopeId));
                     _push(`<!--[-->`);
@@ -141494,11 +127119,15 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                         key: 10,
                         m: __props.r.metrics,
                         anchor: __props.r.anchor
-                      }, null, 8, ["m", "anchor"])) : __props.r.quiz ? (exports_vue.openBlock(), exports_vue.createBlock(_component_QuizBody, {
+                      }, null, 8, ["m", "anchor"])) : exports_vue.unref(quiz) ? (exports_vue.openBlock(), exports_vue.createBlock(_component_QuizBody, {
                         key: 11,
-                        r: __props.r
-                      }, null, 8, ["r"])) : (exports_vue.openBlock(), exports_vue.createBlock(_component_ResultEntries, {
+                        quiz: exports_vue.unref(quiz)
+                      }, null, 8, ["quiz"])) : __props.r.script ? (exports_vue.openBlock(), exports_vue.createBlock(_component_ScriptBody, {
                         key: 12,
+                        script: __props.r.script,
+                        summary: __props.r.correction ? undefined : __props.r.summary
+                      }, null, 8, ["script", "summary"])) : (exports_vue.openBlock(), exports_vue.createBlock(_component_ResultEntries, {
+                        key: 13,
                         r: __props.r
                       }, null, 8, ["r"])),
                       (exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(exports_vue.unref(attachments).media, (item) => {
@@ -141510,21 +127139,21 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                         }, null, 8, ["a", "anchor"]);
                       }), 128)),
                       exports_vue.unref(attachments).files.length ? (exports_vue.openBlock(), exports_vue.createBlock(_component_ResultFiles, {
-                        key: 13,
+                        key: 14,
                         files: exports_vue.unref(attachments).files
                       }, null, 8, ["files"])) : exports_vue.createCommentVNode("", true)
                     ];
                 }),
                 _: 1
               }, _parent, _scopeId));
-              if (__props.r.history.length || exports_vue.unref(canonical) || exports_vue.unref(sources).length) {
-                _push(`<footer class="result-extras flex flex-wrap items-start gap-x-4 gap-y-2" data-v-a211b4ac${_scopeId}>`);
-                if (__props.r.history.length)
+              if (__props.r.history.length && !exports_vue.unref(quiz) || exports_vue.unref(canonical) || exports_vue.unref(sources).length) {
+                _push(`<footer class="result-extras flex flex-wrap items-start gap-x-4 gap-y-2" data-v-a3d3f173${_scopeId}>`);
+                if (__props.r.history.length && !exports_vue.unref(quiz))
                   _push(exports_server_renderer.ssrRenderComponent(_component_ResultChanges, { r: __props.r }, null, _parent, _scopeId));
                 else
                   _push(`<!---->`);
                 if ((__props.r.metrics || exports_vue.unref(header)) && exports_vue.unref(canonical) && !exports_vue.unref(sources).length)
-                  _push(`<div${exports_server_renderer.ssrRenderAttr("id", `${__props.r.anchor}-sources`)} class="quiet" data-v-a211b4ac${_scopeId}>${exports_vue.unref(canonical) ?? ""}</div>`);
+                  _push(`<div${exports_server_renderer.ssrRenderAttr("id", `${__props.r.anchor}-sources`)} class="quiet" data-v-a3d3f173${_scopeId}>${exports_vue.unref(canonical) ?? ""}</div>`);
                 else if (exports_vue.unref(canonical) || exports_vue.unref(sources).length)
                   _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
                     id: __props.r.doc?.sourcesAnchor ?? `${__props.r.anchor}-sources`,
@@ -141535,14 +127164,14 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                     default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
                       if (_push) {
                         if (exports_vue.unref(canonical) || exports_vue.unref(sources).length) {
-                          _push(`<ul class="bullets" data-v-a211b4ac${_scopeId}>`);
+                          _push(`<ul class="bullets" data-v-a3d3f173${_scopeId}>`);
                           if (exports_vue.unref(canonical))
-                            _push(`<li data-v-a211b4ac${_scopeId}>${exports_vue.unref(canonical) ?? ""}</li>`);
+                            _push(`<li data-v-a3d3f173${_scopeId}>${exports_vue.unref(canonical) ?? ""}</li>`);
                           else
                             _push(`<!---->`);
                           _push(`<!--[-->`);
                           ssrRenderList$2(exports_vue.unref(sources), (s, i) => {
-                            _push(`<li data-v-a211b4ac${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(s) ?? ""}</li>`);
+                            _push(`<li data-v-a3d3f173${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(s) ?? ""}</li>`);
                           });
                           _push(`<!--]--></ul>`);
                         } else
@@ -141605,7 +127234,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                   ], 8, ["id"]),
                   exports_vue.createVNode("h2", {
                     id: `${__props.r.anchor}-title`,
-                    innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.title)
+                    innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(quiz)?.title ?? __props.r.title)
                   }, null, 8, ["id", "innerHTML"]),
                   exports_vue.unref(heading).summary && !__props.r.correction ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
                     key: 0,
@@ -141640,7 +127269,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                   ])])) : (exports_vue.openBlock(), exports_vue.createBlock("p", {
                     key: 2,
                     class: "meta",
-                    "data-state": __props.r.correction ? "failed" : exports_vue.unref(draft) || exports_vue.unref(quizState) === "in progress" ? "in-progress" : "finished"
+                    "data-state": __props.r.correction ? "failed" : exports_vue.unref(draft) ? "in-progress" : "finished"
                   }, [
                     exports_vue.createVNode("span", {
                       class: "state-dot",
@@ -141649,10 +127278,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                     exports_vue.createTextVNode(exports_vue.toDisplayString(__props.latest ? "Latest result" : "Result") + " \xB7 " + exports_vue.toDisplayString(("SHAPE_LABELS" in _ctx ? _ctx.SHAPE_LABELS : exports_vue.unref(SHAPE_LABELS))[__props.r.shape]) + " \xB7 " + exports_vue.toDisplayString(exports_vue.unref(draft) ? "draft, " : "") + "revision " + exports_vue.toDisplayString(__props.r.revision), 1),
                     __props.r.correction || __props.r.corrects.length ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.Fragment, { key: 0 }, [exports_vue.createTextVNode(" \xB7 " + exports_vue.toDisplayString(__props.r.correction ? "corrected" : "correction"), 1)], 64)) : exports_vue.createCommentVNode("", true),
                     __props.r.edit !== undefined ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.Fragment, { key: 1 }, [exports_vue.createTextVNode(" \xB7 Edit " + exports_vue.toDisplayString(__props.r.edit), 1)], 64)) : exports_vue.createCommentVNode("", true),
-                    exports_vue.unref(quizState) ? (exports_vue.openBlock(), exports_vue.createBlock("span", {
-                      key: 2,
-                      role: "status"
-                    }, " \xB7 lesson " + exports_vue.toDisplayString(exports_vue.unref(quizState)), 1)) : exports_vue.unref(resultTime) ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.Fragment, { key: 3 }, [exports_vue.createTextVNode(" \xB7 "), exports_vue.createVNode("time", { datetime: __props.r.captured }, exports_vue.toDisplayString(exports_vue.unref(resultTime)), 9, ["datetime"])], 64)) : exports_vue.createCommentVNode("", true)
+                    exports_vue.unref(resultTime) ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.Fragment, { key: 2 }, [exports_vue.createTextVNode(" \xB7 "), exports_vue.createVNode("time", { datetime: __props.r.captured }, exports_vue.toDisplayString(exports_vue.unref(resultTime)), 9, ["datetime"])], 64)) : exports_vue.createCommentVNode("", true)
                   ], 8, ["data-state"])),
                   exports_vue.createVNode("h2", {
                     id: `${__props.r.anchor}-title`,
@@ -141663,10 +127289,6 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                     class: "result-summary max-w-[680px]",
                     innerHTML: ("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.r.summary)
                   }, null, 8, ["innerHTML"])) : exports_vue.createCommentVNode("", true),
-                  __props.r.quiz ? (exports_vue.openBlock(), exports_vue.createBlock("p", {
-                    key: 4,
-                    class: "max-w-[680px]"
-                  }, "Practice only. These answers settle no real question and approve no work.")) : exports_vue.createCommentVNode("", true),
                   exports_vue.createVNode(_component_EntryAsks, {
                     questions: __props.r.questions,
                     stage: __props.r.stage,
@@ -141744,11 +127366,15 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                       key: 10,
                       m: __props.r.metrics,
                       anchor: __props.r.anchor
-                    }, null, 8, ["m", "anchor"])) : __props.r.quiz ? (exports_vue.openBlock(), exports_vue.createBlock(_component_QuizBody, {
+                    }, null, 8, ["m", "anchor"])) : exports_vue.unref(quiz) ? (exports_vue.openBlock(), exports_vue.createBlock(_component_QuizBody, {
                       key: 11,
-                      r: __props.r
-                    }, null, 8, ["r"])) : (exports_vue.openBlock(), exports_vue.createBlock(_component_ResultEntries, {
+                      quiz: exports_vue.unref(quiz)
+                    }, null, 8, ["quiz"])) : __props.r.script ? (exports_vue.openBlock(), exports_vue.createBlock(_component_ScriptBody, {
                       key: 12,
+                      script: __props.r.script,
+                      summary: __props.r.correction ? undefined : __props.r.summary
+                    }, null, 8, ["script", "summary"])) : (exports_vue.openBlock(), exports_vue.createBlock(_component_ResultEntries, {
+                      key: 13,
                       r: __props.r
                     }, null, 8, ["r"])),
                     (exports_vue.openBlock(true), exports_vue.createBlock(exports_vue.Fragment, null, renderList$2(exports_vue.unref(attachments).media, (item) => {
@@ -141760,16 +127386,16 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                       }, null, 8, ["a", "anchor"]);
                     }), 128)),
                     exports_vue.unref(attachments).files.length ? (exports_vue.openBlock(), exports_vue.createBlock(_component_ResultFiles, {
-                      key: 13,
+                      key: 14,
                       files: exports_vue.unref(attachments).files
                     }, null, 8, ["files"])) : exports_vue.createCommentVNode("", true)
                   ]),
                   _: 1
                 }, 8, ["id", "notice"]),
-                __props.r.history.length || exports_vue.unref(canonical) || exports_vue.unref(sources).length ? (exports_vue.openBlock(), exports_vue.createBlock("footer", {
+                __props.r.history.length && !exports_vue.unref(quiz) || exports_vue.unref(canonical) || exports_vue.unref(sources).length ? (exports_vue.openBlock(), exports_vue.createBlock("footer", {
                   key: 3,
                   class: "result-extras flex flex-wrap items-start gap-x-4 gap-y-2"
-                }, [__props.r.history.length ? (exports_vue.openBlock(), exports_vue.createBlock(_component_ResultChanges, {
+                }, [__props.r.history.length && !exports_vue.unref(quiz) ? (exports_vue.openBlock(), exports_vue.createBlock(_component_ResultChanges, {
                   key: 0,
                   r: __props.r
                 }, null, 8, ["r"])) : exports_vue.createCommentVNode("", true), (__props.r.metrics || exports_vue.unref(header)) && exports_vue.unref(canonical) && !exports_vue.unref(sources).length ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
@@ -141808,17 +127434,17 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           _: 1
         }), _parent);
         if (exports_vue.unref(review)?.proofs && !__props.r.correction) {
-          _push(`<section class="review-result grid reader-card"${exports_server_renderer.ssrRenderAttr("aria-labelledby", `${__props.r.anchor}-proofs`)} data-v-a211b4ac><div class="review-meta" data-v-a211b4ac>Proof`);
+          _push(`<section class="review-result grid reader-card"${exports_server_renderer.ssrRenderAttr("aria-labelledby", `${__props.r.anchor}-proofs`)} data-v-a3d3f173><div class="review-meta" data-v-a3d3f173>Proof`);
           if (exports_vue.unref(heading)?.time)
             _push(`<!--[--> \xB7 ${exports_server_renderer.ssrInterpolate(exports_vue.unref(heading).time)}<!--]-->`);
           else
             _push(`<!---->`);
-          _push(`</div><h2${exports_server_renderer.ssrRenderAttr("id", `${__props.r.anchor}-proofs`)} data-v-a211b4ac>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(review).proofs.title) ?? ""}</h2>`);
+          _push(`</div><h2${exports_server_renderer.ssrRenderAttr("id", `${__props.r.anchor}-proofs`)} data-v-a3d3f173>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(review).proofs.title) ?? ""}</h2>`);
           if (exports_vue.unref(review).proofs.summary)
-            _push(`<div class="grid gap-2" data-v-a211b4ac>${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(exports_vue.unref(review).proofs.summary) ?? ""}</div>`);
+            _push(`<div class="grid gap-2" data-v-a3d3f173>${("prose" in _ctx ? _ctx.prose : exports_vue.unref(prose))(exports_vue.unref(review).proofs.summary) ?? ""}</div>`);
           else
             _push(`<!---->`);
-          _push(`<div data-v-a211b4ac><!--[-->`);
+          _push(`<div data-v-a3d3f173><!--[-->`);
           ssrRenderList$2(exports_vue.unref(review).proofs.entries, (proof) => {
             _push(exports_server_renderer.ssrRenderComponent(_component_ReviewRow, {
               id: proof.id,
@@ -141829,7 +127455,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
             }, {
               default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
                 if (_push)
-                  _push(`<div class="grid gap-2" data-v-a211b4ac${_scopeId}>${proof.text ?? ""}</div>`);
+                  _push(`<div class="grid gap-2" data-v-a3d3f173${_scopeId}>${proof.text ?? ""}</div>`);
                 else
                   return [exports_vue.createVNode("div", {
                     class: "grid gap-2",
@@ -141852,7 +127478,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultBlock.vue");
     return _sfc_setup$17 ? _sfc_setup$17(props, ctx) : undefined;
   };
-  ResultBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-a211b4ac"]]), { __name: "ResultBlock" });
+  ResultBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-a3d3f173"]]), { __name: "ResultBlock" });
   ReaderSources_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "ReaderSources",
     __ssrInlineRender: true,
@@ -142831,16 +128457,16 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         ssrRenderList$2(__props.sections, (part) => {
           _push(`<!--[-->`);
           if (part.type === "round") {
-            _push(`<section${exports_server_renderer.ssrRenderAttr("aria-labelledby", __props.showRounds ? `${part.id}-title` : undefined)} class="round-history" data-v-8eadf9d7>`);
+            _push(`<section${exports_server_renderer.ssrRenderAttr("aria-labelledby", __props.showRounds ? `${part.id}-title` : undefined)} class="round-history" data-v-1bc5419a>`);
             if (__props.showRounds)
               _push(exports_server_renderer.ssrRenderComponent(_component_RoundHeader, {
                 round: part.round,
                 through: part.through
               }, null, _parent));
             else {
-              _push(`<!--[--><span${exports_server_renderer.ssrRenderAttr("id", part.round.id)} data-v-8eadf9d7></span><!--[-->`);
+              _push(`<!--[--><span${exports_server_renderer.ssrRenderAttr("id", part.round.id)} data-v-1bc5419a></span><!--[-->`);
               ssrRenderList$2(part.through, (member) => {
-                _push(`<span${exports_server_renderer.ssrRenderAttr("id", member.id)} data-v-8eadf9d7></span>`);
+                _push(`<span${exports_server_renderer.ssrRenderAttr("id", member.id)} data-v-1bc5419a></span>`);
               });
               _push(`<!--]--><!--]-->`);
             }
@@ -142872,7 +128498,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
             }, {
               default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
                 if (_push) {
-                  _push(`<p class="quiet text-small text-flow-subtext" data-v-8eadf9d7${_scopeId}>Not your answers. To reopen one, name it in a picker note.</p><!--[-->`);
+                  _push(`<p class="quiet text-small text-flow-subtext" data-v-1bc5419a${_scopeId}>Not your answers. To reopen one, name it in a picker note.</p><!--[-->`);
                   ssrRenderList$2(part.blocks, (b) => {
                     _push(exports_server_renderer.ssrRenderComponent(_component_ReadingEntry, {
                       key: b.id,
@@ -142914,7 +128540,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StageReading.vue");
     return _sfc_setup$5 ? _sfc_setup$5(props, ctx) : undefined;
   };
-  StageReading_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(StageReading_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-8eadf9d7"]]), { __name: "StageReading" });
+  StageReading_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(StageReading_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-1bc5419a"]]), { __name: "StageReading" });
   StagePanel_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "StagePanel",
     __ssrInlineRender: true,
@@ -143227,7 +128853,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         const _component_TopicLinks = TopicLinks_default;
         const _component_ReaderFold = ReaderFold_default;
         const _component_ReadingEntry = ReadingEntry_default;
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "reader grid [grid-template-columns:minmax(var(--spacing-gutter),1fr)_min(100%_-_var(--spacing-gutter)*2,var(--container-content))_minmax(var(--spacing-gutter),1fr)] pbe-7 [&>*]:[grid-column:2]" }, _attrs))} data-v-bc1577e6>`);
+        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "reader grid [grid-template-columns:minmax(var(--spacing-gutter),1fr)_min(100%_-_var(--spacing-gutter)*2,var(--container-content))_minmax(var(--spacing-gutter),1fr)] pbe-7 [&>*]:[grid-column:2]" }, _attrs))} data-v-6aa65e01>`);
         if (!exports_vue.unref(flow))
           _push(exports_server_renderer.ssrRenderComponent(_component_ReaderOpening, { failure: exports_vue.unref(failure) }, null, _parent));
         else if (exports_vue.unref(page)) {
@@ -143236,7 +128862,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
             page: exports_vue.unref(page),
             flow: exports_vue.unref(flow)
           }, null, _parent));
-          _push(`<main id="reading" class="${exports_server_renderer.ssrRenderClass([{ compact: exports_vue.unref(page).compact }, "grid"])}" aria-label="Flow content" data-v-bc1577e6>`);
+          _push(`<main id="reading" class="${exports_server_renderer.ssrRenderClass([{ compact: exports_vue.unref(page).compact }, "grid"])}" aria-label="Flow content" data-v-6aa65e01>`);
           _push(exports_server_renderer.ssrRenderComponent(_component_FlowCatchUp, {
             page: exports_vue.unref(page),
             update: exports_vue.unref(page).update
@@ -143249,12 +128875,12 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
               stage: st
             }, null, _parent));
           });
-          _push(`<!--]--><section id="topics" class="topics-view" data-tab="topics"${exports_server_renderer.ssrRenderDynamicAttr("hidden", exports_vue.unref(tab) !== "topics")} aria-label="Topic notes" data-v-bc1577e6>`);
+          _push(`<!--]--><section id="topics" class="topics-view" data-tab="topics"${exports_server_renderer.ssrRenderDynamicAttr("hidden", exports_vue.unref(tab) !== "topics")} aria-label="Topic notes" data-v-6aa65e01>`);
           _push(exports_server_renderer.ssrRenderComponent(_component_TopicLinks, { flow: exports_vue.unref(flow) }, null, _parent));
           if (exports_vue.unref(flow).topicHistory.length) {
-            _push(`<section id="topics-historical" class="topics-history" aria-label="Older entries" data-v-bc1577e6>`);
+            _push(`<section id="topics-historical" class="topics-history" aria-label="Older entries" data-v-6aa65e01>`);
             if (exports_vue.unref(page).historicalHeading)
-              _push(`<h2 class="quiet font-normal [font-family:inherit]" data-v-bc1577e6>${exports_server_renderer.ssrInterpolate(exports_vue.unref(page).historicalHeading)}</h2>`);
+              _push(`<h2 class="quiet font-normal [font-family:inherit]" data-v-6aa65e01>${exports_server_renderer.ssrInterpolate(exports_vue.unref(page).historicalHeading)}</h2>`);
             else
               _push(`<!---->`);
             _push(`<!--[-->`);
@@ -143267,7 +128893,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
               }, {
                 chevron: exports_vue.withCtx(({ open }, _push, _parent, _scopeId) => {
                   if (_push)
-                    _push(`<span class="arrow" aria-hidden="true" data-v-bc1577e6${_scopeId}>${exports_server_renderer.ssrInterpolate(open ? "\u2304" : "\u203A")}</span>`);
+                    _push(`<span class="arrow" aria-hidden="true" data-v-6aa65e01${_scopeId}>${exports_server_renderer.ssrInterpolate(open ? "\u2304" : "\u203A")}</span>`);
                   else
                     return [exports_vue.createVNode("span", {
                       class: "arrow",
@@ -143305,7 +128931,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("app.vue");
     return _sfc_setup$2 ? _sfc_setup$2(props, ctx) : undefined;
   };
-  app_default = /* @__PURE__ */ _plugin_vue_export_helper_default(app_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-bc1577e6"]]);
+  app_default = /* @__PURE__ */ _plugin_vue_export_helper_default(app_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-6aa65e01"]]);
   _sfc_main$1 = {
     __name: "nuxt-error-page",
     __ssrInlineRender: true,
@@ -143407,7 +129033,7 @@ __export(exports_precomputed, {
 });
 var client_precomputed;
 var init_precomputed = __esm(() => {
-  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "mgwAYdO8.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/nuxt/dist/app/entry.js", "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", "../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.CX3HsRS2.css"] } }, styles: { "entry.CX3HsRS2.css": x = { file: "entry.CX3HsRS2.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.CX3HsRS2.css": x } }, "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { scripts: {}, styles: { "entry.CX3HsRS2.css": x }, preload: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DCLg8v7d.js", name: "sheet-presentation", src: "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.CX3HsRS2.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.CX3HsRS2.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BSS5Q8nj.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.CX3HsRS2.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.CX3HsRS2.css": { scripts: {}, styles: {}, preload: { "entry.CX3HsRS2.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_BqD2r2EL.js": { scripts: {}, styles: { "entry.CX3HsRS2.css": x }, preload: { "_BqD2r2EL.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BqD2r2EL.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.CX3HsRS2.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.CX3HsRS2.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CCtiKseY.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.CX3HsRS2.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.CX3HsRS2.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlzFixm0.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.CX3HsRS2.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.CX3HsRS2.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DhmNyNDp.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.CX3HsRS2.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.CX3HsRS2.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "dbiwRz6x.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.CX3HsRS2.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.CX3HsRS2.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BFFg4h96.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.CX3HsRS2.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.CX3HsRS2.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CEv1IfTj.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.CX3HsRS2.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.CX3HsRS2.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "oWxdnlBG.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.CX3HsRS2.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.CX3HsRS2.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { file: "DCLg8v7d.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BSS5Q8nj.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "mgwAYdO8.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.CX3HsRS2.css": { file: "entry.CX3HsRS2.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "CCtiKseY.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "BlzFixm0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "DhmNyNDp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "dbiwRz6x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "BFFg4h96.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "CEv1IfTj.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "oWxdnlBG.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BqD2r2EL.js": { file: "BqD2r2EL.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 65 }))();
+  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T) => ({ dependencies: { "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "O4d1ZA-2.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_CQJ_2c2w.js"], dynamicImports: j = ["../../node_modules/nuxt/dist/app/entry.js", "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", "../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.BZdPx9IK.css"] } }, styles: { "entry.BZdPx9IK.css": m = { file: "entry.BZdPx9IK.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "lQTi9V5R.js", name: "sheet-presentation", src: "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": o = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BNflU50n.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": o, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "error-404.0VRc7TZD.css": o, "entry.BZdPx9IK.css": m } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": o }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": q = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true }, "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BsPjiDEM.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": q, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "error-500.B6KHwBYu.css": q, "entry.BZdPx9IK.css": m } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": q }, prefetch: {} }, "entry.BZdPx9IK.css": { scripts: {}, styles: {}, preload: { "entry.BZdPx9IK.css": m }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": h }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": x = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": u, "_CQJ_2c2w.js": h }, prefetch: {} }, "_CrDNcx4d.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_CrDNcx4d.js": z = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CrDNcx4d.js", name: "OHJ2EJXK", imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF4ZcmMm.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_CrDNcx4d.js", "../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": x, "_BRacOsTa.js": u, "_CQJ_2c2w.js": h, "_CrDNcx4d.js": z, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m }, prefetch: { "entry.BZdPx9IK.css": m } }, "_D1ziVevY.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_D1ziVevY.js": A = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D1ziVevY.js", name: "XLHPVVFU", imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "_DcubRVyF.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_DcubRVyF.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DcubRVyF.js", name: "TR4WJQGX", imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DTPi0pRp.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_D1ziVevY.js", "_DcubRVyF.js", "../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "_D1ziVevY.js": A, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_DcubRVyF.js": B }, prefetch: { "entry.BZdPx9IK.css": m } }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_DS-IVhUt.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_DS-IVhUt.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DS-IVhUt.js", name: "YUPSMAUO", imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_DJY57bov.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_DJY57bov.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DJY57bov.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "../../node_modules/nuxt/dist/app/entry.js"] }, "_jUP2eHkt.js": F, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "_CA8XOT4U.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_CA8XOT4U.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CA8XOT4U.js", name: "LLLWOAQD", imports: ["_DJY57bov.js"] }, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "_B4sXFpi3.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_B4sXFpi3.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "B4sXFpi3.js", name: "PDMLSE6I", imports: ["../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "_5hFwehKm.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_5hFwehKm.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "5hFwehKm.js", name: "NDSCUZ25", imports: ["../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "_DoZsbkK4.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_DoZsbkK4.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DoZsbkK4.js", name: "VSWIZJ7B", imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "_DJSy0eRf.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_DJSy0eRf.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DJSy0eRf.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_DS-IVhUt.js", "_CA8XOT4U.js", "_B4sXFpi3.js", "_5hFwehKm.js", "_DoZsbkK4.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": C, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_D6QVYUu9.js": D, "_DS-IVhUt.js": E, "_CA8XOT4U.js": H, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "_B4sXFpi3.js": I, "_5hFwehKm.js": J, "_DoZsbkK4.js": K }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-OXic7u.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_DJSy0eRf.js", "_DJY57bov.js", "_jUP2eHkt.js", "../../node_modules/nuxt/dist/app/entry.js"] }, "_DJSy0eRf.js": L, "_CggtIYAM.js": C, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_D6QVYUu9.js": D, "_DS-IVhUt.js": E, "_CA8XOT4U.js": H, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "_B4sXFpi3.js": I, "_5hFwehKm.js": J, "_DoZsbkK4.js": K }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DlIVAjgQ.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_DS-IVhUt.js", "_CA8XOT4U.js", "_5hFwehKm.js", "_DoZsbkK4.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": C, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_D6QVYUu9.js": D, "_DS-IVhUt.js": E, "_CA8XOT4U.js": H, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "_5hFwehKm.js": J, "_DoZsbkK4.js": K }, prefetch: { "entry.BZdPx9IK.css": m } }, "_BNfzgFoV.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "_BNfzgFoV.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BNfzgFoV.js", name: "SXSLPWUD", imports: ["../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DBJJyCK6.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BNfzgFoV.js", "_B4sXFpi3.js", "_DoZsbkK4.js", "../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "_BNfzgFoV.js": N, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_B4sXFpi3.js": I, "_DoZsbkK4.js": K }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DcHigO27.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_CrDNcx4d.js", "_B4sXFpi3.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_CrDNcx4d.js": z, "_B4sXFpi3.js": I, "_DJY57bov.js": G, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BoGkvAQk.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_D1ziVevY.js", "_DcubRVyF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DJY57bov.js", "_CQJ_2c2w.js"] }, "_D1ziVevY.js": A, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_DcubRVyF.js": B, "_DJY57bov.js": G, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bz865402.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": P, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_BRacOsTa.js": u, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BbPv_xIp.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_DcubRVyF.js", "../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_CQJ_2c2w.js"] }, "_DcubRVyF.js": B, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_BRacOsTa.js": u }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "W8lruBh0.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_CA8XOT4U.js", "_B4sXFpi3.js", "_5hFwehKm.js", "_DoZsbkK4.js", "../../node_modules/nuxt/dist/app/entry.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_CA8XOT4U.js": H, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_B4sXFpi3.js": I, "_5hFwehKm.js": J, "_DoZsbkK4.js": K }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ci56-gkF.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_DJY57bov.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_BRacOsTa.js": u, "_DJY57bov.js": G, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BSf4XZos.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_DJY57bov.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": x, "_BRacOsTa.js": u, "_CQJ_2c2w.js": h, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_DJY57bov.js": G, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DttiSuu8.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_CrDNcx4d.js", "../../node_modules/nuxt/dist/app/entry.js", "_DJY57bov.js", "_CQJ_2c2w.js"] }, "_CrDNcx4d.js": z, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_DJY57bov.js": G, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CzjitGav.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_BRacOsTa.js": u }, prefetch: { "entry.BZdPx9IK.css": m } }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CRER2AON.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": Q, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "XahgKEKs.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_5hFwehKm.js", "../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "_5hFwehKm.js": J, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "JVgL5Oy6.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_B4sXFpi3.js", "_DoZsbkK4.js", "../../node_modules/nuxt/dist/app/entry.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_B4sXFpi3.js": I, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_DoZsbkK4.js": K, "_DJY57bov.js": G, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cen8Jn0u.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_CrDNcx4d.js", "_5hFwehKm.js", "_DoZsbkK4.js", "../../node_modules/nuxt/dist/app/entry.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_CrDNcx4d.js": z, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_5hFwehKm.js": J, "_DoZsbkK4.js": K, "_DJY57bov.js": G, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "dbiwRz6x.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "FHK-VcwV.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_DJSy0eRf.js"] }, "_DJSy0eRf.js": L, "_CggtIYAM.js": C, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_D6QVYUu9.js": D, "_DS-IVhUt.js": E, "_CA8XOT4U.js": H, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "_B4sXFpi3.js": I, "_5hFwehKm.js": J, "_DoZsbkK4.js": K }, prefetch: { "entry.BZdPx9IK.css": m } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BQMo9I4t.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_DS-IVhUt.js", "_CA8XOT4U.js", "_B4sXFpi3.js", "_5hFwehKm.js", "_DoZsbkK4.js", "../../node_modules/nuxt/dist/app/entry.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": R, "_D6QVYUu9.js": D, "_DS-IVhUt.js": E, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_CA8XOT4U.js": H, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "_B4sXFpi3.js": I, "_5hFwehKm.js": J, "_DoZsbkK4.js": K }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C6pNLNpn.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_DS-IVhUt.js", "_CA8XOT4U.js", "_B4sXFpi3.js", "../../node_modules/nuxt/dist/app/entry.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_DS-IVhUt.js": E, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_CA8XOT4U.js": H, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "_B4sXFpi3.js": I }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "bx8VLYaI.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D2z4RcIy.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": u, "_CQJ_2c2w.js": h, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "H4_VKXik.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_DJY57bov.js", "../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": u, "_CQJ_2c2w.js": h, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BfCJC3ZD.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_CrDNcx4d.js", "../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_DJY57bov.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": x, "_BRacOsTa.js": u, "_CQJ_2c2w.js": h, "_CrDNcx4d.js": z, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_DJY57bov.js": G, "_jUP2eHkt.js": F }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B6-_cunU.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_DS-IVhUt.js", "_CA8XOT4U.js", "_B4sXFpi3.js", "_5hFwehKm.js", "../../node_modules/nuxt/dist/app/entry.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": R, "_DS-IVhUt.js": E, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_CA8XOT4U.js": H, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "_B4sXFpi3.js": I, "_5hFwehKm.js": J }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "F9Uw4U2W.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_CA8XOT4U.js", "_B4sXFpi3.js", "../../node_modules/nuxt/dist/app/entry.js", "_DJY57bov.js", "_jUP2eHkt.js", "_CQJ_2c2w.js"] }, "_CA8XOT4U.js": H, "_DJY57bov.js": G, "_jUP2eHkt.js": F, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_B4sXFpi3.js": I }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC-02r4P.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_BRacOsTa.js": u }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BWrnYr3O.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "../../node_modules/nuxt/dist/app/entry.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": Q, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BIJZSXmC.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_CrDNcx4d.js", "../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": P, "_CrDNcx4d.js": z, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_BRacOsTa.js": u }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C-N3CKY7.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BNfzgFoV.js", "../../node_modules/nuxt/dist/app/entry.js", "_B4sXFpi3.js", "_5hFwehKm.js", "_CQJ_2c2w.js"] }, "_BNfzgFoV.js": N, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_B4sXFpi3.js": I, "_5hFwehKm.js": J }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CwQ_KWuL.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_BRacOsTa.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m, "_CQJ_2c2w.js": h, "_BRacOsTa.js": u }, prefetch: { "entry.BZdPx9IK.css": m } }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.BZdPx9IK.css": m }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BG1-VAtZ.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: T = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": h, "../../node_modules/nuxt/dist/app/entry.js": k, "entry.BZdPx9IK.css": m }, prefetch: { "entry.BZdPx9IK.css": m } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { file: "lQTi9V5R.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BNflU50n.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "BsPjiDEM.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "O4d1ZA-2.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: j }, "entry.BZdPx9IK.css": { file: "entry.BZdPx9IK.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "CF4ZcmMm.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DTPi0pRp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "D-OXic7u.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "DlIVAjgQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "DBJJyCK6.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "DcHigO27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "BoGkvAQk.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "Bz865402.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "BbPv_xIp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "W8lruBh0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Ci56-gkF.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "BSf4XZos.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "DttiSuu8.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "CzjitGav.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "CRER2AON.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "XahgKEKs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "JVgL5Oy6.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cen8Jn0u.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "dbiwRz6x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "FHK-VcwV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "BQMo9I4t.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "C6pNLNpn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "bx8VLYaI.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "D2z4RcIy.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "H4_VKXik.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "BfCJC3ZD.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B6-_cunU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "F9Uw4U2W.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "DC-02r4P.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "BWrnYr3O.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "BIJZSXmC.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "C-N3CKY7.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CwQ_KWuL.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "BG1-VAtZ.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: T }, "_5hFwehKm.js": { file: "5hFwehKm.js", resourceType: "script", mimeType: undefined, module: true }, "_B4sXFpi3.js": { file: "B4sXFpi3.js", resourceType: "script", mimeType: undefined, module: true }, "_BNfzgFoV.js": { file: "BNfzgFoV.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_CA8XOT4U.js": { file: "CA8XOT4U.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_CrDNcx4d.js": { file: "CrDNcx4d.js", resourceType: "script", mimeType: undefined, module: true }, "_D1ziVevY.js": { file: "D1ziVevY.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DJSy0eRf.js": { file: "DJSy0eRf.js", resourceType: "script", mimeType: undefined, module: true }, "_DJY57bov.js": { file: "DJY57bov.js", resourceType: "script", mimeType: undefined, module: true }, "_DS-IVhUt.js": { file: "DS-IVhUt.js", resourceType: "script", mimeType: undefined, module: true }, "_DcubRVyF.js": { file: "DcubRVyF.js", resourceType: "script", mimeType: undefined, module: true }, "_DoZsbkK4.js": { file: "DoZsbkK4.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 61 }))();
 });
 
 // reader/.output/server/chunks/build/error-404-styles.CIkI-cSY.mjs
@@ -143603,88 +129229,92 @@ var MetricsBody_vue_vue_type_style_index_0_scoped_1351d86e_inline_used_lang_defa
 var init_entry_styles_43_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-44.mjs.mjs
-var QuizQuestion_vue_vue_type_style_index_0_scoped_689b055a_inline_used_lang_default = ".quiz-check[data-reader-button][data-v-689b055a]{padding-inline:calc(-1px + var(--spacing-3))}.quiz-form[data-v-689b055a] .quiz-radio[data-checked]{border-color:var(--color-text);background:var(--color-text)}";
+var QuizBody_vue_vue_type_style_index_0_scoped_44ddc0dc_inline_used_lang_default = ".quiz-question[data-v-44ddc0dc]:has(>p>strong){margin-block-start:10px}.choices[data-v-44ddc0dc]{gap:var(--spacing-4);padding:0;list-style:none;display:grid}.choices[data-v-44ddc0dc],.quiz-question>p[data-v-44ddc0dc]+:not(.choices){margin-block-start:var(--spacing-2)}.quiz-question>p:not(:has(strong))+.choices[data-v-44ddc0dc]{margin-block-start:18px}.choice[data-v-44ddc0dc]{gap:var(--spacing-2);grid-template-columns:20px minmax(0,1fr);display:grid}.letter[data-v-44ddc0dc]{border-radius:var(--radius-sm);background:var(--color-surface0);block-size:18px;font-size:var(--text-small);line-height:18px;font-weight:var(--font-weight-semibold);text-align:center;margin-block-start:1px}.picked[data-v-44ddc0dc]{color:var(--color-mantle);background:var(--color-yellow)}.right[data-v-44ddc0dc]{font-size:var(--text-small);font-weight:var(--font-weight-semibold);color:var(--color-green-text);margin-inline-start:var(--spacing-2)}";
 var init_entry_styles_44_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-45.mjs.mjs
-var ResultTable_vue_vue_type_style_index_0_scoped_b386260d_inline_used_lang_default = "td[data-v-b386260d]:first-child{min-block-size:1lh}.status[data-v-b386260d]{vertical-align:top;color:var(--color-subtext1);align-items:baseline;gap:6px;display:inline-flex}.ticket[data-v-b386260d]{display:none}@media (width>560px){.reader-table .number[data-v-b386260d]{text-align:end}.tickets tr[data-v-b386260d]{grid-template-columns:36px minmax(0,1.4fr) minmax(0,2.4fr) 84px 52px}td[colspan][data-v-b386260d]{grid-column:1/-1}}@media (width<=560px){.ticket-column[data-v-b386260d]{display:none}.ticket[data-v-b386260d]{gap:2px;display:grid}.tickets tbody[data-v-b386260d]{gap:var(--spacing-4);margin-block-start:6px}.tickets tbody tr[data-v-b386260d]{border:0;padding:0}.ticket .quiet[data-v-b386260d]{color:var(--color-subtext0);font-size:var(--text-small);line-height:var(--leading-small)}}";
+var ScriptBody_vue_vue_type_style_index_0_scoped_ba75d8a6_inline_used_lang_default = ".commands[data-v-ba75d8a6]{background:var(--color-base);font-variant-ligatures:none;border-radius:6px;padding:10px 12px;font-size:13px;line-height:19px}";
 var init_entry_styles_45_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-46.mjs.mjs
-var ResultTimeline_vue_vue_type_style_index_0_scoped_b1877cf4_inline_used_lang_default = "time[data-v-b1877cf4]{font-size:var(--text-small);color:var(--color-subtext0);font-weight:400}.event[data-v-b1877cf4]:has(>[data-open]){margin-block:10px}.event[data-v-b1877cf4]>.fold-panel:not([hidden]){padding-block:4px 6px}.all[data-v-b1877cf4],.plain[data-v-b1877cf4]{grid-template-columns:minmax(0,1fr) 38%;align-items:baseline;gap:0 1ch;padding-block:4px;display:grid}.plain>span[data-v-b1877cf4]{padding-inline-start:var(--indent)}.plain>[data-state][data-v-b1877cf4]{color:var(--color-subtext0);padding-inline-start:1ch}.state-dot[data-v-b1877cf4]{vertical-align:2px;margin-inline-end:6px}.all[data-v-b1877cf4]{cursor:pointer;grid-template-columns:1ch auto}.all span[data-v-b1877cf4]{color:var(--color-subtext0)}@media (width<=560px){.plain[data-v-b1877cf4]{grid-template-columns:minmax(0,1fr)}.plain>[data-state][data-v-b1877cf4]{padding-inline-start:var(--indent)}}";
+var ResultTable_vue_vue_type_style_index_0_scoped_b386260d_inline_used_lang_default = "td[data-v-b386260d]:first-child{min-block-size:1lh}.status[data-v-b386260d]{vertical-align:top;color:var(--color-subtext1);align-items:baseline;gap:6px;display:inline-flex}.ticket[data-v-b386260d]{display:none}@media (width>560px){.reader-table .number[data-v-b386260d]{text-align:end}.tickets tr[data-v-b386260d]{grid-template-columns:36px minmax(0,1.4fr) minmax(0,2.4fr) 84px 52px}td[colspan][data-v-b386260d]{grid-column:1/-1}}@media (width<=560px){.ticket-column[data-v-b386260d]{display:none}.ticket[data-v-b386260d]{gap:2px;display:grid}.tickets tbody[data-v-b386260d]{gap:var(--spacing-4);margin-block-start:6px}.tickets tbody tr[data-v-b386260d]{border:0;padding:0}.ticket .quiet[data-v-b386260d]{color:var(--color-subtext0);font-size:var(--text-small);line-height:var(--leading-small)}}";
 var init_entry_styles_46_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-47.mjs.mjs
-var ResultEntries_vue_vue_type_style_index_0_scoped_f23ed268_inline_used_lang_default = ".result-row-id[data-v-f23ed268]{min-inline-size:calc(2 * var(--indent) - var(--text-body) / 2);font-size:var(--text-small);color:var(--color-subtext0);font-weight:400;display:inline-block}.result-entry[data-v-f23ed268]>.fold-panel:not([hidden]){gap:var(--spacing-1);padding-block-end:var(--spacing-2);display:grid}.result-details[data-v-f23ed268]{row-gap:var(--spacing-1);grid-template-columns:min(7rem,32%) minmax(0,1fr);display:grid}.result-details>dt[data-v-f23ed268]{font-size:var(--text-small);line-height:var(--leading-body);color:var(--color-subtext0)}";
+var ResultTimeline_vue_vue_type_style_index_0_scoped_b1877cf4_inline_used_lang_default = "time[data-v-b1877cf4]{font-size:var(--text-small);color:var(--color-subtext0);font-weight:400}.event[data-v-b1877cf4]:has(>[data-open]){margin-block:10px}.event[data-v-b1877cf4]>.fold-panel:not([hidden]){padding-block:4px 6px}.all[data-v-b1877cf4],.plain[data-v-b1877cf4]{grid-template-columns:minmax(0,1fr) 38%;align-items:baseline;gap:0 1ch;padding-block:4px;display:grid}.plain>span[data-v-b1877cf4]{padding-inline-start:var(--indent)}.plain>[data-state][data-v-b1877cf4]{color:var(--color-subtext0);padding-inline-start:1ch}.state-dot[data-v-b1877cf4]{vertical-align:2px;margin-inline-end:6px}.all[data-v-b1877cf4]{cursor:pointer;grid-template-columns:1ch auto}.all span[data-v-b1877cf4]{color:var(--color-subtext0)}@media (width<=560px){.plain[data-v-b1877cf4]{grid-template-columns:minmax(0,1fr)}.plain>[data-state][data-v-b1877cf4]{padding-inline-start:var(--indent)}}";
 var init_entry_styles_47_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-48.mjs.mjs
-var ResultFiles_vue_vue_type_style_index_0_scoped_6adf4fae_inline_used_lang_default = ".files[data-v-6adf4fae]{overflow-wrap:anywhere;text-wrap:wrap;margin-block-start:var(--spacing-1)}.files-label[data-v-6adf4fae]{font-size:var(--text-small);line-height:var(--leading-small);color:var(--color-subtext0);margin-block-end:var(--spacing-2)}.file[data-v-6adf4fae],.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]{grid-template-columns:minmax(0,1fr) 38%;display:grid}.file>.reader-fold[data-v-6adf4fae]{grid-area:1/1/auto/-1}.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]{padding-block:var(--spacing-1);align-items:baseline;gap:0 1ch}.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]>.fold-chevron{display:none}.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]>.fold-label{white-space:normal;grid-template-columns:1ch minmax(0,1fr);gap:1ch;display:grid;overflow:visible}.file>.reader-fold[data-v-6adf4fae]>.fold-panel{padding-block-end:var(--spacing-2)}.marker[data-v-6adf4fae],.status[data-v-6adf4fae]{color:var(--color-subtext0);font-weight:400}.download[data-v-6adf4fae],.status[data-v-6adf4fae]{padding-inline-start:20px}.status[data-v-6adf4fae]:has(.state-dot){text-indent:-13px}.state-dot[data-v-6adf4fae]{vertical-align:2px;margin-inline-end:6px}.download[data-v-6adf4fae]{padding-block:var(--spacing-1);grid-area:1/2;align-self:start}@media (width<=560px){.file[data-v-6adf4fae],.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]{grid-template-columns:minmax(0,1fr)}.download[data-v-6adf4fae],.status[data-v-6adf4fae]{grid-area:auto/1;padding-inline-start:var(--indent)}.status[data-v-6adf4fae]:has(.state-dot){padding-inline-start:27px}}";
+var ResultEntries_vue_vue_type_style_index_0_scoped_f23ed268_inline_used_lang_default = ".result-row-id[data-v-f23ed268]{min-inline-size:calc(2 * var(--indent) - var(--text-body) / 2);font-size:var(--text-small);color:var(--color-subtext0);font-weight:400;display:inline-block}.result-entry[data-v-f23ed268]>.fold-panel:not([hidden]){gap:var(--spacing-1);padding-block-end:var(--spacing-2);display:grid}.result-details[data-v-f23ed268]{row-gap:var(--spacing-1);grid-template-columns:min(7rem,32%) minmax(0,1fr);display:grid}.result-details>dt[data-v-f23ed268]{font-size:var(--text-small);line-height:var(--leading-body);color:var(--color-subtext0)}";
 var init_entry_styles_48_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-49.mjs.mjs
-var ReaderSelect_vue_vue_type_style_index_0_scoped_40ba32f0_inline_used_lang_default = "[data-slot=select-item][data-v-40ba32f0],[data-slot=select-trigger][data-v-40ba32f0]{justify-content:space-between;align-items:center;gap:var(--spacing-2);display:flex}[data-slot=select-content][data-v-40ba32f0],[data-slot=select-trigger][data-v-40ba32f0]{font-size:var(--text-small)}[data-slot=select-content][data-v-40ba32f0]{z-index:50;max-block-size:min(15rem,var(--available-height,15rem));padding:var(--spacing-1);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-base);display:grid;overflow:auto}[data-slot=select-item][data-selected][data-v-40ba32f0]{font-weight:var(--font-weight-semibold)}[data-slot=select-item][data-highlighted][data-v-40ba32f0]{background:var(--color-surface0)}";
+var ResultFiles_vue_vue_type_style_index_0_scoped_6adf4fae_inline_used_lang_default = ".files[data-v-6adf4fae]{overflow-wrap:anywhere;text-wrap:wrap;margin-block-start:var(--spacing-1)}.files-label[data-v-6adf4fae]{font-size:var(--text-small);line-height:var(--leading-small);color:var(--color-subtext0);margin-block-end:var(--spacing-2)}.file[data-v-6adf4fae],.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]{grid-template-columns:minmax(0,1fr) 38%;display:grid}.file>.reader-fold[data-v-6adf4fae]{grid-area:1/1/auto/-1}.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]{padding-block:var(--spacing-1);align-items:baseline;gap:0 1ch}.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]>.fold-chevron{display:none}.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]>.fold-label{white-space:normal;grid-template-columns:1ch minmax(0,1fr);gap:1ch;display:grid;overflow:visible}.file>.reader-fold[data-v-6adf4fae]>.fold-panel{padding-block-end:var(--spacing-2)}.marker[data-v-6adf4fae],.status[data-v-6adf4fae]{color:var(--color-subtext0);font-weight:400}.download[data-v-6adf4fae],.status[data-v-6adf4fae]{padding-inline-start:20px}.status[data-v-6adf4fae]:has(.state-dot){text-indent:-13px}.state-dot[data-v-6adf4fae]{vertical-align:2px;margin-inline-end:6px}.download[data-v-6adf4fae]{padding-block:var(--spacing-1);grid-area:1/2;align-self:start}@media (width<=560px){.file[data-v-6adf4fae],.file>.reader-fold[data-v-6adf4fae]>[data-slot=collapsible-trigger]{grid-template-columns:minmax(0,1fr)}.download[data-v-6adf4fae],.status[data-v-6adf4fae]{grid-area:auto/1;padding-inline-start:var(--indent)}.status[data-v-6adf4fae]:has(.state-dot){padding-inline-start:27px}}";
 var init_entry_styles_49_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-50.mjs.mjs
-var ResultChanges_vue_vue_type_style_index_0_scoped_a11840df_inline_used_lang_default = ".revision-compare-table[data-v-a11840df],.revision-compare[data-expanded][data-v-a11840df]{border-block-start:1px solid var(--color-surface0);flex-basis:100%;padding-block-start:var(--spacing-2)}.revision-compare[data-v-a11840df] .compare-select:not(:focus,[data-open]){border-color:var(--color-surface1)}.revision-compare[data-v-a11840df] .compare-select{font-size:var(--text-body)}.empty-snapshot[data-v-a11840df]{color:var(--color-subtext1);font-size:var(--text-body);line-height:var(--leading-body)}.compare-meta[data-v-a11840df]{color:var(--color-subtext0)}.open-revision[data-v-a11840df]{color:var(--color-subtext1)}.change-list[data-v-a11840df]{gap:var(--spacing-1);display:grid}.change-list>li[data-v-a11840df]{overflow-wrap:anywhere;grid-template-columns:min(7rem,30%) minmax(0,1fr);display:grid}.change-line[data-v-a11840df]{grid-template-columns:var(--indent) minmax(0,1fr);white-space:pre-wrap;font-size:var(--text-body);line-height:var(--leading-body);display:grid}.removed[data-v-a11840df]{color:var(--color-red)}.added[data-v-a11840df]{color:var(--color-green)}.change-line[data-v-a11840df] :is(del,ins){text-decoration:none}";
+var ReaderSelect_vue_vue_type_style_index_0_scoped_40ba32f0_inline_used_lang_default = "[data-slot=select-item][data-v-40ba32f0],[data-slot=select-trigger][data-v-40ba32f0]{justify-content:space-between;align-items:center;gap:var(--spacing-2);display:flex}[data-slot=select-content][data-v-40ba32f0],[data-slot=select-trigger][data-v-40ba32f0]{font-size:var(--text-small)}[data-slot=select-content][data-v-40ba32f0]{z-index:50;max-block-size:min(15rem,var(--available-height,15rem));padding:var(--spacing-1);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-base);display:grid;overflow:auto}[data-slot=select-item][data-selected][data-v-40ba32f0]{font-weight:var(--font-weight-semibold)}[data-slot=select-item][data-highlighted][data-v-40ba32f0]{background:var(--color-surface0)}";
 var init_entry_styles_50_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-51.mjs.mjs
-var ResultBlock_vue_vue_type_style_index_0_scoped_a211b4ac_inline_used_lang_default = ".review-result[data-v-a211b4ac]{overflow-wrap:anywhere;text-wrap:wrap;gap:10px}.review-result>h2[data-v-a211b4ac],.review-result>header>h2[data-v-a211b4ac]{font-weight:var(--font-weight-bold);text-wrap:pretty}.review-result[data-v-a211b4ac] strong{font-weight:var(--font-weight-semibold)}.review-meta[data-v-a211b4ac]{justify-content:space-between;gap:6px var(--indent);color:var(--color-subtext0);font-size:var(--text-small);line-height:var(--leading-small);flex-wrap:wrap;display:flex}.result>header time[data-v-a211b4ac]{color:inherit}.result[data-shape=metrics][data-v-a211b4ac],.result[data-shape=metrics]>header[data-v-a211b4ac]{text-wrap:wrap;gap:10px}.result[data-shape=metrics]>header .meta[data-v-a211b4ac]{color:var(--color-subtext0)}.result[data-shape=metrics]>header h2[data-v-a211b4ac]{font-weight:var(--font-weight-bold);text-wrap:wrap}.result[data-v-a211b4ac]:has(>.diagram-result){text-wrap:wrap;gap:10px}.result:has(>.diagram-result)>header[data-v-a211b4ac]{text-wrap:wrap;gap:10px}.result:has(>.diagram-result)>header .meta[data-v-a211b4ac]{color:var(--color-subtext0)}.result:has(>.diagram-result)>header h2[data-v-a211b4ac]{font-weight:var(--font-weight-bold);text-wrap:pretty}.result:has(>.diagram-result)>header .result-summary[data-v-a211b4ac]{max-inline-size:none}.diagram-result[data-v-a211b4ac]{margin-block:var(--spacing-1)}.result[data-shape=document]>header>.result-summary[data-v-a211b4ac]{text-wrap:wrap}.result[data-shape=document] .result-summary+.result-provenance[data-v-a211b4ac]{margin-block-start:6px}.result-media[data-v-a211b4ac]{margin-block:var(--spacing-1)}.result-media[data-v-a211b4ac] img{background:0 0;border-radius:6px}.result[data-shape=metrics]>.result-extras[data-v-a211b4ac]:not(:has([data-expanded])){border-block-start:1px solid var(--color-surface0);padding-block-start:var(--spacing-2)}.result>.document-body+.result-extras[data-v-a211b4ac]:not(:has(.revision-compare)){margin-block-start:calc(var(--spacing-2) - var(--spacing-3))}";
+var ResultChanges_vue_vue_type_style_index_0_scoped_9a9185f1_inline_used_lang_default = ".revision-compare-table[data-v-9a9185f1],.revision-compare[data-expanded][data-v-9a9185f1]{border-block-start:1px solid var(--color-surface0);flex-basis:100%;padding-block-start:var(--spacing-2)}.revision-compare[data-v-9a9185f1] .compare-select:not(:focus,[data-open]){border-color:var(--color-surface1)}.revision-compare[data-v-9a9185f1] .compare-select{font-size:var(--text-body)}.empty-snapshot[data-v-9a9185f1]{color:var(--color-subtext1);font-size:var(--text-body);line-height:var(--leading-body)}.compare-meta[data-v-9a9185f1]{color:var(--color-subtext0)}.open-revision[data-v-9a9185f1]{color:var(--color-subtext1)}.change-list[data-v-9a9185f1]{gap:var(--spacing-1);display:grid}.change-list>li[data-v-9a9185f1]{overflow-wrap:anywhere;grid-template-columns:min(7rem,30%) minmax(0,1fr);display:grid}.change-line[data-v-9a9185f1]{grid-template-columns:var(--indent) minmax(0,1fr);white-space:pre-wrap;font-size:var(--text-body);line-height:var(--leading-body);display:grid}.removed[data-v-9a9185f1]{color:var(--color-red)}.added[data-v-9a9185f1]{color:var(--color-green)}.change-line[data-v-9a9185f1] :is(del,ins){text-decoration:none}";
 var init_entry_styles_51_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-52.mjs.mjs
-var BackgroundBlock_vue_vue_type_style_index_0_scoped_ac3d8040_inline_used_lang_default = ".background-section[data-v-ac3d8040]{margin-block-start:var(--spacing-3)}.background-section+.background-section[data-v-ac3d8040]{margin-block-start:var(--spacing-1)}.background-section h3[data-v-ac3d8040]{font:inherit;font-weight:var(--font-weight-semibold)}.background-section[data-v-ac3d8040]:last-of-type{margin-block-end:var(--spacing-2)}";
+var ResultBlock_vue_vue_type_style_index_0_scoped_a3d3f173_inline_used_lang_default = ".review-result[data-v-a3d3f173]{overflow-wrap:anywhere;text-wrap:wrap;gap:10px}.review-result>h2[data-v-a3d3f173],.review-result>header>h2[data-v-a3d3f173]{font-weight:var(--font-weight-bold);text-wrap:pretty}.review-result[data-v-a3d3f173] strong{font-weight:var(--font-weight-semibold)}.review-meta[data-v-a3d3f173]{justify-content:space-between;gap:6px var(--indent);color:var(--color-subtext0);font-size:var(--text-small);line-height:var(--leading-small);flex-wrap:wrap;display:flex}.result>header time[data-v-a3d3f173]{color:inherit}.result[data-shape=metrics][data-v-a3d3f173],.result[data-shape=metrics]>header[data-v-a3d3f173]{text-wrap:wrap;gap:10px}.result[data-shape=metrics]>header .meta[data-v-a3d3f173]{color:var(--color-subtext0)}.result[data-shape=metrics]>header h2[data-v-a3d3f173]{font-weight:var(--font-weight-bold);text-wrap:wrap}.result[data-v-a3d3f173]:has(>.diagram-result){text-wrap:wrap;gap:10px}.result:has(>.diagram-result)>header[data-v-a3d3f173]{text-wrap:wrap;gap:10px}.result:has(>.diagram-result)>header .meta[data-v-a3d3f173]{color:var(--color-subtext0)}.result:has(>.diagram-result)>header h2[data-v-a3d3f173]{font-weight:var(--font-weight-bold);text-wrap:pretty}.result:has(>.diagram-result)>header .result-summary[data-v-a3d3f173]{max-inline-size:none}.diagram-result[data-v-a3d3f173]{margin-block:var(--spacing-1)}.result[data-shape=document]>header>.result-summary[data-v-a3d3f173]{text-wrap:wrap}.result[data-shape=document] .result-summary+.result-provenance[data-v-a3d3f173]{margin-block-start:6px}.result-media[data-v-a3d3f173]{margin-block:var(--spacing-1)}.result-media[data-v-a3d3f173] img{background:0 0;border-radius:6px}.result[data-shape=metrics]>.result-extras[data-v-a3d3f173]:not(:has([data-expanded])){border-block-start:1px solid var(--color-surface0);padding-block-start:var(--spacing-2)}.result>.document-body+.result-extras[data-v-a3d3f173]:not(:has(.revision-compare)){margin-block-start:calc(var(--spacing-2) - var(--spacing-3))}";
 var init_entry_styles_52_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-53.mjs.mjs
-var SummaryDecision_vue_vue_type_style_index_0_scoped_33c1c891_inline_used_lang_default = ".decision-number[data-v-33c1c891]{min-inline-size:calc(2 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);display:inline-block}";
+var BackgroundBlock_vue_vue_type_style_index_0_scoped_ac3d8040_inline_used_lang_default = ".background-section[data-v-ac3d8040]{margin-block-start:var(--spacing-3)}.background-section+.background-section[data-v-ac3d8040]{margin-block-start:var(--spacing-1)}.background-section h3[data-v-ac3d8040]{font:inherit;font-weight:var(--font-weight-semibold)}.background-section[data-v-ac3d8040]:last-of-type{margin-block-end:var(--spacing-2)}";
 var init_entry_styles_53_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-54.mjs.mjs
-var SummaryBlock_vue_vue_type_style_index_0_scoped_03bc6660_inline_used_lang_default = ".summary-correction[data-v-03bc6660]{align-items:baseline;gap:var(--spacing-2);color:var(--color-subtext1);margin-block-start:var(--spacing-3);display:flex}.summary-correction>.state-dot[data-v-03bc6660]{flex:none}";
+var SummaryDecision_vue_vue_type_style_index_0_scoped_33c1c891_inline_used_lang_default = ".decision-number[data-v-33c1c891]{min-inline-size:calc(2 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);display:inline-block}";
 var init_entry_styles_54_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-55.mjs.mjs
-var AnswerRow_vue_vue_type_style_index_0_scoped_01489a18_inline_used_lang_default = "[data-slot=collapsible-trigger][data-v-01489a18]{-moz-column-gap:1ch;text-align:start;text-wrap:wrap;overflow-wrap:anywhere;padding-block:var(--spacing-1);inline-size:100%;min-block-size:var(--spacing-control);cursor:pointer;grid-template-columns:1ch auto minmax(0,1fr) minmax(0,38%);align-items:baseline;column-gap:1ch;display:grid}.arrow[data-v-01489a18],.number[data-v-01489a18],.outcome[data-v-01489a18]{color:var(--color-subtext0)}.number[data-v-01489a18]{font-size:var(--text-small);min-inline-size:3.6ch}[data-open]>.title[data-v-01489a18]{font-weight:var(--font-weight-semibold)}.outcome[data-v-01489a18]{text-indent:-13px;padding-inline-start:calc(1ch + 13px)}[data-state=picked] .outcome[data-v-01489a18]{color:var(--color-text)}.state-dot[data-v-01489a18]{vertical-align:2px;margin-inline-end:6px}[data-slot=collapsible-panel][data-v-01489a18]{padding-block-start:var(--spacing-1);padding-inline-start:var(--indent)}article:not(:last-child) [data-slot=collapsible-panel][data-v-01489a18]{padding-block-end:var(--spacing-4)}@media (width<=560px){[data-slot=collapsible-trigger][data-v-01489a18]{grid-template-columns:1ch auto minmax(0,1fr)}.outcome[data-v-01489a18]{grid-column:3;padding-inline-start:13px}}";
+var SummaryBlock_vue_vue_type_style_index_0_scoped_03bc6660_inline_used_lang_default = ".summary-correction[data-v-03bc6660]{align-items:baseline;gap:var(--spacing-2);color:var(--color-subtext1);margin-block-start:var(--spacing-3);display:flex}.summary-correction>.state-dot[data-v-03bc6660]{flex:none}";
 var init_entry_styles_55_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-56.mjs.mjs
-var RoundHeader_vue_vue_type_style_index_0_scoped_8b6a191f_inline_used_lang_default = ".round-header[data-v-8b6a191f]{position:relative}.round-anchor[data-v-8b6a191f]{position:absolute;inset-block-start:0}.round-title[data-v-8b6a191f]{font:inherit}.round-title[data-v-8b6a191f],.round-title time[data-v-8b6a191f]{color:inherit}";
+var AnswerRow_vue_vue_type_style_index_0_scoped_01489a18_inline_used_lang_default = "[data-slot=collapsible-trigger][data-v-01489a18]{-moz-column-gap:1ch;text-align:start;text-wrap:wrap;overflow-wrap:anywhere;padding-block:var(--spacing-1);inline-size:100%;min-block-size:var(--spacing-control);cursor:pointer;grid-template-columns:1ch auto minmax(0,1fr) minmax(0,38%);align-items:baseline;column-gap:1ch;display:grid}.arrow[data-v-01489a18],.number[data-v-01489a18],.outcome[data-v-01489a18]{color:var(--color-subtext0)}.number[data-v-01489a18]{font-size:var(--text-small);min-inline-size:3.6ch}[data-open]>.title[data-v-01489a18]{font-weight:var(--font-weight-semibold)}.outcome[data-v-01489a18]{text-indent:-13px;padding-inline-start:calc(1ch + 13px)}[data-state=picked] .outcome[data-v-01489a18]{color:var(--color-text)}.state-dot[data-v-01489a18]{vertical-align:2px;margin-inline-end:6px}[data-slot=collapsible-panel][data-v-01489a18]{padding-block-start:var(--spacing-1);padding-inline-start:var(--indent)}article:not(:last-child) [data-slot=collapsible-panel][data-v-01489a18]{padding-block-end:var(--spacing-4)}@media (width<=560px){[data-slot=collapsible-trigger][data-v-01489a18]{grid-template-columns:1ch auto minmax(0,1fr)}.outcome[data-v-01489a18]{grid-column:3;padding-inline-start:13px}}";
 var init_entry_styles_56_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-57.mjs.mjs
-var FinishedAttemptsRow_vue_vue_type_style_index_0_scoped_06433ce6_inline_used_lang_default = ".history-number[data-v-06433ce6]{min-inline-size:calc(1.5 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);font-weight:400;display:inline-block}.attempt-chain[data-v-06433ce6] .fold-count{overflow-wrap:anywhere;max-inline-size:48%}.attempt-chain .meta[data-v-06433ce6]{padding-block-end:var(--spacing-2)}.attempt-chain .meta [aria-current][data-v-06433ce6]{font-weight:var(--font-weight-semibold)}";
+var RoundHeader_vue_vue_type_style_index_0_scoped_8b6a191f_inline_used_lang_default = ".round-header[data-v-8b6a191f]{position:relative}.round-anchor[data-v-8b6a191f]{position:absolute;inset-block-start:0}.round-title[data-v-8b6a191f]{font:inherit}.round-title[data-v-8b6a191f],.round-title time[data-v-8b6a191f]{color:inherit}";
 var init_entry_styles_57_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-58.mjs.mjs
-var StageEntryRow_vue_vue_type_style_index_0_scoped_b89b77dc_inline_used_lang_default = ".finished-row[data-v-b89b77dc]>.fold-panel{padding-inline-start:0}.row-number[data-v-b89b77dc]{min-inline-size:calc(2 * var(--indent));color:var(--color-subtext0);font-weight:400;display:inline-block}.row-number[data-v-b89b77dc],.row-state[data-v-b89b77dc]{font-size:var(--text-small)}.row-state[data-v-b89b77dc]{align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);display:flex}";
+var FinishedAttemptsRow_vue_vue_type_style_index_0_scoped_06433ce6_inline_used_lang_default = ".history-number[data-v-06433ce6]{min-inline-size:calc(1.5 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);font-weight:400;display:inline-block}.attempt-chain[data-v-06433ce6] .fold-count{overflow-wrap:anywhere;max-inline-size:48%}.attempt-chain .meta[data-v-06433ce6]{padding-block-end:var(--spacing-2)}.attempt-chain .meta [aria-current][data-v-06433ce6]{font-weight:var(--font-weight-semibold)}";
 var init_entry_styles_58_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-59.mjs.mjs
-var StageReading_vue_vue_type_style_index_0_scoped_8eadf9d7_inline_used_lang_default = ".round-history[data-v-8eadf9d7]:not(:first-child){margin-block-start:var(--spacing-3)}.boundary+.round-history[data-v-8eadf9d7]{margin-block-start:0}.assumed-history:has(>[data-open])+.round-history[data-v-8eadf9d7]{margin-block-start:calc(var(--spacing-3) + var(--spacing-2))}.round-history>header[data-v-8eadf9d7]{margin-block-end:var(--spacing-1)}.round-history[data-v-8eadf9d7] .entry{padding-block:0}.assumed-history[data-v-8eadf9d7] [data-reading]{padding-block:var(--spacing-1)}.assumed-history[data-v-8eadf9d7] [data-reading]>.meta{display:none}.assumed-history[data-v-8eadf9d7] .fold-panel>[data-reading]:last-child{padding-block-end:0}.assumed-history[data-v-8eadf9d7] .assumed h2{font:inherit;font-weight:var(--font-weight-semibold)}.assumed-history[data-v-8eadf9d7] .assumed{gap:var(--spacing-1)}";
+var StageEntryRow_vue_vue_type_style_index_0_scoped_b89b77dc_inline_used_lang_default = ".finished-row[data-v-b89b77dc]>.fold-panel{padding-inline-start:0}.row-number[data-v-b89b77dc]{min-inline-size:calc(2 * var(--indent));color:var(--color-subtext0);font-weight:400;display:inline-block}.row-number[data-v-b89b77dc],.row-state[data-v-b89b77dc]{font-size:var(--text-small)}.row-state[data-v-b89b77dc]{align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);display:flex}";
 var init_entry_styles_59_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-60.mjs.mjs
-var StagePanel_vue_vue_type_style_index_0_scoped_8d3a2fd3_inline_used_lang_default = ".stage-view[data-v-8d3a2fd3]:not([hidden]){align-content:start;gap:var(--section-gap);min-block-size:1lh;display:grid}.pending[data-v-8d3a2fd3]{align-items:baseline;gap:var(--indent);min-block-size:var(--spacing-control);overflow-wrap:anywhere;display:flex}.pending .quiet[data-v-8d3a2fd3]{color:var(--color-peach);flex:none;margin-inline-start:auto}.boundary[data-v-8d3a2fd3]{font-family:inherit;font-weight:400}.earlier[data-v-8d3a2fd3]>.fold-panel:not([hidden]){padding-block-end:var(--spacing-2)}.answers>.section-label[data-v-8d3a2fd3]{margin-block:var(--spacing-1) var(--spacing-2)}";
+var StageReading_vue_vue_type_style_index_0_scoped_1bc5419a_inline_used_lang_default = ".entry[data-v-1bc5419a]:has(>[data-shape=script])+.entry{margin-block-start:var(--section-gap)}.round-history[data-v-1bc5419a]:not(:first-child){margin-block-start:var(--spacing-3)}.boundary+.round-history[data-v-1bc5419a]{margin-block-start:0}.assumed-history:has(>[data-open])+.round-history[data-v-1bc5419a]{margin-block-start:calc(var(--spacing-3) + var(--spacing-2))}.round-history>header[data-v-1bc5419a]{margin-block-end:var(--spacing-1)}.round-history[data-v-1bc5419a] .entry{padding-block:0}.assumed-history[data-v-1bc5419a] [data-reading]{padding-block:var(--spacing-1)}.assumed-history[data-v-1bc5419a] [data-reading]>.meta{display:none}.assumed-history[data-v-1bc5419a] .fold-panel>[data-reading]:last-child{padding-block-end:0}.assumed-history[data-v-1bc5419a] .assumed h2{font:inherit;font-weight:var(--font-weight-semibold)}.assumed-history[data-v-1bc5419a] .assumed{gap:var(--spacing-1)}";
 var init_entry_styles_60_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-61.mjs.mjs
-var TopicLinks_vue_vue_type_style_index_0_scoped_074986c0_inline_used_lang_default = ".topic-notes[data-v-074986c0]{gap:var(--section-gap);display:grid}";
+var StagePanel_vue_vue_type_style_index_0_scoped_8d3a2fd3_inline_used_lang_default = ".stage-view[data-v-8d3a2fd3]:not([hidden]){align-content:start;gap:var(--section-gap);min-block-size:1lh;display:grid}.pending[data-v-8d3a2fd3]{align-items:baseline;gap:var(--indent);min-block-size:var(--spacing-control);overflow-wrap:anywhere;display:flex}.pending .quiet[data-v-8d3a2fd3]{color:var(--color-peach);flex:none;margin-inline-start:auto}.boundary[data-v-8d3a2fd3]{font-family:inherit;font-weight:400}.earlier[data-v-8d3a2fd3]>.fold-panel:not([hidden]){padding-block-end:var(--spacing-2)}.answers>.section-label[data-v-8d3a2fd3]{margin-block:var(--spacing-1) var(--spacing-2)}";
 var init_entry_styles_61_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-62.mjs.mjs
-var app_vue_vue_type_style_index_0_scoped_bc1577e6_inline_used_lang_default = "#reading[data-v-bc1577e6]{gap:var(--section-gap);overflow-anchor:none;padding-block-start:var(--frame-start)}#reading.compact[data-v-bc1577e6]{padding-block-start:var(--spacing-3)}#reading.compact[data-v-bc1577e6]:not(:has(.catch-up [data-state=failed])){gap:var(--spacing-2)}.compact .catch-up[data-v-bc1577e6]{gap:var(--spacing-2)}.topics-view[data-v-bc1577e6]:not([hidden]){gap:var(--spacing-3);min-block-size:1lh;display:grid}.topics-history[data-v-bc1577e6]{gap:var(--spacing-1);display:grid}.historical-note[data-v-bc1577e6] .fold-label{color:var(--color-text)}.historical-note .arrow[data-v-bc1577e6]{inline-size:10px;color:var(--color-subtext0)}";
+var TopicLinks_vue_vue_type_style_index_0_scoped_074986c0_inline_used_lang_default = ".topic-notes[data-v-074986c0]{gap:var(--section-gap);display:grid}";
 var init_entry_styles_62_mjs = () => {};
 
-// reader/.output/server/chunks/build/entry-styles.D9TCJv5d.mjs
-var exports_entry_styles_D9TCJv5d = {};
-__export(exports_entry_styles_D9TCJv5d, {
-  default: () => entryStyles_D9TCJv5d
+// reader/.output/server/chunks/build/entry-styles-63.mjs.mjs
+var app_vue_vue_type_style_index_0_scoped_6aa65e01_inline_used_lang_default = "#reading[data-v-6aa65e01]{gap:var(--section-gap);overflow-anchor:none;padding-block-start:var(--frame-start)}#reading.compact[data-v-6aa65e01]{padding-block-start:var(--spacing-3)}#reading.compact[data-v-6aa65e01]:not(:has(.catch-up [data-state=failed])){gap:var(--spacing-2)}.compact .catch-up[data-v-6aa65e01]{gap:var(--spacing-2)}.topics-view[data-v-6aa65e01]:not([hidden]){gap:var(--spacing-3);min-block-size:1lh;display:grid}.topics-history[data-v-6aa65e01]{gap:var(--spacing-1);display:grid}.historical-note[data-v-6aa65e01] .fold-label{color:var(--color-text)}.historical-note .arrow[data-v-6aa65e01]{inline-size:10px;color:var(--color-subtext0)}";
+var init_entry_styles_63_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles.CYXHCZur.mjs
+var exports_entry_styles_CYXHCZur = {};
+__export(exports_entry_styles_CYXHCZur, {
+  default: () => entryStyles_CYXHCZur
 });
-var entryStyles_D9TCJv5d;
-var init_entry_styles_D9TCJv5d = __esm(() => {
+var entryStyles_CYXHCZur;
+var init_entry_styles_CYXHCZur = __esm(() => {
   init_entry_styles_1_mjs();
   init_entry_styles_2_mjs();
   init_entry_styles_3_mjs();
@@ -143746,9 +129376,10 @@ var init_entry_styles_D9TCJv5d = __esm(() => {
   init_entry_styles_60_mjs();
   init_entry_styles_61_mjs();
   init_entry_styles_62_mjs();
+  init_entry_styles_63_mjs();
   init_server_placeholder();
   init_vue();
-  entryStyles_D9TCJv5d = [
+  entryStyles_CYXHCZur = [
     FlowCatchUp_vue_vue_type_style_index_0_scoped_445dc76c_inline_used_lang_default,
     ReaderOpening_vue_vue_type_style_index_0_scoped_d8028123_inline_used_lang_default,
     BarMenu_vue_vue_type_style_index_0_inline_used_lang_default,
@@ -143792,14 +129423,15 @@ var init_entry_styles_D9TCJv5d = __esm(() => {
     DemoRows_vue_vue_type_style_index_0_scoped_cddad8db_inline_used_lang_default,
     ComparisonBody_vue_vue_type_style_index_0_scoped_885bca53_inline_used_lang_default,
     MetricsBody_vue_vue_type_style_index_0_scoped_1351d86e_inline_used_lang_default,
-    QuizQuestion_vue_vue_type_style_index_0_scoped_689b055a_inline_used_lang_default,
+    QuizBody_vue_vue_type_style_index_0_scoped_44ddc0dc_inline_used_lang_default,
+    ScriptBody_vue_vue_type_style_index_0_scoped_ba75d8a6_inline_used_lang_default,
     ResultTable_vue_vue_type_style_index_0_scoped_b386260d_inline_used_lang_default,
     ResultTimeline_vue_vue_type_style_index_0_scoped_b1877cf4_inline_used_lang_default,
     ResultEntries_vue_vue_type_style_index_0_scoped_f23ed268_inline_used_lang_default,
     ResultFiles_vue_vue_type_style_index_0_scoped_6adf4fae_inline_used_lang_default,
     ReaderSelect_vue_vue_type_style_index_0_scoped_40ba32f0_inline_used_lang_default,
-    ResultChanges_vue_vue_type_style_index_0_scoped_a11840df_inline_used_lang_default,
-    ResultBlock_vue_vue_type_style_index_0_scoped_a211b4ac_inline_used_lang_default,
+    ResultChanges_vue_vue_type_style_index_0_scoped_9a9185f1_inline_used_lang_default,
+    ResultBlock_vue_vue_type_style_index_0_scoped_a3d3f173_inline_used_lang_default,
     BackgroundBlock_vue_vue_type_style_index_0_scoped_ac3d8040_inline_used_lang_default,
     SummaryDecision_vue_vue_type_style_index_0_scoped_33c1c891_inline_used_lang_default,
     SummaryBlock_vue_vue_type_style_index_0_scoped_03bc6660_inline_used_lang_default,
@@ -143807,48 +129439,48 @@ var init_entry_styles_D9TCJv5d = __esm(() => {
     RoundHeader_vue_vue_type_style_index_0_scoped_8b6a191f_inline_used_lang_default,
     FinishedAttemptsRow_vue_vue_type_style_index_0_scoped_06433ce6_inline_used_lang_default,
     StageEntryRow_vue_vue_type_style_index_0_scoped_b89b77dc_inline_used_lang_default,
-    StageReading_vue_vue_type_style_index_0_scoped_8eadf9d7_inline_used_lang_default,
+    StageReading_vue_vue_type_style_index_0_scoped_1bc5419a_inline_used_lang_default,
     StagePanel_vue_vue_type_style_index_0_scoped_8d3a2fd3_inline_used_lang_default,
     TopicLinks_vue_vue_type_style_index_0_scoped_074986c0_inline_used_lang_default,
-    app_vue_vue_type_style_index_0_scoped_bc1577e6_inline_used_lang_default
+    app_vue_vue_type_style_index_0_scoped_6aa65e01_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/app-styles.CjSmXfVl.mjs
-var exports_app_styles_CjSmXfVl = {};
-__export(exports_app_styles_CjSmXfVl, {
-  default: () => appStyles_CjSmXfVl
+// reader/.output/server/chunks/build/app-styles.rLwl0lSV.mjs
+var exports_app_styles_rLwl0lSV = {};
+__export(exports_app_styles_rLwl0lSV, {
+  default: () => appStyles_rLwl0lSV
 });
-var appStyles_CjSmXfVl;
-var init_app_styles_CjSmXfVl = __esm(() => {
-  init_entry_styles_62_mjs();
-  appStyles_CjSmXfVl = [
-    app_vue_vue_type_style_index_0_scoped_bc1577e6_inline_used_lang_default
+var appStyles_rLwl0lSV;
+var init_app_styles_rLwl0lSV = __esm(() => {
+  init_entry_styles_63_mjs();
+  appStyles_rLwl0lSV = [
+    app_vue_vue_type_style_index_0_scoped_6aa65e01_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/AnswerRow-styles.zUR2xakY.mjs
-var exports_AnswerRow_styles_zUR2xakY = {};
-__export(exports_AnswerRow_styles_zUR2xakY, {
-  default: () => AnswerRowStyles_zUR2xakY
+// reader/.output/server/chunks/build/AnswerRow-styles.ChFXe20O.mjs
+var exports_AnswerRow_styles_ChFXe20O = {};
+__export(exports_AnswerRow_styles_ChFXe20O, {
+  default: () => AnswerRowStyles_ChFXe20O
 });
-var AnswerRowStyles_zUR2xakY;
-var init_AnswerRow_styles_zUR2xakY = __esm(() => {
-  init_entry_styles_55_mjs();
-  AnswerRowStyles_zUR2xakY = [
+var AnswerRowStyles_ChFXe20O;
+var init_AnswerRow_styles_ChFXe20O = __esm(() => {
+  init_entry_styles_56_mjs();
+  AnswerRowStyles_ChFXe20O = [
     AnswerRow_vue_vue_type_style_index_0_scoped_01489a18_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/BackgroundBlock-styles.DrZufGig.mjs
-var exports_BackgroundBlock_styles_DrZufGig = {};
-__export(exports_BackgroundBlock_styles_DrZufGig, {
-  default: () => BackgroundBlockStyles_DrZufGig
+// reader/.output/server/chunks/build/BackgroundBlock-styles.FjiujLZ7.mjs
+var exports_BackgroundBlock_styles_FjiujLZ7 = {};
+__export(exports_BackgroundBlock_styles_FjiujLZ7, {
+  default: () => BackgroundBlockStyles_FjiujLZ7
 });
-var BackgroundBlockStyles_DrZufGig;
-var init_BackgroundBlock_styles_DrZufGig = __esm(() => {
-  init_entry_styles_52_mjs();
-  BackgroundBlockStyles_DrZufGig = [
+var BackgroundBlockStyles_FjiujLZ7;
+var init_BackgroundBlock_styles_FjiujLZ7 = __esm(() => {
+  init_entry_styles_53_mjs();
+  BackgroundBlockStyles_FjiujLZ7 = [
     BackgroundBlock_vue_vue_type_style_index_0_scoped_ac3d8040_inline_used_lang_default
   ];
 });
@@ -144061,15 +129693,15 @@ var init_FigureViewport_styles_D5xb_uHl = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/FinishedAttemptsRow-styles.BZQh70-m.mjs
-var exports_FinishedAttemptsRow_styles_BZQh70_m = {};
-__export(exports_FinishedAttemptsRow_styles_BZQh70_m, {
-  default: () => FinishedAttemptsRowStyles_BZQh70M
+// reader/.output/server/chunks/build/FinishedAttemptsRow-styles.DTBdPkgh.mjs
+var exports_FinishedAttemptsRow_styles_DTBdPkgh = {};
+__export(exports_FinishedAttemptsRow_styles_DTBdPkgh, {
+  default: () => FinishedAttemptsRowStyles_DTBdPkgh
 });
-var FinishedAttemptsRowStyles_BZQh70M;
-var init_FinishedAttemptsRow_styles_BZQh70_m = __esm(() => {
-  init_entry_styles_57_mjs();
-  FinishedAttemptsRowStyles_BZQh70M = [
+var FinishedAttemptsRowStyles_DTBdPkgh;
+var init_FinishedAttemptsRow_styles_DTBdPkgh = __esm(() => {
+  init_entry_styles_58_mjs();
+  FinishedAttemptsRowStyles_DTBdPkgh = [
     FinishedAttemptsRow_vue_vue_type_style_index_0_scoped_06433ce6_inline_used_lang_default
   ];
 });
@@ -144295,16 +129927,16 @@ var init_QuestionRound_styles_DsNBV8wC = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/QuizQuestion-styles.DfBGaXdK.mjs
-var exports_QuizQuestion_styles_DfBGaXdK = {};
-__export(exports_QuizQuestion_styles_DfBGaXdK, {
-  default: () => QuizQuestionStyles_DfBGaXdK
+// reader/.output/server/chunks/build/QuizBody-styles.DfBGaXdK.mjs
+var exports_QuizBody_styles_DfBGaXdK = {};
+__export(exports_QuizBody_styles_DfBGaXdK, {
+  default: () => QuizBodyStyles_DfBGaXdK
 });
-var QuizQuestionStyles_DfBGaXdK;
-var init_QuizQuestion_styles_DfBGaXdK = __esm(() => {
+var QuizBodyStyles_DfBGaXdK;
+var init_QuizBody_styles_DfBGaXdK = __esm(() => {
   init_entry_styles_44_mjs();
-  QuizQuestionStyles_DfBGaXdK = [
-    QuizQuestion_vue_vue_type_style_index_0_scoped_689b055a_inline_used_lang_default
+  QuizBodyStyles_DfBGaXdK = [
+    QuizBody_vue_vue_type_style_index_0_scoped_44ddc0dc_inline_used_lang_default
   ];
 });
 
@@ -144334,15 +129966,15 @@ var init_ReaderOpening_styles_mv9LoS5r = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/ReaderSelect-styles.Dx4CQUMg.mjs
-var exports_ReaderSelect_styles_Dx4CQUMg = {};
-__export(exports_ReaderSelect_styles_Dx4CQUMg, {
-  default: () => ReaderSelectStyles_Dx4CQUMg
+// reader/.output/server/chunks/build/ReaderSelect-styles.Hu8-r6HI.mjs
+var exports_ReaderSelect_styles_Hu8_r6HI = {};
+__export(exports_ReaderSelect_styles_Hu8_r6HI, {
+  default: () => ReaderSelectStyles_Hu8R6HI
 });
-var ReaderSelectStyles_Dx4CQUMg;
-var init_ReaderSelect_styles_Dx4CQUMg = __esm(() => {
-  init_entry_styles_49_mjs();
-  ReaderSelectStyles_Dx4CQUMg = [
+var ReaderSelectStyles_Hu8R6HI;
+var init_ReaderSelect_styles_Hu8_r6HI = __esm(() => {
+  init_entry_styles_50_mjs();
+  ReaderSelectStyles_Hu8R6HI = [
     ReaderSelect_vue_vue_type_style_index_0_scoped_40ba32f0_inline_used_lang_default
   ];
 });
@@ -144360,80 +129992,80 @@ var init_ReaderSettings_styles_DNPCBZ5L = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/ResultBlock-styles.BIlyZI0M.mjs
-var exports_ResultBlock_styles_BIlyZI0M = {};
-__export(exports_ResultBlock_styles_BIlyZI0M, {
-  default: () => ResultBlockStyles_BIlyZI0M
+// reader/.output/server/chunks/build/ResultBlock-styles.DrZufGig.mjs
+var exports_ResultBlock_styles_DrZufGig = {};
+__export(exports_ResultBlock_styles_DrZufGig, {
+  default: () => ResultBlockStyles_DrZufGig
 });
-var ResultBlockStyles_BIlyZI0M;
-var init_ResultBlock_styles_BIlyZI0M = __esm(() => {
+var ResultBlockStyles_DrZufGig;
+var init_ResultBlock_styles_DrZufGig = __esm(() => {
+  init_entry_styles_52_mjs();
+  ResultBlockStyles_DrZufGig = [
+    ResultBlock_vue_vue_type_style_index_0_scoped_a3d3f173_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/ResultChanges-styles.BIlyZI0M.mjs
+var exports_ResultChanges_styles_BIlyZI0M = {};
+__export(exports_ResultChanges_styles_BIlyZI0M, {
+  default: () => ResultChangesStyles_BIlyZI0M
+});
+var ResultChangesStyles_BIlyZI0M;
+var init_ResultChanges_styles_BIlyZI0M = __esm(() => {
   init_entry_styles_51_mjs();
-  ResultBlockStyles_BIlyZI0M = [
-    ResultBlock_vue_vue_type_style_index_0_scoped_a211b4ac_inline_used_lang_default
+  ResultChangesStyles_BIlyZI0M = [
+    ResultChanges_vue_vue_type_style_index_0_scoped_9a9185f1_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ResultChanges-styles.Hu8-r6HI.mjs
-var exports_ResultChanges_styles_Hu8_r6HI = {};
-__export(exports_ResultChanges_styles_Hu8_r6HI, {
-  default: () => ResultChangesStyles_Hu8R6HI
+// reader/.output/server/chunks/build/ResultEntries-styles.CwbsFaOa.mjs
+var exports_ResultEntries_styles_CwbsFaOa = {};
+__export(exports_ResultEntries_styles_CwbsFaOa, {
+  default: () => ResultEntriesStyles_CwbsFaOa
 });
-var ResultChangesStyles_Hu8R6HI;
-var init_ResultChanges_styles_Hu8_r6HI = __esm(() => {
-  init_entry_styles_50_mjs();
-  ResultChangesStyles_Hu8R6HI = [
-    ResultChanges_vue_vue_type_style_index_0_scoped_a11840df_inline_used_lang_default
-  ];
-});
-
-// reader/.output/server/chunks/build/ResultEntries-styles.CV4WSxMU.mjs
-var exports_ResultEntries_styles_CV4WSxMU = {};
-__export(exports_ResultEntries_styles_CV4WSxMU, {
-  default: () => ResultEntriesStyles_CV4WSxMU
-});
-var ResultEntriesStyles_CV4WSxMU;
-var init_ResultEntries_styles_CV4WSxMU = __esm(() => {
-  init_entry_styles_47_mjs();
-  ResultEntriesStyles_CV4WSxMU = [
+var ResultEntriesStyles_CwbsFaOa;
+var init_ResultEntries_styles_CwbsFaOa = __esm(() => {
+  init_entry_styles_48_mjs();
+  ResultEntriesStyles_CwbsFaOa = [
     ResultEntries_vue_vue_type_style_index_0_scoped_f23ed268_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ResultFiles-styles.CwbsFaOa.mjs
-var exports_ResultFiles_styles_CwbsFaOa = {};
-__export(exports_ResultFiles_styles_CwbsFaOa, {
-  default: () => ResultFilesStyles_CwbsFaOa
+// reader/.output/server/chunks/build/ResultFiles-styles.Dx4CQUMg.mjs
+var exports_ResultFiles_styles_Dx4CQUMg = {};
+__export(exports_ResultFiles_styles_Dx4CQUMg, {
+  default: () => ResultFilesStyles_Dx4CQUMg
 });
-var ResultFilesStyles_CwbsFaOa;
-var init_ResultFiles_styles_CwbsFaOa = __esm(() => {
-  init_entry_styles_48_mjs();
-  ResultFilesStyles_CwbsFaOa = [
+var ResultFilesStyles_Dx4CQUMg;
+var init_ResultFiles_styles_Dx4CQUMg = __esm(() => {
+  init_entry_styles_49_mjs();
+  ResultFilesStyles_Dx4CQUMg = [
     ResultFiles_vue_vue_type_style_index_0_scoped_6adf4fae_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ResultTable-styles.BXcjFRtm.mjs
-var exports_ResultTable_styles_BXcjFRtm = {};
-__export(exports_ResultTable_styles_BXcjFRtm, {
-  default: () => ResultTableStyles_BXcjFRtm
+// reader/.output/server/chunks/build/ResultTable-styles.ARyT_ltg.mjs
+var exports_ResultTable_styles_ARyT_ltg = {};
+__export(exports_ResultTable_styles_ARyT_ltg, {
+  default: () => ResultTableStyles_ARyT_ltg
 });
-var ResultTableStyles_BXcjFRtm;
-var init_ResultTable_styles_BXcjFRtm = __esm(() => {
-  init_entry_styles_45_mjs();
-  ResultTableStyles_BXcjFRtm = [
+var ResultTableStyles_ARyT_ltg;
+var init_ResultTable_styles_ARyT_ltg = __esm(() => {
+  init_entry_styles_46_mjs();
+  ResultTableStyles_ARyT_ltg = [
     ResultTable_vue_vue_type_style_index_0_scoped_b386260d_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/ResultTimeline-styles.ARyT_ltg.mjs
-var exports_ResultTimeline_styles_ARyT_ltg = {};
-__export(exports_ResultTimeline_styles_ARyT_ltg, {
-  default: () => ResultTimelineStyles_ARyT_ltg
+// reader/.output/server/chunks/build/ResultTimeline-styles.CV4WSxMU.mjs
+var exports_ResultTimeline_styles_CV4WSxMU = {};
+__export(exports_ResultTimeline_styles_CV4WSxMU, {
+  default: () => ResultTimelineStyles_CV4WSxMU
 });
-var ResultTimelineStyles_ARyT_ltg;
-var init_ResultTimeline_styles_ARyT_ltg = __esm(() => {
-  init_entry_styles_46_mjs();
-  ResultTimelineStyles_ARyT_ltg = [
+var ResultTimelineStyles_CV4WSxMU;
+var init_ResultTimeline_styles_CV4WSxMU = __esm(() => {
+  init_entry_styles_47_mjs();
+  ResultTimelineStyles_CV4WSxMU = [
     ResultTimeline_vue_vue_type_style_index_0_scoped_b1877cf4_inline_used_lang_default
   ];
 });
@@ -144464,16 +130096,29 @@ var init_ReviewSummary_styles_EtqWKxoW = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/RoundHeader-styles.ChFXe20O.mjs
-var exports_RoundHeader_styles_ChFXe20O = {};
-__export(exports_RoundHeader_styles_ChFXe20O, {
-  default: () => RoundHeaderStyles_ChFXe20O
+// reader/.output/server/chunks/build/RoundHeader-styles.BZQh70-m.mjs
+var exports_RoundHeader_styles_BZQh70_m = {};
+__export(exports_RoundHeader_styles_BZQh70_m, {
+  default: () => RoundHeaderStyles_BZQh70M
 });
-var RoundHeaderStyles_ChFXe20O;
-var init_RoundHeader_styles_ChFXe20O = __esm(() => {
-  init_entry_styles_56_mjs();
-  RoundHeaderStyles_ChFXe20O = [
+var RoundHeaderStyles_BZQh70M;
+var init_RoundHeader_styles_BZQh70_m = __esm(() => {
+  init_entry_styles_57_mjs();
+  RoundHeaderStyles_BZQh70M = [
     RoundHeader_vue_vue_type_style_index_0_scoped_8b6a191f_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/ScriptBody-styles.BXcjFRtm.mjs
+var exports_ScriptBody_styles_BXcjFRtm = {};
+__export(exports_ScriptBody_styles_BXcjFRtm, {
+  default: () => ScriptBodyStyles_BXcjFRtm
+});
+var ScriptBodyStyles_BXcjFRtm;
+var init_ScriptBody_styles_BXcjFRtm = __esm(() => {
+  init_entry_styles_45_mjs();
+  ScriptBodyStyles_BXcjFRtm = [
+    ScriptBody_vue_vue_type_style_index_0_scoped_ba75d8a6_inline_used_lang_default
   ];
 });
 
@@ -144490,67 +130135,67 @@ var init_SourceExcerpt_styles_B_vvGVt3 = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/StageEntryRow-styles.DTBdPkgh.mjs
-var exports_StageEntryRow_styles_DTBdPkgh = {};
-__export(exports_StageEntryRow_styles_DTBdPkgh, {
-  default: () => StageEntryRowStyles_DTBdPkgh
+// reader/.output/server/chunks/build/StageEntryRow-styles.lhax-OHm.mjs
+var exports_StageEntryRow_styles_lhax_OHm = {};
+__export(exports_StageEntryRow_styles_lhax_OHm, {
+  default: () => StageEntryRowStyles_lhaxOHm
 });
-var StageEntryRowStyles_DTBdPkgh;
-var init_StageEntryRow_styles_DTBdPkgh = __esm(() => {
-  init_entry_styles_58_mjs();
-  StageEntryRowStyles_DTBdPkgh = [
+var StageEntryRowStyles_lhaxOHm;
+var init_StageEntryRow_styles_lhax_OHm = __esm(() => {
+  init_entry_styles_59_mjs();
+  StageEntryRowStyles_lhaxOHm = [
     StageEntryRow_vue_vue_type_style_index_0_scoped_b89b77dc_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/StagePanel-styles.DWBJflpX.mjs
-var exports_StagePanel_styles_DWBJflpX = {};
-__export(exports_StagePanel_styles_DWBJflpX, {
-  default: () => StagePanelStyles_DWBJflpX
+// reader/.output/server/chunks/build/StagePanel-styles.DTe0P1Iz.mjs
+var exports_StagePanel_styles_DTe0P1Iz = {};
+__export(exports_StagePanel_styles_DTe0P1Iz, {
+  default: () => StagePanelStyles_DTe0P1Iz
 });
-var StagePanelStyles_DWBJflpX;
-var init_StagePanel_styles_DWBJflpX = __esm(() => {
-  init_entry_styles_60_mjs();
-  StagePanelStyles_DWBJflpX = [
+var StagePanelStyles_DTe0P1Iz;
+var init_StagePanel_styles_DTe0P1Iz = __esm(() => {
+  init_entry_styles_61_mjs();
+  StagePanelStyles_DTe0P1Iz = [
     StagePanel_vue_vue_type_style_index_0_scoped_8d3a2fd3_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/StageReading-styles.lhax-OHm.mjs
-var exports_StageReading_styles_lhax_OHm = {};
-__export(exports_StageReading_styles_lhax_OHm, {
-  default: () => StageReadingStyles_lhaxOHm
+// reader/.output/server/chunks/build/StageReading-styles.DWBJflpX.mjs
+var exports_StageReading_styles_DWBJflpX = {};
+__export(exports_StageReading_styles_DWBJflpX, {
+  default: () => StageReadingStyles_DWBJflpX
 });
-var StageReadingStyles_lhaxOHm;
-var init_StageReading_styles_lhax_OHm = __esm(() => {
-  init_entry_styles_59_mjs();
-  StageReadingStyles_lhaxOHm = [
-    StageReading_vue_vue_type_style_index_0_scoped_8eadf9d7_inline_used_lang_default
+var StageReadingStyles_DWBJflpX;
+var init_StageReading_styles_DWBJflpX = __esm(() => {
+  init_entry_styles_60_mjs();
+  StageReadingStyles_DWBJflpX = [
+    StageReading_vue_vue_type_style_index_0_scoped_1bc5419a_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/SummaryBlock-styles.CoBJo9-F.mjs
-var exports_SummaryBlock_styles_CoBJo9_F = {};
-__export(exports_SummaryBlock_styles_CoBJo9_F, {
-  default: () => SummaryBlockStyles_CoBJo9F
+// reader/.output/server/chunks/build/SummaryBlock-styles.zUR2xakY.mjs
+var exports_SummaryBlock_styles_zUR2xakY = {};
+__export(exports_SummaryBlock_styles_zUR2xakY, {
+  default: () => SummaryBlockStyles_zUR2xakY
 });
-var SummaryBlockStyles_CoBJo9F;
-var init_SummaryBlock_styles_CoBJo9_F = __esm(() => {
-  init_entry_styles_54_mjs();
-  SummaryBlockStyles_CoBJo9F = [
+var SummaryBlockStyles_zUR2xakY;
+var init_SummaryBlock_styles_zUR2xakY = __esm(() => {
+  init_entry_styles_55_mjs();
+  SummaryBlockStyles_zUR2xakY = [
     SummaryBlock_vue_vue_type_style_index_0_scoped_03bc6660_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/SummaryDecision-styles.FjiujLZ7.mjs
-var exports_SummaryDecision_styles_FjiujLZ7 = {};
-__export(exports_SummaryDecision_styles_FjiujLZ7, {
-  default: () => SummaryDecisionStyles_FjiujLZ7
+// reader/.output/server/chunks/build/SummaryDecision-styles.CoBJo9-F.mjs
+var exports_SummaryDecision_styles_CoBJo9_F = {};
+__export(exports_SummaryDecision_styles_CoBJo9_F, {
+  default: () => SummaryDecisionStyles_CoBJo9F
 });
-var SummaryDecisionStyles_FjiujLZ7;
-var init_SummaryDecision_styles_FjiujLZ7 = __esm(() => {
-  init_entry_styles_53_mjs();
-  SummaryDecisionStyles_FjiujLZ7 = [
+var SummaryDecisionStyles_CoBJo9F;
+var init_SummaryDecision_styles_CoBJo9_F = __esm(() => {
+  init_entry_styles_54_mjs();
+  SummaryDecisionStyles_CoBJo9F = [
     SummaryDecision_vue_vue_type_style_index_0_scoped_33c1c891_inline_used_lang_default
   ];
 });
@@ -144568,15 +130213,15 @@ var init_TopicBlock_styles_K8PUkWPX = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/TopicLinks-styles.DTe0P1Iz.mjs
-var exports_TopicLinks_styles_DTe0P1Iz = {};
-__export(exports_TopicLinks_styles_DTe0P1Iz, {
-  default: () => TopicLinksStyles_DTe0P1Iz
+// reader/.output/server/chunks/build/TopicLinks-styles.CjSmXfVl.mjs
+var exports_TopicLinks_styles_CjSmXfVl = {};
+__export(exports_TopicLinks_styles_CjSmXfVl, {
+  default: () => TopicLinksStyles_CjSmXfVl
 });
-var TopicLinksStyles_DTe0P1Iz;
-var init_TopicLinks_styles_DTe0P1Iz = __esm(() => {
-  init_entry_styles_61_mjs();
-  TopicLinksStyles_DTe0P1Iz = [
+var TopicLinksStyles_CjSmXfVl;
+var init_TopicLinks_styles_CjSmXfVl = __esm(() => {
+  init_entry_styles_62_mjs();
+  TopicLinksStyles_CjSmXfVl = [
     TopicLinks_vue_vue_type_style_index_0_scoped_074986c0_inline_used_lang_default
   ];
 });
@@ -144618,10 +130263,10 @@ var init_styles = __esm(() => {
   styles2 = {
     "../../node_modules/nuxt/dist/app/components/error-404.vue": () => Promise.resolve().then(() => (init_error_404_styles_CIkI_cSY(), exports_error_404_styles_CIkI_cSY)).then(interopDefault),
     "../../node_modules/nuxt/dist/app/components/error-500.vue": () => Promise.resolve().then(() => (init_error_500_styles_D3rQecbQ(), exports_error_500_styles_D3rQecbQ)).then(interopDefault),
-    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_D9TCJv5d(), exports_entry_styles_D9TCJv5d)).then(interopDefault),
-    "app.vue": () => Promise.resolve().then(() => (init_app_styles_CjSmXfVl(), exports_app_styles_CjSmXfVl)).then(interopDefault),
-    "components/AnswerRow.vue": () => Promise.resolve().then(() => (init_AnswerRow_styles_zUR2xakY(), exports_AnswerRow_styles_zUR2xakY)).then(interopDefault),
-    "components/BackgroundBlock.vue": () => Promise.resolve().then(() => (init_BackgroundBlock_styles_DrZufGig(), exports_BackgroundBlock_styles_DrZufGig)).then(interopDefault),
+    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_CYXHCZur(), exports_entry_styles_CYXHCZur)).then(interopDefault),
+    "app.vue": () => Promise.resolve().then(() => (init_app_styles_rLwl0lSV(), exports_app_styles_rLwl0lSV)).then(interopDefault),
+    "components/AnswerRow.vue": () => Promise.resolve().then(() => (init_AnswerRow_styles_ChFXe20O(), exports_AnswerRow_styles_ChFXe20O)).then(interopDefault),
+    "components/BackgroundBlock.vue": () => Promise.resolve().then(() => (init_BackgroundBlock_styles_FjiujLZ7(), exports_BackgroundBlock_styles_FjiujLZ7)).then(interopDefault),
     "components/BarMenu.vue": () => Promise.resolve().then(() => (init_BarMenu_styles_Bg45ANky(), exports_BarMenu_styles_Bg45ANky)).then(interopDefault),
     "components/ComparisonBody.vue": () => Promise.resolve().then(() => (init_ComparisonBody_styles_DTZV_J3s(), exports_ComparisonBody_styles_DTZV_J3s)).then(interopDefault),
     "components/CorrectedContent.vue": () => Promise.resolve().then(() => (init_CorrectedContent_styles_CijkI2qO(), exports_CorrectedContent_styles_CijkI2qO)).then(interopDefault),
@@ -144638,7 +130283,7 @@ var init_styles = __esm(() => {
     "components/FigureLegend.vue": () => Promise.resolve().then(() => (init_FigureLegend_styles_CmaiFPXG(), exports_FigureLegend_styles_CmaiFPXG)).then(interopDefault),
     "components/FigureSource.vue": () => Promise.resolve().then(() => (init_FigureSource_styles_BHd_4O5o(), exports_FigureSource_styles_BHd_4O5o)).then(interopDefault),
     "components/FigureViewport.vue": () => Promise.resolve().then(() => (init_FigureViewport_styles_D5xb_uHl(), exports_FigureViewport_styles_D5xb_uHl)).then(interopDefault),
-    "components/FinishedAttemptsRow.vue": () => Promise.resolve().then(() => (init_FinishedAttemptsRow_styles_BZQh70_m(), exports_FinishedAttemptsRow_styles_BZQh70_m)).then(interopDefault),
+    "components/FinishedAttemptsRow.vue": () => Promise.resolve().then(() => (init_FinishedAttemptsRow_styles_DTBdPkgh(), exports_FinishedAttemptsRow_styles_DTBdPkgh)).then(interopDefault),
     "components/FlowBar.vue": () => Promise.resolve().then(() => (init_FlowBar_styles_BIlcJbfL(), exports_FlowBar_styles_BIlcJbfL)).then(interopDefault),
     "components/FlowCatchUp.vue": () => Promise.resolve().then(() => (init_FlowCatchUp_styles_Omq_Qowo(), exports_FlowCatchUp_styles_Omq_Qowo)).then(interopDefault),
     "components/FlowOverview.vue": () => Promise.resolve().then(() => (init_FlowOverview_styles_Bdn8jwZe(), exports_FlowOverview_styles_Bdn8jwZe)).then(interopDefault),
@@ -144656,28 +130301,29 @@ var init_styles = __esm(() => {
     "components/QuestionOptions.vue": () => Promise.resolve().then(() => (init_QuestionOptions_styles_DpFB2WmI(), exports_QuestionOptions_styles_DpFB2WmI)).then(interopDefault),
     "components/QuestionRecord.vue": () => Promise.resolve().then(() => (init_QuestionRecord_styles_Ha6k6YXs(), exports_QuestionRecord_styles_Ha6k6YXs)).then(interopDefault),
     "components/QuestionRound.vue": () => Promise.resolve().then(() => (init_QuestionRound_styles_DsNBV8wC(), exports_QuestionRound_styles_DsNBV8wC)).then(interopDefault),
-    "components/QuizQuestion.vue": () => Promise.resolve().then(() => (init_QuizQuestion_styles_DfBGaXdK(), exports_QuizQuestion_styles_DfBGaXdK)).then(interopDefault),
+    "components/QuizBody.vue": () => Promise.resolve().then(() => (init_QuizBody_styles_DfBGaXdK(), exports_QuizBody_styles_DfBGaXdK)).then(interopDefault),
     "components/ReaderFold.vue": () => Promise.resolve().then(() => (init_ReaderFold_styles_CGvpKCw5(), exports_ReaderFold_styles_CGvpKCw5)).then(interopDefault),
     "components/ReaderOpening.vue": () => Promise.resolve().then(() => (init_ReaderOpening_styles_mv9LoS5r(), exports_ReaderOpening_styles_mv9LoS5r)).then(interopDefault),
-    "components/ReaderSelect.vue": () => Promise.resolve().then(() => (init_ReaderSelect_styles_Dx4CQUMg(), exports_ReaderSelect_styles_Dx4CQUMg)).then(interopDefault),
+    "components/ReaderSelect.vue": () => Promise.resolve().then(() => (init_ReaderSelect_styles_Hu8_r6HI(), exports_ReaderSelect_styles_Hu8_r6HI)).then(interopDefault),
     "components/ReaderSettings.vue": () => Promise.resolve().then(() => (init_ReaderSettings_styles_DNPCBZ5L(), exports_ReaderSettings_styles_DNPCBZ5L)).then(interopDefault),
-    "components/ResultBlock.vue": () => Promise.resolve().then(() => (init_ResultBlock_styles_BIlyZI0M(), exports_ResultBlock_styles_BIlyZI0M)).then(interopDefault),
-    "components/ResultChanges.vue": () => Promise.resolve().then(() => (init_ResultChanges_styles_Hu8_r6HI(), exports_ResultChanges_styles_Hu8_r6HI)).then(interopDefault),
-    "components/ResultEntries.vue": () => Promise.resolve().then(() => (init_ResultEntries_styles_CV4WSxMU(), exports_ResultEntries_styles_CV4WSxMU)).then(interopDefault),
-    "components/ResultFiles.vue": () => Promise.resolve().then(() => (init_ResultFiles_styles_CwbsFaOa(), exports_ResultFiles_styles_CwbsFaOa)).then(interopDefault),
-    "components/ResultTable.vue": () => Promise.resolve().then(() => (init_ResultTable_styles_BXcjFRtm(), exports_ResultTable_styles_BXcjFRtm)).then(interopDefault),
-    "components/ResultTimeline.vue": () => Promise.resolve().then(() => (init_ResultTimeline_styles_ARyT_ltg(), exports_ResultTimeline_styles_ARyT_ltg)).then(interopDefault),
+    "components/ResultBlock.vue": () => Promise.resolve().then(() => (init_ResultBlock_styles_DrZufGig(), exports_ResultBlock_styles_DrZufGig)).then(interopDefault),
+    "components/ResultChanges.vue": () => Promise.resolve().then(() => (init_ResultChanges_styles_BIlyZI0M(), exports_ResultChanges_styles_BIlyZI0M)).then(interopDefault),
+    "components/ResultEntries.vue": () => Promise.resolve().then(() => (init_ResultEntries_styles_CwbsFaOa(), exports_ResultEntries_styles_CwbsFaOa)).then(interopDefault),
+    "components/ResultFiles.vue": () => Promise.resolve().then(() => (init_ResultFiles_styles_Dx4CQUMg(), exports_ResultFiles_styles_Dx4CQUMg)).then(interopDefault),
+    "components/ResultTable.vue": () => Promise.resolve().then(() => (init_ResultTable_styles_ARyT_ltg(), exports_ResultTable_styles_ARyT_ltg)).then(interopDefault),
+    "components/ResultTimeline.vue": () => Promise.resolve().then(() => (init_ResultTimeline_styles_CV4WSxMU(), exports_ResultTimeline_styles_CV4WSxMU)).then(interopDefault),
     "components/ReviewRow.vue": () => Promise.resolve().then(() => (init_ReviewRow_styles_CTIYgMhK(), exports_ReviewRow_styles_CTIYgMhK)).then(interopDefault),
     "components/ReviewSummary.vue": () => Promise.resolve().then(() => (init_ReviewSummary_styles_EtqWKxoW(), exports_ReviewSummary_styles_EtqWKxoW)).then(interopDefault),
-    "components/RoundHeader.vue": () => Promise.resolve().then(() => (init_RoundHeader_styles_ChFXe20O(), exports_RoundHeader_styles_ChFXe20O)).then(interopDefault),
+    "components/RoundHeader.vue": () => Promise.resolve().then(() => (init_RoundHeader_styles_BZQh70_m(), exports_RoundHeader_styles_BZQh70_m)).then(interopDefault),
+    "components/ScriptBody.vue": () => Promise.resolve().then(() => (init_ScriptBody_styles_BXcjFRtm(), exports_ScriptBody_styles_BXcjFRtm)).then(interopDefault),
     "components/SourceExcerpt.vue": () => Promise.resolve().then(() => (init_SourceExcerpt_styles_B_vvGVt3(), exports_SourceExcerpt_styles_B_vvGVt3)).then(interopDefault),
-    "components/StageEntryRow.vue": () => Promise.resolve().then(() => (init_StageEntryRow_styles_DTBdPkgh(), exports_StageEntryRow_styles_DTBdPkgh)).then(interopDefault),
-    "components/StagePanel.vue": () => Promise.resolve().then(() => (init_StagePanel_styles_DWBJflpX(), exports_StagePanel_styles_DWBJflpX)).then(interopDefault),
-    "components/StageReading.vue": () => Promise.resolve().then(() => (init_StageReading_styles_lhax_OHm(), exports_StageReading_styles_lhax_OHm)).then(interopDefault),
-    "components/SummaryBlock.vue": () => Promise.resolve().then(() => (init_SummaryBlock_styles_CoBJo9_F(), exports_SummaryBlock_styles_CoBJo9_F)).then(interopDefault),
-    "components/SummaryDecision.vue": () => Promise.resolve().then(() => (init_SummaryDecision_styles_FjiujLZ7(), exports_SummaryDecision_styles_FjiujLZ7)).then(interopDefault),
+    "components/StageEntryRow.vue": () => Promise.resolve().then(() => (init_StageEntryRow_styles_lhax_OHm(), exports_StageEntryRow_styles_lhax_OHm)).then(interopDefault),
+    "components/StagePanel.vue": () => Promise.resolve().then(() => (init_StagePanel_styles_DTe0P1Iz(), exports_StagePanel_styles_DTe0P1Iz)).then(interopDefault),
+    "components/StageReading.vue": () => Promise.resolve().then(() => (init_StageReading_styles_DWBJflpX(), exports_StageReading_styles_DWBJflpX)).then(interopDefault),
+    "components/SummaryBlock.vue": () => Promise.resolve().then(() => (init_SummaryBlock_styles_zUR2xakY(), exports_SummaryBlock_styles_zUR2xakY)).then(interopDefault),
+    "components/SummaryDecision.vue": () => Promise.resolve().then(() => (init_SummaryDecision_styles_CoBJo9_F(), exports_SummaryDecision_styles_CoBJo9_F)).then(interopDefault),
     "components/TopicBlock.vue": () => Promise.resolve().then(() => (init_TopicBlock_styles_K8PUkWPX(), exports_TopicBlock_styles_K8PUkWPX)).then(interopDefault),
-    "components/TopicLinks.vue": () => Promise.resolve().then(() => (init_TopicLinks_styles_DTe0P1Iz(), exports_TopicLinks_styles_DTe0P1Iz)).then(interopDefault),
+    "components/TopicLinks.vue": () => Promise.resolve().then(() => (init_TopicLinks_styles_CjSmXfVl(), exports_TopicLinks_styles_CjSmXfVl)).then(interopDefault),
     "components/VideoFigure.vue": () => Promise.resolve().then(() => (init_VideoFigure_styles_vaQ_1bz8(), exports_VideoFigure_styles_vaQ_1bz8)).then(interopDefault),
     "components/WayfinderMap.vue": () => Promise.resolve().then(() => (init_WayfinderMap_styles_B4WCGwrR(), exports_WayfinderMap_styles_B4WCGwrR)).then(interopDefault)
   };
@@ -145252,7 +130898,7 @@ var NodeRenderResponse = class {
     _to.shift();
   }
   return [..._from.map(() => ".."), ..._to].join("/");
-}, entryIds, entryFileName = "mgwAYdO8.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
+}, entryIds, entryFileName = "O4d1ZA-2.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
 var init_renderer2 = __esm(() => {
   init_nitro();
   init_dist2();
@@ -146140,7 +131786,7 @@ function isMethod(event, expected, allowHead) {
   }
   return false;
 }
-function assertMethod2(event, expected, allowHead) {
+function assertMethod(event, expected, allowHead) {
   if (!isMethod(event, expected)) {
     throw createError$1({
       statusCode: 405,
@@ -146184,7 +131830,7 @@ function getRequestURL(event, opts = {}) {
   return new URL(path, `${protocol}://${host2}`);
 }
 function readRawBody(event, encoding = "utf8") {
-  assertMethod2(event, PayloadMethods$1);
+  assertMethod(event, PayloadMethods$1);
   const _rawBody = event._requestBody || event.web?.request?.body || event.node.req[RawBodySymbol] || event.node.req.rawBody || event.node.req.body;
   if (_rawBody) {
     const promise2 = Promise.resolve(_rawBody).then((_resolved) => {
@@ -147864,7 +133510,7 @@ function createStorage(options = {}) {
     }
     context.watching = true;
     for (const mountpoint in context.mounts) {
-      context.unwatch[mountpoint] = await watch5(context.mounts[mountpoint], onChange, mountpoint);
+      context.unwatch[mountpoint] = await watch3(context.mounts[mountpoint], onChange, mountpoint);
     }
   };
   const stopWatch = async () => {
@@ -148104,7 +133750,7 @@ function createStorage(options = {}) {
       }
       context.mounts[base] = driver;
       if (context.watching) {
-        Promise.resolve(watch5(driver, onChange, base)).then((unwatcher) => {
+        Promise.resolve(watch3(driver, onChange, base)).then((unwatcher) => {
           context.unwatch[base] = unwatcher;
         }).catch(console.error);
       }
@@ -148150,7 +133796,7 @@ function createStorage(options = {}) {
   };
   return storage;
 }
-function watch5(driver, onChange, base) {
+function watch3(driver, onChange, base) {
   return driver.watch ? driver.watch((event, key) => onChange(event, base + key)) : () => {};
 }
 async function dispose(driver) {
@@ -148187,7 +133833,7 @@ async function writeFile(path, data, encoding) {
 function readFile(path, encoding) {
   return promises.readFile(path, encoding ?? null).catch(ignoreNotfound);
 }
-function unlink2(path) {
+function unlink(path) {
   return promises.unlink(path).catch(ignoreNotfound);
 }
 function readdir(dir) {
@@ -149452,7 +135098,7 @@ var suspectProtoRx, suspectConstructorRx, JsonSigRx, HASH_RE$1, AMPERSAND_RE, SL
   nitro.hooks.hook("render:html", (htmlContext) => {
     htmlContext.head.push(`<script>${script}</script>`);
   });
-}, _flow_generated_2$1, _flow_generated_3$1, plugins, _flow_generated_0, _flow_generated_1 = () => init___path_().then(() => exports___path_), _flow_generated_2 = () => init_hello().then(() => exports_hello), _flow_generated_3 = () => init_hold().then(() => exports_hold), _flow_generated_4 = () => init_picker().then(() => exports_picker), _flow_generated_5 = () => init_stop().then(() => exports_stop), _flow_generated_6 = () => init_storage().then(() => exports_storage), _flow_generated_7 = () => init___path_2().then(() => exports___path_2), _flow_generated_8 = () => init_content().then(() => exports_content), _flow_generated_9 = () => init_learning().then(() => exports_learning), _flow_generated_10 = () => init_observations().then(() => exports_observations), _flow_generated_11 = () => init_presence().then(() => exports_presence), _flow_generated_12 = () => init_versions().then(() => exports_versions), _flow_generated_13 = () => Promise.resolve().then(() => (init_renderer2(), exports_renderer)).then(function(n) {
+}, _flow_generated_2$1, _flow_generated_3$1, plugins, _flow_generated_0, _flow_generated_1 = () => init___path_().then(() => exports___path_), _flow_generated_2 = () => init_hello().then(() => exports_hello), _flow_generated_3 = () => init_hold().then(() => exports_hold), _flow_generated_4 = () => init_picker().then(() => exports_picker), _flow_generated_5 = () => init_stop().then(() => exports_stop), _flow_generated_6 = () => init_storage().then(() => exports_storage), _flow_generated_7 = () => init___path_2().then(() => exports___path_2), _flow_generated_8 = () => init_content().then(() => exports_content), _flow_generated_9 = () => init_observations().then(() => exports_observations), _flow_generated_10 = () => init_presence().then(() => exports_presence), _flow_generated_11 = () => init_versions().then(() => exports_versions), _flow_generated_12 = () => Promise.resolve().then(() => (init_renderer2(), exports_renderer)).then(function(n) {
   return n.r;
 }), handlers2, nitroApp;
 var init_nitro = __esm(() => {
@@ -150083,7 +135729,7 @@ var init_nitro = __esm(() => {
         if (opts.readOnly) {
           return;
         }
-        return unlink2(r(key));
+        return unlink(r(key));
       },
       getKeys(_base, topts) {
         return readdirRecursive(r("."), opts.ignore, topts?.maxDepth);
@@ -150480,13 +136126,12 @@ var init_nitro = __esm(() => {
     { route: "/.host/storage", handler: _flow_generated_6, lazy: true, middleware: false, method: undefined },
     { route: "/f/:key/:id/:cap/assets/**:path", handler: _flow_generated_7, lazy: true, middleware: false, method: undefined },
     { route: "/f/:key/:id/:cap/content", handler: _flow_generated_8, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/learning", handler: _flow_generated_9, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/observations", handler: _flow_generated_10, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/presence", handler: _flow_generated_11, lazy: true, middleware: false, method: undefined },
-    { route: "/f/:key/:id/:cap/versions", handler: _flow_generated_12, lazy: true, middleware: false, method: undefined },
-    { route: "/__nuxt_error", handler: _flow_generated_13, lazy: true, middleware: false, method: undefined },
+    { route: "/f/:key/:id/:cap/observations", handler: _flow_generated_9, lazy: true, middleware: false, method: undefined },
+    { route: "/f/:key/:id/:cap/presence", handler: _flow_generated_10, lazy: true, middleware: false, method: undefined },
+    { route: "/f/:key/:id/:cap/versions", handler: _flow_generated_11, lazy: true, middleware: false, method: undefined },
+    { route: "/__nuxt_error", handler: _flow_generated_12, lazy: true, middleware: false, method: undefined },
     { route: "/__nuxt_island/**", handler: _flow_generated_0, lazy: false, middleware: false, method: undefined },
-    { route: "/**", handler: _flow_generated_13, lazy: true, middleware: false, method: undefined }
+    { route: "/**", handler: _flow_generated_12, lazy: true, middleware: false, method: undefined }
   ];
   nitroApp = createNitroApp();
   runNitroPlugins(nitroApp);
