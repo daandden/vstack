@@ -23,6 +23,14 @@ export function alignDiagramRows(svg: SVGSVGElement, enlarged = false) {
     move(".pele-edge");
     move(".pele-edge-label");
   }
+  // Keep the reading order of each independent row: source, edge label, destination.
+  const labels = svg.querySelector(".pele-edge-labels")!;
+  for (const [i, label] of labels.querySelectorAll(".pele-edge-label").entries()) {
+    const group = labels.cloneNode(false) as Element;
+    group.append(label);
+    nodes[i * 2]!.after(group);
+  }
+  labels.remove();
   svg.removeAttribute("viewBox");
   svg.style.width = "100%";
   svg.style.height = `${svg.height.baseVal.value}px`;

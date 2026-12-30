@@ -7,6 +7,55 @@ const task = (ref: string, extra: object = {}) => ({ kind: "task", ref, title: `
 
 const progressOf = (flow: string) => show(flow).progress;
 
+const user = { title: "Allow network volumes", steps: ["Open Settings.", "Grant access."], tried: ["Reconnected."], safe: "No changes lost." };
+const check = { kind: "check", name: "Final checks", outcome: "pending" };
+
+test("a Stage records ticket work, a user action, a group of answers and a check run without losing them on update", () => {
+  const { flow } = openFlow("s-1", "implement-spec");
+  const ticket = { id: "4", title: "Reader", url: "reader.md", state: "claimed", blockers: [] };
+  const items = [
+    { kind: "wayfinder", tickets: [ticket, { ...ticket, id: "5", now: "testing links" }] },
+    task("build"), { kind: "blocker", text: "No access.", tasks: ["build"], user },
+    round(question("allow")), { kind: "answer", question: "allow", response: { status: "answered", picks: ["A"] } },
+    { kind: "status", sentence: "Testing.", answers: { through: "allow", result: "tests allowed" } },
+    check, { ...check, ref: "final", run: { number: 2, total: 8, allowed_by: "allow" } },
+  ];
+  expect(run(["validate"], { session: "s-1", stdin: contribution(...items) }).code).toBe(0);
+  const made = submit("s-1", ...items);
+  expect(made.stderr).toBe("");
+  const { final, allow } = made.json.refs;
+  expect(submit("s-1", { kind: "check", check: final, outcome: "failed", passed: 6, evidence: ["Two failures."] },
+    { kind: "status", sentence: "Repairing." }).code).toBe(0);
+  const snap = show(flow);
+  expect(snap.wayfinder.tickets).toEqual([ticket, { ...ticket, id: "5", now: "testing links" }]);
+  expect(snap.stages[0].answers).toEqual({ through: allow, result: "tests allowed" });
+  expect(snap.progress.blockers[0].user).toEqual(user);
+  expect(snap.progress.checks[0]).not.toHaveProperty("run");
+  expect(snap.progress.checks[1].run).toEqual({ number: 2, total: 8, passed: 6, allowed_by: allow });
+});
+
+test("both commands reject incomplete user actions and impossible run facts atomically", () => {
+  openFlow("s-1", "implement-spec");
+  const before = observed();
+  for (const [field, item] of [
+    ...["steps", "tried", "safe"].map(field => [field, { kind: "blocker", text: "No access.", user: { ...user, [field]: undefined } }] as const),
+    ["passed", { ...check, run: { number: 1, passed: 9, total: 8 } }],
+    ["number", { ...check, run: { number: 1.5 } }],
+    ["now", { kind: "wayfinder", tickets: [{ id: "a", title: "Read", url: "read.md", blockers: [], state: "claimed", now: " " }] }],
+    ["question-9", { ...check, run: { number: 1, allowed_by: "question-9" } }],
+    ["through", { kind: "status", sentence: "Testing.", answers: { through: "question-9", result: "tests allowed" } }],
+  ] as const) {
+    const input = { session: "s-1", stdin: contribution(task("build"), item) };
+    const validation = run(["validate"], input);
+    expect(validation.code).toBe(1);
+    expect(validation.stdout).toContain(field);
+    const refused = run(["submit"], input);
+    expect(refused.code).toBe(1);
+    expect(refused.json).toEqual(validation.json);
+  }
+  expect(observed()).toEqual(before);
+});
+
 test("a task changes state through a focused update", () => {
   openFlow("s-1", "implement");
   const made = submit("s-1", task("build"), task("prove", { state: "active" }));

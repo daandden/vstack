@@ -1,4 +1,6 @@
 import { alignDiagramGrid, type Legend } from "./diagram-grid";
+import { ticketDiagram } from "./ticketDiagram";
+import type { TicketMap } from "./running";
 import { diagramParts, type DiagramGroup } from "./diagram-parts";
 import { alignDiagramRows } from "./diagram-rows";
 import { palette } from "#figures/palette";
@@ -92,7 +94,8 @@ function pageMeasurer(probe: HTMLElement) {
   };
 }
 
-export async function drawMermaid(source: string, focus: string[], { nodeLabels, element, question, narrow, enlarged }: {
+export async function drawMermaid(source: string, focus: string[], { nodeLabels, element, question, narrow, enlarged, tickets }: {
+  tickets?: TicketMap["nodes"];
   nodeLabels?: ReadonlyMap<string, string>; element?: HTMLElement; question?: boolean; narrow?: boolean; enlarged?: boolean;
 } = {}): Promise<Drawn> {
   await document.fonts.ready;
@@ -104,7 +107,12 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
   document.body.append(probe);
   try {
     const fontSize = parseFloat(getComputedStyle(element ?? document.body).fontSize);
-    const config = question && /<br\s*\/?>/i.test(source)
+    const measurer = pageMeasurer(probe);
+    const ticketWidth = tickets?.reduce((width, node) => Math.max(width,
+      measurer.width(node.title, fontSize, 0), measurer.width(node.status, 12, 0) + 6), 200);
+    const config = ticketWidth
+      ? { flowchart: { ...DIAGRAM_CONFIG.flowchart, wrappingWidth: ticketWidth + 1, nodeSpacing: 6, rankSpacing: 46 } }
+      : question && /<br\s*\/?>/i.test(source)
       ? { flowchart: { ...DIAGRAM_CONFIG.flowchart, wrappingWidth: 300, nodeSpacing: 10, rankSpacing: 20 } }
       : DIAGRAM_CONFIG;
     const model = parseModel(source, { config });
@@ -113,10 +121,10 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
       && model.edges.length > 0 && model.edges.every(e => e.text && e.length === 1)
       && model.edges.length * 2 === model.nodes.size && new Set(model.edges.flatMap(e => [e.start, e.end])).size === model.nodes.size
       && [...model.nodes.values()].every(node => node.type === "square" && /<br\s*\/?>/i.test(node.text ?? ""));
-    const { svg } = render(model, { config, padding: rows ? 0 : undefined, measurer: pageMeasurer(probe), fontFamily: DIAGRAM_FONT, fontFamilyMono: DIAGRAM_FONT, fontSize, links: false, images: false });
+    const { svg } = render(model, { config, padding: rows || tickets ? 0 : undefined, measurer: ticketWidth ? { width: () => ticketWidth } : measurer, fontFamily: DIAGRAM_FONT, fontFamilyMono: DIAGRAM_FONT, fontSize, links: false, images: false });
     let painted = svg;
     let css = "";
-    try {
+    if (!tickets) try {
       painted = palette(svg, model, [], focus, "pele-reader", source).svg;
       css = "svg { background: var(--pele-bg); }";
     } catch {
@@ -125,6 +133,7 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
     const root = parse(painted);
     if (!root) throw new Error("Pele returned no SVG");
     if (rows) css += alignDiagramRows(root, enlarged);
+    if (tickets) css += ticketDiagram(root, tickets);
     const grid = !narrow && model.type === "block" ? alignDiagramGrid(root, model) : undefined;
     if (grid) css += grid.css;
     return { svg: clean(root), css: `${readabilityRules(".pele", "var(--pele-bg)")}\n${css}`, rows, legend: grid?.legend,

@@ -14,6 +14,7 @@ import { readerStates } from './flow-reader-states.ts';
 import { scriptQuiz, waitingQuiz } from './flow-reader-quiz.ts';
 import { answerHistory } from './flow-reader-answer-history.ts';
 import { finishedFixtures } from './flow-reader-finished.ts';
+import { runningFixtures } from './flow-reader-running.ts';
 
 type Flow = Pick<Fixture, 'home' | 'cli' | 'open' | 'stage' | 'send' | 'finish' | 'close' | 'file' | 'migrate'>;
 export type ScreenFixture = (flow: Flow) => {
@@ -58,6 +59,7 @@ fi`,
 };
 
 export const fixtures: Partial<Record<number, ScreenFixture>> = {
+	...runningFixtures,
 	...finishedFixtures,
 	...questionMedia, 16: reask, 30: topics, 60: code,
 	69: scriptQuiz, 70: waitingQuiz,

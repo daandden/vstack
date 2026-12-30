@@ -284,7 +284,21 @@ test("discovered required non-Result fields validate, diagnose omissions and bad
   expect(run(["submit"], envelope(answer)).code).toBe(0);
   const close = fromRequired(describeKind("close")) as { decisions: Pick<Decision, "question" | "text">[] };
   close.decisions.push({ question: answer.question, text: "Use the local owner." });
-  const stage = fromRequired(describeKind("stage"));
+  const stageContract = describeKind("stage");
+  const meaning = stageContract.fields.meaning;
+  expect(meaning.selection).toMatch(/required.*pick.*resolved reading.*close.*Assumed pick/i);
+  const withoutMeaning = fromRequired(stageContract);
+  const missingMeaning = envelope(close, withoutMeaning);
+  const beforeClose = run(["show"]).json;
+  for (const command of ["validate", "submit"]) {
+    const refused = run([command], missingMeaning);
+    expect(refused.code).toBe(1);
+    expect(refused.json.diagnostics).toContainEqual({
+      path: "$.items[1].meaning", code: "required_field", message: meaning.selection,
+    });
+    expect(run(["show"]).json).toEqual(beforeClose);
+  }
+  const stage = { ...withoutMeaning as object, meaning: fromRequired(meaning) };
   expect(run(["validate"], envelope(close, stage)).code).toBe(0);
   expect(run(["submit"], envelope(close, stage)).code).toBe(0);
   expect(run(["show"]).json.stages[0].state).toBe("finished");

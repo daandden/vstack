@@ -11,6 +11,7 @@ import { reviewStatus } from "./review";
 import { reportedQuestion, roundFor } from "./round";
 import { mediaSection } from "./resultFiles";
 import { changesAfter, finishedSections, finishedStatus } from "./finished";
+import { earlierAnswers, runningWork } from "./running";
 import type { PickerPresence } from "#flow/host-api.ts";
 
 export function hasRows(result: ResultView) {
@@ -178,16 +179,17 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
   const question = focused && focused.open ? focused : waiting.byStage.get(tab)?.items[0]?.q ?? waiting.items[0]?.q;
   const reading = picker && focused?.open && picker.id !== focused.id && picker.round === focused.round
     ? flow.questions.indexOf(focused) > flow.questions.indexOf(picker) ? "ahead" : "back" : undefined;
-  const blocker = waiting.queue.find(item => "blocker" in item);
+  const action = flow.progress.blockers.find(b => b.user && !b.resolved);
+  const blocker = action ?? waiting.queue.find(item => "blocker" in item)?.blocker;
   const owner = question ? flow.stage.get(question.stage) : stage ?? flow.activeStage ?? flow.stages.at(-1);
   const review = reviewStatus(owner);
   const latest = owner?.results.at(-1);
   const entries = flow.stageEntries.get(tab);
-  const emptyStage = stage?.state === "in-progress" && !entries?.historical.length && !entries?.publications.length;
+  const emptyStage = stage?.state === "in-progress" && !entries?.work && !entries?.historical.length && !entries?.publications.length;
   const topics = tab === "topics" && !flow.topicNotes.length ? flow.topicHistory.length ? "historical" : "empty" : undefined;
   const status = statusLine({
     ...failure, closed,
-    blocker: blocker && { sentence: blocker.blocker.text },
+    blocker: blocker && { sentence: blocker.text },
     quiz: !!owner?.results.some(r => activeQuiz(r, pickers) !== undefined),
     question: question && {
       sentence: flow.rounds.get(question.round)?.now, verdict: review ? undefined : owner?.status?.verdict, reading, picker: picker?.q,
@@ -208,7 +210,7 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
     update: failure || !update ? undefined : update === "ready"
       ? "A newer version of this page loads when you move to another entry or reload."
       : "A reader update is waiting until this page can save where you were.",
-    attention: !closed && waiting.oldest ? { label: `Needs you · ${waiting.count}`, target: waiting.oldest.id } : undefined,
+    attention: !closed && waiting.oldest ? { label: `Needs you · ${waiting.count}`, target: action ? `${action.id}-action` : waiting.oldest.id } : undefined,
   };
 }
 
@@ -286,7 +288,9 @@ function projectStageEntries(flow: FlowIndex, stage: StageView, blocks: StageEnt
   const only = blocks.publications.length === 1 && flow.question.get(blocks.publications[0]!.id);
   const singleAnswer = !!only && !only.again && only.answer.state === "picked"
     && !only.answer.notes?.length && only.answer.response?.text === undefined;
-  return { ...blocks, openEntry, contents, singleAnswer };
+  const work = runningWork(flow, stage);
+  if ((work || stage.answers || stage.asked.length > 10) && stage.results.some(r => r.id === openEntry?.id && r.shape === "timeline")) openEntry = undefined;
+  return { ...blocks, openEntry, contents, singleAnswer: singleAnswer && !work, work };
 }
 
 function readingSections(flow: Flow, entries: Entry[]): ReadingSection[] {
@@ -323,8 +327,9 @@ export function diagramResult(result: ResultView) {
 
 export function stageView(flow: Flow, stage: string, selected: string | undefined, pickers: PickerPresence[]) {
   const blocks = flow.stageEntries.get(stage)!;
-  const finished = flow.stage.get(stage)?.state === "finished";
-  const review = flow.stage.get(stage)?.results.find(result => result.review);
+  const owner = flow.stage.get(stage)!;
+  const finished = owner.state === "finished";
+  const review = owner.results.find(result => result.review);
   const picker = reportedQuestion(flow, stage, pickers);
   const selectedQuestion = selected && flow.question.get(selected);
   const id = finished ? review?.id : (selectedQuestion && !selectedQuestion.open ? undefined : selected) ?? picker?.id ?? blocks.openEntry?.id;
@@ -333,9 +338,25 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
   const card = blocks.publications[publishedAt] ?? blocks.historical[historicalAt];
   const current = card && flow.question.get(card.id);
   const round = roundFor(flow, current, picker);
-  const answers: { q: QuestionView; outcome: string }[] = [];
+  const answers: { q: QuestionView; outcome: string; repetition?: string; quoted?: boolean }[] = [];
+  const timelines: { block: Entry; label: string; count: string }[] = [];
+  const running = blocks.work || owner.answers || !current && owner.asked.length > 10 || owner.results.some(r => r.shape === "timeline");
+  const extras: Entry[] = [];
   const unanswered: { q: QuestionView; outcome: string }[] = [];
-  const outsideRound = (entries: Entry[]) => finished || card && !current ? entries : entries.filter(entry => {
+  const outsideRound = (entries: Entry[]) => finished ? entries : entries.filter(entry => {
+    if (entry.kind === "result") {
+      const result = owner.results.find(r => r.id === entry.id);
+      if (result?.shape === "timeline") {
+        const n = result.entries.length;
+        timelines.push({ block: entry, label: result.title, count: `${n} ${n === 1 ? "step" : "steps"} so far` });
+        return false;
+      }
+    }
+    if (card && !current) return true;
+    if (running && (entry.kind === "background" || entry.kind === "assumed")) {
+      extras.push(entry);
+      return false;
+    }
     const q = flow.question.get(entry.id);
     if (!q) return true;
     const reason = missingAnswer(q);
@@ -343,8 +364,11 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
       unanswered.push({ q, outcome: q.retired ? `taken back, ${q.retired.reason}` : foldedQuestionOutcome(q) });
       return false;
     }
-    if (isDecided(q) && !flow.latestAttempt.has(q.id) && !current?.reopens && (!current?.again || q.round === current.round)) {
-      answers.push({ q, outcome: foldedQuestionOutcome(q) });
+    if (isDecided(q) && !flow.latestAttempt.has(q.id) && !current?.reopens && (running || !current?.again || q.round === current.round)) {
+      const words = running && !q.answer.picks && q.answer.response?.text;
+      const prior = running && q.again && flow.question.get(q.again);
+      const repetition = prior && !prior.again ? "asked twice" : undefined;
+      answers.push({ q, outcome: words ? `You: “${words}”` : foldedQuestionOutcome(q), quoted: !!words, repetition });
       return false;
     }
     return !round?.reported || !q.open || q.round !== current?.round || q.answer.state !== "open";
@@ -359,7 +383,8 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
   }, 0);
   const earlierHistorical = readingSections(flow, earlierHistory);
   const earlierPublished = readingSections(flow, earlierPublications);
-  const owner = flow.stage.get(stage)!;
+  const older = earlierAnswers(owner, answers);
+  const additional = extras.length ? finishedSections(flow, owner, readingSections(flow, extras)) : undefined;
   const history = finished ? {
     changes: changesAfter(flow, owner),
     historical: earlierHistorical.length ? finishedSections(flow, owner, earlierHistorical) : undefined,
@@ -370,10 +395,11 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
     card,
     round,
     showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.quiz || r.script || r.shape === "code" || hasRows(r))),
-    answers,
+    answers, older, timelines, additional, work: blocks.work,
     singleAnswer: blocks.singleAnswer,
     unanswered,
-    answerHeading: round?.earlier.length || current && answers.length && answers.every(row => row.q.round === current.round) ? "Earlier in this round" : undefined,
+    answerHeading: round?.earlier.length || current && answers.length && answers.every(row => row.q.round === current.round) ? "Earlier in this round"
+      : running && (answers.length || older || timelines.length || blocks.work?.completed.length) ? "Earlier in this stage" : undefined,
     earlierInContents: !finished && !earlierHistory.length && earlierPublications.every(block => {
       if (current?.reopens && block.kind === "assumed") return true;
       const q = flow.question.get(block.id);

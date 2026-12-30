@@ -228,6 +228,8 @@ export function readingAnchor(): { el: HTMLElement; top: number } | undefined {
     const box = el?.getBoundingClientRect();
     return !!el && !!box && box.top < innerHeight && box.bottom > 0;
   };
+  const focused = document.activeElement?.closest<HTMLElement>("[data-tab] [data-stop]");
+  if (focused && visible(focused)) return { el: focused, top: focused.getBoundingClientRect().top };
   const target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
   const selected = current.value ? document.getElementById(current.value) : null;
   const el = visible(target) ? target : visible(selected) ? selected : stops().reverse().find((s) => s.getBoundingClientRect().top <= 0);

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { chromium, type Browser } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
 import { actThroughReader } from "./support/reader-agent.ts";
+import { picked, question, round } from "./support/flow-page-fixture.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin/skills/flow-page/scripts/flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-wayfinder-")));
@@ -34,6 +35,84 @@ afterAll(async () => {
   try { cli(["host", "stop"]); } catch {}
   rmSync(root, { recursive: true, force: true });
 });
+
+test("a running Stage keeps the ticket dependencies at 400 px and leads with a live user action", async () => {
+  const opened = publish([ticket("41", "resolved"), { ...ticket("42", "claimed", ["41"]), now: "checking links" }, ticket("43", "blocked", ["42"])]);
+  const page = await browser.newPage({ viewport: { width: 880, height: 800 } });
+  page.setDefaultTimeout(4000);
+  try {
+    const response = await page.goto(`${opened.live.url}#${opened.stage}`);
+    expect(await response!.text()).toContain("after #42");
+    const stage = page.getByRole("region", { name: "Wayfinder", exact: true });
+    const graph = stage.getByRole("img");
+    await graph.locator("svg").waitFor();
+    expect(await graph.locator("tspan").allTextContents()).toContain("#42 · checking links");
+    expect(await graph.locator(".pele-edge").count()).toBe(2);
+    await actThroughReader(page, "Enlarge figure: Ticket dependencies", "press");
+    const dialog = page.getByRole("dialog", { name: "Ticket dependencies" });
+    await dialog.getByRole("img", { name: /checking links/ }).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 400, height: 800 });
+    expect(await stage.innerText()).toMatch(/#41 · done[\s\S]*#42 · checking links · after #41[\s\S]*#43 · waits · after #42/);
+    const { refs } = cli(["submit"], [
+      { kind: "task", ref: "links", title: "Check links" },
+      round(question("route")),
+      { kind: "blocker", ref: "access", tasks: ["links"], text: "The drive is locked.",
+        user: { title: "Unlock the drive", steps: ["Open Settings.", "Allow access."], tried: ["Restart failed."], safe: "Your work is saved." } },
+    ]);
+    await page.getByRole("status").filter({ hasText: "Stuck, and only you can fix it." }).waitFor();
+    await actThroughReader(page, "Needs you · 2", "press");
+    expect(await stage.getByRole("region", { name: "Unlock the drive" }).locator("ol li").allInnerTexts()).toEqual(["Open Settings.", "Allow access."]);
+    expect(await stage.innerText()).toMatch(/Stuck since \d+ \w+ \d+:\d+[\s\S]*Restart failed.[\s\S]*Your work is saved.[\s\S]*Check links/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(400);
+    cli(["submit"], [{ kind: "blocker", blocker: refs.access, resolved: "Unlocked." }]);
+    await page.getByRole("status").filter({ hasText: "You decide." }).waitFor();
+    expect(await stage.getByText("Unlock the drive").count()).toBe(0);
+  } finally { await page.close(); }
+}, 20_000);
+
+test("numbered checks and grouped answers open in place, retain focus and lead to the build timeline", async () => {
+  const opened = cli(["open", "--status", "Testing.", "--goal", "Run the build.", "--skill", "implement-spec", "--title", "Publish"]);
+  const questions = Array.from({ length: 22 }, (_, i) => question(`scope-${i + 1}`));
+  const { refs } = cli(["submit"], [
+    round(...questions), ...questions.map(q => picked(q.ref, "A")),
+    ...[3, 1, 2, 4].map(number => ({ kind: "check", name: "Build checks", outcome: "failed", evidence: [`Log ${number}`], run: { number, passed: number, total: 8 } })),
+    { kind: "check", ref: "latest", name: "Build checks", outcome: "pending", run: { number: 5, total: 8, allowed_by: "scope-22" } },
+    { kind: "result", shape: "timeline", title: "Build timeline", ref: "steps", entries: [{ title: "Built the app", outcome: "noted" }] },
+  ]);
+  const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
+  page.setDefaultTimeout(5000);
+  try {
+    const response = await page.goto(`${opened.live.url}#${opened.stage}`);
+    expect(await response!.text()).toContain("Show Q1 to Q17");
+    await page.waitForFunction(() => "flowReaderAgent" in window);
+    expect(await page.locator("main").innerText()).toMatch(/Check 5[\s\S]*allowed in Q22[\s\S]*Check 4[\s\S]*Show checks 1 to 3[\s\S]*best had 3 of 8/);
+    expect(await page.getByRole("link", { name: /allowed in Q22/ }).getAttribute("href")).toBe(`#${refs["scope-22"]}`);
+    expect(await page.getByRole("button", { name: /Show Q1 to Q17/ }).innerText()).toEndWith("17 answers");
+    await actThroughReader(page, "Show checks 1 to 3", "setOpen", true);
+    await actThroughReader(page, "Check 2", "setOpen", true);
+    expect(await page.getByRole("region", { name: /Build checks, newest first/ }).getByText("Log 2", { exact: true }).isVisible()).toBe(true);
+    await actThroughReader(page, "Show Q1 to Q17", "setOpen", true);
+    const row = page.getByRole("button", { name: /Q2 Which scope-2/ });
+    await row.press("Enter");
+    const top = (await row.boundingBox())!.y;
+    cli(["submit"], [
+      { kind: "check", check: refs.latest, outcome: "passed", passed: 8, evidence: ["All passed."] },
+      { kind: "status", sentence: "Done.", answers: { through: refs["scope-17"], result: "approved the scope" } },
+    ]);
+    await page.getByRole("button", { name: /17 answers: approved the scope/, expanded: true }).waitFor();
+    expect(await row.getAttribute("aria-expanded")).toBe("true");
+    expect(await row.evaluate(el => el === document.activeElement)).toBe(true);
+    expect((await row.boundingBox())!.y).toBeCloseTo(top, 0);
+    await actThroughReader(page, "Build timeline", "setOpen", true);
+    await page.getByText("Built the app", { exact: true }).waitFor();
+    await actThroughReader(page, "Build timeline", "setOpen", false);
+    await page.goto(`${opened.live.url}#${refs.steps}`);
+    await page.getByText("Built the app", { exact: true }).waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(400);
+  } finally { await page.close(); }
+}, 20_000);
 
 test("the Overview draws ticket dependencies and opens the tracker from the enlarged map", async () => {
   const tickets = [ticket("scope", "resolved"), ticket("storage", "frontier", ["scope"]), ticket("reader", "blocked", ["storage", "scope"]), ticket("auth", "claimed"), ticket("billing", "out-of-scope")];

@@ -6,9 +6,10 @@ import { keepPlaceNow } from "~/composables/navigation";
 import { derivePele, drawMermaid } from "~/utils/diagram";
 import type { Attachment } from "~/utils/flow";
 
-const props = defineProps<({ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }) & { nodeLabels?: ReadonlyMap<string, string>; fit?: boolean; question?: boolean }>();
+import type { TicketMap } from "~/utils/running";
+const props = defineProps<({ a: Attachment; source?: never; name?: never } | { a?: never; source: string; name: string }) & { nodeLabels?: ReadonlyMap<string, string>; tickets?: TicketMap["nodes"]; fit?: boolean; question?: boolean }>();
 const compact = useMediaQuery("(width <= 560px)");
-const narrow = computed(() => compact.value && !props.fit && !props.nodeLabels && (!props.a || props.a.type === "mermaid"));
+const narrow = computed(() => compact.value && !props.fit && !props.nodeLabels && !props.tickets && (!props.a || props.a.type === "mermaid"));
 const src = computed(() => props.a ? `assets/${narrow.value && props.a.narrow ? props.a.narrow.file : props.a.file}` : undefined);
 const parts = shallowRef<DiagramGroup[]>();
 const view = inject(figureView, undefined);
@@ -44,7 +45,7 @@ async function draw() {
     }
     const drawn = !props.a || props.a.type === "mermaid" ? await drawMermaid(text!, props.a?.focus ?? [], {
       nodeLabels: props.nodeLabels, element: props.nodeLabels ? host.value : undefined, question: props.question, enlarged: props.fit,
-      narrow: narrow.value,
+      narrow: narrow.value, tickets: props.tickets,
     }) : derivePele(text!);
     if (run !== drawing) return;
     if (typeof drawn === "string") {
@@ -87,7 +88,7 @@ function pan(event: KeyboardEvent) {
   el.scrollBy({ left: x, top: y, behavior: "instant" });
 }
 onMounted(draw);
-watch([() => props.source, src, narrow, () => props.a?.focus?.join("\n"), () => props.nodeLabels], draw);
+watch([() => props.source, src, narrow, () => props.a?.focus?.join("\n"), () => props.nodeLabels, () => props.tickets], draw);
 </script>
 
 <template>

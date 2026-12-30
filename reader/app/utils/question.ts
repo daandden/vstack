@@ -4,6 +4,7 @@ import { askLabel, foldedQuestionOutcome, questionOutcome, type Flow, type Quest
 import { missingAnswer, pickNotes, reopenedDecision } from "./answerHistory";
 
 function attempts(flow: Flow, current: QuestionView) {
+  const stage = current.stage;
   const previous = [];
   while (current.again) {
     const question = flow.question.get(current.again);
@@ -12,7 +13,7 @@ function attempts(flow: Flow, current: QuestionView) {
     previous.push({
       question,
       notes: pickNotes(flow, question),
-      picks: picks?.join(", "),
+      picks: question.stage === stage ? picks?.map(label => label.replace(/^[A-Z]\.\s+/, "")).join(", ") : picks?.join(", "),
       words: response?.status === "answered" ? response.text : legacy?.other ?? legacy?.note,
       outcome: current.brief?.asked_again_because,
       status: foldedQuestionOutcome(question),
@@ -69,7 +70,9 @@ export function questionFor(flow: Flow, q: QuestionView) {
   const reopened = reopenedDecision(flow, q);
   const missed = q.open && missingAnswer(q);
   const priorMiss = q.open && missingAnswer(previous.at(-1)?.question);
-  const repeat = priorMiss ? `${repetition}: ${priorMiss}` : repetition && `${repetition}${q.brief?.again_note ? `${times === 2 ? " " : ", "}${q.brief.again_note}` : ""}`;
+  const note = q.brief?.again_note;
+  const separator = note?.startsWith(":") ? "" : times === 2 ? " " : ", ";
+  const repeat = priorMiss ? `${repetition}: ${priorMiss}` : repetition && `${repetition}${note ? separator + note : ""}`;
   const number = [`Q${q.q}`, repeat, reopened?.number && `Was agent decision ${reopened.number}`, missed && `waits for you · ${missed}`, q.multi && "Pick all that apply"];
   return {
     number: number.filter(Boolean).join(" · "),

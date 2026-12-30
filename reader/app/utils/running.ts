@@ -1,0 +1,106 @@
+import type { WayfinderTicket } from "#flow/model.ts";
+import type { Check } from "#flow/progress.ts";
+import type { Content, QuestionView, StageView } from "./flow";
+import { shortReadingTime } from "./format";
+
+const ticketStates = {
+  resolved: ["done", "green"], claimed: ["in progress", "blue"], blocked: ["waits", "subtext0"],
+  frontier: ["ready", "subtext0"], "out-of-scope": ["out of scope", "subtext0"],
+} as const;
+const ticketId = (id: string) => /^\d+$/.test(id) ? `#${id}` : id;
+
+function ticketMap(tickets: WayfinderTicket[]) {
+  const ids = new Map(tickets.map((t, i) => [t.id, `t${i}`]));
+  const source = ["flowchart LR"];
+  const nodes = tickets.map(ticket => {
+    const id = ids.get(ticket.id)!;
+    source.push(`${id}[${id}<br/>status]`);
+    const [state, colour] = ticketStates[ticket.state];
+    const activity = ticket.state === "claimed" ? ticket.now ?? state : ticket.now ? `${state}, ${ticket.now}` : state;
+    const status = `${ticketId(ticket.id)} · ${activity}`;
+    const after = ticket.blockers.length ? ` · after ${ticket.blockers.map(ticketId).join(", ")}` : "";
+    return { id, title: ticket.title, status, after, colour };
+  });
+  for (const t of tickets) for (const dep of t.blockers) source.push(`${ids.get(dep)} --> ${ids.get(t.id)}`);
+  return { nodes, source: source.join("\n"), name: nodes.map(n => `${n.title}, ${n.status}${n.after}`).join("; ") };
+}
+export type TicketMap = ReturnType<typeof ticketMap>;
+
+type Numbered = Check & { run: NonNullable<Check["run"]> };
+function checkSeries(checks: Numbered[], flow: WorkFlow) {
+  checks.sort((a, b) => b.run.number - a.run.number);
+  const newest = checks[0]!;
+  const total = newest.run.total;
+  const heading = `${newest.name}, newest first.${total ? ` ${total} ${total === 1 ? "part" : "parts"} must pass.` : ""}`;
+  const row = ({ id, outcome, evidence, run }: Numbered) => {
+    const q = run.allowed_by && flow.question.get(run.allowed_by);
+    const question = q && { id: q.id, label: `${q.stage === newest.reported.stage ? "" : `${flow.stage.get(q.stage)?.label} `}Q${q.q}` };
+    const counts = run.passed === undefined ? "" : `, ${run.passed} of ${run.total} passed`;
+    const permission = question ? `${run.scope ? " as you " : ""}allowed in ${question.label}` : "";
+    const detail = `${run.scope ?? ""}${permission}`;
+    return {
+      id: `${id}-run`, label: `Check ${run.number}${run.reason ? `: ${run.reason}` : ""}`, evidence, question,
+      state: outcome === "pending" ? "in-progress" : outcome === "passed" ? "finished" : "failed",
+      count: `${outcome === "pending" ? "running" : outcome}${counts}${detail ? `, ${detail}` : ""}`,
+    };
+  };
+  const rows = [];
+  for (let i = 0; i < checks.length; i++) {
+    const check = checks[i]!;
+    const start = i;
+    if (i >= 2 && check.outcome === "failed") {
+      while (checks[i + 1]?.outcome === "failed" && checks[i + 1]!.run.number === checks[i]!.run.number - 1) i++;
+    }
+    if (start === i) rows.push(row(check));
+    else {
+      const older = checks.slice(start, i + 1);
+      const comparable = older.every(c => c.run.passed !== undefined && c.run.total === check.run.total);
+      const best = comparable ? Math.max(...older.map(c => c.run.passed!)) : undefined;
+      rows.push({ id: `${checks[i]!.id}-older`, label: `Show checks ${checks[i]!.run.number} to ${check.run.number}`,
+        count: best === undefined ? "failed" : `failed, the best had ${best} of ${check.run.total}`, state: "failed", older: older.map(row) });
+    }
+  }
+  return { id: `${checks.at(-1)!.id}-series`, heading, rows };
+}
+export type RunRow = Extract<ReturnType<typeof checkSeries>["rows"][number], { evidence: string[] }>;
+
+type WorkFlow = Pick<Content, "progress" | "wayfinder"> & { question: Map<string, QuestionView>; stage: Map<string, StageView> };
+export function runningWork(flow: WorkFlow, stage: StageView) {
+  const { progress } = flow;
+  const actions = progress.blockers.flatMap(b => {
+    if (!b.user || b.resolved || b.stage !== stage.id) return [];
+    const waits = progress.tasks.filter(t => t.blocked_by.includes(b.id)).map(t => ({
+      id: t.id, title: t.title, state: t.state === "pending" ? "not started" : "paused",
+    }));
+    return [{ ...b.user, id: `${b.id}-action`, since: shortReadingTime(b.opened), waits }];
+  });
+  if (stage.state !== "in-progress") return actions.length ? { actions, checks: [], map: undefined, completed: [] } : undefined;
+  const runs = new Map<string, Numbered[]>();
+  for (const check of progress.checks) {
+    if (!check.run || check.reported.stage !== stage.id) continue;
+    const group = runs.get(check.name) ?? [];
+    group.push({ ...check, run: check.run });
+    runs.set(check.name, group);
+  }
+  const tickets = flow.wayfinder?.stage === stage.id ? flow.wayfinder.tickets : undefined;
+  const map = tickets?.length ? ticketMap(tickets) : undefined;
+  const checks = Array.from(runs.values(), group => checkSeries(group, flow));
+  const completed = map ? progress.tasks.filter(t => t.stage === stage.id && t.state === "done").map(t => ({
+    id: `${t.id}-done`, label: t.title, count: t.evidence[0], evidence: t.evidence,
+  })) : [];
+  if (actions.length || checks.length || map) return { actions, checks, map, completed };
+}
+export type RunningWork = NonNullable<ReturnType<typeof runningWork>>;
+
+type Answer = { q: QuestionView; outcome: string; repetition?: string };
+export function earlierAnswers(stage: StageView, answers: Answer[]) {
+  const through = stage.answers?.through;
+  const end = through ? answers.findIndex(a => a.q.id === through) + 1 : 0;
+  const count = end || (answers.length > 10 ? answers.length - 5 : 0);
+  if (!count) return;
+  const group = answers.splice(0, count);
+  const first = group[0]!.q.q, last = group.at(-1)!.q.q;
+  const label = count === 1 ? `Show Q${first}` : count === last - first + 1 ? `Show Q${first} to Q${last}` : "Show earlier answers";
+  return { id: `${stage.id}-older-answers`, group, label,
+    count: `${count} ${count === 1 ? "answer" : "answers"}${end ? `: ${stage.answers!.result}` : ""}` };
+}

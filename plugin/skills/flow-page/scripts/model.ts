@@ -5,7 +5,7 @@ import { parse as parseMermaid } from "pele";
 import { linesOf, parseDiff, type Hunk } from "./code.ts";
 import { progressHandlers, type Progress, PROGRESS_KINDS, type ProgressKind, type ProgressView, progressSnapshot, progressView } from "./progress.ts";
 import { ASK_REASONS, type AskReason, CODE_ID, collecting, fields, isObj, list, listed, newId, type Obj, REF, refuse, reject, text, texts, validatedMap, VISUAL_KINDS } from "./fields.ts";
-import { contractDiagnostics, contributionPath, ContributionRefusal, OUTCOMES, PROOF_OUTCOMES, REPAIRS, refusalDiagnostic, type Diagnostic } from "./contracts.ts";
+import { contractDiagnostics, contributionPath, ContributionRefusal, OUTCOMES, PROOF_OUTCOMES, REPAIRS, refusalDiagnostic, STAGE_MEANING, type Diagnostic } from "./contracts.ts";
 
 export const SCHEMA = 1;
 export const CONTRIBUTION_VERSION = 1;
@@ -15,6 +15,7 @@ export type StageState = (typeof STAGE_STATES)[number];
 export type Stage = {
   id: string; skill: string; ticket?: string; parent?: string; state: StageState; order: number;
   opened?: string; finished?: string; status?: { sentence: string; verdict?: string };
+  answers?: { through: string; result: string };
   result?: string; meaning?: string[];
 };
 export type Round = { id: string; stage: string; n: number; seq: number; time: string; session?: number; now?: string };
@@ -171,14 +172,14 @@ type Publication = ReadingBlock & { position: number; publication: number };
 type ReadingOrder = { historical: ReadingBlock[]; publications: Publication[] };
 
 const MAP_STATES = ["resolved", "frontier", "blocked", "claimed", "out-of-scope"] as const;
-export type WayfinderTicket = { id: string; title: string; url: string; state: (typeof MAP_STATES)[number]; blockers: string[] };
+export type WayfinderTicket = { id: string; title: string; url: string; state: (typeof MAP_STATES)[number]; blockers: string[]; now?: string };
 export type WayfinderMap = { stage: string; revision: number; tickets: WayfinderTicket[] };
 
 function wayfinderTickets(o: Obj, where: string): WayfinderTicket[] {
   if (!Array.isArray(o.tickets)) refuse(where, "tickets must be an array, which may be empty");
   const tickets = (o.tickets as unknown[]).map((raw, i): WayfinderTicket => {
     const w = `${where}: ticket ${i + 1}`;
-    const t = fields(raw, w, ["id", "title", "url", "state", "blockers"]);
+    const t = fields(raw, w, ["id", "title", "url", "state", "blockers"], ["now"]);
     const id = text(t, "id", w), title = text(t, "title", w), url = text(t, "url", w);
     if (!/^(?![a-z][a-z\d+.-]*:)(?!\/\/).+\.md$/i.test(url)) {
       try {
@@ -192,7 +193,7 @@ function wayfinderTickets(o: Obj, where: string): WayfinderTicket[] {
     const blockers = t.blockers as string[];
     if (new Set(blockers).size !== blockers.length) refuse(w, "duplicate blocker");
     if (blockers.includes(id)) refuse(w, "a ticket cannot block itself");
-    return { id, title, url, state: t.state as WayfinderTicket["state"], blockers };
+    return { id, title, url, state: t.state as WayfinderTicket["state"], blockers, ...(t.now !== undefined ? { now: text(t, "now", w) } : {}) };
   });
   const byId = new Map(tickets.map((t) => [t.id, t]));
   if (byId.size !== tickets.length) refuse(where, "duplicate ticket id");
@@ -527,6 +528,14 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     status: {
       apply(o, where) {
         stage.status = { sentence: text(o, "sentence", where), verdict: o.verdict === undefined ? undefined : text(o, "verdict", where) };
+        if (o.answers !== undefined) {
+          const answers = fields(o.answers, where, ["through", "result"]);
+          const through = resolve(answers.through, "question", where);
+          if (!s.questions.some(q => q.id === through && q.stage === stage.id) || !settled(answerState(s, through))) {
+            refuse(where, `answers.through must name an answered question of this Stage, got ${through}`);
+          }
+          stage.answers = { through, result: text(answers, "result", where) };
+        }
       },
     },
     wayfinder: {
@@ -826,7 +835,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
           if (handler.update !== undefined && o[handler.update] === undefined) claim(ref(o, where), (ids.id = newId(s, kind)), kind, where);
         },
         apply(o: Obj, where: string, ids: PlannedIds) {
-          handler.apply({ s, stage: stage.id, o, where, plannedId: ids.id, resolve, time });
+          handler.apply({ s, stage: stage.id, o, where, plannedId: ids.id, resolve, time, answered: id => settled(answerState(s, id)) });
         },
       }];
     })) as Record<ProgressKind, ContributionHandler>,
@@ -866,7 +875,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     s.questions.some(q => q.stage === stage.id && settled(answerState(s, q.id)))
   )) {
     const index = items.findIndex(item => isObj(item) && item.kind === "stage");
-    diagnostics.push({ code: "required_field", path: `$.items[${index}].meaning`, message: "Give one or more lines about what this Stage’s decisions mean now." });
+    diagnostics.push({ code: "required_field", path: `$.items[${index}].meaning`, message: STAGE_MEANING });
   }
   if (!stage.status && planned.some(({ o }) => o.kind === "result" || o.kind === "revise") && !questionActivity(s, [stage]).open.size) {
     diagnostics.push({ code: "required_field", path: "$.items", message: "Publishing a Result without an open question needs a status item for this Stage." });
@@ -2318,7 +2327,7 @@ export function snapshot(v: View) {
     stages: v.stages.map((st) => ({
       id: st.id, label: st.label, skill: st.skill, ...(st.ticket ? { ticket: st.ticket } : {}), ...(st.parent ? { parent: st.parent } : {}), children: st.children,
       state: st.state, order: st.order, opened: st.opened, ...(st.finished ? { finished: st.finished } : {}),
-      status: st.status, result: st.result, meaning: st.meaning,
+      status: st.status, result: st.result, meaning: st.meaning, answers: st.answers,
       open_questions: st.open_questions,
       background: st.background?.id,
       background_correction: st.background?.correction, background_corrects: st.background?.corrects,

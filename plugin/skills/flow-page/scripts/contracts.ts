@@ -308,6 +308,10 @@ const mermaid = optional({ ...attachmentFields, type: enumeration("mermaid") }, 
 const artifact = optional({ ...attachmentFields, type: enumeration("artifact"), launch: string, revision: string }, { ref, description: string, url: string, runtime: enumeration("html", "local-app", "terminal"), bundle: object({ entry: string, files: array(object({ path: string, source: string })) }), unavailable: string });
 const taskStates = enumeration("pending", "active", "done", "skipped", "inapplicable");
 const checkOutcomes = enumeration("passed", "failed", "pending");
+const positiveCount: Contract = { ...number, integer: true, min: 1 };
+const runResult = { passed: { ...number, integer: true, min: 0 }, reason: string };
+const checkRun = optional({ number: positiveCount }, { total: positiveCount, allowed_by: ref, scope: string, ...runResult });
+const userAction = optional({ title: string, steps: strings, tried: strings, safe: string }, { description: string });
 const prStates = enumeration("open", "merged", "closed");
 const item = (fields: Record<string, Contract>, extra: Record<string, Contract> = {}) => optional({ kind: string, ...fields }, extra);
 const update = (key: string, create: Contract, edit: Contract): Contract => ({
@@ -320,6 +324,7 @@ const reading = {
   unresolved: object({ outcome: enumeration("question", "concern", "ambiguous"), unresolved: string }),
 };
 const readingContract = { ...union(reading), selection: "outcome=resolved selects resolved; otherwise unresolved", select: (value: Obj) => value.outcome === "resolved" ? reading.resolved : reading.unresolved };
+export const STAGE_MEANING = "Give one or more lines about what the decisions mean now. Required when the Stage records a pick, a resolved reading, a close decision, or an Assumed pick.";
 export const contributionKinds: Record<string, Contract> = {
   background: item({ title: string, summary: string, sections: array(object({ heading: string, body: string })), sources: strings }, { ref, figures: array(figure) }),
   topic: item({ title: string, summary: string, body: string, sources: strings }, { ref, charts: array(barChart) }),
@@ -347,17 +352,17 @@ export const contributionKinds: Record<string, Contract> = {
   close: item({ decisions: array(object({ question: ref, text: string }), 0) }, { ref, extra: strings }),
   retire: item({ question: ref, reason: string }),
   stage: item({ state: enumeration("finished"), result: { ...string, selection: "short outcome of this Stage" } }, {
-    meaning: { ...strings, selection: "what the outcome means now, required when the Stage made decisions" },
+    meaning: { ...strings, selection: STAGE_MEANING },
     retire: array(object({ question: ref, reason: string })),
   }),
   goal: item({ text: string }),
-  status: item({ sentence: string }, { verdict: string }),
-  wayfinder: item({ tickets: array(object({ id: string, title: string, url: string, state: enumeration("resolved", "frontier", "blocked", "claimed", "out-of-scope"), blockers: array(string, 0) }), 0) }),
+  status: item({ sentence: string }, { verdict: string, answers: object({ through: ref, result: string }) }),
+  wayfinder: item({ tickets: array(optional({ id: string, title: string, url: string, state: enumeration("resolved", "frontier", "blocked", "claimed", "out-of-scope"), blockers: array(string, 0) }, { now: string }), 0) }),
   task: update("task", item({ title: string }, { ref, state: taskStates, evidence: strings, reason: string }), item({ task: ref }, { state: taskStates, evidence: strings, reason: string })),
-  blocker: update("blocker", item({ text: string }, { ref, tasks: strings }), item({ blocker: ref, resolved: string })),
+  blocker: update("blocker", item({ text: string }, { ref, tasks: strings, user: userAction }), item({ blocker: ref, resolved: string })),
   "end-state": item({}, { requested: enumeration(...END_STATES, "none"), reached: enumeration(...END_STATES), evidence: strings }),
   pr: update("pr", item({ url: string, state: prStates }, { ref, title: string }), item({ pr: ref, state: prStates })),
-  check: update("check", item({ name: string, outcome: checkOutcomes }, { ref, evidence: strings }), item({ check: ref, outcome: checkOutcomes }, { evidence: strings })),
+  check: update("check", item({ name: string, outcome: checkOutcomes }, { ref, evidence: strings, run: checkRun }), item({ check: ref, outcome: checkOutcomes }, { evidence: strings, ...runResult })),
 };
 for (const [kind, contract] of Object.entries(contributionKinds)) {
   for (const variant of contract.variants ? Object.values(contract.variants) : [contract]) {

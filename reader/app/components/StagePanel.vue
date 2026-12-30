@@ -27,6 +27,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
 <template>
   <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
     <p v-if="separateResult">{{ separateResult }}</p>
+    <StageActions v-if="entries.work" :actions="entries.work.actions" />
     <section v-if="entries.history && (stage.meaning || entries.history.changes.length)" class="reader-card meaning" aria-label="What it means now">
       <div class="section-label">What it means now</div>
       <ul>
@@ -37,13 +38,24 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       </ul>
     </section>
     <ReadingEntry v-if="entries.questionFirst && entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
-    <section v-if="entries.answers.length || entries.round?.earlier.length" class="answers" :class="{ 'reader-card': !entries.singleAnswer }" :aria-label="entries.answerHeading ?? 'Answers'">
+    <StageWork v-if="entries.work" :work="entries.work" />
+    <section v-if="entries.answerHeading || entries.answers.length" class="answers" :class="{ 'reader-card': !entries.singleAnswer }" :aria-label="entries.answerHeading ?? 'Answers'">
       <div v-if="entries.answerHeading" class="section-label">{{ entries.answerHeading }}</div>
+      <ReviewRow v-if="entries.older" :id="entries.older.id" :label="entries.older.label" :count="entries.older.count" state="picked">
+        <AnswerRow v-for="row in entries.older.group" :key="row.q.id" v-bind="row" />
+      </ReviewRow>
       <AnswerRow v-for="row in entries.answers" :key="row.q.id" v-bind="row" />
       <ReaderLink v-for="row in entries.round?.earlier" :key="row.id" class="pending" :href="`#${row.id}`">
         <span>{{ row.label }}</span><span class="quiet" data-state="waiting">not sent yet</span>
       </ReaderLink>
+      <ReviewRow v-for="task in entries.work?.completed" :key="task.id" :id="task.id" :label="task.label" :count="task.count" state="finished">
+        <p v-for="line in task.evidence" :key="line" v-html="inline(line)" />
+      </ReviewRow>
+      <ReviewRow v-for="{ block, label, count } in entries.timelines" :key="block.id" :id="`${block.id}-summary`" :label="label" :count="count" state="in-progress">
+        <ReadingEntry :block="block" :position="block.position" row-content />
+      </ReviewRow>
     </section>
+    <FinishedReading v-if="entries.additional" :history="entries.additional" :stage="stage" />
     <section v-if="entries.unanswered.length" class="reader-card answers" aria-label="Without an answer">
       <div class="section-label">{{ entries.card ? "Also without an answer" : "Without an answer" }}</div>
       <AnswerRow v-for="row in entries.unanswered" :key="row.q.id" v-bind="row" />
@@ -73,7 +85,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       :state="entries.laterWaiting ? 'waiting' : undefined">
       <StageEntryRow v-for="{ block, title } in entries.later" :key="block.id" :block="block" :title="title" :class="{ 'primary-fold': block.kind === 'question' }" />
     </ReaderFold>
-    <p v-if="openCount === 0 && (!empty || f.waiting.count) && !entries.answers.length && stage.state !== 'finished' && !entries.showsResultStatus" class="quiet" role="status">This Stage has no open questions.</p>
+    <p v-if="openCount === 0 && (!empty || f.waiting.count) && !entries.answers.length && !entries.answerHeading && !entries.work && stage.state !== 'finished' && !entries.showsResultStatus" class="quiet" role="status">This Stage has no open questions.</p>
     <p v-if="empty && stage.state !== 'in-progress' && !stage.result" class="quiet">Nothing recorded yet.</p>
   </section>
 </template>
