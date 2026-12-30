@@ -174,8 +174,8 @@ test("the bridge navigates Results but offers no way to answer a quiz", async ()
 
     const empty = cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "to-spec"]);
     await action("Stages", "setOpen", true);
-    await page.getByRole("link", { name: "To spec active now", exact: true }).waitFor();
-    await action("To spec active now", "press");
+    await page.getByRole("link", { name: "To spec in progress", exact: true }).waitFor();
+    await action("To spec in progress", "press");
     await page.waitForURL(`**/#${empty.stage}`);
     await page.getByRole("region", { name: "To spec", exact: true }).getByText("This Stage has no open questions.", { exact: true }).waitFor();
 

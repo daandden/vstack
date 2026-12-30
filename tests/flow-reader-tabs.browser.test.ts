@@ -150,7 +150,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus beside a wrappi
     await jump.click();
     const queuePanel = page.getByRole("dialog", { name: "Contents", exact: true });
     await queuePanel.waitFor();
-    expect(await queuePanel.getByRole("link").count()).toBe(21);
+    expect(await queuePanel.getByRole("region", { name: "Round 2, open" }).getByRole("link").count()).toBe(21);
     await capture(page, "contents-800-dark");
     await page.keyboard.press("Escape");
     await queuePanel.waitFor({ state: "hidden" });
@@ -167,7 +167,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus beside a wrappi
     const map = page.getByRole("dialog", { name: "Stages", exact: true });
     const mapStages = map;
     await mapStages.waitFor();
-    expect(await mapStages.getByRole("region", { name: "Needs you" }).getByRole("link").count()).toBe(5);
+    expect(await mapStages.getByRole("link", { name: / needs you · / }).count()).toBe(5);
     await capture(page, "stages-320-dark");
     await page.keyboard.press("Escape");
     await map.waitFor({ state: "hidden" });
@@ -182,7 +182,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus beside a wrappi
   }
 }, 120_000);
 
-test("Stages lists this task, waiting work, and finished Stages by ticket", async () => {
+test("Stages lists each Stage once, oldest first, and names its ticket", async () => {
   const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Separate finished rollout work"]);
   const start = (ticket?: string) => cli(["open", "--status", "Reviewing the change.", "--skill", "research", "--flow", opened.flow, ...(ticket ? ["--ticket", ticket] : [])]);
   const closed = start("501");
@@ -205,9 +205,11 @@ test("Stages lists this task, waiting work, and finished Stages by ticket", asyn
     await map.waitFor();
     const pane = map;
     const groups = pane.getByRole("region");
-    expect(await groups.evaluateAll(groups => groups.map(g => g.getAttribute("aria-label")))).toEqual(["This task", "Needs you", "Agent working", `Finished · #501 ${ticketTitle}`, "Finished · no ticket"]);
-    expect(await pane.getByRole("region", { name: "Needs you" }).getByRole("link").getAttribute("href")).toBe(`#${waiting.stage}`);
-    expect(await pane.getByRole("region", { name: `Finished · #501 ${ticketTitle}` }).getByRole("link").evaluateAll(rows => rows.map(r => r.getAttribute("href")))).toEqual([`#${closed.stage}`, `#${closedAgain.stage}`]);
+    expect(await groups.evaluateAll(groups => groups.map(g => g.getAttribute("aria-label")))).toEqual(["This task", "Stages, oldest first"]);
+    const rows = pane.getByRole("region", { name: "Stages, oldest first" }).getByRole("link");
+    expect(await rows.evaluateAll(rows => rows.map(r => r.getAttribute("href")!.slice(1)))).toEqual([opened, closed, closedAgain, ticketless, waiting].map(s => s.stage));
+    expect(await rows.filter({ hasText: ticketTitle }).count()).toBe(2);
+    expect(await pane.getByRole("link", { name: /needs you · Q1$/ }).getAttribute("href")).toBe(`#${waiting.stage}`);
     await pane.locator(`a[href="#${closedAgain.stage}"]`).click();
     await map.waitFor({ state: "hidden" });
     expect(await hash(page)).toBe(closedAgain.stage);
@@ -217,7 +219,7 @@ test("Stages lists this task, waiting work, and finished Stages by ticket", asyn
   }
 }, 120_000);
 
-test("Stage tabs lead with the open question and answers while Contents keeps publication order", async () => {
+test("Stage tabs lead with the open question and answers and Contents follows the page", async () => {
   const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Reading by Stage"]);
   const first = submit(a.flow, a.stage, [
     { kind: "background", title: "Why tabs", summary: "Context.", sections: [{ heading: "Today", body: "One page." }], sources: ["GLOSSARY.md"] },
@@ -248,7 +250,7 @@ test("Stage tabs lead with the open question and answers while Contents keeps pu
     const bodies = page.locator(fragments.map(id => `#${id}`).join(", "));
     expect(await bodies.evaluateAll(els => els.map(el => el.id))).toEqual(fragments);
     const stageJump = await openJump(page);
-    expect(await jumpIds(stageJump)).toEqual([background, first.refs.q1, second.refs.q2]);
+    expect(await jumpIds(stageJump)).toEqual([second.refs.q2, first.refs.q1, background]);
     await page.keyboard.press("Escape");
     await stageJump.waitFor({ state: "hidden" });
 
@@ -349,7 +351,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     await jump.waitFor({ timeout: 3000 });
     const links = jump.getByRole("link");
     expect(await links.evaluateAll(as => as.map(a => a.getAttribute("href")))).toEqual(
-      [first.long, first.cross, second.retry, first["first-pick"], first.context].map(id => `#${id}`),
+      [`${opened.stage}-meaning`, first.long, first.cross, third.retry, second.retry, first["first-pick"], first.context].map(id => `#${id}`),
     );
     expect(await jump.getByRole("link", { name: /Revisit the deployment route/ }).isVisible()).toBe(true);
     expect(await jump.getByRole("link", { name: "Decision evidence", exact: true }).getAttribute("aria-current")).toBe("location");
@@ -357,8 +359,8 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     expect(await formatted.locator("code").innerText()).toBe("evidence");
     expect(await formatted.locator("a").count()).toBe(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    for (const link of [formatted, jump.getByRole("link", { name: "Agent decisions", exact: true })]) {
-      const { height, padding } = await link.evaluate(el => {
+    for (const link of [formatted, jump.getByRole("link", { name: /^Agent decisions/ })]) {
+      const { height, padding } = await link.locator("..").evaluate(el => {
         const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(el);
         return { height: el.getBoundingClientRect().height, padding: [paddingInlineStart, paddingInlineEnd] };
       });
@@ -373,7 +375,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
       return code.getBoundingClientRect().left - range.getBoundingClientRect().right;
     });
     expect(gap, "Rendered space between Decision and the inline code").toBeGreaterThan(1);
-    await jump.getByRole("link", { name: "Agent decisions", exact: true }).click();
+    await jump.getByRole("link", { name: /^Agent decisions/ }).click();
     await jump.waitFor({ state: "hidden" });
     expect(await hash(page)).toBe(first["first-pick"]);
     expect(await page.getByRole("button", { name: /D1 Keep captured evidence/, expanded: true }).isVisible()).toBe(true);
@@ -386,7 +388,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     await page.locator(`#${first.cross}`).locator(`a[href="#${third.retry}"]`).first().click();
     await page.locator(`#${third.retry}`).waitFor();
     await trigger.click();
-    expect(await jump.getByRole("link", { name: /Revisit the fallback.*waiting/ }).getAttribute("href")).toBe(`#${third.retry}`);
+    expect(await jump.getByRole("link", { name: /Revisit the fallback.*waits for you/ }).getAttribute("href")).toBe(`#${third.retry}`);
   } finally {
     await page.close();
   }
@@ -415,9 +417,9 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   try {
     await page.goto(opened.live.url);
-    const named = page.getByRole("link", { name: "Open Research Q1" });
+    const named = page.getByRole("link", { name: "Open Grill me Q1" });
     await named.waitFor({ timeout: 3000 });
-    expect(await named.getAttribute("href")).toBe(`#${second.retention}`);
+    expect(await named.getAttribute("href")).toBe(`#${next.retry}`);
     expect(await selected(page)).toBe("overview");
     expect(await hash(page)).toBe("");
     await capture(page, "overview-decisions-1280", true);
@@ -431,7 +433,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     const map = page.getByRole("dialog", { name: "Stages", exact: true });
     const mapStages = map;
     await mapStages.waitFor();
-    expect(await mapStages.getByRole("region", { name: "Needs you" }).getByRole("link").count()).toBe(2);
+    expect(await mapStages.getByRole("link", { name: / needs you · / }).count()).toBe(2);
     await page.keyboard.press("Escape");
     await map.waitFor({ state: "hidden" });
     await capture(page, "overview-decisions-320-dark", true);
@@ -766,9 +768,9 @@ test("Stages keys move focus without changing the view until the user chooses a 
     const rowBox = await topics.boundingBox();
     await page.keyboard.press("j");
     expect(await topics.evaluate(el => {
-      const style = getComputedStyle(el);
+      const style = getComputedStyle(el.parentElement!);
       return [el === document.activeElement, style.outlineWidth, style.outlineOffset];
-    })).toEqual([true, "2px", "0px"]);
+    })).toEqual([true, "1px", "-1px"]);
     expect(await topics.boundingBox()).toEqual(rowBox);
     await page.keyboard.press("k");
     expect(await links.first().evaluate(el => el === document.activeElement)).toBe(true);

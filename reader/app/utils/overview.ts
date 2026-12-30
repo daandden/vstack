@@ -14,15 +14,16 @@ export function shippedOn(flow: Pick<Flow, "progress">) {
   return reached?.value === "shipped" ? day(reached.time) : undefined;
 }
 
-function standingOf(flow: Flow, stage: StageView): Standing {
+export function standingOf(flow: Flow, stage: StageView): Standing {
   if (stage.state === "finished") return { state: "finished", word: "finished" };
   if (flow.closed) return { state: "unknown", word: "stopped" };
-  const waiting = flow.waiting.byStage.get(stage.id);
-  if (waiting?.stop) return { state: "failed", word: "stopped" };
-  const blocked = flow.progress.blockers.some(b => b.stage === stage.id && !b.resolved && !flow.waiting.covered.has(b.id));
-  if (blocked) return { state: "failed", word: "blocked" };
-  return waiting ? { state: "waiting", word: "needs you" } : { state: "in-progress", word: "in progress" };
+  const first = flow.waiting.queue.find(item => ("stop" in item ? item.id : "q" in item ? item.q.stage : item.blocker.stage) === stage.id);
+  if (!first) return { state: "in-progress", word: "in progress" };
+  if ("q" in first) return { state: "waiting", word: "needs you" };
+  return { state: "failed", word: "stop" in first ? "stopped" : "blocked" };
 }
+
+export const isOver = (flow: Flow) => flow.closed || !flow.activeStage && !!shippedOn(flow);
 
 function delivery(flow: Flow) {
   const { reached, prs } = flow.progress;
@@ -35,7 +36,7 @@ function delivery(flow: Flow) {
   return { lines: reached.have_now, prs: merged, proof: merged.length ? [] : reached.evidence, shipped };
 }
 
-function plannedSteps(flow: Flow) {
+export function plannedSteps(flow: Flow) {
   const stages = flow.stages.filter(stage => stage.state === "not-started").map(({ id, label }) => ({ id, label }));
   const { plan } = flow;
   const name = (text: string) => text.toLowerCase().replaceAll("-", " ").trim();
@@ -73,7 +74,7 @@ function decidedRows(flow: Flow) {
     const questions = stage.asked.filter(isDecided).map(q => decidedQuestion(flow, attempts.get(`${stage.id}/${q.q}`)!, ticket));
     if (ticket) return questions.map(question => ({ type: "question", id: question.id, question }));
     const row = { type: "stage", id: `decided-${stage.id}`, stage: stage.id, label: stage.label, questions } as const;
-    const result = stage.result ?? stage.answers?.result;
+    const result = stage.answers?.result ?? stage.result;
     if (questions.length) return [{ ...row, state: "answers", count: answers(questions.length), result }];
     const review = stage.results.findLast(r => r.review);
     if (!review || stage.state !== "finished") return [];
@@ -84,7 +85,7 @@ function decidedRows(flow: Flow) {
 
 export function overviewFor(flow: Flow) {
   const { wayfinder } = flow;
-  const over = flow.closed || !flow.activeStage && !!shippedOn(flow);
+  const over = isOver(flow);
   const questions = !!wayfinder && flow.stage.get(wayfinder.stage)?.skill === "wayfinder";
   const decided = decidedRows(flow);
   const map = wayfinder?.tickets.length ? ticketMap(flow, wayfinder.tickets, flow.closed || !!flow.waiting.byStage.get(wayfinder.stage)?.stop) : undefined;

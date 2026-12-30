@@ -4,6 +4,8 @@ import type { PickerPresence } from "#flow/host-api.ts";
 
 export const current = ref<string>();
 export const openMenu = ref<"Stages" | "Contents" | "Reader">();
+/** What had focus when a key opened a menu, so that closing it returns there. */
+export const menuOrigin = shallowRef<HTMLElement>();
 export const singleKeys = ref(true);
 export const tab = ref("overview");
 export const stageCards = shallowReactive(new Map<string, string>());
@@ -66,7 +68,9 @@ async function reveal(el: HTMLElement) {
 
 function focusOn(el: HTMLElement) {
   if (!el.matches("a[href], button, input, select, textarea, [tabindex]")) el.tabIndex = -1;
-  el.focus({ preventScroll: true });
+  // A live move behind an open menu waits for the menu to close.
+  if (openMenu.value) menuOrigin.value = el;
+  else el.focus({ preventScroll: true });
 }
 
 function place(el: HTMLElement) {
@@ -409,6 +413,8 @@ export function onKey(e: KeyboardEvent) {
   if (e.key === "m" || e.key === "g") {
     e.preventDefault();
     const name = e.key === "m" ? "Stages" : "Contents";
+    const focused = document.activeElement;
+    if (!openMenu.value) menuOrigin.value = focused instanceof HTMLElement && focused.closest("main") ? focused : undefined;
     openMenu.value = openMenu.value === name ? undefined : name;
     return;
   }

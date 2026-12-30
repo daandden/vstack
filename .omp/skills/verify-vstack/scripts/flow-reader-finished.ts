@@ -71,7 +71,7 @@ export function nameSkills(home: string, flow: string, name: string, design: str
 	});
 }
 
-function finished(screen: number): ScreenFixture {
+export function finished(screen: number): ScreenFixture {
 	return f => {
 		const { flow, ids, second, keys } = settledDesign(f, 'UI SDK for web pages, OpenPencil for design, and the agreed file kept in your PikPak.');
 		const later = f.stage(flow, 'implement-spec');

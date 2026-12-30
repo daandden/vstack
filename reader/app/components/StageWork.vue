@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { RunningWork } from "~/utils/running";
 
-defineProps<{ work: RunningWork }>();
+defineProps<{ work: RunningWork; stage: string }>();
 </script>
 
 <template>
-  <section v-if="work.map" class="reader-card tickets" aria-label="Where it stands">
+  <section v-if="work.map" :id="`${stage}-work`" class="reader-card tickets" aria-label="Where it stands">
     <div class="section-label">Where it stands</div>
     <TicketProgress :map="work.map" />
   </section>

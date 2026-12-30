@@ -71,8 +71,7 @@ test("an ended session comes before a blocker and a question, keeps the reading 
 
     await actThroughReader(page, "Stages", "setOpen", true);
     const stages = page.getByRole("dialog", { name: "Stages" });
-    expect(await stages.getByRole("region", { name: "Needs you" }).innerText()).toMatch(/Implement spec\s*stopped/);
-    expect(await stages.getByRole("region", { name: "Agent working" }).count()).toBe(0);
+    expect(await stages.getByRole("link", { name: "Implement spec stopped", exact: true }).count()).toBe(1);
     await page.keyboard.press("Escape");
     await page.goto(`${flow.live.url}#overview`);
     await page.getByRole("region", { name: "Where it stands" }).getByRole("link", { name: "Implement spec, stopped" }).waitFor();
@@ -136,7 +135,7 @@ test("a Flow the user stopped is grey and asks for nothing, and reopening says w
     expect(await page.getByRole("region", { name: "Allow access" }).count()).toBe(0);
     expect(await page.getByRole("region", { name: "Without an answer" }).innerText()).toMatch(/Which open\?\s*not settled/);
     await actThroughReader(page, "Stages", "setOpen", true);
-    expect(await page.getByRole("dialog", { name: "Stages" }).getByRole("region", { name: "Not finished" }).innerText()).toMatch(/Implement\s*stopped/);
+    expect(await page.getByRole("dialog", { name: "Stages" }).getByRole("link", { name: "Implement stopped", exact: true }).count()).toBe(1);
     await page.keyboard.press("Escape");
 
     const { next } = cli(["show", "--flow", flow.flow]);

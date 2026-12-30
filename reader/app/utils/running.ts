@@ -77,7 +77,9 @@ function checkSeries(checks: Numbered[], flow: WorkFlow, halted: boolean) {
         count: best === undefined ? "failed" : `failed, the best had ${best} of ${check.run.total}`, state: "failed", older: older.map(row) });
     }
   }
-  return { id: `${checks.at(-1)!.id}-series`, heading, rows };
+  const { outcome, run } = newest;
+  const result = outcome === "pending" ? `is ${halted ? "stopped" : "running"}` : outcome === "failed" && run.passed !== undefined ? `failed, ${run.passed} of ${run.total} passed` : outcome;
+  return { id: `${checks.at(-1)!.id}-series`, name: newest.name, heading, rows, latest: { state: row(newest).state, text: `Check ${run.number} ${result}` } };
 }
 export type RunRow = Extract<ReturnType<typeof checkSeries>["rows"][number], { evidence: string[] }>;
 
@@ -110,7 +112,7 @@ export function runningWork(flow: WorkFlow, stage: StageView) {
 }
 export type RunningWork = NonNullable<ReturnType<typeof runningWork>>;
 
-type Answer = { q: QuestionView; outcome: string; repetition?: string };
+type Answer = { q: QuestionView; outcome: string; repetition?: string; quoted?: boolean };
 export function earlierAnswers(stage: StageView, answers: Answer[]) {
   const through = stage.answers?.through;
   const end = through ? answers.findIndex(a => a.q.id === through) + 1 : 0;

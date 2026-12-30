@@ -8,6 +8,7 @@
     "Answer a quiz in the picker or skip it. The Flow page keeps your original grade if the right answer changes. Script Results show what to run, what stays behind and how to check the outcome.",
     "After you answer, the next question comes first. Open an answer row to see the full question. Only the letters you picked turn yellow.",
     "Read your picker note beside the agent's interpretation. Write \"D2: ask me\" to reopen agent decision D2. The new question links back to your answer.",
+    "Press `m` for every Stage from oldest to newest with its result and the planned steps. Press `g` for the current view with each answer, including which question the picker shows now and which comes next. Escape returns to where you were. The status line and the Needs you pill now name the same item.",
     "The Flow page keeps your place when an answer changes or a Stage finishes.",
     "If omp closes before the work is done, the Flow page says Stopped, names the saved tickets and tells you to open the session again. When you stop a task, `stop` records your reason and what is kept. `reopen` now needs `--for`, and the Overview shows why the task is open again.",
     "If the page server stops, you can keep reading. The page updates when the server returns. A new page version waits until you move to another entry or reload.",

@@ -91,15 +91,24 @@ const stuck: ScreenFixture = f => {
 	} };
 };
 
+const tests = [
+	['May the agent run up to ten real test sessions?', 'Yes, ten'], ['May it test with your PikPak once?', 'Yes, once'],
+	['Run all checks before the review and at the end?', 'Yes, both times'], ['Run them again after two text fixes?', 'Yes, once'],
+	['Repair the cleanup test in this pull request?', 'Yes, as its own change'], ['Run all checks again after that repair?', 'Yes, once'],
+	['How does the checker get your two design approvals?', 'I answer live'], ['Restart the three sessions that stopped?', 'Yes, all three'],
+	['Pay for a second full check?', 'Yes, one'], ['Replace the PikPak key and start again?', 'Yes'], ['Run check 4 while you are here?', 'Yes, now'],
+	['Do you agree to this Checkout design?', 'Yes'], ['Run check 5 now?', 'Yes'], ['Run all tests once more in this check?', 'Yes, once'],
+	['Do you agree to the new Checkout design?', 'Yes'], ['Do you agree to its second version?', 'Yes'], ['Run check 6 now?', 'Yes'],
+] as const;
 export const longStage: ScreenFixture = f => {
 	const flow = f.open(canvas, 'implement-spec', canvasGoal);
-	const earlier = Array.from({ length: 17 }, (_, i) => q(`test-${i}`, `Allow design test ${i + 1}?`));
+	const earlier = tests.map(([title, label], i) => answer(`test-${i}`, title, label));
 	const permission = 'How may the check open files in OpenPencil?';
 	const refs = f.send(flow,
 		{ kind: 'background', title: 'Local design checks', summary: 'Agents use a local canvas.', sections: [{ heading: 'Tests', body: 'Test files need access.' }], sources: ['Local test log'] },
 		...Array.from({ length: 20 }, (_, i) => ({ kind: 'assumed', decision: `Delivery choice ${i + 1}`, pick: i ? `Keep test ${i}.` : 'One pull request.', why: 'The changes ship together.', example: i ? undefined : 'one pull request' })),
 		round('The test needs permission.', ...earlier, answer('drive', 'Restart the drive so check 6 can run?', 'Yes, now'), q('open', permission)),
-		...earlier.map(item => pick(item.ref)), pick('drive'));
+		...earlier.map((item, i) => i === 9 ? words(item.ref, 'please use pikpak cli', { outcome: 'resolved', basis: 'please use pikpak cli', decision: 'The agent uses PikPak’s own tool.' }) : pick(item.ref)), pick('drive'));
 	const next = f.send(flow, round('The drive is back.',
 		answer('allow', permission, 'I click Allow', { again: refs.open, brief: { asked_again_because: 'The test still needs permission.' } }),
 		answer('clicked', 'Did OpenPencil ask, and what did you click?', 'I clicked Allow'),

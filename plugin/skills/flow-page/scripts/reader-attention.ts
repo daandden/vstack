@@ -27,11 +27,17 @@ const waitingOrder = (item: { timestamp: number }) => Number.isFinite(item.times
 
 type WaitStop = { id: string; title: string; stop: SessionStop; time: string; timestamp: number };
 type WaitQuestion = ReturnType<typeof waitingQuestion<Pick<Question, "id" | "title" | "round" | "clears">>>;
+type WaitBlocker = { id: string; title: string; blocker: Blocker; time: string; timestamp: number };
 
+/** An ended session comes first, then a blocker only the user can clear, an open question, and any other blocker. */
+const urgency = (item: WaitQuestion | WaitStop | WaitBlocker) =>
+  "stop" in item ? 0 : "q" in item ? 2 : item.blocker.user ? 1 : 3;
+
+/** The one order that the status line, its link, the Needs you pill, and the menus share: by urgency, then oldest first. */
 export function mergeWaiting<T extends WaitQuestion>(items: T[], blockers: Blocker[], rounds: ReadonlyMap<string, Round>, stops: WaitStop[]) {
   const covering = new Map<string, T>();
   for (const item of items) if (item.q.clears && !covering.has(item.q.clears)) covering.set(item.q.clears, item);
-  const queue: (T | WaitStop | { id: string; title: string; blocker: Blocker; time: string; timestamp: number })[] = [...items, ...stops];
+  const queue: (T | WaitStop | WaitBlocker)[] = [...items, ...stops];
   const covered = new Set<string>();
   for (const blocker of blockers) {
     if (blocker.resolved) continue;
@@ -39,6 +45,6 @@ export function mergeWaiting<T extends WaitQuestion>(items: T[], blockers: Block
     else queue.push({ id: blocker.id, title: blocker.text, blocker, time: blocker.opened, timestamp: Date.parse(blocker.opened) });
   }
   const seq = (item: typeof queue[number]) => ("q" in item ? rounds.get(item.q.round)?.seq : "blocker" in item ? item.blocker.seq : undefined) ?? Infinity;
-  queue.sort((a, b) => waitingOrder(a) - waitingOrder(b) || seq(a) - seq(b));
-  return { queue, covering, covered, oldest: queue[0], count: queue.length };
+  queue.sort((a, b) => urgency(a) - urgency(b) || waitingOrder(a) - waitingOrder(b) || seq(a) - seq(b));
+  return { queue, covering, covered, first: queue[0], count: queue.length };
 }

@@ -22,7 +22,7 @@
 .history :deep(.fold-label) { white-space: normal; overflow-wrap: anywhere; }
 .history :deep([data-slot="collapsible-trigger"][aria-current]:not(:focus-visible)) { background: transparent; }
 .history :deep([aria-current]:not(:focus-visible, [data-open]) > .fold-label) { font-weight: normal; }
-.history :deep(.fold-label:has(> .history-number)) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1ch; }
+.history :deep(.fold-label:has(> .history-number)) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1ch; align-items: baseline; }
 .history :deep(.history-number) { color: var(--color-subtext0); font-weight: normal; font-size: var(--text-small); min-inline-size: 3.6ch; }
 .history :deep(.fold-label code) { padding-inline: var(--spacing-1); }
 .history.reader-card :deep(.fold-count), .history :deep(.linked-outcome) {
@@ -49,6 +49,11 @@
   .history :deep(:is(.history-line, .question-history, .finished-row) > [data-slot="collapsible-trigger"]) { grid-template-columns: 1ch minmax(0, 1fr); }
   .history :deep(.linked) { display: block; }
   .history.reader-card :deep(.fold-count), .history :deep(.linked-outcome) { grid-column: 2; padding-inline-start: 13px; }
-  .history :deep(.linked-outcome) { margin-inline-start: var(--indent); }
+  .history.reader-card :deep(.fold-count:not([data-state])) { padding-inline-start: 0; }
+  .history :deep(.linked > [data-slot="collapsible-trigger"]) { min-block-size: 0; padding-block-end: 0; }
+  .history :deep(.linked-outcome) { margin-inline-start: var(--indent); padding-block-start: 0; }
+  .history.reader-card :deep([data-slot="collapsible-trigger"]:has(.history-number) > .fold-count), .history :deep(:has(> * > .fold-label > .history-number) > .linked-outcome) {
+    padding-inline-start: calc(13px + 1ch + 3.6ch * 12 / 14);
+  }
 }
 </style>

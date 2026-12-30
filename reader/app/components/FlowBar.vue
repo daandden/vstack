@@ -32,7 +32,7 @@ function openWaiting(id: string) {
       <Button v-if="page.attention" class="needs-you" @click="openWaiting(page.attention.target)">{{ page.attention.label }}</Button>
       <BarMenu name="Stages" icon="i-lucide-layers-2" hotkey="m"><StagesMenu :flow="flow" /></BarMenu>
       <BarMenu name="Contents" icon="i-lucide-list" hotkey="g"><ContentsMenu :flow="flow" /></BarMenu>
-      <BarMenu name="Reader" icon="i-lucide-sliders-horizontal"><ReaderSettings :flow="flow" /></BarMenu>
+      <BarMenu name="Reader" icon="i-lucide-sliders-horizontal"><ReaderSettings /></BarMenu>
     </div>
   </nav>
 </template>

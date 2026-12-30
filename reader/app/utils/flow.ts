@@ -29,7 +29,6 @@ export type ReadingSection =
   | { type: "round"; id: string; round: Round; blocks: Entry[] }
   | { type: "assumed"; id: string; blocks: Entry[]; count: number }
   | { type: "entry"; id: string; block: Entry };
-export type ContentsRow = { id: string; label: string; number?: number; hint?: string; waiting?: boolean };
 type StageEntries = { historical: Entry[]; publications: Entry[] };
 type WaitingItem = ReturnType<typeof waitingQuestion<QuestionView>>;
 type WaitingStage = { stage: StageView; name: string; items: WaitingItem[]; count: number; stop?: SessionStop };
@@ -168,7 +167,6 @@ export function flowOf({ next, reading, ...content }: Content) {
     }).map(topic => ({ topic, anchor: `topics:${topic.id}` })),
     topicHistory: stageless.map(block => ({ id: block.id, label: blockLabel(index, block), block })),
     summaries,
-    stageGroups: projectStageGroups(index.stages, waiting.byStage),
     visit: projectVisit(index, reading),
     progressLists: projectProgress(index.progress),
   };
@@ -183,11 +181,10 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
   const stopped = stops.find(item => item.id === tab) ?? stops[0];
   const picker = reportedQuestion(flow, tab, pickers);
   const focused = selected ? flow.question.get(selected) : picker;
-  const question = focused && focused.open ? focused : waiting.byStage.get(tab)?.items[0]?.q ?? waiting.items[0]?.q;
+  const question = focused && focused.open ? focused : waiting.byStage.get(tab)?.items[0]?.q ?? waiting.queue.find(item => "q" in item)?.q;
   const reading = picker && focused?.open && picker.id !== focused.id && picker.round === focused.round
     ? flow.questions.indexOf(focused) > flow.questions.indexOf(picker) ? "ahead" : "back" : undefined;
-  const action = flow.progress.blockers.find(b => b.user && !b.resolved);
-  const blocker = action ?? waiting.queue.find(item => "blocker" in item)?.blocker;
+  const blocker = waiting.first && "blocker" in waiting.first ? waiting.first.blocker : undefined;
   const owner = question ? flow.stage.get(question.stage) : stage ?? flow.activeStage ?? flow.stages.at(-1);
   const review = reviewStatus(owner);
   const latest = owner?.results.at(-1);
@@ -213,11 +210,8 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
       : !stage && shippedOn(flow) ? { shipped: shippedOn(flow), sentence: owner.result ?? owner.status?.sentence } : finishedStatus(owner),
   });
   const lifecycle = !!closed || !!stopped || status.lead === reopened?.lead;
-  if (view === "Overview" && !failure && !closed) {
-    if (stopped) status.open = { id: stopped.id, label: `Open ${flow.stage.get(stopped.id)!.label}` };
-    else if (blocker) status.open = action ? { id: `${action.id}-action`, label: `Open ${flow.stage.get(action.stage)!.label}` } : { id: blocker.id, label: "See what it holds up" };
-    else if (question) status.open = { id: question.id, label: `Open ${owner!.label} Q${question.q}` };
-  }
+  const first = waiting.first && waitingLink(flow, waiting.first);
+  if (view === "Overview" && !failure && !closed) status.open = first;
   return {
     title: flow.flow.title, view, goal: flow.flow.goal, status, lifecycle,
     shippedInStatus: !stage && !closed && status.state === "finished",
@@ -228,8 +222,14 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
     update: failure || !update ? undefined : update === "ready"
       ? "A newer version of this page loads when you move to another entry or reload."
       : "A reader update is waiting until this page can save where you were.",
-    attention: waiting.oldest ? { label: `Needs you · ${waiting.count}`, target: stopped ? stopped.id : action ? `${action.id}-action` : waiting.oldest.id } : undefined,
+    attention: first && { label: `Needs you · ${waiting.count}`, target: first.id },
   };
+}
+
+function waitingLink({ stage }: Flow, item: Flow["waiting"]["queue"][number]) {
+  if ("stop" in item) return { id: item.id, label: `Open ${stage.get(item.id)!.label}` };
+  if ("q" in item) return { id: item.id, label: `Open ${stage.get(item.q.stage)!.label} Q${item.q.q}` };
+  return item.blocker.user ? { id: `${item.id}-action`, label: `Open ${stage.get(item.blocker.stage)!.label}` } : { id: item.id, label: "See what it holds up" };
 }
 
 export type ReaderPage = ReturnType<typeof pageFor>;
@@ -271,14 +271,11 @@ export const isDecided = (q: QuestionView) => q.answer.state === "picked" || q.a
 function projectDecided(stages: StageView[]) {
   const groups = [];
   const assumed = [];
-  const stageCounts = new Map<string, { results: number; decisions: number; terms: number }>();
+  const stageCounts = new Map<string, { results: number; decisions: number }>();
   let count = 0;
   for (const stage of stages) {
     const questions = stage.asked.filter(isDecided);
-    stageCounts.set(stage.id, {
-      results: stage.results.length, decisions: questions.length,
-      terms: stage.asked.reduce((n, q) => n + (q.terms?.length ?? 0), 0),
-    });
+    stageCounts.set(stage.id, { results: stage.results.length, decisions: questions.length });
     if (questions.length) groups.push({ stage, questions });
     count += questions.length;
     for (const pick of stage.assumed) assumed.push({ stage, pick });
@@ -287,33 +284,12 @@ function projectDecided(stages: StageView[]) {
 }
 
 function projectStageEntries(flow: FlowIndex, stage: StageView, blocks: StageEntries, openEntry?: Entry) {
-  const finished = stage.state === "finished";
-  const contents: ContentsRow[] = [];
-  for (const group of [blocks.historical, blocks.publications]) {
-    let decisions: Entry | undefined, background: Entry | undefined;
-    for (let i = 0; i < group.length; i++) {
-      const block = group[i]!;
-      if (block.kind === "assumed") {
-        if (finished) { decisions ??= block; continue; }
-        let count = 1;
-        while (group[i + 1]?.kind === "assumed") { i++; count++; }
-        contents.push({ id: block.id, label: `${count} ${count === 1 ? "decision" : "decisions"} the agent made` });
-      } else if (block.kind === "question") {
-        const q = flow.question.get(block.id)!;
-        if (q.latest && (finished || !flow.latestAttempt.has(q.id))) contents.push({ id: q.id, number: q.q, label: q.title, waiting: q.open });
-      } else if (finished && block.kind === "background") {
-        background = block;
-      } else contents.push({ id: block.id, label: blockLabel(flow, block) });
-    }
-    if (decisions) contents.push({ id: decisions.id, label: "Agent decisions" });
-    if (background) contents.push({ id: background.id, label: "Background" });
-  }
   const only = blocks.publications.length === 1 && flow.question.get(blocks.publications[0]!.id);
   const singleAnswer = !!only && !only.again && only.answer.state === "picked"
     && !only.answer.notes?.length && only.answer.response?.text === undefined;
   const work = runningWork(flow, stage);
   if ((work || stage.answers || stage.asked.length > 10) && stage.results.some(r => r.id === openEntry?.id && r.shape === "timeline")) openEntry = undefined;
-  return { ...blocks, openEntry, contents, singleAnswer: singleAnswer && !work, work };
+  return { ...blocks, openEntry, singleAnswer: singleAnswer && !work, work };
 }
 
 function readingSections(flow: Flow, entries: Entry[]): ReadingSection[] {
@@ -437,26 +413,6 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
   };
 }
 
-function projectStageGroups(stages: StageView[], byStage: ReadonlyMap<string, WaitingStage>) {
-  const waiting: WaitingStage[] = [];
-  const working: StageView[] = [], pending: StageView[] = [];
-  const finished = new Map<string, StageView[]>();
-  for (const stage of stages) {
-    const queue = byStage.get(stage.id);
-    if (queue) waiting.push(queue);
-    else if (stage.state === "in-progress") working.push(stage);
-    else if (stage.state === "not-started") pending.push(stage);
-    else {
-      const ticket = stage.ticket?.replace(/^#/, "") ?? "";
-      const group = finished.get(ticket);
-      if (group) group.push(stage);
-      else finished.set(ticket, [stage]);
-    }
-  }
-  return { waiting, working, pending, finished };
-}
-
-
 function projectProgress(progress: Content["progress"]) {
   const tasks = new Map(progress.tasks.map(task => [task.id, task]));
   const blockers = new Map(progress.blockers.map(blocker => [blocker.id, blocker]));
@@ -551,17 +507,19 @@ export function changesSinceVisit(flow: Flow, seen: Visit): VisitRow[] {
   });
   const questions = flow.wayfinder && flow.stage.get(flow.wayfinder.stage)?.skill === "wayfinder";
   const named = new Set<string>();
+  const halted = (stage?: string) => flow.closed || !!stage && !!flow.waiting.byStage.get(stage)?.stop;
   for (const { id, state, title, url, own } of tickets) {
     named.add(title);
-    const [news, dot] = TICKET_NEWS[state];
+    const [news, dot] = state === "claimed" && halted(flow.wayfinder!.stage) ? ["stopped", "unknown"] : TICKET_NEWS[state];
     const href = own ? `#${own.id}` : /^https?:/i.test(url) ? url : "#overview:stands";
     rows.push({ id: `ticket:${id}`, order: 1, state: dot, href, ...(questions
       ? { label: title, number: ticketId(id), text: state === "resolved" ? "decided" : news.replace(/^is /, "") }
       : { label: `${title} ${news}`, text: ticketId(id) }) });
   }
-  for (const { id, title, state } of flow.progress.tasks) {
+  for (const { id, title, state, stage } of flow.progress.tasks) {
     if (named.has(title) || !changed(id, state, state === "pending")) continue;
-    rows.push({ id, order: 2, label: title, text: TASK_LABELS[state]!.toLowerCase(), state: TASK_NEWS[state], href: `#${id}` });
+    const stopped = state === "active" && halted(stage);
+    rows.push({ id, order: 2, label: title, text: stopped ? "stopped" : TASK_LABELS[state]!.toLowerCase(), state: stopped ? "unknown" : TASK_NEWS[state], href: `#${id}` });
   }
   return rows.sort((a, b) => a.order - b.order);
 }
@@ -655,7 +613,7 @@ export function askLabel(flow: Pick<FlowIndex, "question" | "questions">, id: st
   return count > 1 ? `Q${q.q} (attempt ${attempt})` : `Q${q.q}`;
 }
 
-function blockLabel(flow: FlowIndex, b: ReadingBlock): string {
+export function blockLabel(flow: FlowIndex, b: ReadingBlock): string {
   const st = b.stage ? flow.stage.get(b.stage) : undefined;
   if (b.kind === "question") return flow.question.get(b.id)?.title ?? b.id;
   if (b.kind === "result") {

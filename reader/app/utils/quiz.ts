@@ -67,7 +67,7 @@ export function quizFor(r: ResultView, flow: Flow, pickers: PickerPresence[]) {
   const title = live ? questions[current]!.prompt : answered > 1
     ? `${count(right)} of ${count(answered).toLowerCase()} answers ${right === 1 ? 'was' : 'were'} right` : r.title;
   return {
-    title, rows, earlier, optional: live ? !!flow.waiting.oldest : answered < questions.length,
+    title, rows, earlier, optional: live ? !!flow.waiting.first : answered < questions.length,
     meta: live ? `question ${current + 1} of ${questions.length}` : r.captured && shortReadingTime(r.captured),
   };
 }

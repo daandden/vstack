@@ -4,9 +4,9 @@ Read this reference when navigating the page or explaining its keyboard controls
 
 The Flow title in the bar links to **Overview**. The bar also names the current view. A Stage uses its recorded ticket title when available. Hover a truncated name to read it in full.
 
-The **Needs you** pill counts open questions and blockers that no question covers in this Flow. If only you can clear a blocker, press the pill to see the steps, what the agent tried and which work waits. If omp closed the agent's session before its Stage was finished, the pill counts that too and opens the Stage. Otherwise it opens the oldest waiting item, even in another Stage. The pill disappears when nothing waits on you in this Flow.
+The **Needs you** pill counts open questions and blockers that no question covers in this Flow. If only you can clear a blocker, press the pill to see the steps, what the agent tried and which work waits. If omp closed the agent's session before its Stage was finished, the pill counts that too and opens the Stage. The pill opens a stopped session first, then a blocker that only you can clear, then an open question, then any other blocker. Within each kind it opens the oldest, even in another Stage. The pill disappears when nothing waits on you in this Flow.
 
-A link with no fragment opens **Overview**. Every view starts with the recorded goal, if any, and one status line that says what needs your attention. On the Overview, that line links to the question, blocker or stopped Stage it names.
+A link with no fragment opens **Overview**. Every view starts with the recorded goal, if any, and one status line that says what needs your attention. On the Overview, that line names the same item as the pill and links to it.
 
 The Overview lets you catch up on the whole task:
 
@@ -42,13 +42,13 @@ When a content update publishes a new open question in the Focused Stage, the pa
 
 On Overview and Topics, `n` uses the Flow-wide order: newest in-progress Stage first, then older in-progress Stages. Once it opens a question's Stage tab, the next `n` stays in that Stage. Finished Stages, retired questions, settled answers, and superseded asks are excluded in both cases. Stage labels include ticket ids when known. Unticketed repeats get distinct labels.
 
-Choose **Stages** or press `m` to open **Overview**, **Topics**, or a Stage. The menu puts Stages that need you first, followed by those an agent is working on, not-started Stages, and finished Stages grouped by ticket.
+Choose **Stages** or press `m` to open **Overview**, **Topics**, or a Stage. The menu lists the Stages from oldest to newest, each with its result or current state. The last line names the planned steps. A Stage that waits for you names its open questions.
 
-Choose **Contents** or press `g` to list the parts of the current view in reading order. Only waiting rows say **waiting**. Choose an entry to open its exact fragment, including inside a fold.
+Choose **Contents** or press `g` to list the parts of the current view in page order. Each question shows its answer, and a link leads to a later question that changed it. While a round is open, the menu says which question is in the picker now and which comes next. If the picker does not report its question, every open question says **waits for you**. Choose an entry to open it, including inside a fold.
 
-Choose **Reader** to inspect the revision, switch the theme, or turn off single-key shortcuts. The theme follows the system preference until you pick **Light** or **Dark**. The browser remembers your choice.
+Choose **Reader** to switch the theme or turn single keys off. The theme follows the system preference until you pick **Light** or **Dark**. The browser remembers your choice.
 
-Use `j` and `k`, or the down and up arrows, to move through menu rows. Enter follows the focused row. Escape or a click outside a menu closes it. With menus closed, `j` and `k` move between reading stops, and `h` and `l` move between views without wrapping. These shortcuts do not interrupt text entry or media controls.
+Use `j` and `k`, or the down and up arrows, to move through menu rows. Enter follows the focused row. Escape or a click outside a menu closes it, and focus returns to where it was. With menus closed, `j` and `k` move between reading stops, and `h` and `l` move between views without wrapping. These shortcuts do not interrupt text entry or media controls.
 
 Diagrams keep their label size on a narrow page. A diagram can have a separate narrow drawing. Otherwise the page lists the parts of a flowchart in arrow order. Scroll inside a wide historical drawing or focus it and use the arrow keys.
 

@@ -25,7 +25,7 @@ export const account = {
 	],
 };
 
-const round = (ahead: boolean): ScreenFixture => f => {
+export const round = (ahead: boolean): ScreenFixture => f => {
 	const flow = f.open('UI SDK and OpenPencil', 'implement-spec', 'agents build web pages with UI SDK and hand over designs from OpenPencil.', now);
 	const refs = f.send(flow, { kind: 'round', now, questions: [sessions, account] });
 	const url = new URL(flow.live.url);

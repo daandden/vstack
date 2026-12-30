@@ -52,7 +52,7 @@ test("a quiz follows the picker without blocking work or hiding real requests", 
     cli(["submit"], round(question("release")));
     await status.filter({ hasText: "You decide." }).waitFor();
     await page.getByRole("button", { name: "Needs you · 1" }).waitFor();
-    cli(["submit"], { kind: "blocker", text: "Sign in on your Mac." });
+    cli(["submit"], { kind: "blocker", text: "Sign in on your Mac.", user: { title: "Sign in", steps: ["Open Settings."], tried: ["Asked again."], safe: "Nothing is lost." } });
     await status.filter({ hasText: "Sign in on your Mac." }).waitFor();
     await page.getByRole("button", { name: "Needs you · 2" }).waitFor();
     await page.goto(`${flow.live.url}#result-1`);

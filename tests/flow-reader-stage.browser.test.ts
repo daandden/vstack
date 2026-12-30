@@ -77,7 +77,7 @@ const capture = async (page: Page, frame: string, theme: "light" | "dark", heigh
   } finally { await cdp.detach(); }
 };
 
-const bridge = (page: Page, label: string, action: "press" | "setOpen" | "setChecked", value = true) => page.evaluate(async ({ label, action, value }) => {
+const bridge = (page: Page, label: string, action: "press" | "setOpen", value = true) => page.evaluate(async ({ label, action, value }) => {
   const agent = (window as unknown as { flowReaderAgent: ReaderAgent }).flowReaderAgent;
   const entry = agent.snapshot().find(entry => entry.label === label || entry.label?.startsWith(`${label} `));
   if (!entry) throw new Error(`Agent cannot find ${label}: ${JSON.stringify(agent.snapshot())}`);
@@ -106,17 +106,15 @@ test("the agent can open menu destinations and change reader preferences without
     expect((await bridge(page, "Reader", "setOpen")).ok).toBe(true);
     expect((await bridge(page, "Dark", "press")).ok).toBe(true);
     expect(await page.locator("html").getAttribute("data-theme")).toBe("dark");
-    expect((await bridge(page, "Single-key shortcuts", "setChecked", false)).ok).toBe(true);
+    expect((await bridge(page, "Turn off", "press")).ok).toBe(true);
     await page.keyboard.press("Escape");
     await page.reload();
     await page.getByRole("heading", { name: "Why the report changed", exact: true }).waitFor();
     await page.keyboard.press("g");
     expect(await page.getByRole("dialog", { name: "Contents" }).count()).toBe(0);
     await page.getByRole("button", { name: "Reader", exact: true }).click();
-    expect(await page.getByRole("dialog", { name: "Reader" }).getByText("Next thing that needs you", { exact: false }).isVisible()).toBe(true);
-    const shortcuts = page.getByRole("switch", { name: "Single-key shortcuts" });
-    expect(await shortcuts.getAttribute("aria-checked")).toBe("false");
-    await shortcuts.click();
+    expect(await page.getByRole("dialog", { name: "Reader" }).getByText("next thing that needs you", { exact: false }).isVisible()).toBe(true);
+    await page.getByRole("button", { name: "Turn on single keys" }).click();
     await page.keyboard.press("Escape");
     await page.keyboard.press("g");
     await page.getByRole("dialog", { name: "Contents" }).waitFor();

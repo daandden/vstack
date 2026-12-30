@@ -52,5 +52,4 @@ small { font-size: var(--text-small); line-height: var(--leading-small); color: 
 .exchange .interpretation { border-color: var(--color-teal-text); }
 .interpretation strong { color: var(--color-teal-text); }
 .story :deep(code) { padding-inline: var(--spacing-1); }
-@media (width <= 560px) { small { white-space: normal; } }
 </style>

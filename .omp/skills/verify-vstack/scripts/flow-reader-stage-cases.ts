@@ -600,8 +600,8 @@ async function menus(f: Fixture) {
 	await f.view('stages', 1100, current, async page => { await accessFigure(page); await openMenu('Stages')(page); }, { check: async page => {
 		const panel = page.getByRole('dialog', { name: 'Stages', exact: true });
 		await filledMenu(page, 'Stages');
-		await panel.getByText('9 more', { exact: true }).waitFor();
-		await panel.getByText('active now', { exact: true }).waitFor();
+		if (await panel.getByRole('region', { name: 'Stages, oldest first' }).getByRole('link').count() !== 13) throw Error('Stages does not list every Stage');
+		await panel.getByText('in progress', { exact: true }).waitFor();
 	} });
 
 	// The editorial menus: a #612 ticket group, a Stage that continues another, a not-started Stage, a crumb and a reopened Flow.
@@ -628,13 +628,13 @@ async function menus(f: Fixture) {
 	const editorialCurrent = url(editorial, waiting.access);
 	await f.view('editorial-stages', 988, editorialCurrent, openMenu('Stages'), { check: async page => {
 		const panel = page.getByRole('dialog', { name: 'Stages', exact: true });
-		for (const text of ['Finished · #612 UI SDK recipe', 'Finished · no ticket', 'continues To spec']) await panel.getByText(text, { exact: true }).waitFor();
-		await panel.getByText(/^open.?pr$/i).waitFor();
+		await panel.getByText('needs you · Q1, Q2', { exact: true }).waitFor();
+		if (await panel.getByText('UI SDK recipe', { exact: true }).count() !== 4) throw Error('The Stages of ticket 612 do not name it');
+		await panel.getByRole('link', { name: /^open.?pr$/i }).waitFor();
 	} });
 	await f.view('reader', 988, url(editorial), openMenu('Reader'), { check: async page => {
 		const panel = page.getByRole('dialog', { name: 'Reader', exact: true });
-		await panel.getByText(/^Revision \d+/).waitFor();
-		await panel.getByText('vstack · reader rewrite', { exact: false }).waitFor();
+		await panel.getByText('Single keys are on', { exact: true }).waitFor();
 	} });
 	await f.view('narrow', 988, editorialCurrent, async page => {
 		const bar = page.getByRole('navigation', { name: 'Flow navigation' });

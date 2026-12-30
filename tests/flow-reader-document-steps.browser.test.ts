@@ -63,7 +63,7 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     expect(await page.locator(`#${seeded.refs.runbook}-citations-row`).getByText("[1]", { exact: false }).count()).toBeGreaterThan(0);
     await stagesButton(page).click();
     const stages = page.getByRole("dialog", { name: "Stages", exact: true });
-    expect(await stages.getByText("active now", { exact: true }).isVisible()).toBe(true);
+    expect(await stages.getByText("in progress", { exact: true }).isVisible()).toBe(true);
     await page.keyboard.press("Escape");
     await stages.waitFor({ state: "hidden" });
     const proof = process.env.FLOW_READER_EVIDENCE;

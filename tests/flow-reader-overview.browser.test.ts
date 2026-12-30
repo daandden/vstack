@@ -74,6 +74,12 @@ test("only a later visit lists what changed, with the new state of each ticket a
     expect(await section(again, news).count()).toBe(0);
     cli(["submit"], { ...cards("live", card("live")), title: "A live finding" });
     await section(again, news).getByText("A live finding").waitFor();
+    await again.close();
+    cli(["submit"], { kind: "wayfinder", tickets: [{ ...tickets[0], state: "resolved" }, { ...tickets[1], state: "claimed" }, ticket("9", "Rank matches", "claimed")] });
+    cli(["session", "ended"]);
+    const stopped = await visit();
+    await section(stopped, news).getByText("Rank matches stopped").waitFor();
+    expect(await text(stopped, news)).not.toContain("in progress");
   } finally { await context.close(); }
 }, 30_000);
 

@@ -28,7 +28,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
   <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
     <p v-if="separateResult">{{ separateResult }}</p>
     <StageActions v-if="entries.work" :actions="entries.work.actions" />
-    <section v-if="entries.history && (stage.meaning || entries.history.changes.length)" class="reader-card meaning" aria-label="What it means now">
+    <section v-if="entries.history && (stage.meaning || entries.history.changes.length)" :id="`${stage.id}-meaning`" class="reader-card meaning" aria-label="What it means now">
       <div class="section-label">What it means now</div>
       <ul>
         <li v-for="line in stage.meaning" :key="line" v-html="inline(line)" />
@@ -38,7 +38,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       </ul>
     </section>
     <ReadingEntry v-if="entries.questionFirst && entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
-    <StageWork v-if="entries.work" :work="entries.work" />
+    <StageWork v-if="entries.work" :work="entries.work" :stage="stage.id" />
     <section v-if="entries.answerHeading || entries.answers.length" class="answers" :class="{ 'reader-card': !entries.singleAnswer }" :aria-label="entries.answerHeading ?? 'Answers'">
       <div v-if="entries.answerHeading" class="section-label">{{ entries.answerHeading }}</div>
       <ReviewRow v-if="entries.older" :id="entries.older.id" :label="entries.older.label" :count="entries.older.count" state="picked">

@@ -29,7 +29,9 @@ const returning = (url: string, change: () => void) => async (page: Page) => {
 function build(f: Build, flow: Receipt) {
 	f.send(f.stage(flow, 'compare-attempts'), finish('Plan C won'));
 	const prototype = settled(3, 'prototype');
-	f.send(f.stage(flow, 'prototype'), round('The prototype works.', ...prototype.questions), ...prototype.picks, finish('use PikPak’s own tool', ['The build uses it.']));
+	const stage = f.stage(flow, 'prototype');
+	const { 'prototype-2': through } = f.send(stage, round('The prototype works.', ...prototype.questions), ...prototype.picks);
+	f.send(stage, { kind: 'status', sentence: 'PikPak’s own tool works.', answers: { through, result: 'use PikPak’s own tool' } }, finish('PikPak’s own tool works', ['The build uses it.']));
 	const spec = f.stage(flow, 'to-spec');
 	const refs = f.send(spec, doc('spec', 'Spec: UI SDK and OpenPencil'));
 	f.send(spec, finish('spec #616, third version'));
@@ -40,8 +42,8 @@ const tickets = (states: string[], waits_for?: string) => ([
 	['618', 'UI SDK skill', []], ['619', 'UI SDK in web guidance', ['618']], ['620', 'OpenPencil design work', ['618']], ['621', 'Design files in PikPak', ['620']],
 ] as const).map(([id, title, blockers], i) => ({ id, title, blockers, url: `https://example.test/issues/${id}`, state: states[i], ...(id === '621' ? { waits_for } : {}) }));
 
-const running: ScreenFixture = f => {
-	const { flow, ids, second } = settledDesign(f, 'use UI SDK and PikPak');
+export const running: ScreenFixture = f => {
+	const { flow, ids, second, keys } = settledDesign(f, 'use UI SDK and PikPak');
 	const spec = build(f, flow);
 	const now = 'which PikPak keys we use, because the key meant only for reading can upload.';
 	const stage = f.stage(flow, 'implement-spec');
@@ -53,6 +55,12 @@ const running: ScreenFixture = f => {
 		{ kind: 'wayfinder', tickets: tickets(['resolved', 'resolved', 'claimed', 'claimed'], 'keys') },
 		{ kind: 'task', title: 'Build the four tickets', state: 'active' });
 	nameSkills(f.home, flow.flow, ids.name!, second.design!);
+	// The agreed Stages menu holds a finished Stage from before its result was recorded.
+	editStoredFlow(f.home, flow.flow, state => {
+		const [grill] = state.stages;
+		grill!.answers = { through: keys, result: grill!.result! };
+		delete grill!.result;
+	});
 	return {
 		url: flow.live.url,
 		diagram: { agreed: '.only-w svg', reader: '.tickets .diagram' },

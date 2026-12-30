@@ -102,8 +102,8 @@ The driver sets the viewport in CSS pixels. Check each fixture separately in bot
 | `overview/expanded` | 880×1320 | Both | Waiting question in the status line, ticket rows, four changes, agent decisions, and Progress open |
 | `overview/progress-not-seen`, `progress-not-set-up`, `progress-unreadable` | 880×1320 | Both | Progress distinguishes unseen, unconfigured, and unreadable observations |
 | `overview/progress-task-active`, `progress-task-skipped`, `progress-task-inapplicable` | 880×1320 | Both | Progress shows each recorded task state |
-| `menus/contents` | 880×1100 | Both | Current and waiting rows |
-| `menus/stages` | 880×1100 | Both | Waiting, working, and finished Stages |
+| `menus/contents` | 880×1100 | Both | Current row, open round, and answers |
+| `menus/stages` | 880×1100 | Both | All Stages from oldest to newest with results and states |
 | `menus/editorial-stages`, `editorial-contents`, `reader` | 880×988 | Both | Stages, Contents, and Reader open separately |
 | `menus/narrow` | 400×988 | Both | Narrow bar and menus |
 | `results/background`, `topic`, `summary` | 880×916 | Both | Background, Topic note, and Summary each open |

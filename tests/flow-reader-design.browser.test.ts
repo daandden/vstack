@@ -131,9 +131,13 @@ test('a page state includes its surrounding page colour but not the border aroun
 	const frame = '<body style="margin:0;background:navy"><main><div><p>Reading</p><div style="border:1px solid grey"><div>Saved</div></div></div></main></body>';
 	const agreed = await render(frame, 'Reading');
 	const { width, height } = agreed.crop!;
-	const reader = `<body style="margin:0;background:navy;width:${width}px;height:${height}px"><div>Saved</div></body>`;
-	expect(compare(agreed, await render(reader))).toEqual([]);
-	expect(compare(agreed, await render(reader.replace('navy', 'red'))).map(f => f.kind)).toContain('colour');
+	const viewport = page.viewportSize()!;
+	await page.setViewportSize({ width, height });
+	try {
+		const reader = '<body style="margin:0;background:navy"><div>Saved</div></body>';
+		expect(compare(agreed, await render(reader))).toEqual([]);
+		expect(compare(agreed, await render(reader.replace('navy', 'red'))).map(f => f.kind)).toContain('colour');
+	} finally { await page.setViewportSize(viewport); }
 });
 
 test('does not let baseline HTML reach even a loopback resource', async () => {

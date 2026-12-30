@@ -186,8 +186,6 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
       await page.getByLabel("Catch-up").getByText(/^Closed on \d+/).waitFor({ timeout: 5000 });
       expect(await page.getByLabel("Catch-up").getByRole("status").count()).toBe(1);
       await capture(page, `closed/${theme}`);
-      await (await openReader(page)).getByText(/^closed /).waitFor();
-      await page.keyboard.press("Escape");
       await openProgress(page);
       await page.getByRole("region", { name: "Delivery observations and reports" }).getByText(/^Git(?: ·|$)/).waitFor();
       await page.getByRole("button", { name: /^Wanted end:/ }).click();
@@ -209,13 +207,12 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
     try {
       const page = await context.newPage();
       await page.goto(`${reopened.live.url}#overview`);
-      await (await openReader(page)).getByText(/^reopened /).waitFor();
-      await page.keyboard.press("Escape");
+      await page.getByLabel("Catch-up").getByText(/^Opened again on /).waitFor();
       await openProgress(page);
       await page.getByRole("button", { name: /^Wanted end:/ }).click();
       expect(await page.getByRole("region", { name: "Authored progress" }).innerText()).toContain("Complete: every task is settled");
       await stagesButton(page).click();
-      expect(await page.getByRole("dialog", { name: "Stages" }).getByRole("region", { name: "Agent working" }).getByRole("link", { name: /^Implement\b/ }).getAttribute("href")).toBe(`#${reopened.stage}`);
+      expect(await page.getByRole("dialog", { name: "Stages" }).getByRole("link", { name: "Implement in progress", exact: true }).getAttribute("href")).toBe(`#${reopened.stage}`);
       await capture(page, `reopened/${theme}`);
     } finally { await context.close(); }
   }
@@ -272,7 +269,6 @@ test("the offline reader foundation keeps Catppuccin shell, navigation and diagr
     expect(await page.getByRole("link", { name: "Open Implement Q1" }).getAttribute("href")).toBe(`#${submitted.refs.choice}`);
     expect(await page.getByRole("contentinfo").count()).toBe(0);
     const settings = await openReader(page);
-    expect(await settings.getByText(`Revision ${submitted.revision}`, { exact: true }).isVisible()).toBe(true);
     await settings.getByRole("group", { name: "Color theme" }).waitFor();
     await page.keyboard.press("Escape");
     expect(await page.getByRole("link", { name: "Reader foundation", exact: true }).innerText()).toBe("Reader foundation");
@@ -469,12 +465,10 @@ test("Flow lifecycle notices remain outside the Overview goal", async () => {
   const page = await browser.newPage();
   try {
     await page.goto(closed.live.url);
-    const settings = await openReader(page);
-    await settings.getByText(/^closed\b/i).waitFor();
+    await page.getByLabel("Catch-up").getByText(/^Closed on /).waitFor();
     expect(await page.getByLabel("Catch-up").getByText("Goal: Check the release before shipping.").isVisible()).toBe(true);
-    const reopened = cli(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "explain"]);
-    await settings.getByText(/^reopened\b/i).waitFor();
-    expect(await settings.getByText(`Revision ${reopened.revision}`, { exact: false }).isVisible()).toBe(true);
+    cli(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "explain"]);
+    await page.getByLabel("Catch-up").getByText(/^Opened again on /).waitFor();
     expect(await page.getByLabel("Catch-up").getByText("Goal: Check the release before shipping.").isVisible()).toBe(true);
   } finally {
     await page.close();

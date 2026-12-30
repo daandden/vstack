@@ -159,7 +159,10 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 				marks.push({ label: `diagram ${diagramNumber} paints`, colour: [...palette!].sort().join(' ') });
 			}
 		}
+		// The body paints the whole canvas when the root has no background, however short its own box is.
 		let background = ink(getComputedStyle(document.documentElement).backgroundColor);
+		if (background === '0,0,0,0') background = ink(getComputedStyle(document.body).backgroundColor);
+		if (!crop) marks.push({ label: 'block', rect: bounds(new DOMRect(0, 0, innerWidth, document.documentElement.scrollHeight)), colour: background });
 		if (crop) {
 			for (let parent: Element | null = root; parent; parent = parent.parentElement) {
 				background = ink(getComputedStyle(parent).backgroundColor);

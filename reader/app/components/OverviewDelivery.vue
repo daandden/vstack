@@ -5,7 +5,7 @@ defineProps<{ delivery: NonNullable<Overview["delivery"]>; dated?: boolean }>();
 </script>
 
 <template>
-  <section class="reader-card delivery" aria-label="What you have now">
+  <section id="overview:delivery" class="reader-card delivery" aria-label="What you have now">
     <div class="section-label">What you have now<template v-if="dated"> · shipped on {{ delivery.shipped }}</template></div>
     <ul v-if="delivery.lines || delivery.proof.length">
       <li v-for="line in delivery.lines ?? delivery.proof" :key="line" v-html="inline(line)" />
