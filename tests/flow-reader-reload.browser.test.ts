@@ -197,11 +197,19 @@ test("generation swaps refresh unchanged content and restore the reading positio
       return loaded && loaded !== old;
     };
     const proof = process.env.FLOW_READER_EVIDENCE;
+    const notice = "A newer version of this page loads when you move to another entry or reload.";
+    const reading = [page, bare, attempts, closedEvidence, closedChoices];
+    await Promise.all(reading.map(tab => tab.getByRole("status").filter({ hasText: notice }).waitFor({ timeout: 10_000 })));
+    expect(navigations).toBe(1);
+    expect(await historical.isVisible()).toBe(true);
+    expect(await evidenceSection.getAttribute("aria-expanded")).toBe("true");
     await Promise.all(waitingPages.map(async ({ waiting, colorScheme }) => {
+      await waiting.getByRole("status").filter({ hasText: notice }).waitFor();
+      await waiting.keyboard.press("h");
       await waiting.getByRole("status").filter({ hasText: "A reader update is waiting until this page can save where you were." }).waitFor({ timeout: 10_000 });
       expect(await waiting.locator('meta[name="flow-reader-generation"]').getAttribute("content")).toBe(before.readerGeneration);
-      expect(new URL(waiting.url()).hash).toBe(`#${retry}`);
-      expect(await waiting.getByRole("heading", { name: "Keep the original draft?", exact: true }).isVisible()).toBe(true);
+      expect(new URL(waiting.url()).hash).toBe("#overview");
+      expect(await waiting.getByRole("region", { name: "Overview", exact: true }).isVisible()).toBe(true);
       if (proof) {
         mkdirSync(proof, { recursive: true });
         await waiting.evaluate(() => scrollTo(0, 0));
@@ -210,11 +218,18 @@ test("generation swaps refresh unchanged content and restore the reading positio
         writeFileSync(join(proof, `update-waiting-${colorScheme}.aria.txt`), await waiting.locator("body").ariaSnapshot());
       }
       await waiting.evaluate(() => sessionStorage.removeItem("reader-fixture-quota"));
+      await waiting.keyboard.press("l");
     }));
+    await Promise.all(reading.map(tab => tab.reload()));
     await Promise.all([page, bare, attempts, closedEvidence, closedChoices, ...waitingPages.map(({ waiting }) => waiting)].map(async tab => {
       await tab.waitForFunction(generationChanged, before.readerGeneration, { timeout: 20_000 });
       await tab.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
     }));
+    for (const { waiting } of waitingPages) {
+      expect(new URL(waiting.url()).hash).toBe(`#${opened.stage}`);
+      expect(await waiting.getByRole("heading", { name: "Keep the original draft?", exact: true }).isVisible()).toBe(true);
+      expect(await waiting.evaluate(() => document.activeElement?.id)).toBe(opened.stage);
+    }
     expect({
       attempt: [await priorAttempt.isVisible(), await priorAttempt.evaluate(el => document.activeElement === el)],
       explanation: await explanation.isVisible(),

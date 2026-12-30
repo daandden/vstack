@@ -88,21 +88,29 @@ test("the compatibility reader shows loading, an unreadable Flow, and the retrie
         await route.fulfill({ status: 503, body: "Unavailable" });
       });
       await page.goto(live.url);
-      await page.getByRole("status").filter({ hasText: "Loading the Flow from the Local Flow host" }).waitFor({ timeout: 5000 });
+      await page.getByRole("status").filter({ hasText: "Opening the page…" }).waitFor({ timeout: 5000 });
       const bar = page.getByRole("navigation", { name: "Flow navigation" });
       expect(await bar.getByRole("link").count()).toBe(0);
-      expect(await bar.getByText("Flow", { exact: true }).isVisible()).toBe(true);
-      expect(await bar.getByText("loading", { exact: true }).isVisible()).toBe(true);
+      expect(await bar.getByText("Flow page", { exact: true }).isVisible()).toBe(true);
+      expect(await bar.getByText("opening", { exact: true }).isVisible()).toBe(true);
       await capture(page, `loading-${colorScheme}`);
       response.resolve();
-      await page.getByRole("alert").getByText(/This Flow could not be read:.*503/).waitFor({ timeout: 5000 });
+      await page.getByRole("alert").filter({ hasText: /This page cannot be read.*503.*Unavailable/ }).waitFor({ timeout: 5000 });
+      expect(await page.getByText(/server on your Mac is not running|flow-page bound/).count()).toBe(0);
       expect(await bar.getByRole("link").count()).toBe(0);
-      expect(await bar.getByText("cannot be read", { exact: true }).isVisible()).toBe(true);
-      expect(await bar.getByText("loading", { exact: true }).count()).toBe(0);
+      expect(await bar.getByText("not available", { exact: true }).isVisible()).toBe(true);
+      expect(await bar.getByText("opening", { exact: true }).count()).toBe(0);
       await capture(page, `unreadable-${colorScheme}`);
       await page.unroute(versions);
       await page.getByRole("link", { name: "Recover the reader", exact: true }).waitFor({ timeout: 5000 });
       expect(new URL(page.url()).hash).toBe("");
+      await page.route(new URL("content", live.url).href, route => route.abort("connectionrefused"));
+      await page.reload();
+      const alert = page.getByRole("alert");
+      await alert.getByText("flow-page bound", { exact: true }).waitFor({ timeout: 5000 });
+      expect(await alert.innerText()).toContain("Its server on your Mac is not running.");
+      expect(await bar.getByText("Recover the reader").isVisible()).toBe(true);
+      expect(await page.getByText("Goal: Check the release before shipping.").isVisible()).toBe(true);
     } finally {
       await page.close();
     }
@@ -140,12 +148,13 @@ test("an empty Stage says what the agent is doing, and empty Topics keep the Cat
   const page = await browser.newPage({ viewport: { width: 880, height: 720 } });
   try {
     await page.goto(`${opened.live.url}#${opened.stage}`);
-    await page.getByRole("region", { name: "Prototype", exact: true }).waitFor({ timeout: 5000 });
+    await page.getByRole("navigation").getByText("Prototype", { exact: true }).waitFor({ timeout: 5000 });
     await page.getByLabel("Catch-up").getByText("Reviewing the change.", { exact: true }).waitFor({ timeout: 5000 });
-    await page.getByText("Nothing is waiting on you.", { exact: true }).waitFor();
+    expect(await page.getByLabel("Catch-up").getByRole("status").innerText()).toBe("Reviewing the change. Nothing to read yet.");
     await capture(page, "empty-stage");
     await page.goto(`${opened.live.url}#topics`);
-    await page.getByText("No Topic notes yet.", { exact: true }).waitFor();
+    await page.getByLabel("Catch-up").getByText("No topics yet.", { exact: true }).waitFor({ timeout: 5000 });
+    expect(await page.getByRole("status").innerText()).toContain("The agent writes one when several questions depend on the same finding.");
     await capture(page, "empty-topics");
     expect(await page.getByLabel("Catch-up").getByText("Goal: Check the release before shipping.").isVisible()).toBe(true);
   } finally {

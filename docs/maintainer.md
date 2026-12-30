@@ -118,7 +118,7 @@ The installed Local Flow host checks the complete runtime manifest before stagin
 
 The first SQLite update is the exception to keeping a failed candidate's predecessor. The CLI stops a JSON-only host before import, so it cannot keep serving frozen JSON after a failed launch. A SQLite worker's authenticated `/.host/storage` route stays available through older supervisors. The `versions` route reads the indexed revision and aliases without loading the Flow's State.
 
-Open readers detect host replacement separately from authored revisions and refresh content after reconnect. A changed reader generation reloads the page automatically. Before reloading, the reader saves the fragment, disclosures, focus, and reading position in tab-local session storage. If recovery storage is unavailable, the reader keeps the current page open. Automatic reload retains the visit comparison's original baseline. An ordinary later visit uses the normal browser-local visit marker.
+Open readers keep the last view during a host outage and refresh content after reconnecting. If a new reader version is ready, the status line says so. The reader loads it when you move to another entry or reload. It saves the fragment, open rows, focus, reading position, and visit comparison in tab-local session storage. If it cannot save your place, it keeps the current page open. An ordinary later visit uses the browser-local visit marker. The compatibility shell can show the last title and goal saved in that tab if it cannot read the Flow.
 
 Older readers saved some disclosures by position and some controls by generated focus ID. The current reader ignores the old positions and generated IDs. It opens disclosures that contain the restored anchor or an identifiable focus target.
 

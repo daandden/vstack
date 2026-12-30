@@ -27,7 +27,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
 <template>
   <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
     <ReadingEntry v-if="entries.questionFirst && entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
-    <section v-if="entries.answers.length || entries.round?.earlier.length" class="reader-card answers" :aria-label="entries.answerHeading ?? 'Answers'">
+    <section v-if="entries.answers.length || entries.round?.earlier.length" class="answers" :class="{ 'reader-card': !entries.singleAnswer }" :aria-label="entries.answerHeading ?? 'Answers'">
       <div v-if="entries.answerHeading" class="section-label">{{ entries.answerHeading }}</div>
       <AnswerRow v-for="row in entries.answers" :key="row.q.id" v-bind="row" />
       <ReaderLink v-for="row in entries.round?.earlier" :key="row.id" class="pending" :href="`#${row.id}`">
@@ -59,7 +59,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       :state="entries.laterWaiting ? 'waiting' : undefined">
       <StageEntryRow v-for="{ block, title } in entries.later" :key="block.id" :block="block" :title="title" :class="{ 'primary-fold': block.kind === 'question' }" />
     </ReaderFold>
-    <p v-if="openCount === 0 && !entries.answers.length && stage.state !== 'finished' && !entries.showsResultStatus" class="quiet" role="status">This Stage has no open questions.</p>
+    <p v-if="openCount === 0 && (!empty || f.waiting.count) && !entries.answers.length && stage.state !== 'finished' && !entries.showsResultStatus" class="quiet" role="status">This Stage has no open questions.</p>
     <p v-if="empty && stage.state !== 'in-progress'" class="quiet">Nothing recorded yet.</p>
   </section>
 </template>
@@ -67,6 +67,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
 <style scoped>
 .stage-view:not([hidden]) {
   display: grid;
+  min-block-size: 1lh;
   align-content: start;
   gap: var(--section-gap);
 }

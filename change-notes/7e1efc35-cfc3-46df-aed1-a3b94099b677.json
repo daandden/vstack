@@ -5,6 +5,7 @@
     "The Flow page shows only the current Flow. The All tasks page is gone. Existing Flow links still open their Flow.",
     "After you answer, the next question comes first. Open an answer row to see the full question. Only the letters you picked turn yellow.",
     "The Flow page keeps your place when an answer changes or a Stage finishes.",
+    "If the page server stops, you can keep reading. The page updates when the server returns. A new page version waits until you move to another entry or reload.",
     "Comparisons show what earned each score and total only complete scores. Tables keep their recorded order without filters. Open a timeline step to read its evidence.",
     "Measurements lead with the outcome. Metrics Results and Topic notes can show named or dated bars, with a note explaining the marks.",
     "Reviews lead with the merge verdict. Open a finding to read the damage, fix and changed lines together. Agents can update repair states, record separate test outcomes and mark one line in an excerpt.",

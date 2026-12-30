@@ -1,5 +1,5 @@
 import { useReaderState } from "~/composables/reader";
-import { savedState } from "~/composables/reload";
+import { savedState, saveReaderState } from "~/composables/reload";
 import type { PickerPresence } from "#flow/host-api.ts";
 
 export const current = ref<string>();
@@ -77,6 +77,19 @@ function bringIntoView(el: HTMLElement) {
   if (!isWholeTab || startHiddenUnderHeader) place(el);
 }
 
+function loadPendingReader() {
+  const { failure, update } = useReaderState();
+  if (!update.value || failure.value) return;
+  try {
+    saveReaderState();
+  } catch {
+    update.value = "blocked";
+    return;
+  }
+  update.value = undefined;
+  location.reload();
+}
+
 export async function goTo(id: string, focus: boolean, replaceFragment = false, keepCard = false): Promise<boolean> {
   if (typingField(document.activeElement)) {
     heldMove = { id, focus, replaceFragment };
@@ -94,6 +107,7 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false, 
   const el = findTarget(id);
   if (!el) return false;
   const entering = tabOf(el) !== tab.value;
+  const moved = entering || el.closest("[data-stop]")?.id !== current.value;
   await reveal(el);
   if (entering && (el.dataset.tab !== undefined || el.closest("[data-stage-card]")?.getAttribute("data-reading") === el.id)) {
     scrollTo({ top: 0, behavior: "instant" });
@@ -104,6 +118,7 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false, 
   else markFromScroll();
   if (focus) focusOn(el);
   if (replaceFragment) history.replaceState(null, "", `#${id}`);
+  if (focus && moved && !replaceFragment) loadPendingReader();
   return true;
 }
 
@@ -153,11 +168,13 @@ export async function applyReaderUpdate(change: () => void) {
 
 async function select(el: HTMLElement | undefined) {
   if (!el) return;
+  const moved = current.value !== el.id;
   await reveal(el);
   place(el);
   current.value = el.id;
   history.replaceState(null, "", `#${el.id}`);
   focusOn(el.dataset.foldTarget ? document.getElementById(el.dataset.foldTarget) ?? el : el);
+  if (moved) loadPendingReader();
 }
 
 export function nextReadingIndex(at: number, length: number, by: -1 | 1): number {
@@ -303,7 +320,7 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
   }
   await document.fonts.ready;
   await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
-  field?.focus({ preventScroll: true });
+  if (field) focusOn(field);
   if (field instanceof HTMLTextAreaElement && saved.selection) field.setSelectionRange(saved.selection[0], saved.selection[1]);
   scrollTo({ top: saved.y, behavior: "instant" });
   if (anchor && saved.top !== undefined && shown(anchor)) restoreReadingAnchor({ el: anchor, top: saved.top });

@@ -3,7 +3,7 @@ import type { Runtimes } from "#flow/live.ts";
 import type { Content, Observations } from "#flow/host-api.ts";
 import { mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
 import { inline, shortReadingTime } from "./format";
-import { statusLine } from "./page";
+import { statusLine, type ReadFailure } from "./page";
 import { reviewStatus } from "./review";
 import { reportedQuestion, roundFor } from "./round";
 import { mediaSection } from "./resultFiles";
@@ -120,7 +120,7 @@ export function flowOf({ next, reading, ...content }: Content) {
     const blocks = entries.get(stage.id)!;
     const nextQuestion = waiting.byStage.get(stage.id)?.items[0]?.q;
     const openEntry = (nextQuestion && byId.get(nextQuestion.id))
-      ?? blocks.publications.findLast(b => b.kind === "result") ?? blocks.historical.findLast(b => b.kind === "result");
+      ?? blocks.publications.findLast(b => b.kind === "result");
     stageEntries.set(stage.id, { ...projectStageEntries(index, blocks, openEntry), draft: stage.state === "in-progress" });
     for (const item of stage.items) {
       if (item.type !== "close") continue;
@@ -139,12 +139,11 @@ export function flowOf({ next, reading, ...content }: Content) {
     stageEntries,
     rounds,
     activeStage,
-    stageless,
     topicNotes: index.topics.filter(topic => {
       const entry = byId.get(topic.id);
       return !entry || entry.stage || entry.publication !== undefined;
     }).map(topic => ({ topic, anchor: `topics:${topic.id}` })),
-    topicHistory: stageless.map(block => ({ id: block.id, label: blockLabel(index, block) })),
+    topicHistory: stageless.map(block => ({ id: block.id, label: blockLabel(index, block), block })),
     summaries,
     stageGroups: projectStageGroups(index.stages, waiting.byStage),
     visit: projectVisit(index, reading),
@@ -152,7 +151,7 @@ export function flowOf({ next, reading, ...content }: Content) {
   };
 }
 
-export function pageFor(flow: Flow, tab: string, selected: string | undefined, offline: boolean, pickers: PickerPresence[]) {
+export function pageFor(flow: Flow, tab: string, selected: string | undefined, failure: ReadFailure | undefined, pickers: PickerPresence[], update?: "ready" | "blocked") {
   const stage = flow.stage.get(tab);
   const view = stage ? stageWorkName(flow, stage) : tab === "topics" ? "Topics" : "Overview";
   const last = flow.lifecycle.at(-1);
@@ -166,10 +165,14 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, o
   const blocker = waiting.queue.find(item => "blocker" in item);
   const owner = stage ?? flow.activeStage ?? flow.stages.at(-1);
   const latest = owner?.results.at(-1);
+  const entries = flow.stageEntries.get(tab);
+  const emptyStage = stage?.state === "in-progress" && !entries?.historical.length && !entries?.publications.length;
+  const topics = tab === "topics" && !flow.topicNotes.length ? flow.topicHistory.length ? "historical" : "empty" : undefined;
   const status = statusLine({
-    offline, closed,
+    ...failure, closed,
     blocker: blocker && { sentence: blocker.blocker.text },
     question: question && { sentence: flow.rounds.get(question.round)?.now, verdict: flow.stage.get(question.stage)?.status?.verdict, reading, picker: picker?.q },
+    emptyStage: emptyStage && !update, topics,
     review: reviewStatus(owner),
     working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
     invitation: !!latest && (!!latest.demo || !!latest.rows || !!mediaSection(latest)),
@@ -177,6 +180,12 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, o
   });
   return {
     title: flow.flow.title, view, goal: flow.flow.goal, status,
+    compact: !!(failure || update || emptyStage || topics || stage?.state === "in-progress" && entries?.singleAnswer),
+    historicalHeading: flow.topicHistory.length && !(topics === "historical" && status.state === "unknown" && !closed)
+      ? "Older entries, order not recorded" : undefined,
+    update: failure || !update ? undefined : update === "ready"
+      ? "A newer version of this page loads when you move to another entry or reload."
+      : "A reader update is waiting until this page can save where you were.",
     attention: !closed && waiting.oldest ? { label: `Needs you · ${waiting.count}`, target: waiting.oldest.id } : undefined,
   };
 }
@@ -245,7 +254,9 @@ function projectStageEntries(flow: FlowIndex, blocks: StageEntries, openEntry?: 
       } else contents.push({ id: block.id, label: blockLabel(flow, block) });
     }
   }
-  return { ...blocks, openEntry, contents };
+  const only = blocks.publications.length === 1 && flow.question.get(blocks.publications[0]!.id);
+  const singleAnswer = !!only && !only.again && isDecided(only);
+  return { ...blocks, openEntry, contents, singleAnswer };
 }
 
 function readingSections(flow: Flow, entries: Entry[]): ReadingSection[] {
@@ -352,10 +363,10 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
     }
     return !round?.reported || !q.open || q.round !== current?.round || q.answer.state !== "open";
   });
-  const earlierHistory = historicalAt < 0 ? blocks.historical : blocks.historical.slice(0, historicalAt);
+  const earlierHistory = historicalAt < 0 ? blocks.historical : blocks.historical.filter(block => block !== card);
   const earlierPublications = outsideRound(publishedAt < 0 ? (card ? [] : blocks.publications) : blocks.publications.slice(0, publishedAt));
   const later = outsideRound(publishedAt >= 0 ? blocks.publications.slice(publishedAt + 1)
-    : historicalAt >= 0 ? [...blocks.historical.slice(historicalAt + 1), ...blocks.publications] : []);
+    : historicalAt >= 0 ? blocks.publications : []);
   const decided = (entries: Entry[]) => entries.reduce((count, block) => {
     const q = block.kind === "question" && flow.question.get(block.id);
     return q && isDecided(q) ? count + 1 : count;
@@ -368,6 +379,7 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
     round,
     showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.shape === "code" || hasRows(r))),
     answers,
+    singleAnswer: blocks.singleAnswer,
     answerHeading: round?.earlier.length || current && answers.length && answers.every(row => row.q.round === current.round) ? "Earlier in this round" : undefined,
     earlierInContents: !finished && !earlierHistory.length && earlierPublications.every(block => {
       const q = flow.question.get(block.id);

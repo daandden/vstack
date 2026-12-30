@@ -127,6 +127,15 @@ test('isolates a named state and compares the first viewport independently of th
 	expect(compare(first, await inspect(page, { viewportOnly: true }))).toEqual([]);
 });
 
+test('a page state includes its surrounding page colour but not the border around the example', async () => {
+	const frame = '<body style="margin:0;background:navy"><main><div><p>Reading</p><div style="border:1px solid grey"><div>Saved</div></div></div></main></body>';
+	const agreed = await render(frame, 'Reading');
+	const { width, height } = agreed.crop!;
+	const reader = `<body style="margin:0;background:navy;width:${width}px;height:${height}px"><div>Saved</div></body>`;
+	expect(compare(agreed, await render(reader))).toEqual([]);
+	expect(compare(agreed, await render(reader.replace('navy', 'red'))).map(f => f.kind)).toContain('colour');
+});
+
 test('does not let baseline HTML reach even a loopback resource', async () => {
 	let reached = false;
 	const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch() { reached = true; return new Response(''); } });

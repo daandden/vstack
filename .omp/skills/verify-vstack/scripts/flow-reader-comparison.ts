@@ -159,7 +159,17 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 				marks.push({ label: `diagram ${diagramNumber} paints`, colour: [...palette!].sort().join(' ') });
 			}
 		}
-		walk(root, ink(getComputedStyle(document.documentElement).backgroundColor));
+		let background = ink(getComputedStyle(document.documentElement).backgroundColor);
+		if (crop) {
+			for (let parent: Element | null = root; parent; parent = parent.parentElement) {
+				background = ink(getComputedStyle(parent).backgroundColor);
+				if (background !== '0,0,0,0') break;
+			}
+			if (background !== '0,0,0,0') marks.push({
+				label: 'block', rect: { x: 0, y: 0, width: crop.width, height: crop.height }, colour: background,
+			});
+		}
+		walk(root, background);
 		return { marks, crop };
 	}, { part, viewportOnly, diagram, preview });
 }

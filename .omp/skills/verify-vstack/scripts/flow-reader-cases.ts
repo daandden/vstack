@@ -211,11 +211,11 @@ export async function states(f: Fixture) {
 			await page.route(base, route => route.fulfill({ path: join(f.root, 'plugin/skills/flow-page/reader/index.html'), contentType: 'text/html' }));
 			await page.route(versions, async route => { await gate.promise; await route.fulfill({ status: 503, body: 'Fixture unavailable' }); });
 			await page.goto(base);
-			await page.getByRole('status').filter({ hasText: 'Loading the Flow' }).waitFor();
-			await f.shot('loading', page, theme, { errors, check: boot('loading') });
+			await page.getByRole('status').filter({ hasText: 'Opening the page…' }).waitFor();
+			await f.shot('loading', page, theme, { errors, check: boot('opening') });
 			gate.resolve();
-			await page.getByRole('alert').getByText(/This Flow could not be read:.*503/).waitFor();
-			await f.shot('unreadable', page, theme, { errors, check: boot('cannot be read') });
+			await page.getByRole('alert').filter({ hasText: /This page cannot be read.*503/ }).waitFor();
+			await f.shot('unreadable', page, theme, { errors, check: boot('not available') });
 		} catch (error) { f.report(`boot/${theme}`, error); }
 		finally { gate.resolve(); await page.context().close(); }
 	}
@@ -272,6 +272,8 @@ export async function states(f: Fixture) {
 			}
 		});
 		await page.route(versions, route => route.fulfill({ json: { ...previous, readerGeneration: 'verification-replacement' } }));
+		await page.getByRole('status').filter({ hasText: 'A newer version of this page' }).waitFor();
+		await page.keyboard.press('j');
 		await page.getByRole('status').filter({ hasText: 'A reader update is waiting' }).waitFor();
 	});
 	f.newProject('quiet-states');

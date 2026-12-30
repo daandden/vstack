@@ -42,7 +42,9 @@ Click a figure or focus it and press Enter to enlarge it. Click or press Enter a
 
 Old links to Details, Why and Sources open the question. To see the source of a Today fact, run `flow-page show`.
 
-If the host stops answering, the reader keeps the last content and shows **The page server stopped** until it reconnects. A reader update waits if the browser cannot save your reading place.
+If the host stops answering, the reader keeps the last content and shows **The page server stopped** until it reconnects. If the page opens but cannot connect, ask the agent for the link or run `flow-page bound` and reload.
+
+When a new version is ready, the page says so. It loads the new version when you move to another entry or reload. If the browser cannot save your place, the reader waits instead of reloading on its own.
 
 ## Saved Reader comments
 

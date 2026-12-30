@@ -40,10 +40,16 @@ async function capture(f: Fixture, screen: Screen, agreed: Page, fixture: Screen
 		await view.check(page);
 		const dark = await page.locator('html').evaluate(el => el.classList.contains('dark'));
 		if (dark !== (theme(screen) === 'dark')) throw Error(`Expected ${screen.theme}`);
-		const actual = await inspect(page, { viewportOnly: first, diagram: view.diagram?.reader, preview: view.preview?.reader });
+		// A state shows the top of a page. The reader can still have entries below its frame.
+		if (part) {
+			await page.keyboard.press('Home');
+			await page.waitForFunction(() => scrollY === 0);
+		}
+		const viewportOnly = first || !!part;
+		const actual = await inspect(page, { viewportOnly, diagram: view.diagram?.reader, preview: view.preview?.reader });
 		await Promise.all([
 			evidence(agreed, `${path}-agreed`, expected, first),
-			evidence(page, `${path}-reader`, actual, first),
+			evidence(page, `${path}-reader`, actual, viewportOnly),
 		]);
 		if (errors.length) throw Error(errors.join('\n'));
 		const findings = compare(expected, actual);

@@ -37,10 +37,9 @@ export function onReaderReload(name: string, capture: () => unknown) {
   onBeforeUnmount(() => { captures.delete(name); });
 }
 
-export function reloadReader() {
+export function saveReaderState() {
   const saved = Object.fromEntries([...captures].map(([name, capture]) => [name, capture()]));
   sessionStorage.setItem(key(), JSON.stringify(saved));
-  location.reload();
 }
 
 export function finishReaderRestore() {

@@ -195,9 +195,9 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
         await route.fulfill({ status: 503, body: "Unavailable" });
       });
       await compatibility.goto(opened.live.url);
-      await compatibility.getByRole("status").filter({ hasText: "Loading the Flow" }).waitFor();
+      await compatibility.getByRole("status").filter({ hasText: "Opening the page…" }).waitFor();
       release.resolve();
-      await compatibility.getByRole("alert").getByText(/This Flow could not be read:.*503/).waitFor();
+      await compatibility.getByRole("alert").filter({ hasText: /This page cannot be read.*503/ }).waitFor();
       await compatibility.unroute(versions);
       await compatibility.getByRole("region", { name: "Overview", exact: true }).waitFor();
       await actThroughReader(compatibility, "Needs you · 1", "press");

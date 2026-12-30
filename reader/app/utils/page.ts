@@ -1,11 +1,26 @@
+export type ReadFailure = { offline: boolean; error?: string };
+
+export function openingPage(failure?: ReadFailure, previous?: { title: string; goal?: string }) {
+  if (!failure) return {
+    title: "Flow page", view: "opening", goal: undefined, status: { state: "in-progress", lead: "Opening the page…" },
+  } as const;
+  return {
+    title: previous?.title ?? "Flow page", view: "not available", goal: previous?.goal,
+    status: { state: "failed", lead: "This page cannot be read.", detail: failure.error },
+  } as const;
+}
+
 type Message = { sentence?: string; verdict?: string };
 type Facts = {
   offline?: boolean;
+  error?: string;
   closed?: string;
   stoppedSession?: Message;
   blocker?: Message;
   question?: Message & { reading?: "ahead" | "back"; picker?: number };
   review?: Message;
+  topics?: "empty" | "historical";
+  emptyStage?: boolean;
   working?: Message;
   invitation?: boolean;
   finished?: Message;
@@ -22,6 +37,7 @@ export function statusLine(facts: Facts): StatusLine {
     state: "failed", lead: "The page server stopped.",
     detail: "You still see the last version, and you can still answer in the picker. The page updates by itself when the server is back.",
   };
+  if (facts.error) return { state: "failed", lead: "This page could not be updated.", detail: facts.error };
   if (facts.closed) return { state: "unknown", lead: facts.closed };
   if (facts.stoppedSession) return { state: "failed", lead: "Stopped, and only you can start it again.", detail: facts.stoppedSession.sentence };
   if (facts.blocker) return { state: "failed", lead: "Stuck, and only you can fix it.", detail: facts.blocker.sentence };
@@ -30,9 +46,13 @@ export function statusLine(facts: Facts): StatusLine {
     detail: `The picker still shows Q${facts.question.picker}. After you answer it, the page follows the picker again.`,
   };
   if (facts.question) return { state: "waiting", lead: facts.question.verdict ?? "You decide.", detail: facts.question.sentence };
+  if (facts.topics === "historical") return { state: "unknown", lead: "These come from before stages were recorded, so their order is unknown." };
+  if (facts.topics === "empty") return {
+    state: "unknown", lead: "No topics yet.", detail: "The agent writes one when several questions depend on the same finding.",
+  };
   const message = facts.review ?? facts.working ?? facts.finished;
   const state = facts.review ? "failed" : facts.working ? "in-progress" : "finished";
-  const nothing = "Nothing is waiting on you.";
+  const nothing = facts.emptyStage ? "Nothing to read yet." : "Nothing is waiting on you.";
   if (!message?.sentence) return { state, lead: message?.verdict ?? nothing };
   if (state === "in-progress" && facts.invitation && message.verdict) {
     return { state, lead: message.verdict, detail: message.sentence };

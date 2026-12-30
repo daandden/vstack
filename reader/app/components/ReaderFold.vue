@@ -12,7 +12,7 @@ const { id, label, count, quiet, toggleId, state, stateDot, revealOnLink, active
   <Collapsible :id="id" :open="readerFolds.has(id)" @open-change="setReaderFold(id, $event)" class="reader-fold" :class="{ 'quiet-fold': quiet }">
     <CollapsibleTrigger :id="toggleId ?? `${id}-toggle`" :data-stop="quiet || activeStop ? undefined : ''" :data-reload-focus="id" :data-reader-fold-toggle="quiet || revealOnLink ? id : undefined"
       :aria-current="!quiet && current === (activeStop ?? toggleId ?? `${id}-toggle`) ? 'location' : undefined">
-      <span class="fold-chevron i-lucide-chevron-right" aria-hidden="true" />
+      <slot name="chevron" :open="readerFolds.has(id)"><span class="fold-chevron i-lucide-chevron-right" aria-hidden="true" /></slot>
       <span class="fold-label" :title="label"><slot name="label">{{ label }}</slot></span>
       <span v-if="count" class="fold-count" :data-state="state"><span v-if="state || stateDot" class="state-dot" aria-hidden="true" />{{ count }}</span>
       <slot name="state" />

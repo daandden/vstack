@@ -3,8 +3,8 @@ import { startReader, useReaderState } from "~/composables/reader";
 import { applyReaderUpdate, captureReadingPlace, followPickers, restoreReadingPlace, goTo, onClick, onFocusIn, onFocusOut, onHashChange, onKey, onScroll, stageCards, tab } from "~/composables/navigation";
 import { startLearning } from "~/composables/learning";
 import { finishReaderRestore, onReaderReload, readReloadState } from "~/composables/reload";
-const { flow, connection, failure, updateFailure, pickers } = useReaderState();
-const page = computed(() => flow.value && pageFor(flow.value, tab.value, stageCards.get(tab.value), connection.value === "reconnecting", pickers.value));
+const { flow, failure, update, pickers } = useReaderState();
+const page = computed(() => flow.value && pageFor(flow.value, tab.value, stageCards.get(tab.value), failure.value, pickers.value, update.value));
 const initial = useRequestEvent()?.context.flowPage;
 if (initial?.content) flow.value = flowOf(initial.content);
 if (initial?.presences) pickers.value = initial.presences;
@@ -39,29 +39,21 @@ let arrived = false;
 
 <template>
   <div class="reader grid [grid-template-columns:minmax(var(--spacing-gutter),1fr)_min(100%_-_var(--spacing-gutter)*2,var(--container-content))_minmax(var(--spacing-gutter),1fr)] pbe-7 [&>*]:[grid-column:2]">
-    <nav v-if="!flow" class="bar [grid-column:1/-1]!" aria-label="Flow navigation">
-      <strong class="font-semibold">Flow</strong>
-      <span class="quiet text-flow-subtext">{{ failure ? "cannot be read" : "loading" }}</span>
-    </nav>
-    <div v-if="!flow && failure" class="reader-notice" role="alert">
-      <p class="reader-notice-line" data-state="failed">
-        <span class="state-dot" aria-hidden="true" />
-        <span>This Flow could not be read: {{ failure }}.</span>
-      </p>
-      <p>The reader needs the running Local Flow host. Run any flow-page command, such as flow-page bound, to start it, then reload.</p>
-    </div>
-    <p v-else-if="!flow" class="reader-notice" role="status">Loading the Flow from the Local Flow host…</p>
+    <ReaderOpening v-if="!flow" :failure="failure" />
     <template v-else-if="page">
       <FlowBar :page="page" :flow="flow" />
-      <main id="reading" class="grid" aria-label="Flow content">
-        <FlowCatchUp :page="page" :update="updateFailure" />
+      <main id="reading" class="grid" :class="{ compact: page.compact }" aria-label="Flow content">
+        <FlowCatchUp :page="page" :update="page.update" />
         <FlowOverview />
         <StagePanel v-for="st in flow.stages" :key="st.id" :stage="st" />
         <section id="topics" class="topics-view" data-tab="topics" :hidden="tab !== 'topics'" aria-label="Topic notes">
           <TopicLinks :flow="flow" />
-          <section v-if="flow.stageless.length" class="topics-history" aria-labelledby="topics-historical">
-            <h2 id="topics-historical" class="quiet font-normal [font-family:inherit]">Older entries, order not recorded</h2>
-            <StageEntryRow v-for="b in flow.stageless" :key="b.id" :block="b" />
+          <section v-if="flow.topicHistory.length" id="topics-historical" class="topics-history" aria-label="Older entries">
+            <h2 v-if="page.historicalHeading" class="quiet font-normal [font-family:inherit]">{{ page.historicalHeading }}</h2>
+            <ReaderFold v-for="{ block, label } in flow.topicHistory" :id="`${block.id}-row`" :key="block.id" :label="label" class="historical-note">
+              <template #chevron="{ open }"><span class="arrow" aria-hidden="true">{{ open ? '⌄' : '›' }}</span></template>
+              <ReadingEntry :block="block" row-content />
+            </ReaderFold>
           </section>
         </section>
       </main>
@@ -70,18 +62,12 @@ let arrived = false;
 </template>
 
 <style scoped>
-.reader-notice {
-  display: grid;
-  gap: var(--spacing-2);
-  padding-block-start: var(--spacing-2);
-  color: var(--color-subtext1);
-  overflow-wrap: anywhere;
-}
-.reader-notice-line { display: flex; align-items: start; gap: var(--spacing-2); text-wrap: wrap; }
-.reader-notice-line > .state-dot { align-self: start; margin-block-start: calc((var(--leading-body) - 6px) / 2); }
-.reader-notice-line > span:last-child { max-inline-size: 740px; }
-.reader-notice > p:not(.reader-notice-line) { max-inline-size: 680px; text-wrap: wrap; }
 #reading { gap: var(--section-gap); padding-block-start: var(--frame-start); overflow-anchor: none; }
-.topics-view:not([hidden]) { display: grid; gap: var(--spacing-3); }
+#reading.compact { padding-block-start: var(--spacing-3); }
+#reading.compact:not(:has(.catch-up [data-state="failed"])) { gap: var(--spacing-2); }
+.compact .catch-up { gap: var(--spacing-2); }
+.topics-view:not([hidden]) { display: grid; gap: var(--spacing-3); min-block-size: 1lh; }
 .topics-history { display: grid; gap: var(--spacing-1); }
+.historical-note :deep(.fold-label) { color: var(--color-text); }
+.historical-note .arrow { inline-size: 10px; color: var(--color-subtext0); }
 </style>

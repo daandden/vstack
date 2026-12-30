@@ -53,7 +53,7 @@ const assumed = (n: number) => {
 const url = (f: Receipt, hash = '') => `${f.live.url}${hash ? `#${hash}` : ''}`;
 const numbered = ['Move the reader to UI SDK now?', 'Style UI SDK with our own colours only?', 'Keep local edits to the interface guide?', 'Call the new source the interface guide?', handoff, 'Where is the agreed design kept?', agentTitle, themeTitle, 'Call the saved file a Design baseline?', 'How do agents reach PikPak?'];
 export const history = (count: number) => numbered.slice(0, count).map((title, i) => q(`history-${i + 1}`, title));
-const historical = (count: number, label = title, finished = false, lastTitle?: string) => [
+export const historical = (count: number, label = title, finished = false, lastTitle?: string) => [
 	{ type: 'page', id: 'page', title: label }, { type: 'stage', id: 'grill', skill: 'grill-with-docs', state: finished ? 'finished' : 'in-progress', order: 1 },
 	{ type: 'round', id: 'old-round', stage: 'grill', time: new Date(Date.now() - 12 * 60_000).toISOString(), session: 1, round: 1 },
 	...history(count).map((item, i) => ({ type: 'question', id: `old-${i + 1}`, round: 'old-round', q: i + 1, title: i + 1 === count && lastTitle ? lastTitle : item.title, description: item.description, options: item.options.map((o, j) => ({ ...o, label: `${String.fromCharCode(65 + j)}. ${(o as { label: string }).label}` })) })),
