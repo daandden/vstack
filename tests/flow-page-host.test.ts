@@ -424,7 +424,7 @@ test("close and reopen keep the same live URL and publish their lifecycle revisi
   expect(closed.live.url).toBe(opened.live.url);
   expect((await contentOf(closed.live.url)).revision).toBe(closed.revision);
   expect(ok(run(["show", "--flow", opened.flow], w)).open).toBe(false);
-  const reopened = ok(run(["reopen", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "explain"], w, { session: "s-1" }));
+  const reopened = ok(run(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "explain"], w, { session: "s-1" }));
   expect(reopened.live.url).toBe(opened.live.url);
   expect((await contentOf(reopened.live.url)).revision).toBe(reopened.revision);
   expect(ok(run(["show", "--flow", opened.flow], w)).open).toBe(true);

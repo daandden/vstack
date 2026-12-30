@@ -4,9 +4,11 @@ Read this reference when navigating the page or explaining its keyboard controls
 
 The Flow title in the bar links to **Overview**. The bar also names the current view. A Stage uses its recorded ticket title when available. Hover a truncated name to read it in full.
 
-The **Needs you** pill counts open questions and blockers that no question covers in this Flow. If only you can clear a blocker, press the pill to see the steps, what the agent tried and which work waits. Otherwise it opens the oldest waiting item, even in another Stage. The pill disappears when nothing waits on you in this Flow.
+The **Needs you** pill counts open questions and blockers that no question covers in this Flow. If only you can clear a blocker, press the pill to see the steps, what the agent tried and which work waits. If omp closed the agent's session before its Stage was finished, the pill counts that too and opens the Stage. Otherwise it opens the oldest waiting item, even in another Stage. The pill disappears when nothing waits on you in this Flow.
 
 A link with no fragment opens **Overview**. Every view starts with the recorded goal, if any, and one status line that says what needs your attention. On the Overview, **Needs you** lists everything waiting on you. The Overview then shows **Changed since you last looked**, **Status** with its **Progress** fold, the ticket map when recorded, and **Decided**. Progress keeps authored reports separate from the host's read-only observations.
+
+A red **Stopped** line means that omp closed the session before the work was done. The line names the ticket in progress and the saved ones. Open the session again and type "continue". A crash leaves no such line. When you stop a task yourself, the line turns grey and gives your reason and what is kept. A closed task has a green line with its close time and, if it shipped, the merged pull requests. After a task is opened again, the Overview says what for, and your earlier decisions still count.
 
 A Stage shows one open card. The first waiting question takes precedence over the latest Result. **Earlier in this Stage** and **Later in this Stage** open in place. Records keep their first-publication order. A labelled boundary separates older records whose order was not recorded. Follow a fragment link to open the view and folds that hold its target.
 

@@ -95,7 +95,7 @@ test("show counts repeated skills, parent continuations, and reopened Stages in 
   const first = openFlow("path-first", "implement");
   expect(submit("path-first", { kind: "stage", state: "finished", result: "Implementation complete." }).code).toBe(0);
   expect(run(["close", "--flow", first.flow]).code).toBe(0);
-  const continued = run(["reopen", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement", "--parent", first.stage], { session: "path-again" });
+  const continued = run(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement", "--parent", first.stage], { session: "path-again" });
   expect(continued.code).toBe(0);
   const path = show(first.flow).path;
   expect(path).toBeDefined();

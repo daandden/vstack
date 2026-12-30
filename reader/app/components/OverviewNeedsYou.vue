@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { Flow } from "~/utils/flow";
 import { blockerClearLabel } from "#flow/reader-attention.ts";
+import { stoppedSession } from "~/utils/stopped";
 import { readingAge, useReadingClock } from "~/composables/reading-clock";
 const { flow, marked } = defineProps<{ flow: Flow; marked: Set<string> }>();
 const now = useReadingClock();
 const rows = computed(() => flow.waiting.queue.map(item => {
   const blocker = "blocker" in item ? item.blocker
-    : item.q.clears && flow.waiting.covered.has(item.q.clears) ? flow.progressLists.blockers.get(item.q.clears) : undefined;
+    : "q" in item && item.q.clears && flow.waiting.covered.has(item.q.clears) ? flow.progressLists.blockers.get(item.q.clears) : undefined;
   const tasks = blocker && new Set(blocker.tasks);
   const hint = "q" in item && blocker ? blockerClearLabel(blocker) : undefined;
   const task = tasks?.size === 1 ? flow.progressLists.tasks.get(tasks.values().next().value!) : undefined;
@@ -25,7 +26,7 @@ const rows = computed(() => flow.waiting.queue.map(item => {
           <template #state>
             <span class="fold-count" :data-state="'q' in item ? 'waiting' : 'unresolved'">
               <span class="state-dot" aria-hidden="true" />
-              <span>{{ 'q' in item ? 'waiting' : 'blocked' }}</span>
+              <span>{{ 'q' in item ? 'waiting' : 'stop' in item ? 'stopped' : 'blocked' }}</span>
               <span v-if="hint"> · {{ hint }}</span><span v-if="marked.has(item.id)"> · new</span>
             </span>
           </template>
@@ -37,6 +38,10 @@ const rows = computed(() => flow.waiting.queue.map(item => {
             </template>
             <dt>Reported</dt><dd class="text-flow-toned">By the agent, <time :datetime="item.blocker.opened" :title="eventTime(item.blocker.opened)">{{ readingAge(item.timestamp, now) }}</time></dd>
           </dl>
+          <template v-else-if="'stop' in item">
+            <p>{{ stoppedSession(item.stop) }}</p>
+            <ReaderLink :href="`#${item.id}`">Open {{ flow.stage.get(item.id)?.label }} →</ReaderLink>
+          </template>
           <template v-else>
             <p v-if="item.lead" v-html="inline(item.lead)" />
             <p v-if="item.status !== 'Open'" class="quiet">{{ item.status }}</p>

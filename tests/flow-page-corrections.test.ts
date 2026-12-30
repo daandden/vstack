@@ -100,7 +100,7 @@ test("correction endpoints keep exact snapshots when a replacement is revised, a
   const closed = w.shown();
   expect(w.cli(["submit"], [document("forbidden"), { kind: "corrects", target: first.refs["findings/claim"], replacement: "forbidden", reason: "Closed" }]).code).toBe(1);
   expect(w.shown()).toEqual(closed);
-  w.ok(["reopen", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement"]);
+  w.ok(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement"]);
   const sent = w.ok(["submit"], [document("replacement", "Published correction"), { kind: "corrects", target: first.refs["findings/claim"], replacement: "replacement", reason: "Withdraw permission." }]);
   w.ok(["submit"], [{ ...document("revised", "Edited correction"), revises: sent.refs.replacement }]);
   let shown = w.shown();

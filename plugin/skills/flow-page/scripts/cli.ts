@@ -14,7 +14,7 @@ import { parseArgs } from "node:util";
 import { canonicalFile, capture, type Root } from "./assets.ts";
 import { askFormHtml } from "./ask-form.ts";
 import { quizField, quizForm } from "./quiz.ts";
-import { addAliases, aliasesOf, closeFlow, contribute, latestAsks, newFlow, nowIso, openStage, parseAlias, reopenFlow, SLUG, slugOf, snapshot, stageOf, view, type Io, type State } from "./model.ts";
+import { addAliases, aliasesOf, closedAt, closeFlow, continueSession, contribute, endSession, latestAsks, newFlow, nowIso, openStage, parseAlias, reopenFlow, SLUG, slugOf, snapshot, stageOf, stopFlow, view, type Io, type State } from "./model.ts";
 import { projectStore, type FlowWrite } from "./store.ts";
 import { connect, flowUrl, hostCommand, originOf, prepareStorage } from "./live.ts";
 import type { Presence } from "./host-api.ts";
@@ -23,10 +23,11 @@ import { readComments } from "./comments.ts";
 import { Refusal } from "./fields.ts";
 import { ContributionRefusal, contributionKinds, refusalDiagnostic, resultContracts } from "./contracts.ts";
 import { describeContribution, describeResult } from "./discovery.ts";
+import { currentStop } from "./reader-attention.ts";
 import { registerObservation } from "./observations.ts";
 import { projectCommonDir } from "../../vstack-tmp/scripts/scratch.ts";
 
-const COMMANDS = ["open", "bind", "submit", "validate", "catalog", "describe", "alias", "close", "reopen", "find", "move", "show", "bound", "ask-status", "target", "picker", "host", "migrate"];
+const COMMANDS = ["open", "bind", "submit", "validate", "catalog", "describe", "alias", "close", "stop", "reopen", "session", "find", "move", "show", "bound", "ask-status", "target", "picker", "host", "migrate"];
 
 function usage(message: string): never {
   process.stderr.write(`flow-page.ts: ${message}
@@ -38,7 +39,8 @@ usage: bun flow-page.ts open --skill <name> --status <sentence> [--verdict <text
        bun flow-page.ts describe <shape|kind> [--compact]
        bun flow-page.ts alias [--flow <flow>] <kind>:<value>...
        bun flow-page.ts close [--flow <flow>]
-       bun flow-page.ts reopen --skill <name> --status <sentence> [--verdict <text>] [--flow <flow>] [--parent <stage>] [--ticket <id>]
+       bun flow-page.ts stop [--flow <flow>] --why <reason> --kept <what is kept>
+       bun flow-page.ts reopen --for <purpose> --skill <name> --status <sentence> [--verdict <text>] [--flow <flow>] [--parent <stage>] [--ticket <id>]
        bun flow-page.ts find <kind>:<value>
        bun flow-page.ts move [--flow <flow>] --to <folder-key>
        bun flow-page.ts show [--flow <flow>]
@@ -47,6 +49,7 @@ usage: bun flow-page.ts open --skill <name> --status <sentence> [--verdict <text
        bun flow-page.ts target --session <id>
        bun flow-page.ts picker open|clear --picker <id> [<question-id>...]
        bun flow-page.ts picker move --picker <id> <question-id> <sequence>
+       bun flow-page.ts session ended|continued
        bun flow-page.ts host status|stop
        bun flow-page.ts migrate <grilling-folder>
 <flow> is a Flow id or a qualified alias such as spec:267
@@ -58,7 +61,7 @@ const refuse = (message: string): never => {
   throw new Refusal(message);
 };
 
-const stringOptions = ["skill", "title", "goal", "status", "verdict", "slug", "flow", "stage", "parent", "ticket", "to", "session", "agent", "home", "picker"] as const;
+const stringOptions = ["skill", "title", "goal", "status", "verdict", "slug", "flow", "stage", "parent", "ticket", "to", "session", "agent", "home", "picker", "why", "kept", "for"] as const;
 let parsed;
 try {
   parsed = parseArgs({
@@ -73,7 +76,7 @@ const { values: opt, positionals } = parsed;
 const [command, ...rest] = positionals;
 if (!COMMANDS.includes(command ?? "")) usage(`give a command: ${COMMANDS.join(", ")}`);
 const allowed: Record<string, string[]> = {
-  open: ["skill", "title", "goal", "status", "verdict", "slug", "flow", "parent", "ticket"], bind: ["flow", "stage"], submit: ["flow", "stage"], validate: ["flow", "stage"], alias: ["flow"], close: ["flow"], reopen: ["skill", "status", "verdict", "flow", "parent", "ticket"],
+  open: ["skill", "title", "goal", "status", "verdict", "slug", "flow", "parent", "ticket"], bind: ["flow", "stage"], submit: ["flow", "stage"], validate: ["flow", "stage"], alias: ["flow"], close: ["flow"], stop: ["flow", "why", "kept"], session: [], reopen: ["for", "skill", "status", "verdict", "flow", "parent", "ticket"],
   catalog: [], describe: ["compact"], find: [], move: ["flow", "to"], show: ["flow"], bound: [], "ask-status": [], target: [], picker: ["picker"], host: [], migrate: [],
 };
 for (const k of Object.keys(opt)) if (!["session", "agent", "home", ...allowed[command]].includes(k)) usage(`${command} takes no --${k}`);
@@ -82,6 +85,7 @@ const positional: Record<string, [number, number, string]> = {
   validate: [0, 1, "takes no more than one contribution file"],
   describe: [1, 1, "needs exactly one Result shape or contribution kind"],
   host: [1, 1, "needs status or stop"],
+  session: [1, 1, "needs ended or continued"],
   migrate: [1, 1, "needs exactly one Grilling page folder"],
   picker: [1, Infinity, "needs open, move, or clear"],
   "ask-status": [0, Infinity, "takes optional question ids"],
@@ -94,6 +98,9 @@ if (command === "open" || command === "reopen") {
   if (!opt.status?.trim()) usage(`${command} needs --status with the first sentence for this Stage`);
   if (opt.verdict !== undefined && !opt.verdict.trim()) usage("--verdict must not be empty");
 }
+if (command === "reopen" && !opt.for?.trim()) usage("reopen needs --for, what the Flow is opened again for");
+if (command === "stop" && !(opt.why?.trim() && opt.kept?.trim())) usage("stop needs --why, the user's reason, and --kept, what is kept");
+if (command === "session" && !["ended", "continued"].includes(rest[0])) usage("session needs ended or continued");
 if (command === "picker") {
   if (!["open", "move", "clear"].includes(rest[0]) || !opt.picker) usage("picker needs open, move, or clear and --picker <id>");
   if (rest[0] === "move" && (rest.length !== 3 || !/^[1-9]\d*$/.test(rest[2]))) usage("picker move needs a question id and a positive sequence number");
@@ -315,9 +322,11 @@ async function main(): Promise<object> {
     case "bind": {
       if (opt.flow === undefined || opt.stage === undefined) usage("bind needs --flow and --stage");
       if (!session) refuse("bind needs a session: run from an omp session (which sets PI_SESSION_ID) or give --session");
-      return locked(opt.flow as string, (_write, s) => {
+      return locked(opt.flow as string, (write, s) => {
         const stage = stageOf(s, opt.stage as string, "bind");
+        if (closedAt(s)) refuse(`Flow ${s.flow.id} is closed; continue it with reopen`);
         if (stage.state === "finished") refuse(`Stage ${stage.id} is finished; open a new Stage to continue the Flow`);
+        if (continueSession(s, stage, time)) publish(write, s);
         bind(s.flow.id, stage.id);
         return { flow: s.flow.id, stage: stage.id, revision: s.revision, bound: true };
       });
@@ -376,10 +385,27 @@ async function main(): Promise<object> {
         return { flow: s.flow.id, revision: s.revision, closed: time };
       });
     }
+    case "stop": {
+      return locked(flowKey(), (write, s) => {
+        stopFlow(s, opt.why!.trim(), opt.kept!.trim(), time);
+        publish(write, s);
+        return { flow: s.flow.id, revision: s.revision, stopped: time };
+      });
+    }
+    case "session": {
+      const b = session ? store.binding(session, agent) : undefined;
+      if (!b) return { changed: false };
+      return locked(b.flow, (write, s) => {
+        const change = rest[0] === "ended" ? endSession : continueSession;
+        const changed = change(s, stageOf(s, b.stage, "session"), time);
+        if (changed) publish(write, s);
+        return { flow: s.flow.id, stage: b.stage, revision: s.revision, changed };
+      });
+    }
     case "reopen": {
       if (opt.skill === undefined) usage("reopen needs --skill, the skill whose run the new Stage is");
       return locked(flowKey(), (write, s) => {
-        const stage = reopenFlow(s, opt.skill as string, opt.ticket as string | undefined, time, opt.parent as string | undefined);
+        const stage = reopenFlow(s, opt.skill as string, opt.ticket as string | undefined, time, opt.for!.trim(), opt.parent as string | undefined);
         stage.status = initialStatus();
         publish(write, s);
         return { flow: s.flow.id, stage: stage.id, revision: s.revision, bound: bind(s.flow.id, stage.id) };
@@ -442,6 +468,7 @@ async function main(): Promise<object> {
         decision = true;
         const q = s.questions.find(q => q.id === name);
         const reason = !q ? "not a published question"
+          : closedAt(s) ? "the Flow is closed"
           : q.stage !== binding.stage ? `belongs to Stage ${q.stage}, not the bound Stage ${binding.stage}`
           : latest.get(q.q)?.id !== name ? "superseded by a re-ask"
           : s.retirements.some(r => r.question === name) ? "question is retired"
@@ -458,8 +485,8 @@ async function main(): Promise<object> {
       if (!b) return command === "target" ? { target: null } : { binding: null };
       const { id } = locate(b.flow);
       const s = store.read(id)!;
-      stageOf(s, b.stage, "bound");
-      return { binding: b, flow: s.flow.id, stage: b.stage, revision: s.revision, ...(command === "target" ? { target: null, picker: null } : {}) };
+      const stage = stageOf(s, b.stage, "bound");
+      return { binding: b, flow: s.flow.id, stage: b.stage, revision: s.revision, ...(command === "bound" && currentStop(stage) ? { stopped: true } : {}), ...(command === "target" ? { target: null, picker: null } : {}) };
     }
     default: {
       const { id } = locate(flowKey());
@@ -470,7 +497,8 @@ async function main(): Promise<object> {
 }
 
 const unbound = ["bound", "target", "picker"].includes(command) && (!session || !store.binding(session, command === "bound" ? agent : "main")) && !(command === "picker" && rest[0] === "clear");
-const live = command === "host" || readonly || unbound ? undefined : await connect(home);
+// omp gives a closing session two seconds, so recording its end never starts or waits for the host.
+const live = command === "host" || command === "session" || readonly || unbound ? undefined : await connect(home);
 try {
   const result = await main() as { flow?: string | { id: string }; stage?: string; target?: string | null; picker?: string | null };
   if (live && result.flow) {

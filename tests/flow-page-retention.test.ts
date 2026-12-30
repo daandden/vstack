@@ -204,7 +204,7 @@ test("closing needs every Stage finished, and a closed Flow takes no Stage or co
     else expect(r.stdout).toBe("");
   }
   expect(ok(run(["show", "--flow", o.flow], w.at)).revision).toBe(revision);
-  expect(run(["reopen", "--status", "Reviewing the change.", "--flow", ok(run(["open", "--status", "Reviewing the change.", "--title", "Other", "--goal", "Test another task.", "--skill", "explain"], w.at)).flow, "--skill", "explain"], w.at).code).toBe(1);
+  expect(run(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", ok(run(["open", "--status", "Reviewing the change.", "--title", "Other", "--goal", "Test another task.", "--skill", "explain"], w.at)).flow, "--skill", "explain"], w.at).code).toBe(1);
 });
 
 test("reopening adds a Stage, keeps the history, and protects the Flow again until its next close", () => {
@@ -214,7 +214,7 @@ test("reopening adds a Stage, keeps the history, and protects the Flow again unt
   const closedAt = lifecycleTime(w.at, f.flow);
   const selected = snapshotFor(clean(w.at, closedAt, 16), f.folder);
 
-  const re = ok(run(["reopen", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
+  const re = ok(run(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
   expect(re.bound).toBe(true);
   const s = ok(run(["show", "--flow", f.flow], w.at));
   expect(s.open).toBe(true);
@@ -257,7 +257,7 @@ test("an expired Flow goes with its data and captured files, and its identity re
   expect(existsSync(late)).toBe(false);
 
   const never = run(["find", "never-seen-000000"], w.at);
-  for (const args of [["find", f.flow], ["show", "--flow", f.flow], ["open", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "explain"], ["reopen", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "explain"], ["submit", "--flow", f.flow, "--stage", f.stage]]) {
+  for (const args of [["find", f.flow], ["show", "--flow", f.flow], ["open", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "explain"], ["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "explain"], ["submit", "--flow", f.flow, "--stage", f.stage]]) {
     const r = run(args, w.at, "s-1", RESULT);
     expect(r.code).toBe(1);
     if (args[0] === "submit") expect(JSON.parse(r.stdout)).toMatchObject({ ok: false, diagnostics: expect.any(Array) });

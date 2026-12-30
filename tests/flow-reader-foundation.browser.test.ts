@@ -203,7 +203,7 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
       expect(new URL(page.url()).hash).toBe("#topics");
     } finally { await context.close(); }
   }
-  const reopened = cli(["reopen", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement", "--parent", opened.stage]);
+  const reopened = cli(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement", "--parent", opened.stage]);
   for (const theme of ["light", "dark"] as const) {
     const context = await browser.newContext({ colorScheme: theme, viewport: { width: 1280, height: 900 } });
     try {
@@ -477,7 +477,7 @@ test("Flow lifecycle notices remain outside the Overview goal", async () => {
     const settings = await openReader(page);
     await settings.getByText(/^closed\b/i).waitFor();
     expect(await page.getByLabel("Catch-up").getByText("Goal: Check the release before shipping.").isVisible()).toBe(true);
-    const reopened = cli(["reopen", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "explain"]);
+    const reopened = cli(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "explain"]);
     await settings.getByText(/^reopened\b/i).waitFor();
     expect(await settings.getByText(`Revision ${reopened.revision}`, { exact: false }).isVisible()).toBe(true);
     expect(await page.getByLabel("Catch-up").getByText("Goal: Check the release before shipping.").isVisible()).toBe(true);

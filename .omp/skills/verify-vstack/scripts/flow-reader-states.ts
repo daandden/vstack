@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
+import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import { historical, option, pick, q, round } from './flow-reader-stage-cases.ts';
 
 const title = 'UI SDK and OpenPencil';
@@ -105,6 +106,48 @@ const unordered: ScreenFixture = f => {
 	};
 };
 
+const closed: ScreenFixture = f => {
+	const flow = f.open(title, 'implement-spec', goal, working);
+	f.send(flow, { kind: 'end-state', requested: 'shipped' }, { kind: 'pr', url: 'https://example.test/vstack/pull/631', state: 'merged' });
+	f.send(flow, { kind: 'end-state', reached: 'shipped', evidence: ['#631 merged'] });
+	f.finish(flow);
+	f.close(flow);
+	editStoredFlow(f.home, flow.flow, state => { state.lifecycle[0]!.time = '2026-11-26T18:19:00Z'; });
+	return { url: flow.live.url, async check(page) { await page.getByText('Closed on 26 Nov 18:19.').waitFor(); } };
+};
+
+const ended: ScreenFixture = f => {
+	const flow = f.open(title, 'implement-spec', goal, 'One agent is building.');
+	const ticket = (id: string, name: string, state: string, blockers: string[]) => ({ id, title: name, url: `https://example.test/${id}`, state, blockers });
+	f.send(flow, { kind: 'wayfinder', tickets: [
+		ticket('618', 'UI SDK skill', 'resolved', []), ticket('619', 'UI SDK in web guidance', 'resolved', ['618']), ticket('620', 'OpenPencil design work', 'claimed', ['618']),
+	] });
+	f.cli(['session', 'ended']);
+	return {
+		url: `${flow.live.url}#${flow.stage}`,
+		async check(page) {
+			await page.getByText('Stopped, and only you can start it again.').waitFor();
+			await page.getByRole('button', { name: 'Needs you · 1' }).waitFor();
+		},
+	};
+};
+
+const stoppedByUser: ScreenFixture = f => {
+	const flow = f.open(title, 'grill-with-docs', goal, working);
+	f.cli(['stop', '--flow', flow.flow, '--why', 'Nothing was shipped.', '--kept', 'The branch and all decisions are kept.']);
+	editStoredFlow(f.home, flow.flow, state => { state.lifecycle[0]!.time = '2026-11-26T14:10:00Z'; });
+	return { url: flow.live.url, async check(page) { await page.getByText('You stopped this on 26 Nov 14:10.').waitFor(); } };
+};
+
+const reopened: ScreenFixture = f => {
+	const flow = f.open(title, 'implement-spec', goal, working);
+	f.finish(flow);
+	f.close(flow);
+	f.cli(['reopen', '--flow', flow.flow, '--for', 'a repair', '--skill', 'implement', '--status', 'The agent repairs the upload.']);
+	editStoredFlow(f.home, flow.flow, state => { state.lifecycle[1]!.time = '2026-11-26T19:02:00Z'; });
+	return { url: flow.live.url, async check(page) { await page.getByText('Opened again on 26 Nov 19:02').waitFor(); } };
+};
+
 export const readerStates: Record<string, ScreenFixture> = {
 	'Just opened': opening(false),
 	'The page server is not running': opening(true),
@@ -112,6 +155,10 @@ export const readerStates: Record<string, ScreenFixture> = {
 	'A newer version is ready': newer,
 	'You answered in the picker while the page was open': answered,
 	'A stage has just started': started,
+	'The task is closed': closed,
+	'The agent’s session ended before the work was done': ended,
+	'You stopped the task yourself': stoppedByUser,
+	'The task was opened again': reopened,
 	'No topics yet': empty,
 	'Old entries without an order': unordered,
 };

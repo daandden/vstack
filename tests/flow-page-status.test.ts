@@ -24,9 +24,9 @@ test("a new Flow needs its own goal and every new Stage needs a sentence before 
   expect(f.submit(session, finish()).code).toBe(0);
   expect(f.run(["close", "--flow", flow]).code).toBe(0);
   const closed = f.show(flow);
-  expect(f.run(["reopen", ...stage], { session }).code).not.toBe(0);
+  expect(f.run(["reopen", "--for", "a repair", ...stage], { session }).code).not.toBe(0);
   expect(f.show(flow)).toEqual(closed);
-  expect(f.run(["reopen", ...stage, ...status, "--verdict", "Do not merge yet."], { session }).code).toBe(0);
+  expect(f.run(["reopen", "--for", "a repair", ...stage, ...status, "--verdict", "Do not merge yet."], { session }).code).toBe(0);
   expect(f.show(flow).stages[1].status).toEqual({ sentence: status[1], verdict: "Do not merge yet." });
 });
 

@@ -40,7 +40,7 @@ let arrived = false;
     <ReaderOpening v-if="!flow" :failure="failure" />
     <template v-else-if="page">
       <FlowBar :page="page" :flow="flow" />
-      <main id="reading" class="grid" :class="{ compact: page.compact }" aria-label="Flow content">
+      <main id="reading" class="grid" :class="{ compact: page.compact, lifecycle: page.lifecycle }" aria-label="Flow content">
         <FlowCatchUp :page="page" :update="page.update" />
         <FlowOverview />
         <StagePanel v-for="st in flow.stages" :key="st.id" :stage="st" :separate-result="st.id === tab ? page.separateResult : undefined" />
@@ -62,7 +62,7 @@ let arrived = false;
 <style scoped>
 #reading { gap: var(--section-gap); padding-block-start: var(--frame-start); overflow-anchor: none; }
 #reading.compact { padding-block-start: var(--spacing-3); }
-#reading.compact:not(:has(.catch-up [data-state="failed"])) { gap: var(--spacing-2); }
+#reading.compact:not(.lifecycle, :has(.catch-up [data-state="failed"])) { gap: var(--spacing-2); }
 .compact .catch-up { gap: var(--spacing-2); }
 .topics-view:not([hidden]) { display: grid; gap: var(--spacing-3); min-block-size: 1lh; }
 .topics-history { display: grid; gap: var(--spacing-1); }

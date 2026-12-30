@@ -141,7 +141,7 @@ test("reading chains retain their history, reject orphan readings and renewed co
   const before = w.shown();
   expect(w.cli(["submit"], [{ kind: "reading", question: first.refs.permission, reading: withdrawn }]).code).toBe(1);
   expect(w.shown()).toEqual(before);
-  w.ok(["reopen", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement"]);
+  w.ok(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement"]);
   expect(w.cli(["submit"], [{ kind: "reading", question: first.refs.permission, reading: withdrawn }]).code).toBe(1);
   const sent = w.ok(["submit"], [{ kind: "reading", ref: "withdrawal", question: first.refs.permission, reading: withdrawn }, { kind: "corrects", target: `${first.refs.permission}/reading`, replacement: "withdrawal", reason: "Withdraw authorization" }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();

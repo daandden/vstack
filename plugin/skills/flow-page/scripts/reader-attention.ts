@@ -1,4 +1,4 @@
-import type { Question, Round, Stage, View } from "./model.ts";
+import type { Question, Round, SessionStop, Stage, View } from "./model.ts";
 import type { Blocker } from "./progress.ts";
 
 type WorkStage = Pick<Stage, "ticket"> & { label: string };
@@ -10,6 +10,12 @@ export function stageWorkName(flow: Pick<View, "wayfinder">, stage: WorkStage): 
   return flow.wayfinder.tickets.find(match)?.title
     ?? flow.wayfinder.history.findLast(map => map.tickets.some(match))?.tickets.find(match)?.title
     ?? stage.label;
+}
+
+/** The session stop that no later work on the Stage has ended. */
+export function currentStop(stage: Pick<Stage, "stops">): SessionStop | undefined {
+  const last = stage.stops?.at(-1);
+  return last?.continued ? undefined : last;
 }
 
 export function blockerClearLabel(blocker: Pick<Blocker, "tasks">): string {
@@ -24,19 +30,20 @@ export function waitingQuestion<Q extends Pick<Question, "id" | "title">>(q: Q, 
 
 const waitingOrder = (item: { timestamp: number }) => Number.isFinite(item.timestamp) ? item.timestamp : Infinity;
 
+type WaitStop = { id: string; title: string; stop: SessionStop; time: string; timestamp: number };
 type WaitQuestion = ReturnType<typeof waitingQuestion<Pick<Question, "id" | "title" | "round" | "clears">>>;
 
-export function mergeWaiting<T extends WaitQuestion>(items: T[], blockers: Blocker[], rounds: ReadonlyMap<string, Round>) {
+export function mergeWaiting<T extends WaitQuestion>(items: T[], blockers: Blocker[], rounds: ReadonlyMap<string, Round>, stops: WaitStop[]) {
   const covering = new Map<string, T>();
   for (const item of items) if (item.q.clears && !covering.has(item.q.clears)) covering.set(item.q.clears, item);
-  const queue: (T | { id: string; title: string; blocker: Blocker; time: string; timestamp: number })[] = [...items];
+  const queue: (T | WaitStop | { id: string; title: string; blocker: Blocker; time: string; timestamp: number })[] = [...items, ...stops];
   const covered = new Set<string>();
   for (const blocker of blockers) {
     if (blocker.resolved) continue;
     if (covering.has(blocker.id)) covered.add(blocker.id);
     else queue.push({ id: blocker.id, title: blocker.text, blocker, time: blocker.opened, timestamp: Date.parse(blocker.opened) });
   }
-  const seq = (item: typeof queue[number]) => ("q" in item ? rounds.get(item.q.round)?.seq : item.blocker.seq) ?? Infinity;
+  const seq = (item: typeof queue[number]) => ("q" in item ? rounds.get(item.q.round)?.seq : "blocker" in item ? item.blocker.seq : undefined) ?? Infinity;
   queue.sort((a, b) => waitingOrder(a) - waitingOrder(b) || seq(a) - seq(b));
   return { queue, covering, covered, oldest: queue[0], count: queue.length };
 }

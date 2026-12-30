@@ -14,11 +14,12 @@ function finishedHint(st: StageView) {
 }
 const groups = computed(() => {
   const g = flow.stageGroups;
-  const section = (label: string, stages: StageView[], hint: (s: StageView) => string | undefined, state?: string, compact = false) => ({ label, rows: stages.map(s => ({ id: s.id, label: s.state === 'finished' ? stageLabel(s) : s.label, hint: hint(s), state })), compact });
+  const section = (label: string, stages: StageView[], hint: (s: StageView) => string | undefined, state?: string | ((s: StageView) => string), compact = false) => ({ label, rows: stages.map(s => ({ id: s.id, label: s.state === 'finished' ? stageLabel(s) : s.label, hint: hint(s), state: typeof state === 'function' ? state(s) : state })), compact });
+  const waiting = (s: StageView) => flow.waiting.byStage.get(s.id)!;
   return [
     { label: 'This task', compact: false, rows: [{ id: 'overview', label: 'Overview', hint: '', state: '' }, { id: 'topics', label: 'Topics', hint: count(flow.topics.length, 'note'), state: '' }] },
-    section('Needs you', g.waiting.map(x => x.stage), s => `${flow.waiting.byStage.get(s.id)!.count} open`, 'waiting'),
-    section('Agent working', g.working, () => 'active now', 'in-progress'),
+    section('Needs you', g.waiting.map(x => x.stage), s => waiting(s).stop ? 'stopped' : `${waiting(s).count} open`, s => waiting(s).stop ? 'failed' : 'waiting'),
+    flow.closed ? section('Not finished', g.working, () => 'stopped', 'unknown') : section('Agent working', g.working, () => 'active now', 'in-progress'),
     section('Not started', g.pending, () => undefined),
     ...[...g.finished].map(([ticket, stages]) => {
       const work = stageWorkName(flow, stages[0]!);

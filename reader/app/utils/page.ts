@@ -14,7 +14,7 @@ type Message = { sentence?: string; verdict?: string };
 type Facts = {
   offline?: boolean;
   error?: string;
-  closed?: string;
+  closed?: StatusLine;
   stoppedSession?: Message;
   blocker?: Message;
   question?: Message & { reading?: "ahead" | "back"; picker?: number; decisions?: string };
@@ -23,6 +23,7 @@ type Facts = {
   topics?: "empty" | "historical";
   emptyStage?: boolean;
   working?: Message;
+  reopened?: { lead: string; detail: string };
   invitation?: boolean;
   finished?: Message & { decided?: string };
 };
@@ -40,7 +41,7 @@ export function statusLine(facts: Facts): StatusLine {
     detail: "You still see the last version, and you can still answer in the picker. The page updates by itself when the server is back.",
   };
   if (facts.error) return { state: "failed", lead: "This page could not be updated.", detail: facts.error };
-  if (facts.closed) return { state: "unknown", lead: facts.closed };
+  if (facts.closed) return facts.closed;
   if (facts.stoppedSession) return { state: "failed", lead: "Stopped, and only you can start it again.", detail: facts.stoppedSession.sentence };
   if (facts.blocker) return { state: "failed", lead: "Stuck, and only you can fix it.", detail: facts.blocker.sentence };
   if (facts.question?.reading) return {
@@ -58,6 +59,7 @@ export function statusLine(facts: Facts): StatusLine {
   if (facts.topics === "empty") return {
     state: "unknown", lead: "No topics yet.", detail: "The agent writes one when several questions depend on the same finding.",
   };
+  if (!facts.review && facts.working && facts.reopened) return { state: "in-progress", ...facts.reopened };
   if (!facts.review && !facts.working && facts.finished?.decided) {
     return { state: "finished", lead: `Decided on ${facts.finished.decided}:`, detail: facts.finished.sentence };
   }

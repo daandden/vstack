@@ -77,7 +77,7 @@ async function runScreen(f: Fixture, screen: Screen, file: string, requested?: s
 			for (const [index, part] of parts.entries()) {
 				if (requested && requested !== part) continue;
 				if (first && part) {
-					const box = await agreed.getByText(part, { exact: true }).locator('..').boundingBox();
+					const box = await agreed.getByText(part, { exact: true }).locator('xpath=following-sibling::*[1]').boundingBox();
 					if (box && box.y >= 1000) continue;
 				}
 				const fixture = part ? pageStates[part] : fixtures[number];

@@ -65,6 +65,8 @@ For an HTML `ask`, the extension reads the picker's control names in form order.
 
 The extension owns `picker open --picker <opaque-id> [<question-id>...]` and `picker clear --picker <opaque-id>`. These commands use the session's main binding and never write Flow content. Subagent writes are ignored. Open retains only question ids present in the bound Flow. Clear removes only the matching picker identity, so an older picker cannot clear a newer one.
 
+The extension also owns `session ended` and `session continued`. They write the end of an omp session to the Stage bound to `--session` and `--agent`, and clear it. Neither starts the host. Both return `changed: false` when there is nothing to record. `bound` returns `stopped: true` while the end stands. An expired presence or an old observation never records one.
+
 The host accepts presence writes only at `/.host/picker`, authenticated with its control secret. A Flow's read capability can read `{presences:[...]}` at the page-relative `presence` route, but cannot write it. Each record contains the project `key`, `flow`, `stage`, `session`, `picker`, ordered `questions`, and an `expires` Unix timestamp in milliseconds.
 
 The extension renews a 30-second lease every 10 seconds while an ordinary ask, an Eval picker, or a Ratchet approval owns the Flow panel. It clears the lease when that owner settles. Expired records count as absent. Host restart discards all presence. Presence work runs independently of the panel and picker, so failure never holds either.

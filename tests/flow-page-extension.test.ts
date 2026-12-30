@@ -1384,3 +1384,35 @@ test("a delayed old presence write never replaces a newer picker's presence", as
   expect(target.picker).not.toBeNull();
   await second.close();
 });
+
+test("an orderly end stops the bound Stage until the session continues, but a crash or a lost picker does not", async () => {
+  const w = setup();
+  const opened = await w.ok(["open", "--status", "Building.", "--goal", "Check the release before shipping.", "--title", "Session end", "--skill", "implement", "--ticket", "620", "--session", "ending"]);
+  await w.ok(["open", "--status", "Reading.", "--flow", opened.flow, "--skill", "research", "--session", "ending", "--agent", "worker-1"]);
+  const stops = async () => (await w.ok(["show", "--flow", opened.flow])).stages.map((s: any) => s.stops);
+  const receipt = await publishQuestions(w, "ending", "open");
+  await w.ok(["picker", "open", "--picker", "lost", "--session", "ending", "--", receipt.refs.open]);
+  await w.ok(["picker", "clear", "--picker", "lost", "--session", "ending"]);
+
+  const exit = (kind: string, recordedAt = new Date().toISOString()) => ({ type: "custom", customType: "session_exit", data: { reason: kind, kind, recordedAt } });
+  const shutdown = async (entry?: object, agent?: FakeAgent) => {
+    const h = w.host("ending", agent);
+    if (entry) h.pi.appendEntry("session_exit", (entry as ReturnType<typeof exit>).data);
+    await h.emit("session_shutdown");
+  };
+  await shutdown();
+  await shutdown(exit("fatal", new Date(Date.now() + 1000).toISOString()));
+  await shutdown(exit("normal", new Date(Date.now() - 60_000).toISOString()));
+  await shutdown(exit("normal", new Date(Date.now() + 1000).toISOString()), { kind: "sub", id: "worker-1", name: "vstack-worker", depth: 1 });
+  expect(await stops()).toEqual([undefined, undefined]);
+
+  for (const kind of ["normal", "signal"]) {
+    await shutdown(exit(kind, new Date(Date.now() + 1000).toISOString()));
+    expect((await stops())[0].at(-1)).toEqual({ time: expect.any(String), by: "omp", why: expect.any(String), working: ["620"], kept: [] });
+    await w.host("ending").emit("session_start");
+    expect((await stops())[0].at(-1).continued).toBeUndefined();
+    await w.host("ending").emit("before_agent_start", { prompt: "continue" });
+    expect((await stops())[0].at(-1).continued).toEqual(expect.any(String));
+  }
+  expect((await stops())[1]).toBeUndefined();
+});

@@ -1,7 +1,7 @@
-import type { Attachment, QuestionView, ResultView, StageView, View } from "#flow/model.ts";
+import type { Attachment, QuestionView, ResultView, SessionStop, StageView, View } from "#flow/model.ts";
 import type { Runtimes } from "#flow/live.ts";
 import type { Content, Observations } from "#flow/host-api.ts";
-import { mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
+import { currentStop, mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
 import { inline, shortReadingTime } from "./format";
 import { statusLine, type ReadFailure } from "./page";
 import { activeQuiz } from "./quiz";
@@ -12,6 +12,7 @@ import { reportedQuestion, roundFor } from "./round";
 import { mediaSection } from "./resultFiles";
 import { changesAfter, finishedSections, finishedStatus } from "./finished";
 import { earlierAnswers, runningWork } from "./running";
+import { closedStatus, reopenedStatus, stoppedSession } from "./stopped";
 import type { PickerPresence } from "#flow/host-api.ts";
 
 export function hasRows(result: ResultView) {
@@ -30,8 +31,9 @@ export type ReadingSection =
 export type ContentsRow = { id: string; label: string; number?: number; hint?: string; waiting?: boolean };
 type StageEntries = { historical: Entry[]; publications: Entry[] };
 type WaitingItem = { id: string; title: string; q: QuestionView; concern: boolean; lead?: string; status: string; timestamp: number; time: string | undefined };
-type WaitingStage = { stage: StageView; name: string; items: WaitingItem[]; count: number };
+type WaitingStage = { stage: StageView; name: string; items: WaitingItem[]; count: number; stop?: SessionStop };
 type FlowIndex = Omit<Content, "next" | "reading"> & {
+  closed: boolean;
   question: Map<string, QuestionView>;
   latestAttempt: Map<string, QuestionView>;
   stage: Map<string, StageView>;
@@ -99,6 +101,7 @@ export function flowOf({ next, reading, ...content }: Content) {
   }
   const index: FlowIndex = {
     ...content,
+    closed: content.lifecycle.at(-1)?.event === "closed",
     question,
     latestAttempt: new Map([...latest].map(([id, index]) => [id, content.questions[index]!])),
     stage: new Map(content.stages.map((st) => [st.id, st])),
@@ -171,9 +174,10 @@ export function flowOf({ next, reading, ...content }: Content) {
 export function pageFor(flow: Flow, tab: string, selected: string | undefined, failure: ReadFailure | undefined, pickers: PickerPresence[], update?: "ready" | "blocked") {
   const stage = flow.stage.get(tab);
   const view = stage ? stageWorkName(flow, stage) : tab === "topics" ? "Topics" : "Overview";
-  const last = flow.lifecycle.at(-1);
-  const closed = last?.event === "closed" ? `Closed on ${shortReadingTime(last.time)}.` : undefined;
+  const closed = closedStatus(flow);
   const waiting = flow.waiting;
+  const stops = waiting.queue.filter(item => "stop" in item);
+  const stopped = stops.find(item => item.id === tab) ?? stops[0];
   const picker = reportedQuestion(flow, tab, pickers);
   const focused = selected ? flow.question.get(selected) : picker;
   const question = focused && focused.open ? focused : waiting.byStage.get(tab)?.items[0]?.q ?? waiting.items[0]?.q;
@@ -187,8 +191,10 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
   const entries = flow.stageEntries.get(tab);
   const emptyStage = stage?.state === "in-progress" && !entries?.work && !entries?.historical.length && !entries?.publications.length;
   const topics = tab === "topics" && !flow.topicNotes.length ? flow.topicHistory.length ? "historical" : "empty" : undefined;
+  const reopened = tab === "overview" ? reopenedStatus(flow) : undefined;
   const status = statusLine({
     ...failure, closed,
+    stoppedSession: stopped && { sentence: stoppedSession(stopped.stop) },
     blocker: blocker && { sentence: blocker.text },
     quiz: !!owner?.results.some(r => activeQuiz(r, pickers) !== undefined),
     question: question && {
@@ -198,19 +204,21 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
     emptyStage: emptyStage && !update, topics,
     review,
     working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
+    reopened,
     invitation: !!latest && (!!latest.demo || !!latest.rows || !!mediaSection(latest)),
     finished: owner?.state === "finished" ? finishedStatus(owner) : undefined,
   });
+  const lifecycle = !!closed || !!stopped || status.lead === reopened?.lead;
   return {
-    title: flow.flow.title, view, goal: flow.flow.goal, status,
-    separateResult: stage?.state === "finished" && status.state !== "finished" && stage.result !== status.detail ? stage.result : undefined,
-    compact: !!(failure || update || emptyStage || topics || stage?.state === "in-progress" && entries?.singleAnswer),
+    title: flow.flow.title, view, goal: flow.flow.goal, status, lifecycle,
+    separateResult: stage?.state === "finished" && (closed || status.state !== "finished") && stage.result !== status.detail ? stage.result : undefined,
+    compact: lifecycle || !!(failure || update || emptyStage || topics || stage?.state === "in-progress" && entries?.singleAnswer),
     historicalHeading: flow.topicHistory.length && !(topics === "historical" && status.state === "unknown" && !closed)
       ? "Older entries, order not recorded" : undefined,
     update: failure || !update ? undefined : update === "ready"
       ? "A newer version of this page loads when you move to another entry or reload."
       : "A reader update is waiting until this page can save where you were.",
-    attention: !closed && waiting.oldest ? { label: `Needs you · ${waiting.count}`, target: action ? `${action.id}-action` : waiting.oldest.id } : undefined,
+    attention: waiting.oldest ? { label: `Needs you · ${waiting.count}`, target: stopped ? stopped.id : action ? `${action.id}-action` : waiting.oldest.id } : undefined,
   };
 }
 
@@ -221,14 +229,26 @@ const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 function projectWaiting(flow: FlowIndex, next: string[], rounds: ReadonlyMap<string, Round>) {
   const items: WaitingItem[] = [];
   const byStage = new Map<string, WaitingStage>();
+  const groupOf = (id: string) => {
+    let group = byStage.get(id);
+    if (!group) {
+      const stage = flow.stage.get(id)!;
+      byStage.set(id, group = { stage, name: stageWorkName(flow, stage), items: [], count: 0 });
+    }
+    return group;
+  };
+  const stops = flow.closed ? [] : flow.stages.flatMap(stage => {
+    const stop = stage.state === "in-progress" && currentStop(stage);
+    if (!stop) return [];
+    const group = groupOf(stage.id);
+    group.stop = stop;
+    group.count++;
+    return [{ id: stage.id, title: group.name, stop, time: stop.time, timestamp: Date.parse(stop.time) }];
+  });
   for (const id of next) {
     const q = flow.question.get(id);
     if (!q) continue;
-    let group = byStage.get(q.stage);
-    if (!group) {
-      const stage = flow.stage.get(q.stage)!;
-      byStage.set(q.stage, group = { stage, name: stageWorkName(flow, stage), items: [], count: 0 });
-    }
+    const group = groupOf(q.stage);
     const round = rounds.get(q.round);
     const concern = questionHasConcern(flow, q);
     const lead = (q.brief ? round?.now : undefined)
@@ -239,7 +259,7 @@ function projectWaiting(flow: FlowIndex, next: string[], rounds: ReadonlyMap<str
     group.items.push(item);
     group.count++;
   }
-  const waiting = mergeWaiting(items, flow.progress.blockers, rounds);
+  const waiting = mergeWaiting(items, flow.closed ? [] : flow.progress.blockers, rounds, stops);
   return { ...waiting, items, byStage, rank: new Map(waiting.queue.map((item, i) => [item.id, i])) };
 }
 
@@ -360,7 +380,7 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
     const q = flow.question.get(entry.id);
     if (!q) return true;
     const reason = missingAnswer(q);
-    if (!flow.latestAttempt.has(q.id) && (q.retired || q.open && reason)) {
+    if (!flow.latestAttempt.has(q.id) && (q.retired || q.open && reason || flow.closed && !isDecided(q))) {
       unanswered.push({ q, outcome: q.retired ? `taken back, ${q.retired.reason}` : foldedQuestionOutcome(q) });
       return false;
     }

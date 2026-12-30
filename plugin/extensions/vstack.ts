@@ -35,8 +35,23 @@ async function flowPage<T>(pi: ExtensionAPI, ctx: ExtensionContext, args: string
   return JSON.parse(result.stdout);
 }
 
+/**
+ * Whether omp recorded an orderly end of this session since `loaded`. omp writes its `session_exit` entry before
+ * `session_shutdown`. A crash has kind `fatal`. A session that another process owns gets no entry.
+ */
+function endedInOrder(ctx: ExtensionContext, loaded: number): boolean {
+  const exit = ctx.sessionManager.getEntries().findLast(entry => entry.type === "custom" && entry.customType === "session_exit");
+  const data = exit?.type === "custom" ? exit.data as { kind?: string; recordedAt?: string } | undefined : undefined;
+  return (data?.kind === "normal" || data?.kind === "signal") && Date.parse(data.recordedAt ?? "") >= loaded;
+}
+
 function registerFlowContext(pi: ExtensionAPI): void {
-  type Bound = { binding: { flow: string; stage: string } | null };
+  type Bound = { binding: { flow: string; stage: string } | null; stopped?: boolean };
+  const loaded = Date.now();
+  pi.on("session_shutdown", async (_event, ctx) => {
+    if (ctx.agent.kind !== "main" || !endedInOrder(ctx, loaded)) return;
+    try { await flowPage(pi, ctx, ["session"], flowIdentity(ctx), ["ended"]); } catch {}
+  });
   pi.on("context", event => ({
     messages: event.messages.filter(message => message.role !== "custom" || message.customType !== "vstack-flow"),
   }));
@@ -45,6 +60,7 @@ function registerFlowContext(pi: ExtensionAPI): void {
     let target = "";
     try {
       const current = await flowPage<Bound>(pi, ctx, ["bound"]);
+      if (current.stopped && ctx.agent.kind === "main") await flowPage(pi, ctx, ["session"], flowIdentity(ctx), ["continued"]);
       if (current.binding) target = ` Your bound Flow is ${current.binding.flow}, Stage ${current.binding.stage}.`;
     } catch (error) {
       target = ` Flow binding lookup failed: ${error instanceof Error ? error.message : String(error)}.`;

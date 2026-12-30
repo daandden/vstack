@@ -3,8 +3,9 @@ import type { Learning } from "./learning.ts";
 import { gradeAttempt } from "./quiz.ts";
 import { parse as parseMermaid } from "pele";
 import { linesOf, parseDiff, type Hunk } from "./code.ts";
-import { progressHandlers, type Progress, PROGRESS_KINDS, type ProgressKind, type ProgressView, progressSnapshot, progressView } from "./progress.ts";
+import { progressHandlers, type Progress, type Task, PROGRESS_KINDS, type ProgressKind, type ProgressView, progressSnapshot, progressView } from "./progress.ts";
 import { ASK_REASONS, type AskReason, CODE_ID, collecting, fields, isObj, list, listed, newId, type Obj, REF, refuse, reject, text, texts, validatedMap, VISUAL_KINDS } from "./fields.ts";
+import { currentStop } from "./reader-attention.ts";
 import { contractDiagnostics, contributionPath, ContributionRefusal, OUTCOMES, PROOF_OUTCOMES, REPAIRS, refusalDiagnostic, STAGE_MEANING, type Diagnostic } from "./contracts.ts";
 
 export const SCHEMA = 1;
@@ -16,8 +17,10 @@ export type Stage = {
   id: string; skill: string; ticket?: string; parent?: string; state: StageState; order: number;
   opened?: string; finished?: string; status?: { sentence: string; verdict?: string };
   answers?: { through: string; result: string };
-  result?: string; meaning?: string[];
+  result?: string; meaning?: string[]; stops?: SessionStop[];
 };
+/** omp closed the session that worked on a Stage. Ticket ids have no leading `#`. */
+export type SessionStop = { time: string; by: "omp"; why: string; working: string[]; kept: string[]; continued?: string };
 export type Round = { id: string; stage: string; n: number; seq: number; time: string; session?: number; now?: string };
 export type VisualKind = keyof typeof VISUAL_KINDS;
 export type ReaderNeed = { need: string; kind: VisualKind };
@@ -142,7 +145,7 @@ export type Io = {
   canonical(path: string, where: string, root?: string): { file: string; root: string; sha256: string };
 };
 /** One explicit lifecycle change of the whole Flow. Retention counts from the latest close; nothing else moves it. */
-export type Lifecycle = { event: "closed" | "reopened"; time: string };
+export type Lifecycle = { event: "closed"; time: string; stopped?: { by: "user"; why: string; kept: string } } | { event: "reopened"; time: string; purpose?: string };
 
 export type CorrectionEndpoint = { id: string; stage: string; revision: number; edit?: number; changed: number } & (
   { kind?: "result"; result: string } | { kind: "reading" | "background" | "topic" | "context" | "decision" | "assumed"; result?: never }
@@ -360,10 +363,51 @@ export function closeFlow(s: State, time: string): void {
   s.revision++;
 }
 
+/** Closes an open Flow because the user stopped it. Unfinished Stages and open questions stay as they were. */
+export function stopFlow(s: State, why: string, kept: string, time: string): void {
+  if (closedAt(s) !== undefined) refuse("stop", `Flow ${s.flow.id} is already closed, since ${closedAt(s)}`);
+  s.lifecycle.push({ event: "closed", time, stopped: { by: "user", why, kept } });
+  s.revision++;
+}
+
+function ticketWork(s: State, stage: Stage) {
+  const id = (text: string) => text.replace(/^#/, "");
+  const map = s.wayfinder?.at(-1);
+  if (map?.stage === stage.id && map.tickets.length) {
+    const named = (state: WayfinderTicket["state"]) => map.tickets.filter(t => t.state === state).map(t => id(t.id));
+    return { working: named("claimed"), kept: named("resolved") };
+  }
+  const named = (state: Task["state"]) => (s.progress?.tasks ?? []).flatMap(t =>
+    t.stage === stage.id && t.state === state ? /(?<!\w)#\d+\b/.exec(t.title)?.map(id) ?? [] : []);
+  const working = named("active");
+  return { working: working.length || !stage.ticket ? working : [id(stage.ticket)], kept: named("done") };
+}
+
+/** Records that omp closed the session working on an unfinished Stage. */
+export function endSession(s: State, stage: Stage, time: string): boolean {
+  if (closedAt(s) !== undefined || stage.state !== "in-progress" || currentStop(stage)) return false;
+  (stage.stops ??= []).push({ time, by: "omp", why: "omp closed the session before the Stage was finished.", ...ticketWork(s, stage) });
+  s.revision++;
+  return true;
+}
+
+function markContinued(stage: Stage, time: string): boolean {
+  const stop = currentStop(stage);
+  if (stop) stop.continued = time;
+  return !!stop;
+}
+
+export function continueSession(s: State, stage: Stage, time: string): boolean {
+  const changed = markContinued(stage, time);
+  if (changed) s.revision++;
+  return changed;
+}
+
 /** Reopens a closed Flow with the new Stage that continues it, in one revision. Earlier Stages stay as they were. */
-export function reopenFlow(s: State, skill: string, ticket: string | undefined, time: string, parent?: string): Stage {
+export function reopenFlow(s: State, skill: string, ticket: string | undefined, time: string, purpose: string, parent?: string): Stage {
   if (closedAt(s) === undefined) refuse("reopen", `Flow ${s.flow.id} is open; add a Stage to it with open --flow`);
-  s.lifecycle.push({ event: "reopened", time });
+  s.lifecycle.push({ event: "reopened", time, purpose });
+  for (const stage of s.stages) markContinued(stage, time);
   return openStage(s, skill, ticket, time, parent);
 }
 
@@ -905,6 +949,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     diagnostics.push({ code: "invalid_reference", path: (locations.get(id) ?? "$") + suffix, message, ...(allowed ? { allowed } : {}) });
   });
   if (diagnostics.length) throw new ContributionRefusal(diagnostics);
+  markContinued(stage, time);
   s.revision = rev;
   s.submissions[stage.id] = { digest, revision: rev, receipt };
   return { ...receipt, revision: rev, attempts };
@@ -2189,7 +2234,7 @@ function questionActivity(s: State, stages: Stage[]) {
   const open = new Map<string, Question>();
   for (let i = stages.length - 1; i >= 0; i--) {
     const stage = stages[i]!;
-    if (stage.state !== "in-progress") continue;
+    if (stage.state !== "in-progress" || closedAt(s)) continue;
     for (const question of asked.get(stage.id)!) {
       if (!retired.has(question.id) && !settled(answerState(s, question.id))) open.set(question.id, question);
     }
@@ -2327,7 +2372,7 @@ export function snapshot(v: View) {
     stages: v.stages.map((st) => ({
       id: st.id, label: st.label, skill: st.skill, ...(st.ticket ? { ticket: st.ticket } : {}), ...(st.parent ? { parent: st.parent } : {}), children: st.children,
       state: st.state, order: st.order, opened: st.opened, ...(st.finished ? { finished: st.finished } : {}),
-      status: st.status, result: st.result, meaning: st.meaning, answers: st.answers,
+      status: st.status, result: st.result, meaning: st.meaning, answers: st.answers, stops: st.stops,
       open_questions: st.open_questions,
       background: st.background?.id,
       background_correction: st.background?.correction, background_corrects: st.background?.corrects,
