@@ -10,7 +10,7 @@
     "If the page server stops, you can keep reading. The page updates when the server returns. A new page version waits until you move to another entry or reload.",
     "Comparisons show what earned each score and total only complete scores. Tables keep their recorded order without filters. Open a timeline step to read its evidence.",
     "Measurements lead with the outcome. Metrics Results and Topic notes can show named or dated bars, with a note explaining the marks.",
-    "Reviews lead with the merge verdict. Open a finding to read the damage, fix and changed lines together. Agents can update repair states, record separate test outcomes and mark one line in an excerpt.",
+    "Reviews lead with the merge verdict unless a question needs your answer. Open a finding to read the damage, fix and changed lines together. Agents can update repair states, record separate test outcomes and mark one line in an excerpt.",
     "Try sample answer rows without changing the Flow. Click a video to play it in a larger view. Files show their download links or the reason they are missing.",
     "Every Flow view shows the recorded goal and one status line. Start a Flow with --goal and give every new Stage its first sentence with --status. Older Flows can add a missing goal without changing their entries.",
     "You can copy numbers from a question, compare pictures side by side and see each preview inside its option. Click a figure to enlarge it, click again to zoom and drag to move. A small map shows where you are. A narrow pane shows the diagram's narrow version or lists the steps in arrow order.",

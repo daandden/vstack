@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import { card, question, round } from "./support/flow-page-fixture.ts";
+import { card, picked, question, round } from "./support/flow-page-fixture.ts";
 import { actThroughReader } from "./support/reader-agent.ts";
 
 test("a review keeps the verdict, live repairs, evidence and proof outcomes separate at 400 px", async () => {
@@ -66,10 +66,15 @@ test("a review keeps the verdict, live repairs, evidence and proof outcomes sepa
     await page.goto(`${second.live.url}#${next.refs.review}`);
     const first = page.getByRole("link", { name: "first review" });
     expect(await first.getAttribute("href")).toBe(`#${saved.refs.review}`);
-    cli(["submit"], round(question("repair", { results: [next.refs["review/save"]] })));
-    await page.getByRole("status").filter({ hasText: "You decide." }).waitFor();
+    const asked = cli(["submit"], round(question("repair", { results: [next.refs["review/save"]] })));
+    await page.getByRole("heading", { name: "Which repair?", exact: true }).waitFor();
+    const waiting = page.getByRole("status").filter({ hasText: "You decide." });
+    await waiting.waitFor();
+    expect(await waiting.innerText()).toBe("You decide. The options are ready for the reader to compare.");
     await page.goto(`${second.live.url}#${next.refs["review/save"].replace("/", "-")}`);
     await page.getByRole("link", { name: /Q1/ }).first().waitFor();
+    cli(["submit"], picked(asked.refs.repair, "A"));
+    await status.filter({ hasText: "The edit is under review." }).waitFor();
     await first.click();
     await page.locator(`#${saved.refs.review}`).waitFor();
     await page.goto(`${opened.live.url}#${code.refs.code}`);

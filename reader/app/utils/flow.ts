@@ -179,7 +179,8 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
   const reading = picker && focused?.open && picker.id !== focused.id && picker.round === focused.round
     ? flow.questions.indexOf(focused) > flow.questions.indexOf(picker) ? "ahead" : "back" : undefined;
   const blocker = waiting.queue.find(item => "blocker" in item);
-  const owner = stage ?? flow.activeStage ?? flow.stages.at(-1);
+  const owner = question ? flow.stage.get(question.stage) : stage ?? flow.activeStage ?? flow.stages.at(-1);
+  const review = reviewStatus(owner);
   const latest = owner?.results.at(-1);
   const entries = flow.stageEntries.get(tab);
   const emptyStage = stage?.state === "in-progress" && !entries?.historical.length && !entries?.publications.length;
@@ -189,11 +190,11 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
     blocker: blocker && { sentence: blocker.blocker.text },
     quiz: !!owner?.results.some(r => activeQuiz(r, pickers) !== undefined),
     question: question && {
-      sentence: flow.rounds.get(question.round)?.now, verdict: flow.stage.get(question.stage)?.status?.verdict, reading, picker: picker?.q,
+      sentence: flow.rounds.get(question.round)?.now, verdict: review ? undefined : owner?.status?.verdict, reading, picker: picker?.q,
       decisions: question.reopens ? flow.decided.standing.label : undefined,
     },
     emptyStage: emptyStage && !update, topics,
-    review: reviewStatus(owner),
+    review,
     working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
     invitation: !!latest && (!!latest.demo || !!latest.rows || !!mediaSection(latest)),
     finished: owner?.state === "finished" ? finishedStatus(owner) : undefined,
