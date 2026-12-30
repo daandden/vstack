@@ -3,7 +3,6 @@ import { charts, measurements, topics } from './flow-reader-measurements.ts';
 import type { Fixture } from './flow-reader-capture.ts';
 import { questionMedia } from './flow-reader-question-media.ts';
 import { figures } from './flow-reader-figures.ts';
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import { reviewFixtures } from './flow-reader-review.ts';
 import { reask } from './flow-reader-reask.ts';
 import { roundFixtures } from './flow-reader-round.ts';
@@ -19,7 +18,7 @@ import { overviewFixtures } from './flow-reader-overview.ts';
 import { menuFixtures } from './flow-reader-menus.ts';
 import { documentFixtures } from './flow-reader-documents.ts';
 
-type Flow = Pick<Fixture, 'home' | 'cli' | 'open' | 'stage' | 'send' | 'finish' | 'close' | 'file' | 'migrate'>;
+type Flow = Pick<Fixture, 'home' | 'cli' | 'at' | 'inEarlierRelease' | 'open' | 'stage' | 'send' | 'finish' | 'close' | 'file' | 'migrate'>;
 export type ScreenFixture = (flow: Flow) => {
 	url: string;
 	beforeOpen?: (page: Page) => Promise<void>;
@@ -32,7 +31,7 @@ export type ScreenFixture = (flow: Flow) => {
 const code: ScreenFixture = f => {
 	const flow = f.open('Ctrl+Shift+T does nothing', 'diagnosing-bugs', 'Ctrl+Shift+T opens a new working copy in Tern.', 'The agent proposes a repair next.');
 	const title = 'A Git hook stops new working copies';
-	const { cause } = f.send(flow, {
+	const { cause } = f.at('2026-11-11T14:59:00Z', () => f.send(flow, {
 		kind: 'result', ref: 'cause', shape: 'code', label: 'Cause', title,
 		summary: '**Until it is repaired,** Ctrl+Shift+T fails in this repo whenever a new copy already has its own `mcp.json`.\n\nYour company repo has a script that runs after each new checkout. It wants to link one settings file. When that place already holds something other than the expected link, it stops with an error, and Tern shows that error.',
 		entries: [{
@@ -45,10 +44,7 @@ elif [ "$(readlink "$target")" != "$common/omp/mcp.json" ]; then
 fi`,
 			note: 'Line 12 is the one that stops everything: `exit 1` tells Git that the checkout failed.',
 		}],
-	});
-	editStoredFlow(f.home, flow.flow, state => {
-		state.results[0]!.captured = '2026-11-11T14:59:00Z';
-	});
+	}));
 	return {
 		url: `${flow.live.url}#${cause}`,
 		async act(page) { await page.keyboard.press('Home'); },

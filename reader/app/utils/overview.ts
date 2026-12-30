@@ -74,7 +74,9 @@ function decidedRows(flow: Flow) {
     const questions = stage.asked.filter(isDecided).map(q => decidedQuestion(flow, attempts.get(`${stage.id}/${q.q}`)!, ticket));
     if (ticket) return questions.map(question => ({ type: "question", id: question.id, question }));
     const row = { type: "stage", id: `decided-${stage.id}`, stage: stage.id, label: stage.label, questions } as const;
-    const result = stage.answers?.result ?? stage.result;
+    // A group summary can cover only the first answers, so it speaks for the Stage only when it covers the last one.
+    const covered = stage.answers?.through === flow.questions.findLast(q => q.stage === stage.id && isDecided(q))?.id;
+    const result = covered ? stage.answers?.result ?? stage.result : stage.result ?? stage.answers?.result;
     if (questions.length) return [{ ...row, state: "answers", count: answers(questions.length), result }];
     const review = stage.results.findLast(r => r.review);
     if (!review || stage.state !== "finished") return [];
@@ -95,7 +97,6 @@ export function overviewFor(flow: Flow) {
     if (stage.state === "not-started") continue;
     const step: Step = { id: stage.id, label: stage.label, ...standingOf(flow, stage) };
     if (questions && stage.skill === "wayfinder") {
-      // One map runs as one Stage per ticket. The path shows it once, at the Stage that needs the most attention.
       step.label = "Wayfinder";
       const at = steps.findIndex(other => other.label === "Wayfinder");
       if (at >= 0) {

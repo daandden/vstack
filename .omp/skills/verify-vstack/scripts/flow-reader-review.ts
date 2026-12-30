@@ -1,5 +1,4 @@
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 
 const task = 'UI SDK and OpenPencil';
 const goal = 'agents build web pages with UI SDK and hand over designs from OpenPencil.';
@@ -79,11 +78,9 @@ function screen(result: typeof first | typeof followUp | typeof cleanup, rows: s
 			f.finish(flow);
 			flow = f.stage(flow, 'code-review');
 		}
-		const { review } = f.send(flow, result === followUp ? { kind: 'status', verdict: 'All seven required fixes are done.', sentence: 'One optional test was skipped.' } : status, result);
+		const { review } = f.at(result === followUp ? '2026-11-26T16:41:00Z' : '2026-11-26T15:50:00Z', () =>
+			f.send(flow, result === followUp ? { kind: 'status', verdict: 'All seven required fixes are done.', sentence: 'One optional test was skipped.' } : status, result));
 		if (result === followUp) f.finish(flow);
-		editStoredFlow(f.home, flow.flow, state => {
-			state.results.at(-1)!.captured = result === followUp ? '2026-11-26T16:41:00Z' : '2026-11-26T15:50:00Z';
-		});
 		return {
 			url: `${flow.live.url}#${review}`,
 			async act(page) {

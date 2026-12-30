@@ -14,7 +14,6 @@ const at = computed(() => {
   const target = id && document.getElementById(id);
   const entry = target && ids.find(row => document.getElementById(row)?.contains(target));
   if (entry) return entry;
-  // The header of a fold stands for the first entry inside it.
   const fold = target && target.closest("[data-slot='collapsible']");
   return (fold && ids.find(row => fold.contains(document.getElementById(row))))
     || stageCards.get(tab.value) || flow.stageEntries.get(tab.value)?.openEntry?.id || ids[0];

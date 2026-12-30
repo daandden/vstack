@@ -36,7 +36,6 @@ export function prose(s: string, cites?: Cites): string {
     .join("");
 }
 
-/** Turns `**words**` into strong text, also around inline code and links. */
 export const bold = (html: string) => html.replace(/<code>[^<]*<\/code>|<[^>]+>|\*\*((?:[^*<]|<code>[^<]*<\/code>|<a [^>]*>[^<]*<\/a>)+)\*\*/g,
   (match, text?: string) => text ? `<strong>${text}</strong>` : match);
 
@@ -68,7 +67,7 @@ function eventParts(iso: string) {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
   if (!m) return;
   const t = m[4]!.match(eventClock);
-  return { year: m[1]!, day: `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}`, clock: t && `${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""}`, offset: t?.[4] };
+  return { year: m[1]!, day: `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}`, clock: t && `${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""}`, offset: t?.[4]!.replace("+00:00", "Z") };
 }
 
 export function eventTime(iso: string): string {
@@ -82,7 +81,7 @@ export function eventRowTime(iso: string, previous?: string): string {
   const p = eventParts(iso);
   if (!p) return iso;
   if (!p.clock) return `${p.day} ${p.year}`;
-  if (previous?.startsWith(iso.slice(0, 10)) && previous.slice(10).match(eventClock)?.[4] === p.offset) return p.clock;
+  if (previous?.startsWith(iso.slice(0, 10)) && eventParts(previous)?.offset === p.offset) return p.clock;
   return `${p.day} ${p.clock}${p.offset === "Z" ? "" : ` ${p.offset}`}`;
 }
 

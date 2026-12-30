@@ -55,6 +55,12 @@ test("a quiz follows the picker without blocking work or hiding real requests", 
     cli(["submit"], { kind: "blocker", text: "Sign in on your Mac.", user: { title: "Sign in", steps: ["Open Settings."], tried: ["Asked again."], safe: "Nothing is lost." } });
     await status.filter({ hasText: "Sign in on your Mac." }).waitFor();
     await page.getByRole("button", { name: "Needs you · 2" }).waitFor();
+    cli(["submit"], { ...quiz, revises: sent.quizzes[0].result, change: change(), questions: [{ ...choice, choices: [{ ref: "first", label: "Nightly" }, choice.choices[1]], answer: { choice: "second" }, explanation: "The first build was renamed." }] });
+    await page.goto(`${flow.live.url}#${sent.quizzes[0].result}`);
+    await page.getByText("Your answer: First, right in revision 1.").waitFor();
+    const choices = page.getByRole("list").filter({ hasText: "Nightly" }).getByRole("listitem");
+    expect(await choices.filter({ hasText: "Nightly" }).innerText()).not.toContain("Your answer");
+    expect(await choices.filter({ hasText: "Second" }).innerText()).toContain("right");
     await page.goto(`${flow.live.url}#result-1`);
     await page.getByText("bun check.ts").waitFor();
     expect(await page.getByText("Before you start:").count()).toBe(0);

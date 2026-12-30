@@ -1,4 +1,3 @@
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
 import { pick, q, round } from './flow-reader-stage-cases.ts';
 
@@ -45,9 +44,8 @@ export const topics: ScreenFixture = f => {
 };
 
 function measured(f: Parameters<ScreenFixture>[0], flow: ReturnType<typeof f.open>, captured: string, title: string, facts: object) {
-	const { report } = f.send(flow, { kind: 'result', ref: 'report', shape: 'metrics', title, ...facts });
+	const { report } = f.at(captured, () => f.send(flow, { kind: 'result', ref: 'report', shape: 'metrics', title, ...facts }));
 	f.finish(flow);
-	editStoredFlow(f.home, flow.flow, state => { state.results[0].captured = captured; });
 	return { url: `${flow.live.url}#${report}`, async act(page) { await page.keyboard.press('Home'); }, async check(page) {
 		await page.getByRole('heading', { name: title, exact: true }).waitFor();
 		await page.waitForFunction(() => window.scrollY === 0);
@@ -72,8 +70,7 @@ export const measurements: ScreenFixture = f => {
 	});
 };
 
-// Approximate lengths from the approved drawing. It gives the counts but no raw character lengths.
-const lengths = [
+const approximateLengths = [
 	[176,6],[440,5],[807,7],[707,6],[634,4],[139,6],[239,6],[170,4],[389,5],[625,6],[361,6],[372,4],[506,4],[315,8],[656,2],[213,6],
 	[156,4],[384,4],[111,9],[974,4],[764,2],[318,9],[349,6],[472,5],[631,7],[634,8],[57,4],[540,16],[358,4],[250,4],[568,4],[1426,12],
 	[227,8],[455,6],[162,22],[281,4],[114,4],[108,6],[111,4],[506,8],[426,4],[94,6],[318,5],[534,6],[222,7],[341,6],[577,6],[980,5],
@@ -100,7 +97,7 @@ export const charts: ScreenFixture = f => {
 				bars: counts.map((value, i) => ({ date: new Date(Date.UTC(2026, 10, 11 + i)).toISOString().slice(0, 10), value, marked: value > 45 })) },
 			{ ref: 'length', name: 'Number of pros and cons, by length of the question in characters.', unit: 'pros and cons', x_unit: 'characters', note: 'Each dot is one question.',
 				finding: { title: '3. One option layout is enough.', detail: 'Longer questions do not have more pros and cons.' },
-				chart: 'scatter', values: [{ series: 'questions', points: lengths.map(([x, y]) => ({ x, y })) }] },
+				chart: 'scatter', values: [{ series: 'questions', points: approximateLengths.map(([x, y]) => ({ x, y })) }] },
 		],
 	});
 	return { ...view, async check(page) {

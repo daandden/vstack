@@ -23,10 +23,9 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 		const crop = part ? { x: box.x + root.clientLeft, y: box.y + root.clientTop, width: root.clientWidth, height: root.clientHeight } : undefined;
 		const marks: Mark[] = [];
 		const range = document.createRange();
-		// Doop writes hex values, while the reader uses OKLCH. Compare their rendered sRGB bytes.
 		const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
 		const inks = new Map<string, string>([['none', 'none']]);
-		function ink(value: string) {
+		function renderedColour(value: string) {
 			let result = inks.get(value);
 			if (!result) {
 				pixel.clearRect(0, 0, 1, 1);
@@ -51,9 +50,7 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 		let diagramNumber = 0;
 		type NodeBox = { rect: DOMRect; shape?: SVGGeometryElement; fill: string; border: string; words: string[] };
 		const nodes: NodeBox[] = [];
-		// Doop can draw the text beside the shape in the DOM. Use screen coordinates
-		// only to find the smallest box behind each word, never to compare layouts.
-		function labelNode(word: string, rect: DOMRect) {
+		function labelSmallestBoxBehind(word: string, rect: DOMRect) {
 			const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
 			let owner: NodeBox | undefined;
 			for (const node of nodes) {
@@ -67,14 +64,14 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 		}
 		function borders(style: CSSStyleDeclaration, colours: string[]) {
 			for (const side of ['top', 'right', 'bottom', 'left']) {
-				if (parseFloat(style.getPropertyValue(`border-${side}-width`))) colours.push(ink(style.getPropertyValue(`border-${side}-color`)));
+				if (parseFloat(style.getPropertyValue(`border-${side}-width`))) colours.push(renderedColour(style.getPropertyValue(`border-${side}-color`)));
 			}
 		}
 		function walk(element: Element, background: string, palette?: Set<string>) {
 			if (element.matches('script, style, template, .sr-only, defs, title, desc')) return;
 			const style = getComputedStyle(element);
 			if (style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0') return;
-			const fill = ink(style.backgroundColor);
+			const fill = renderedColour(style.backgroundColor);
 			const painted = fill !== '0,0,0,0' && fill !== background;
 			const screen = element.getBoundingClientRect();
 			const rect = bounds(screen);
@@ -86,8 +83,8 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 				const paints = new Set<string>();
 				for (const shape of element.querySelectorAll('path, line, polyline, polygon, rect, circle, ellipse')) {
 					const { fill, stroke } = getComputedStyle(shape);
-					if (fill !== 'none') paints.add(ink(fill));
-					if (stroke !== 'none') paints.add(ink(stroke));
+					if (fill !== 'none') paints.add(renderedColour(fill));
+					if (stroke !== 'none') paints.add(renderedColour(stroke));
 				}
 				marks.push({ label: 'icon', rect, colour: [...paints].sort().join(' ') });
 				return;
@@ -104,7 +101,7 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 				const borderStart = colours.length;
 				borders(style, colours);
 				if (element instanceof SVGGeometryElement) {
-					const fill = ink(style.fill), border = ink(style.stroke);
+					const fill = renderedColour(style.fill), border = renderedColour(style.stroke);
 					colours.push(fill, border);
 					if (palette && screen.width && screen.height && (fill !== 'none' || !element.matches('path, polyline'))) {
 						nodes.push({ rect: screen, shape: element, fill, border, words: [] });
@@ -119,7 +116,7 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 					if (element instanceof HTMLElement) for (const pseudo of ['::before', '::after']) {
 						const part = getComputedStyle(element, pseudo);
 						if (['none', 'normal'].includes(part.content) || part.display === 'none' || part.visibility !== 'visible' || part.opacity === '0') continue;
-						const paints = [ink(part.backgroundColor)];
+						const paints = [renderedColour(part.backgroundColor)];
 						borders(part, paints);
 						for (const colour of paints) if (colour !== '0,0,0,0') palette.add(colour);
 					}
@@ -137,14 +134,14 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 					range.setStart(child, match.index);
 					range.setEnd(child, match.index + match[0].length);
 					const word = range.getBoundingClientRect();
-					if (palette) labelNode(match[0], word);
+					if (palette) labelSmallestBoxBehind(match[0], word);
 					const rect = palette ? undefined : bounds(word);
 					if (!rect && !palette) continue;
 					const ctm = element instanceof SVGGraphicsElement ? element.getScreenCTM() : null;
 					const size = parseFloat(style.fontSize) * (ctm ? Math.hypot(ctm.c, ctm.d) : 1);
 					marks.push({
 						label: `${palette ? `diagram ${diagramNumber} ` : ''}text: ${match[0]}`,
-						rect, size, weight: style.fontWeight, colour: ink(element instanceof SVGElement ? style.fill : style.color),
+						rect, size, weight: style.fontWeight, colour: renderedColour(element instanceof SVGElement ? style.fill : style.color),
 					});
 				}
 			}
@@ -160,12 +157,12 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 			}
 		}
 		// The body paints the whole canvas when the root has no background, however short its own box is.
-		let background = ink(getComputedStyle(document.documentElement).backgroundColor);
-		if (background === '0,0,0,0') background = ink(getComputedStyle(document.body).backgroundColor);
+		let background = renderedColour(getComputedStyle(document.documentElement).backgroundColor);
+		if (background === '0,0,0,0') background = renderedColour(getComputedStyle(document.body).backgroundColor);
 		if (!crop) marks.push({ label: 'block', rect: bounds(new DOMRect(0, 0, innerWidth, document.documentElement.scrollHeight)), colour: background });
 		if (crop) {
 			for (let parent: Element | null = root; parent; parent = parent.parentElement) {
-				background = ink(getComputedStyle(parent).backgroundColor);
+				background = renderedColour(getComputedStyle(parent).backgroundColor);
 				if (background !== '0,0,0,0') break;
 			}
 			if (background !== '0,0,0,0') marks.push({

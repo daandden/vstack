@@ -3,9 +3,8 @@ import { readerFolds } from "~/composables/navigation";
 
 const { flow } = useReaderState();
 const id = "overview:progress";
-// The Overview leaves these records out until a link or the Contents menu opens them.
-const opened = shallowRef(false);
-watch(() => readerFolds.has(id), open => { if (open) opened.value = true; }, { immediate: true, flush: "sync" });
+const everOpened = shallowRef(false);
+watch(() => readerFolds.has(id), open => { if (open) everOpened.value = true; }, { immediate: true, flush: "sync" });
 const progress = computed(() => {
   const f = flow.value!;
   const p = f.progressLists;
@@ -24,7 +23,7 @@ const progressState = computed(() => flow.value!.progressLists.blocked ? 'unreso
 </script>
 
 <template>
-  <section v-show="opened" class="reader-card progress-card" aria-label="Reported work">
+  <section v-show="everOpened" class="reader-card progress-card" aria-label="Reported work">
     <ReaderFold :id="id" toggle-id="overview:progress-row" reveal-on-link label="Progress" class="overview-progress" :class="{ 'primary-fold': flow!.progress.complete }">
       <template #state>
         <span class="progress-state" :data-state="progressState">

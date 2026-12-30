@@ -40,7 +40,7 @@ const pickedAt = computed(() => {
     <PickNotes v-if="page.notes" :notes="page.notes" :owner="q.id" />
     <template v-if="page.reopened?.source">
       <PickNotes :notes="page.reopened.source.notes" :source="page.reopened.source" :owner="`${q.id}-source`" />
-      <p>{{ page.reopened.lead }} <ReaderLink class="decision" :href="`#${page.reopened.decision.id}`" :aria-label="`Reopens an Assumed pick: ${page.reopened.decision.decision}`"><span v-html="inlineLinkLabel(page.reopened.pick)" /></ReaderLink> Your answer to <ReaderLink class="decision" :href="`#${page.reopened.source.id}`" :aria-label="`Open the answer to ${page.reopened.source.label}`">{{ page.reopened.source.label }}</ReaderLink> opens that choice again.</p>
+      <p>{{ page.reopened.lead }} <ReaderLink class="decision" :href="`#${page.reopened.decision.id}`" :aria-label="`Reopens an Assumed pick: ${page.reopened.decision.decision}`"><span v-html="inlineLinkLabel(page.reopened.pick!)" /></ReaderLink> <template v-if="page.reopened.source.id">Your answer to <ReaderLink class="decision" :href="`#${page.reopened.source.id}`" :aria-label="`Open the answer to ${page.reopened.source.label}`">{{ page.reopened.source.label }}</ReaderLink> opens</template><template v-else>Your message opens</template> that choice again.</p>
     </template>
     <EarlierAttempt v-for="attempt in page.previous" :key="attempt.question.id" :owner="q.id" :attempt="attempt" />
     <p v-if="q.example && page.exampleAfterAnswer" v-html="inline(q.example)" />

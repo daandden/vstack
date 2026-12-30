@@ -33,10 +33,21 @@ export function pickNotes(flow: Flow, q: QuestionView) {
   }));
 }
 
-export function reopenedDecision(flow: Flow, q: QuestionView) {
+type Reopened = {
+  decision: StageView["assumed"][number]; number?: string; lead?: string; pick?: string;
+  source?: { id?: string; label: string; notes: NonNullable<ReturnType<typeof pickNotes>> };
+};
+export function reopenedDecision(flow: Flow, q: QuestionView): Reopened | undefined {
   if (!q.reopens) return;
   const decision = flow.decided.assumed.find(({ pick }) => pick.id === q.reopens)?.pick;
   if (!decision) return;
+  const about = {
+    decision, lead: decision.pick.startsWith("to ") ? "The agent had decided" : "The agent had decided:",
+    pick: /[.!?]$/.test(decision.pick) ? decision.pick : `${decision.pick}.`,
+    number: decisionNumber(decision.id),
+  };
+  const message = q.reopened_by_message;
+  if (message) return { ...about, source: { label: "chat", notes: [{ text: message, reading: "", option: undefined, images: undefined }] } };
   const source = q.reopened_by_answer && flow.question.get(q.reopened_by_answer);
   if (!source) return { decision };
   const { response, reading } = source.answer;
@@ -44,10 +55,5 @@ export function reopenedDecision(flow: Flow, q: QuestionView) {
   const text = response?.text;
   const interpretation = reading?.outcome === "resolved" ? reading.decision : reading?.unresolved;
   if (text) notes.push({ text, reading: interpretation ?? "", option: response.note_on, images: undefined });
-  return {
-    decision, source: { id: source.id, label: `Q${source.q}`, notes },
-    lead: decision.pick.startsWith("to ") ? "The agent had decided" : "The agent had decided:",
-    pick: /[.!?]$/.test(decision.pick) ? decision.pick : `${decision.pick}.`,
-    number: decisionNumber(decision.id),
-  };
+  return { ...about, source: { id: source.id, label: `Q${source.q}`, notes } };
 }

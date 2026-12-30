@@ -491,3 +491,26 @@ test("figures retain caption, formatted description and Source when a question s
     await context.close();
   }
 }, 120_000);
+
+test("a narrow diagram paints each part in the colour that the wide drawing gives it", async () => {
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Narrow colours"]);
+  writeFileSync(join(root, "colours.mmd"), "flowchart TD\n  app[App] --> db[(Records)] --> old[Old copy]:::bad --> done[Done]\n");
+  const { refs } = cli(["submit"], { version: 1, items: [
+    { kind: "attachment", ref: "colours", type: "mermaid", caption: "Where records go", origin: "Mermaid source colours.mmd", path: "colours.mmd", focus: ["done"] },
+    { kind: "result", ref: "map", shape: "document", title: "Records", sections: [{ heading: "Path", blocks: [{ prose: "One path." }, { figure: "colours" }] }] },
+  ] });
+  const page = await browser.newPage({ colorScheme: "light", viewport: { width: 880, height: 900 } });
+  page.setDefaultTimeout(4000);
+  try {
+    await page.goto(`${opened.live.url}#${refs.map}`);
+    const figure = page.getByRole("img", { name: "Where records go" });
+    await figure.locator("svg").waitFor();
+    const wide = await figure.evaluate(host => Object.fromEntries([...host.shadowRoot!.querySelectorAll(".pele-node")].map(node =>
+      [node.textContent!.trim(), getComputedStyle(node.querySelector("rect, path, polygon")!).stroke])));
+    await page.setViewportSize({ width: 400, height: 900 });
+    await figure.getByRole("listitem").or(figure.locator("li")).first().waitFor();
+    const narrow = await figure.locator("[data-figure-node]").evaluateAll(parts => Object.fromEntries(parts.map(part => [part.textContent!.trim(), getComputedStyle(part).borderTopColor])));
+    for (const name of ["Records", "Old copy", "Done"]) expect([name, narrow[name]]).toEqual([name, wide[name]]);
+    expect(new Set(["App", "Records", "Old copy", "Done"].map(name => narrow[name])).size).toBe(4);
+  } finally { await page.close(); }
+});

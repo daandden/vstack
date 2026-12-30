@@ -26,7 +26,6 @@ function cli(args: string[], items?: object[]) {
 const open = (skill: string) => cli(["open", "--title", "Search", "--goal", "Find tickets by title.", "--skill", skill, "--status", "The agent builds the index."]);
 const status = (page: Page) => page.getByLabel("Catch-up").getByRole("status");
 const lineOf = (page: Page) => status(page).evaluate(el => ({ state: (el as HTMLElement).dataset.state, text: (el as HTMLElement).innerText.trim() }));
-/** Cuts the connection, reads the status line, and brings the connection back. */
 async function lostConnection(page: Page) {
   const versions = /\/versions$/;
   await page.route(versions, route => route.abort());

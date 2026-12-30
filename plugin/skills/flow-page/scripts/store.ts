@@ -51,6 +51,8 @@ export class FlowStore {
   constructor(private readonly dir: string, private readonly confined = false, private readonly readonly = false) {}
   get scratch(): string { return dirname(this.dir); }
   get key(): string { return basename(this.scratch); }
+  /** Whether the first SQLite open already happened, so no JSON-only host can still own this data. */
+  get prepared(): boolean { return existsSync(join(this.scratch, "flow.db")); }
   contains(path: string): boolean { return path === this.dir || path.startsWith(this.dir + sep); }
   private row(id: string) { return this.db.select().from(flows).where(eq(flows.id, id)).get(); }
   private folder(id: string): string | undefined {

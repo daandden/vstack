@@ -130,9 +130,11 @@ test("a Stage reads like one block per round with the intervening Result and dec
     const split = await f.browser.newPage();
     await split.goto(`${opened.live.url}#${round2.id}`);
     const activeStage = split.getByRole("region", { name: "Research", exact: true });
-    await activeStage.getByRole("heading", { name: /^Round 2 · / }).waitFor();
-    expect(await activeStage.getByRole("button", { name: /^Q3 Wait for the owner/ }).isVisible()).toBe(true);
+    const owner = activeStage.locator(`#${second.refs.owner}`);
+    await owner.getByRole("heading", { name: "Wait for the owner?" }).waitFor();
+    await owner.getByRole("link", { name: /^Q1/ }).click();
     const card = activeStage.locator(`#${second.refs.retry}`);
+    await card.getByRole("link", { name: /^Q3/ }).waitFor();
     expect(await card.getByRole("heading", { name: "Retain the signed source this time?" }).isVisible()).toBe(true);
     expect(await card.getByRole("region", { name: "Current outcome" }).getByText("Q1 · Asked again", { exact: true }).isVisible()).toBe(true);
     await split.close();

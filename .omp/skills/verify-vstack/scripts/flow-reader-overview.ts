@@ -1,7 +1,6 @@
 import type { Page } from 'playwright-core';
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import type { Fixture, Receipt } from './flow-reader-capture.ts';
-import { answer, nameSkills, retry, settledDesign } from './flow-reader-finished.ts';
+import { answer, retry, settledDesign } from './flow-reader-finished.ts';
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
 import { doc, pick, q, round } from './flow-reader-stage-cases.ts';
 
@@ -17,7 +16,6 @@ const assumed = (count: number, prefix: string) => Array.from({ length: count },
 	kind: 'assumed', decision: `${prefix} choice ${i + 1}`, pick: `Keep the ${prefix.toLowerCase()} route.`, why: 'It follows the agreed design.',
 }));
 
-/** Opens the page once, closes it, and only then records what the reader finds on the next visit. */
 const returning = (url: string, change: () => void) => async (page: Page) => {
 	await page.goto(url);
 	await page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('flow-visit:')));
@@ -43,7 +41,7 @@ const tickets = (states: string[], waits_for?: string) => ([
 ] as const).map(([id, title, blockers], i) => ({ id, title, blockers, url: `https://example.test/issues/${id}`, state: states[i], ...(id === '621' ? { waits_for } : {}) }));
 
 export const running: ScreenFixture = f => {
-	const { flow, ids, second, keys } = settledDesign(f, 'use UI SDK and PikPak');
+	const { flow } = settledDesign(f, { answers: 'use UI SDK and PikPak' });
 	const spec = build(f, flow);
 	const now = 'which PikPak keys we use, because the key meant only for reading can upload.';
 	const stage = f.stage(flow, 'implement-spec');
@@ -54,13 +52,6 @@ export const running: ScreenFixture = f => {
 		{ kind: 'plan', next: ['Code review', 'Ship'] }, round(now, q('keys', 'The key meant only for reading can upload. Which keys do we use?')),
 		{ kind: 'wayfinder', tickets: tickets(['resolved', 'resolved', 'claimed', 'claimed'], 'keys') },
 		{ kind: 'task', title: 'Build the four tickets', state: 'active' });
-	nameSkills(f.home, flow.flow, ids.name!, second.design!);
-	// The agreed Stages menu holds a finished Stage from before its result was recorded.
-	editStoredFlow(f.home, flow.flow, state => {
-		const [grill] = state.stages;
-		grill!.answers = { through: keys, result: grill!.result! };
-		delete grill!.result;
-	});
 	return {
 		url: flow.live.url,
 		diagram: { agreed: '.only-w svg', reader: '.tickets .diagram' },
@@ -82,7 +73,7 @@ export const running: ScreenFixture = f => {
 };
 
 const shipped: ScreenFixture = f => {
-	const { flow, ids, second, keys } = settledDesign(f, 'use UI SDK and PikPak');
+	const { flow, keys } = settledDesign(f, { result: 'use UI SDK and PikPak' });
 	build(f, flow);
 	const stage = f.stage(flow, 'implement-spec');
 	const work = settled(6, 'build'), rest = settled(2, 'proof');
@@ -94,14 +85,13 @@ const shipped: ScreenFixture = f => {
 		{ axis: 'standards', status: 'findings' }, { axis: 'spec', status: 'clean', reason: 'It follows the spec.' }, { axis: 'blast-radius', status: 'clean', reason: 'Nothing else changes.' }],
 		entries: Array.from({ length: 7 }, (_, i) => ({ axis: 'standards', title: `Problem ${i + 1}`, label: 'issue', blocking: true, impact: 'The page could be wrong.', action: 'Repair it.', evidence: `Test ${i + 1}`, location: `Step ${i + 1}`, repair: 'fixed' })) },
 		finish('7 problems found, all fixed', ['The build can ship.']));
-	f.send(f.stage(flow, 'ship'), { kind: 'pr', title: 'Pull request with both skills', url: 'https://example.test/vstack/pull/631', state: 'merged' },
+	const ship = f.stage(flow, 'ship');
+	f.at('2026-11-26T18:19:00Z', () => f.send(ship, { kind: 'pr', title: 'Pull request with both skills', url: 'https://example.test/vstack/pull/631', state: 'merged' },
 		{ kind: 'end-state', requested: 'shipped', reached: 'shipped', evidence: ['#631 is merged.'], have_now: [
 			'Ask for a web page and agents build it with UI SDK. Existing pages stay as they are.',
 			'Agree on a design in OpenPencil and the exact file is kept in your PikPak. The build and the check both use that file.',
 			'The Flow page itself did not move to UI SDK. You left that for its own spec.',
-		] }, finish('Agents now get both skills.'));
-	nameSkills(f.home, flow.flow, ids.name!, second.design!);
-	editStoredFlow(f.home, flow.flow, state => { state.progress!.reached!.time = '2026-11-26T18:19:00Z'; });
+		] }, finish('Agents now get both skills.')));
 	return {
 		url: flow.live.url,
 		diagram: { agreed: '.only-w svg', reader: '.tickets .diagram' },

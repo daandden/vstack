@@ -7,13 +7,12 @@ import { ENV } from "./support/fixture.ts";
 import { background, card, cards, change, finish, picked, question, round } from "./support/flow-page-fixture.ts";
 import { editStoredFlow } from "./support/flow-store.ts";
 
-// Older versions accepted text of any length, so the stored State gets it in place of these short words.
-const long = {
+const storedLongText = {
   LongSummary: `The agent read every shelf twice and wrote down each book, ${"then compared both lists line by line, ".repeat(12)}and found no difference.`,
   LongUrl: `https://example.test/${"shelf".repeat(60)}`,
   LongTitle: `Count ${"each book on the upper and the lower shelf ".repeat(6)}again`,
 };
-const words = Object.keys(long).join(" ");
+const words = Object.keys(storedLongText).join(" ");
 
 test("rows keep long old text inside the page and hold all of it when opened", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-long-")));
@@ -45,7 +44,6 @@ test("rows keep long old text inside the page and hold all of it when opened", a
     const repeat = cli(["submit"], round(ask("again", { again: first.again }))).refs;
     cli(["submit"], picked(repeat.again, "B"), finish());
 
-    // A tracker of local files names a ticket by its path.
     cli(["open", "--flow", flow, "--skill", "wayfinder", "--status", "Counting.", "--ticket", "LongUrl"]);
     cli(["submit"], picked(cli(["submit"], round(ask("path"))).refs.path, "A"), finish());
 
@@ -62,7 +60,7 @@ test("rows keep long old text inside the page and hold all of it when opened", a
     cli(["submit"], { ...found("epsilon"), revises: now.epsilon, change: change() });
     editStoredFlow(home, flow, state => {
       let text = JSON.stringify(state);
-      for (const [word, value] of Object.entries(long)) text = text.replaceAll(word, value);
+      for (const [word, value] of Object.entries(storedLongText)) text = text.replaceAll(word, value);
       Object.assign(state, JSON.parse(text));
     });
 
@@ -110,7 +108,7 @@ test("rows keep long old text inside the page and hold all of it when opened", a
         await inside(`${view} opened`);
         if (view === opened.stage) {
           const text = await page.locator(`#${view}`).innerText();
-          for (const value of Object.values(long)) expect(text.replace(/\s+/g, " ")).toContain(value);
+          for (const value of Object.values(storedLongText)) expect(text.replace(/\s+/g, " ")).toContain(value);
         }
       }
       await page.close();
@@ -123,7 +121,6 @@ test("rows keep long old text inside the page and hold all of it when opened", a
   }
 }, 60_000);
 
-/** A closed row of a finished Stage cuts its long summary to one line. */
 async function oneLine(page: Page) {
   const summary = page.getByRole("button", { name: /^alpha/ }).locator(".fold-count");
   expect((await summary.boundingBox())!.height).toBeLessThan(24);

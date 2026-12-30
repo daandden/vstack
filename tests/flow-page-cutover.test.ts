@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
+import { withLock } from "../plugin/skills/flow-page/scripts/files.ts";
+import { hostDir } from "../plugin/skills/flow-page/scripts/live.ts";
 import { futureDatabase, legacyBackup, legacyBytes, legacyCompanion, legacyExists, legacySources, storageSnapshot } from "./support/flow-store.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-cutover-")));
@@ -162,4 +164,15 @@ test("validate first refuses legacy import while the sandbox normal-home JSON ho
   expect(ok(await cli(w, ["host", "status"])).host.pid).toBe(before.pid);
   expect(ok(await cli(w, ["submit"], { ...contribution, items: [{ kind: "status", sentence: "Checking storage." }, ...contribution.items] })).revision).toBe(2);
   expect(legacyBackup(source)).toEqual(bytes);
+}, 30_000);
+
+test("the end of a session in prepared storage is recorded while another command holds the host lock", async () => {
+  const w = world(); homes.push(w); seal(w);
+  ok(await cli(w, ["open", "--title", "Closing omp", "--goal", "Keep the record.", "--status", "Working.", "--skill", "explain"]));
+  await withLock(hostDir(w.home), async () => {
+    const ended = await Promise.race([cli(w, ["session", "ended"]), Bun.sleep(2000)]);
+    expect(ended && ok(ended).changed).toBe(true);
+  });
+  const shown = ok(await cli(w, ["show"], undefined, { VSTACK_FLOW_HOST: "off" }));
+  expect(shown.stages[0].stops).toMatchObject([{ by: "omp" }]);
 }, 30_000);

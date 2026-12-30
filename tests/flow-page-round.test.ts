@@ -44,6 +44,29 @@ test("a partial send returns only unanswered controls in the original round and 
   expect(submit(session, picked(refs.window, "A", "B")).json).not.toHaveProperty("ask");
 });
 
+test("a new round beside a partial send is refused, because its form would hide the questions left blank", () => {
+  const { flow } = openFlow();
+  const { refs } = submit(session, round(owner, window)).json;
+  const before = show(flow);
+  const items = [picked(refs.owner, "B"), round(question("scope"))];
+  const checked = run(["validate"], { session, stdin: contribution(...items) });
+  expect(checked.json.diagnostics).toMatchObject([{ path: "$.items[1]", message: expect.stringContaining("Q2") }]);
+  expect(submit(session, ...items)).toMatchObject({ code: 1, json: checked.json });
+  expect(show(flow)).toEqual(before);
+  expect(submit(session, items[0]!).json.ask.questions.map((q: { id: string }) => q.id)).toEqual([refs.window]);
+  expect(submit(session, picked(refs.window, "A"), items[1]!).code).toBe(0);
+});
+
+test("questions asked again keep the order of their new round, not of their numbers", () => {
+  const { flow } = openFlow();
+  const { refs } = submit(session, round(owner, window)).json;
+  submit(session, answer(refs.owner, { status: "cancelled" }), answer(refs.window, { status: "cancelled" }));
+  const retry = submit(session, round(question("window-2", { again: refs.window }), question("owner-2", { again: refs.owner }))).json;
+  const asked = retry.ask.questions.map((q: { id: string }) => q.id);
+  expect(asked).toEqual([retry.refs["window-2"], retry.refs["owner-2"]]);
+  expect(show(flow).next).toEqual(asked);
+});
+
 test.each(["empty", "cancelled", "timed-out"])("a whole %s form records non-consent and needs a linked re-ask", status => {
   const { flow } = openFlow();
   const { refs } = submit(session, round(owner, window)).json;

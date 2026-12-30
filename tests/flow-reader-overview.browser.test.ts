@@ -179,6 +179,24 @@ test("answers open in place under their Stage and stay open, in place and focuse
   } finally { await page.close(); }
 }, 30_000);
 
+test("a finished Stage shows its result unless a group summary covers every answer", async () => {
+  const decide = (title: string, through: string) => {
+    const flow = open("grill-me", title);
+    const { refs } = cli(["submit"], round(question("place"), question("format")), picked("place", "A"), picked("format", "A"));
+    cli(["submit"], { kind: "status", sentence: "Done.", answers: { through: refs[through], result: "the group summary" } },
+      { kind: "stage", state: "finished", result: "the final result", meaning: ["Nothing moves."] });
+    return flow.live.url;
+  };
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  try {
+    for (const [title, through, shown] of [["Part", "place", "the final result"], ["Whole", "format", "the group summary"]] as const) {
+      await page.goto(decide(title, through));
+      expect(await text(page, "Decided so far")).toBe(`Decided so far › Grill me 2 answers: ${shown}`);
+    }
+  } finally { await page.close(); }
+}, 30_000);
+
 test("a shipped task leads with what the user has now, and an old one invents nothing", async () => {
   const opened = open("ship", "Ship search");
   cli(["submit"], { kind: "pr", title: "Pull request with search", url: "https://code.example.test/notes/pull/31", state: "merged" },

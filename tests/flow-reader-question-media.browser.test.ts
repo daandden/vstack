@@ -37,8 +37,13 @@ test("question pictures and selectable measurements reflow above choices, each p
     })));
     const url = `${flow.live.url}#${sent.refs.prompt}`;
     const page = await browser.newPage({ viewport: { width: 880, height: 1200 } });
-    const response = await page.goto(url);
-    expect(await response!.text()).toContain("<td");
+    const server = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 880, height: 1200 } });
+    await server.goto(url);
+    const measured = server.locator("table", { hasText: "Speedup" });
+    expect(await measured.locator("thead").getByRole("columnheader", { includeHidden: true }).allTextContents()).toEqual(["Group", "Time", "Speedup"]);
+    expect(await measured.locator("tbody").getByRole("row", { includeHidden: true }).evaluateAll(rows => rows.map(row => [...(row as HTMLTableRowElement).cells].map(cell => cell.lastChild!.textContent)))).toEqual([["First run", "23 ms", "10%"], ["Second run", "20 ms", "15%"]]);
+    await server.close();
+    await page.goto(url);
     await page.waitForFunction(() => "flowReaderAgent" in window);
     const choices = page.getByRole("list", { name: "Choices" });
     const before = page.getByRole("img", { name: "Before", exact: true }).first();

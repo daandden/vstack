@@ -178,3 +178,56 @@ test("readers compare known Document and typed edits without losing snapshots or
     } finally { await touch.close(); }
   } finally { await context.close(); await browser.close(); cli(["host", "stop"]); rmSync(root, { recursive: true, force: true }); }
 }, 120_000);
+
+test("each small edit is news for a returning reader and can be opened and compared on its own", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-edits-")));
+  const home = join(root, "home"); mkdirSync(home);
+  const socket = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const port = socket.port; socket.stop(true);
+  const cli = (args: string[], ...items: object[]): Receipt => {
+    const result = Bun.spawnSync([process.execPath, SCRIPT, ...args, "--home", home, "--session", "edits", "--agent", "main"], {
+      cwd: root, env: { ...ENV, HOME: join(root, "default-home"), VSTACK_FLOW_PORT: String(port) }, stdin: items.length ? new TextEncoder().encode(JSON.stringify({ version: 1, items })) : "ignore", stdout: "pipe", stderr: "pipe",
+    });
+    if (result.exitCode !== 0) throw new Error(`${args.join(" ")}: ${result.stdout} ${result.stderr}`);
+    return JSON.parse(result.stdout.toString()) as Receipt;
+  };
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 880, height: 900 } });
+  try {
+    const opened = cli(["open", "--status", "Building.", "--goal", "Keep the log.", "--skill", "implement", "--title", "Follow the edits"]);
+    const { log } = cli(["submit"], { kind: "result", ref: "log", shape: "timeline", title: "Build log", entries: [{ ref: "start", title: "Started", outcome: "noted" }] }).refs;
+    const visit = async (fragment = "overview") => {
+      const page = await context.newPage();
+      page.setDefaultTimeout(4000);
+      await page.goto(`${opened.live.url}#${fragment}`);
+      await savedVisit(page);
+      return page;
+    };
+    const add = (title: string) => cli(["submit"], { kind: "revise", result: log, change: change(), add: [{ title, outcome: "noted" }] }).revision;
+    await (await visit()).close();
+    const second = add("Second step");
+    let page = await visit();
+    const news = page.getByRole("region", { name: "New since you last looked" });
+    const link = news.locator(".work-line").filter({ hasText: "Build log" }).getByRole("link", { name: /revised/ });
+    await link.waitFor();
+    await page.close();
+    add("Third step");
+    page = await visit();
+    expect(await page.getByRole("region", { name: "New since you last looked" }).getByRole("link", { name: /revised/ }).getAttribute("href")).toBe(`#${log}-changes-${second}`);
+    await page.goto(`${opened.live.url}#${log}-changes-${second}`);
+    const compared = page.getByRole("region", { name: "Changes to Build log" });
+    await compared.getByText(/^Only changed parts/).waitFor();
+    expect(await compared.innerText()).toContain("Third step");
+    expect(await compared.innerText()).not.toContain("Second step");
+    const selector = compared.getByRole("combobox", { name: "Earlier snapshot", exact: true });
+    await selector.click();
+    await page.getByRole("option", { name: /^Revision 1 · \d/ }).click();
+    await compared.locator("ins").getByText("Second step", { exact: true }).waitFor();
+    await selector.click();
+    await page.getByRole("option", { name: /^Revision 1 · Edit/ }).click();
+    await compared.locator("ins").getByText("Second step", { exact: true }).waitFor({ state: "detached" });
+    await page.close();
+    page = await visit();
+    expect(await page.getByRole("region", { name: "New since you last looked" }).count()).toBe(0);
+  } finally { await context.close(); await browser.close(); cli(["host", "stop"]); rmSync(root, { recursive: true, force: true }); }
+}, 30_000);

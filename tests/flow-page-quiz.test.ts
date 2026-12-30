@@ -98,6 +98,25 @@ test("the agent grades the revision asked, even after a change, and no reader ca
   expect(restored.progress).toEqual(before.progress);
 });
 
+test("the picker guard refuses a quiz once its Stage or its task is over", () => {
+  const w = world();
+  const start = (title: string) => {
+    ok(run(w, ["open", "--status", "Teaching.", "--goal", "Learn the build.", "--title", title, "--skill", "teach"]));
+    return ok(submit(w, quiz())).quizzes[0].questions[0];
+  };
+  const refusals = (id: string) => ok(run(w, ["ask-status", id])).refusals;
+  const finished = start("Finished lesson");
+  expect(refusals(finished)).toEqual([]);
+  ok(submit(w, { kind: "status", sentence: "Done." }, { kind: "stage", state: "finished", result: "Lesson over." }));
+  expect(refusals(finished)).toEqual([expect.stringContaining("finished")]);
+  ok(run(w, ["close"]));
+  expect(refusals(finished)).toEqual([expect.stringContaining("closed")]);
+  const stopped = start("Stopped lesson");
+  ok(run(w, ["stop", "--why", "No time.", "--kept", "The lesson is kept."]));
+  expect(refusals(stopped)).toEqual([expect.stringContaining("closed")]);
+  expect(submit(w, { kind: "quiz-attempt", question: stopped, answer: "ask" }).code).toBe(1);
+});
+
 test("a runnable script needs its side effects and success check, but preparation is optional", () => {
   const w = world();
   ok(run(w, ["open", "--status", "Testing the script.", "--goal", "Try the build.", "--title", "Script", "--skill", "prototype"]));

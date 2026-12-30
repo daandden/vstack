@@ -7,8 +7,7 @@ import { longStage } from './flow-reader-running.ts';
 
 type Menu = { name: 'Stages' | 'Contents' | 'Reader'; row?: string | RegExp; open: (page: Page) => Promise<void> };
 
-/** The screen behind the menu with that menu open on `row`. */
-export const over = (screen: ScreenFixture, menu: Menu): ScreenFixture => f => {
+export const withMenuOpen = (screen: ScreenFixture, menu: Menu): ScreenFixture => f => {
 	const view = screen(f);
 	return {
 		...view,
@@ -28,7 +27,6 @@ export const over = (screen: ScreenFixture, menu: Menu): ScreenFixture => f => {
 		},
 	};
 };
-/** Presses `j` until the wanted control has focus. */
 export const moveTo = async (page: Page, name: RegExp, role: 'button' | 'link') => {
 	const target = await page.getByRole(role, { name }).filter({ visible: true }).elementHandle();
 	for (let i = 0; i < 40; i++) {
@@ -40,16 +38,16 @@ export const moveTo = async (page: Page, name: RegExp, role: 'button' | 'link') 
 	throw Error(`j never reached ${name}`);
 };
 
-const stages = over(running, { name: 'Stages', row: /^Overview/, open: page => page.keyboard.press('m') });
-const contents = over(finished(36), { name: 'Contents', row: /^Q6 /, async open(page) {
+const stages = withMenuOpen(running, { name: 'Stages', row: /^Overview/, open: page => page.keyboard.press('m') });
+const contents = withMenuOpen(finished(36), { name: 'Contents', row: /^Q6 /, async open(page) {
 	await moveTo(page, /^Q6 What/, 'button');
 	await page.keyboard.press('Home');
 	await page.waitForFunction(() => scrollY === 0);
 	await page.keyboard.press('g');
 } });
-const openRound = over(round(false), { name: 'Contents', row: /^Q1 .*in the picker now/, open: page => page.keyboard.press('g') });
-const reader = over(running, { name: 'Reader', open: page => page.getByRole('button', { name: 'Reader', exact: true }).click() });
-const heavy = over(longStage, { name: 'Contents', row: /^Q10 /, async open(page) {
+const openRound = withMenuOpen(round(false), { name: 'Contents', row: /^Q1 .*in the picker now/, open: page => page.keyboard.press('g') });
+const reader = withMenuOpen(running, { name: 'Reader', open: page => page.getByRole('button', { name: 'Reader', exact: true }).click() });
+const heavy = withMenuOpen(longStage, { name: 'Contents', row: /^Q10 /, async open(page) {
 	await page.keyboard.press('g');
 	await page.getByRole('dialog', { name: 'Contents', exact: true }).waitFor();
 	await moveTo(page, /^Q10 /, 'link');

@@ -1,6 +1,6 @@
 import type { PickerPresence } from "#flow/host-api.ts";
 import { missingAnswer } from "./answerHistory";
-import { documentPage, headingsOf, isDocument, openedDocument, type OpenDocument } from "./document";
+import { documentPage, headingsOf, readsAsText, openedDocument, type OpenDocument } from "./document";
 import { finishedSections, questionRow, type FinishedSections } from "./finished";
 import { blockLabel, foldedQuestionOutcome, isDecided, stageView, stageWorkName, type Flow, type QuestionView, type ReadingBlock, type ReadingSection, type ResultView, type StageView } from "./flow";
 import { isOver, overviewFor, plannedSteps, standingOf } from "./overview";
@@ -39,7 +39,6 @@ export function stagesMenu(flow: Flow) {
     { id: "overview", label: "Overview", outcome: over ? "how it got there" : "where it stands" },
     { id: "topics", label: "Topics", outcome: notes },
   ] }];
-  // The planned line names the Stages that have not started, except in a task that is over.
   const stages = flow.stages.filter(stage => over || stage.state !== "not-started");
   const heading = "Stages, oldest first";
   if (stages.length) groups.push({ name: heading, label: heading, rows: stages.map(stage => stageRow(flow, stage)) });
@@ -58,10 +57,10 @@ function overviewContents(flow: Flow, changed: number): MenuGroup[] {
   return [{ name: "Overview", rows }];
 }
 
-/** Each open round, starting with the one on the card. Only a reported question says where the picker is. */
 function openRounds(flow: Flow, stage: StageView, pickers: PickerPresence[], first?: string): MenuGroup[] {
   const picker = reportedQuestion(flow, stage.id, pickers);
-  const rounds = Map.groupBy(stage.asked.filter(q => q.open), q => q.round);
+  const waiting = flow.waiting.byStage.get(stage.id)?.items.map(({ q }) => q) ?? [];
+  const rounds = Map.groupBy(waiting, q => q.round);
   const ids = [...rounds.keys()];
   if (first && rounds.has(first)) ids.unshift(ids.splice(ids.indexOf(first), 1)[0]!);
   return ids.map(id => {
@@ -116,17 +115,15 @@ function sectionRows(flow: Flow, sections: ReadingSection[]) {
 function entryRow(flow: Flow, block: ReadingBlock): MenuRow[] {
   const q = flow.question.get(block.id);
   if (!q) return [{ id: block.id, label: block.kind === "background" ? "Background" : blockLabel(flow, block) }];
-  // An open question already stands under its round, and a later attempt stands for an earlier one.
   if (q.open || flow.latestAttempt.has(q.id)) return [];
   return [{ id: q.id, number: `Q${q.q}`, label: q.title, outcome: foldedQuestionOutcome(q), state: isDecided(q) ? q.answer.state : "unknown" }];
 }
 
 function headingRows(version: ResultView, r = version): MenuGroup[] {
   const { label } = documentPage(r, version);
-  return [{ name: label, label, rows: headingsOf(version) }];
+  return [{ name: label, label, rows: readsAsText(version) ? headingsOf(version) : [{ id: version.anchor, label: version.title }] }];
 }
 
-/** The parts of a Stage in the order in which the page shows them. */
 function stageContents(flow: Flow, stage: StageView, pickers: PickerPresence[]): MenuGroup[] {
   const view = stageView(flow, stage.id, undefined, pickers);
   const { history, work, card } = view;
@@ -160,7 +157,7 @@ function stageContents(flow: Flow, stage: StageView, pickers: PickerPresence[]):
   if (card && !question) {
     add("Latest", entryRow(flow, card));
     const result = stage.results.find(r => r.id === card.id);
-    if (result && !result.history.length && isDocument(result)) groups.push(...headingRows(result));
+    if (result && !result.history.length && readsAsText(result)) groups.push(...headingRows(result));
   }
   add("Later in this Stage", view.later.flatMap(({ block }) => entryRow(flow, block)), "Later in this Stage");
   return groups;

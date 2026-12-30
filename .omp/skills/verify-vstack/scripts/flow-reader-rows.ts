@@ -1,4 +1,3 @@
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
 import { history, pick, round } from './flow-reader-stage-cases.ts';
 
@@ -22,7 +21,7 @@ export const comparison: ScreenFixture = f => {
 	];
 	const scores = [[4, 4, 5], [3, 3, 4], [4, 5, 5], [5, 5, 5], [5, 5, 5]];
 	const title = 'Plan C won: you can test everything it says';
-	const { plans } = f.send(flow, {
+	const { plans } = f.at('2026-11-25T18:09:00Z', () => f.send(flow, {
 		kind: 'result', ref: 'plans', label: 'Plans compared', shape: 'comparison', title, max_score: 5, alternatives, criteria,
 		assessments: criteria.flatMap(({ ref, name }, i) => alternatives.map((side, j) => ({
 			alternative: side.ref, criterion: ref, score: scores[i]![j], finding: findings[i]?.[j] ?? name,
@@ -30,13 +29,12 @@ export const comparison: ScreenFixture = f => {
 		verdict: { outcome: 'chosen', alternative: 'c', reason: 'With plan C you get a test for everything the two skills should do. A and B leave a part of that open. The agent gave the points and chose plan C.' },
 		method: '**How the plans were made:** three agents each wrote one without seeing the others. All three share one idea: one small skill for UI SDK, one for OpenPencil, and the spec carries the agreed design. You decided that part yourself in Q5.',
 		limits: 'The agents used the same model, so their agreement proves less than it seems.',
-	});
+	}));
 	f.finish(flow);
 	const grill = f.stage(flow, 'grill-with-docs');
 	const questions = history(5).map((q, i) => i === 4 ? { ...q, results: [plans] } : q);
 	f.send(grill, round('The plans are ready.', ...questions), ...questions.map(q => pick(q.ref)));
 	f.finish(grill);
-	editStoredFlow(f.home, flow.flow, state => { state.results[0]!.captured = '2026-11-25T18:09:00Z'; });
 	return {
 		url: `${flow.live.url}#${plans}`,
 		async act(page) { await page.keyboard.press('Home'); },
@@ -51,7 +49,7 @@ export const comparison: ScreenFixture = f => {
 export const tickets: ScreenFixture = f => {
 	const flow = f.open(task, 'to-tickets', goal);
 	const title = 'What gets built, in four tickets';
-	const { tickets } = f.send(flow, { kind: 'status', verdict: 'Four tickets are ready.', sentence: 'The build starts with #618.' }, {
+	const { tickets } = f.at('2026-11-26T03:31:00Z', () => f.send(flow, { kind: 'status', verdict: 'Four tickets are ready.', sentence: 'The build starts with #618.' }, {
 		kind: 'result', ref: 'tickets', shape: 'table', title, label: 'Tickets',
 		summary: 'They ship together in one pull request. A ticket starts when the one it waits for is done.',
 		columns: ['No.', 'Ticket', 'What you get', 'Starts after', 'Size'],
@@ -61,9 +59,8 @@ export const tickets: ScreenFixture = f => {
 			['#620', 'OpenPencil design work', 'Agents design in the document you name and map it to UI SDK parts.', '#618', 'medium'],
 			['#621', 'Design files in PikPak', 'The design you agree on is stored and checked, so the build cannot use another one.', '#620', 'large'],
 		].map(cells => ({ cells })),
-	});
+	}));
 	f.finish(flow);
-	editStoredFlow(f.home, flow.flow, state => { state.results[0]!.captured = '2026-11-26T03:31:00Z'; });
 	return {
 		url: `${flow.live.url}#${tickets}`,
 		async act(page) { await page.keyboard.press('Home'); },
@@ -80,7 +77,7 @@ export const timeline: ScreenFixture = f => {
 		time: `2026-11-26T${time}:00Z`, title, outcome: { state, text }, detail, evidence,
 	});
 	const title = 'Four tickets built, three failures dealt with';
-	const { steps } = f.send(flow, { kind: 'status', verdict: 'Pull request #631 is ready.', sentence: 'The agent merges it next.' }, {
+	const { steps } = f.at('2026-11-26T18:10:00Z', () => f.send(flow, { kind: 'status', verdict: 'Pull request #631 is ready.', sentence: 'The agent merges it next.' }, {
 		kind: 'result', ref: 'steps', shape: 'timeline', title, label: 'Build steps',
 		summary: 'Both skills work. Two failures were repaired, and you settled the third one with one PikPak key.\n\n**Not covered by the final check:** the live upload to your PikPak. The build had tested it, and you chose in Q9 not to run it twice.',
 		entries: [
@@ -92,9 +89,8 @@ export const timeline: ScreenFixture = f => {
 			event('17:40', 'Final check, second try, in 3 steps', 'all 19 parts passed', 'The live upload was not repeated.'),
 			event('18:10', 'Pull request #631 ready to merge', 'done', 'The second check passed.'),
 		],
-	});
+	}));
 	f.finish(flow);
-	editStoredFlow(f.home, flow.flow, state => { state.results[0]!.captured = '2026-11-26T18:10:00Z'; });
 	return {
 		url: `${flow.live.url}#${steps}`,
 		async act(page) {

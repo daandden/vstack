@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/vue/popover";
-import { menuOrigin, nextReadingIndex, openMenu, singleKeys, shortcutEligible } from "~/composables/navigation";
+import { focusBeforeMenu, nextReadingIndex, openMenu, singleKeys, shortcutEligible } from "~/composables/navigation";
 
 const { name, icon, hotkey, narrow } = defineProps<{ name: NonNullable<typeof openMenu.value>; icon: string; hotkey?: string; narrow?: boolean }>();
 const page = import.meta.client ? document.body : undefined;
 
 function toggle(open: boolean) {
   if (open) {
-    menuOrigin.value = undefined;
+    focusBeforeMenu.value = undefined;
     openMenu.value = name;
   } else if (openMenu.value === name) openMenu.value = undefined;
 }
@@ -31,7 +31,7 @@ function move(e: KeyboardEvent) {
     <PopoverTrigger :id="`flow-${name.toLowerCase()}`" class="menu-trigger" :aria-label="name" :title="hotkey ? `${name} (${hotkey})` : name" :aria-keyshortcuts="singleKeys ? hotkey : undefined">
       <span :class="icon" aria-hidden="true" />
     </PopoverTrigger>
-    <PopoverContent class="bar-menu" :class="{ narrow }" :data-menu="name" :aria-label="name" :container="page" :initial-focus="firstRow" :final-focus="() => menuOrigin" @keydown="move">
+    <PopoverContent class="bar-menu" :class="{ narrow }" :data-menu="name" :aria-label="name" :container="page" :initial-focus="firstRow" :final-focus="() => focusBeforeMenu" @keydown="move">
       <div class="menu-body"><slot /></div>
       <p v-if="hotkey" class="menu-keys"><kbd>{{ singleKeys ? "j" : "↑" }}</kbd>{{ " " }}<kbd>{{ singleKeys ? "k" : "↓" }}</kbd> move · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close</p>
     </PopoverContent>

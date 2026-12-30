@@ -11,11 +11,12 @@ import { projectStorage } from "./support/flow-store.ts";
 const fixture = join(import.meta.dir, "fixtures/flow-9.0.25");
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 
-// Keep these old fragments literal. A removed fold should still open its question.
-const links = {
+const publishedFragments = {
   shelves: {
     "#overview": "22 answers",
     "#overview:decided": "22 answers",
+    "#decided-more-stage-1-toggle": "Reserve a slot on the poetry shelf?",
+    "#decided-more-stage-1": "Reserve a slot on the poetry shelf?",
     "#decided-question-22-toggle": "Reserve a slot on the science shelf?",
     "#stage-1": "Reserve a slot on the atlas shelf?",
     "#round-2": "Reserve a slot on the music shelf?",
@@ -90,10 +91,9 @@ const links = {
   },
 };
 
-// Old Flows recorded no goal, sentence or plan, so the page must not show one.
 const lines = {
   shelves: "Nothing is waiting on you.",
-  inventory: "Stuck. The label printer is out of paper. See what it holds up",
+  inventory: "Nothing is waiting on you.",
   archive: "Nothing is waiting on you.",
 };
 
@@ -138,7 +138,7 @@ test("the reader opens 9.0.25 links without rewriting Flow content, quiz attempt
       const page = await browser.newPage();
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));
-      for (const [slug, targets] of Object.entries(links)) {
+      for (const [slug, targets] of Object.entries(publishedFragments)) {
         const { live } = cli("show", "--flow", `slug:${slug}`);
         expect(live.state).toBe("serving");
         await page.goto(live.url);
@@ -148,7 +148,6 @@ test("the reader opens 9.0.25 links without rewriting Flow content, quiz attempt
         expect(await overview.innerText()).not.toMatch(/^(Goal|then |Later, not a ticket yet|New since you last looked|What you have now)/m);
         for (const [fragment, text] of Object.entries(targets)) {
           const target = page.getByText(text).filter({ visible: true }).first();
-          // Start cold if the previous link already revealed this entry.
           if (await target.isVisible()) await page.goto("about:blank");
           await page.goto(live.url + fragment);
           await target.waitFor({ timeout: 3000 });

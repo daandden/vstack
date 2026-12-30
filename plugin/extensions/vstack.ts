@@ -164,9 +164,18 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     let closed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pending: Promise<unknown>;
+    let shown: { question: string; sequence: number } | undefined;
+    let sent: typeof shown;
+    const report = async () => {
+      if (closed || !shown) return;
+      sent = shown;
+      await flowPage(pi, ctx, ["picker", "move", "--picker", token], identity, [shown.question, String(shown.sequence)]);
+    };
     const write = () => {
       pending = writePresence(async () => {
         if (!closed) await flowPage(pi, ctx, ["picker", "open", "--picker", token], identity, ids);
+        // A host that restarted since the last renewal has forgotten the question on screen.
+        await report();
       });
       void pending.then(() => {
         if (!closed) { timer = setTimeout(write, 10_000); timer.unref(); }
@@ -175,9 +184,8 @@ function registerFlowQuestions(pi: ExtensionAPI): void {
     write();
     return {
       move(question: string, sequence: number) {
-        void writePresence(async () => {
-          if (!closed) await flowPage(pi, ctx, ["picker", "move", "--picker", token], identity, [question, String(sequence)]);
-        });
+        shown = { question, sequence };
+        void writePresence(async () => { if (sent !== shown) await report(); });
       },
       clear() {
         closed = true;

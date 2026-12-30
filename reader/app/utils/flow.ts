@@ -1,10 +1,10 @@
 import type { Attachment, QuestionView, ResultView, SessionStop, StageView, View } from "#flow/model.ts";
 import type { Runtimes } from "#flow/live.ts";
 import type { Content, Observations } from "#flow/host-api.ts";
-import { currentStop, mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
+import { currentStop, orderWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
 import { inline, SHAPE_LABELS, shortReadingTime, TASK_LABELS } from "./format";
 import { statusLine, type ReadFailure } from "./page";
-import { headingsOf, isDocument } from "./document";
+import { headingsOf, readsAsText } from "./document";
 import { activeQuiz } from "./quiz";
 import { quizId } from "#flow/quiz.ts";
 import { decisionNumber, missingAnswer, standingDecisions } from "./answerHistory";
@@ -19,6 +19,17 @@ import type { PickerPresence } from "#flow/host-api.ts";
 
 export function hasRows(result: ResultView) {
   return !!result.demo || !!result.rows || result.shape === 'table' || result.shape === 'comparison' || result.shape === 'timeline' || !!mediaSection(result);
+}
+
+/** The Flow revision that made this snapshot. Every small edit has its own, while `changed` can stay the same. */
+export const editOf = (r: Pick<ResultView, "edit" | "changed">) => r.edit ?? r.changed;
+
+/** The earlier snapshot that a `<result>-changes-<revision>` link names. Old links name it by `changed`. */
+export function snapshotAt(r: ResultView, link: string) {
+  const prefix = `${r.id}-changes-`;
+  if (!link.startsWith(prefix)) return;
+  const at = Number(link.slice(prefix.length));
+  return r.history.find(old => editOf(old) === at) ?? r.history.find(old => old.changed === at);
 }
 
 export type { Attachment, QuestionView, ResultView, StageView, Runtimes, Observations, Content };
@@ -46,6 +57,10 @@ export type Flow = ReturnType<typeof flowOf>;
 export function flowOf({ next, reading, ...content }: Content) {
   const aliases = new Map<string, string>(Object.entries(content.migrated?.anchors ?? {}).filter(([old, target]) => old !== target));
   for (const st of content.stages) aliases.set(`tab-${st.id}`, st.id);
+  // Decided rows after the first four had their own fold in earlier releases.
+  for (const { id, skill, ticket } of content.stages) for (const suffix of ["", "-toggle"]) {
+    aliases.set(`decided-more-${id}${suffix}`, skill === "wayfinder" && ticket ? "overview:decided" : `decided-${id}-toggle`);
+  }
   for (const id of ["overview:topics", "overview:topics-row", "tab-topics"]) aliases.set(id, "topics");
   for (const id of ["overview:tickets", "overview:status"]) aliases.set(id, "overview:stands");
   for (const id of ["overview:decisions", "overview:visit-row", "overview:more-changes"]) aliases.set(id, "overview");
@@ -67,9 +82,14 @@ export function flowOf({ next, reading, ...content }: Content) {
     for (const q of result.quiz?.questions ?? []) aliases.set(quizId(result, q.ref), result.id);
     if (result.quiz) {
       for (const suffix of ['changes', 'compare', 'compare-toggle', 'earlier']) aliases.set(`${result.id}-${suffix}`, result.id);
-      for (const old of result.history) aliases.set(`${result.id}-changes-${old.changed}`, result.id);
+      for (const old of result.history) for (const at of [old.changed, editOf(old)]) aliases.set(`${result.id}-changes-${at}`, result.id);
     }
-    if (isDocument(result)) {
+    else for (const old of result.history) {
+      const link = `${result.id}-changes-${old.changed}`;
+      const version = snapshotAt(result, link)!;
+      if (editOf(version) !== old.changed) aliases.set(link, `${result.id}-changes-${editOf(version)}`);
+    }
+    if (readsAsText(result)) {
       for (const version of [result, ...result.history]) for (const { id } of headingsOf(version)) aliases.set(`${id}-row`, id);
       for (const suffix of ["changes", "compare", "compare-toggle", "earlier"]) aliases.set(`${result.id}-${suffix}`, result.id);
     }
@@ -200,7 +220,7 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
   const status = statusLine({
     ...failure, closed,
     stoppedSession: stopped && { sentence: stoppedSession(stopped.stop) },
-    blocker: blocker && { sentence: blocker.text, user: !!blocker.user },
+    blocker: blocker && { sentence: blocker.text },
     quiz: !!owner?.results.some(r => activeQuiz(r, pickers) !== undefined),
     question: question && {
       sentence: flow.rounds.get(question.round)?.now, verdict: review ? undefined : owner?.status?.verdict, reading, picker: picker?.q,
@@ -210,7 +230,7 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
     review,
     working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
     reopened,
-    invitation: !!latest && (!!latest.demo || !!latest.rows || isDocument(latest) || !!mediaSection(latest)),
+    invitation: !!latest && (!!latest.demo || !!latest.rows || readsAsText(latest) || !!mediaSection(latest)),
     finished: owner?.state !== "finished" ? undefined
       : !stage && shippedOn(flow) ? { shipped: shippedOn(flow), sentence: owner.result ?? owner.status?.sentence } : finishedStatus(owner),
   });
@@ -234,7 +254,7 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
 function waitingLink({ stage }: Flow, item: Flow["waiting"]["queue"][number]) {
   if ("stop" in item) return { id: item.id, label: `Open ${stage.get(item.id)!.label}` };
   if ("q" in item) return { id: item.id, label: `Open ${stage.get(item.q.stage)!.label} Q${item.q.q}` };
-  return item.blocker.user ? { id: `${item.id}-action`, label: `Open ${stage.get(item.blocker.stage)!.label}` } : { id: item.id, label: "See what it holds up" };
+  return { id: `${item.id}-action`, label: `Open ${stage.get(item.blocker.stage)!.label}` };
 }
 
 export type ReaderPage = ReturnType<typeof pageFor>;
@@ -267,25 +287,20 @@ function projectWaiting(flow: FlowIndex, next: string[], rounds: ReadonlyMap<str
     group.items.push(item);
     group.count++;
   }
-  const waiting = mergeWaiting(items, flow.closed ? [] : flow.progress.blockers, rounds, stops);
+  const waiting = orderWaiting(items, flow.closed ? [] : flow.progress.blockers, rounds, stops);
   return { ...waiting, items, byStage, rank: new Map(waiting.queue.map((item, i) => [item.id, i])) };
 }
 
 export const isDecided = (q: QuestionView) => q.answer.state === "picked" || q.answer.state === "resolved";
 
 function projectDecided(stages: StageView[]) {
-  const groups = [];
   const assumed = [];
   const stageCounts = new Map<string, { results: number; decisions: number }>();
-  let count = 0;
   for (const stage of stages) {
-    const questions = stage.asked.filter(isDecided);
-    stageCounts.set(stage.id, { results: stage.results.length, decisions: questions.length });
-    if (questions.length) groups.push({ stage, questions });
-    count += questions.length;
+    stageCounts.set(stage.id, { results: stage.results.length, decisions: stage.asked.filter(isDecided).length });
     for (const pick of stage.assumed) assumed.push({ stage, pick });
   }
-  return { groups, count, assumed, standing: standingDecisions(assumed), stageCounts };
+  return { assumed, standing: standingDecisions(assumed), stageCounts };
 }
 
 function projectStageEntries(flow: FlowIndex, stage: StageView, blocks: StageEntries, openEntry?: Entry) {
@@ -398,7 +413,7 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
   return {
     card,
     round,
-    showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.quiz || r.script || r.shape === "code" || isDocument(r) && !flow.waiting.count || hasRows(r))),
+    showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.quiz || r.script || r.shape === "code" || readsAsText(r) && !flow.waiting.count || hasRows(r))),
     answers, older, timelines, additional, work: blocks.work,
     singleAnswer: blocks.singleAnswer,
     unanswered,
@@ -448,8 +463,7 @@ function projectProgress(progress: Content["progress"]) {
 export type Visit = { revision: number; blocks: Record<string, string> };
 type VisitEntry = { block: Entry; result?: ResultView };
 
-/** Marks a saved visit that also holds ticket and task states, so an older saved visit reports none of them as changed. */
-const WORK_STATES = "work-states";
+const VISIT_HAS_WORK_STATES = "work-states";
 
 function projectVisit(flow: FlowIndex, reading: Content["reading"]) {
   const blocks: Record<string, string> = {};
@@ -458,7 +472,7 @@ function projectVisit(flow: FlowIndex, reading: Content["reading"]) {
     for (const block of group) {
       const stage = block.stage ? flow.stage.get(block.stage) : undefined;
       const result = block.kind === "result" ? stage?.results.find(r => r.id === block.id) : undefined;
-      if (block.kind === "result") blocks[block.id] = String(result?.changed);
+      if (block.kind === "result") blocks[block.id] = String(result && editOf(result));
       else if (block.kind === "question") {
         const q = flow.question.get(block.id);
         blocks[block.id] = JSON.stringify([q?.answer, q?.retired, q?.asked_again_by, q?.decided_in]);
@@ -467,7 +481,7 @@ function projectVisit(flow: FlowIndex, reading: Content["reading"]) {
       entries.push({ block, result });
     }
   }
-  blocks[WORK_STATES] = "";
+  blocks[VISIT_HAS_WORK_STATES] = "";
   for (const ticket of flow.wayfinder?.tickets ?? []) blocks[`ticket:${ticket.id}`] = ticket.state;
   for (const task of flow.progress.tasks) blocks[task.id] = task.state;
   return { blocks, entries };
@@ -482,24 +496,24 @@ const TASK_NEWS = { done: "finished", active: "in-progress", pending: "unknown",
 
 export function changesSinceVisit(flow: Flow, seen: Visit): VisitRow[] {
   const changed = (key: string, state: string, untouched: boolean) => Object.hasOwn(seen.blocks, key)
-    ? seen.blocks[key] !== state : Object.hasOwn(seen.blocks, WORK_STATES) && !untouched;
+    ? seen.blocks[key] !== state : Object.hasOwn(seen.blocks, VISIT_HAS_WORK_STATES) && !untouched;
   const tickets = (flow.wayfinder?.tickets ?? []).filter(({ id, state }) => changed(`ticket:${id}`, state, state === "frontier" || state === "blocked"))
     .map(ticket => ({ ...ticket, own: flow.stages.findLast(stage => stage.ticket?.replace(/^#/, "") === ticket.id.replace(/^#/, "")) }));
-  // A settled ticket's row already stands for the answers of its own Stage.
-  const settled = new Set(tickets.flatMap(({ state, own }) => state === "resolved" && own ? own.id : []));
+  const resolvedTicketStages = new Set(tickets.flatMap(({ state, own }) => state === "resolved" && own ? own.id : []));
   const rows = flow.visit.entries.flatMap(({ block, result }): VisitRow[] => {
     const { id, publication } = block;
     const isNew = publication !== undefined && publication > seen.revision;
-    if (!isNew && !(Object.hasOwn(seen.blocks, id) && seen.blocks[id] !== flow.visit.blocks[id])) return [];
-    if (flow.waiting.rank.has(id) || block.stage && settled.has(block.stage) && !result) return [];
+    // Visits saved before each edit had its own number hold an older one, so a Result compares with the revision that was read.
+    const revised = result ? editOf(result) > seen.revision : seen.blocks[id] !== flow.visit.blocks[id];
+    if (!isNew && !(Object.hasOwn(seen.blocks, id) && revised)) return [];
+    if (flow.waiting.rank.has(id) || block.stage && resolvedTicketStages.has(block.stage) && !result) return [];
     const stage = block.stage ? flow.stage.get(block.stage) : undefined;
     const word = isNew ? "new" : "revised";
     const row = { id, label: blockLabel(flow, block), href: `#${id}` };
     if (result) {
-      const prior = Number(seen.blocks[id]);
-      const version = !isNew && (result.history.find(h => h.changed === prior) ?? result.history.at(-1));
+      const version = !isNew && (result.history.findLast(h => editOf(h) <= seen.revision) ?? result.history.at(-1));
       const name = result.label ?? SHAPE_LABELS[result.shape];
-      return [{ ...row, order: 0, text: `${name} ${isNew && result.corrects.length ? "corrected" : word}`, href: version && !(isDocument(result) && result.changes?.length) ? `#${id}-changes-${version.changed}` : row.href }];
+      return [{ ...row, order: 0, text: `${name} ${isNew && result.corrects.length ? "corrected" : word}`, href: version && !(readsAsText(result) && result.changes?.length) ? `#${id}-changes-${editOf(version)}` : row.href }];
     }
     const q = flow.question.get(id);
     if (q) return [{ ...row, order: 3, text: `${stage!.label} Q${q.q} ${isDecided(q) ? "answered" : q.retired ? "taken back" : "asked"}`, state: isDecided(q) ? q.answer.state : "unknown" }];

@@ -263,7 +263,8 @@ function busyFlow() {
   const grill = openFlow("s-1", "grill-me");
   const flow = grill.flow;
   const g = submit("s-1", round(question("old"), question("answered"), question("stale"))).json.refs;
-  const g2 = submit("s-1", picked(g.answered, "A"), round(question("stale-again", { again: g.stale }))).json.refs;
+  submit("s-1", picked(g.answered, "A"));
+  const g2 = submit("s-1", round(question("stale-again", { again: g.stale }))).json.refs;
   const done = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "grill-me"], { session: "s-2" }).json;
   const d = submit("s-2", round(question("left"))).json.refs;
   expect(submit("s-2", decide(d.left), finish([d.left, "The spec settles it."])).code).toBe(0);

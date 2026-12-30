@@ -14,7 +14,7 @@ const MAP_COLUMNS = 3, MAP_TICKETS = 8, MAP_TITLE = 30, MAP_STATUS = 33;
 export function ticketMap(flow: WorkFlow, tickets: WayfinderTicket[], halted: boolean) {
   const ids = new Map(tickets.map((t, i) => [t.id, `t${i}`]));
   const source = ["flowchart LR"];
-  const waits = (id?: string) => !!id && (flow.question.get(id)?.open || flow.progress.blockers.some(b => b.id === id && !b.resolved));
+  const waits = (id?: string) => !!id && (flow.question.get(id)?.open || flow.progress.blockers.some(b => b.id === id && b.user && !b.resolved));
   const nodes = tickets.map(ticket => {
     const id = ids.get(ticket.id)!;
     source.push(`${id}[${id}<br/>status]`);

@@ -18,7 +18,6 @@ const skills = ['flow-page', 'vstack-tmp', 'vstack-figures'];
 const listener = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } });
 const port = String(listener.port);
 listener.stop(true);
-// Keep the caller's session, agent and plugin settings out of the disposable home.
 const env = { PATH: process.env.PATH, HOME: home, VSTACK_FLOW_PORT: port };
 const commands: object[] = [];
 
@@ -94,7 +93,6 @@ try {
 			await Bun.sleep(20);
 		}
 	})();
-	// git pull replaces files one by one while the installed host keeps running.
 	for (const name of skills) {
 		run(['rsync', '-a', '--delete', `${root}/plugin/skills/${name}/`, `${plugin}/skills/${name}/`]);
 		await Bun.sleep(700);
@@ -120,7 +118,7 @@ try {
 	await status.getByText('Nothing is waiting on you.').waitFor({ timeout: 15_000 });
 	assert.equal(page.url().split('#')[0], url);
 	await shot('open-page-after');
-	for (const [slug, line] of [['shelves', 'Nothing is waiting on you.'], ['inventory', 'Stuck. The label printer is out of paper.'], ['archive', 'Nothing is waiting on you.']] as const) {
+	for (const [slug, line] of [['shelves', 'Nothing is waiting on you.'], ['inventory', 'Nothing is waiting on you.'], ['archive', 'Nothing is waiting on you.']] as const) {
 		assert.equal(cli('show', '--flow', `slug:${slug}`).live.url, urls[slug]);
 		await page.goto(urls[slug]!);
 		await status.getByText(line.split('. ').at(-1)!).waitFor({ timeout: 5000 });

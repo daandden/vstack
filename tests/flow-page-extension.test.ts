@@ -637,6 +637,8 @@ test("the bound Stage accepts only the latest unretired questions with no record
   await submit(
     { kind: "answer", question: first.refs.settled, response: { status: "answered", picks: ["A"] } },
     { kind: "answer", question: first.refs.timed, response: { status: "timed-out", picks: ["A"] } },
+  );
+  await submit(
     { kind: "round", now: "The picker still needs an answer.", questions: [flowQuestion("newer", first.refs.old, "The earlier question has no recorded answer.")] },
   );
   const h = w.host("strict");
@@ -836,6 +838,28 @@ test.each([false, true])("only a checked card can move its own live picker (Eval
   await waitPresence(opened.live.url, 0);
   expect(ui.panel()).toBeUndefined();
 });
+
+test("a renewed picker still names the question on screen after the host restarts", async () => {
+  const w = setup();
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Restart the host", "--skill", "implement", "--session", "renew"]);
+  const { ask, refs } = await publishQuestions(w, "renew", "first", "second");
+  const h = w.host("renew");
+  panelUI(h);
+  const { sharedUi } = perExtensionView(h, { formDialog: async () => undefined });
+  await h.emit("session_start");
+  const call = { toolName: "ask", toolCallId: "renewed-card" };
+  await h.emit("tool_call", { ...call, input: { html: ask.html } });
+  await h.emit("tool_execution_start", call);
+  Reflect.get(sharedUi, Symbol.for("vstack.flow-page.ask-move"))({ toolCallId: call.toolCallId, question: refs.second, sequence: 2 });
+  const presence = async () => (await waitPresence(opened.live.url, 1))[0];
+  await until(async () => (await presence()).question === refs.second);
+  await w.ok(["host", "stop"]);
+  await w.ok(["bound", "--session", "renew"]);
+  await until(async () => (await waitPresence(opened.live.url, 1).catch(() => []))[0]?.question === refs.second, 20_000);
+  expect((await w.ok(["target", "--session", "renew"])).target).toEndWith(`#${refs.second}`);
+  await h.emit("tool_execution_end", call);
+  await waitPresence(opened.live.url, 0);
+}, 40_000);
 
 test("an ask drawn without formDialog shows only the Flow URL until execution ends", async () => {
   const w = setup();

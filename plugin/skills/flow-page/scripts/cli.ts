@@ -124,8 +124,9 @@ if (command === "describe") {
 
 const home = resolve((opt.home as string | undefined) ?? homedir());
 const readonly = command === "validate" || command === "ask-status";
-if (command !== "host" && !readonly) await prepareStorage(home);
 const store = projectStore(home, process.cwd(), readonly);
+// omp gives a closing session two seconds, so its record in prepared storage never waits for the host lock.
+if (command !== "host" && !readonly && !(command === "session" && store.prepared)) await prepareStorage(home);
 const session = (opt.session as string | undefined) ?? process.env.PI_SESSION_ID ?? undefined;
 const agent = (opt.agent as string | undefined) ?? "main";
 const time = nowIso();
@@ -454,7 +455,7 @@ async function main(): Promise<object> {
       const binding = session ? store.binding(session, agent, true) : undefined;
       if (!binding) return { binding: null };
       const s = store.read(locate(binding.flow).id) ?? refuse(`bound Flow ${binding.flow} could not be read`);
-      stageOf(s, binding.stage, "bound");
+      const stage = stageOf(s, binding.stage, "bound");
       const latest = latestAsks(s, binding.stage);
       const refusals: string[] = [];
       let quiz = false, decision = false;
@@ -462,7 +463,11 @@ async function main(): Promise<object> {
         const field = quizField(s.results, name);
         if (field) {
           quiz = true;
-          if (field.result.stage !== binding.stage) refusals.push(`${JSON.stringify(name)}: quiz belongs to Stage ${field.result.stage}, not the bound Stage ${binding.stage}`);
+          const reason = field.result.stage !== binding.stage ? `quiz belongs to Stage ${field.result.stage}, not the bound Stage ${binding.stage}`
+            : closedAt(s) ? "the Flow is closed"
+            : stage.state === "finished" ? `Stage ${binding.stage} is finished`
+            : undefined;
+          if (reason) refusals.push(`${JSON.stringify(name)}: ${reason}`);
           continue;
         }
         decision = true;
@@ -497,7 +502,6 @@ async function main(): Promise<object> {
 }
 
 const unbound = ["bound", "target", "picker"].includes(command) && (!session || !store.binding(session, command === "bound" ? agent : "main")) && !(command === "picker" && rest[0] === "clear");
-// omp gives a closing session two seconds, so recording its end never starts or waits for the host.
 const live = command === "host" || command === "session" || readonly || unbound ? undefined : await connect(home);
 try {
   const result = await main() as { flow?: string | { id: string }; stage?: string; target?: string | null; picker?: string | null };

@@ -35,7 +35,6 @@ export const card = (ref: string) => ({ ref, title: `Finding ${ref}`, label: "is
 
 export const cards = (ref: string, ...entries: object[]) => ({ kind: "result", ref, shape: "cards", title: "Findings", entries });
 
-/** What a revision of a Result says about itself. */
 export const change = (extra: object = {}) => ({ what: "the wording.", why: "it was unclear.", ...extra });
 
 export const topic = (ref: string, sources = ["GLOSSARY.md"]) => ({ kind: "topic", ref, title: `Topic ${ref}`, summary: "One line.", body: "Body.", sources });

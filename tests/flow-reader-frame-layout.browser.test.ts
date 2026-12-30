@@ -442,11 +442,11 @@ for (const colorScheme of ["dark", "light"] as const) {
     const f = await fixture();
     try {
       const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
-      f.cli(["submit"], [{ kind: "task", ref: "release", title: "Publish release notes" }, { kind: "blocker", ref: "approval", text: "confirm the release window", tasks: ["release"] }]);
+      f.cli(["submit"], [{ kind: "task", ref: "release", title: "Publish release notes" }, { kind: "blocker", ref: "approval", text: "confirm the release window", tasks: ["release"], user: { title: "Approve the release", steps: ["Open the release page."], tried: ["Asked again."], safe: "Nothing is lost." } }]);
       const page = await f.browser.newPage({ viewport, colorScheme });
       page.setDefaultTimeout(4000);
       await page.goto(opened.live.url);
-      await page.getByRole("link", { name: "See what it holds up" }).waitFor();
+      await page.getByRole("link", { name: "Open Research" }).waitFor();
       await page.route(new URL("versions", opened.live.url).href, route => route.abort());
       const notice = page.getByRole("status").filter({ hasText: "The page server stopped." });
       await notice.waitFor({ timeout: 8000 });

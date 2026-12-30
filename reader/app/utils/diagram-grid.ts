@@ -4,9 +4,7 @@ import type { InjectionKey, Ref } from "vue";
 export type Legend = { label: string; colour: string }[];
 export const figureView: InjectionKey<{ zoomed: Ref<boolean>; legend: Ref<Legend>; scale: Ref<number> }> = Symbol("figure view");
 
-// Pele places labels in the gaps between blocks. Repeated labels can instead
-// key the routes below the drawing, leaving room for parallel and return paths.
-export function alignDiagramGrid(svg: SVGSVGElement, model: Extract<DiagramModel, { type: "block" }>) {
+export function drawDiagramGridWithLegend(svg: SVGSVGElement, model: Extract<DiagramModel, { type: "block" }>) {
   const columns = model.root.columns;
   const nodes = [...svg.querySelectorAll<SVGGElement>(".pele-node")];
   if (!columns || !nodes.length || model.title || nodes.length !== model.blocks.length || !model.edges.length

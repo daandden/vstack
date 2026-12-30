@@ -187,7 +187,6 @@ for (const [number, first, second] of [[1, 'The agent reads', 'The map skips'], 
 	});
 }
 
-// The planted differences keep the comparison honest whenever it learns to ignore something.
 const planted = {
 	order: (words: HTMLElement[]) => {
 		const [first, second] = words.map(word => [word, word.nextElementSibling]).find(([a, b]) => b?.textContent!.trim()

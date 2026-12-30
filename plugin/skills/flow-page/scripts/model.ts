@@ -36,7 +36,7 @@ export type Question = {
   clears?: string; bigger?: boolean;
   brief?: DecisionBrief;
   table?: { columns: string[]; rows: { cells: string[] }[] };
-  again?: string; reopens?: string; reopened_by_answer?: string; today?: Fact[]; terms?: Term[]; topics?: string[]; entries?: string[]; example?: string; figures?: Figure[]; needs?: ReaderNeed[];
+  again?: string; reopens?: string; reopened_by_answer?: string; reopened_by_message?: string; today?: Fact[]; terms?: Term[]; topics?: string[]; entries?: string[]; example?: string; figures?: Figure[]; needs?: ReaderNeed[];
 };
 const STATUSES = ["answered", "empty", "cancelled", "timed-out", "headless"] as const;
 export type ResponseStatus = (typeof STATUSES)[number];
@@ -370,7 +370,6 @@ export function closeFlow(s: State, time: string): void {
   s.revision++;
 }
 
-/** Closes an open Flow because the user stopped it. Unfinished Stages and open questions stay as they were. */
 export function stopFlow(s: State, why: string, kept: string, time: string): void {
   if (closedAt(s) !== undefined) refuse("stop", `Flow ${s.flow.id} is already closed, since ${closedAt(s)}`);
   s.lifecycle.push({ event: "closed", time, stopped: { by: "user", why, kept } });
@@ -379,18 +378,24 @@ export function stopFlow(s: State, why: string, kept: string, time: string): voi
 
 function ticketWork(s: State, stage: Stage) {
   const id = (text: string) => text.replace(/^#/, "");
+  const own = stage.ticket && id(stage.ticket);
+  const named = <T extends { state: string }>(items: { id: string; item: T }[], state: T["state"]) => items.filter(({ item }) => item.state === state).map(({ id }) => id);
   const map = s.wayfinder?.at(-1);
   if (map?.stage === stage.id && map.tickets.length) {
-    const named = (state: WayfinderTicket["state"]) => map.tickets.filter(t => t.state === state).map(t => id(t.id));
-    return { working: named("claimed"), kept: named("resolved") };
+    const tickets = map.tickets.map(item => ({ id: id(item.id), item }));
+    const kept = named(tickets, "resolved");
+    // Parallel ticket Stages share one map, so a claim on another ticket belongs to another session.
+    if (own && tickets.some(t => t.id === own)) return { working: kept.includes(own) ? [] : [own], kept };
+    return { working: named(tickets, "claimed"), kept };
   }
-  const named = (state: Task["state"]) => (s.progress?.tasks ?? []).flatMap(t =>
-    t.stage === stage.id && t.state === state ? /(?<!\w)#\d+\b/.exec(t.title)?.map(id) ?? [] : []);
-  const working = named("active");
-  return { working: working.length || !stage.ticket ? working : [id(stage.ticket)], kept: named("done") };
+  const tasks = (s.progress?.tasks ?? []).flatMap(item => {
+    const ticket = item.stage === stage.id && /(?<!\w)#\d+\b/.exec(item.title)?.[0];
+    return ticket ? [{ id: id(ticket), item }] : [];
+  });
+  const active = named(tasks, "active");
+  return { working: own && (!active.length || active.includes(own)) ? [own] : active, kept: named(tasks, "done") };
 }
 
-/** Records that omp closed the session working on an unfinished Stage. */
 export function endSession(s: State, stage: Stage, time: string): boolean {
   if (closedAt(s) !== undefined || stage.state !== "in-progress" || currentStop(stage)) return false;
   (stage.stops ??= []).push({ time, by: "omp", why: "omp closed the session before the Stage was finished.", ...ticketWork(s, stage) });
@@ -689,7 +694,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
           r.canonical = io.canonical(old.canonical.file, where, old.canonical.root);
         }
         r.revision = (old.revision ?? 1) + 1;
-        r.changes = [parseChange(o.change, `${where}: change`)];
+        r.changes = [parseChange(o, where)];
         s.history.push(old);
         s.results[i] = r;
       },
@@ -778,7 +783,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         s.rounds.push(round);
         const parsed = validatedMap(qs, (q, j) => parseQuestion(q, `${where}: question ${j + 1}`, ids.questions![j]!, stage.id, round.id, resolve, figure));
         for (const [i, q] of parsed.entries()) {
-          if (q.reopens && !s.answers.some(a => a.question === q.reopened_by_answer && a.response?.status === "answered"))
+          if (q.reopened_by_answer && !s.answers.some(a => a.question === q.reopened_by_answer && a.response?.status === "answered"))
             refuse(`${where}: question ${i + 1}`, "reopened_by_answer must name an earlier question with a submitted user answer", undefined, "reopened_by_answer");
         }
         refuseRepeatedQuestionText(parsed, where);
@@ -924,15 +929,19 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     try { handler.apply(o, where, ids); }
     catch (error) { report(error); }
   }
-  // Only a wholly blank submission records empty responses. Never change earlier submissions.
   for (const blank of blanks.reverse()) {
     if (sentRounds.has(blank.round)) s.answers.splice(blank.index, 1);
   }
-  if (sentRounds.size && !receipt.ask && stage.state === "in-progress") {
+  if (sentRounds.size && stage.state === "in-progress") {
     const latest = latestAsks(s, stage.id);
     const remaining = s.questions.filter(q => sentRounds.has(q.round) && latest.get(q.q)?.id === q.id
       && !s.retirements.some(r => r.question === q.id) && answerState(s, q.id) === "open");
-    if (remaining.length) receipt.ask = { questions: remaining.map(formQuestion) };
+    const hidden = receipt.ask && remaining.filter(q => !receipt.ask!.questions.some(asked => asked.id === q.id));
+    if (hidden?.length) diagnostics.push({
+      code: "invalid_value", path: `$.items[${items.findIndex(item => isObj(item) && item.kind === "round")}]`,
+      message: `a new round cannot go beside answers that leave ${all(hidden.map(q => `Q${q.q}`))} blank, because the form would no longer ask ${hidden.length === 1 ? "it" : "them"}; submit the answers first, ask the questions left blank with that receipt's form, then publish this round`,
+    });
+    else if (remaining.length && !receipt.ask) receipt.ask = { questions: remaining.map(formQuestion) };
   }
   if (stage.finished && !stage.meaning && (
     s.assumed.some(a => a.stage === stage.id) ||
@@ -1215,7 +1224,7 @@ function revise(s: State, o: Obj, where: string, stage: string, entryIds: string
   if (r.stage !== stage) refuse(where, `Result ${rid} belongs to Stage ${r.stage}, not the bound Stage ${stage}`);
   const entry = ename === undefined ? undefined : (r.entries.find((e) => e.id === ename || e.ref === ename) ?? refuse(where, `Result ${rid} has no entry ${ename}`));
   const previous = structuredClone(r);
-  const change = parseChange(o.change, `${where}: change`);
+  const change = parseChange(o, where);
   if (o.set !== undefined) {
     if (!Number.isInteger(o.base) || (o.base as number) < 1 || (o.base as number) > s.revision) refuse(where, `set needs base, the Flow revision you read ${o.result} at (1 to ${s.revision}); show prints it as changed`);
     const base = o.base as number;
@@ -1246,7 +1255,7 @@ function revise(s: State, o: Obj, where: string, stage: string, entryIds: string
   }
   if (r.shape === "review") checkReview(r.axes!, r.entries, where);
   if (entry && change.what === undefined && change.added === undefined) change.repair = { entry: entry.id, state: (o.set as Obj).repair as string };
-  if (previous.edit !== rev) {
+  if ((previous.edit ?? previous.changed) !== rev) {
     s.history.push(previous);
     r.changes = [];
   }
@@ -1255,10 +1264,10 @@ function revise(s: State, o: Obj, where: string, stage: string, entryIds: string
   r.captured = time;
 }
 
-function parseChange(raw: unknown, where: string): RevisionChange {
-  // The contract already refused a revision without a change.
-  if (!isObj(raw)) return { why: "" };
-  const o = fields(raw, where, ["why"], ["what", "added", "title", "location", "diff"]);
+function parseChange(item: Obj, itemWhere: string): RevisionChange {
+  if (item.change === undefined) refuse(itemWhere, "needs change", undefined, "change");
+  const where = `${itemWhere}: change`;
+  const o = fields(item.change, where, ["why"], ["what", "added", "title", "location", "diff"]);
   const diff = optText(o, "diff", where);
   const parsed = diff === undefined ? undefined : parseDiff(diff);
   if (typeof parsed === "string") reject(where, `diff: ${parsed}`, "unified diff", "diff");
@@ -1802,7 +1811,7 @@ function checkOptionArrows(io: Io, flow: string, file: string, options: number):
 }
 
 function parseQuestion(raw: unknown, where: string, id: string, stage: string, round: string, resolve: (v: unknown, wanted: string | Wanted, where: string) => string, figure: (raw: unknown, id: string, where: string) => Figure): Question {
-  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "short_name", "again", "reopens", "reopened_by_answer", "today", "terms", "topics", "results", "example", "figures", "table", "multi", "clears", "bigger"]);
+  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "short_name", "again", "reopens", "reopened_by_answer", "reopened_by_message", "today", "terms", "topics", "results", "example", "figures", "table", "multi", "clears", "bigger"]);
   if (o.multi !== undefined && typeof o.multi !== "boolean") refuse(where, "multi must be true or false");
   const options = validatedMap(list(o, "options", where), (op, i) => {
     const ow = `${where}: option ${i + 1}`;
@@ -1858,8 +1867,12 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
   if (o.again !== undefined) q.again = resolve(o.again, "question", `${where}: again`);
   if (o.reopens !== undefined) {
     q.reopens = resolve(o.reopens, "assumed pick", `${where}: reopens`);
-    q.reopened_by_answer = resolve(o.reopened_by_answer, "question", `${where}: reopened_by_answer`);
-  } else if (o.reopened_by_answer !== undefined) refuse(where, "reopened_by_answer requires reopens");
+    if ((o.reopened_by_answer === undefined) === (o.reopened_by_message === undefined)) {
+      refuse(where, "reopens needs exactly one source: reopened_by_answer, the question whose answer or note asked for it, or reopened_by_message, the user's exact words from chat");
+    }
+    if (o.reopened_by_answer !== undefined) q.reopened_by_answer = resolve(o.reopened_by_answer, "question", `${where}: reopened_by_answer`);
+    else q.reopened_by_message = text(o, "reopened_by_message", where);
+  } else if (o.reopened_by_answer !== undefined || o.reopened_by_message !== undefined) refuse(where, "reopened_by_answer and reopened_by_message require reopens");
   const today = pairs("today", "text", "source") as Fact[] | undefined;
   if (today) q.today = today;
   const terms = pairs("terms", "term", "text") as Term[] | undefined;
@@ -2286,12 +2299,16 @@ function questionActivity(s: State, stages: Stage[]) {
   const asked = new Map(stages.map(stage => [stage.id, [...latestAsks(s, stage.id).values()]]));
   const retired = new Map(s.retirements.map(retirement => [retirement.question, retirement]));
   const open = new Map<string, Question>();
+  const asking = new Map(s.questions.map((question, i) => [question.id, i]));
   for (let i = stages.length - 1; i >= 0; i--) {
     const stage = stages[i]!;
     if (stage.state !== "in-progress" || closedAt(s)) continue;
-    for (const question of asked.get(stage.id)!) {
-      if (!retired.has(question.id) && !settled(answerState(s, question.id))) open.set(question.id, question);
-    }
+    const left = asked.get(stage.id)!.filter(({ id }) => !retired.has(id) && !settled(answerState(s, id)));
+    // A round keeps the order of its form, and the round with the lowest Q number comes first.
+    const lowest = new Map<string, number>();
+    for (const { round, q } of left) lowest.set(round, Math.min(q, lowest.get(round) ?? q));
+    left.sort((a, b) => lowest.get(a.round)! - lowest.get(b.round)! || asking.get(a.id)! - asking.get(b.id)!);
+    for (const question of left) open.set(question.id, question);
   }
   return { asked, retired, open };
 }
@@ -2492,7 +2509,7 @@ export function snapshot(v: View) {
         ...(q.multi !== undefined ? { multi: q.multi } : {}),
         ...(q.clears ? { clears: q.clears } : {}), ...(q.bigger !== undefined ? { bigger: q.bigger } : {}),
         ...(q.again ? { again: q.again } : {}), asked_again_by: q.asked_again_by, ...(q.reopens ? { reopens: q.reopens } : {}),
-        ...(q.reopened_by_answer ? { reopened_by_answer: q.reopened_by_answer } : {}),
+        ...(q.reopened_by_answer ? { reopened_by_answer: q.reopened_by_answer } : {}), ...(q.reopened_by_message ? { reopened_by_message: q.reopened_by_message } : {}),
         results: q.entries ?? [], result_links: q.result_links, topics: q.topics ?? [], ...(q.decided_in ? { decided_in: q.decided_in } : {}),
         ...(q.figures ? { figures: q.figures } : {}),
         ...(q.table ? { table: q.table } : {}),

@@ -215,3 +215,25 @@ test("a revised finding names its new repair state, and many versions fold", asy
     await page.getByRole("button", { name: "Sixth version", expanded: true }).waitFor();
   } finally { await page.close(); }
 }, 30_000);
+
+test("an earlier version opens in the layout of its own kind, whatever the Result is now", async () => {
+  const flow = open("Change the kind");
+  const found = { kind: "result", ref: "notes", shape: "cards", title: "Loose notes", entries: [card("scope")] };
+  const { notes, plan } = cli(["submit"], found, { ...spec({ ref: "plan" }), title: "Written plan" }).refs;
+  cli(["submit"], { ...spec({ revises: notes, change: why }), title: "Notes as a spec" }, { ...found, ref: "cards", revises: plan, title: "Plan as cards", change: why });
+  const page = await reader(`${flow.live.url}#${notes}-r1`);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await page.getByRole("heading", { name: "Loose notes", exact: true }).waitFor();
+    await page.getByRole("button", { name: /Finding scope/ }).or(page.getByRole("heading", { name: /Finding scope/ })).first().waitFor();
+    expect(await page.getByText("Do not use this version.").isVisible()).toBe(true);
+    await page.goto(`${flow.live.url}#${notes}-r1-e1`);
+    await page.locator(`#${notes}-r1-e1`).waitFor();
+    await page.goto(`${flow.live.url}#${notes}-whole`);
+    await page.getByRole("heading", { name: "Notes as a spec", exact: true }).waitFor();
+    await page.goto(`${flow.live.url}#${plan}-r1`);
+    await page.locator(`#${plan}-r1`).getByText("Problem paragraph 1.").waitFor();
+    expect(errors).toEqual([]);
+  } finally { await page.close(); }
+}, 30_000);

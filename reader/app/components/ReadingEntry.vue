@@ -30,7 +30,7 @@ const ordinal = computed(() => (props.position === undefined || question.value ?
       <span v-else-if="close">Summary<template v-if="close.time"> · <time class="text-flow-toned" :datetime="close.time">{{ shortReadingTime(close.time) }}</time></template><template v-if="close.decisions.some(d => d.correction || d.corrects.length)"> · correction</template></span>
     </p>
     <QuestionRecord v-if="question" :q="question" :card="card || rowContent" />
-    <DocumentResult v-else-if="result && isDocument(result)" :r="result" />
+    <DocumentResult v-else-if="result && readsAsText(result)" :r="result" />
     <ResultBlock v-else-if="result" :r="result" :latest="card && st?.state === 'in-progress'" />
     <BackgroundBlock v-else-if="block.kind === 'background' && st?.background" :bg="st.background" />
     <TopicBlock v-else-if="topic" :topic="topic" />

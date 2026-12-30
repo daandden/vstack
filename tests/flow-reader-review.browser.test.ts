@@ -55,8 +55,16 @@ test("a review keeps the verdict, live repairs, evidence and proof outcomes sepa
     expect(await row.evaluate(el => document.activeElement === el)).toBe(true);
     expect((await row.boundingBox())!.y).toBeCloseTo(top, 0);
     expect(await row.getAttribute("aria-expanded")).toBe("true");
+    const proofs = { title: "Other checks", entries: [{ tested: "Close without saving", outcome: "passed", failure: "A draft could disappear." }] };
+    cli(["submit"], { kind: "revise", result: saved.refs.review, change: change(), base: saved.revision + 1, set: { proofs } });
+    await page.getByRole("button", { name: /Close without saving.*passed/ }).waitFor();
+    await page.goto(`${opened.live.url}#${saved.refs.review}-changes-${saved.revision}`);
+    const compared = page.getByRole("region", { name: "Changes to Save can lose work" });
+    await compared.getByText(/^Only changed parts/).waitFor();
+    expect(await compared.locator("del").allTextContents()).toContain("failed");
+    expect(await compared.locator("ins").allTextContents()).toContain("passed");
     expect(await page.getByRole("link", { name: "Reproduction" }).getAttribute("href")).toBe("https://example.org/save");
-    expect(await page.getByRole("button", { name: /Close without saving.*failed/, expanded: true }).isVisible()).toBe(true);
+    expect(await page.getByRole("button", { name: /Close without saving.*passed/, expanded: true }).isVisible()).toBe(true);
     expect(await page.getByText("A draft could disappear.").isVisible()).toBe(true);
     expect(await page.locator("main").innerText()).toMatch(/Fix: Fix it\.[\s\S]*-\s*old\(\)[\s\S]*\+\s*save\(\)/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(400);

@@ -1,7 +1,6 @@
 import type { Page } from 'playwright-core';
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
-import { moveTo, over } from './flow-reader-menus.ts';
+import { moveTo, withMenuOpen } from './flow-reader-menus.ts';
 
 const tracker = (revision: string) => ({ tracker: '[#616 on GitHub](https://github.com/daandden/vstack/issues/616)', revision });
 const prose = (...paragraphs: string[]) => ({ prose: paragraphs.join('\n\n') });
@@ -47,24 +46,20 @@ const headings = [
 const title = 'UI SDK for web pages, OpenPencil for designs';
 const read = 'Read the whole spec';
 
-/** Three versions of one spec, with the second one open. */
 const corrected: ScreenFixture = f => {
 	const flow = f.open('UI SDK and OpenPencil', 'implement-spec', 'agents build web pages with UI SDK and hand over designs from OpenPencil.', 'The build goes on with the corrected spec.');
 	const spec = (extra: object) => ({ kind: 'result', shape: 'document', label: 'Spec', title, sections: headings, ...extra });
-	const { first } = f.send(flow, spec({ ref: 'first', canonical: tracker('2026-11-26T03:11:00Z') }));
-	f.send(flow, spec({ revises: first, canonical: tracker('2026-11-26T03:12:00Z'), change: {
+	const { first } = f.at('2026-11-26T03:11:00Z', () => f.send(flow, spec({ ref: 'first', canonical: tracker('2026-11-26T03:11:00Z') })));
+	f.at('2026-11-26T03:12:00Z', () => f.send(flow, spec({ revises: first, canonical: tracker('2026-11-26T03:12:00Z'), change: {
 		added: 'after an upload, the file is downloaded and compared before it counts.', why: 'a file with the right name in PikPak could still have the wrong content.',
-	} }));
-	f.send(flow, spec({ revises: first, canonical: tracker('2026-11-26T13:44:00Z'), change: {
+	} })));
+	f.at('2026-11-26T13:44:00Z', () => f.send(flow, spec({ revises: first, canonical: tracker('2026-11-26T13:44:00Z'), change: {
 		title: 'The build uses the exact file you approved',
 		what: 'the agent no longer saves the design after you agree. If it has to be saved again, the agent asks you again.',
 		why: 'OpenPencil writes a slightly different file each time, even when nothing changed. vstack recognises the file by its fingerprint, a short code that changes with the file. After a save the code was different, so the agreed file could no longer be found.',
 		location: 'spec, step “hand over the design”',
 		diff: '@@ -1 +1,2 @@\n-Save the document, then record its fingerprint.\n+Record the fingerprint of the file you agreed to. Do not save again.\n+A later save needs your agreement again.',
-	} }));
-	editStoredFlow(f.home, flow.flow, state => {
-		[...state.history, ...state.results].forEach((version, i) => { version.captured = `2026-11-26T${['03:11', '03:12', '13:44'][i]}:00Z`; });
-	});
+	} })));
 	return {
 		url: `${flow.live.url}#${flow.stage}`,
 		async act(page) {
@@ -95,7 +90,7 @@ const whole: ScreenFixture = f => {
 	};
 };
 
-const contents = over(whole, { name: 'Contents', row: steps, async open(page: Page) {
+const contents = withMenuOpen(whole, { name: 'Contents', row: steps, async open(page: Page) {
 	await page.keyboard.press('g');
 	await page.getByRole('dialog', { name: 'Contents', exact: true }).waitFor();
 	await moveTo(page, new RegExp(`^${steps}`), 'link');
@@ -113,7 +108,7 @@ const cause: ScreenFixture = f => {
   end`);
 	const heading = 'Questions open without their link since omp 19.3';
 	const link = (text: string) => `[${text}](https://example.org/${text.replaceAll(/[ :#]/g, '-')})`;
-	const { cause } = f.send(flow,
+	const { cause } = f.at('2026-11-30T13:57:00Z', () => f.send(flow,
 		{ kind: 'status', verdict: 'Cause found: two separate breaks.', sentence: 'The agent asks you next how to repair them.' },
 		{ kind: 'attachment', ref: 'break', type: 'mermaid', caption, origin: 'omp source audit', path: 'break.mmd' },
 		{ kind: 'result', ref: 'cause', shape: 'document', label: 'Cause', title: heading,
@@ -128,8 +123,7 @@ const cause: ScreenFixture = f => {
 				{ heading: 'Why no test caught it', blocks: [prose(`The tests hand vstack a window with \`formDialog\` already on it, as omp 19.2 did. ${link('flow-page-extension.test.ts:247')}`)] },
 				{ heading: 'How sure is this', blocks: [prose('Both breaks were found by reading the code and with a small simulation. Your own report, no card above the picker, fits both.')] },
 			] },
-	);
-	editStoredFlow(f.home, flow.flow, state => { state.results[0]!.captured = '2026-11-30T13:57:00Z'; });
+	));
 	return {
 		url: `${flow.live.url}#${cause}`,
 		diagram: { agreed: '.canvas.dg', reader: '.decision-visual' },

@@ -2,7 +2,6 @@
 import type { DocumentPage } from "~/utils/document";
 import type { ResultView } from "~/utils/flow";
 
-/** The whole text of one version, with its attachments and sources. */
 const { r, page } = defineProps<{ r: ResultView; page: DocumentPage }>();
 const attachments = computed(() => filesFor(r, new Map(r.shown.map(a => [a.id, a]))));
 const sources = computed(() => [...(page.tracker ? [] : [canonicalSource(r)]), ...(r.doc?.sourceTexts ?? []).map(text => inline(text))].filter(Boolean));

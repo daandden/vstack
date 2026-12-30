@@ -90,6 +90,24 @@ test("an ended session records its tickets once, and new work on the Stage conti
   expect(f.show(flow)).toEqual(finished);
 });
 
+test("a stopped ticket Stage names its own ticket and leaves the parallel ones to their Stages", () => {
+  const { flow } = f.openFlow(session, "wayfinder");
+  const next = (id: string) => f.run(["open", "--flow", flow, "--skill", "wayfinder", "--ticket", id, "--status", "Deciding."], { session }).json.stage;
+  const working = (id: string) => stage(f.show(flow), id).stops[0];
+  const mapped = next("12");
+  f.submit(session, { kind: "wayfinder", tickets: [ticket("10", "resolved"), ticket("11", "claimed"), ticket("12", "claimed")] });
+  end();
+  expect(working(mapped)).toMatchObject({ working: ["12"], kept: ["10"] });
+  const tasked = next("#13");
+  f.submit(session, { kind: "task", title: "#13 Rank matches", state: "active" }, { kind: "task", title: "#14 Show matches", state: "active" });
+  end();
+  expect(working(tasked).working).toEqual(["13"]);
+  const spec = next("9");
+  f.submit(session, { kind: "wayfinder", tickets: [ticket("10", "resolved"), ticket("11", "claimed"), ticket("12", "claimed")] });
+  end();
+  expect(working(spec).working).toEqual(["11", "12"]);
+});
+
 test("without a ticket map, only tasks that name a ticket are listed, and an old Flow needs no stop fields", () => {
   const { flow, stage: id } = f.openFlow(session, "implement-spec");
   const evidence = ["All checks passed."];

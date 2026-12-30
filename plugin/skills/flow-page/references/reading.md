@@ -4,7 +4,7 @@ Read this reference when navigating the page or explaining its keyboard controls
 
 The Flow title in the bar links to **Overview**. The bar also names the current view. A Stage uses its recorded ticket title when available. Hover a truncated name to read it in full.
 
-The **Needs you** pill counts open questions and blockers that no question covers in this Flow. If only you can clear a blocker, press the pill to see the steps, what the agent tried and which work waits. If omp closed the agent's session before its Stage was finished, the pill counts that too and opens the Stage. The pill opens a stopped session first, then a blocker that only you can clear, then an open question, then any other blocker. Within each kind it opens the oldest, even in another Stage. The pill disappears when nothing waits on you in this Flow.
+The **Needs you** pill counts what waits on you in this Flow: open questions, and blockers that only you can clear. Press the pill on a blocker to see the steps, what the agent tried and which work waits. A blocker that the agent or someone else clears stays in **Progress** and does not count. If omp closed the agent's session before its Stage was finished, the pill counts that too and opens the Stage. The pill opens a stopped session first, then a blocker that only you can clear, then an open question. Within each kind it opens the oldest, even in another Stage. The pill disappears when nothing waits on you in this Flow.
 
 A link with no fragment opens **Overview**. Every view starts with the recorded goal, if any, and one status line that says what needs your attention. On the Overview, that line names the same item as the pill and links to it.
 
@@ -28,7 +28,7 @@ In a round with several questions, follow the short links on the card to read ah
 
 Open an answer to read your note and the agent's interpretation separately. A superseded question links to its latest attempt. A timeout, closed picker, or empty answer leaves the question waiting. A question the agent took back shows the reason.
 
-Open **Agent decisions** on the Overview. To reopen D2, write "D2: ask me" in a picker note. The new question links to your answer. D2 stays in history and the other numbers stay the same.
+Open **Agent decisions** on the Overview. To reopen D2, write "D2: ask me" in a picker note or in chat. The new question quotes your words. If you wrote them in a picker note, it also links to that answer. D2 stays in history and the other numbers stay the same.
 
 Corrections also mark Backgrounds, Topic notes, question context, answer readings, Assumed picks, and close decisions. Follow **Correction** to the published replacement and its reciprocal link to return. A corrected answer reading is current in Overview and the question's answer area. **Original agent reading, no longer current** retains the earlier interpretation beside the unchanged user response. Affected historical summaries keep their recorded text and provenance, mark that a Correction affects them, and show the current answer separately. A withdrawal grants no permission. A new decision still needs an explicit re-ask.
 

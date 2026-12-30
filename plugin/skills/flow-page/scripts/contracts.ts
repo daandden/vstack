@@ -239,7 +239,8 @@ const question = optional({
     preview: figure,
   }), 1, 26),
 }, { ref, short_name: { ...string, selection: "required for every question in a round with several questions" }, again: ref, reopens: ref, today: array(object({ text: string, source: string })), terms: array(object({ term: string, text: string })), topics: strings, results: strings, example: string,
-  reopened_by_answer: { ...ref, selection: "required with reopens: question id of the answer that prompted this question" },
+  reopened_by_answer: { ...ref, selection: "with reopens, when an answer or picker note asked for it: that question's id" },
+  reopened_by_message: { ...string, selection: "with reopens, when a chat message asked for it: the user's exact words; give this or reopened_by_answer" },
   table: { ...object({ columns: strings, rows: array(object({ cells: strings })) }), check: checkCells },
   figures: { ...array(questionFigure), selection: "Rule 8: at most one option-diagram, a captured Mermaid flowchart of at most six nodes with arrows labelled with each option letter, all the same style" },
   multi: boolean, clears: { ...ref, selection: "an existing open or resolved blocker" }, bigger: boolean });

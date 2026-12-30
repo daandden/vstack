@@ -1,6 +1,5 @@
 import { join } from 'node:path';
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import { historical, option, pick, q, round } from './flow-reader-stage-cases.ts';
 
 const title = 'UI SDK and OpenPencil';
@@ -111,8 +110,7 @@ const closed: ScreenFixture = f => {
 	f.send(flow, { kind: 'end-state', requested: 'shipped' }, { kind: 'pr', url: 'https://example.test/vstack/pull/631', state: 'merged' });
 	f.send(flow, { kind: 'end-state', reached: 'shipped', evidence: ['#631 merged'], have_now: ['Agents build web pages with UI SDK.'] });
 	f.finish(flow);
-	f.close(flow);
-	editStoredFlow(f.home, flow.flow, state => { state.lifecycle[0]!.time = '2026-11-26T18:19:00Z'; });
+	f.at('2026-11-26T18:19:00Z', () => f.close(flow));
 	return { url: flow.live.url, async check(page) { await page.getByText('Closed on 26 Nov 18:19.').waitFor(); } };
 };
 
@@ -134,8 +132,7 @@ const ended: ScreenFixture = f => {
 
 const stoppedByUser: ScreenFixture = f => {
 	const flow = f.open(title, 'grill-with-docs', goal, working);
-	f.cli(['stop', '--flow', flow.flow, '--why', 'Nothing was shipped.', '--kept', 'The branch and all decisions are kept.']);
-	editStoredFlow(f.home, flow.flow, state => { state.lifecycle[0]!.time = '2026-11-26T14:10:00Z'; });
+	f.at('2026-11-26T14:10:00Z', () => f.cli(['stop', '--flow', flow.flow, '--why', 'Nothing was shipped.', '--kept', 'The branch and all decisions are kept.']));
 	return { url: flow.live.url, async check(page) { await page.getByText('You stopped this on 26 Nov 14:10.').waitFor(); } };
 };
 
@@ -143,8 +140,7 @@ const reopened: ScreenFixture = f => {
 	const flow = f.open(title, 'implement-spec', goal, working);
 	f.finish(flow);
 	f.close(flow);
-	f.cli(['reopen', '--flow', flow.flow, '--for', 'a repair', '--skill', 'implement', '--status', 'The agent repairs the upload.']);
-	editStoredFlow(f.home, flow.flow, state => { state.lifecycle[1]!.time = '2026-11-26T19:02:00Z'; });
+	f.at('2026-11-26T19:02:00Z', () => f.cli(['reopen', '--flow', flow.flow, '--for', 'a repair', '--skill', 'implement', '--status', 'The agent repairs the upload.']));
 	return { url: flow.live.url, async check(page) { await page.getByText('Opened again on 26 Nov 19:02').waitFor(); } };
 };
 

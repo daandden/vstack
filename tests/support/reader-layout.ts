@@ -8,7 +8,6 @@ export function contentsButton(page: Page) {
   return page.getByRole("navigation", { name: "Flow navigation", exact: true }).getByRole("button", { name: "Contents", exact: true });
 }
 
-/** Opens the recorded tasks, checks and pull requests, which the Overview leaves out until asked. */
 export async function openProgress(page: Page) {
   await contentsButton(page).click();
   await page.getByRole("dialog", { name: "Contents", exact: true }).getByRole("link", { name: "Progress", exact: true }).click();
@@ -17,7 +16,6 @@ export async function openProgress(page: Page) {
   return row;
 }
 
-/** Waits until the browser has saved this visit, so that a later one can name what changed. */
 export function savedVisit(page: Page) {
   return page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith("flow-visit:")));
 }

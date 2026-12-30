@@ -355,7 +355,7 @@ test("a shorter revision keeps the last Result at the same reading position", as
   }
 }, 60_000);
 
-test("an answer folds at the reading position while the pill and n go to the remaining question before an older plain blocker", async () => {
+test("an answer folds at the reading position while the pill and n go to the remaining question, not to an older plain blocker", async () => {
   const f = await liveReader();
   const { browser, home, opened, seed, submit, cli } = f;
   try {
@@ -391,7 +391,7 @@ test("an answer folds at the reading position while the pill and n go to the rem
     expect(await page.getByRole("heading", { name: "Keep the second release?" }).isVisible()).toBe(true);
     expect(new URL(page.url()).hash).toBe(`#${seed.refs.existing}`);
     expect(await page.getByLabel("Catch-up").getByText("One question and the release window still need you.").isVisible()).toBe(true);
-    await actThroughReader(page, "Needs you · 2", "press");
+    await actThroughReader(page, "Needs you · 1", "press");
     expect(new URL(page.url()).hash).toBe(`#${remaining.refs["follow-up"]}`);
     for (const view of [opened.stage, "overview", "topics"]) {
       await page.goto(`${opened.live.url}#${view}`);

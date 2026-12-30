@@ -21,6 +21,9 @@ export function quizFor(r: ResultView, flow: Flow, pickers: PickerPresence[]) {
   const current = activeQuiz(r, pickers);
   const questions = r.quiz.questions;
   const live = current !== undefined;
+  const newest = flow.stage.get(r.stage)?.results.find(other => other.id === r.id) ?? r;
+  const askedIn = (attempt: { revision: number; question: string }) => [newest, ...newest.history]
+    .find(version => version.revision === attempt.revision)?.quiz?.questions.find(q => q.ref === attempt.question);
   const attempts = flow.learning.attempts.filter(a => a.result === r.id && a.revision <= r.revision);
   const latest = new Map<string, typeof attempts[number]>();
   for (const a of attempts) {
@@ -32,14 +35,19 @@ export function quizFor(r: ResultView, flow: Flow, pickers: PickerPresence[]) {
     const attempt = !live && latest.get(q.ref);
     const rule = q.answer;
     const choice = 'choice' in rule ? rule.choice : undefined;
-    const selected = attempt && q.choices?.find(c => c.ref === attempt.answer);
-    const nowRight = attempt && (choice ? choice === attempt.answer : attempt.correct);
+    // A later revision can give the same ref to other words, so only an unchanged question and choice still hold the answer.
+    const asked = attempt ? askedIn(attempt) : undefined;
+    const answer = attempt && (asked?.choices?.find(c => c.ref === attempt.answer)?.label ?? attempt.answer);
+    const samePrompt = asked?.prompt === q.prompt;
+    const selected = attempt && samePrompt && q.choices?.find(c => c.ref === attempt.answer && c.label === answer);
+    const nowRight = attempt && (choice ? !!selected && choice === attempt.answer : attempt.correct);
+    const recorded = attempt && !selected && (samePrompt || !q.choices);
     const changed = attempt && attempt.revision !== r.revision;
     const now = changed && !choice && ('number' in rule ? rule.number : 'text' in rule ? rule.text.join(' or ') : undefined);
     if (attempt) {
       answered++;
       if (nowRight) right++;
-      if (selected || !q.choices) used.add(attempt.id);
+      if (selected || recorded) used.add(attempt.id);
     }
     const choices = q.choices?.map((c, i) => {
       const picked = selected === c;
@@ -53,14 +61,13 @@ export function quizFor(r: ResultView, flow: Flow, pickers: PickerPresence[]) {
     });
     return {
       id: quizId(r, q.ref), prompt: !live && q.prompt, context: !attempt && q.context, choices,
-      answer: attempt && !q.choices && `Your answer: ${attempt.answer}, ${attempt.correct ? 'right' : 'wrong'}${attempt.revision === r.revision ? '' : ` in revision ${attempt.revision}`}.`,
+      answer: recorded && `Your answer: ${answer}, ${attempt.correct ? 'right' : 'wrong'}${attempt.revision === r.revision ? '' : ` in revision ${attempt.revision}`}.`,
       now: typeof now === 'number' || typeof now === 'string' ? `Now: ${now}.` : undefined,
       explanation: attempt && !q.choices && q.explanation,
     };
   });
   const earlier = attempts.filter(a => !used.has(a.id)).map(a => {
-    const version = r.history.find(h => h.revision === a.revision) ?? r;
-    const q = version.quiz?.questions.find(q => q.ref === a.question);
+    const q = askedIn(a);
     const answer = q?.choices?.find(c => c.ref === a.answer)?.label ?? a.answer;
     return { id: a.id, text: `Revision ${a.revision} · ${q?.prompt ?? a.question} Your answer: ${answer}, ${a.correct ? 'right' : 'wrong'}.` };
   });

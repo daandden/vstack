@@ -3,7 +3,6 @@ import type { DocumentPage } from "~/utils/document";
 
 const { page } = defineProps<{ page: DocumentPage }>();
 const slots = useSlots();
-// The card that says what changed leaves the tracker to the whole text.
 const tracker = computed(() => page.whole && !slots.default ? undefined : page.tracker);
 </script>
 

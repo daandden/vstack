@@ -1,33 +1,37 @@
 import { expect, test } from "bun:test";
 import { statusLine } from "../reader/app/utils/page";
 
-const priorities = [
-  [{ offline: true }, "The page server stopped.", "failed"],
-  [{ closed: { state: "finished", lead: "Closed on 26 Nov." } }, "Closed on 26 Nov.", "finished"],
-  [{ stoppedSession: { sentence: "Open the session again." } }, "Stopped, and only you can start it again.", "failed"],
-  [{ blocker: { sentence: "Allow access on your Mac.", user: true } }, "Stuck, and only you can fix it.", "failed"],
-  [{ blocker: { sentence: "The index is rebuilding.", user: false } }, "Stuck.", "failed"],
-  [{ question: { sentence: "The draft is ready." } }, "You decide.", "waiting"],
-  [{ quiz: true }, "A quiz is open in the picker.", "in-progress"],
-  [{ review: { verdict: "Do not merge yet.", sentence: "Two problems remain." } }, "Do not merge yet.", "failed"],
-  [{ reopened: { lead: "Opened again on 26 Nov", detail: "for a repair." }, working: {} }, "Opened again on 26 Nov", "in-progress"],
-  [{ working: { sentence: "Two agents are building." } }, "Two agents are building.", "in-progress"],
-  [{ finished: { sentence: "The build passed." } }, "The build passed.", "finished"],
-] as const;
+const priorities = {
+  "a lost connection": [{ offline: true }, "failed"],
+  "a closed task": [{ closed: { state: "finished", lead: "Closed on 26 Nov." } }, "finished"],
+  "a stopped session": [{ stoppedSession: { sentence: "Open the session again." } }, "failed"],
+  "a blocker of the user": [{ blocker: { sentence: "Allow access on your Mac." } }, "failed"],
+  "an open question": [{ question: { sentence: "The draft is ready." } }, "waiting"],
+  "an open quiz": [{ quiz: true }, "in-progress"],
+  "a review verdict": [{ review: { verdict: "Do not merge yet.", sentence: "Two problems remain." } }, "failed"],
+  "a reopened task": [{ reopened: { lead: "Opened again on 26 Nov", detail: "for a repair." }, working: {} }, "in-progress"],
+  "running work": [{ working: { sentence: "Two agents are building." } }, "in-progress"],
+  "finished work": [{ finished: { sentence: "The build passed." } }, "finished"],
+} as const;
+const cases = Object.entries(priorities);
 
-for (const [i, [facts, lead, state]] of priorities.entries()) {
-  test(`the status lead is ${lead} even with the next lower priority present`, () => {
-    expect(statusLine(facts)).toMatchObject({ lead, state });
-    const next = priorities[i + 1];
-    if (next) expect(statusLine({ ...next[0], ...facts })).toEqual(statusLine(facts));
+for (const [i, [name, [facts, state]]] of cases.entries()) {
+  const lower = cases[i + 1];
+  test(`${name} decides the status line${lower ? ` before ${lower[0]}` : ""}`, () => {
+    const line = statusLine(facts);
+    expect(line.state).toBe(state);
+    if (!lower) return;
+    expect(statusLine({ ...lower[1][0], ...facts })).toEqual(line);
+    expect(statusLine(lower[1][0])).not.toEqual(line);
   });
 }
 
-test("only the recorded sentence accompanies a request and missing facts never borrow another status", () => {
-  expect(statusLine({ question: {}, working: { sentence: "Unrelated work." } })).toEqual({ state: "waiting", lead: "You decide." });
-  expect(statusLine({ question: { sentence: "The draft is ready." } }).detail).toBe("The draft is ready.");
-  expect(statusLine({ working: {} })).toEqual({ state: "in-progress", lead: "Nothing is waiting on you." });
-  expect(statusLine({ finished: {} })).toEqual({ state: "finished", lead: "Nothing is waiting on you." });
-  expect(statusLine({ working: { sentence: "Checking." } }).detail).toBe("Nothing is waiting on you.");
-  expect(statusLine({ finished: { sentence: "Checked." } }).detail).toBe("Nothing is waiting on you.");
+test("each case carries its own recorded sentence and never borrows one from another case", () => {
+  const words = (facts: Parameters<typeof statusLine>[0]) => Object.values(statusLine(facts)).join(" ");
+  const sentence = "The recorded sentence.", other = "Unrelated work.";
+  for (const facts of [{ stoppedSession: { sentence } }, { blocker: { sentence } }, { question: { sentence } }, { review: { verdict: "No.", sentence } }, { working: { sentence } }, { finished: { sentence } }]) {
+    expect(words(facts)).toContain(sentence);
+  }
+  expect(words({ question: {}, working: { sentence: other } })).not.toContain(other);
+  expect(words({ working: {}, finished: { sentence: other } })).not.toContain(other);
 });

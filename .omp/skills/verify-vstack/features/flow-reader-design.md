@@ -22,7 +22,7 @@ Check text, reading order, colour meanings, text sizes and block positions. Igno
 
 Screen 06 uses captured images for the three proposals. The driver compares each image's position and size. Check the words, system font, icons, and colours inside each image by eye against the agreed screen.
 
-To add a fixture, follow [screen 60](../scripts/flow-reader-fixtures.ts). Register a `ScreenFixture` under its number in `fixtures`, or its exact screen 72 label in `pageStates`. Create the Flow with the CLI helpers. Return its `url`, user actions in `act` and a `check` that waits for the visible state. For diagrams give `diagram.agreed` and `diagram.reader` frame selectors without captions. You may set stored times or interrupt the connection in `beforeOpen`. Never edit the DOM or browser state.
+To add a fixture, follow [screen 60](../scripts/flow-reader-fixtures.ts). Register a `ScreenFixture` under its number in `fixtures`, or its exact screen 72 label in `pageStates`. Create the Flow with the CLI helpers. Return its `url`, user actions in `act` and a `check` that waits for the visible state. For diagrams give `diagram.agreed` and `diagram.reader` frame selectors without captions. Wrap a command in `at` to record it on a past day. For a record that today's commands refuse, wrap it in `inEarlierRelease`, which runs the pinned earlier release from Git history. Then continue with today's commands. You may interrupt the connection in `beforeOpen`. Never edit the store, the DOM or browser state.
 
 ## Capture for separate behaviour checks
 
@@ -42,7 +42,7 @@ The driver sets each viewport, opens the fixture's live URL, and uses the reader
 
 For every fixture and theme in the map:
 
-1. Read the viewport and full-page WebPs alongside the ARIA snapshot. Confirm the actual state and counts against the fixture. `commands.jsonl` records the CLI inputs. The driver's [Stage cases](../scripts/flow-reader-stage-cases.ts) and [Result and state cases](../scripts/flow-reader-cases.ts) define the browser actions and stored-time edits. `actions.jsonl` records the state checks that passed. Require `verified before capture` for that case.
+1. Read the viewport and full-page WebPs alongside the ARIA snapshot. Confirm the actual state and counts against the fixture. `commands.jsonl` records the CLI inputs. The driver's [Stage cases](../scripts/flow-reader-stage-cases.ts) and [Result and state cases](../scripts/flow-reader-cases.ts) define the browser actions. `actions.jsonl` records the state checks that passed. Require `verified before capture` for that case.
 2. Check the theme, viewport, and coordinates in the capture JSON. Inspect the bar, Catch-up, rows, cards, controls, and any figures for clipping or overlap. Check figure content, placement, and captions. Report missing captures, browser errors, overflow, and unresolved states by fixture and theme.
 3. For `menus/narrow`, check the Flow name, waiting count of 2, and the three menu icons. The driver opens and closes Stages, Contents, and Reader before capture.
 

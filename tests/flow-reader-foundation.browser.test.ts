@@ -354,7 +354,7 @@ test("Overview distinguishes active work from Needs you in both themes", async (
     { kind: "task", title: "Build reader assets", state: "active" },
     { kind: "check", name: "Run reader browser tests", outcome: "pending" },
     { kind: "pr", title: "Ship reader assets", url: "https://example.invalid/pull/42", state: "open" },
-    { kind: "blocker", text: "Choose the release date." },
+    { kind: "blocker", text: "Choose the release date.", user: { title: "Approve the release", steps: ["Open the release page."], tried: ["Asked again."], safe: "Nothing is lost." } },
   ]);
   const paints: Record<string, Record<string, string | null>> = {};
   const blue: Record<string, string> = {};

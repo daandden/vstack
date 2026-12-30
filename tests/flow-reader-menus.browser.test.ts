@@ -69,18 +69,25 @@ test("the status line, its link, and the pill name the same waiting item", async
     cli(["session", "ended"]);
     await same("Stopped, and only you can start it again.", "Open Implement", second.stage, 4);
     cli(["session", "continued"]);
-    const { plain } = cli(["submit"], { kind: "blocker", blocker: drive, resolved: "Access works." }, picked(recent, "A"),
-      { kind: "blocker", ref: "plain", text: "The index is rebuilding." }).refs;
-    await same("The older choice comes first.", "Open Grill me Q1", old, 2);
+    cli(["submit"], { kind: "blocker", blocker: drive, resolved: "Access works." }, picked(recent, "A"),
+      { kind: "blocker", text: "The index is rebuilding." });
+    await same("The older choice comes first.", "Open Grill me Q1", old, 1);
     cli(["submit"], { ...round(question("latest")), now: "The latest choice is ready." });
     cli(["submit", "--flow", first.flow, "--stage", first.stage], picked(old, "A"));
     const { latest } = Object.fromEntries(cli(["show", "--flow", first.flow]).next.map((id: string) => ["latest", id]));
-    await same("The latest choice is ready.", "Open Implement Q2", latest, 2);
+    await same("The latest choice is ready.", "Open Implement Q2", latest, 1);
     await actThroughReader(page, "Stages", "setOpen", true);
     await menu(page, "Stages").getByRole("link", { name: "Implement needs you · Q2" }).waitFor();
     await page.keyboard.press("Escape");
     cli(["submit"], picked(latest, "A"));
-    await same("The index is rebuilding.", "See what it holds up", plain, 1);
+    await status.getByText("Working.").waitFor();
+    await server.goto(first.live.url);
+    for (const p of [page, server]) {
+      expect(await p.getByLabel("Catch-up").getByRole("status").innerText()).toBe("Working. Nothing is waiting on you.");
+      expect(await p.getByRole("button", { name: /Needs you/ }).count()).toBe(0);
+    }
+    await page.keyboard.press("m");
+    await menu(page, "Stages").getByRole("link", { name: "Implement in progress" }).waitFor();
   } finally { await page.close(); await server.close(); }
 }, 30_000);
 
@@ -149,6 +156,31 @@ test("Contents says where the picker is only when it reports, and an update keep
     cli(["submit"], answer(window, { status: "timed-out" }));
     await actThroughReader(page, "Contents", "setOpen", true);
     await menu(page, "Contents").getByRole("link", { name: /Which window\?.*waits for you · timed out/ }).waitFor();
+  } finally { picker("clear"); await page.close(); }
+}, 30_000);
+
+test("questions asked again in another order read the same in the picker, Contents and the card", async () => {
+  const flow = open("Ask in another order", "implement");
+  const { owner, window } = cli(["submit"], round(question("owner"), question("window"))).refs;
+  cli(["submit"], answer(owner, { status: "cancelled" }), answer(window, { status: "cancelled" }));
+  const { ask } = cli(["submit"], round(question("window-2", { again: window }), question("owner-2", { again: owner })));
+  const [first, second] = ask.questions.map((q: { id: string }) => q.id);
+  const page = await reader(`${flow.live.url}#${flow.stage}`);
+  const picker = (...args: string[]) => cli(["picker", ...args, "--picker", "again"]);
+  try {
+    await page.getByRole("heading", { name: "Which window-2?" }).waitFor();
+    await page.getByRole("link", { name: "Q1, owner-2" }).waitFor();
+    picker("open", first, second);
+    picker("move", first, "1");
+    await page.getByRole("link", { name: "Q1, owner-2" }).waitFor();
+    await page.keyboard.press("g");
+    await menu(page, "Contents").getByText("in the picker now").waitFor();
+    expect(await targets(page, "Contents")).toEqual([first, second]);
+    expect(await words(page, "Contents")).toContain("in the picker now Q1 Which owner-2? asked again comes next");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("n");
+    await page.waitForURL(`**/#${second}`);
+    await page.getByRole("link", { name: "back to Q2, in the picker now" }).waitFor();
   } finally { picker("clear"); await page.close(); }
 }, 30_000);
 

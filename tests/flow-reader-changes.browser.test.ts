@@ -47,7 +47,7 @@ async function capture(page: Page, name: string) {
   writeFileSync(join(proof, `${name}.aria.txt`), await page.locator("body").ariaSnapshot());
 }
 
-test("an uncovered blocker is the oldest Needs you item until an open question covers it", async () => {
+test("a blocker that is not yours stays in Progress and waits on you only through its open question", async () => {
   const f = await fixture();
   try {
     const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Recover the service"]);
@@ -57,33 +57,33 @@ test("an uncovered blocker is the oldest Needs you item until an open question c
     ]);
     const page = await f.browser.newPage();
     page.setDefaultTimeout(4000);
-    await page.goto(`${opened.live.url}#${opened.stage}`);
+    await page.goto(`${opened.live.url}#${refs.route}`);
     const pill = page.getByRole("button", { name: "Needs you · 1", exact: true });
-    await pill.waitFor();
     const act = (name: string, action: "press" | "setOpen") => page.evaluate(async ({ name, action }) => {
       const agent = (window as unknown as { flowReaderAgent: ReturnType<typeof import("@ui-sdk/vue/agent").createAgent> }).flowReaderAgent;
       const entry = agent.snapshot().find(e => e.label?.startsWith(name));
       if (!entry) throw new Error(`The reader bridge cannot find ${name}`);
       return (await agent.act({ steps: [{ ref: entry.ref, action, ...(action === "setOpen" ? { args: [true] } : {}) }] })).ok;
     }, { name, action });
-    expect(await act("Needs you · 1", "press")).toBe(true);
-    expect(new URL(page.url()).hash).toBe(`#${refs.route}`);
     const progress = page.getByRole("region", { name: "Authored progress" });
     const blocker = progress.getByRole("button", { name: /^Choose a recovery route first.*blocked/ });
+    await blocker.waitFor();
     expect(await blocker.getAttribute("aria-expanded")).toBe("true");
+    expect(await pill.count()).toBe(0);
+    expect(await page.getByLabel("Catch-up").getByRole("status").innerText()).toBe("Reviewing the change. Nothing is waiting on you.");
     expect(await progress.getByRole("link", { name: "Restart the service" }).getAttribute("href")).toBe(`#${refs.recover}`);
     const asked = f.cli(["submit"], [{ kind: "round", now: "Recovery waits for the route.", questions: [
       { ...question("choice"), clears: refs.route },
     ] }]);
     await blocker.waitFor({ state: "detached" });
-    expect(await pill.isVisible()).toBe(true);
+    await pill.waitFor();
     expect(await act("Open Implement Q1", "press")).toBe(true);
     expect(new URL(page.url()).hash).toBe(`#${asked.refs.choice}`);
     f.cli(["submit"], [{ kind: "answer", question: asked.refs.choice, response: { status: "answered", picks: ["A"] } }]);
     await page.getByText("You: Keep", { exact: true }).first().waitFor({ state: "attached" });
-    await pill.click();
+    await pill.waitFor({ state: "detached" });
+    await page.goto(`${opened.live.url}#${refs.route}`);
     await blocker.waitFor();
-    expect(new URL(page.url()).hash).toBe(`#${refs.route}`);
   } finally { await f.close(); }
 });
 

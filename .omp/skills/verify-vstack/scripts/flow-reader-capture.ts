@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
 import { stages, results, states } from './flow-reader-cases.ts';
 import { design } from './flow-reader-design.ts';
+import { installFlowRuntimePackage } from '../../../../tests/support/flow-runtime-package.ts';
 
 export type Receipt = { flow: string; stage: string; revision: number; live: { url: string }; refs: Record<string, string> };
 export const themes = ['dark', 'light'] as const;
@@ -28,16 +29,43 @@ mkdirSync(project);
 const socket = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } });
 const port = socket.port;
 socket.stop(true);
-const env = { PATH: process.env.PATH!, HOME: join(out, 'default-home'), VSTACK_FLOW_PORT: String(port), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+const env = { PATH: process.env.PATH!, HOME: join(out, 'default-home'), VSTACK_FLOW_PORT: String(port), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', TZ: 'UTC' };
 const log = (file: string, value: unknown) => appendFileSync(join(out, `${file}.jsonl`), `${JSON.stringify(value)}\n`);
 const save = (file: string, value: unknown) => writeFileSync(join(out, `${file}.json`), JSON.stringify(value, null, 2));
+// The last release before questions refused skill names (8f1e940a). Its Stages could also finish without a result.
+const EARLIER_RELEASE = 'df52bd1dbc322bd5bbbb6d5559847c88e24bbab7';
+let installed: string | undefined;
+function earlierPlugin() {
+	if (installed) return installed;
+	const folder = join(out, 'earlier-release');
+	mkdirSync(folder);
+	const skills = ['flow-page', 'vstack-tmp', 'vstack-figures'].map(name => `plugin/skills/${name}`);
+	const r = Bun.spawnSync(['bash', '-c', 'set -o pipefail; git archive "$1" "${@:3}" | tar -x -C "$2"', '_', EARLIER_RELEASE, folder, 'plugin/package.json', ...skills], { cwd: root, stdout: 'pipe', stderr: 'pipe' });
+	if (r.exitCode) throw Error(r.stderr.toString());
+	installFlowRuntimePackage(join(folder, 'plugin'));
+	return installed = join(folder, 'plugin');
+}
+let time: string | undefined, earlier = false;
+/** Runs the commands in `act` on a past day. */
+function at<T>(when: string, act: () => T): T {
+	const previous = time;
+	time = when;
+	try { return act(); } finally { time = previous; }
+}
+/** Runs the commands in `act` with the earlier release, for records that today's commands refuse. */
+function inEarlierRelease<T>(act: () => T): T {
+	earlier = true;
+	try { return act(); } finally { earlier = false; }
+}
 function cli(args: string[], items?: object[]): Receipt {
-	const command = [process.execPath, join(root, 'plugin/skills/flow-page/scripts/flow-page.ts'), ...args, '--home', home, '--session', session!, '--agent', agent!];
-	const r = Bun.spawnSync(command, { cwd: project, env, stdin: items ? Buffer.from(JSON.stringify({ version: 1, items })) : 'ignore', stdout: 'pipe', stderr: 'pipe' });
-	log('commands', { command, items, exit: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() });
+	const plugin = earlier ? earlierPlugin() : join(root, 'plugin');
+	const clock = time ? ['--preload', join(import.meta.dir, 'flow-reader-clock.ts')] : [];
+	const command = [process.execPath, ...clock, join(plugin, 'skills/flow-page/scripts/flow-page.ts'), ...args, '--home', home, '--session', session!, '--agent', agent!];
+	const r = Bun.spawnSync(command, { cwd: project, env: { ...env, ...(time ? { FLOW_CAPTURE_TIME: time } : {}), ...(earlier ? { VSTACK_FLOW_HOST: 'off' } : {}) }, stdin: items ? Buffer.from(JSON.stringify({ version: 1, items })) : 'ignore', stdout: 'pipe', stderr: 'pipe' });
+	log('commands', { command, time, items, exit: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() });
 	if (r.exitCode) throw Error(`${args[0]}: ${r.stderr}`);
 	const receipt = JSON.parse(r.stdout.toString());
-	if (receipt.live && !receipt.live.url) throw Error(`${args[0]}: ${JSON.stringify(receipt.live)}`);
+	if (!earlier && receipt.live && !receipt.live.url) throw Error(`${args[0]}: ${JSON.stringify(receipt.live)}`);
 	return receipt;
 }
 const open = (title: string, skill = 'grill-with-docs', goal = title, status = 'Reviewing the change.') => cli(['open', '--skill', skill, '--title', title, '--goal', goal, '--status', status]);
@@ -174,7 +202,7 @@ const view = async (name: string, height: number, target: string, action: Check,
 		finally { await page.context().close(); }
 	}
 };
-const fixture = { root, out, home, browser, cli, open, stage, send, finish, close, migrate, newProject, file, openPage, go, shot, report, view };
+const fixture = { root, out, home, browser, cli, at, inEarlierRelease, open, stage, send, finish, close, migrate, newProject, file, openPage, go, shot, report, view };
 export type Fixture = typeof fixture;
 try {
 	save('browser', { backend: 'Playwright headless Chromium', version: browser.version(), executable: chromium.executablePath(), hostPort: port, main: `${root}/plugin/skills/flow-page/reader/server/index.mjs` });

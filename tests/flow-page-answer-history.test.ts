@@ -46,6 +46,22 @@ test("a reopened decision names a submitted answer, never a timeout or a missing
   expect(questionOf(show(flow), recorded.json.refs.review)).toMatchObject({ reopens: refs.storage, reopened_by_answer: refs.file });
 });
 
+test("a chat message reopens an agent decision with the user's words and invents no answer", () => {
+  const { flow } = openFlow();
+  const { refs } = submit(session, { kind: "assumed", ref: "storage", decision: "Storage", pick: "Keep the file.", why: "It fits." }, finish()).json;
+  run(["open", "--flow", flow, "--skill", "grill-me", "--status", "Asking about storage."], { session });
+  const ask = (source: object) => round(question("review", { reopens: refs.storage, ...source }));
+  const reopened_by_message = "  D1: ask me\nThe file can leak.";
+  refuses(round(question("review", { reopened_by_message })));
+  refuses(ask({ reopened_by_message: " " }));
+  refuses(ask({ reopened_by_message, reopened_by_answer: "question-1" }));
+  const sent = submit(session, ask({ reopened_by_message }));
+  expect(sent.stderr).toBe("");
+  const asked = questionOf(show(flow), sent.json.refs.review);
+  expect(asked).toMatchObject({ reopens: refs.storage, reopened_by_message, answer: { state: "open" } });
+  expect(asked).not.toHaveProperty("reopened_by_answer");
+});
+
 test("taking back a question requires a reason, removes it from waiting and survives finish", () => {
   const { flow } = openFlow();
   const { refs } = submit(session, round(question("first"), question("duplicate"))).json;

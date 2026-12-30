@@ -1,4 +1,3 @@
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
 import { questionMedia } from './flow-reader-question-media.ts';
 
@@ -42,14 +41,13 @@ const result: ScreenFixture = f => {
 	const caption = 'Your answer goes 7, 1, 2, 3 and never passes the page or its server.';
 	f.file('delivery.mmd', wide);
 	f.file('paths.mmd', narrow);
-	const { guide } = f.send(flow,
+	const { guide } = f.at('2026-12-12T09:25:00Z', () => f.send(flow,
 		{ kind: 'attachment', ref: 'delivery', type: 'mermaid', caption, origin: 'Delivery audit', path: 'delivery.mmd', narrow_path: 'paths.mmd' },
 		{ kind: 'result', ref: 'guide', shape: 'document', title,
 			summary: 'You read on the page and answer in the picker. For example, when the page server stops, the picker still works, and your answer is saved in the task record. The page catches up later.',
 			sections: [{ heading: 'How it works', blocks: [{ figure: 'delivery' }] }],
-		});
+		}));
 	f.finish(flow);
-	editStoredFlow(f.home, flow.flow, state => { state.results[0]!.captured = '2026-12-12T09:25:00Z'; });
 	return {
 		url: `${flow.live.url}#${guide}`,
 		diagram: { agreed: '.canvas, .menu > svg', reader: '.decision-visual, .figure-viewport' },

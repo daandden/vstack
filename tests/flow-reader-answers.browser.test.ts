@@ -173,6 +173,23 @@ test("a picker note reopens D2, leaving the pick and the remaining decision numb
   await page.close();
 }, 10000);
 
+test("a chat message reopens an agent decision and the question quotes it without naming an answer", async () => {
+  const { live, flow } = open("Object in chat");
+  const { storage } = cli(["submit"], { kind: "assumed", decision: "Storage", ref: "storage", pick: "keep the old file", why: "The file is small." },
+    { kind: "stage", state: "finished", result: "Settled.", meaning: ["The file stays."] }).refs;
+  cli(["open", "--flow", flow, "--skill", "implement", "--status", "Asking about storage."]);
+  const { confirm } = cli(["submit"], round(question("confirm", { reopens: storage, reopened_by_message: "D1: ask me, the file leaks" }))).refs;
+  const page = await browser.newPage({ viewport: { width: 880, height: 800 } });
+  page.setDefaultTimeout(3500);
+  await page.goto(`${live.url}#${confirm}`);
+  const asked = page.locator(`#${confirm}`);
+  await asked.getByText(/Was agent decision D1/).waitFor();
+  expect(await asked.innerText()).toContain("“D1: ask me, the file leaks”");
+  expect(await asked.getByRole("link", { name: /Reopens an Assumed pick/ }).getAttribute("href")).toBe(`#${storage}`);
+  expect(await asked.getByRole("link", { name: /answer/i }).count()).toBe(0);
+  await page.close();
+}, 10_000);
+
 test("an open question shows why an answer is missing, not a pick, and a withdrawal keeps its reason", async () => {
   const { live, stage } = open("Wait for a reply");
   const { refs } = cli(["submit"], round(question("first"), question("second"), question("third"), question("duplicate")));

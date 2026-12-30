@@ -1,5 +1,3 @@
-// Keep Pele's paths, labels and vertical layout. Each independent edge gets the
-// centre of its row, with equal space on either side for the two explanations.
 export function alignDiagramRows(svg: SVGSVGElement, enlarged = false) {
   const nodes = svg.querySelectorAll<SVGGElement>(".pele-node");
   const centre = svg.querySelector<SVGRectElement>(".pele-edge-label rect")!;
@@ -23,7 +21,6 @@ export function alignDiagramRows(svg: SVGSVGElement, enlarged = false) {
     move(".pele-edge");
     move(".pele-edge-label");
   }
-  // Keep the reading order of each independent row: source, edge label, destination.
   const labels = svg.querySelector(".pele-edge-labels")!;
   for (const [i, label] of labels.querySelectorAll(".pele-edge-label").entries()) {
     const group = labels.cloneNode(false) as Element;

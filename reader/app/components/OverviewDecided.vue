@@ -10,7 +10,7 @@ defineProps<{ decided: Overview["decided"] }>();
     <div class="section-label">{{ decided.heading }}</div>
     <template v-for="row in decided.rows" :key="row.id">
       <DecidedRow v-if="row.type === 'question'" :question="row.question" />
-      <ReaderFold v-else :id="row.id" :label="row.label" :state="row.state" class="history-line"
+      <ReaderFold v-else :id="row.id" reveal-on-link :label="row.label" :state="row.state" class="history-line"
         :count="row.result && !readerFolds.has(row.id) ? `${row.count}: ${row.result}` : row.count">
         <template #chevron="{ open }"><span class="arrow" aria-hidden="true">{{ open ? '⌄' : '›' }}</span></template>
         <DecidedRow v-for="question in row.questions" :key="question.id" :question="question" nested />

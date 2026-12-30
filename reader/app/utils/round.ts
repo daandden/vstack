@@ -13,9 +13,9 @@ export function reportedQuestion(flow: Flow, stage: string, pickers: PickerPrese
 
 export function roundFor(flow: Flow, q: QuestionView | undefined, picker?: QuestionView) {
   if (!q?.open) return;
-  const missed = missingAnswer(q) || missingAnswer(q.again ? flow.question.get(q.again) : undefined);
+  const missed = picker?.round !== q.round && (missingAnswer(q) || missingAnswer(q.again ? flow.question.get(q.again) : undefined));
   if (missed) {
-    const waiting = flow.stage.get(q.stage)!.asked.filter(other => other.open);
+    const waiting = flow.waiting.byStage.get(q.stage)?.items.map(item => item.q) ?? [];
     const position = waiting.findIndex(other => other.id === q.id);
     const next = waiting[position + 1];
     if (waiting.length < 2) return;

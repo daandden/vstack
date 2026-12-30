@@ -1,5 +1,4 @@
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import { secrets } from '../../../../plugin/skills/flow-page/scripts/live.ts';
 
 const title = 'UI SDK and OpenPencil';
@@ -20,20 +19,16 @@ const quiz = { kind: 'result', shape: 'quiz', ref: 'practice', title: 'Design ha
 
 export const scriptQuiz: ScreenFixture = f => {
 	const flow = f.open(title, 'prototype', goal, 'PikPak’s own tool does the whole job.');
-	const { practice } = f.send(flow, {
+	const { practice } = f.at('2026-11-26T02:57:00Z', () => f.send(flow, {
 		kind: 'result', shape: 'script', title: 'PikPak returned an exact copy of the design',
 		summary: 'The script saves a small test design, uploads it to your PikPak, downloads it again and compares both files. On 26 Nov all 43,988 bytes came back the same.',
 		leaves: 'one test file in your PikPak. A second run adds a second copy, so delete them afterwards.',
 		before: 'sign in to PikPak’s tool.', commands: 'cd ~/.vstack/tmp/vstack-a7925b/prototype/01a21255\nbun proto-handoff.ts',
 		worked: 'the upload ends with `PHASE_TYPE_COMPLETE` and both files show the same code.',
-	}, quiz);
+	}, quiz));
 	f.send(flow, { kind: 'quiz-attempt', question: `quiz-${practice}-r1-design`, answer: 'design' }, { kind: 'quiz-attempt', question: `quiz-${practice}-r1-keys`, answer: 'two' });
-	f.send(flow, { ...quiz, revises: practice, change: { what: 'one PikPak key now does both jobs.', why: 'you chose it on 26 Nov.' }, questions: [design, { ...keys, answer: { choice: 'one' }, explanation: 'You changed to one key on 26 Nov.' }] });
+	f.at('2026-11-26T19:10:00Z', () => f.send(flow, { ...quiz, revises: practice, change: { what: 'one PikPak key now does both jobs.', why: 'you chose it on 26 Nov.' }, questions: [design, { ...keys, answer: { choice: 'one' }, explanation: 'You changed to one key on 26 Nov.' }] }));
 	f.finish(flow);
-	editStoredFlow(f.home, flow.flow, state => {
-		state.results[0]!.captured = '2026-11-26T02:57:00Z';
-		state.results[1]!.captured = '2026-11-26T19:10:00Z';
-	});
 	return {
 		url: `${flow.live.url}#${flow.stage}`,
 		async check(page) {

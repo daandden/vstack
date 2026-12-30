@@ -659,8 +659,8 @@ test("Overview and Topics use Flow-wide n order while Stage tabs keep the existi
   const first = submit(a.flow, a.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [
     question("open", "First open route?"), question("settled", "Settled route?"), question("stale", "Earlier route?"),
   ] }]).refs;
+  submit(a.flow, a.stage, [{ kind: "answer", question: first.settled, response: { status: "answered", picks: ["A"] } }]);
   const again = submit(a.flow, a.stage, [
-    { kind: "answer", question: first.settled, response: { status: "answered", picks: ["A"] } },
     { kind: "round", now: "The routing options are ready for review.", questions: [question("again", "Revised route?", first.stale)] },
   ]).refs.again;
   const b = cli(["open", "--status", "Reviewing the change.", "--skill", "wayfinder", "--flow", a.flow]);

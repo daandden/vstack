@@ -10,12 +10,12 @@ defineProps<{ groups: DiagramGroup[]; columns?: boolean }>();
       <strong v-if="group.title">{{ group.title }}</strong>
       <ol :class="{ notes: group.notes }">
         <li v-for="part in group.parts" :key="part.id">
-          <div class="part" :data-figure-node="group.notes ? undefined : ''" :data-role="part.role">
+          <div class="part" :data-figure-node="group.notes ? undefined : ''" :style="{ '--ink': part.ink }">
             <span v-html="inline(part.label)" />
             <span v-if="part.detail" class="detail">{{ part.detail }}</span>
             <span v-for="(branch, i) in part.branches" :key="i" class="detail">→ {{ branch }}</span>
           </div>
-          <div v-if="part.next" class="arrow" :class="{ labelled: part.next.text, dashed: part.next.dashed }" :data-role="part.next.role">{{ part.next.text }}</div>
+          <div v-if="part.next" class="arrow" :class="{ labelled: part.next.text, dashed: part.next.dashed }" :style="{ '--ink': part.next.ink }">{{ part.next.text }}</div>
         </li>
       </ol>
     </div>
@@ -32,14 +32,6 @@ ol { list-style: none; }
 .paths ol:not(.notes) li:has(> .part:last-child) + li { margin-block-start: 18px; }
 .part { display: grid; background: var(--color-mantle); border: 1px solid var(--ink, var(--color-surface1)); border-radius: 6px; padding: var(--spacing-2) var(--spacing-3); }
 .detail { color: var(--color-subtext0); }
-[data-role="ok"] { --ink: var(--color-green); }
-[data-role="bad"] { --ink: var(--color-red); }
-[data-role="changed"] { --ink: var(--color-blue); }
-[data-role="warn"] { --ink: var(--color-yellow-text); }
-[data-role="actor"] { --ink: var(--color-pink); }
-[data-role="store"] { --ink: var(--color-teal); }
-[data-role="external"] { --ink: var(--color-peach); }
-[data-role="focus"] { --ink: var(--color-mauve); }
 .arrow { --axis: 50%; min-block-size: 26px; position: relative; font-size: var(--text-small); color: var(--color-subtext0); }
 .labelled { --axis: 14px; padding: var(--spacing-2) 0 var(--spacing-2) 28px; line-height: var(--leading-small); }
 .arrow::before, .arrow::after { content: ""; position: absolute; inset-inline-start: var(--axis); border-color: var(--ink, currentColor); }

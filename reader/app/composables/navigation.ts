@@ -5,12 +5,10 @@ import { documentAt, type OpenDocument } from "~/utils/document";
 
 export const current = ref<string>();
 export const openMenu = ref<"Stages" | "Contents" | "Reader">();
-/** What had focus when a key opened a menu, so that closing it returns there. */
-export const menuOrigin = shallowRef<HTMLElement>();
+export const focusBeforeMenu = shallowRef<HTMLElement>();
 export const singleKeys = ref(true);
 export const tab = ref("overview");
 export const stageCards = shallowReactive(new Map<string, string>());
-/** The Document that fills the page now, and where the reader was before it opened. */
 export const openDocument = shallowRef<OpenDocument>();
 let documentOrigin: { tab: string; y: number; current?: string; anchor?: string; top?: number; focusKey?: string } | undefined;
 export const readerFolds = shallowReactive(new Set<string>());
@@ -70,10 +68,9 @@ async function reveal(el: HTMLElement) {
   }
 }
 
-function focusOn(el: HTMLElement) {
+function focusOrDeferToMenu(el: HTMLElement) {
   if (!el.matches("a[href], button, input, select, textarea, [tabindex]")) el.tabIndex = -1;
-  // A live move behind an open menu waits for the menu to close.
-  if (openMenu.value) menuOrigin.value = el;
+  if (openMenu.value) focusBeforeMenu.value = el;
   else el.focus({ preventScroll: true });
 }
 
@@ -129,13 +126,12 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false, 
   const stop = el.closest<HTMLElement>("[data-stop]");
   if (stop) current.value = stop.id;
   else markFromScroll();
-  if (focus) focusOn(el);
+  if (focus) focusOrDeferToMenu(el);
   if (replaceFragment) history.replaceState(null, "", `#${id}`);
   if (focus && moved && !replaceFragment) loadPendingReader();
   return true;
 }
 
-/** Goes back from a whole Document to where the reader was, or to the Result when the page opened on the Document. */
 export async function closeDocument() {
   const opened = openDocument.value;
   if (!opened) return;
@@ -153,7 +149,7 @@ export async function closeDocument() {
   const anchor = findTarget(origin.anchor ?? "");
   if (anchor && origin.top !== undefined && shown(anchor)) restoreReadingAnchor({ el: anchor, top: origin.top });
   const focus = origin.focusKey ? findFocus(origin.focusKey) : undefined;
-  if (focus) focusOn(focus);
+  if (focus) focusOrDeferToMenu(focus);
   keepSelectionAtCurrentScroll();
 }
 
@@ -168,7 +164,6 @@ export async function applyReaderUpdate(change: () => void) {
   const openEntry = wasActive ? stageCards.get(stage) ?? oldCard?.id : undefined;
   change();
   const updated = flow.value;
-  // A new version moves the text of a Document to its own view. Whoever was reading that text stays in it.
   if (updated && updated !== previous && anchor && !openDocument.value) openDocument.value = documentAt(updated, anchor.el.id);
   const finished = wasActive && updated?.stage.get(stage)?.state === "finished";
   const answered = openEntry && previous?.question.get(openEntry)?.open && updated?.question.get(openEntry)?.open === false;
@@ -210,7 +205,7 @@ async function select(el: HTMLElement | undefined) {
   place(el);
   current.value = el.id;
   history.replaceState(null, "", `#${el.id}`);
-  focusOn(el.dataset.foldTarget ? document.getElementById(el.dataset.foldTarget) ?? el : el);
+  focusOrDeferToMenu(el.dataset.foldTarget ? document.getElementById(el.dataset.foldTarget) ?? el : el);
   if (moved) loadPendingReader();
 }
 
@@ -275,7 +270,6 @@ export function restoreReadingAnchor(anchor: ReturnType<typeof readingAnchor>) {
   if (!anchor?.el.isConnected) return;
   let delta = anchor.el.getBoundingClientRect().top - anchor.top;
   if (Math.abs(delta) >= 0.5) {
-    // A shorter page can put the saved position outside either end of the scroll range.
     if (spacedView) {
       releaseReadingSpace();
       delta = anchor.el.getBoundingClientRect().top - anchor.top;
@@ -353,7 +347,7 @@ export async function restoreReadingPlace(value: unknown): Promise<boolean> {
   }
   await document.fonts.ready;
   await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
-  if (field) focusOn(field);
+  if (field) focusOrDeferToMenu(field);
   scrollTo({ top: saved.y, behavior: "instant" });
   if (anchor && saved.top !== undefined && shown(anchor)) restoreReadingAnchor({ el: anchor, top: saved.top });
   keepSelectionAtCurrentScroll();
@@ -400,7 +394,7 @@ export function onKey(e: KeyboardEvent) {
     e.preventDefault();
     const name = e.key === "m" ? "Stages" : "Contents";
     const focused = document.activeElement;
-    if (!openMenu.value) menuOrigin.value = focused instanceof HTMLElement && focused.closest("main") ? focused : undefined;
+    if (!openMenu.value) focusBeforeMenu.value = focused instanceof HTMLElement && focused.closest("main") ? focused : undefined;
     openMenu.value = openMenu.value === name ? undefined : name;
     return;
   }

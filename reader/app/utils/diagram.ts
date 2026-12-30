@@ -1,13 +1,12 @@
-import { alignDiagramGrid, type Legend } from "./diagram-grid";
+import { drawDiagramGridWithLegend, type Legend } from "./diagram-grid";
 import { ticketDiagram } from "./ticketDiagram";
 import type { TicketMap } from "./running";
-import { diagramParts, inColumns, type DiagramGroup } from "./diagram-parts";
+import { diagramParts, inColumns, inkParts, type DiagramGroup } from "./diagram-parts";
 import { alignDiagramRows } from "./diagram-rows";
-import { palette } from "#figures/palette";
+import { accents, palette } from "#figures/palette";
 import { DIAGRAM_CONFIG, readabilityRules } from "#figures/presentation";
 
-/** Draws a left-to-right edge up to its box, with an open arrowhead and square corners. */
-function openArrows(svg: SVGSVGElement) {
+function squareEdgesAndOpenArrows(svg: SVGSVGElement) {
   for (const marker of svg.querySelectorAll<SVGPathElement>(".pele-edge > .pele-marker")) {
     const [, x, y] = /^M([-\d.]+),([-\d.]+)/.exec(marker.getAttribute("d")!)!;
     const line = marker.previousElementSibling!;
@@ -106,9 +105,8 @@ function pageMeasurer(probe: HTMLElement) {
   };
 }
 
-export async function drawMermaid(source: string, focus: string[], { nodeLabels, element, question, narrow, enlarged, tickets }: {
-  tickets?: TicketMap["nodes"];
-  nodeLabels?: ReadonlyMap<string, string>; element?: HTMLElement; question?: boolean; narrow?: boolean; enlarged?: boolean;
+export async function drawMermaid(source: string, focus: string[], { question, narrow, enlarged, tickets }: {
+  tickets?: TicketMap["nodes"]; question?: boolean; narrow?: boolean; enlarged?: boolean;
 } = {}): Promise<Drawn> {
   await document.fonts.ready;
   const { detectType, load, parse: parseModel, render } = await import("pele/lazy");
@@ -118,7 +116,7 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
   probe.setAttribute("aria-hidden", "true");
   document.body.append(probe);
   try {
-    const fontSize = parseFloat(getComputedStyle(element ?? document.body).fontSize);
+    const fontSize = parseFloat(getComputedStyle(document.body).fontSize);
     const measurer = pageMeasurer(probe);
     const ticketWidth = tickets?.reduce((width, node) => Math.max(width,
       measurer.width(node.title, fontSize, 0), measurer.width(node.status, 12, 0) + 6), 200);
@@ -128,8 +126,7 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
       ? { flowchart: { ...DIAGRAM_CONFIG.flowchart, wrappingWidth: 300, nodeSpacing: 10, rankSpacing: 20 } }
       : DIAGRAM_CONFIG;
     const model = parseModel(source, { config });
-    if (nodeLabels && model.type === "flowchart") for (const [id, text] of nodeLabels) model.nodes.get(id)!.text = text;
-    const parts = narrow || !enlarged && !tickets && !nodeLabels ? diagramParts(model, focus) : undefined;
+    const parts = narrow || !enlarged && !tickets ? diagramParts(model) : undefined;
     const columns = !narrow && inColumns(parts);
     // Pele draws backticks as they are. The parts mark them as code.
     if (model.type === "flowchart") for (const node of model.nodes.values()) node.text = node.text?.replace(/`([^`]+)`/g, "$1");
@@ -140,18 +137,24 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
     const { svg } = render(model, { config, padding: rows || tickets ? 0 : undefined, measurer: ticketWidth ? { width: () => ticketWidth } : measurer, fontFamily: DIAGRAM_FONT, fontFamilyMono: DIAGRAM_FONT, fontSize, links: false, images: false });
     let painted = svg;
     let css = "";
+    let colors: ReadonlyMap<string, string> | undefined;
     if (!tickets) try {
       painted = palette(svg, model, [], focus, "pele-reader", source).svg;
+      if (parts) colors = accents(model, source);
       css = "svg { background: var(--pele-bg); }";
     } catch {
       css = focusRules(focus);
     }
+    if (parts) inkParts(parts, id => {
+      const color = colors?.get(id);
+      return focus.includes(id) ? "var(--pele-accent)" : color && themedPaint(color);
+    });
     const root = parse(painted);
     if (!root) throw new Error("Pele returned no SVG");
-    if (rows || tickets) openArrows(root);
+    if (rows || tickets) squareEdgesAndOpenArrows(root);
     if (rows) css += alignDiagramRows(root, enlarged);
     if (tickets) css += ticketDiagram(root, tickets);
-    const grid = !narrow && model.type === "block" ? alignDiagramGrid(root, model) : undefined;
+    const grid = !narrow && model.type === "block" ? drawDiagramGridWithLegend(root, model) : undefined;
     if (grid) css += grid.css;
     return { svg: clean(root), css: `${readabilityRules(".pele", "var(--pele-bg)")}\n${css}`, rows, legend: grid?.legend, columns,
       parts: narrow || columns ? parts : undefined };
@@ -160,7 +163,6 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
   }
 }
 
-/** Only Pele output goes into the shadow root. Other captures remain image resources. */
 export function derivePele(markup: string): Drawn | "image" | "mask" {
   const root = parse(markup);
   if (!root?.classList.contains("pele")) {

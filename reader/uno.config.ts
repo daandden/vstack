@@ -3,7 +3,6 @@ import { icons as lucide } from "@iconify-json/lucide";
 import { defineConfig, presetIcons, presetWind4 } from "unocss";
 
 const stroke = (path: string) => `<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${path}"/></svg>`;
-// The approved design draws the three menu icons smaller than Lucide does.
 const menuIcons = {
   stages: stroke("M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5"),
   contents: stroke("M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"),

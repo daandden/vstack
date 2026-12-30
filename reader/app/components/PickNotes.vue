@@ -4,13 +4,13 @@ import type { pickNotes } from "~/utils/answerHistory";
 const { notes, owner, source } = defineProps<{
   notes: NonNullable<ReturnType<typeof pickNotes>>;
   owner: string;
-  source?: { id: string; label: string };
+  source?: { id?: string; label: string };
 }>();
 </script>
 
 <template>
   <div v-for="(note, i) in notes" :key="i" class="pick-note">
-    <p v-if="source" class="words">You wrote in <ReaderLink :href="`#${source.id}`">{{ source.label }}</ReaderLink>{{ note.option ? ` on ${note.option}` : '' }}: “{{ note.text }}”</p>
+    <p v-if="source" class="words">You wrote in <ReaderLink v-if="source.id" :href="`#${source.id}`">{{ source.label }}</ReaderLink><template v-else>{{ source.label }}</template>{{ note.option ? ` on ${note.option}` : '' }}: “{{ note.text }}”</p>
     <p v-else class="words">You wrote{{ note.option ? ` on ${note.option}` : '' }}: “{{ note.text }}”</p>
     <AttachmentFigure v-for="(image, index) in note.images" :key="image.id" :a="image" :anchor="`${owner}-note-${i}-${index}`" />
     <p v-if="note.reading" class="interpretation"><strong>The agent reads this as:</strong> <span v-html="inline(note.reading)" /></p>

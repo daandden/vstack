@@ -267,17 +267,17 @@ export async function states(f: Fixture) {
 	const empty = f.open('A new Stage', 'prototype');
 	await f.view('empty-stage', height, `${empty.live.url}#${empty.stage}`, page => page.getByLabel('Catch-up').getByText('Reviewing the change.').waitFor());
 	const blocked = f.open('Blocked design');
-	const blocker = f.send(blocked, round('The spec is written and cut into five tickets. Three are built.', q('plan', 'Keep the test plan?')), pick('plan'),
+	f.send(blocked, round('The spec is written and cut into five tickets. Three are built.', q('plan', 'Keep the test plan?')), pick('plan'),
 		{ kind: 'task', ref: 'trial', title: 'Run the real PikPak test' },
-		{ kind: 'blocker', ref: 'waiting', text: 'supply two PikPak tokens: one that can only read, one that can also write. Create the tokens, then tell the agent in the terminal.', tasks: ['trial'] }).waiting;
+		{ kind: 'blocker', text: 'The test needs two PikPak tokens.', tasks: ['trial'], user: {
+			title: 'Supply two PikPak tokens', steps: ['Create one token that can only read and one that can also write.', 'Tell the agent in the terminal.'],
+			tried: ['Looked for saved tokens: there are none.'], safe: 'The three finished tickets are saved.',
+		} });
 	const openedBlocker = async (page: Page) => {
-		await page.locator(`[id="${blocker}"][aria-expanded="true"]`).waitFor();
-		await page.getByRole('link', { name: 'Run the real PikPak test' }).waitFor();
+		await page.getByRole('heading', { name: 'Supply two PikPak tokens' }).waitFor();
+		await page.getByText('Run the real PikPak test').filter({ visible: true }).first().waitFor();
 	};
-	await f.view('blocker', height, blocked.live.url, async page => {
-		await page.getByRole('link', { name: 'See what it holds up' }).click();
-		await openedBlocker(page);
-	}, { check: openedBlocker });
+	await f.view('blocker', height, `${blocked.live.url}#${blocked.stage}`, openedBlocker);
 	const retained = f.migrate('old-notes', [{ type: 'page', id: 'page', title: 'Older notes' }, { type: 'stage', id: 'grill', skill: 'grill-with-docs', state: 'in-progress', order: 1 }, { type: 'background', id: 'earlier', stage: 'grill', title: 'Early notes', summary: 'Historical notes.', sections: [{ heading: 'Notes', body: 'The rationale was recorded before ordering.' }], sources: ['Historical notes'] }]);
 	f.send(retained, round(now, q('current', 'Move the reader to UI SDK now?')), pick('current'));
 	// The frame draws the boundary rows at the Stage's own column, outside any Earlier fold: a finished Stage.

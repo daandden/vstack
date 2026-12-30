@@ -163,7 +163,7 @@ This contract applies only to enrolled runs. Outside a Flow, use plain `ask` as 
 2. If `live.state` is `serving`, fetch the receipt URL's read-scoped `content` endpoint. Verify its Flow id, committed revision, question ids from `ask.questions`, and authored context. A generic successful Nuxt shell response is not proof. A mismatch needs correction before asking. Publication failure still leaves the question unanswered. Host unavailability or `off` does not block a committed question or authorize an answer.
 3. Pass the receipt's `ask.html` unchanged as the `html` argument to ordinary `ask`.
 4. Classify the native result. Record actual answers and non-consent responses separately through CLI `submit`. Record interruptions as evidence, not answers. For lost delivery without a recorded response, follow [Recover an unanswered round](#recover-an-unanswered-round) before committing failure evidence.
-5. If the user answered part of the form, submit the answers together and omit the blank questions. Use the answer receipt's `ask.html` unchanged for the remaining questions. Repeat steps 2 to 5 in the same round. Never publish those blanks as a new round.
+5. If the user answered part of the form, submit the answers together and omit the blank questions. Use the answer receipt's `ask.html` unchanged for the remaining questions. Repeat steps 2 to 5 in the same round. Never publish those blanks as a new round. When the next round is ready too, ask the remaining questions first and publish it in a later contribution.
 
 The extension shows a Flow panel above the composer for a checked `ask` in a bound, interactive main-agent TUI. The panel shows only the clickable live Flow URL, ending in the first asked question's fragment in form order. Ratchet uses the bound Stage's fragment. Several questions in one call share one panel. A retry gets a fresh panel. The link stays out of session entries, model context, compaction, and branch summaries. Write no pre-ask chat link and put no URL in the form.
 
@@ -187,7 +187,7 @@ If the result explicitly marks a value as Other, exclude that occurrence from ma
 
 For each selected-option Note, append `{ option, text, reading, images? }` to the answer's `notes`. Map the returned option label to its letter. Copy the returned text exactly. Say what you understood in `reading`. The note never changes the pick. In marker order, put the ids or refs of [image attachments](references/attachments.md) in `images`. Capture bytes from the returned image blocks. If they are missing, record why the image is unavailable instead of substituting the input file.
 
-When the user writes "D2: ask me", find `assumed-2` in `show`. Record the answer first. Publish a question with `reopens: "assumed-2"` and `reopened_by_answer` set to that answer's question id. Explain what the earlier choice was. Ask it through the picker.
+When the user writes "D2: ask me", find `assumed-2` in `show`. Publish a question with `reopens: "assumed-2"` and its source. For a picker note, record the answer first and set `reopened_by_answer` to that answer's question id. For a chat message, set `reopened_by_message` to the user's exact words and record no answer. Explain what the earlier choice was. Ask it through the picker.
 
 `/tree` re-answer changes omp session history. It does not replace an earlier Flow answer, Note, or attachment. For a new decision on the Flow, use a linked round with `again`.
 

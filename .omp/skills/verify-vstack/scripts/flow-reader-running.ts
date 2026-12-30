@@ -1,5 +1,4 @@
 import type { ScreenFixture } from './flow-reader-fixtures.ts';
-import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import { option, pick, q, round, words } from './flow-reader-stage-cases.ts';
 import { account, sessions } from './flow-reader-round.ts';
 
@@ -78,13 +77,12 @@ const stuck: ScreenFixture = f => {
 	const flow = f.open(canvas, 'implement-spec', canvasGoal);
 	const tasks = ['Repair the test that fails sometimes', 'Code review', 'Final check'].map((title, i) => ({ kind: 'task', ref: `work-${i}`, title }));
 	const title = 'Allow omp to read network volumes';
-	f.send(flow, ...tasks, { kind: 'blocker', text: 'macOS blocks omp from reading its working copies, so no agent can continue.', tasks: tasks.map(t => t.ref), user: {
+	f.at('2026-12-04T23:46:00Z', () => f.send(flow, ...tasks, { kind: 'blocker', text: 'macOS blocks omp from reading its working copies, so no agent can continue.', tasks: tasks.map(t => t.ref), user: {
 		title, description: 'Agents work in separate copies of your repo. Those copies sit on a drive that macOS counts as a network volume, and it now refuses every read.',
 		steps: ['Open System Settings, then Privacy & Security, then Files & Folders.', 'Turn on **Network Volumes** for omp. It may be listed as `omp`, `19.4.1` or `Tern`.', 'Restart omp and type “continue” in this session.'],
 		tried: ['Connected the drive again: still refused.', 'Read it from outside omp: also refused, so the cause is not in vstack.'],
 		safe: '**Nothing is lost.** Three tickets are finished and saved. The fourth starts again when you type “continue”.',
-	} });
-	editStoredFlow(f.home, flow.flow, state => { state.progress!.blockers[0]!.opened = '2026-12-04T23:46:00Z'; });
+	} }));
 	return { url: `${flow.live.url}#${flow.stage}`, async check(page) {
 		await page.getByRole('heading', { name: title }).waitFor();
 		await page.getByText('Stuck since 4 Dec 23:46').waitFor();
