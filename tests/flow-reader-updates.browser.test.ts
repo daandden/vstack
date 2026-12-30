@@ -41,7 +41,7 @@ test("eight parked readers release HTTP/1.1 capacity and retain their place thro
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const readers: Page[] = [];
   try {
-    const opened = cli(["open", "--skill", "research", "--title", "Reader capacity fixture"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Reader capacity fixture"]);
     const seed = cli(["submit"], { version: 1, items: [
       { kind: "attachment", ref: "capture", type: "file", path: "evidence.txt", caption: "Capacity evidence", origin: "Owned fixture" },
       { kind: "result", ref: "before", shape: "document", title: "Earlier evidence", sections: [{ heading: "Context", blocks: [{ prose: "Earlier reading context. ".repeat(200) }] }] },
@@ -161,7 +161,7 @@ async function liveReader(agent = "fixture") {
     if (p.exitCode !== 0) throw new Error(`flow-page ${args.join(" ")}: ${p.stderr}`);
     return JSON.parse(p.stdout.toString());
   }
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Follow the Focused Stage"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Follow the Focused Stage"]);
   const submit = (stage: string, items: object[]) => cli(["submit", "--flow", opened.flow, "--stage", stage], { version: 1, items });
   const seed = submit(opened.stage, [
     documentResult("reading", 300),
@@ -171,7 +171,7 @@ async function liveReader(agent = "fixture") {
     ] },
     documentResult("tail", 300),
   ]);
-  const other = cli(["open", "--skill", "research", "--flow", opened.flow]);
+  const other = cli(["open", "--status", "Reviewing the change.", "--skill", "research", "--flow", opened.flow]);
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 700 } });
   await page.goto(`${opened.live.url}#${seed.refs.reading}`);
@@ -209,7 +209,7 @@ test("live questions select and reveal only the Focused Stage, even from another
     submit(other.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("parallel", "Parallel ticket question")] }]);
     await renderedUpdate(page, other.stage, "Parallel ticket question");
     expect(await pagePosition(page)).toEqual(before);
-    await page.getByRole("button", { name: /^Needs you · [12] of 2$/ }).waitFor({ timeout: 5000 });
+    await page.getByRole("button", { name: /^Needs you · 2$/ }).waitFor({ timeout: 5000 });
 
     const fresh = submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("new", "New focused question")] }]);
     await renderedUpdate(page, opened.stage, "New focused question");
@@ -276,7 +276,7 @@ test("a picker move follows only the Focused Stage without reloading content or 
     await poll();
     picker("move", first, "3");
     await at(first);
-    expect(await page.getByRole("button", { name: /^Needs you · \d of 3$/ }).isVisible()).toBe(true);
+    expect(await page.getByRole("button", { name: /^Needs you · 3$/ }).isVisible()).toBe(true);
     await page.keyboard.press("l");
     await page.locator(`#${other.stage}`).waitFor();
     picker("move", second, "4");
@@ -422,7 +422,7 @@ test("answers, superseded asks, and retirement updates leave the reading place u
   }
 }, 60_000);
 
-test("an answer keeps its card in place while Next and the pill go to a blocker and n goes to the remaining question", async () => {
+test("an answer keeps its card in place while the pill goes to a blocker and n goes to the remaining question", async () => {
   const f = await liveReader();
   const { browser, home, opened, seed, submit, cli } = f;
   try {
@@ -449,22 +449,13 @@ test("an answer keeps its card in place while Next and the pill go to a blocker 
     await dark.goto(`${opened.live.url}#${seed.refs.existing}`);
     await dark.getByRole("heading", { name: "existing", exact: true }).waitFor();
     const top = (await heading.boundingBox())!.y;
-    const next = page.getByLabel("Catch-up").filter({ visible: true }).getByRole("link", { name: "Supply the release window.", exact: true });
     submit(opened.stage, [{ kind: "answer", question: seed.refs.existing, response: { status: "answered", picks: ["A"] } }]);
     await page.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).waitFor({ timeout: 5000 });
     await dark.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).waitFor();
-    const arrived = await Promise.all([page, dark].map(p => p.getByRole("navigation", { name: "Flow navigation" }).getByText("your answer just arrived", { exact: true }).isVisible()));
-    expect(arrived).toEqual([true, true]);
     expect((await heading.boundingBox())!.y).toBeCloseTo(top, 0);
     expect(new URL(page.url()).hash).toBe(`#${seed.refs.existing}`);
-    await next.waitFor({ timeout: 5000 });
-    expect(await next.getAttribute("href")).toBe(`#${waiting.refs.release}`);
-    await actThroughReader(page, "Supply the release window.", "press");
-    await page.getByRole("region", { name: "Overview", exact: true }).waitFor();
-    expect(new URL(page.url()).hash).toBe(`#${waiting.refs.release}`);
-    await page.goBack();
-    await heading.waitFor();
-    await actThroughReader(page, "Needs you · 1 of 2", "press");
+    expect(await page.getByLabel("Catch-up").getByText("Supply the release window.").isVisible()).toBe(true);
+    await actThroughReader(page, "Needs you · 2", "press");
     await page.getByRole("region", { name: "Overview", exact: true }).waitFor();
     expect(new URL(page.url()).hash).toBe(`#${waiting.refs.release}`);
     for (const view of [opened.stage, "overview", "topics"]) {
@@ -478,7 +469,7 @@ test("an answer keeps its card in place while Next and the pill go to a blocker 
       y: Math.round(el.getBoundingClientRect().top), url: location.href, loaded: performance.timeOrigin,
     }));
     const beforeOutage = await readStop();
-    const stopped = dark.getByRole("navigation", { name: "Flow navigation" }).getByText("host stopped answering", { exact: true });
+    const stopped = dark.getByLabel("Catch-up").getByText("The page server stopped.", { exact: true });
     cli(["host", "stop"]);
     await stopped.waitFor();
     const duringOutage = await readStop();

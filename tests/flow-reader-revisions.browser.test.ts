@@ -35,7 +35,7 @@ test("readers compare known Document and typed edits without losing snapshots or
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
-    const opened = cli(["open", "--skill", "research", "--title", "Revision comparison proof"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Revision comparison proof"]);
     const submit = (items: unknown[]) => cli(["submit"], items);
     const first = submit([doc("Recovered 9 requests [@run]."), table("9"), metrics(9)]);
     let page = await context.newPage();

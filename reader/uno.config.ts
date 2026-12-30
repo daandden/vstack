@@ -39,7 +39,7 @@ export default defineConfig({
     pipeline: { include: [/[/\\]app[/\\].*\.(?:vue|ts)(?:$|\?)/] },
     filesystem: [fileURLToPath(new URL("./app/**/*.{vue,ts}", import.meta.url))],
   },
-  safelist: ["isolate", "spacing:control", "spacing:gutter", "container:content", "font:sans", "font:heading", "leading:body", "leading:heading", "radius:xs", "radius:sm", "radius:lg"],
+  safelist: ["isolate", "spacing:control", "container:content", "font:sans", "font:heading", "leading:body", "leading:heading", "radius:xs", "radius:sm", "radius:lg"],
   outputToCssLayers: {
     cssLayerName: layer => layer === "base" ? "reset" : null,
   },
@@ -55,9 +55,9 @@ export default defineConfig({
     ["bg-flow-state", { "background-color": "var(--state, var(--color-subtext0))" }],
   ],
   theme: {
-    spacing: { DEFAULT: "4px", entry: "16px", control: "28px", gutter: "32px" },
+    spacing: { DEFAULT: "4px", entry: "16px", control: "28px" },
     radius: { xs: "3px", sm: "4px", md: "4px", lg: "8px" },
-    container: { content: "816px" },
+    container: { content: "832px" },
     leading: { body: "20px", heading: "24px" },
     font: {
       sans: '"IosevkaTerm Nerd Font Mono", "Iosevka Term", "JetBrains Mono", ui-monospace, monospace',

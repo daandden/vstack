@@ -62,8 +62,8 @@ const completedReply = (text = "Done.") => ({
 
 test("completed replies add no unsolicited Flow message, including blockers and follow-ups", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "First ticket", "--skill", "implement", "--ticket", "284", "--session", "a"]);
-  await w.ok(["open", "--title", "Other ticket", "--skill", "implement", "--ticket", "285", "--session", "b"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "First ticket", "--skill", "implement", "--ticket", "284", "--session", "a"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Other ticket", "--skill", "implement", "--ticket", "285", "--session", "b"]);
   const h = w.host("a");
   await h.emit("before_agent_start", { prompt: "Work on the ticket" });
   await h.emit("agent_end", { isTerminal: false });
@@ -87,7 +87,7 @@ test("completed replies add no unsolicited Flow message, including blockers and 
 
 test("historical Flow messages stay out of ordinary-turn model context", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Context isolation", "--skill", "implement", "--session", "context"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Context isolation", "--skill", "implement", "--session", "context"]);
   const h = w.host("context");
   const start = await h.emit("before_agent_start") as any[];
   const { message: identity } = start.find(result => result?.message?.customType === "vstack-flow-context");
@@ -112,7 +112,7 @@ test("historical Flow messages stay out of ordinary-turn model context", async (
 
 test("an occupied live endpoint adds no post-reply message or interference", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Offline ticket", "--skill", "implement", "--session", "a"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Offline ticket", "--skill", "implement", "--session", "a"]);
   await w.ok(["host", "stop"]);
   const listener = Bun.serve({ port: Number(w.port), fetch: () => new Response("another program") });
   try {
@@ -128,9 +128,9 @@ test("an occupied live endpoint adds no post-reply message or interference", asy
 
 test("session and agent bindings keep ticket contributions and hidden authoring context separate", async () => {
   const w = setup();
-  const a = await w.ok(["open", "--title", "Shared work", "--skill", "wayfinder", "--ticket", "101", "--session", "a"]);
-  const b = await w.ok(["open", "--flow", a.flow, "--skill", "wayfinder", "--ticket", "102", "--session", "b"]);
-  const child = await w.ok(["open", "--flow", a.flow, "--skill", "research", "--session", "a", "--agent", "worker-1"]);
+  const a = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Shared work", "--skill", "wayfinder", "--ticket", "101", "--session", "a"]);
+  const b = await w.ok(["open", "--status", "Reviewing the change.", "--flow", a.flow, "--skill", "wayfinder", "--ticket", "102", "--session", "b"]);
+  const child = await w.ok(["open", "--status", "Reviewing the change.", "--flow", a.flow, "--skill", "research", "--session", "a", "--agent", "worker-1"]);
   const result = (ref: string) => ({ version: 1, items: [{ kind: "result", ref, shape: "table", title: ref, columns: ["Outcome"], rows: [{ cells: [ref] }] }] });
   const ar = await w.ok(["submit", "--session", "a"], result("first"));
   const br = await w.ok(["submit", "--session", "b"], result("second"));
@@ -257,7 +257,7 @@ function nativeForms(h: ReturnType<typeof fakeHost>) {
 
 test("overlapping native asks keep the Flow link and presence on the earliest unsettled call", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Overlapping asks", "--skill", "implement", "--session", "overlap"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Overlapping asks", "--skill", "implement", "--session", "overlap"]);
   const receipt = await publishQuestions(w, "overlap", "first", "second");
   const h = w.host("overlap");
   const ui = panelUI(h);
@@ -315,7 +315,7 @@ test("overlapping native asks keep the Flow link and presence on the earliest un
 
 test.each(["cancelled", "failed"])("a queued ask takes over after a %s Ratchet dialog", async outcome => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Ratchet then ask", "--skill", "tune-llm-flow", "--session", "ratchet-overlap"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Ratchet then ask", "--skill", "tune-llm-flow", "--session", "ratchet-overlap"]);
   const receipt = await publishQuestions(w, "ratchet-overlap", "next");
   const h = w.host("ratchet-overlap");
   const ui = panelUI(h);
@@ -375,7 +375,7 @@ test.each(["cancelled", "failed"])("a queued ask takes over after a %s Ratchet d
 
 test("a renamed Flow control is refused before omp's synthetic start can show a panel or presence", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Guarded handoff", "--skill", "implement", "--session", "strict"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Guarded handoff", "--skill", "implement", "--session", "strict"]);
   const receipt = await publishQuestions(w, "strict", "first");
   const h = w.host("strict");
   const ui = panelUI(h);
@@ -404,7 +404,7 @@ test("a renamed Flow control is refused before omp's synthetic start can show a 
 
 test("the guard counts a published question's fields as omp's own ask parser does", async () => {
   const w = setup(true);
-  await w.ok(["open", "--title", "Repeated controls", "--skill", "implement", "--session", "duplicates"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Repeated controls", "--skill", "implement", "--session", "duplicates"]);
   const receipt = await publishQuestions(w, "duplicates", "first");
   const h = w.host("duplicates");
   panelUI(h);
@@ -439,7 +439,7 @@ test("the guard counts a published question's fields as omp's own ask parser doe
 
 test("hidden controls are refused even beside a visible askable question with the same name", async () => {
   const w = setup(true);
-  await w.ok(["open", "--title", "Hidden controls", "--skill", "implement", "--session", "hidden"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Hidden controls", "--skill", "implement", "--session", "hidden"]);
   const receipt = await publishQuestions(w, "hidden", "visible");
   const h = w.host("hidden");
   panelUI(h);
@@ -454,7 +454,7 @@ test("hidden controls are refused even beside a visible askable question with th
 
 test("a nameless hidden input is refused beside a visible askable question", async () => {
   const w = setup(true);
-  await w.ok(["open", "--title", "Nameless controls", "--skill", "implement", "--session", "hidden"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Nameless controls", "--skill", "implement", "--session", "hidden"]);
   const receipt = await publishQuestions(w, "hidden", "visible");
   const h = w.host("hidden");
   panelUI(h);
@@ -475,7 +475,7 @@ test.each([
   ["empty", "", "the form has no controls"],
 ])("a Flow read fault does not admit a %s form", async (kind, extra, reason) => {
   const w = setup(true);
-  await w.ok(["open", "--title", "Malformed form", "--skill", "implement", "--session", "fault"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Malformed form", "--skill", "implement", "--session", "fault"]);
   const receipt = await publishQuestions(w, "fault", "first");
   const h = w.host("fault");
   const exec = h.pi.exec;
@@ -494,7 +494,7 @@ test.each([
 
 test("a read fault on a current receipt shows the read error for the native form's lifetime", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Failed read", "--skill", "implement", "--session", "broken"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Failed read", "--skill", "implement", "--session", "broken"]);
   const receipt = await publishQuestions(w, "broken", "recovery");
   const current = await w.ok(["ask-status", "--session", "broken", receipt.refs.recovery]);
   expect(current.refusals).toEqual([]);
@@ -516,7 +516,7 @@ test("a read fault on a current receipt shows the read error for the native form
 
 test.each(["stock", "read fault", "Ask card"])("Eval only shows the panel when its checked picker opens (%s)", async route => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Eval question", "--skill", "implement", "--session", "eval-picker"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Eval question", "--skill", "implement", "--session", "eval-picker"]);
   const receipt = await publishQuestions(w, "eval-picker", "first");
   const h = w.host("eval-picker");
   const ui = panelUI(h);
@@ -572,7 +572,7 @@ test.each(["stock", "read fault", "Ask card"])("Eval only shows the panel when i
 
 test("a guard check that completes after cleanup cannot give an old call a Flow panel", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Interrupted check", "--skill", "implement", "--session", "old-check"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Interrupted check", "--skill", "implement", "--session", "old-check"]);
   const receipt = await publishQuestions(w, "old-check", "first");
   const h = w.host("old-check");
   const ui = panelUI(h);
@@ -601,9 +601,9 @@ test("a guard check that completes after cleanup cannot give an old call a Flow 
 
 test("the bound Stage accepts only the latest unretired questions with no recorded answer", async () => {
   const w = setup(true);
-  const opened = await w.ok(["open", "--title", "Strict Stage", "--skill", "implement", "--session", "strict"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Strict Stage", "--skill", "implement", "--session", "strict"]);
   const first = await publishQuestions(w, "strict", "pending", "settled", "timed", "old");
-  const parallel = await w.ok(["open", "--flow", opened.flow, "--skill", "implement", "--session", "parallel"]);
+  const parallel = await w.ok(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement", "--session", "parallel"]);
   const other = await publishQuestions(w, "parallel", "foreign");
   const submit = (...items: unknown[]) => w.ok(["submit", "--session", "strict"], { version: 1, items });
   await submit(
@@ -641,7 +641,7 @@ test("the bound Stage accepts only the latest unretired questions with no record
 
 test("the guard checks receipt and unknown controls while the Local Flow host stays stopped", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Hostless read", "--skill", "implement", "--session", "hostless"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Hostless read", "--skill", "implement", "--session", "hostless"]);
   const receipt = await publishQuestions(w, "hostless", "hostless");
   await w.ok(["host", "stop"]);
   const h = w.host("hostless");
@@ -657,7 +657,7 @@ test("the guard checks receipt and unknown controls while the Local Flow host st
 
 test("an eval refusal without execution events does not keep a stale denial across turns", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Eval refusal", "--skill", "implement", "--session", "eval"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Eval refusal", "--skill", "implement", "--session", "eval"]);
   const first = await publishQuestions(w, "eval", "first");
   const h = w.host("eval");
   const ui = panelUI(h);
@@ -687,7 +687,7 @@ test("an eval refusal without execution events does not keep a stale denial acro
 
 test("an HTML ask links the Flow panel to the question named by its first control", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "HTML ask", "--skill", "implement", "--session", "html"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "HTML ask", "--skill", "implement", "--session", "html"]);
   const receipt = await publishQuestions(w, "html", "first");
   const h = w.host("html");
   const ui = panelUI(h);
@@ -701,9 +701,9 @@ test("an HTML ask links the Flow panel to the question named by its first contro
 
 test("an ordinary ask links to its receipt question rather than the newest Stage", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Asked ticket", "--skill", "implement", "--session", "asked"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Asked ticket", "--skill", "implement", "--session", "asked"]);
   const receipt = await publishQuestions(w, "asked", "asked");
-  await w.ok(["open", "--flow", opened.flow, "--skill", "implement", "--session", "parallel"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement", "--session", "parallel"]);
   await publishQuestions(w, "parallel", "other");
   const current = await w.ok(["bound", "--session", "asked"]);
   expect(current.live).toMatchObject({ state: "serving" });
@@ -724,7 +724,7 @@ test("an ordinary ask links to its receipt question rather than the newest Stage
 
 test("a multi-question picker links to its first asked question, not the first or newest published question", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Ordered questions", "--skill", "implement", "--session", "ordered"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Ordered questions", "--skill", "implement", "--session", "ordered"]);
   await publishQuestions(w, "ordered", "earlier");
   const receipt = await publishQuestions(w, "ordered", "first", "second");
   const current = await w.ok(["bound", "--session", "ordered"]);
@@ -746,7 +746,7 @@ test("a multi-question picker links to its first asked question, not the first o
 
 test("a stray ask execution event shows no panel without a guarded native form", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Stray start", "--skill", "implement", "--session", "stray"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Stray start", "--skill", "implement", "--session", "stray"]);
   const h = w.host("stray");
   const ui = panelUI(h);
   await h.emit("session_start");
@@ -770,7 +770,7 @@ async function waitPresence(url: string, count: number) {
 
 test.each([false, true])("only a checked card can move its own live picker (Eval: %s)", async nested => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Follow a card", "--skill", "implement", "--session", "move"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Follow a card", "--skill", "implement", "--session", "move"]);
   const previous = await publishQuestions(w, "move", "outside");
   const { ask, refs } = await publishQuestions(w, "move", "first", "second");
   const h = w.host("move");
@@ -811,7 +811,7 @@ test.each([false, true])("only a checked card can move its own live picker (Eval
 
 test("an ask drawn without formDialog shows only the Flow URL until execution ends", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Ask card", "--skill", "implement", "--session", "card"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Ask card", "--skill", "implement", "--session", "card"]);
   const receipt = await publishQuestions(w, "card", "first", "second");
   const h = w.host("card");
   const ui = panelUI(h);
@@ -858,7 +858,7 @@ function perExtensionView(h: ReturnType<typeof fakeHost>, shared: Record<string,
 
 test("Ratchet's approval on omp 19.3.0's per-extension ui view shows the Flow panel for the bound Stage", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Ratchet view", "--skill", "tune-llm-flow", "--session", "view"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Ratchet view", "--skill", "tune-llm-flow", "--session", "view"]);
   const h = w.host("view");
   const ui = panelUI(h);
   let finish!: (value: unknown) => void;
@@ -880,7 +880,7 @@ test("Ratchet's approval on omp 19.3.0's per-extension ui view shows the Flow pa
 
 test("a ui with no askDialog to wrap warns once per session and leaves the session's dialogs alone", async () => {
   const w = setup(true);
-  await w.ok(["open", "--title", "No dialog", "--skill", "tune-llm-flow", "--session", "bare-a"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "No dialog", "--skill", "tune-llm-flow", "--session", "bare-a"]);
   const h = w.host("bare-a");
   panelUI(h);
   const { shared } = perExtensionView(h);
@@ -898,7 +898,7 @@ test("a ui with no askDialog to wrap warns once per session and leaves the sessi
 
 test("a bound ask shows the Flow panel above the composer while it runs, without holding the picker", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Question handoff", "--skill", "implement", "--session", "panel"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Question handoff", "--skill", "implement", "--session", "panel"]);
   const receipt = await publishQuestions(w, "panel", "first", "second");
   const current = await w.ok(["bound", "--session", "panel"]);
   expect(current.live).toMatchObject({ state: "serving" });
@@ -930,7 +930,7 @@ test("a bound ask shows the Flow panel above the composer while it runs, without
 
 test("a native ask owns the Flow panel and presence from its call's start to its end, not its form", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Native form", "--skill", "implement", "--session", "native"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Native form", "--skill", "implement", "--session", "native"]);
   const receipt = await publishQuestions(w, "native", "first", "second");
   const h = w.host("native");
   const ui = panelUI(h);
@@ -972,7 +972,7 @@ test("a native ask owns the Flow panel and presence from its call's start to its
 
 test("a picker that closes before its link lookup finishes leaves no panel behind", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Fast answer", "--skill", "implement", "--session", "fast"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Fast answer", "--skill", "implement", "--session", "fast"]);
   const receipt = await publishQuestions(w, "fast", "first");
   const h = w.host("fast");
   const ui = panelUI(h);
@@ -990,8 +990,8 @@ test("a picker that closes before its link lookup finishes leaves no panel behin
 
 test("a late lookup from a closed picker never replaces the panel of a call that reuses its id", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Old Flow", "--skill", "implement", "--session", "reuse-a"]);
-  await w.ok(["open", "--title", "New Flow", "--skill", "implement", "--session", "reuse-b"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Old Flow", "--skill", "implement", "--session", "reuse-a"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "New Flow", "--skill", "implement", "--session", "reuse-b"]);
   const a = await publishQuestions(w, "reuse-a", "first");
   const b = await publishQuestions(w, "reuse-b", "first");
   const old = await w.ok(["bound", "--session", "reuse-a"]);
@@ -1021,8 +1021,8 @@ test("a late lookup from a closed picker never replaces the panel of a call that
 
 test("native host approval shows the panel while its dialog is open and follows session lifecycle", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "First approval", "--skill", "tune-llm-flow", "--session", "native-a"]);
-  await w.ok(["open", "--title", "Second approval", "--skill", "tune-llm-flow", "--session", "native-b"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "First approval", "--skill", "tune-llm-flow", "--session", "native-a"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Second approval", "--skill", "tune-llm-flow", "--session", "native-b"]);
   const first = await w.ok(["bound", "--session", "native-a"]);
   const second = await w.ok(["bound", "--session", "native-b"]);
   expect(first.live).toMatchObject({ state: "serving" });
@@ -1063,7 +1063,7 @@ test("native host approval shows the panel while its dialog is open and follows 
 
 test("a failed, cancelled, or abandoned picker removes the panel", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Abandoned questions", "--skill", "implement", "--session", "gone"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Abandoned questions", "--skill", "implement", "--session", "gone"]);
   const receipt = await publishQuestions(w, "gone", "first");
   const h = w.host("gone");
   const ui = panelUI(h);
@@ -1088,7 +1088,7 @@ test("a failed, cancelled, or abandoned picker removes the panel", async () => {
 
 test("each retry gets a fresh panel that closes when its call ends", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Repeated questions", "--skill", "implement", "--session", "retry"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Repeated questions", "--skill", "implement", "--session", "retry"]);
   const receipt = await publishQuestions(w, "retry", "first");
   const h = w.host("retry");
   const ui = panelUI(h);
@@ -1108,8 +1108,8 @@ test("each retry gets a fresh panel that closes when its call ends", async () =>
 
 test("an earlier ask's end never clears the panel of a newer ask", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Earlier ask", "--skill", "implement", "--session", "owner-a"]);
-  await w.ok(["open", "--title", "Newer ask", "--skill", "implement", "--session", "owner-b"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Earlier ask", "--skill", "implement", "--session", "owner-a"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Newer ask", "--skill", "implement", "--session", "owner-b"]);
   const first = await publishQuestions(w, "owner-a", "first");
   const second = await publishQuestions(w, "owner-b", "second");
   const newer = await w.ok(["bound", "--session", "owner-b"]);
@@ -1130,8 +1130,8 @@ test("an earlier ask's end never clears the panel of a newer ask", async () => {
 
 test("only this main agent's bound interactive TUI gets a panel", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Main binding", "--skill", "implement", "--session", "main"]);
-  await w.ok(["open", "--title", "Child binding", "--skill", "research", "--session", "main", "--agent", "child"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Main binding", "--skill", "implement", "--session", "main"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Child binding", "--skill", "research", "--session", "main", "--agent", "child"]);
   const child: FakeAgent = { kind: "sub", id: "child", name: "vstack-worker", depth: 0 };
   for (const [session, agent, mode, hasUI] of [
     ["unbound", undefined, "tui", true],
@@ -1160,7 +1160,7 @@ test("only this main agent's bound interactive TUI gets a panel", async () => {
 
 test("an unavailable bound host shows its error in the panel without host interference", async () => {
   const w = setup();
-  await w.ok(["open", "--title", "Offline handoff", "--skill", "implement", "--session", "offline"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Offline handoff", "--skill", "implement", "--session", "offline"]);
   const receipt = await publishQuestions(w, "offline", "first");
   await w.ok(["host", "stop"]);
   const listener = Bun.serve({ port: Number(w.port), fetch: () => new Response("other listener") });
@@ -1182,7 +1182,7 @@ test("an unavailable bound host shows its error in the panel without host interf
 
 test("a disabled host shows its state in the panel with no model or session presentation", async () => {
   const w = setup(true);
-  await w.ok(["open", "--title", "Host off", "--skill", "implement", "--session", "off"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Host off", "--skill", "implement", "--session", "off"]);
   const receipt = await publishQuestions(w, "off", "host-off");
   const h = w.host("off");
   const openForm = nativeForms(h);
@@ -1205,7 +1205,7 @@ test("a disabled host shows its state in the panel with no model or session pres
 
 test("a main picker publishes presence and clears it on answer, cancellation, timeout, and failure", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Picker presence", "--skill", "implement", "--session", "present"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Picker presence", "--skill", "implement", "--session", "present"]);
   expect(opened.live).toMatchObject({ state: "serving" });
   const receipt = await publishQuestions(w, "present", "first", "second");
   const h = w.host("present");
@@ -1264,7 +1264,7 @@ test("a main picker publishes presence and clears it on answer, cancellation, ti
 
 test("a failed presence write never holds the picker or the panel", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Independent picker", "--skill", "implement", "--session", "independent"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Independent picker", "--skill", "implement", "--session", "independent"]);
   expect(opened.live).toMatchObject({ state: "serving" });
   const h = w.host("independent");
   const ui = panelUI(h);
@@ -1297,9 +1297,9 @@ test("a failed presence write never holds the picker or the panel", async () => 
 
 test("a down host never holds the native picker, and subagents write no presence", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Main only", "--skill", "implement", "--session", "main-only"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Main only", "--skill", "implement", "--session", "main-only"]);
   expect(opened.live).toMatchObject({ state: "serving" });
-  await w.ok(["open", "--flow", opened.flow, "--skill", "research", "--session", "main-only", "--agent", "child"]);
+  await w.ok(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research", "--session", "main-only", "--agent", "child"]);
   const child = w.host("main-only", { kind: "sub", id: "child", name: "vstack-worker", depth: 1 });
   panelUI(child);
   child.ctx.ui.askDialog = async () => "child";
@@ -1323,7 +1323,7 @@ test("a down host never holds the native picker, and subagents write no presence
 
 test("a delayed old presence write never replaces a newer picker's presence", async () => {
   const w = setup();
-  const opened = await w.ok(["open", "--title", "Presence ownership", "--skill", "implement", "--session", "owner"]);
+  const opened = await w.ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Presence ownership", "--skill", "implement", "--session", "owner"]);
   expect(opened.live).toMatchObject({ state: "serving" });
   const receipt = await publishQuestions(w, "owner", "old", "new");
   const h = w.host("owner");

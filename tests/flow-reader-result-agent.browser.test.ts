@@ -26,7 +26,7 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
   };
   const browser = await chromium.launch();
   try {
-    const opened = cli(["open", "--skill", "implement", "--title", "Learning"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Learning"]);
     const seeded = cli(["submit"], [{ kind: "result", ref: "quiz", shape: "quiz", title: "Practice", questions: [{ ref: "sum", prompt: "Two plus two?", answer: { number: 4 }, explanation: "Four." }] }]);
     const page = await browser.newPage();
     page.setDefaultTimeout(4000);
@@ -136,7 +136,7 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
 
     await action("Learning", "press");
     const overview = page.getByRole("region", { name: "Overview", exact: true });
-    const now = overview.getByLabel("Catch-up", { exact: true }).getByText("Both release paths are ready.", { exact: true });
+    const now = page.getByLabel("Catch-up", { exact: true }).getByText("Both release paths are ready.", { exact: true });
     await now.waitFor();
     await action("Contents", "setOpen", true);
     await action("Progress", "press");
@@ -168,19 +168,20 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
 
     const versions = new URL("versions", opened.live.url).href;
     await page.route(versions, route => route.abort());
-    const reconnect = page.getByText(/The Local Flow host stopped answering/);
+    const reconnect = page.getByText(/The page server stopped/);
     await reconnect.waitFor();
     await action("Learning", "press");
-    await now.waitFor();
-    await overview.getByText(/^Last seen:/).waitFor();
+    await overview.waitFor();
+    expect(await now.isVisible()).toBe(false);
     await page.unroute(versions);
     await reconnect.waitFor({ state: "hidden" });
+    await now.waitFor();
     const content = await (await page.request.get(new URL("content", opened.live.url).href)).json() as Content;
     const pending = content.questions.find(q => q.id === question);
     expect(pending?.open).toBe(true);
     expect(pending?.answer.id).toBeUndefined();
 
-    const empty = cli(["open", "--flow", opened.flow, "--skill", "to-spec"]);
+    const empty = cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "to-spec"]);
     await action("Stages", "setOpen", true);
     await page.getByRole("link", { name: "To spec active now", exact: true }).waitFor();
     await action("To spec active now", "press");

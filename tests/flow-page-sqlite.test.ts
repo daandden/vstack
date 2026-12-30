@@ -91,12 +91,12 @@ test("validate refuses a pending schema migration without changing the database"
   expect(refused.code).toBe(1);
   expect(refused.stderr).toContain("run any other flow-page command first");
   expect(storageSnapshot(w.home, w.cwd)).toEqual(original);
-  expect(ok(await cli(w, ["open", "--title", "Migrated", "--skill", "explain"])).revision).toBe(1);
+  expect(ok(await cli(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Migrated", "--skill", "explain"])).revision).toBe(1);
 });
 
 test("validate waits for an exclusive WAL writer and reads the committed Flow alias", async () => {
   const w = world();
-  const opened = ok(await cli(w, ["open", "--title", "Concurrent validation", "--skill", "explain"]));
+  const opened = ok(await cli(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Concurrent validation", "--skill", "explain"]));
   const alias = "ticket:fixture/validation";
   const writer = new Database(join(w.scratch, "flow.db"));
   let checked: ReturnType<typeof cli>;
@@ -265,8 +265,8 @@ test("JSON imports preserve bindings, aliases, comments, learning, and observati
 
 test("simultaneous writers on one project serialize each Flow against its latest revision", async () => {
   const w = world();
-  const a = ok(await cli(w, ["open", "--title", "Flow A", "--skill", "explain"], undefined, "a"));
-  const b = ok(await cli(w, ["open", "--title", "Flow B", "--skill", "explain"], undefined, "b"));
+  const a = ok(await cli(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Flow A", "--skill", "explain"], undefined, "a"));
+  const b = ok(await cli(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Flow B", "--skill", "explain"], undefined, "b"));
   for (const result of await Promise.all([cli(w, ["submit"], contribution("A"), "a"), cli(w, ["submit"], contribution("B"), "b")])) expect(ok(result).revision).toBe(2);
   const writes = await Promise.all(["First", "Second"].map(title => cli(w, ["submit", "--flow", a.flow, "--stage", a.stage], contribution(title), title)));
   expect(writes.map(run => ok(run).revision).sort()).toEqual([3, 4]);
@@ -280,7 +280,7 @@ test("simultaneous writers on one project serialize each Flow against its latest
 test("concurrent openers migrate an older database and current code tolerates a newer additive schema", async () => {
   const w = world();
   pendingDatabase(w.home, w.cwd);
-  const opened = await Promise.all(["A", "B"].map(title => cli(w, ["open", "--title", title, "--skill", "explain"], undefined, title)));
+  const opened = await Promise.all(["A", "B"].map(title => cli(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", title, "--skill", "explain"], undefined, title)));
   const ids = opened.map(result => ok(result).flow);
   futureDatabase(w.home, w.cwd);
   for (const id of ids) {
@@ -296,7 +296,7 @@ test("the sealed database bundle matches the source and installed Drizzle depend
 });
 
 test("a refused database deletion keeps the Flow and its captured bytes readable", async () => {
-  const w = world(), opened = ok(await cli(w, ["open", "--title", "Atomic cleanup", "--skill", "explain"]));
+  const w = world(), opened = ok(await cli(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Atomic cleanup", "--skill", "explain"]));
   writeFileSync(join(w.cwd, "proof.txt"), "captured proof");
   ok(await cli(w, ["submit"], { version: 1, items: [
     { kind: "attachment", ref: "proof", type: "file", path: "proof.txt", origin: "project", caption: "Proof" },

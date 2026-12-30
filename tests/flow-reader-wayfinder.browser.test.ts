@@ -22,7 +22,7 @@ function cli(args: string[], items?: object[]) {
 }
 const ticket = (id: string, state = "frontier", blockers: string[] = [], title = `Decide ${id}`) => ({ id, title, url: `https://tracker.example.test/issues/${id}`, state, blockers });
 const publish = (tickets: object[]) => {
-  const opened = cli(["open", "--skill", "wayfinder", "--title", "Wayfinder ticket graph"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Wayfinder ticket graph"]);
   cli(["submit", "--flow", opened.flow, "--stage", opened.stage], [{ kind: "wayfinder", tickets }]);
   return opened;
 };
@@ -60,7 +60,7 @@ test("the Overview draws ticket dependencies and opens the tracker from the enla
     await tracker.close();
     await page.bringToFront();
     await page.keyboard.press("Escape");
-    const ordinary = cli(["open", "--skill", "research", "--title", "No map"]);
+    const ordinary = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "No map"]);
     await page.goto(ordinary.live.url);
     await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
     expect(await page.getByRole("figure", { name: /Tickets ·/ }).count()).toBe(0);

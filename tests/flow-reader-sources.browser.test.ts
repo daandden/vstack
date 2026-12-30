@@ -49,7 +49,7 @@ test("Today facts and their sources stay available in separate folds for new and
         options: question.options.map(option => ({ ...option, label: `A. ${option.label}` })) },
     ].map(row => JSON.stringify(row)).join("\n") + "\n");
     const migrated = cli(["migrate", historical]);
-    const opened = cli(["open", "--skill", "session", "--title", "New source disclosure"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "session", "--title", "New source disclosure"]);
     const seeded = cli(["submit"], { version: 1, items: [{
       kind: "round", now: "The current connection limit can be reproduced.",
       questions: [{ ...question, ref: "capacity", brief: decisionBrief("the stream transport") }],

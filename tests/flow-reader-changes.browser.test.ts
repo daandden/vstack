@@ -50,7 +50,7 @@ async function capture(page: Page, name: string) {
 test("an uncovered blocker is the oldest Needs you item until an open question covers it", async () => {
   const f = await fixture();
   try {
-    const opened = f.cli(["open", "--skill", "implement", "--title", "Recover the service"]);
+    const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Recover the service"]);
     const { refs } = f.cli(["submit"], [
       { kind: "task", ref: "recover", title: "Restart the service" },
       { kind: "blocker", ref: "route", text: "Choose a recovery route first.", tasks: ["recover"] },
@@ -94,7 +94,7 @@ test("an uncovered blocker is the oldest Needs you item until an open question c
     expect(await act("Open Q1 in Implement", "press")).toBe(true);
     expect(new URL(page.url()).hash).toBe(`#${asked.refs.choice}`);
     f.cli(["submit"], [{ kind: "answer", question: asked.refs.choice, response: { status: "answered", picks: ["A"] } }]);
-    const remaining = page.getByRole("button", { name: "Needs you · 1 of 1", exact: true });
+    const remaining = page.getByRole("button", { name: "Needs you · 1", exact: true });
     await remaining.waitFor();
     await page.getByText("You: Keep", { exact: true }).first().waitFor({ state: "attached" });
     await remaining.click();
@@ -109,7 +109,7 @@ test("an uncovered blocker is the oldest Needs you item until an open question c
 test("covering questions count only the tasks recorded on each blocker", async () => {
   const f = await fixture();
   try {
-    const opened = f.cli(["open", "--skill", "implement", "--title", "Recover both services"]);
+    const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Recover both services"]);
     const { refs } = f.cli(["submit"], [
       { kind: "task", ref: "database", title: "Restore the database" },
       { kind: "task", ref: "search", title: "Rebuild the search index" },
@@ -148,7 +148,7 @@ test("covering questions count only the tasks recorded on each blocker", async (
 test("Overview labels a blocked task and groups waiting items under its Contents section", async () => {
   const f = await fixture();
   try {
-    const flow = f.cli(["open", "--skill", "implement", "--title", "Recover the service"]);
+    const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Recover the service"]);
     f.cli(["submit"], [
       { kind: "task", ref: "restart", title: "Restart the service" },
       { kind: "blocker", text: "Supply the service credentials.", tasks: ["restart"] },
@@ -176,7 +176,7 @@ test("Overview labels a blocked task and groups waiting items under its Contents
 test("Progress keeps task evidence reachable without chevrons and Assumed picks use secondary ink", async () => {
   const f = await fixture();
   try {
-    const flow = f.cli(["open", "--skill", "implement", "--title", "Recover the service"]);
+    const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Recover the service"]);
     const { refs } = f.cli(["submit"], [
       { kind: "task", ref: "run", title: "Check recovered requests", state: "done", evidence: ["All requests succeeded."] },
       { kind: "assumed", ref: "pick", decision: "Keep the same route", pick: "Use the existing route.", why: "All requests succeeded." },
@@ -192,13 +192,13 @@ test("Progress keeps task evidence reachable without chevrons and Assumed picks 
     await progress.getByText("All requests succeeded.", { exact: true }).waitFor();
     await page.getByRole("button", { name: /^1 decision the agent made/ }).click();
     const decision = page.getByRole("link", { name: "Keep the same route", exact: true });
-    const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByText("Overview", { exact: true });
+    const label = page.getByRole("heading", { name: /^Decided ·/ });
     const design = [];
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
       design.push({ theme,
         visibleChevron: await task.locator('.i-lucide-chevron-right').isVisible(),
-        secondaryInk: await decision.evaluate(el => getComputedStyle(el).color) === await crumb.evaluate(el => getComputedStyle(el).color),
+        secondaryInk: await decision.evaluate(el => getComputedStyle(el).color) === await label.evaluate(el => getComputedStyle(el).color),
         reopenedDot: await decision.locator("..").getByText("reopened in Q1", { exact: true }).locator(".state-dot").isVisible(),
       });
     }
@@ -219,7 +219,7 @@ test("returning readers find new and revised blocks in place without authoring o
       { type: "question", id: "old-question", round: "r1", q: 1, title: "Historical route?", description: "Pick one. The earlier notes cover the alternative.", options: [{ label: "A. Keep", does: "Keeps it", gains: ["Stable"], costs: ["None"] }] },
     ].map(row => JSON.stringify(row)).join("\n") + "\n");
     const opened = f.cli(["migrate", historical]);
-    const stage = f.cli(["open", "--flow", opened.flow, "--skill", "research"]);
+    const stage = f.cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research"]);
     const submit = (items: unknown[], target = stage.stage) => f.cli(["submit", "--flow", opened.flow, "--stage", target], items);
     const seed = submit([doc("report", "Recovery evidence"), { kind: "round", now: "The recovery report is ready to review.", questions: [question("route")] }, doc("unchanged", "Untouched evidence")]);
     let page = await context.newPage();
@@ -229,7 +229,7 @@ test("returning readers find new and revised blocks in place without authoring o
     await historicalRow.getByRole("button").click();
     await historicalRow.getByText("Pick one.", { exact: true }).waitFor();
     expect(await historicalRow.getByText("The earlier notes cover the alternative.", { exact: false }).count()).toBe(0);
-    expect(await historicalRow.locator("time").getAttribute("datetime")).toBe("2026-10-28T20:09:59+07:00");
+    expect(await historicalRow.locator("time").count()).toBe(0);
     expect(await historicalRow.getByRole("link").getAttribute("href")).toBe("#old-question");
     await index(page).getByText("First visit", { exact: false }).waitFor();
     expect(await links(page)).toEqual([]);
@@ -315,7 +315,7 @@ test("the live visit index handles one and a thousand new blocks without duplica
   const f = await fixture();
   const context = await f.browser.newContext({ viewport: { width: 320, height: 900 } });
   try {
-    const opened = f.cli(["open", "--skill", "research", "--title", "Large returning visit"]);
+    const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Large returning visit"]);
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
     await index(page).getByText("First visit", { exact: false }).waitFor();

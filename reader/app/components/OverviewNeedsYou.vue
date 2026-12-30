@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Flow } from "~/utils/flow";
 import { blockerClearLabel } from "#flow/reader-attention.ts";
-import { questionWait, readingAge, useReadingClock } from "~/composables/reading-clock";
+import { readingAge, useReadingClock } from "~/composables/reading-clock";
 const { flow, marked } = defineProps<{ flow: Flow; marked: Set<string> }>();
 const now = useReadingClock();
 const rows = computed(() => flow.waiting.queue.map(item => {
@@ -25,9 +25,7 @@ const rows = computed(() => flow.waiting.queue.map(item => {
           <template #state>
             <span class="fold-count" :data-state="'q' in item ? 'waiting' : 'unresolved'">
               <span class="state-dot" aria-hidden="true" />
-              <time v-if="'q' in item && item.time" :datetime="item.time" :title="eventTime(item.time)">{{ questionWait(item.time, now) }}</time>
-              <span v-else-if="'q' in item">waiting</span>
-              <span v-else>{{ item.time ? `blocked ${readingAge(item.timestamp, now)}` : "blocked" }}</span>
+              <span>{{ 'q' in item ? 'waiting' : 'blocked' }}</span>
               <span v-if="hint"> · {{ hint }}</span><span v-if="marked.has(item.id)"> · new</span>
             </span>
           </template>
@@ -53,7 +51,7 @@ const rows = computed(() => flow.waiting.queue.map(item => {
 <style scoped>
 .fold-count { display: inline-flex; align-items: center; gap: 0.5ch; font-size: var(--text-small); color: var(--color-subtext1); }
 .fold-count .state-dot { margin-inline-end: 2px; }
-.fold-count time { color: inherit; font: inherit; }
+
 .blocker-details { display: grid; grid-template-columns: min(7rem, 32%) minmax(0, 1fr); row-gap: var(--spacing-1); align-items: baseline; overflow-wrap: anywhere; }
 .blocker-details > dt { color: var(--color-subtext0); font-size: var(--text-small); }
 .blocker-details time { color: inherit; font: inherit; }

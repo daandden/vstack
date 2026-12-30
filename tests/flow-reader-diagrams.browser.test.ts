@@ -91,7 +91,7 @@ async function drawnIn(figure: Locator, decoder: Page, scheme: "latte" | "mocha"
 }
 
 test("stored flowcharts redraw with export step routes, boxed edge labels, and theme-colored cluster outlines", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Stored flowchart readability"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Stored flowchart readability"]);
   const historical = readFileSync(join(import.meta.dir, "fixtures", "flow-page-diagrams", "release-cascade.mmd"), "utf8");
   const grouped = "flowchart TD\n subgraph Run[Review run]\n A[Read] -->|continue| B[Answer]\n A --> C[Inspect]\n C --> B\n end\n";
   const sources = { historical, grouped };
@@ -171,7 +171,7 @@ test("stored flowcharts redraw with export step routes, boxed edge labels, and t
 }, 120_000);
 
 test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader's Latte or Mocha theme with styled %s, and captured bytes stay unchanged", async (type) => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Diagrams in the reader"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Diagrams in the reader"]);
   writeFileSync(join(root, "hostile.mmd"), [
     "flowchart LR",
     '  h1["<img src=x onerror=alert(1)> <script>alert(2)</script> Plain text"] --> h2["</text><foreignObject><div>pwn</div></foreignObject>"]',
@@ -287,7 +287,7 @@ test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader'
 }, 120_000);
 
 test.each(["mermaid", "svg"] as const)("narrow readers preserve %s label size and allow keyboard panning without page overflow", async (type) => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Reading a wide diagram"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Reading a wide diagram"]);
   const source = join(root, `wide.${type === "mermaid" ? "mmd" : "svg"}`);
   if (type === "mermaid") writeFileSync(source, [
     "flowchart LR",
@@ -367,7 +367,7 @@ test.each(["mermaid", "svg"] as const)("narrow readers preserve %s label size an
 }, 120_000);
 
 test("figures retain caption, formatted description and Source when a question separates the deciding figure from its sources", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Figure captions"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Figure captions"]);
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
   writeFileSync(join(root, "caption.png"), png);
   writeFileSync(join(root, "narrow.mmd"), "flowchart TD\n  a[Start] --> b[End]\n");
@@ -403,7 +403,7 @@ test("figures retain caption, formatted description and Source when a question s
   try {
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#${opened.stage}`);
-    expect(await page.locator("main").evaluate((m) => m.getBoundingClientRect().width)).toBe(816);
+    expect(await page.locator("main").evaluate((m) => m.getBoundingClientRect().width)).toBe(832);
     const question = page.locator(`#${sent.refs.decision}`);
     const details = question.getByRole("button", { name: "Details", exact: true });
     const drawn = question.getByRole("img", { name: "Narrow flow", exact: true });

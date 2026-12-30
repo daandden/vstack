@@ -37,7 +37,7 @@ test("table readers sort, filter, and follow stable row links without persisting
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light" });
   try {
-    const opened = cli(["open", "--skill", "implement", "--title", "Typed table reader"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Typed table reader"]);
     const seeded = cli(["submit"], [
       { kind: "result", ref: "table", shape: "table", title: "Timing results", columns: [{ label: "Target", type: "text" }, { label: "Latency", type: "number" }, { label: "Status", type: "status" }], rows: [{ ref: "ten", cells: ["Zebra", "10", "Failed"] }, { ref: "nine", cells: ["Alpha", "9", "Passed"] }, { ref: "hundred", cells: ["Beta", "100", "Failed"] }, { ref: "negative", cells: ["Gamma", "-2.5", "Not failed"] }] },
       { kind: "result", ref: "legacy", shape: "table", title: "Untyped results", columns: ["Number as text"], rows: [{ cells: ["9"] }, { cells: ["10"] }] },

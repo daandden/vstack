@@ -248,6 +248,8 @@ export const contributionKinds: Record<string, Contract> = {
   reading: item({ question: ref, reading: readingContract }, { ref }),
   close: item({ decisions: array(object({ question: ref, text: string }), 0) }, { ref, extra: strings }),
   stage: item({ state: enumeration("finished") }, { retire: array(object({ question: ref, reason: string })) }),
+  goal: item({ text: string }),
+  status: item({ sentence: string }, { verdict: string }),
   wayfinder: item({ tickets: array(object({ id: string, title: string, url: string, state: enumeration("resolved", "frontier", "blocked", "claimed", "out-of-scope"), blockers: array(string, 0) }), 0) }),
   task: update("task", item({ title: string }, { ref, state: taskStates, evidence: strings, reason: string }), item({ task: ref }, { state: taskStates, evidence: strings, reason: string })),
   blocker: update("blocker", item({ text: string }, { ref, tasks: strings }), item({ blocker: ref, resolved: string })),

@@ -49,7 +49,7 @@ test("main and linked checkouts retain one shared Private canonical identity and
   const firstBytes = "Private source contents: first secret definition.\n";
   const secondBytes = "Private source contents: revised secret definition.\n";
   writeFileSync(source, firstBytes);
-  const opened = ok(run(w, w.main, ["open", "--skill", "research", "--title", "Shared domain"]));
+  const opened = ok(run(w, w.main, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Shared domain"]));
   const made = ok(run(w, w.main, ["submit"], [doc({ canonical: { file: source } })]));
   const read = (cwd: string) => ok(run(w, cwd, ["show", "--flow", opened.flow]));
   const first = read(w.main).stages[0].results[0];
@@ -84,7 +84,7 @@ test("shared canonical access rejects unrelated files, metadata, non-files and e
   writeFileSync(join(w.shared, "domain-other", "GLOSSARY.md"), "Not in the admitted domain root.\n");
   symlinkSync(outside, join(w.shared, "domain", "escape.md"));
   symlinkSync(w.base, join(w.shared, "domain", "escape-dir"));
-  ok(run(w, w.linked, ["open", "--skill", "research", "--title", "Canonical boundaries"]));
+  ok(run(w, w.linked, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Canonical boundaries"]));
   for (const [path, category] of [
     [outside, /outside/],
     [join(unrelated.shared, "domain", "GLOSSARY.md"), /outside/],
@@ -110,7 +110,7 @@ test("resolving a shared canonical file grants no new attachment capture permiss
   const source = join(w.shared, "domain", "adr", "0001.md");
   writeFileSync(source, "Private decision contents.\n");
   symlinkSync(source, join(w.linked, "decision.md"));
-  const opened = ok(run(w, w.linked, ["open", "--skill", "research", "--title", "Reference only"]));
+  const opened = ok(run(w, w.linked, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Reference only"]));
   ok(run(w, w.linked, ["submit"], [doc({ canonical: { file: source } })]));
   for (const path of [source, join(w.linked, "decision.md")]) {
     const before = observed(w);
@@ -131,7 +131,7 @@ test("a domain directory without Private-mode config is not an admitted shared r
   rmSync(join(w.shared, "config"), { recursive: true });
   const source = join(w.shared, "domain", "GLOSSARY.md");
   writeFileSync(source, "Not configured as Private mode.\n");
-  ok(run(w, w.linked, ["open", "--skill", "research", "--title", "Standard boundary"]));
+  ok(run(w, w.linked, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Standard boundary"]));
   const before = observed(w);
   const refused = run(w, w.linked, ["submit"], [doc({ canonical: { file: source } })]);
   expect(refused.code).toBe(1);

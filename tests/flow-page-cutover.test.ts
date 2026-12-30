@@ -55,7 +55,7 @@ const contribution = { version: 1, items: [{ kind: "result", shape: "document", 
 for (const broken of [false, true]) test(`first SQLite cutover stops the pinned JSON supervisor before import, candidate broken=${broken}`, async () => {
   const w = world(); homes.push(w); previous(w);
   const opened = ok(await cli(w, ["open", "--title", "Cutover", "--skill", "explain"]));
-  ok(await cli(w, ["submit"], { ...contribution, items: [{ ...contribution.items[0], title: "Before cutover" }] }));
+  ok(await cli(w, ["submit"], { ...contribution, items: [{ kind: "status", sentence: "Preparing the import." }, { ...contribution.items[0], title: "Before cutover" }] }));
   const page = await fetch(opened.live.url), cookie = page.headers.get("set-cookie")!.split(";")[0]!;
   const oldComment = { version: 1, result: "result-1", revision: 1, edit: null, anchor: { kind: "block" }, text: "Saved before cutover." };
   expect((await fetch(new URL("comments", opened.live.url), { method: "POST", headers: { cookie, origin: new URL(opened.live.url).origin, "content-type": "application/json" }, body: JSON.stringify(oldComment) })).status).toBe(200);
@@ -68,7 +68,7 @@ for (const broken of [false, true]) test(`first SQLite cutover stops the pinned 
   const poll = setInterval(() => { void fetch(new URL("versions", opened.live.url)).catch(() => {}); }, 50);
   try {
     current(w, broken);
-    const result = await cli(w, ["submit"], contribution);
+    const result = await cli(w, ["submit"], { ...contribution, items: [{ kind: "status", sentence: "Checking storage." }, ...contribution.items] });
     expect(result.code).toBe(0);
     expect(result.json.revision).toBe(3);
     expect(legacyExists(files[0]!)).toBe(false);
@@ -118,7 +118,7 @@ test("a pinned supervisor starts a SQLite worker and repeated CLIs recognize its
     expect(ok(await cli(w, ["host", "status"])).host.pid).toBe(before.pid);
     expect(legacyBytes(backup)).toEqual(bytes);
   }
-  const submitted = ok(await cli(w, ["submit"], { version: 1, items: [{ kind: "result", ref: "lesson", shape: "quiz", title: "Storage lesson",
+  const submitted = ok(await cli(w, ["submit"], { version: 1, items: [{ kind: "status", sentence: "Checking storage." }, { kind: "result", ref: "lesson", shape: "quiz", title: "Storage lesson",
     questions: [{ ref: "name", prompt: "What stores the Flow?", answer: { text: ["SQLite"] }, explanation: "The worker uses SQLite." }],
   }] }, { VSTACK_FLOW_HOST: "off" }));
   expect(submitted.revision).toBe(2);
@@ -146,7 +146,7 @@ test("an explicitly isolated pre-SQLite host is never stopped automatically", as
 test("an installed runtime missing its sealed Drizzle bundle refuses before starting a host", async () => {
   const w = world(); homes.push(w); current(w);
   rmSync(join(w.script, "../database-runtime.js"));
-  const opened = await cli(w, ["open", "--title", "Incomplete database runtime", "--skill", "explain"]);
+  const opened = await cli(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Incomplete database runtime", "--skill", "explain"]);
   expect(opened.code).toBe(1);
   expect(opened.stderr).toContain("incomplete Flow runtime installation");
   await expect(fetch(`http://127.0.0.1:${w.port}/.host/hello`)).rejects.toThrow();
@@ -166,6 +166,6 @@ test("validate first refuses legacy import while the sandbox normal-home JSON ho
   expect(legacyBytes(source)).toEqual(bytes);
   expect((await (await fetch(new URL("content", opened.live.url))).json()).revision).toBe(1);
   expect(ok(await cli(w, ["host", "status"])).host.pid).toBe(before.pid);
-  expect(ok(await cli(w, ["submit"], contribution)).revision).toBe(2);
+  expect(ok(await cli(w, ["submit"], { ...contribution, items: [{ kind: "status", sentence: "Checking storage." }, ...contribution.items] })).revision).toBe(2);
   expect(legacyBackup(source)).toEqual(bytes);
 }, 30_000);

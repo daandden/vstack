@@ -50,7 +50,7 @@ The driver uses local HTTP adapter fixtures for observations. For loading and un
 
 ## Check the reader and publishing rules
 
-Step `flow-page-design-tokens`: Inspect the captures and computed browser evidence for the Flow page in both themes. Check actual rendered IosevkaTerm faces, 18/24 title, 14/20 body, 12/16 meta, 32 px gutters at 880 px, the 4/8/12/16/32 spacing scale, 14 px indent, 36 px bar, 28 px row, 16 px card padding, 8 px radius, and 2 px focus ring without reflow. Check Base, Mantle, and the three text levels. Check peach waiting, blue working, green done, red unresolved, yellow pick, teal reading, mauve agent decision or recommendation, and grey inactive. State color belongs on the dot and state text uses secondary ink. Check the 14 px choice key, textual tags, and normal, off, and quiet buttons.
+Step `flow-page-design-tokens`: Inspect the captures and computed browser evidence for the Flow page in both themes. Check actual rendered IosevkaTerm faces, 18/24 title, 14/20 body, 12/16 meta, 24 px gutters at 880 px and 12 px at 400 px, the 4/8/12/16/32 spacing scale, 14 px indent, 36 px bar, 28 px row, 14 px top and 16 px side and bottom card padding at 880 px, 8 px radius, and 2 px focus ring without reflow. Check Base, Mantle, and the three text levels. Check peach waiting, blue working, green done, red unresolved, yellow pick, teal reading, mauve agent decision or recommendation, and grey inactive. State color belongs on the dot and state text uses secondary ink. Check the 14 px choice key, textual tags, and normal, off, and quiet buttons.
 
 Step `flow-page-design-removals`: Check each removal against its replacement in the table below. Use the browser and ARIA, not a search of the source or a screenshot alone. Select text on a Result and verify it offers no comment action. Old comment rows remain history in `show`, never reader UI.
 
@@ -60,10 +60,10 @@ Step `flow-page-design-removals`: Check each removal against its replacement in 
 | Description paragraph in the question body | Details for the comparison's supporting text |
 | Side figure and option previews by choices | One deciding Pele figure before choices. Extra figures in Details |
 | All earlier entries open | Earlier in this Stage, closed by default |
-| Masthead and large Stage heading | Goal, Now, Next |
+| Masthead and large Stage heading | Recorded goal and one status line |
 | Question and Stage chips | Needs-you pill and Stages |
 | Overview All Stages and duplicate Topics lists | Stages and one Topics view |
-| Map and its tab strip | Path on Overview and the ticket map next to Progress |
+| Map and its tab strip | Ticket map next to Progress |
 | Separate Progress and observation folds | One Progress disclosure with separate provenance |
 | Context and related notes | Sources on the entry |
 | Jump dialog | Contents on `g` |
@@ -115,5 +115,5 @@ The driver sets the viewport in CSS pixels. Check each fixture separately in bot
 | `results/review`, `review-blocked`, `review-unavailable`, `cards` | 880×1320 | Both | Review outcomes and Cards |
 | `results/prototype`, `prototype-offline`, `attachments` | 880×1320 | Both | Online and unavailable Prototype, captured and missing media |
 | `states/loading`, `unreadable`, `host-stopped`, `update-waiting` | 880×2124 | Both | Loading, unreadable Flow, stopped host, and waiting update |
-| `states/answer`, `answer-next`, `answer-pill`, `answer-n` | 880×2124 | Both | Arriving answer and next question via Next, the pill, and `n` |
+| `states/answer`, `answer-pill`, `answer-n` | 880×2124 | Both | Arriving answer and next question via the pill and `n` |
 | `states/blocker`, `closed`, `empty-stage`, `topics`, `retained` | 880×2124 | Both | Blocker, closed Flow, empty Stage, Topic notes, and retained Stage order |

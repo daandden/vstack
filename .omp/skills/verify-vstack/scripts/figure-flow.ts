@@ -19,7 +19,7 @@ async function command(args: string[], expected = 0) {
   if (code) { const refused = JSON.parse(stdout); assert.equal(refused.ok, false); assert(refused.diagnostics.length > 0); return refused; }
   return JSON.parse(stdout);
 }
-const opened = await command(["open", "--skill", "grill-with-docs", "--title", "Disposable isolated-home figure verification"]);
+const opened = await command(["open", "--goal", "Check the captured figure.", "--status", "Drawing the figure.", "--skill", "grill-with-docs", "--title", "Disposable isolated-home figure verification"]);
 writeFileSync(join(evidence, "open.json"), JSON.stringify(opened, null, 2));
 const store = projectStore(home, root);
 const folder = join(evidence, "export");

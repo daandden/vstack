@@ -690,7 +690,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
     q = shlex.quote
     identity = '--session "$PI_SESSION_ID" --agent main'
     skill = "tune-llm-flow" if args.case == "ratchet" else "implement"
-    open_command = (f'bun {q(str(cli))} open --skill {skill} --title "Disposable Flow questions proof" '
+    open_command = (f'bun {q(str(cli))} open --goal "Compare the proposed changes." --status "Preparing the questions." --skill {skill} --title "Disposable Flow questions proof" '
                     f'--home "$HOME" {identity} > {q(str(out / "open.json"))} && '
                     f'printf "%s" "$PI_SESSION_ID" > {q(str(out / "child-session-id.txt"))}')
     publish_command = (f'bun {q(str(cli))} submit {q(str(out / "contribution.json"))} '
@@ -857,7 +857,7 @@ stageRuntime(coherentRuntime(), runtimePackages(), process.argv[1]);
                     else:
                         flow = json.loads((out / "open.json").read_text())["flow"]
                         reply = {"tool": "bash", "args": {"command":
-                            f"bun {q(str(cli))} open --flow {q(flow)} --skill implement "
+                            f"bun {q(str(cli))} open --flow {q(flow)} --skill implement --status 'Building the change.' "
                             f'--home "$HOME" {identity} > {q(str(follow_open))}'}}
                 elif phase == 0:
                     names = sorted(t.get("function", {}).get("name", t.get("name", "")) for t in body.get("tools", []))

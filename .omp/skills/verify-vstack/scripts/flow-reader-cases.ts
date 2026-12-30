@@ -229,10 +229,9 @@ export async function states(f: Fixture) {
 	}
 	await f.view('host-stopped', height, `${base}#${refs.current}`, async page => {
 		await page.route(versions, route => route.abort());
-		await page.getByText(/Last seen:.*was waiting for you/).filter({ visible: true }).waitFor();
-		await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('host stopped answering', { exact: true }).waitFor();
+		await page.getByRole('status').filter({ hasText: 'The page server stopped.' }).waitFor();
 	});
-	const pages = await Promise.all(themes.flatMap(theme => (['next', 'pill', 'n'] as const).map(async action => ({
+	const pages = await Promise.all(themes.flatMap(theme => (['pill', 'n'] as const).map(async action => ({
 		...await f.openPage(theme, height), theme, action,
 	}))));
 	try {
@@ -244,16 +243,14 @@ export async function states(f: Fixture) {
 			await page.getByText('You: Every new screen', { exact: true }).filter({ visible: true }).waitFor();
 			if (JSON.stringify(before[i]) !== JSON.stringify(await reading(i))) throw Error('An arriving answer moved the reading stop');
 			await unfold(page, /^Later in this Stage/);
-			if (action === 'next') await f.shot('answer', page, theme, { errors, check: async page => {
+			if (action === 'pill') await f.shot('answer', page, theme, { errors, check: async page => {
 				const card = page.locator(`[data-stage-card][data-reading="${refs.current}"]`);
 				await card.getByText('You: Every new screen', { exact: true }).waitFor();
 				await card.getByText('just now', { exact: true }).waitFor();
-				await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('your answer just arrived', { exact: true }).waitFor();
-				await page.getByRole('navigation', { name: 'Flow navigation' }).getByRole('button', { name: 'Needs you · 1 of 1', exact: true }).waitFor();
+				await page.getByRole('navigation', { name: 'Flow navigation' }).getByRole('button', { name: 'Needs you · 1', exact: true }).waitFor();
 				await page.getByRole('button', { name: /^Q8 Should designs use our theme colours/ }).waitFor();
 			} });
-			if (action === 'next') await page.getByLabel('Catch-up').filter({ visible: true }).getByRole('link', { name: /Should designs use our theme colours/ }).click();
-			else if (action === 'pill') await button(page, 'Needs you · 1 of 1').click();
+			if (action === 'pill') await button(page, 'Needs you · 1').click();
 			else await page.keyboard.press('n');
 			await page.waitForURL(url => url.hash === `#${refs.next}`);
 			await f.shot(`answer-${action}`, page, theme, { errors, check: async () => {
@@ -290,9 +287,9 @@ export async function states(f: Fixture) {
 	});
 	f.newProject('quiet-states');
 	const closed = f.open('Closed design'); f.finish(closed); f.close(closed);
-	await f.view('closed', height, closed.live.url, page => page.getByRole('region', { name: 'Overview' }).getByText(/^Closed on /).waitFor());
+	await f.view('closed', height, closed.live.url, page => page.getByLabel('Catch-up').getByText(/^Closed on /).waitFor());
 	const empty = f.open('A new Stage', 'prototype');
-	await f.view('empty-stage', height, `${empty.live.url}#${empty.stage}`, page => page.getByText('This Stage has just started. Nothing is recorded yet.').waitFor());
+	await f.view('empty-stage', height, `${empty.live.url}#${empty.stage}`, page => page.getByLabel('Catch-up').getByText('Reviewing the change.').waitFor());
 	const blocked = f.open('Blocked design');
 	const blockerNow = 'The spec is written and cut into five tickets. Three are built.';
 	const blocker = f.send(blocked, round(blockerNow, q('plan', 'Keep the test plan?')), pick('plan'),

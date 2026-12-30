@@ -27,7 +27,7 @@ test("corrected Results and every entry shape show warnings before original text
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
-    const opened = cli(["open", "--title", "Correction navigation fixture", "--skill", "research"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Correction navigation fixture", "--skill", "research"]);
     const card = { ref: "claim", title: "Original claim", label: "Finding", blocking: false, impact: "Original impact", action: "Read the source", evidence: "Raw evidence remains." };
     const first = cli(["submit"], [
       { ...report("document", "Original report"), summary: "The upload used the public bucket." },
@@ -39,7 +39,7 @@ test("corrected Results and every entry shape show warnings before original text
       { kind: "result", ref: "timeline", shape: "timeline", title: "Timeline", entries: [{ ref: "claim", title: "Original timeline claim", outcome: "noted" }] },
       { kind: "stage", state: "finished" },
     ]);
-    cli(["open", "--flow", opened.flow, "--skill", "implement"]);
+    cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"]);
     const targets = ["document", "cards/claim", "review/claim", "ledger/claim", "table/claim", "code/claim", "timeline/claim"];
     const reason = "Withdraw the earlier conclusion because the source did not establish permission. ".repeat(12) + "<script>alert(1)</script> &amp; https://example.com/workspaces/review/evidence/9f8e7d6c5b4a";
     const sent = cli(["submit"], [
@@ -47,7 +47,7 @@ test("corrected Results and every entry shape show warnings before original text
       ...targets.map((target, i) => ({ kind: "corrects", target: first.refs[target], replacement: `correction-${i}`, reason })),
     ]);
     cli(["submit"], [{ ...report("revised", "Edited correction"), revises: sent.refs["correction-0"] }, { kind: "stage", state: "finished" }]);
-    cli(["open", "--flow", opened.flow, "--skill", "code-review"]);
+    cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "code-review"]);
     const last = cli(["submit"], [report("final", "Current correction"), { kind: "corrects", target: sent.refs["correction-0"], replacement: "final", reason: "The final sample changes the conclusion." }]);
     const page = await context.newPage();
     const errors: string[] = [];

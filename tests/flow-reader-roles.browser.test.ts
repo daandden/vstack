@@ -70,7 +70,7 @@ async function paints(figure: Locator) {
 
 function capture(source: string, focus: string[], caption: string) {
   writeFileSync(join(root, "roles.mmd"), source);
-  const opened = cli(["open", "--skill", "implement", "--title", caption]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", caption]);
   const submitted = cli(["submit"], { version: 1, items: [
     { kind: "attachment", ref: "figure", type: "mermaid", path: "roles.mmd", caption, origin: "Reader role fixture", ...(focus.length ? { focus } : {}) },
     { kind: "result", ref: "result", shape: "document", title: "Role drawing", sections: [{ heading: "Drawing", blocks: [{ figure: "figure" }] }] },

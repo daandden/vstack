@@ -33,7 +33,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
   page.on("pageerror", error => errors.push(error.message));
   try {
     writeFileSync(join(root, "evidence.mmd"), "flowchart TD\n  source[Retain source evidence] --> review[Review before choosing]\n");
-    const opened = cli(["open", "--title", "Question outcome navigation", "--skill", "research"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Question outcome navigation", "--skill", "research"]);
     const first = cli(["submit"], [
       { kind: "attachment", ref: "diagram", type: "mermaid", path: "evidence.mmd", origin: "Local fixture", caption: "Decision evidence" },
       { kind: "result", ref: "evidence", shape: "document", title: "Deployment evidence", attachments: ["diagram"], sections: [{ heading: "Assessment", blocks: [{ prose: "Permission needs an explicit decision." }] }] },
@@ -64,7 +64,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     await summary(q.corrected).waitFor({ timeout: 5000 });
     expect(await summary(q.corrected).innerText()).toContain("Proceed with deployment");
     cli(["submit"], [{ kind: "stage", state: "finished", retire: ["headless", "cancelled", "empty", "timed-out", "open"].map(ref => ({ question: q[ref], reason: `The ${ref} decision remains unsettled.` })) }]);
-    cli(["open", "--flow", opened.flow, "--skill", "implement", "--parent", opened.stage]);
+    cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement", "--parent", opened.stage]);
     const corrected = cli(["submit"], [
       { kind: "reading", ref: "withdrawn", question: q.corrected, reading: { outcome: "ambiguous", unresolved: "Uncertainty is not permission. Ask again before deployment." } },
       { kind: "corrects", target: `${q.corrected}/reading`, replacement: "withdrawn", reason: "The old reading invented permission." },
@@ -186,7 +186,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     expect(await timedOutOutcome.innerText()).toContain("You: Keep the recorded evidence");
     expect(await timedOutOutcome.getByRole("link", { name: "Latest attempt: Q2 in Implement", exact: true }).getAttribute("href")).toBe(`#${timedOutRetry}`);
     expect(await page.locator(`#${q["timed-out"]}`).innerText()).not.toMatch(/\bOpen\b|Not answered|Still to ask/);
-    cli(["open", "--flow", opened.flow, "--skill", "code-review", "--parent", opened.stage]);
+    cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "code-review", "--parent", opened.stage]);
     const continuation = cli(["submit"], [{ kind: "round", now: "The review will check the question again.", questions: [
       question("continuation", branch, "The latest attempt needs a review in the next Stage."),
     ] }]).refs.continuation!;

@@ -99,7 +99,7 @@ test("alias discovery offers historical continuation before a new Flow, and requ
   expect(tree(folder)).toEqual(before);
   const migrated = ok(run(w, ["migrate", found.historical[0].source]));
   expect(ok(run(w, ["find", "ticket:42"])).flow).toBe(migrated.flow);
-  const continued = ok(run(w, ["open", "--flow", "ticket:42", "--skill", "research"]));
+  const continued = ok(run(w, ["open", "--status", "Reviewing the change.", "--flow", "ticket:42", "--skill", "research"]));
   expect(continued.flow).toBe(migrated.flow);
 });
 
@@ -165,7 +165,7 @@ test("an expired migrated Flow cannot be resurrected by its retained historical 
   }
   expect(tree(source)).toEqual(before);
   expect(tree(source)).toEqual(beforeSource);
-  expect(ok(run(w, ["open", "--title", "Explicit new work", "--skill", "research"])).flow).not.toBe(migrated.flow);
+  expect(ok(run(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Explicit new work", "--skill", "research"])).flow).not.toBe(migrated.flow);
 });
 
 test("a structured Grilling page migrates into a Flow with its questions, answers, numbers, times, ids, sources, figures, Topics, and Results", async () => {
@@ -437,7 +437,7 @@ test("an in-flight migrated Stage takes new contributions without changing old Q
   ok(run(w, ["show", "--flow", migrated.flow]));
   const figure = snap.attachments.find((a: any) => a.used_by.includes("q-scope"));
   expect(readFileSync(join(storedFolder(w.home, migrated.flow), figure.file), "utf8")).toBe(SVG);
-  const nextStage = ok(run(w, ["open", "--flow", migrated.flow, "--skill", "research"]));
+  const nextStage = ok(run(w, ["open", "--status", "Reviewing the change.", "--flow", migrated.flow, "--skill", "research"]));
   expect(snap.stages.some((s: any) => s.id === nextStage.stage)).toBe(false);
 });
 

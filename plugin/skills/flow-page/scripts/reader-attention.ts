@@ -12,12 +12,6 @@ export function stageWorkName(flow: Pick<View, "wayfinder">, stage: WorkStage): 
     ?? stage.label;
 }
 
-export function latestStatus(rounds: Iterable<Round>): string | undefined {
-  let latest: Round | undefined;
-  for (const round of rounds) if (!latest || round.seq >= latest.seq) latest = round;
-  return latest?.now;
-}
-
 export function blockerClearLabel(blocker: Pick<Blocker, "tasks">): string {
   const count = new Set(blocker.tasks).size;
   return count ? `unblocks ${count} ${count === 1 ? "task" : "tasks"}` : "clears a blocker";
@@ -45,11 +39,4 @@ export function mergeWaiting<T extends WaitQuestion>(items: T[], blockers: Block
   const seq = (item: typeof queue[number]) => ("q" in item ? rounds.get(item.q.round)?.seq : item.blocker.seq) ?? Infinity;
   queue.sort((a, b) => waitingOrder(a) - waitingOrder(b) || seq(a) - seq(b));
   return { queue, covering, covered, oldest: queue[0], count: queue.length };
-}
-
-export function catchUpNext(waitingTitle: string | undefined, agentName: string | undefined, starting = false) {
-  if (waitingTitle !== undefined) return { actor: "You", action: waitingTitle };
-  if (starting) return { actor: "Agent", action: "is starting this Stage" };
-  if (agentName !== undefined) return { actor: "Agent", action: `working on ${agentName}` };
-  return { action: "Nothing is waiting on you" };
 }

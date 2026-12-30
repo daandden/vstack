@@ -29,7 +29,7 @@ const contribution = () => ({
 });
 
 test("charted Metrics validate and persist points or raw samples without requiring a scalar, preserving scalar deltas", () => {
-  expect(cli(["open", "--skill", "implement", "--title", "Metrics charts"]).code).toBe(0);
+  expect(cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Metrics charts"]).code).toBe(0);
   const input = contribution();
   expect(cli(["validate"], [input])).toMatchObject({ code: 0, json: { ok: true, diagnostics: [] } });
   expect(cli(["submit"], [input]).code).toBe(0);

@@ -29,11 +29,11 @@ test("authored corrections show current non-consent, retained raw words, histori
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
-    const opened = cli(["open", "--title", "Uncertain answer correction", "--skill", "research"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Uncertain answer correction", "--skill", "research"]);
     const first = cli(["submit"], [background("original-background"), topic("original-topic"), { kind: "assumed", ref: "original-assumption", decision: "Keep `captured evidence` for review", pick: "Keep default", why: "Not a user answer" }, { kind: "round", now: "The team has not confirmed whether the shaft is technical.", questions: [{ ref: "permission", title: "May work proceed?", brief: decisionBrief("whether work can proceed"), description: "Is the shaft technical? Evidence is incomplete.", needs: [{ need: "Review uncertainty", kind: "prose" }], options: [{ label: "Proceed", does: "Starts work", gains: ["Progress"], costs: ["Premature action"] }, { label: "Wait", does: "Defers work", gains: ["Evidence first"], costs: ["Delay"] }] }] }]);
     const q = first.refs.permission;
     const close = cli(["submit"], [{ kind: "answer", question: q, response: { status: "answered", text: "possibly a technical shaft, not sure <script>alert(1)</script> &amp;" }, reading: { outcome: "resolved", decision: "Proceed with work", basis: "Misread uncertainty", maps_to: "A" } }, { kind: "close", ref: "original-summary", decisions: [{ question: q, text: "Work is authorized" }] }, { kind: "stage", state: "finished" }]);
-    cli(["open", "--flow", opened.flow, "--skill", "implement"]);
+    cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"]);
     const reason = "The original account inferred permission from uncertainty. ".repeat(12) + "https://example.com/workspaces/review/evidence/9f8e7d6c5b4a <script>alert(1)</script>";
     const targets = [first.refs["original-background"], first.refs["original-topic"], `${q}/context`, first.refs["original-assumption"], `${close.refs["original-summary"]}/${q}`, `${q}/reading`];
     const replacements = ["new-background", "new-topic", "new-context/claim", "new-assumption", `new-summary/${q}`, "withdrawal"];

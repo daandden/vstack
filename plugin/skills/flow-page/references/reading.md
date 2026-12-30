@@ -6,7 +6,7 @@ The Flow title in the bar links to **Overview**. The bar also names the current 
 
 The **Needs you** pill counts open questions and blockers that no question covers in this Flow. Press it to go to the oldest waiting item, even when that item is in another Stage. The pill disappears when nothing waits on you in this Flow.
 
-A link with no fragment opens **Overview**. The **Catch-up** starts with Goal, Now, and Next. The Overview also shows the Matt flow path. Below it, **Needs you** lists everything waiting on you. The Overview then shows **Changed since you last looked**, **Status** with its **Progress** fold, the ticket map when recorded, and **Decided**. Progress keeps authored reports separate from the host's read-only observations.
+A link with no fragment opens **Overview**. Every view starts with the recorded goal, if any, and one status line that says what needs your attention. On the Overview, **Needs you** lists everything waiting on you. The Overview then shows **Changed since you last looked**, **Status** with its **Progress** fold, the ticket map when recorded, and **Decided**. Progress keeps authored reports separate from the host's read-only observations.
 
 A Stage shows one open card. The first waiting question takes precedence over the latest Result. **Earlier in this Stage** and **Later in this Stage** open in place. Records keep their first-publication order. A labelled boundary separates older records whose order was not recorded. Follow a fragment link to open the view and folds that hold its target.
 
@@ -40,7 +40,7 @@ Choose **Enlarge** beside the caption to open a figure. Use **Fit** or a zoom st
 
 Open **Details** for the option descriptions and supporting figures. Open **Why I am asking you** for the reason to ask, the evidence checked, and the reason for a re-ask. **Sources** holds links to Background, Topics, and Results. Earlier attempts keep the exact recorded words separate from the agent's reading. Old `-choices` and `-evidence` fragments still open their targets.
 
-If the host stops answering, the reader keeps the last content and marks Next as **Last seen** until reconnect. A reader update waits if the browser cannot save your reading place.
+If the host stops answering, the reader keeps the last content and shows **The page server stopped** until it reconnects. A reader update waits if the browser cannot save your reading place.
 
 ## Saved Reader comments
 

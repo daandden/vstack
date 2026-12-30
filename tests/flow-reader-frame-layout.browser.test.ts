@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { chromium, type Page } from "playwright-core";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { ENV, git } from "./support/fixture.ts";
 
@@ -37,12 +37,20 @@ const question = (ref: string, again?: string) => ({
 });
 const viewport = { width: 880, height: 1100 };
 const id = (value: string) => `[id="${value}"]`;
+const token = (page: Page, name: string) => page.locator("body").evaluate((body, name) => {
+  const sample = document.createElement("span");
+  sample.style.color = `var(${name})`;
+  body.append(sample);
+  const color = getComputedStyle(sample).color;
+  sample.remove();
+  return color;
+}, name);
 
 for (const colorScheme of ["dark", "light"] as const) {
   test(`The question footer aligns its next action with the frame in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const flow = f.cli(["open", "--skill", "grill-me", "--title", "Publish the release notes"]);
+      const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Publish the release notes"]);
       const asked = f.cli(["submit"], [{ kind: "round", now: "The draft is ready.", questions: [question("draft")] }]);
       const page = await f.browser.newPage({ viewport, colorScheme });
       await page.goto(`${flow.live.url}#${asked.refs.draft}`);
@@ -58,7 +66,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Changed rows disclose in Overview in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const flow = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       f.cli(["submit"], [{ ...doc("Publish the older draft."), ref: "doc" }]);
       const page = await f.browser.newPage({ viewport, colorScheme });
       page.setDefaultTimeout(4000);
@@ -90,7 +98,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     try {
       mkdirSync(join(f.root, "docs", "vstack"), { recursive: true });
       writeFileSync(join(f.root, "docs", "vstack", "ci.md"), `- Flow observation: ${JSON.stringify({ adapter: "http-json", url: provider.url.origin, poll_seconds: 0.1 })}\n`);
-      const flow = f.cli(["open", "--skill", "implement", "--title", "Publish the release notes"]);
+      const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Publish the release notes"]);
       const { refs } = f.cli(["submit"], [
         { kind: "task", ref: "publish", title: "Publish notes" },
         { kind: "blocker", ref: "window", text: "Wait for the publish window.", tasks: ["publish"] },
@@ -121,7 +129,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Finished Stage presents its rounds and the folded attempt chain in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const flow = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const earlier = f.cli(["submit"], [{ kind: "round", now: "The earlier notes are ready for review.", questions: [question("earlier")] }]).refs.earlier!;
       const latest = f.cli(["submit"], [{ kind: "round", now: "The replacement notes are ready for review.", questions: [question("latest", earlier)] }]).refs.latest!;
       f.cli(["submit"], [{ kind: "answer", question: latest, response: { status: "answered", picks: ["A"] } }, { ...doc("Publish the final notes."), ref: "report" }, { kind: "stage", state: "finished" }]);
@@ -142,7 +150,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Finished Stage deep links keep each question attempt and nested target in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const flow = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const earlier = f.cli(["submit"], [{ kind: "round", now: "The earlier notes are ready for review.", questions: [question("earlier")] }]).refs.earlier!;
       const latest = f.cli(["submit"], [{ kind: "round", now: "The replacement notes are ready for review.", questions: [question("latest", earlier)] }]).refs.latest!;
       f.cli(["submit"], [{ kind: "answer", question: latest, response: { status: "answered", picks: ["A"] } }, { kind: "stage", state: "finished" }]);
@@ -165,7 +173,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`An expanded blocker keeps its labels aligned and names the reporting agent in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       f.cli(["submit"], [{
         kind: "task", ref: "release", title: "Publish release notes",
       }, {
@@ -187,7 +195,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Scalar labels follow their bars and tabular values share the heading unit in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const result = f.cli(["submit"], [{
         kind: "result", shape: "metrics", title: "Test run metrics", ref: "metrics", workload: "Three test runs", outcome: "Serial is slower.",
         series: [{ ref: "parallel", label: "Parallel", baseline: true }, { ref: "serial", label: "Serial" }],
@@ -210,7 +218,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Status table headers and visible filter share the frame layout in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const asked = f.cli(["submit"], [{ kind: "round", now: "Three ways are ready to compare.", questions: [question("draft")] }]);
       const result = f.cli(["submit"], [{
         kind: "result", shape: "table", ref: "table", title: "Ways to publish", columns: ["Way", { label: "Status", type: "status" }, "Token scope"],
@@ -224,7 +232,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       const first = table.getByRole("button", { name: "Sort by Way" });
       await first.click();
       const left = (await first.boundingBox())!.x;
-      for (const [column, offset] of [["Status", 216], ["Token scope", 372]] as const) {
+      for (const [column, offset] of [["Status", 220], ["Token scope", 380]] as const) {
         const header = table.getByRole("button", { name: `Sort by ${column}` });
         expect(Math.abs((await header.boundingBox())!.x - left - offset)).toBeLessThanOrEqual(2);
       }
@@ -232,10 +240,10 @@ for (const colorScheme of ["dark", "light"] as const) {
     } finally { await f.close(); }
   });
 
-  test(`Answered and waiting questions keep their record times in ${colorScheme}`, async () => {
+  test(`Only answers show their record times in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const opened = f.cli(["open", "--skill", "grill-me", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Publish the release notes"]);
       const asked = f.cli(["submit"], [{ kind: "round", now: "The draft is ready.", questions: [question("draft")] }]);
       f.cli(["submit"], [{ kind: "round", now: "The final version is ready.", questions: [question("final")] }]);
       const page = await f.browser.newPage({ viewport, colorScheme });
@@ -245,7 +253,8 @@ for (const colorScheme of ["dark", "light"] as const) {
       await outcome.getByText("just now", { exact: true }).waitFor({ timeout: 4000 });
       await page.getByRole("button", { name: /^Later in this Stage/ }).click();
       const later = page.getByRole("button", { name: /Q2 How should we publish the notes\?/ });
-      expect(await later.innerText()).toContain("waiting just now");
+      expect(await later.innerText()).toContain("waiting");
+      expect(await later.innerText()).not.toContain("just now");
       const laterTitle = page.getByRole("button", { name: /^Later in this Stage/ }).getByText("Later in this Stage", { exact: true });
       expect(Number(await laterTitle.evaluate(el => getComputedStyle(el).fontWeight))).toBeGreaterThan(400);
     } finally { await f.close(); }
@@ -254,7 +263,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Timeline names each date and offset only when it changes in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const times = ["2026-11-23T06:10:00Z", "2026-11-23T06:12:00Z", "2026-11-23T06:14:00+02:00", "2026-11-24T06:16:00+02:00"];
       const result = f.cli(["submit"], [{
         kind: "result", shape: "timeline", ref: "timeline", title: "Publication timeline",
@@ -273,7 +282,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Revision comparison puts removed and added lines under the section in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const flow = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const first = f.cli(["submit"], [{ ...doc("Publish the older draft."), ref: "doc" }]);
       f.cli(["submit"], [{ ...doc("Publish the approved copy."), revises: first.refs.doc }]);
       const page = await f.browser.newPage({ viewport, colorScheme });
@@ -290,20 +299,11 @@ for (const colorScheme of ["dark", "light"] as const) {
       expect(await select.evaluate(el => getComputedStyle(el).fontSize)).toBe("14px");
       const note = comparison.getByText(/^Only changed parts/);
       const open = comparison.getByRole("link", { name: /^Open revision 1/ });
-      const crumb = page.getByRole("navigation", { name: "Flow navigation" }).getByText("Research", { exact: true });
-      const secondaryInk = await crumb.evaluate(el => getComputedStyle(el).color);
+      const secondaryInk = await token(page, "--color-subtext1");
       expect(await open.evaluate(el => getComputedStyle(el).color)).toBe(secondaryInk);
       const selectBox = (await select.boundingBox())!;
       const paint = await select.evaluate(el => getComputedStyle(el).borderTopColor);
-      const reference = await select.evaluate(el => {
-        const sample = document.createElement("span");
-        sample.style.color = "var(--color-surface1)";
-        el.append(sample);
-        const color = getComputedStyle(sample).color;
-        sample.remove();
-        return color;
-      });
-      expect(paint).toBe(reference);
+      expect(paint).toBe(await token(page, "--color-surface1"));
       expect((await note.boundingBox())!.y - selectBox.y - selectBox.height).toBeLessThanOrEqual(4);
       const sign = edit.getByText("−", { exact: true });
       expect(Math.round((await sign.boundingBox())!.x - (await heading.boundingBox())!.x)).toBe(112);
@@ -316,7 +316,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Result entry rows keep the tag column and the frame's spacing in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const { refs } = f.cli(["submit"], [
         { kind: "result", shape: "ledger", ref: "ledger", title: "What is proven", entries: [
           { claim: "A read-only token cannot upload", status: "confirmed", evidence: "Upload refused.", missing_proof: "None.", consequence: "Build can use it." },
@@ -367,7 +367,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Document sections, tables and Metrics keep the frame's spacing and type in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const { refs } = f.cli(["submit"], [
         { kind: "result", shape: "document", ref: "doc", title: "Release notes", sources: ["Release guide"], sections: [
           { heading: "What changes", blocks: [{ prose: "New work uses the guide." }, { list: ["The recipe names the guide.", "A skill reads designs."] }] },
@@ -455,7 +455,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Quiz and Demo keep the frame's leads, labels and controls in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const { refs } = f.cli(["submit"], [
         { kind: "result", shape: "quiz", ref: "quiz", title: "Check the release", questions: [
           { ref: "who", prompt: "1. Who reads the live design?", choices: [{ ref: "one", label: "One skill" }, { ref: "every", label: "Every step" }], answer: { choice: "one" }, explanation: "The other steps use the copy." },
@@ -493,16 +493,16 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`Overview blocker, host notice and Topics align with the frame in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
-      const opened = f.cli(["open", "--skill", "research", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       f.cli(["submit"], [{ kind: "task", ref: "release", title: "Publish release notes" }, { kind: "blocker", ref: "approval", text: "confirm the release window", tasks: ["release"] }]);
       const page = await f.browser.newPage({ viewport, colorScheme });
       page.setDefaultTimeout(4000);
       await page.goto(opened.live.url);
-      await page.getByRole("region", { name: "Needs you · 1" }).getByRole("button", { name: /blocked just now/ }).waitFor();
+      await page.getByRole("region", { name: "Needs you · 1" }).getByRole("button", { name: /blocked/ }).waitFor();
       await page.route(new URL("versions", opened.live.url).href, route => route.abort());
-      const notice = page.getByRole("status").filter({ hasText: "The Local Flow host stopped answering." });
+      const notice = page.getByRole("status").filter({ hasText: "The page server stopped." });
       await notice.waitFor({ timeout: 8000 });
-      const goal = page.getByRole("region", { name: "Overview", exact: true }).getByText("Goal", { exact: true });
+      const goal = page.getByLabel("Catch-up").getByText(/^Goal:/);
       expect(Math.round((await notice.locator('[aria-hidden="true"]').first().boundingBox())!.x - (await goal.boundingBox())!.x)).toBe(0);
       await page.unroute(new URL("versions", opened.live.url).href);
       f.cli(["submit"], [{ kind: "topic", ref: "notes", title: "Release checklist", summary: "Check before release.", body: "Check the publish window first.", sources: ["Local release notes"] }]);
@@ -519,7 +519,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     const f = await fixture();
     try {
       writeFileSync(join(f.root, "evidence.txt"), "Captured capacity evidence\n");
-      const opened = f.cli(["open", "--skill", "grill-me", "--title", "Publish the release notes"]);
+      const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Publish the release notes"]);
       const { refs } = f.cli(["submit"], [
         { kind: "topic", ref: "notes", title: "Release checklist", summary: "Check before release.", body: "Check the publish window first.", sources: ["Local release notes"] },
         { kind: "attachment", ref: "capture", type: "file", path: "evidence.txt", caption: "Capacity evidence", origin: "Owned fixture" },
@@ -533,21 +533,13 @@ for (const colorScheme of ["dark", "light"] as const) {
       const page = await f.browser.newPage({ viewport, colorScheme });
       page.setDefaultTimeout(4000);
       const ink = (target: ReturnType<typeof page.getByText>) => target.evaluate(el => getComputedStyle(el).color);
-      const token = (name: string) => page.locator("body").evaluate((body, name) => {
-        const sample = document.createElement("span");
-        sample.style.color = `var(${name})`;
-        body.append(sample);
-        const color = getComputedStyle(sample).color;
-        sample.remove();
-        return color;
-      }, name);
       await page.goto(`${opened.live.url}#${refs.doc}`);
       const asked = page.locator(id(refs.doc!)).locator(":scope > header").getByText("Asked in", { exact: true }).locator("..");
       const links = asked.getByRole("link");
       await links.first().waitFor();
       await page.mouse.move(0, 0);
       expect(await links.allTextContents()).toEqual(["Q1 →", "Q2 →"]);
-      const [secondary, meta, overlay] = [await token("--color-subtext1"), await token("--color-subtext0"), await token("--color-overlay0")];
+      const [secondary, meta, overlay] = [await token(page, "--color-subtext1"), await token(page, "--color-subtext0"), await token(page, "--color-overlay0")];
       expect(new Set([secondary, meta, overlay]).size).toBe(3);
       const seen: Record<string, unknown> = {
         askedLabel: await ink(asked.getByText("Asked in", { exact: true })),

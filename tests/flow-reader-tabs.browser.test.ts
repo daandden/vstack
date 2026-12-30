@@ -85,9 +85,9 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
   const project = join(root, "regional-service-catalogue");
   mkdirSync(project);
   git(project, "init", "-q");
-  const openStage = (args: string[]) => cli(["open", ...args], undefined, project);
+  const openStage = (args: string[]) => cli(["open", "--status", "Reviewing the change.", ...args], undefined, project);
   const send = (s: { flow: string; stage: string }, items: object[]) => submit(s.flow, s.stage, items, project);
-  const opened = openStage(["--skill", "implement", "--title", title, "--ticket", "571"]);
+  const opened = openStage(["--skill", "implement", "--title", title, "--goal", "Check the release before shipping.", "--ticket", "571"]);
   send(opened, [{
     kind: "wayfinder",
     tickets: [{ id: "571", title: work, url: "https://tracker.example.test/issues/571", state: "claimed", blockers: [] }],
@@ -123,7 +123,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
     const bar = page.getByRole("navigation", { name: "Flow navigation", exact: true });
     await waitForReaderLayout(page);
     const overview = bar.getByRole("link", { name: title, exact: true });
-    const pill = bar.getByRole("button", { name: /^Needs you.*of 25$/ });
+    const pill = bar.getByRole("button", { name: /^Needs you · 25$/ });
     const stages = stagesButton(page);
     const jump = contentsButton(page);
     expect(await overview.getAttribute("href")).toBe("#overview");
@@ -181,10 +181,10 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
 }, 120_000);
 
 test("Stages lists this task, waiting work, and finished Stages by ticket", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Separate finished rollout work"]);
-  const start = (ticket?: string) => cli(["open", "--skill", "research", "--flow", opened.flow, ...(ticket ? ["--ticket", ticket] : [])]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Separate finished rollout work"]);
+  const start = (ticket?: string) => cli(["open", "--status", "Reviewing the change.", "--skill", "research", "--flow", opened.flow, ...(ticket ? ["--ticket", ticket] : [])]);
   const closed = start("501");
-  const closedAgain = cli(["open", "--skill", "implement", "--flow", opened.flow, "--ticket", "501"]);
+  const closedAgain = cli(["open", "--status", "Reviewing the change.", "--skill", "implement", "--flow", opened.flow, "--ticket", "501"]);
   const ticketless = start();
   const ticketTitle = "Verify rollout readiness";
   submit(opened.flow, opened.stage, [{
@@ -216,13 +216,13 @@ test("Stages lists this task, waiting work, and finished Stages by ticket", asyn
 }, 120_000);
 
 test("Stage tabs show each Stage's own content in first-publication order under a sticky header", async () => {
-  const a = cli(["open", "--skill", "grill-me", "--title", "Reading by Stage"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Reading by Stage"]);
   const first = submit(a.flow, a.stage, [
     { kind: "background", title: "Why tabs", summary: "Context.", sections: [{ heading: "Today", body: "One page." }], sources: ["GLOSSARY.md"] },
     { kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "Keep the first choice?")] },
   ]);
   submit(a.flow, a.stage, [{ kind: "answer", question: first.refs.q1, response: { status: "answered", picks: ["A"] } }]);
-  const b = cli(["open", "--skill", "research", "--flow", a.flow, "--parent", a.stage]);
+  const b = cli(["open", "--status", "Reviewing the change.", "--skill", "research", "--flow", a.flow, "--parent", a.stage]);
   const research = submit(b.flow, b.stage, [doc("doc", "Research findings", 20)]);
   const second = submit(a.flow, a.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q2", "Keep the second choice?")] }]);
   const stageA = a.stage, stageB = b.stage;
@@ -319,7 +319,7 @@ test("Stage tabs show each Stage's own content in first-publication order under 
 }, 120_000);
 
 test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading destinations", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Long decision history"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Long decision history"]);
   const assumed = (ref: string, decision: string) => ({ kind: "assumed", ref, decision, pick: "Keep the existing choice", why: "The agreed behavior stays unchanged." });
   const first = submit(opened.flow, opened.stage, [
     { kind: "background", ref: "context", title: "Deployment context", summary: "Context.", sections: [{ heading: "Today", body: "One route." }], sources: ["GLOSSARY.md"] },
@@ -334,7 +334,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     { kind: "answer", question: second.retry, response: { status: "answered", picks: ["A"] } },
     { kind: "stage", state: "finished", retire: [{ question: first.cross, reason: "Continue in a later Stage." }] },
   ]);
-  const later = cli(["open", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
+  const later = cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
   const third = submit(later.flow, later.stage, [{ kind: "round", now: "The deployment route is settled and the fallback still needs a decision.", questions: [question("retry", "Revisit the fallback?", first.cross)] }]).refs;
   const page = await browser.newPage({ viewport: { width: 800, height: 900 } });
   try {
@@ -391,7 +391,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
 }, 120_000);
 
 test("a fresh bare link opens the Flow's current decision queue before choosing a Stage", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Production failover decisions"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Production failover decisions"]);
   const first = submit(opened.flow, opened.stage, [{ kind: "round", now: "The initial failover review is ready.", questions: [
     question("prior", "Keep the existing failover?"),
     question("settled", "Keep the release freeze?"),
@@ -406,7 +406,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     question("fresh", "Add the [follow-up report](#report) for `AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion`?"),
   ] }]).refs;
   submit(opened.flow, opened.stage, [{ kind: "answer", question: next.reply, response: { status: "answered", text: "Who receives the alert?" }, reading: { outcome: "question", unresolved: "Name the on-call team." } }]);
-  const research = cli(["open", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
+  const research = cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
   const second = submit(research.flow, research.stage, [{ kind: "round", now: "The retention review needs an owner.", questions: [
     question("retention", "Assign the retention review?"),
   ] }]).refs;
@@ -428,9 +428,8 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     const report = fresh!.getByRole("link");
     expect(await report.getAttribute("href")).toBe(`#${next.fresh}`);
     expect(await fresh!.getByRole("button").locator("code").textContent()).toBe("AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion");
-    const time = retry!.locator("time[datetime]");
-    expect(await time.innerText()).toMatch(/just now|\bago$/);
-    expect(Date.parse((await time.getAttribute("datetime"))!)).toBeGreaterThan(0);
+    expect(await retry!.getByRole("button").innerText()).toContain("waiting");
+    expect(await retry!.locator("time").count()).toBe(0);
     await capture(page, "overview-decisions-1280", true);
     await page.setViewportSize({ width: 320, height: 900 });
     await page.emulateMedia({ colorScheme: "dark" });
@@ -467,7 +466,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
 }, 30_000);
 
 test("with no open question the page opens on Overview", async () => {
-  const a = cli(["open", "--skill", "grill-me", "--title", "Nothing open"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Nothing open"]);
   submit(a.flow, a.stage, [doc("doc", "Settled findings")]);
   const context = await browser.newContext({ viewport: { width: 1280, height: 700 } });
   try {
@@ -520,7 +519,7 @@ test("old migrated tab fragments open their Stage's tab", async () => {
 }, 120_000);
 
 test("old Topics fragments open the Topics view", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Old Topics link"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Old Topics link"]);
   const page = await browser.newPage();
   try {
     for (const fragment of ["overview:topics", "overview:topics-row", "tab-topics"]) {
@@ -532,7 +531,7 @@ test("old Topics fragments open the Topics view", async () => {
 });
 
 test("n and k keep their place when the preceding question is inside Earlier", async () => {
-  const a = cli(["open", "--skill", "grill-me", "--title", "Tab end"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Tab end"]);
   const long = doc("long", "Long findings", 12);
   const round = submit(a.flow, a.stage, [long, { kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "Keep the first choice?"), question("q2", "Keep the second choice?")] }]);
   const { q1, q2 } = round.refs;
@@ -564,9 +563,9 @@ test("n and k keep their place when the preceding question is inside Earlier", a
 }, 120_000);
 
 test("n stays in the Focused Stage and wraps after Map links, fragments, h, and l", async () => {
-  const a = cli(["open", "--skill", "wayfinder", "--ticket", "410", "--title", "Parallel tickets"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--ticket", "410", "--title", "Parallel tickets"]);
   const first = submit(a.flow, a.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "First route?"), question("q2", "Second route?")] }]).refs;
-  const b = cli(["open", "--skill", "wayfinder", "--ticket", "411", "--flow", a.flow]);
+  const b = cli(["open", "--status", "Reviewing the change.", "--skill", "wayfinder", "--ticket", "411", "--flow", a.flow]);
   const second = submit(b.flow, b.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "Newer first route?"), question("q2", "Newer second route?")] }]).refs;
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
@@ -645,10 +644,10 @@ test("n stays in the Focused Stage and wraps after Map links, fragments, h, and 
 }, 120_000);
 
 test("n stays put and explains when the Focused Stage has no open questions", async () => {
-  const a = cli(["open", "--skill", "wayfinder", "--title", "Settled ticket"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Settled ticket"]);
   const settled = submit(a.flow, a.stage, [doc("doc", "Settled findings"), { kind: "round", now: "The routing options are ready for review.", questions: [question("q", "Settled route?")] }]).refs;
   submit(a.flow, a.stage, [{ kind: "answer", question: settled.q, response: { status: "answered", picks: ["A"] } }]);
-  const b = cli(["open", "--skill", "wayfinder", "--flow", a.flow]);
+  const b = cli(["open", "--status", "Reviewing the change.", "--skill", "wayfinder", "--flow", a.flow]);
   submit(b.flow, b.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q", "Other ticket route?")] }]);
   const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
   try {
@@ -666,7 +665,7 @@ test("n stays put and explains when the Focused Stage has no open questions", as
 }, 120_000);
 
 test("Overview and Topics use Flow-wide n order while Stage tabs keep the existing eligibility rules", async () => {
-  const a = cli(["open", "--skill", "wayfinder", "--title", "Eligible ticket questions"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Eligible ticket questions"]);
   const first = submit(a.flow, a.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [
     question("open", "First open route?"), question("settled", "Settled route?"), question("stale", "Earlier route?"),
   ] }]).refs;
@@ -674,12 +673,12 @@ test("Overview and Topics use Flow-wide n order while Stage tabs keep the existi
     { kind: "answer", question: first.settled, response: { status: "answered", picks: ["A"] } },
     { kind: "round", now: "The routing options are ready for review.", questions: [question("again", "Revised route?", first.stale)] },
   ]).refs.again;
-  const b = cli(["open", "--skill", "wayfinder", "--flow", a.flow]);
+  const b = cli(["open", "--status", "Reviewing the change.", "--skill", "wayfinder", "--flow", a.flow]);
   const newest = submit(b.flow, b.stage, [
     { kind: "topic", title: "Navigation context", summary: "Parallel tickets.", body: "Each ticket has its own Stage.", sources: ["GLOSSARY.md"] },
     { kind: "round", now: "The routing options are ready for review.", questions: [question("q", "Newest route?")] },
   ]).refs.q;
-  const finished = cli(["open", "--skill", "research", "--flow", a.flow]);
+  const finished = cli(["open", "--status", "Reviewing the change.", "--skill", "research", "--flow", a.flow]);
   const retired = submit(finished.flow, finished.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q", "Deferred route?")] }]).refs.q;
   submit(finished.flow, finished.stage, [
     { kind: "close", decisions: [{ question: retired, text: "Deferred until another ticket." }] },
@@ -728,10 +727,10 @@ test("Overview and Topics use Flow-wide n order while Stage tabs keep the existi
 }, 120_000);
 
 test("at 360px the bar stays one row without page overflow and fragments clear it", async () => {
-  const a = cli(["open", "--skill", "grill-me", "--title", "Many Stages"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Many Stages"]);
   let last = a;
   for (const skill of ["research", "to-spec", "to-tickets", "code-review", "maintain-app-verification", "open-pr", "babysit"]) {
-    last = cli(["open", "--skill", skill, "--flow", a.flow, "--parent", a.stage]);
+    last = cli(["open", "--status", "Reviewing the change.", "--skill", skill, "--flow", a.flow, "--parent", a.stage]);
     submit(last.flow, last.stage, [doc("doc", `${skill} findings`)]);
   }
   const many = submit(last.flow, last.stage, [doc("long", "Long findings", 20), { kind: "round", now: "The routing options are ready for review.", questions: Array.from({ length: 16 }, (_, i) => question(`q${i}`, `Ship part ${i + 1}?`)) }]).refs;
@@ -766,7 +765,7 @@ test("at 360px the bar stays one row without page overflow and fragments clear i
 }, 120_000);
 
 test("Stages keys move focus without changing the view until the user chooses a row", async () => {
-  const a = cli(["open", "--skill", "research", "--title", "Navigate the Stages"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Navigate the Stages"]);
   const page = await browser.newPage();
   try {
     await page.goto(a.live.url);
@@ -797,7 +796,7 @@ test("Stages keys move focus without changing the view until the user chooses a 
 });
 
 test("Escape returns focus to the Stages trigger after keyboard opening", async () => {
-  const a = cli(["open", "--skill", "research", "--title", "Stages focus return"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Stages focus return"]);
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -821,7 +820,7 @@ test("Escape returns focus to the Stages trigger after keyboard opening", async 
 
 
 test("Map shortcuts ignore editable controls and modified keys", async () => {
-  const a = cli(["open", "--skill", "research", "--title", "Typing with Map"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Typing with Map"]);
   const context = await browser.newContext();
   try {
     const page = await context.newPage();

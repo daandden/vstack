@@ -40,8 +40,8 @@ function cli(args: string[], items?: object[]): Receipt {
 	if (receipt.live && !receipt.live.url) throw Error(`${args[0]}: ${JSON.stringify(receipt.live)}`);
 	return receipt;
 }
-const open = (title: string, skill = 'grill-with-docs') => cli(['open', '--skill', skill, '--title', title]);
-const stage = (flow: Receipt, skill: string, ...args: string[]) => cli(['open', '--flow', flow.flow, '--skill', skill, ...args]);
+const open = (title: string, skill = 'grill-with-docs', goal = title, status = 'Reviewing the change.') => cli(['open', '--skill', skill, '--title', title, '--goal', goal, '--status', status]);
+const stage = (flow: Receipt, skill: string, ...args: string[]) => cli(['open', '--status', 'Reviewing the change.', '--flow', flow.flow, '--skill', skill, ...args]);
 const send = (flow: Receipt, ...items: object[]) => cli(['submit', '--flow', flow.flow, '--stage', flow.stage], items).refs;
 const finish = (flow: Receipt) => send(flow, { kind: 'stage', state: 'finished' });
 const close = (flow: Receipt) => cli(['close', '--flow', flow.flow]);
@@ -132,7 +132,7 @@ const shot = async (name: string, page: Page, theme: typeof themes[number], { ke
 	try {
 		await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
 		const { root: dom } = await cdp.send('DOM.getDocument');
-		for (const selector of ['[data-stage-card] h2', 'main h1', 'main h2', '.catch-up-line', '[data-stage-card] p', '.pill-long']) {
+		for (const selector of ['[data-stage-card] h2', 'main h1', 'main h2', '.catch-up [role=status]', '[data-stage-card] p', '.needs-you']) {
 			const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: dom.nodeId, selector });
 			if (nodeId) fonts[selector] = (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts;
 		}

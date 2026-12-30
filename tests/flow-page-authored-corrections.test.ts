@@ -33,8 +33,8 @@ function world() {
     expect(run.code).toBe(0);
     return JSON.parse(run.stdout) as T;
   };
-  const opened = ok(["open", "--title", "Authored correction fixture", "--skill", "research"]);
-  return { cli, ok, opened, home, content: () => flowContent(home, home, opened.flow), shown: () => ok<Snapshot>(["show", "--flow", opened.flow]), next: () => ok(["open", "--flow", opened.flow, "--skill", "implement"]) };
+  const opened = ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Authored correction fixture", "--skill", "research"]);
+  return { cli, ok, opened, home, content: () => flowContent(home, home, opened.flow), shown: () => ok<Snapshot>(["show", "--flow", opened.flow]), next: () => ok(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"]) };
 }
 const resolved = { outcome: "resolved", decision: "Proceed with work", basis: "Misread uncertainty as permission", maps_to: "A" };
 const withdrawn = { outcome: "ambiguous", unresolved: "The user did not authorize work. Ask again if the decision is needed." };
@@ -141,7 +141,7 @@ test("reading chains retain their history, reject orphan readings and renewed co
   const before = w.shown();
   expect(w.cli(["submit"], [{ kind: "reading", question: first.refs.permission, reading: withdrawn }]).code).toBe(1);
   expect(w.shown()).toEqual(before);
-  w.ok(["reopen", "--flow", first.flow, "--skill", "implement"]);
+  w.ok(["reopen", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement"]);
   expect(w.cli(["submit"], [{ kind: "reading", question: first.refs.permission, reading: withdrawn }]).code).toBe(1);
   const sent = w.ok(["submit"], [{ kind: "reading", ref: "withdrawal", question: first.refs.permission, reading: withdrawn }, { kind: "corrects", target: `${first.refs.permission}/reading`, replacement: "withdrawal", reason: "Withdraw authorization" }, { kind: "stage", state: "finished" }]);
   w.next();

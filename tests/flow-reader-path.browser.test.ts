@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { editStoredFlow } from "./support/flow-store.ts";
+import { question, round } from "./support/flow-page-fixture.ts";
+import { actThroughReader } from "./support/reader-agent.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser } from "playwright-core";
@@ -33,91 +36,54 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("the Overview Catch-up shows the recorded Matt path and omits it off-path", async () => {
-  const grill = cli(["open", "--skill", "grill-with-docs", "--title", "Matt path map"]);
-  cli(["submit", "--flow", grill.flow, "--stage", grill.stage], [{ kind: "stage", state: "finished" }]);
-  const spec = cli(["open", "--skill", "to-spec", "--flow", grill.flow]);
-  cli(["submit", "--flow", spec.flow, "--stage", spec.stage], [{ kind: "stage", state: "finished" }]);
-  cli(["open", "--skill", "to-tickets", "--flow", grill.flow]);
-  const offPath = cli(["open", "--skill", "research", "--title", "Off-path findings"]);
-  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+test("the first render, a live update and a fresh render use the same goal and status without saving reading state", async () => {
+  const opened = cli(["open", "--skill", "implement", "--title", "Release", "--goal", "Publish the report.", "--status", "Reviewing the draft."]);
+  const page = await browser.newPage({ viewport: { width: 880, height: 720 } });
+  const server = await browser.newPage({ javaScriptEnabled: false });
+  page.setDefaultTimeout(4000);
   try {
-    const page = await context.newPage();
-    await page.goto(grill.live.url);
-    await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
-    const path = page.getByRole("navigation", { name: "Matt flow path" });
-    await path.waitFor();
-    expect(await path.locator("[data-path-step]").evaluateAll((els) => els.map((el) => [el.getAttribute("data-path-step"), el.getAttribute("data-state")]))).toEqual([
-      ["grill", "finished"], ["to-spec", "finished"], ["to-tickets", "in-progress"], ["implement-spec", "to-come"],
-    ]);
-    expect(await path.locator('[aria-current="step"]').getAttribute("data-path-step")).toBe("to-tickets");
-    const active = path.locator('[aria-current="step"]');
-    expect(await active.getByRole("link").getAttribute("aria-description")).toBe("In progress");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    await path.getByRole("link", { name: "Grill with docs" }).focus();
-    await page.keyboard.press("Enter");
-    await page.locator(`#${grill.stage}`).waitFor();
-    await page.goto(offPath.live.url);
-    await page.getByRole("navigation", { name: "Flow navigation", exact: true }).waitFor();
-    expect(await path.count()).toBe(0);
-    expect(await page.locator("#overview").textContent()).toContain("Research");
-  } finally { await context.close(); }
-}, 120_000);
-
-test("the finished ticket path keeps the connector between spec and tickets", async () => {
-  const grill = cli(["open", "--skill", "grill-with-docs", "--title", "Shipped ticket path"]);
-  const finish = () => cli(["submit"], [{ kind: "stage", state: "finished" }]);
-  finish();
-  for (const skill of ["to-spec", "to-tickets", "implement-spec"]) {
-    cli(["open", "--skill", skill, "--flow", grill.flow]);
-    finish();
-  }
-  const connectors = [];
-  for (const colorScheme of ["light", "dark"] as const) {
-    const page = await browser.newPage({ colorScheme, viewport: { width: 880, height: 1100 } });
-    try {
-      await page.goto(grill.live.url);
-      const path = page.getByRole("navigation", { name: "Matt flow path" });
-      const tickets = path.locator('[data-path-step="to-tickets"]');
-      connectors.push(await tickets.evaluate(el => getComputedStyle(el, "::before").borderBlockStartWidth));
-    } finally { await page.close(); }
-  }
-  expect(connectors).toEqual(["1px", "1px"]);
+    const heading = (p: typeof page) => p.getByLabel("Catch-up", { exact: true });
+    await server.goto(opened.live.url);
+    expect(await heading(server).getByText("Goal: Publish the report.").isVisible()).toBe(true);
+    expect(await heading(server).getByRole("status").innerText()).toBe("Reviewing the draft. Nothing is waiting on you.");
+    await page.goto(opened.live.url);
+    await page.waitForFunction(() => "flowReaderAgent" in window);
+    expect(await heading(page).innerText()).toEqual(await heading(server).innerText());
+    const receipt = cli(["submit"], [round(question("route"))]);
+    await heading(page).getByText("You decide.").waitFor();
+    await server.reload();
+    expect(await heading(page).innerText()).toEqual(await heading(server).innerText());
+    expect(await page.getByRole("navigation", { name: "Matt flow path" }).count()).toBe(0);
+    await actThroughReader(page, "Needs you · 1", "press");
+    await page.getByRole("heading", { name: "Which route?" }).waitFor();
+    for (const width of [880, 400]) {
+      await page.setViewportSize({ width, height: 760 });
+      const card = page.locator("[data-stage-card]:visible");
+      expect(await card.evaluate(el => [el.getBoundingClientRect().x, el.getBoundingClientRect().width, getComputedStyle(el).borderRadius])).toEqual(width === 880 ? [24, 832, "8px"] : [12, 376, "8px"]);
+      expect(await heading(page).getByText("Goal: Publish the report.").isVisible()).toBe(true);
+      expect(await page.getByText(/waiting (just now|\d+ min)/).count()).toBe(0);
+    }
+    await page.goto(`${opened.live.url}#topics`);
+    await page.getByRole("region", { name: "Topic notes" }).waitFor();
+    expect(await heading(page).getByText("You decide.").isVisible()).toBe(true);
+    expect(cli(["show", "--flow", opened.flow]).revision).toBe(receipt.revision);
+  } finally { await page.close(); await server.close(); }
 });
 
-test("repeated Matt path Stages have distinct labels and nonoverlapping compact links", async () => {
-  const first = cli(["open", "--skill", "implement", "--title", "Repeated implement Stages"]);
-  cli(["submit", "--flow", first.flow, "--stage", first.stage], [{ kind: "stage", state: "finished" }]);
-  const second = cli(["open", "--skill", "implement", "--flow", first.flow]);
-  cli(["submit", "--flow", second.flow, "--stage", second.stage], [{ kind: "stage", state: "finished" }]);
-  const third = cli(["open", "--skill", "implement", "--flow", first.flow]);
-  for (const [width, showStageCrumb] of [[320, false], [1280, true]] as const) {
-    const context = await browser.newContext({ viewport: { width, height: 900 } });
-    try {
-      const page = await context.newPage();
-      await page.goto(first.live.url);
-      const navigation = page.getByRole("navigation", { name: "Flow navigation", exact: true });
-      await navigation.waitFor();
-      const step = page.locator('[data-path-step="implement"]');
-      const links = step.getByRole("link");
-      expect(await links.allTextContents()).toEqual(["Implement", "Implement 2", "Implement 3"]);
-      expect(await links.evaluateAll(els => els.map(el => el.getAttribute("aria-description")))).toEqual(["Finished", "Finished", "In progress"]);
-      expect(await links.evaluateAll((els) => {
-        const rects = els.map((el) => el.getBoundingClientRect());
-        return rects.every((r, i) => rects.slice(i + 1).every((s) => r.bottom <= s.top || s.bottom <= r.top || r.right <= s.left || s.right <= r.left));
-      })).toBe(true);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-      for (const [index, stage] of [[2, second], [3, third]] as const) {
-        const label = `Implement ${index}`;
-        await step.getByRole("link", { name: label, exact: true }).click();
-        expect(new URL(page.url()).hash).toBe(`#${stage.stage}`);
-        await page.getByRole("region", { name: label, exact: true }).and(page.locator(`#${stage.stage}`)).waitFor();
-        expect(await navigation.getByText(label, { exact: true }).isVisible()).toBe(showStageCrumb);
-        if (index === 2) {
-          await navigation.locator('a[href="#overview"]').click();
-          await step.waitFor();
-        }
-      }
-    } finally { await context.close(); }
-  }
-}, 120_000);
+test("old work has no invented goal or sentence and an added goal does not close the row", async () => {
+  const opened = cli(["open", "--skill", "research", "--title", "History", "--goal", "Read the report.", "--status", "Checking."]);
+  editStoredFlow(home, opened.flow, state => { delete state.flow.goal; delete state.stages[0]!.status; });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  try {
+    await page.goto(opened.live.url);
+    const head = page.getByLabel("Catch-up");
+    expect(await head.innerText()).toBe("Nothing is waiting on you.");
+    const progress = page.getByRole("button", { name: /^Progress/ });
+    await progress.click();
+    cli(["submit"], [{ kind: "goal", text: "Read the report." }]);
+    await head.getByText("Goal: Read the report.").waitFor();
+    expect(await progress.getAttribute("aria-expanded")).toBe("true");
+    expect(await progress.evaluate(el => el === document.activeElement)).toBe(true);
+  } finally { await page.close(); }
+});

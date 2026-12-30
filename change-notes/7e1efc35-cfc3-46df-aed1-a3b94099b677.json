@@ -2,6 +2,7 @@
   "schema": 1,
   "level": "patch",
   "entries": [
-    "The Flow page shows only the current Flow. The All tasks page is gone. Existing Flow links still open their Flow."
+    "The Flow page shows only the current Flow. The All tasks page is gone. Existing Flow links still open their Flow.",
+    "Every Flow view shows the recorded goal and one status line. Start a Flow with --goal and give every new Stage its first sentence with --status. Older Flows can add a missing goal without changing their entries."
   ]
 }

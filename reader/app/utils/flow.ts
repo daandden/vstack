@@ -1,8 +1,9 @@
 import type { Attachment, QuestionView, ResultView, StageView, View } from "#flow/model.ts";
 import type { Runtimes } from "#flow/live.ts";
 import type { Content, Observations } from "#flow/host-api.ts";
-import { latestStatus, mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
-import { inline } from "./format";
+import { mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
+import { inline, shortReadingTime } from "./format";
+import { statusLine } from "./page";
 
 export type { Attachment, QuestionView, ResultView, StageView, Runtimes, Observations, Content };
 export { stageWorkName };
@@ -98,7 +99,7 @@ export function flowOf({ next, reading, ...content }: Content) {
     decided,
     stageEntries,
     rounds,
-    catchUp: { goal: index.flow.title, now: latestStatus(rounds.values()), agent: activeStage },
+    activeStage,
     stageless,
     topicNotes: index.topics.filter(topic => {
       const entry = byId.get(topic.id);
@@ -120,6 +121,32 @@ export function flowOf({ next, reading, ...content }: Content) {
     progressLists: projectProgress(index.progress),
   };
 }
+
+export function pageFor(flow: Flow, tab: string, selected: string | undefined, offline: boolean) {
+  const stage = flow.stage.get(tab);
+  const view = stage ? stageWorkName(flow, stage) : tab === "topics" ? "Topics" : "Overview";
+  const last = flow.lifecycle.at(-1);
+  const closed = last?.event === "closed" ? `Closed on ${shortReadingTime(last.time)}.` : undefined;
+  const waiting = flow.waiting;
+  const focused = selected && flow.question.get(selected);
+  const question = focused && focused.open ? focused : waiting.byStage.get(tab)?.items[0]?.q ?? waiting.items[0]?.q;
+  const blocker = waiting.queue.find(item => "blocker" in item);
+  const owner = stage ?? flow.activeStage ?? flow.stages.at(-1);
+  const status = statusLine({
+    offline, closed,
+    blocker: blocker && { sentence: blocker.blocker.text },
+    question: question && { sentence: flow.rounds.get(question.round)?.now },
+    review: owner?.status?.verdict && owner.results.some(result => result.review?.some(row => row.blocking)) ? owner.status : undefined,
+    working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
+    finished: owner?.state === "finished" ? owner.status : undefined,
+  });
+  return {
+    title: flow.flow.title, view, goal: flow.flow.goal, status,
+    attention: !closed && waiting.oldest ? { label: `Needs you · ${waiting.count}`, target: waiting.oldest.id } : undefined,
+  };
+}
+
+export type ReaderPage = ReturnType<typeof pageFor>;
 
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 

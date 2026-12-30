@@ -10,7 +10,7 @@ export const CONTRIBUTION_VERSION = 1;
 
 export const STAGE_STATES = ["not-started", "in-progress", "finished"] as const;
 export type StageState = (typeof STAGE_STATES)[number];
-export type Stage = { id: string; skill: string; ticket?: string; parent?: string; state: StageState; order: number; opened?: string; finished?: string };
+export type Stage = { id: string; skill: string; ticket?: string; parent?: string; state: StageState; order: number; opened?: string; finished?: string; status?: { sentence: string; verdict?: string } };
 export type Round = { id: string; stage: string; n: number; seq: number; time: string; session?: number; now?: string };
 export type VisualKind = keyof typeof VISUAL_KINDS;
 export type ReaderNeed = { need: string; kind: VisualKind };
@@ -195,7 +195,7 @@ function wayfinderTickets(o: Obj, where: string): WayfinderTicket[] {
 
 export type State = {
   schema: number;
-  flow: { id: string; slug: string; title: string; created: string; crumb?: string };
+  flow: { id: string; slug: string; title: string; goal?: string; created: string; crumb?: string };
   revision: number;
   next: Record<string, number>;
   seq: number;
@@ -397,7 +397,7 @@ function ref(o: Obj, where: string): string | undefined {
 
 export type Receipt = { refs: Record<string, string>; ask?: { questions: { id: string; question: string; options: { label: string }[]; multi?: boolean; recommended?: number }[] } };
 
-const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "reading", "close", "stage", "wayfinder", ...PROGRESS_KINDS] as const;
+const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "reading", "close", "stage", "goal", "status", "wayfinder", ...PROGRESS_KINDS] as const;
 type ContributionKind = (typeof KINDS)[number];
 type PlannedIds = { id?: string; entries?: string[]; questions?: string[] };
 type ContributionHandler = { plan?: (o: Obj, where: string, ids: PlannedIds) => void; apply: (o: Obj, where: string, ids: PlannedIds) => void };
@@ -485,6 +485,17 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   const receipt: Receipt = { refs };
   let rounds = 0;
   const handlers: Record<ContributionKind, ContributionHandler> = {
+    goal: {
+      apply(o, where) {
+        if (s.flow.goal !== undefined) refuse(where, "the Flow already has a goal");
+        s.flow.goal = text(o, "text", where);
+      },
+    },
+    status: {
+      apply(o, where) {
+        stage.status = { sentence: text(o, "sentence", where), verdict: o.verdict === undefined ? undefined : text(o, "verdict", where) };
+      },
+    },
     wayfinder: {
       apply(o, where) {
         fields(o, where, ["kind", "tickets"]);
@@ -781,6 +792,9 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   for (const { o, where, ids, handler } of [...planned.filter(p => p.o.kind !== "corrects"), ...planned.filter(p => p.o.kind === "corrects")]) {
     try { handler.apply(o, where, ids); }
     catch (error) { report(error); }
+  }
+  if (!stage.status && planned.some(({ o }) => o.kind === "result" || o.kind === "revise") && !questionActivity(s, [stage]).open.size) {
+    diagnostics.push({ code: "required_field", path: "$.items", message: "Publishing a Result without an open question needs a status item for this Stage." });
   }
   for (const id of newContent) {
     if (id.startsWith("reading-") && !s.corrections?.some(c => c.replacement.id === id)) diagnostics.push({ code: "invalid_reference", path: locations.get(id) ?? "$", message: "a standalone reading must be the replacement in a corrects relation in this contribution" });
@@ -2123,6 +2137,7 @@ export function snapshot(v: View) {
     stages: v.stages.map((st) => ({
       id: st.id, label: st.label, skill: st.skill, ...(st.ticket ? { ticket: st.ticket } : {}), ...(st.parent ? { parent: st.parent } : {}), children: st.children,
       state: st.state, order: st.order, opened: st.opened, ...(st.finished ? { finished: st.finished } : {}),
+      status: st.status,
       open_questions: st.open_questions,
       background: st.background?.id,
       background_correction: st.background?.correction, background_corrects: st.background?.corrects,

@@ -1,32 +1,15 @@
 <script setup lang="ts">
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/vue/collapsible";
-import { current, readerFolds, restoreReadingAnchor, setReaderFold } from "~/composables/navigation";
+import { current, readerFolds, setReaderFold } from "~/composables/navigation";
 
-const { id, label, count, quiet, keepCard, toggleId, state, stateDot, revealOnLink, activeStop } = defineProps<{
-  id: string; label: string; count?: string; quiet?: boolean; keepCard?: string; toggleId?: string; state?: string; stateDot?: boolean; revealOnLink?: boolean; activeStop?: string;
+const { id, label, count, quiet, toggleId, state, stateDot, revealOnLink, activeStop } = defineProps<{
+  id: string; label: string; count?: string; quiet?: boolean; toggleId?: string; state?: string; stateDot?: boolean; revealOnLink?: boolean; activeStop?: string;
 }>();
 
-async function change(open: boolean) {
-  const el = keepCard ? document.getElementById(keepCard) : null;
-  const stage = el?.closest<HTMLElement>("[data-tab]");
-  const top = el?.getBoundingClientRect().top;
-  setReaderFold(id, open);
-  if (el && top !== undefined) {
-    await nextTick();
-    if (stage) {
-      stage.style.removeProperty("--stage-scroll-space");
-      const missing = innerHeight - top - (stage.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
-      if (open && missing > 0) {
-        stage.style.setProperty("--stage-scroll-space", `${Math.ceil(missing)}px`);
-      }
-    }
-    restoreReadingAnchor({ el, top });
-  }
-}
 </script>
 
 <template>
-  <Collapsible :id="id" :open="readerFolds.has(id)" @open-change="change" class="reader-fold" :class="{ 'quiet-fold': quiet }">
+  <Collapsible :id="id" :open="readerFolds.has(id)" @open-change="setReaderFold(id, $event)" class="reader-fold" :class="{ 'quiet-fold': quiet }">
     <CollapsibleTrigger :id="toggleId ?? `${id}-toggle`" :data-stop="quiet || activeStop ? undefined : ''" :data-reload-focus="id" :data-reader-fold-toggle="quiet || revealOnLink ? id : undefined"
       :aria-current="!quiet && current === (activeStop ?? toggleId ?? `${id}-toggle`) ? 'location' : undefined">
       <span class="fold-chevron i-lucide-chevron-right" aria-hidden="true" />

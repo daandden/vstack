@@ -20,10 +20,9 @@ const progressState = computed(() => flow.value!.progressLists.blocked ? 'unreso
 
 <template>
   <section id="overview" v-if="flow" data-tab="overview" :hidden="tab !== 'overview'" aria-label="Overview">
-    <FlowCatchUp :flow="flow" />
     <ChangedSinceVisit />
     <section aria-labelledby="overview:status">
-      <h2 id="overview:status">Status</h2>
+      <h2 id="overview:status" class="section-label">Status</h2>
       <ReaderFold id="overview:progress" toggle-id="overview:progress-row" reveal-on-link label="Progress" class="overview-progress" :class="{ 'primary-fold': flow.progress.complete }">
         <template #state>
           <span class="progress-state" :data-state="progressState">
@@ -40,11 +39,10 @@ const progressState = computed(() => flow.value!.progressLists.blocked ? 'unreso
 </template>
 
 <style scoped>
-#overview:not([hidden]) { display: grid; align-content: start; padding-block-start: var(--reader-view-start, var(--spacing-3)); }
-#overview :deep(.catch-up-next a), #overview :deep(.fold-label:has(.row-number)) { color: var(--color-text); }
-#overview > .catch-up { margin-block-end: var(--spacing-4); }
+#overview:not([hidden]) { display: grid; align-content: start; }
+#overview :deep(.fold-label:has(.row-number)) { color: var(--color-text); }
 #overview > :is(section, nav, figure) ~ :is(section, nav, figure) { margin-block-start: var(--spacing-3); }
-#overview :deep(.overview-label), #overview > section > h2 { margin-block-end: var(--spacing-1); font: var(--text-small)/var(--leading-small) var(--font-sans); color: var(--color-subtext1); }
+#overview :deep(.overview-label) { margin-block-end: var(--spacing-1); font: var(--text-small)/var(--leading-small) var(--font-sans); color: var(--color-subtext1); }
 #overview :deep(.row-number) { display: inline-block; min-inline-size: 28px; color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
 #overview :deep(.fold-count) { max-inline-size: 50%; text-align: end; }
 #overview :deep(.fold-panel) { overflow-wrap: anywhere; }

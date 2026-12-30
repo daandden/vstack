@@ -54,7 +54,7 @@ const capture = async (page: Page, frame: string, theme: "light" | "dark", heigh
     return {
       viewport: { width: innerWidth, height: innerHeight }, scroll: scrollY,
       body: box("body"), bar: box("nav.bar"), stage: box(".stage-view:not([hidden])"),
-      catchUp: box(".stage-view:not([hidden]) .catch-up"), card: box(".stage-view:not([hidden]) > [data-stage-card]"),
+      catchUp: box(".catch-up"), card: box(".stage-view:not([hidden]) > [data-stage-card]"),
       title: box(".stage-view:not([hidden]) > [data-stage-card] h2"),
       earlier: box('.stage-view:not([hidden]) > [id$="-earlier"] > button'),
       later: box('.stage-view:not([hidden]) > [id$="-later"] > button'), focus: box(":focus-visible"),
@@ -67,7 +67,7 @@ const capture = async (page: Page, frame: string, theme: "light" | "dark", heigh
     const { root: { nodeId } } = await cdp.send("DOM.getDocument");
     const fonts: Record<string, unknown> = {};
     for (const [role, selector] of [
-      ["text", ".stage-view:not([hidden]) .catch-up dt"],
+      ["text", ".catch-up .goal"],
       ["title", ".stage-view:not([hidden]) > [data-stage-card] h2"],
     ]) {
       const match = await cdp.send("DOM.querySelector", { nodeId, selector: selector! });
@@ -86,7 +86,7 @@ const bridge = (page: Page, label: string, action: "press" | "setOpen" | "setChe
 
 const title = "Where should the review start?";
 test("the agent can open menu destinations and change reader preferences without answering", async () => {
-  const flow = cli(["open", "--skill", "research", "--title", "Read the decision"]);
+  const flow = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Read the decision"]);
   const { refs } = cli(["submit"], [
     { kind: "background", ref: "context", title: "Why the report changed", summary: "The policy changed.", sections: [{ heading: "Policy", body: "Use the new policy." }], sources: ["Policy"] },
     { kind: "round", now: "The choice is ready.", questions: [{ ref: "ask", title, description: "Pick a starting point.", needs: [{ kind: "prose", need: "Know where review starts." }], options: [{ label: "Draft", does: "Read the draft.", gains: ["Catch gaps."], costs: ["Wait for review."] }], brief: decisionBrief("the draft") }] },
@@ -125,7 +125,7 @@ test("the agent can open menu destinations and change reader preferences without
 });
 
 test("the Reader trigger shows hover only to a fine pointer", async () => {
-  const flow = cli(["open", "--skill", "research", "--title", "Open Reader settings"]);
+  const flow = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Open Reader settings"]);
   for (const hasTouch of [false, true]) {
     const page = await browser.newPage({ hasTouch });
     try {
@@ -149,7 +149,7 @@ test("the Reader trigger shows hover only to a fine pointer", async () => {
 });
 
 test("a Stage opens on a Catch-up and one question, with other entries in rows", async () => {
-  const flow = cli(["open", "--skill", "implement", "--title", "Plan the review"]);
+  const flow = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Plan the review"]);
   const { refs } = cli(["submit"], [
     { kind: "result", ref: "notes", shape: "document", title: "Review notes", sections: [{ heading: "Scope", blocks: [{ prose: "Read the draft first." }] }] },
     { kind: "round", now: "The draft is ready for review.", questions: [
@@ -173,8 +173,8 @@ test("a Stage opens on a Catch-up and one question, with other entries in rows",
     await card.waitFor({ timeout: 5000 });
     const stage = page.getByRole("region", { name: "Implement", exact: true });
     const bar = page.getByRole("navigation", { name: "Flow navigation" });
-    expect(await stage.getByText("Goal", { exact: true }).isVisible()).toBe(true);
-    expect(await stage.getByText("The draft is ready for review.", { exact: true }).isVisible()).toBe(true);
+    expect(await page.getByText("Goal: Check the release before shipping.", { exact: true }).isVisible()).toBe(true);
+    expect(await page.getByLabel("Catch-up").getByText("The draft is ready for review.", { exact: true }).isVisible()).toBe(true);
     const earlier = stage.getByRole("button", { name: /Earlier in this Stage.*1 entr/ });
     const later = stage.getByRole("button", { name: /Later in this Stage.*1 waiting for you/ });
     expect(await earlier.isVisible()).toBe(true);
@@ -182,20 +182,16 @@ test("a Stage opens on a Catch-up and one question, with other entries in rows",
     expect(await stage.getByRole("heading", { name: "Who reads next?" }).isVisible()).toBe(false);
     expect(await bar.evaluate(el => el.getBoundingClientRect().height)).toBe(36);
     expect(await card.evaluate(el => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight])).toEqual(["18px", "24px"]);
-    expect(await stage.evaluate(el => [el.getBoundingClientRect().x, el.getBoundingClientRect().width])).toEqual([32, 816]);
+    expect(await stage.evaluate(el => [el.getBoundingClientRect().x, el.getBoundingClientRect().width])).toEqual([24, 832]);
     expect(await earlier.evaluate(el => el.getBoundingClientRect().height)).toBe(28);
     await capture(page, "6466", "dark", 1684, 1200);
     await page.setViewportSize({ width: 880, height: 740 });
 
-    const before = (await card.boundingBox())!.y;
+    const before = (await earlier.boundingBox())!.y;
     expect(await stage.getByRole("link", { name: title, exact: true }).count()).toBe(0);
     expect((await bridge(page, "Earlier in this Stage", "setOpen")).ok).toBe(true);
     await stage.getByRole("button", { name: /^Review notes/ }).waitFor();
-    await page.waitForFunction(({ title, before }) => {
-      const heading = [...document.querySelectorAll("h2")].find(el => el.textContent === title);
-      return !!heading && Math.abs(heading.getBoundingClientRect().top - before) < 1;
-    }, { title, before }, { timeout: 5000 });
-    expect(await stage.getByRole("link", { name: title, exact: true }).isVisible()).toBe(true);
+    expect((await earlier.boundingBox())!.y).toBeCloseTo(before, 0);
     expect((await bridge(page, "Later in this Stage", "setOpen")).ok).toBe(true);
     await stage.getByRole("button", { name: /Who reads next/ }).waitFor();
     expect(await stage.getByRole("heading", { name: "Who reads next?" }).isVisible()).toBe(false);
@@ -237,7 +233,7 @@ test("a Stage opens on a Catch-up and one question, with other entries in rows",
 });
 
 test("the question card marks the as-today arrow and keeps explanatory figures in Details", async () => {
-  const flow = cli(["open", "--skill", "grill-me", "--title", "Set a review route"]);
+  const flow = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Set a review route"]);
   writeFileSync(join(root, "choices.mmd"), "flowchart LR\ns[New draft] -->|A| r[Full review]\ns -->|B| q[Quick review]\n");
   writeFileSync(join(root, "context.mmd"), "flowchart LR\ns[Draft] --> r[Review] --> p[Publish]\n");
   const question = "Which review should a new draft get?";
@@ -324,19 +320,19 @@ async function assertFigureDialog(page: Page, caption: string) {
 }
 
 test("the pill opens the oldest question in another Stage, while n stays in a Stage with no questions", async () => {
-  const flow = cli(["open", "--skill", "grill-me", "--title", "Route older decisions"]);
+  const flow = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Route older decisions"]);
   const oldTitle = "Should an older review keep the one draft already approved by the editor, or make the reviewer select the entire release checklist again?";
   const old = seedStoredQuestion(home, flow.flow, flow.stage, {
     title: oldTitle, description: "The stored question has no new Decision brief fields.",
     options: [{ label: "A. Keep the draft", does: "Open the approved draft.", gains: ["Keep the work."], costs: ["Read an earlier draft."] }],
   });
-  const competitor = cli(["open", "--flow", flow.flow, "--parent", flow.stage, "--skill", "code-review"]);
+  const competitor = cli(["open", "--status", "Reviewing the change.", "--flow", flow.flow, "--parent", flow.stage, "--skill", "code-review"]);
   const newer = cli(["submit"], [{ kind: "round", now: "The signoff is a newer question.", questions: [{
     ref: "newer", title: "Who should sign off?", description: "Choose a reviewer.",
     needs: [{ kind: "prose", need: "Name the reviewer." }], brief: decisionBrief("the signoff"),
     options: [{ label: "Ask the editor", does: "Send the draft.", gains: ["Get a signoff."], costs: ["Wait for a response."] }],
   }] }]).refs.newer;
-  const working = cli(["open", "--flow", flow.flow, "--parent", flow.stage, "--skill", "implement"]);
+  const working = cli(["open", "--status", "Reviewing the change.", "--flow", flow.flow, "--parent", flow.stage, "--skill", "implement"]);
   const older = cli(["submit"], [{ kind: "result", ref: "older", shape: "document", title: "Early review", sections: [{ heading: "Draft", blocks: [{ prose: "An earlier note." }] }] }]);
   const latest = cli(["submit"], [{ kind: "result", ref: "latest", shape: "document", title: "Review update", sections: [{ heading: "Draft", blocks: [{ prose: "The new draft is ready." }] }] }]);
   const page = await browser.newPage();
@@ -367,13 +363,13 @@ test("the pill opens the oldest question in another Stage, while n stays in a St
     ]);
     await page.getByRole("button", { name: /Needs you/ }).waitFor({ state: "hidden" });
     expect(await page.getByRole("button", { name: /Needs you/ }).count()).toBe(0);
-    expect(await page.getByRole("link", { name: "working on Implement", exact: true }).isVisible()).toBe(true);
+    expect(await page.getByLabel("Catch-up").getByText("Nothing is waiting on you.").isVisible()).toBe(true);
     cli(["submit", "--flow", flow.flow, "--stage", working.stage], [{ kind: "stage", state: "finished" }]);
     cli(["submit", "--flow", flow.flow, "--stage", flow.stage], [
       { kind: "result", shape: "document", title: "Legacy decision archived", sections: [{ heading: "Outcome", blocks: [{ prose: "The approved draft remains." }] }] },
       { kind: "stage", state: "finished" },
     ]);
-    await page.getByRole("region", { name: "Grill me", exact: true }).getByText("Nothing is waiting on you", { exact: true }).waitFor();
+    await page.getByLabel("Catch-up").getByText("Nothing is waiting on you.", { exact: true }).waitFor();
     await page.goto(`${flow.live.url}#${flow.stage}`);
     await page.getByRole("button", { name: /^Legacy decision archived/ }).waitFor();
     expect(await page.getByRole("button", { name: /Earlier in this Stage/ }).count()).toBe(0);

@@ -102,7 +102,7 @@ function requiredPaths(contract: any, value: any, path: (string | number)[] = []
 }
 
 for (const shape of shapes) test(`describe ${shape} provides required fields accepted by validate and submit`, () => {
-  expect(run(["open", "--skill", "implement", "--title", "Discovery examples"]).code).toBe(0);
+  expect(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Discovery examples"]).code).toBe(0);
   const described = run(["describe", shape]);
   expect(described.code).toBe(0);
   const item = { kind: "result", shape, title: "Example", ...examples[shape] };
@@ -129,7 +129,7 @@ test("describe follows changes to validator fields without a separate field list
   const changed = run(["describe", "ledger", "--compact"], undefined, wrapper);
   expect(changed.code).toBe(0);
   expect(changed.stdout.split("\n")).toContain('$.entries[].status type=string required=true enum=["pending"]');
-  expect(run(["open", "--skill", "implement", "--title", "Changed contract"]).code).toBe(0);
+  expect(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Changed contract"]).code).toBe(0);
   const refused = run(["validate"], { version: 1, items: [{ kind: "result", shape: "ledger", title: "Claims", ...examples.ledger }] }, wrapper);
   expect(refused.code).toBe(1);
   expect(refused.json.diagnostics).toContainEqual(expect.objectContaining({ code: "invalid_enum", path: "$.items[0].entries[0].status", allowed: ["pending"] }));
@@ -149,7 +149,7 @@ test("prototype discovery includes conditional fields and recursive condition co
 });
 
 test("describe exposes exclusive required content and validate diagnoses its omission", () => {
-  expect(run(["open", "--skill", "implement", "--title", "Exclusive fields"]).code).toBe(0);
+  expect(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Exclusive fields"]).code).toBe(0);
   expect(run(["describe", "code"]).json.contract.fields.entries.items.oneOf).toEqual(["code", "diff"]);
   expect(run(["describe", "table", "--compact"]).stdout).toContain("$.columns type=array<union> required=true");
   for (const item of [
@@ -166,7 +166,7 @@ test("describe exposes exclusive required content and validate diagnoses its omi
   }
 });
 
-const kinds = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "reading", "close", "stage", "wayfinder", "task", "blocker", "end-state", "pr", "check"];
+const kinds = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "reading", "close", "stage", "goal", "status", "wayfinder", "task", "blocker", "end-state", "pr", "check"];
 const envelope = (...items: unknown[]) => ({ version: 1, items });
 const describeKind = (kind: string) => {
   const described = run(["describe", kind]);
@@ -232,7 +232,7 @@ test("discovered required non-Result fields validate, diagnose omissions and bad
   const round = fromRequired(contract) as { questions: Pick<Question, "title" | "description" | "needs" | "options" | "brief">[] };
   round.questions[0]!.brief!.no_recommendation = "Both owners can do the work.";
   round.questions[0]!.brief!.no_as_today = "Neither team owns the release.";
-  expect(run(["open", "--skill", "implement", "--title", "Non-Result discovery"]).code).toBe(0);
+  expect(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Non-Result discovery"]).code).toBe(0);
   const before = run(["show"]).json;
   expect(run(["validate"], envelope(round))).toMatchObject({ code: 0, json: { ok: true, diagnostics: [] } });
   for (const path of requiredPaths(contract, round)) {
@@ -288,7 +288,7 @@ test("discovered required non-Result fields validate, diagnose omissions and bad
 });
 
 test("discovered progress creation and update contracts support a complete workflow", () => {
-  expect(run(["open", "--skill", "implement", "--title", "Progress discovery"]).code).toBe(0);
+  expect(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Progress discovery"]).code).toBe(0);
   const taskContract = describeKind("task");
   const blockerContract = describeKind("blocker");
   const prContract = describeKind("pr");
@@ -323,7 +323,7 @@ test("non-Result discovery and validation follow the same changed option constra
   const described = run(["describe", "round"], undefined, wrapper);
   expect(described.code).toBe(0);
   expect(described.json.contract.fields.questions.items.fields.options.items.fields.gains.min).toBe(2);
-  expect(run(["open", "--skill", "implement", "--title", "Changed option constraint"]).code).toBe(0);
+  expect(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Changed option constraint"]).code).toBe(0);
   const round = fromRequired(describeKind("round")) as { questions: Pick<Question, "brief">[] };
   round.questions[0]!.brief!.no_recommendation = "Both owners can do the work.";
   round.questions[0]!.brief!.no_as_today = "Neither team owns the release.";

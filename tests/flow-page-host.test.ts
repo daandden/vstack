@@ -81,7 +81,7 @@ const option = (label: string, ref: string) => ({ label, does: `${ref}: ${label}
 const question = (ref: string) => ({ ref, brief: decisionBrief(ref), title: `Which ${ref}?`, description: `Why ${ref} matters.`, needs: [{ need: `Understand why ${ref} changes the decision.`, kind: "prose" }], options: [option("First", ref), option("Second", ref)] });
 const contribution = (...items: object[]) => ({ version: 1, items });
 const round = (...questions: object[]) => ({ kind: "round", now: "The options are ready for review.", questions });
-const open = (w: World, session = "s-1", title = "Checkout limits") => run(["open", "--title", title, "--skill", "grill-me"], w, { session });
+const open = (w: World, session = "s-1", title = "Checkout limits") => run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", title, "--skill", "grill-me"], w, { session });
 
 function hostPids(w: World): number[] {
   const ps = Bun.spawnSync(["ps", "-axo", "pid=,command="], { stdout: "pipe" }).stdout.toString();
@@ -237,7 +237,7 @@ test("the Flow URL server-renders its content with a strict script policy and sh
 test("the host exposes the same cross-Stage publication sequence with in-place history", async () => {
   const w = world();
   const a = ok(open(w, "author-a"));
-  const b = ok(run(["open", "--flow", a.flow, "--skill", "research", "--parent", a.stage], w, { session: "author-b" }));
+  const b = ok(run(["open", "--status", "Reviewing the change.", "--flow", a.flow, "--skill", "research", "--parent", a.stage], w, { session: "author-b" }));
   const first = ok(run(["submit"], w, { session: "author-a", stdin: contribution(round(question("first"))) }));
   const second = ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "result", ref: "research", shape: "cards", title: "Research between asks", entries: [{ title: "Recorded finding", label: "fact", blocking: false, impact: "Explains the choice", action: "Read before deciding", evidence: "Original evidence" }] }) }));
   const third = ok(run(["submit"], w, { session: "author-a", stdin: contribution(round(question("last"))) }));
@@ -294,7 +294,7 @@ test("a reader polls finite versions and reads answers, Results, task changes, a
   const completed = await contentOf(opened.live.url);
   expect(completed.revision).toBe(task.revision);
   expect(completed.progress.tasks.find((t: any) => t.id === seed.refs.work).state).toBe("done");
-  const stage = ok(run(["open", "--flow", opened.flow, "--skill", "research"], w, { session: "s-2" }));
+  const stage = ok(run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research"], w, { session: "s-2" }));
   await received(stage.revision);
   expect((await contentOf(opened.live.url)).stages.map((s: any) => s.id)).toContain(stage.stage);
   expect(stage.live.url).toBe(opened.live.url);
@@ -424,7 +424,7 @@ test("close and reopen keep the same live URL and publish their lifecycle revisi
   expect(closed.live.url).toBe(opened.live.url);
   expect((await contentOf(closed.live.url)).revision).toBe(closed.revision);
   expect(ok(run(["show", "--flow", opened.flow], w)).open).toBe(false);
-  const reopened = ok(run(["reopen", "--flow", opened.flow, "--skill", "explain"], w, { session: "s-1" }));
+  const reopened = ok(run(["reopen", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "explain"], w, { session: "s-1" }));
   expect(reopened.live.url).toBe(opened.live.url);
   expect((await contentOf(reopened.live.url)).revision).toBe(reopened.revision);
   expect(ok(run(["show", "--flow", opened.flow], w)).open).toBe(true);
@@ -432,7 +432,7 @@ test("close and reopen keep the same live URL and publish their lifecycle revisi
 
 test("sessions that start at once share one host and each gets a working URL", async () => {
   const w = world();
-  const rs = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => runAsync(["open", "--title", `Flow ${i}`, "--skill", "grill-me"], w, { session: `s-${i}` })));
+  const rs = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => runAsync(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", `Flow ${i}`, "--skill", "grill-me"], w, { session: `s-${i}` })));
   const receipts = rs.map(ok);
   expect(new Set(receipts.map((r) => new URL(r.live.url).origin)).size).toBe(1);
   expect(new Set(receipts.map((r) => r.live.url)).size).toBe(6);
@@ -559,7 +559,7 @@ test("a refreshed reader build makes the running host incompatible: it keeps ser
   const w = world();
   const skills = copiedPlugin();
   const script = join(skills, "flow-page", "scripts", "flow-page.ts");
-  const opened = ok(run(["open", "--title", "Checkout limits", "--skill", "grill-me"], w, { session: "s-1", script }));
+  const opened = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Checkout limits", "--skill", "grill-me"], w, { session: "s-1", script }));
   expect(opened.live.state).toBe("serving");
   const oldPids = hostPids(w);
   expect(oldPids).toHaveLength(1);
@@ -589,7 +589,7 @@ test("an unbuilt reader starts no host: the receipt says why, and the content st
   const skills = copiedPlugin();
   rmSync(join(skills, "flow-page", "reader"), { recursive: true, force: true });
   const script = join(skills, "flow-page", "scripts", "flow-page.ts");
-  const r = run(["open", "--title", "Checkout limits", "--skill", "grill-me"], w, { session: "s-1", script });
+  const r = run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Checkout limits", "--skill", "grill-me"], w, { session: "s-1", script });
   expect(r.code).toBe(0);
   expect(r.json.live.state).toBe("unavailable");
   expect(r.json.live.error).toContain("not built");
@@ -603,7 +603,7 @@ test("an unbuilt reader starts no host: the receipt says why, and the content st
 
 test("VSTACK_FLOW_HOST=off starts no host and reports presentation off, not a file", () => {
   const w = world();
-  const r = Bun.spawnSync(argv(["open", "--title", "Checkout limits", "--skill", "grill-me"], w, {}), {
+  const r = Bun.spawnSync(argv(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Checkout limits", "--skill", "grill-me"], w, {}), {
     cwd: w.cwd,
     env: { ...envOf(w, { session: "s-1" }), VSTACK_FLOW_HOST: "off" },
     stdout: "pipe",
@@ -705,7 +705,7 @@ test("a shared Flow observes the current authoring worktree and recovers when it
   git(main.cwd, "worktree", "add", "-q", "-b", "feat-a", a.cwd);
   git(main.cwd, "worktree", "add", "-q", "-b", "feat-b", b.cwd);
   const opened = ok(open(a, "worktree-a"));
-  const joined = ok(run(["open", "--flow", opened.flow, "--skill", "implement"], b, { session: "worktree-b" }));
+  const joined = ok(run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"], b, { session: "worktree-b" }));
   const observed = async () => (await fetch(new URL("observations", opened.live.url))).json() as Promise<any>;
   let observation: any;
   for (let i = 0; i < 80; i++) {
@@ -809,7 +809,7 @@ test("the session target query follows the main binding, the first asked questio
   const w = world();
   expect(ok(run(["target", "--session", "unbound"], w))).toEqual({ target: null });
   const opened = ok(open(w, "selected"));
-  ok(run(["open", "--flow", opened.flow, "--skill", "research", "--session", "selected", "--agent", "child"], w));
+  ok(run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research", "--session", "selected", "--agent", "child"], w));
   const receipt = ok(run(["submit", "--session", "selected"], w, { stdin: contribution(round(question("first"), question("second"))) }));
   const target = () => ok(run(["target", "--session", "selected", "--agent", "child"], w));
   expect(target().target).toBe(`${opened.live.url}#${opened.stage}`);
@@ -894,7 +894,7 @@ test("an isolated host treats changed Nitro bytes as incompatible without changi
   const w = world();
   const skills = copiedPlugin();
   const script = join(skills, "flow-page/scripts/flow-page.ts");
-  const opened = ok(run(["open", "--title", "Nitro compatibility", "--skill", "implement"], w, { session: "nitro", script }));
+  const opened = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Nitro compatibility", "--skill", "implement"], w, { session: "nitro", script }));
   const versions = async () => (await (await fetch(new URL("versions", opened.live.url))).json()) as { readerGeneration: string };
   const before = await versions();
   const entry = join(skills, "flow-page/reader/server/index.mjs");

@@ -24,7 +24,7 @@ function cli(args: string[], input?: unknown) {
 const envelope = <T>(blocks: T[]) => ({ version: 1, items: [{ kind: "result", shape: "document", title: "Recovery runbook", sections: [{ heading: "Restore service", blocks }] }] });
 
 test("Document steps validate, persist in order, and appear in the generated field description", () => {
-  const opened = cli(["open", "--skill", "implement", "--title", "Document steps"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Document steps"]);
   expect(opened.code).toBe(0);
   const steps = [
     { title: "Inspect `service`", text: "Run `service status` and read [the runbook](https://example.com/runbook)." },
@@ -45,7 +45,7 @@ test("Document steps validate, persist in order, and appear in the generated fie
 });
 
 test("malformed steps have coded paths and neither validate nor submit changes the Flow", () => {
-  expect(cli(["open", "--skill", "implement", "--title", "Invalid steps"]).code).toBe(0);
+  expect(cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Invalid steps"]).code).toBe(0);
   const before = cli(["show"]).json;
   const prefix = "$.items[0].sections[0].blocks[0]";
   const cases = [

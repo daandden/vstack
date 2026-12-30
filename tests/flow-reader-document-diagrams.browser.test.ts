@@ -34,7 +34,7 @@ afterAll(async () => {
 const near = (actual: string, expected: number[]) => actual.match(/\d+/g)!.every((value, i) => Math.abs(Number(value) - expected[i]!) <= 1);
 
 test("Document Mermaid draws through the figure reader with accessible naming, authored paints, and a keyboard Source disclosure", async () => {
-  const opened = cli(["open", "--skill", "implement", "--title", "Document diagrams"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Document diagrams"]);
   const source = [
     "flowchart LR",
     "  a[Mapped paint]:::ok --> b[Fixed paint]",
@@ -124,7 +124,7 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
 }, 120_000);
 
 test("Document Sankey keeps authored node paints when the shared role pass refuses them", async () => {
-  const opened = cli(["open", "--skill", "implement", "--title", "Document Sankey paint"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Document Sankey paint"]);
   const source = '---\nconfig:\n  sankey:\n    linkColor: target\n    nodeColors:\n      Orders: "#123456"\n      Other: "#654321"\n---\nsankey\n\nOrders,Other,3\n';
   const submitted = cli(["submit"], { version: 1, items: [{
     kind: "result", ref: "doc", shape: "document", title: "Authored Sankey", sections: [{ heading: "Authored endpoints", blocks: [{ code: source, language: "mermaid" }] }],

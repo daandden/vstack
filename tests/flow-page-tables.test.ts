@@ -16,7 +16,7 @@ test("typed table columns validate, persist, and describe their types without ch
     return { code: p.exitCode, json: JSON.parse(p.stdout.toString()), stderr: p.stderr.toString() };
   }
   try {
-    expect(run(["open", "--skill", "implement", "--title", "Typed tables"]).code).toBe(0);
+    expect(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Typed tables"]).code).toBe(0);
     const typed = { kind: "result", ref: "typed", shape: "table", title: "Measurements", columns: ["Target", { label: "Latency", type: "number" }, { label: "Status", type: "status" }, { label: "Owner", type: "text" }, { label: "Notes" }], rows: [{ ref: "nine", cells: ["Reader", "9", "Passed", "Alice", ""] }, { ref: "ten", cells: ["Host", "10", "Failed", "Bob", "Not measured twice"] }] };
     expect(run(["validate"], [typed])).toMatchObject({ code: 0, json: { ok: true, diagnostics: [] } });
     const published = run(["submit"], [typed, { kind: "result", ref: "legacy", shape: "table", title: "Legacy", columns: ["Label"], rows: [{ ref: "row", cells: ["Still text"] }] }]);

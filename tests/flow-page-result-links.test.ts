@@ -31,7 +31,7 @@ type Snapshot = ReturnType<typeof snapshot>;
 
 test("questions cite all whole entryless Results and precise entries together using refs or stored ids", () => {
   const cli = world();
-  const opened = ok<{ flow: string }>(cli(["open", "--title", "Mixed Result links", "--skill", "grill-me"]));
+  const opened = ok<{ flow: string }>(cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Mixed Result links", "--skill", "grill-me"]));
   const sent = ok<Receipt>(cli(["submit"], [...linkedResults(), { kind: "round", now: "Local reconnect evidence is ready to review.", questions: [linkedQuestion()] }]));
   let shown = ok<Snapshot>(cli(["show", "--flow", opened.flow]));
   const q = shown.stages[0].questions[0];
@@ -57,7 +57,7 @@ test("questions cite all whole entryless Results and precise entries together us
 
 test.each(["missing-result", "cards/missing", "topic"])("unknown or wrong-kind target %s refuses the entire contribution", (target) => {
   const cli = world();
-  const opened = cli(["open", "--title", "Atomic link refusal", "--skill", "grill-me"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Atomic link refusal", "--skill", "grill-me"]);
   const { flow } = ok<{ flow: string }>(opened);
   const before = ok<Snapshot>(cli(["show", "--flow", flow]));
   const refused = cli(["submit"], [
@@ -76,7 +76,7 @@ test.each(["missing-result", "cards/missing", "topic"])("unknown or wrong-kind t
 
 test("previously stored entry-only links retain precise backlinks without inventing whole-Result relationships", () => {
   const cli = world();
-  ok(cli(["open", "--title", "Existing entry link", "--skill", "grill-me"]));
+  ok(cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Existing entry link", "--skill", "grill-me"]));
   const sent = ok<Receipt>(cli(["submit"], [linkedResults()[5], { kind: "round", now: "Local reconnect evidence is ready to review.", questions: [linkedQuestion(["cards/saved"])] }]));
   const shown = ok<Snapshot>(cli(["show", "--flow", sent.flow]));
   expect(shown.stages[0].questions[0].results).toEqual([sent.refs["cards/saved"]]);

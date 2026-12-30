@@ -36,7 +36,7 @@ function fixtureHost(root: string, kind: string, assets: string, server: string)
     if (result.exitCode !== 0) throw new Error(result.stderr.toString());
     return JSON.parse(result.stdout.toString());
   }
-  return { open: () => cli(["open", "--title", "Reader CSP proof", "--skill", "implement"]).live.url, stop: () => cli(["host", "stop"]) };
+  return { open: () => cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Reader CSP proof", "--skill", "implement"]).live.url, stop: () => cli(["host", "stop"]) };
 }
 
 test("nested Standard Schema errors and parsed output survive omptype compilation under the Local Flow host CSP", async () => {

@@ -31,10 +31,10 @@ function world() {
     expect(run.code).toBe(0);
     return JSON.parse(run.stdout) as T;
   };
-  const opened = ok(["open", "--title", "Correction fixture", "--skill", "research"]);
+  const opened = ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Correction fixture", "--skill", "research"]);
   const content = () => flowContent(home, home, opened.flow);
   const shown = () => ok<Snapshot>(["show", "--flow", opened.flow]);
-  const next = () => ok(["open", "--flow", opened.flow, "--skill", "implement"]);
+  const next = () => ok(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"]);
   return { cli, ok, opened, content, shown, next, home };
 }
 const payload = ({ correction: _, corrects: __, entries, ...result }: ResultView) => ({
@@ -100,7 +100,7 @@ test("correction endpoints keep exact snapshots when a replacement is revised, a
   const closed = w.shown();
   expect(w.cli(["submit"], [document("forbidden"), { kind: "corrects", target: first.refs["findings/claim"], replacement: "forbidden", reason: "Closed" }]).code).toBe(1);
   expect(w.shown()).toEqual(closed);
-  w.ok(["reopen", "--flow", first.flow, "--skill", "implement"]);
+  w.ok(["reopen", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement"]);
   const sent = w.ok(["submit"], [document("replacement", "Published correction"), { kind: "corrects", target: first.refs["findings/claim"], replacement: "replacement", reason: "Withdraw permission." }]);
   w.ok(["submit"], [{ ...document("revised", "Edited correction"), revises: sent.refs.replacement }]);
   let shown = w.shown();

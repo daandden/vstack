@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { questionWait, useReadingClock } from "~/composables/reading-clock";
 import { readerFolds } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
 import { askLabel, foldedQuestionOutcome, type QuestionView } from "~/utils/flow";
@@ -9,8 +8,7 @@ const { flow } = useReaderState();
 const rank = computed(() => flow.value!.waiting.rank.get(q.id));
 const fold = computed(() => `${q.id}-fold`);
 const full = computed(() => `${q.id}-full`);
-const clock = useReadingClock();
-const outcome = computed(() => q.open && q.answer.state === "open" ? questionWait(flow.value!.rounds.get(q.round)?.time, clock.value) : foldedQuestionOutcome(q));
+const outcome = computed(() => q.open && q.answer.state === "open" ? "waiting" : foldedQuestionOutcome(q));
 const latest = computed(() => flow.value!.latestAttempt.get(q.id));
 const status = computed(() => q.answer.correction ? "unresolved" : q.retired || q.asked_again_by.length || (q.answer.response && q.answer.response.status !== "answered") ? "open" : q.answer.state);
 </script>

@@ -38,7 +38,7 @@ const submit = (w: ReturnType<typeof world>, ...items: object[]) => run(w, ["sub
 
 test("a producer publishes a retained Quiz and invalid answer rules leave its domain record unchanged", async () => {
   const w = world();
-  ok(run(w, ["open", "--title", "Quiz lesson", "--skill", "teach"]));
+  ok(run(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Quiz lesson", "--skill", "teach"]));
   const sent = ok(submit(w, quiz()));
   const content = await (await fetch(new URL("content", sent.live.url))).json() as any;
   expect(content.stages[0].results[0].quiz.questions.map((q: any) => q.ref)).toEqual(["authority", "sum", "word"]);
@@ -52,7 +52,7 @@ test("a producer publishes a retained Quiz and invalid answer rules leave its do
 
 test("learning attempts authenticate, survive restarts, and replay offline batches exactly once without changing authored work", async () => {
   const w = world();
-  ok(run(w, ["open", "--title", "Persistent lesson", "--skill", "teach"]));
+  ok(run(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Persistent lesson", "--skill", "teach"]));
   const sent = ok(submit(w, quiz()));
   const url = new URL(sent.live.url);
   const endpoint = new URL("learning", url);
@@ -72,7 +72,7 @@ test("learning attempts authenticate, survive restarts, and replay offline batch
   expect((await (await send(batch)).json() as any).attempts).toHaveLength(4);
   const conflict = { version: 1, attempts: [attempt("attempt-right-002", "authority", "quiz")] };
   expect((await send(conflict)).status).toBe(409);
-  const b = ok(run(w, ["open", "--title", "Different lesson", "--skill", "teach"]));
+  const b = ok(run(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Different lesson", "--skill", "teach"]));
   expect((await fetch(new URL("learning", b.live.url), { method: "POST", headers: { cookie, origin: url.origin, "content-type": "application/json" }, body: JSON.stringify(batch) })).status).toBe(401);
   ok(run(w, ["host", "stop"]));
   ok(run(w, ["show", "--flow", sent.flow]));

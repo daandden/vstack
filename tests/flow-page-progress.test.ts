@@ -130,7 +130,7 @@ test("a finished Stage, done tasks, a merged PR, and a passed check do not reach
   expect(p.checks).toEqual([{ id: refs.ci, outcome: "passed" }]);
   expect(p.end_state.reached).toBeUndefined();
   expect(p.complete).toBe(false);
-  const later = run(["open", "--flow", flow, "--skill", "implement"], { session: "s-2" }).json;
+  const later = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "implement"], { session: "s-2" }).json;
   expect(submit("s-2", { kind: "end-state", reached: "commit", evidence: ["commit abc123"] }).code).toBe(0);
   const q = progressOf(flow);
   expect(q.complete).toBe(true);
@@ -143,7 +143,7 @@ test("a task opened in one Stage takes a focused update from a later Stage of th
   const opened = openFlow("s-1", "to-tickets");
   const { refs, flow } = submit("s-1", task("ticket-1")).json;
   submit("s-1", { kind: "stage", state: "finished" });
-  run(["open", "--flow", flow, "--skill", "implement"], { session: "s-2" });
+  run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "implement"], { session: "s-2" });
   const r = submit("s-2", { kind: "task", task: refs["ticket-1"], state: "done", evidence: ["commit def456"] });
   expect(r.stderr).toBe("");
   const t = progressOf(flow).tasks[0];

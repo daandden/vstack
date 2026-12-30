@@ -100,7 +100,7 @@ export function flowPageFixture() {
   }
 
   function openFlow(session = "s-1", skill = "grill-me"): any {
-    const r = run(["open", "--title", "Checkout limits", "--skill", skill], { session });
+    const r = run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Checkout limits", "--skill", skill], { session });
     expect(r.stderr).toBe("");
     expect(r.code).toBe(0);
     return r.json;

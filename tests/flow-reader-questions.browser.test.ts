@@ -47,7 +47,7 @@ test("question context, choices, answers and figures keep their compact themed l
   </svg>`);
   const browser = await chromium.launch({ headless: true });
   try {
-    const opened = cli(["open", "--skill", "grill-me", "--title", "Questions and shared context"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Questions and shared context"]);
     const published = cli(["submit"], [
       { kind: "attachment", ref: "path", type: "mermaid", caption: "Reading path", description: "Read `context` before answering.", origin: "path.mmd", path: "path.mmd", focus: ["b"] },
       { kind: "background", title: "Background", summary: "Two routes share the same context.", sections: [{ heading: "Today", body: "The reader keeps **authored content** separate from your answer." }], sources: ["GLOSSARY.md"] },
@@ -80,7 +80,7 @@ test("question context, choices, answers and figures keep their compact themed l
     }
     const question = page.locator(`#${published.refs.first}`);
     await question.getByRole("heading", { name: "Keep the reading path?", exact: true }).waitFor();
-    const catchUp = page.getByRole("region", { name: "Grill me", exact: true }).getByLabel("Catch-up", { exact: true });
+    const catchUp = page.getByLabel("Catch-up", { exact: true });
     expect(await catchUp.getByText(now, { exact: true }).isVisible()).toBe(true);
     const why = question.getByRole("button", { name: "Why I am asking you", exact: true });
     await why.click();
@@ -262,7 +262,7 @@ test("question context, choices, answers and figures keep their compact themed l
     }
     expect(replies).toEqual([`#${retry.refs.reply}`, `#${retry.refs.reply}`]);
 
-    const old = cli(["open", "--skill", "grill-me", "--title", "Stored before Decision briefs"]);
+    const old = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Stored before Decision briefs"]);
     const oldId = "question-1";
     const oldBriefId = "question-2";
     const oldBriefReason = "Either placement works.";

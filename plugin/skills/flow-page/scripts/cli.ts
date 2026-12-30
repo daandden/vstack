@@ -29,7 +29,7 @@ const COMMANDS = ["open", "bind", "submit", "validate", "catalog", "describe", "
 
 function usage(message: string): never {
   process.stderr.write(`flow-page.ts: ${message}
-usage: bun flow-page.ts open --skill <name> (--title <text> [--slug <slug>] | --flow <flow> [--parent <stage>]) [--ticket <id>]
+usage: bun flow-page.ts open --skill <name> --status <sentence> [--verdict <text>] (--title <text> --goal <text> [--slug <slug>] | --flow <flow> [--parent <stage>]) [--ticket <id>]
        bun flow-page.ts bind --flow <flow> --stage <id>
        bun flow-page.ts submit [--flow <flow> --stage <id>] [<contribution.json> | -]
        bun flow-page.ts validate [--flow <flow> --stage <id>] [<contribution.json> | -]
@@ -37,7 +37,7 @@ usage: bun flow-page.ts open --skill <name> (--title <text> [--slug <slug>] | --
        bun flow-page.ts describe <shape|kind> [--compact]
        bun flow-page.ts alias [--flow <flow>] <kind>:<value>...
        bun flow-page.ts close [--flow <flow>]
-       bun flow-page.ts reopen --skill <name> [--flow <flow>] [--parent <stage>] [--ticket <id>]
+       bun flow-page.ts reopen --skill <name> --status <sentence> [--verdict <text>] [--flow <flow>] [--parent <stage>] [--ticket <id>]
        bun flow-page.ts find <kind>:<value>
        bun flow-page.ts move [--flow <flow>] --to <folder-key>
        bun flow-page.ts show [--flow <flow>]
@@ -57,7 +57,7 @@ const refuse = (message: string): never => {
   throw new Refusal(message);
 };
 
-const stringOptions = ["skill", "title", "slug", "flow", "stage", "parent", "ticket", "to", "session", "agent", "home", "picker"] as const;
+const stringOptions = ["skill", "title", "goal", "status", "verdict", "slug", "flow", "stage", "parent", "ticket", "to", "session", "agent", "home", "picker"] as const;
 let parsed;
 try {
   parsed = parseArgs({
@@ -72,7 +72,7 @@ const { values: opt, positionals } = parsed;
 const [command, ...rest] = positionals;
 if (!COMMANDS.includes(command ?? "")) usage(`give a command: ${COMMANDS.join(", ")}`);
 const allowed: Record<string, string[]> = {
-  open: ["skill", "title", "slug", "flow", "parent", "ticket"], bind: ["flow", "stage"], submit: ["flow", "stage"], validate: ["flow", "stage"], alias: ["flow"], close: ["flow"], reopen: ["skill", "flow", "parent", "ticket"],
+  open: ["skill", "title", "goal", "status", "verdict", "slug", "flow", "parent", "ticket"], bind: ["flow", "stage"], submit: ["flow", "stage"], validate: ["flow", "stage"], alias: ["flow"], close: ["flow"], reopen: ["skill", "status", "verdict", "flow", "parent", "ticket"],
   catalog: [], describe: ["compact"], find: [], move: ["flow", "to"], show: ["flow"], bound: [], "ask-status": [], target: [], picker: ["picker"], host: [], migrate: [],
 };
 for (const k of Object.keys(opt)) if (!["session", "agent", "home", ...allowed[command]].includes(k)) usage(`${command} takes no --${k}`);
@@ -87,6 +87,12 @@ const positional: Record<string, [number, number, string]> = {
 };
 const [least, most, says] = positional[command] ?? [0, 0, "takes no positional arguments"];
 if (rest.length < least || rest.length > most) usage(`${command} ${says}`);
+if (command === "open" || command === "reopen") {
+  if (command === "open" && opt.flow === undefined && !opt.goal?.trim()) usage("a new Flow needs --goal in plain words");
+  if (opt.flow !== undefined && opt.goal !== undefined) usage("use a goal contribution to add a missing goal to an existing Flow");
+  if (!opt.status?.trim()) usage(`${command} needs --status with the first sentence for this Stage`);
+  if (opt.verdict !== undefined && !opt.verdict.trim()) usage("--verdict must not be empty");
+}
 if (command === "picker") {
   if (!["open", "move", "clear"].includes(rest[0]) || !opt.picker) usage("picker needs open, move, or clear and --picker <id>");
   if (rest[0] === "move" && (rest.length !== 3 || !/^[1-9]\d*$/.test(rest[2]))) usage("picker move needs a question id and a positive sequence number");
@@ -230,6 +236,10 @@ const bind = (flow: string, stage: string) => {
   return true;
 };
 
+function initialStatus() {
+  return { sentence: opt.status!, verdict: opt.verdict };
+}
+
 async function main(): Promise<object> {
   switch (command) {
     case "host": {
@@ -280,6 +290,7 @@ async function main(): Promise<object> {
         if (opt.title !== undefined || opt.slug !== undefined) usage("--title and --slug start a new Flow; leave them out with --flow");
         return locked(opt.flow as string, (write, s) => {
           const stage = openStage(s, opt.skill as string, opt.ticket as string | undefined, time, opt.parent as string | undefined);
+          stage.status = initialStatus();
           publish(write, s);
           return { flow: s.flow.id, stage: stage.id, revision: s.revision, bound: bind(s.flow.id, stage.id) };
         });
@@ -292,7 +303,9 @@ async function main(): Promise<object> {
       openStage(probe, opt.skill as string, opt.ticket as string | undefined, time);
       return store.create(slug, (id, write) => {
         const s = newFlow(id, slug, opt.title as string, time);
+        s.flow.goal = opt.goal;
         const stage = openStage(s, opt.skill as string, opt.ticket as string | undefined, time);
+        stage.status = initialStatus();
         publish(write, s);
         observeAuthoring(s, stage.id);
         return { flow: id, stage: stage.id, revision: s.revision, bound: bind(id, stage.id) };
@@ -364,6 +377,7 @@ async function main(): Promise<object> {
       if (opt.skill === undefined) usage("reopen needs --skill, the skill whose run the new Stage is");
       return locked(flowKey(), (write, s) => {
         const stage = reopenFlow(s, opt.skill as string, opt.ticket as string | undefined, time, opt.parent as string | undefined);
+        stage.status = initialStatus();
         publish(write, s);
         return { flow: s.flow.id, stage: stage.id, revision: s.revision, bound: bind(s.flow.id, stage.id) };
       });

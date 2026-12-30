@@ -38,7 +38,7 @@ async function fixture() {
 test("a Stage reads like one block per round with the intervening Result and declared Q order intact", async () => {
   const f = await fixture();
   try {
-    const opened = f.cli(["open", "--skill", "research", "--title", "Choosing a retention route"]);
+    const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Choosing a retention route"]);
     const first = f.cli(["submit"], [{ kind: "round", now: "The signed source and its audit copy are ready for review.", questions: [question("retention", "Retain the signed source?"), question("audit", "Keep an audit copy?")] }]);
     const second = f.cli(["submit"], [result("report", "Evidence between the asks"), { kind: "round", now: "The evidence report is available after the first round.", questions: [question("owner", "Wait for the owner?"), question("retry", "Retain the signed source this time?", { id: first.refs.retention, reason: "The first ask preceded the evidence report and has no answer." })] }]);
     const shown = f.cli(["show", "--flow", opened.flow]);
@@ -80,7 +80,7 @@ test("a Stage reads like one block per round with the intervening Result and dec
 test("folded questions show their own decision provenance and earlier attempts point to the latest ask", async () => {
   const f = await fixture();
   try {
-    const opened = f.cli(["open", "--skill", "research", "--title", "Reviewing decision history"]);
+    const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Reviewing decision history"]);
     const q = f.cli(["submit"], [{ kind: "round", now: "The source records and publication route are ready for review.", questions: [
       question("picked", "Keep a copy of the signed source?"),
       question("words", "Keep the audit trail?"),
@@ -106,7 +106,7 @@ test("folded questions show their own decision provenance and earlier attempts p
       question("retry-note", "Send a redacted note?", { id: q.unsettled, reason: "The original note did not receive an answer before redaction." }),
     ] }]).refs;
     f.cli(["submit"], [{ kind: "stage", state: "finished", retire: [q.timed, q.cancelled, q.empty, q.headless, q.retired, first.retry, first["retry-note"]].map(question => ({ question, reason: "Deferred to a later Stage." })) }]);
-    const later = f.cli(["open", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
+    const later = f.cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
     const latest = f.cli(["submit"], [{ kind: "round", now: "The earlier Stage deferred publication. The privacy check is complete.", questions: [question("latest", "Publish after the privacy review?", { id: first.retry, reason: "The review was still pending when the earlier Stage finished." })] }]).refs.latest;
     const page = await f.browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.goto(`${opened.live.url}#${opened.stage}`);
@@ -160,7 +160,7 @@ async function capture(page: Page, name: string) {
 test("adjacent Assumed picks share one folded row without swallowing a Result or its later neighbours", async () => {
   const f = await fixture();
   try {
-    const opened = f.cli(["open", "--skill", "research", "--title", "Testing Stage history links"]);
+    const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Testing Stage history links"]);
     const assumed = (ref: string, decision: string) => ({ kind: "assumed", ref, decision, pick: `Keep ${ref} for now`, why: "This provisional choice can be undone." });
     const longTitle = "Retain notes for customer-feedback-from-enterprise-onboarding-and-production-deployment-audits";
     const q = f.cli(["submit"], [
@@ -173,7 +173,7 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
       { kind: "answer", question: q.reopen, response: { status: "answered", picks: ["A"] } },
       { kind: "stage", state: "finished" },
     ]);
-    f.cli(["open", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
+    f.cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
     const corrected = f.cli(["submit"], [
       assumed("corrected", "Require an archive review"),
       { kind: "corrects", target: q.archive, replacement: "corrected", reason: "The archive needs another review." },

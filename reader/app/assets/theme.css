@@ -13,7 +13,7 @@
   --color-blue: light-dark(oklch(55.9% 0.226 262.1), oklch(76.6% 0.111 259.9));
   --color-lavender: light-dark(oklch(66.4% 0.175 273.1), oklch(81.7% 0.091 277.3));
   --color-yellow: light-dark(oklch(71.4% 0.149 67.8), oklch(91.9% 0.070 86.5));
-  --color-peach: light-dark(oklch(69.2% 0.204 42.4), oklch(82.4% 0.101 52.6));
+  --color-peach: light-dark(oklch(69.2% 0.20405 42.43), oklch(82.4% 0.101 52.6));
   --color-green: light-dark(oklch(62.5% 0.177 140.4), oklch(85.8% 0.109 142.7));
   --color-red: light-dark(oklch(55.0% 0.216 19.8), oklch(75.6% 0.130 2.8));
   --color-teal: light-dark(oklch(60.2% 0.098 201.1), oklch(85.8% 0.079 182.7));
@@ -36,11 +36,25 @@
   --spacing-4: calc(4 * var(--spacing-1));
   --spacing-6: calc(6 * var(--spacing-1));
   --bar: 36px;
+  --spacing-gutter: var(--spacing-6);
+  --color-peach-text: light-dark(oklch(50.1% 0.1503 42.3), var(--color-peach));
+  --section-gap: var(--spacing-4);
+  --frame-start: var(--spacing-4);
+  --card-padding: 14px var(--spacing-4) var(--spacing-4);
   scroll-padding-block-start: calc(var(--bar) + 0.75rem);
   text-wrap: pretty;
   overflow-wrap: break-word;
   font-synthesis: none;
   -webkit-text-size-adjust: 100%;
+}
+
+@media (width <= 560px) {
+  :root {
+    --spacing-gutter: var(--spacing-3);
+    --section-gap: var(--indent);
+    --frame-start: var(--spacing-3);
+    --card-padding: var(--spacing-3);
+  }
 }
 
 :root.light { color-scheme: light; }

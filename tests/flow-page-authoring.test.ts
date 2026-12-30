@@ -35,7 +35,7 @@ test.each([
   let flow = "";
   for (const [i, [skill, state]] of stages.entries()) {
     const session = `path-${i}`;
-    const opened = run(["open", "--skill", skill, ...(flow ? ["--flow", flow] : ["--title", "Matt path"])], { session });
+    const opened = run(["open", "--status", "Reviewing the change.", "--skill", skill, ...(flow ? ["--flow", flow] : ["--title", "Matt path", "--goal", "Plan the release."])], { session });
     expect(opened.code).toBe(0);
     flow = opened.json.flow;
     if (state === "finished") expect(submit(session, { kind: "stage", state }).code).toBe(0);
@@ -65,7 +65,7 @@ test("show counts repeated skills, parent continuations, and reopened Stages in 
   const first = openFlow("path-first", "implement");
   expect(submit("path-first", { kind: "stage", state: "finished" }).code).toBe(0);
   expect(run(["close", "--flow", first.flow]).code).toBe(0);
-  const continued = run(["reopen", "--flow", first.flow, "--skill", "implement", "--parent", first.stage], { session: "path-again" });
+  const continued = run(["reopen", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement", "--parent", first.stage], { session: "path-again" });
   expect(continued.code).toBe(0);
   const path = show(first.flow).path;
   expect(path).toBeDefined();
@@ -399,7 +399,7 @@ test("any skill opens a Stage; code assigns order and distinct tab labels, with 
   const opened = openFlow("s-1", "made-up-skill");
   const flow = opened.flow;
   for (const [session, args] of [["s-2", ["--skill", "made-up-skill"]], ["s-3", ["--skill", "wayfinder", "--ticket", "270"]], ["s-4", ["--skill", "wayfinder", "--ticket", "271"]]] as const) {
-    const r = run(["open", "--flow", flow, ...args], { session });
+    const r = run(["open", "--status", "Reviewing the change.", "--flow", flow, ...args], { session });
     expect(r.code).toBe(0);
   }
   const stages = show(flow).stages;
@@ -414,7 +414,7 @@ test("Q numbers count within a Stage, a question asked again keeps its number, a
   const first = submit("s-1", round(question("scope"), question("limit"))).json;
   const second = submit("s-1", round(question("scope-again", { again: first.refs.scope }), question("budget"))).json;
   expect(second.ask.questions.map((q: any) => q.question.split(".")[0])).toEqual(["Q1", "Q3"]);
-  run(["open", "--flow", opened.flow, "--skill", "to-spec"], { session: "s-2" });
+  run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "to-spec"], { session: "s-2" });
   const third = submit("s-2", round(question("format"))).json;
   expect(third.ask.questions[0].question).toStartWith("Q1. ");
   const snap = show(opened.flow);

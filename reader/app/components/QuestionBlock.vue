@@ -2,7 +2,7 @@
 import { ASK_REASONS } from "#flow/fields.ts";
 import { blockerClearLabel } from "#flow/reader-attention.ts";
 import { useReaderState } from "~/composables/reader";
-import { questionWait, readingAge, useReadingClock } from "~/composables/reading-clock";
+import { readingAge, useReadingClock } from "~/composables/reading-clock";
 import { askLabel, optionLabel, questionOutcome, sourceText, type QuestionView } from "~/utils/flow";
 
 const { flow } = useReaderState();
@@ -11,7 +11,6 @@ const props = defineProps<{ q: QuestionView }>();
 const f = computed(() => flow.value!);
 const st = computed(() => f.value.stage.get(props.q.stage)!);
 const clock = useReadingClock();
-const wait = computed(() => props.q.open && questionWait(f.value.rounds.get(props.q.round)?.time, clock.value));
 const pickedAt = computed(() => {
   const { picks, time } = props.q.answer;
   if (!picks || !time || props.q.asked_again_by.length) return;
@@ -82,8 +81,7 @@ const blockerHint = computed(() => {
       <section aria-label="Current outcome" class="question-meta" :data-state="q.open ? 'waiting' : q.answer.state">
         <span class="state-dot" aria-hidden="true" />
         <span>Q{{ q.q }}</span>
-        <template v-if="q.open"><span aria-hidden="true">·</span><span>{{ wait }}</span></template>
-        <template v-else>
+        <template v-if="!q.open">
           <span aria-hidden="true">·</span><span v-html="outcome.html" /><span v-if="outcome.previous" v-html="outcome.previous.html" />
           <template v-if="pickedAt"><span aria-hidden="true">·</span><time :datetime="q.answer.time">{{ pickedAt }}</time></template>
         </template>

@@ -52,7 +52,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
   const browser = await chromium.launch({ headless: true });
   try {
     seal();
-    const opened = cli(["open", "--skill", "implement", "--title", "Automatic reader replacement"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Automatic reader replacement"]);
     const table = { kind: "result", ref: "evidence", shape: "table", title: "Restart evidence", columns: ["Check"], rows: [{ ref: "restart", cells: ["Host restart"] }] };
     const seed = cli(["submit"], { version: 1, items: [
       table,
@@ -140,7 +140,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
     for (const end = Date.now() + 15_000; Date.now() < end && (await versions()).hostGeneration === before.hostGeneration;) await Bun.sleep(100);
     expect((await versions()).hostGeneration).not.toBe(before.hostGeneration);
     expect((await versions()).readerGeneration).toBe(before.readerGeneration);
-    await page.waitForFunction(() => !document.body.textContent?.includes("stopped answering"));
+    await page.waitForFunction(() => !document.body.textContent?.includes("The page server stopped."));
     for (const end = Date.now() + 5000; Date.now() < end && contentLoads <= loads;) await Bun.sleep(100);
     expect(contentLoads).toBeGreaterThan(loads);
     expect(navigations).toBe(1);

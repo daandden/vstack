@@ -25,7 +25,7 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
   };
   const browser = await chromium.launch({ headless: true });
   try {
-    const opened = cli(["open", "--skill", "implement", "--title", "Metrics charts"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Metrics charts"]);
     const seeded = cli(["submit"], [{
       kind: "result", ref: "metrics", shape: "metrics", title: "Measured charts", workload: "Local benchmark", outcome: "Reported only",
       series: [{ ref: "main", label: "Main", baseline: true }, { ref: "branch", label: "Branch" }],

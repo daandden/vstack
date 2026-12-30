@@ -24,7 +24,6 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
 
 <template>
   <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
-    <FlowCatchUp :flow="f" :stage="stage.id" :card="entries.card?.id" :earlier-open="readerFolds.has(earlier)" :empty="empty" />
     <div v-if="stage.parent || stage.children.length" class="meta flex flex-wrap gap-x-3">
       <span v-if="stage.parent">Continues <ReaderLink :href="`#${stage.parent}`">{{ stageLabel(stage.parent) }} <span aria-hidden="true">→</span></ReaderLink></span>
       <span v-if="stage.children.length">Continued in <template v-for="(id, i) in stage.children" :key="id">{{ i ? ", " : "" }}<ReaderLink :href="`#${id}`">{{ stageLabel(id) }} <span aria-hidden="true">→</span></ReaderLink></template></span>
@@ -35,7 +34,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       <h3 v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="boundary quiet pbs-3 pbe-1">In order of publication</h3>
       <StageReading :sections="entries.earlierPublished" :show-rounds="showPublicationRounds" finished />
     </div>
-    <ReaderFold v-else-if="entries.earlierCount" :id="earlier" label="Earlier in this Stage" :count="earlierCount" :keep-card="entries.card?.id" class="earlier">
+    <ReaderFold v-else-if="entries.earlierCount" :id="earlier" label="Earlier in this Stage" :count="earlierCount" class="earlier">
       <h3 v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="boundary quiet pbs-3">
         Older entries, order not recorded
       </h3>
@@ -58,10 +57,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
 .stage-view:not([hidden]) {
   display: grid;
   align-content: start;
-  gap: var(--spacing-4);
-  padding-block-start: var(--reader-view-start, var(--spacing-3));
-  padding-block-end: var(--stage-scroll-space, 0px);
-  overflow-anchor: none;
+  gap: var(--section-gap);
 }
 .boundary { font-family: inherit; font-weight: normal; }
 .earlier > :deep(.fold-panel:not([hidden])) { padding-block-end: var(--spacing-2); }

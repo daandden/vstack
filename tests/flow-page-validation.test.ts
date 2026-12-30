@@ -28,7 +28,7 @@ function run(args: string[], input?: unknown) {
   return { code: r.exitCode, json, stderr: r.stderr.toString(), stdout: r.stdout.toString() };
 }
 const open = () => {
-  const r = run(["open", "--skill", "implement", "--title", "Contribution validation"]);
+  const r = run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Contribution validation"]);
   expect(r.code).toBe(0);
   return r.json;
 };

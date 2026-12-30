@@ -84,8 +84,8 @@ function observed(home: string) {
 
 function twoTickets(w: ReturnType<typeof world>) {
   const at = { cwd: w.project, home: w.home };
-  const a = ok(run(["open", "--title", "Checkout limits", "--skill", "wayfinder", "--ticket", "101"], { ...at, session: "s-a" }));
-  const b = ok(run(["open", "--flow", a.flow, "--skill", "wayfinder", "--ticket", "102"], { ...at, session: "s-b" }));
+  const a = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Checkout limits", "--skill", "wayfinder", "--ticket", "101"], { ...at, session: "s-a" }));
+  const b = ok(run(["open", "--status", "Reviewing the change.", "--flow", a.flow, "--skill", "wayfinder", "--ticket", "102"], { ...at, session: "s-b" }));
   return { at, a, b };
 }
 
@@ -112,9 +112,9 @@ exec ${realGit} "$@"
 test("tracker aliases match case-insensitively while preserving original keys and distinguishing underscores", () => {
   const w = world();
   const at = { cwd: w.project, home: w.home, session: "tracker" };
-  const a = ok(run(["open", "--title", "Underscore project", "--skill", "implement", "--ticket", "MY_PROJ-12"], at));
+  const a = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Underscore project", "--skill", "implement", "--ticket", "MY_PROJ-12"], at));
   ok(run(["alias", "spec:MY_PROJ-10"], at));
-  const b = ok(run(["open", "--title", "Hyphen project", "--skill", "implement", "--ticket", "MY-PROJ-12"], at));
+  const b = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Hyphen project", "--skill", "implement", "--ticket", "MY-PROJ-12"], at));
   expect(ok(run(["find", "ticket:my_proj-12"], at)).flow).toBe(a.flow);
   expect(ok(run(["find", "ticket:my-proj-12"], at)).flow).toBe(b.flow);
   expect(ok(run(["find", "spec:my_proj-10"], at)).flow).toBe(a.flow);
@@ -323,7 +323,7 @@ test("qualified aliases find a Flow, and lookup reports a missing or ambiguous F
     expect(ok(run(["find", key], at)).flow).toBe(a.flow);
     expect(ok(run(["show", "--flow", key], at)).flow.id).toBe(a.flow);
   }
-  const other = ok(run(["open", "--title", "Another flow", "--skill", "explain"], { ...at, session: "s-c" }));
+  const other = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Another flow", "--skill", "explain"], { ...at, session: "s-c" }));
   ok(run(["alias", "--flow", other.flow, "branch:feat/flow-page"], at));
 
   const before = observed(w.home);
@@ -393,7 +393,7 @@ test.each(["repository", "outside-repository"] as const)("Flow authoring keeps i
   const cwd = location === "repository" ? w.project : join(w.base, "plain");
   mkdirSync(cwd, { recursive: true });
   const at = { cwd, home: w.home, session: "capture-loss" };
-  const opened = ok(run(["open", "--title", "Capture loss", "--skill", "implement"], at));
+  const opened = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Capture loss", "--skill", "implement"], at));
   const temporary = join(w.base, "temporary");
   mkdirSync(temporary);
   const input = contribution(round(question("captured")));
@@ -442,7 +442,7 @@ test("a spec alias and a folder relocation keep the Flow's identity, anchors, an
 test("a failed relocation leaves the old Flow usable", () => {
   const w = world();
   const { at, a } = twoTickets(w);
-  const other = ok(run(["open", "--title", "Another flow", "--skill", "explain"], { ...at, session: "s-c" }));
+  const other = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Another flow", "--skill", "explain"], { ...at, session: "s-c" }));
   const flowsDir = dirname(storedFolder(w.home, other.flow));
 
   const before = observed(w.home);

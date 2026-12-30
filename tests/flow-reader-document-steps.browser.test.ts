@@ -26,7 +26,7 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light" });
   try {
-    const opened = cli(["open", "--skill", "implement", "--title", "Document walkthrough"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Document walkthrough"]);
     const seeded = cli(["submit"], [
       { kind: "result", ref: "runbook", shape: "document", title: "Recovery runbook", sections: [{ heading: "Restore service", blocks: [{ prose: "Before the procedure." }, { steps: [
         { title: "Inspect `service`", text: "Run `service status` and read [the runbook](https://example.com/runbook)." },

@@ -32,7 +32,7 @@ function move(e: KeyboardEvent) {
 
 <style>
 .menu-trigger { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 4px; color: var(--color-subtext0); cursor: pointer; }
-.menu-trigger span { inline-size: 14px; block-size: 14px; }
+.menu-trigger span { inline-size: 16px; block-size: 16px; }
 .menu-trigger[data-open] { color: var(--color-text); background: var(--color-surface0); }
 .bar-menu { box-sizing: border-box; position: fixed; margin: 0; padding: 8px; inline-size: min(600px, calc(100vw - 24px)); max-block-size: calc(100dvh - 56px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 2px; border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--color-surface0); background: var(--color-mantle); color: var(--color-text); white-space: normal; }
 .bar-menu[data-menu='Stages'] { inline-size: min(640px, calc(100vw - 24px)); max-block-size: calc(100dvh - 76px); inset: 64px auto auto 50% !important; transform: translateX(-50%) !important; }

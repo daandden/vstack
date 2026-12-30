@@ -93,7 +93,7 @@ async function seedAccess(f: Fixture, moreHistory: object[] = []) {
 		!('id' in record && ['old-3', 'old-4'].includes(record.id!)) &&
 		!('question' in record && ['old-3', 'old-4'].includes(record.question!)));
 	const established = f.migrate('agent-access', [...records, ...moreHistory]);
-	const reply = f.send(established, background, ...[1, 2, 3].map(assumed), words('old-7', firstWords, { outcome: 'question', unresolved: 'Explain the agent bridge.' }), doc('reply', 'Reply · what agent access means')).reply!;
+	const reply = f.send(established, { kind: 'status', sentence: 'The review is ready.' }, background, ...[1, 2, 3].map(assumed), words('old-7', firstWords, { outcome: 'question', unresolved: 'Explain the agent bridge.' }), doc('reply', 'Reply · what agent access means')).reply!;
 	const r = f.send(established, ...accessGraphs(f), round(now, currentAccess(reply, 'old-7'), q('next', themeTitle)));
 	return { established, r, caption: accessCaption };
 }
@@ -265,7 +265,6 @@ async function questions(f: Fixture) {
 			await card.getByRole('button', { name: /^Reply · what agent access means/ }).waitFor();
 			await button(page, /^Earlier in this Stage.*16 entries/).waitFor();
 			await button(page, /^Later in this Stage.*6 entries/).waitFor();
-			await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('your answer just arrived', { exact: true }).waitFor({ state: 'hidden', timeout: 10000 });
 		};
 		await seedShipped(f, async (flow, id) => {
 			q7 = id;
@@ -316,7 +315,6 @@ async function historyCases(f: Fixture) {
 		await card.getByText('Shape C can grow into B later', { exact: true }).waitFor();
 		await card.getByRole('button', { name: 'Why I am asking you', exact: true }).waitFor();
 		await card.getByRole('button', { name: /^Sources.*5$/ }).waitFor();
-		await page.getByRole('navigation', { name: 'Flow navigation' }).getByText('your answer just arrived', { exact: true }).waitFor({ state: 'hidden', timeout: 10000 });
 	};
 	const longPages = await Promise.all(themes.map(theme => f.openPage(theme, 1072)));
 	try {
@@ -465,7 +463,7 @@ async function overview(f: Fixture) {
 		!('id' in record && ['old-3', 'old-4', 'old-7'].includes(record.id!)) &&
 		!('question' in record && ['old-3', 'old-4', 'old-6'].includes(record.question!)));
 	const general = f.migrate('overview-return', early);
-	const first = f.send(general, words('old-6', 'Only PikPak.', { outcome: 'resolved', decision: 'PikPak', basis: 'You named only PikPak.' }), ...[1, 2, 3].map(assumed), doc('reply', 'Reply · what agent access means'), round(now, q('first-wait', agentTitle)));
+	const first = f.send(general, { kind: 'status', sentence: 'The review is ready.' }, words('old-6', 'Only PikPak.', { outcome: 'resolved', decision: 'PikPak', basis: 'You named only PikPak.' }), ...[1, 2, 3].map(assumed), doc('reply', 'Reply · what agent access means'), round(now, q('first-wait', agentTitle)));
 	const pages = await Promise.all(themes.map(theme => f.openPage(theme, 1100)));
 	try {
 		await firstVisit(f, pages, url(general));
@@ -641,9 +639,9 @@ async function menus(f: Fixture) {
 	await f.view('narrow', 988, editorialCurrent, async page => {
 		const bar = page.getByRole('navigation', { name: 'Flow navigation' });
 		await bar.getByRole('link', { name: title, exact: true }).waitFor();
-		const pill = bar.getByRole('button', { name: /^Needs you · (?:\d+ of )?2$/ });
+		const pill = bar.getByRole('button', { name: /^Needs you · 2$/ });
 		await pill.waitFor();
-		if ((await pill.innerText()).trim() !== '2') throw Error('Narrow bar does not show the waiting count');
+		if ((await pill.innerText()).trim() !== 'Needs you · 2') throw Error('Narrow bar does not show the waiting count');
 		if (await page.evaluate(() => document.documentElement.scrollWidth !== innerWidth)) throw Error('Narrow bar overflows');
 		for (const name of ['Stages', 'Contents', 'Reader']) {
 			await openMenu(name)(page);
@@ -653,7 +651,7 @@ async function menus(f: Fixture) {
 		await page.mouse.click(1, 1);
 	}, { width: 400, check: async page => {
 		if (await page.getByRole('dialog').count()) throw Error('A menu is still open');
-		await page.getByRole('navigation', { name: 'Flow navigation' }).getByRole('button', { name: /^Needs you · (?:\d+ of )?2$/ }).waitFor();
+		await page.getByRole('navigation', { name: 'Flow navigation' }).getByRole('button', { name: /^Needs you · 2$/ }).waitFor();
 	} });
 
 	// Overview Contents counts four changes, so it needs a first visit in the same browser.

@@ -36,7 +36,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light" });
   try {
-    const opened = cli(["open", "--skill", "implement", "--title", "Every Result"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Every Result"]);
     writeFileSync(join(root, "artifact.html"), '<!doctype html><button>Try prototype</button><script src="app.js"></script>');
     writeFileSync(join(root, "app.js"), 'document.querySelector("button").onclick = e => e.target.textContent = "Prototype works";');
     const seeded = cli(["submit"], [
@@ -150,7 +150,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await page.frameLocator(`#${seeded.refs.artifact} iframe`).getByRole("button", { name: "Prototype works" }).isVisible()).toBe(true);
     const quiz = page.locator(`#${seeded.refs.quiz}`);
     for (const [colorScheme, text, correct, incorrect] of [
-      ["light", "oklch(0.492 0.038 279.3)", "oklch(0.625 0.177 140.4)", "oklch(0.692 0.204 42.4)"],
+      ["light", "oklch(0.492 0.038 279.3)", "oklch(0.625 0.177 140.4)", "oklch(0.692 0.20405 42.43)"],
       ["dark", "oklch(0.817 0.04 272.9)", "oklch(0.858 0.109 142.7)", "oklch(0.824 0.101 52.6)"],
     ] as const) {
       const themed = await browser.newContext({ colorScheme });
@@ -261,7 +261,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await capture(page, `dark-${width}`);
     }
-    const stress = cli(["open", "--flow", opened.flow, "--skill", "code-review"]);
+    const stress = cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "code-review"]);
     const adverse = cli(["submit"], [
       { kind: "result", ref: "empty", shape: "review", title: "No findings", axes: [{ axis: "standards", status: "clean", reason: "No standards findings." }, { axis: "spec", status: "skipped", reason: "No acceptance changes." }, { axis: "blast-radius", status: "unavailable", reason: "No external caller." }], entries: [] },
       { kind: "result", ref: "large", shape: "table", title: "Long source paths", columns: ["Source", "Status"], rows: Array.from({ length: 1000 }, (_, i) => ({ ref: `row-${i}`, cells: [`reader/app/components/recorded-review-of-reconnection-and-durable-learning-progress-${i}.vue`, i % 2 ? "Covered" : "Not yet measured"] })) },

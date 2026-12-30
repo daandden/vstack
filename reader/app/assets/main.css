@@ -8,8 +8,13 @@
 
 .reader-card {
   border-radius: var(--radius-lg);
-  padding: var(--spacing-4);
+  padding: var(--card-padding);
   background: var(--color-mantle);
+}
+.section-label {
+  margin-block-end: var(--spacing-1);
+  font: var(--text-small)/var(--leading-small) var(--font-sans);
+  color: var(--color-subtext0);
 }
 .state-dot {
   display: inline-block;

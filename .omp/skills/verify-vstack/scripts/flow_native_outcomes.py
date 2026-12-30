@@ -150,7 +150,7 @@ class NativeOutcomes:
 
     def public_only(self, native, items):
         def round_for(name):
-            self.flow_call("open", "--skill", "implement", "--title", f"Public recording fixture: {name}")
+            self.flow_call("open", "--goal", "Check how answers are recorded.", "--status", "Preparing the question.", "--skill", "implement", "--title", f"Public recording fixture: {name}")
             return self.submit(name, items)
 
         required = round_for("required-timeout-public")

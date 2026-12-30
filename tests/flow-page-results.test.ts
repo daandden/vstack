@@ -176,7 +176,7 @@ test.each([
 test("an entry array cannot bypass Result ownership or append to a Result in the same contribution", () => {
   const opened = openFlow("s-1");
   const first = submit("s-1", timeline("run", event("build"))).json;
-  expect(run(["open", "--flow", opened.flow, "--skill", "implement"], { session: "s-2" }).code).toBe(0);
+  expect(run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"], { session: "s-2" }).code).toBe(0);
   const before = observed();
   const foreign = submit("s-2", { kind: "revise", result: first.refs.run, add: [event("test")] });
   expect(foreign.code).toBe(1);
@@ -249,12 +249,12 @@ function busyFlow() {
   const flow = grill.flow;
   const g = submit("s-1", round(question("old"), question("answered"), question("stale"))).json.refs;
   const g2 = submit("s-1", picked(g.answered, "A"), round(question("stale-again", { again: g.stale }))).json.refs;
-  const done = run(["open", "--flow", flow, "--skill", "grill-me"], { session: "s-2" }).json;
+  const done = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "grill-me"], { session: "s-2" }).json;
   const d = submit("s-2", round(question("left"))).json.refs;
   expect(submit("s-2", decide(d.left), finish([d.left, "The spec settles it."])).code).toBe(0);
-  const w1 = run(["open", "--flow", flow, "--skill", "wayfinder", "--ticket", "277"], { session: "s-3" }).json;
+  const w1 = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "wayfinder", "--ticket", "277"], { session: "s-3" }).json;
   const a = submit("s-3", round(question("route"))).json.refs;
-  const w2 = run(["open", "--flow", flow, "--skill", "wayfinder", "--ticket", "278"], { session: "s-4" }).json;
+  const w2 = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "wayfinder", "--ticket", "278"], { session: "s-4" }).json;
   const b = submit("s-4", round(question("store"), question("cache"))).json.refs;
   expect(submit("s-4", picked(b.store, "B")).code).toBe(0);
   return { flow, stages: { grill: grill.stage, done: done.stage, w1: w1.stage, w2: w2.stage }, q: { ...g, ...g2, left: d.left, route: a.route, ...b } };
@@ -267,7 +267,7 @@ test("next visits actionable questions newest in-progress Stage first, excluding
 
 test("the Stage tree data carries every Stage with its actionable question count, and keeps Topics", () => {
   const { flow, stages, q } = busyFlow();
-  const child = run(["open", "--flow", flow, "--skill", "to-spec", "--parent", stages.done], { session: "s-5" }).json;
+  const child = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "to-spec", "--parent", stages.done], { session: "s-5" }).json;
   const r = submit("s-5", topic("money"), round(question("left-again", { again: q.left, topics: ["money"] })));
   expect(r.code).toBe(0);
   const snap = show(flow);
