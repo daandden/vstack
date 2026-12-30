@@ -1,12 +1,30 @@
-# Check the shipped Flow reader in both themes
+# Compare the shipped Flow reader with the Design baseline
 
-Use this branch of [Flow page verification](flow-page.md#shipped-reader-design) for #690 and #703. Nothing compares the whole page with an approved picture today. A passing run is not proof of visual fidelity. The change that ships the new Flow page design adds the comparison against its approved Doop Design baseline. See [ADR 20261229-vstack-retires-fig-design-baselines](../../../../docs/adr/20261229-vstack-retires-fig-design-baselines.md).
+Use this branch of [Flow page verification](flow-page.md#shipped-reader-design) for the [72 approved screens](https://github.com/daandden/vstack/issues/753). The [screen list](../scripts/flow-reader-screens.json) gives each screen's number, viewport, theme and SHA-256.
 
-## Capture the shipped reader
+## Compare numbered screens
 
-Start with Doctor. Run the commands from `CHECKOUT` with the locked dependencies and repository Playwright Chromium installed. The `results/attachments` fixture also needs FFmpeg with `libx264`. Keep `FLOW_READER_ASSETS` and `FLOW_READER_SERVER` unset to use the committed reader. Set `S="$CHECKOUT/.omp/skills/verify-vstack/scripts"` and `E="$VERIFY_RUN_DIR/design"`. Create `E` and `E/captures` as new evidence directories outside the checkout. Pass your executing session and agent as `SESSION` and `AGENT`. The driver runs a separate Local Flow host and headless Chromium, never the user's tab or Tern window.
+Start with Doctor. Run from `CHECKOUT` with the locked dependencies and Playwright Chromium installed. Unset `FLOW_READER_ASSETS` and `FLOW_READER_SERVER`. Set `S="$CHECKOUT/.omp/skills/verify-vstack/scripts"` and `E="$VERIFY_RUN_DIR/design"`. Create `E` outside the checkout. Pass your executing session and agent as `SESSION` and `AGENT`.
 
-Step `flow-page-design-capture`: Preview and claim each ordinary journey separately. For each of `questions`, `history`, `overview`, `menus`, and `states`, set `group` to its name and run:
+Follow [Use a Design baseline](../../../../plugin/skills/doop/references/use-design-baseline.md). Before Verify, copy the selected files to `.design-baseline/` and declare `.design-baseline` as a worktree input. The Verifier must unset `VSTACK_DESIGN_BASELINES` and use only the checkout copy. For author checks you can set `VSTACK_DESIGN_BASELINES` to the Standard store instead.
+
+Step `flow-reader-design-compare`: Preview and claim the journey. Give the driver a new evidence directory and the screen numbers to prove. For example:
+
+```sh
+bun "$S/flow-reader-capture.ts" "$E/code" "$SESSION" "$AGENT" compare 60
+```
+
+Replace `60` with space-separated numbers, `72 --part "Just opened"` for one named state, or `all` for the whole design. The driver checks each selected file before use. A missing or changed file blocks proof. Never use another export or the live canvas. Chromium renders the approved HTML offline and opens the shipped page on an isolated Local Flow host.
+
+Read `comparison.json` and the paired lossless WebPs, ARIA snapshots, measurements and `*-findings.json` files. Check the full screen and the first 880 by 1000 px of each wide screen. Screen 72 compares each state inside its own frame. Keep `commands.jsonl` with the host stop receipt. Report findings by screen and state. Only `passed` counts. A missing fixture or a failed state check is `not proved` with a reason. Either findings or gaps give a nonzero exit.
+
+Check text, reading order, colour meanings, text sizes and block positions. Ignore font smoothing and moves of at most 2 CSS px. For diagrams check the frame, caption, words, sizes and paints, not box positions. Inspect the pictures for details that browser measurements miss, such as clipped text or swapped arrow colours. Prove behaviour separately.
+
+To add a fixture, follow [screen 60](../scripts/flow-reader-fixtures.ts). Register a `ScreenFixture` under its number in `fixtures`, or its exact screen 72 label in `pageStates`. Create the Flow with the CLI helpers. Return its `url`, user actions in `act` and a `check` that waits for the visible state. For diagrams give `diagram.agreed` and `diagram.reader` frame selectors without captions. You may set stored times or interrupt the connection in `beforeOpen`. Never edit the DOM or browser state.
+
+## Capture for separate behaviour checks
+
+These earlier cases support the token, removal and publishing checks below. They do not replace the comparison. Create `E/captures` as a new directory. The `results/attachments` fixture needs FFmpeg with `libx264`. Preview and claim each ordinary journey separately. For each of `questions`, `history`, `overview`, `menus`, and `states`, set `group` to its name and run:
 
 ```sh
 bun "$S/flow-reader-capture.ts" "$E/captures/$group" "$SESSION" "$AGENT" "$group"

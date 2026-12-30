@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
 import { stages, results, states } from './flow-reader-cases.ts';
+import { design } from './flow-reader-design.ts';
 
 export type Receipt = { flow: string; stage: string; revision: number; live: { url: string }; refs: Record<string, string> };
 export const themes = ['dark', 'light'] as const;
@@ -11,10 +12,10 @@ export const unfold = async (page: Page, name: string | RegExp) => {
 	if (await control.getAttribute('aria-expanded') !== 'true') await control.click();
 };
 
-const [output, session, agent, group] = process.argv.slice(2);
-const groups = ['questions', 'history', 'overview', 'menus', 'results', 'states'];
+const [output, session, agent, group, ...screens] = process.argv.slice(2);
+const groups = ['questions', 'history', 'overview', 'menus', 'results', 'states', 'compare'];
 if (!output || !session || !agent || !group || !groups.includes(group)) {
-	throw Error(`Usage: flow-reader-capture.ts <new evidence directory> <session> <agent> <${groups.join('|')}>`);
+	throw Error(`Usage: flow-reader-capture.ts <new evidence directory> <session> <agent> <${groups.join('|')}> [screen numbers | all]`);
 }
 if (process.env.FLOW_READER_ASSETS || process.env.FLOW_READER_SERVER) throw Error('Unset candidate reader overrides');
 const out = resolve(output);
@@ -172,7 +173,8 @@ const fixture = { root, out, home, browser, cli, open, stage, send, finish, clos
 export type Fixture = typeof fixture;
 try {
 	save('browser', { backend: 'Playwright headless Chromium', version: browser.version(), executable: chromium.executablePath(), hostPort: port, main: `${root}/plugin/skills/flow-page/reader/server/index.mjs` });
-	if (group === 'results') await results(fixture, process.env.FLOW_READER_CASE);
+	if (group === 'compare') await design(fixture, screens);
+	else if (group === 'results') await results(fixture, process.env.FLOW_READER_CASE);
 	else if (group === 'states') await states(fixture);
 	else await stages(fixture, group);
 } finally {
