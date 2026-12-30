@@ -45,11 +45,7 @@ Record each disposition and its reason as the Settle-or-ask rule says. In the ru
 
 ## 0a. Settle the End state
 
-Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
-
-Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
-
-Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+Before writing or revising a Flow question, follow the ten plain-question rules and round checklist in `skill://flow-page/references/reader-needs.md`.
 
 
 If the caller supplies a vstack root, reuse it. Otherwise, resolve the vstack root once through the Private-mode rule. Reuse the caller's project Scratch dir and session id when supplied. At the top level, resolve the project dir once through `skill://vstack-tmp` with no kind and take the id from `PI_SESSION_ID`. Follow the subagent rule there if the brief lacks either value. The project's config directory is `<vstack root>/docs/vstack/` in Standard mode or `<vstack root>/config/` in Private mode. Run Code host operations through `code-host.md` there. Run `ci-logs`, `rerun-ci`, `set-secret`, and `set-variable` through `ci.md` there. Operation ids name the steps; CLI configs supply command rows, while MCP configs supply the server, project facts, and pins. Use git for local history and pushes. Chained skills use the paths that the run passes them. They never resolve these paths again.
@@ -87,7 +83,7 @@ Settle the End state once, before any work: commit, open-pr, merge-ready, or shi
 
 Before work, say which End state the run took and where it came from: the words, the ticket, the project default, supported operations, or the answer.
 
-Submit `{ "kind": "end-state", "requested": "<requested End state>" }` once the choice is settled. Keep that requested value even when unsupported operations cap the effective chain. Record the ceiling and its reason in the run record and a Document Result. A ceiling is not a reached End state. Record the source of a choice as an answer or cited Assumed pick; a default or Headless choice is not user consent.
+Submit `{ "kind": "end-state", "requested": "<requested End state>" }` once the choice is settled. Record the coming Stages of the effective chain in the same contribution, such as `{ "kind": "plan", "next": ["Code review", "Ship"] }`. Keep the requested value even when unsupported operations cap the effective chain. Record the ceiling and its reason in the run record and a Document Result. A ceiling is not a reached End state. Record the source of a choice as an answer or cited Assumed pick; a default or Headless choice is not user consent.
 
 Offer only the End states whose needed operations the project supports:
 
@@ -315,7 +311,7 @@ Keep pending items in the run record until their contribution commits. The Flow 
 
 Other producers keep their existing timing, including ship, babysit, PR work, and Verify setup and maintenance. This applies even when the implementation chain calls them.
 
-Keep one Timeline Result per run and use `revise.add` to append events. Include red and green checks, live proof, commits, held patches, failed pushes, PR reads, review dispositions, exact CI build links and consumed reruns, verifier verdicts, queued or armed requests, and confirmed merges when they occur. Give commands, outcomes, source SHAs, evidence, and known times. Unknown, blocked, failed, and skipped are outcomes, not success. Capture redacted logs, screenshots, patches, and verdict files as typed attachments and link them to the relevant Results or Timeline events. Missing proof gets an unavailable attachment with its reason.
+Keep one Timeline Result per run and use `revise.add` with a `change` to append events. Include red and green checks, live proof, commits, held patches, failed pushes, PR reads, review dispositions, exact CI build links and consumed reruns, verifier verdicts, queued or armed requests, and confirmed merges when they occur. Give commands, outcomes, source SHAs, evidence, and known times. Unknown, blocked, failed, and skipped are outcomes, not success. Capture redacted logs, screenshots, patches, and verdict files as typed attachments and link them to the relevant Results or Timeline events. Missing proof gets an unavailable attachment with its reason.
 
 Publish a delivery table with named rows and evidence links plus a Document for chain facts, limitations, review risks, and blockers that do not fit the table. Use Code/diff when source or change excerpts explain a result. Revise the existing Result or append new events rather than copying the whole run. Keep each fact in its own record.
 
@@ -326,7 +322,7 @@ Only the owning chain updates `end-state.reached`. Attach the establishing evide
 - `commit` after step 6b accepts proof of the committed head.
 - `open-pr` after step 7 confirms every PR is open, ready for review, at the pushed head, and covered by accepted proof of its current patch.
 - `merge-ready` after babysit's current-head conditions and final patch coverage pass.
-- `shipped` after ship confirms every requested PR merged into the default branch with accepted proof.
+- `shipped` after ship confirms every requested PR merged into the default branch with accepted proof. Add `have_now`, the lines that tell the user what they have now.
 
 Nested verification and PR drafting preserve the caller's requested End state. A standalone non-delivery draft or Verify-maintenance run uses `requested: "none"` only when it delivers no commit or PR.
 

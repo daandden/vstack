@@ -135,11 +135,7 @@ The Blast radius reviewer prompt must include:
 
 ### 5. Show the report, then ask
 
-Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
-
-Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
-
-Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+Before writing or revising a Flow question, follow the ten plain-question rules and round checklist in `skill://flow-page/references/reader-needs.md`.
 
 
 Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) to each finding before publishing the report. Decide findings the evidence settles, such as a documented-standard breach, a missing spec requirement, a confirmed risk, or a cleared claim.
@@ -148,10 +144,11 @@ Decide behavior-preserving refactors and cleanup case by case. Trace who owns ea
 
 If resolving a finding would change behavior or a public contract, or choose product behavior the spec leaves open, apply the shared test to that choice rather than treating it as cleanup. Use one question per finding when a reason to ask applies and the choice needs the user's decision. If no question qualifies, publish no round and open no picker.
 
-In a Flow, publish through `skill://flow-page` before asking about findings. Submit one `review` Result with all three `axes` and its authoritative `entries`. The renderer derives one summary table at the start of the Stage and links each finding to its full card. Do not author a second summary table or a separate report page.
+In a Flow, publish through `skill://flow-page` before asking about findings. Give the Stage a `status` sentence. If the change must not merge, record that verdict in `verdict`. Submit one `review` Result with all three `axes` and its authoritative `entries`. The page groups findings by whether they block the merge.
 
 - Each axis names `standards`, `spec`, or `blast-radius`, and has a `status`: `findings` when it completed with findings, `clean` when it completed without findings, `skipped` when deliberately not run or not triggered, `unavailable` when its source or provider could not be read, or `blocked` when a prerequisite prevented completion. Every status except `findings` needs a `reason`. A blocked axis may retain findings already established, but its reason must name the uncompleted work. Never use `clean` for an axis that did not run.
 - Each finding is one entry with a local `ref` such as `std-1`, its `axis`, `title`, `label`, `blocking`, `impact`, `location`, `action`, and `evidence`. `location` gives the source file and line, or the named interface when no source line is known. Keep each reviewer's order within its axis. The impact opens with what a user or caller sees. The script assigns the entry's id and links, including after a focused correction.
+- Record `repair` on each blocking finding. Use `action` for the fix and `diff` for its changed lines. Update `repair` with `revise` and `change.why` as work proceeds. Record tests in `proofs`, even when their outcome differs from the repair state. See [Review fields](../flow-page/references/results.md).
 - Blast radius risks use the same finding cards. Keep the confirmed or unproven proof level in the `label`, the consequence in `impact`, the proposed change and missing proof in `action`, and the proof script, command, and observed output in `evidence`. Publish the safety fact and cleared checks as a separate `ledger` Result. Do not repeat risks in that ledger. A clean Blast radius axis may still have a safety fact and cleared checks, but has no fabricated finding card.
 - When a trigger fires outside a run, use Blast radius `skipped`, with a reason naming the triggers, stating that no proof ran, and recommending `/skill:code-review`. If reviewers cannot start, publish the affected axes as `blocked` with the launch failure before stopping.
 

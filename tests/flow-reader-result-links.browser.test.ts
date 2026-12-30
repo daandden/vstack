@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
 import { linkedQuestion, linkedResults } from "./support/result-links.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 test("whole Results link to question headers both ways while entries and earlier revisions stay precise", async () => {
@@ -26,30 +27,27 @@ test("whole Results link to question headers both ways while entries and earlier
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
-    const opened = cli(["open", "--title", "Whole Result navigation", "--skill", "grill-me"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Whole Result navigation", "--skill", "grill-me"]);
     if (!opened.live.url) throw new Error(`Reader host unavailable: ${JSON.stringify(opened.live)}`);
     const sent = cli(["submit"], [...linkedResults(), { kind: "round", now: "Local reconnect evidence is ready to review.", questions: [linkedQuestion()] }]);
-    cli(["submit"], [{ ...linkedResults()[0], revises: sent.refs.document, summary: "Current evidence" }]);
+    cli(["submit"], [{ ...linkedResults()[0], revises: sent.refs.document, change: change(), summary: "Current evidence" }]);
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`${opened.live.url}#${sent.refs.decision}`);
     const question = page.locator(`#${sent.refs.decision}`);
     await question.waitFor();
-    const sources = question.getByRole("button", { name: /^Sources/ });
-    await sources.click();
     for (const ref of ["document", "comparison", "metrics", "prototype", "quiz", "cards"]) {
       const id = sent.refs[ref];
       await question.locator(`a[href="#${id}"]`).click();
       expect(new URL(page.url()).hash).toBe(`#${id}`);
       const result = page.locator(`#${id}`);
-      expect(await result.locator(":scope > header").innerText()).toMatch(/Asked in\s+Q1/);
+      expect(await result.locator(":scope > header").innerText()).toMatch(ref === "comparison" || ref === "prototype" ? /Used for\s+Q1/ : /Asked in\s+Q1/);
       const y = await result.evaluate((el) => el.getBoundingClientRect().top);
       expect(y).toBeGreaterThanOrEqual(await page.locator(".bar").evaluate((el) => el.getBoundingClientRect().bottom) - 1);
       await result.locator(`:scope > header a[href="#${sent.refs.decision}"]`).click();
       expect(new URL(page.url()).hash).toBe(`#${sent.refs.decision}`);
     }
-    await question.getByRole("button", { name: "Details", exact: true }).click();
     expect(await question.innerText()).toContain("Before reconnect: saved response A");
     expect(await question.innerText()).toContain("Retained data needs storage.");
     await question.locator(`a[href="#${sent.refs.cards}-e1"]`).focus();
@@ -59,10 +57,9 @@ test("whole Results link to question headers both ways while entries and earlier
     expect(new URL(page.url()).hash).toBe(`#${sent.refs.decision}`);
     await page.goto(`${opened.live.url}#${sent.refs.document}`);
     const doc = page.locator(`#${sent.refs.document}`);
-    await doc.getByRole("button", { name: /^Compare revisions/ }).click();
-    await doc.getByRole("link", { name: "Open revision 1 →" }).click();
-    await page.locator(`#${sent.refs.document}-r1-s1`).click();
-    expect(await page.locator(`#${sent.refs.document}-r1 header`).innerText()).not.toContain("Asked in");
+    await doc.waitFor();
+    await page.getByRole("link", { name: /Read the whole first version$/ }).click();
+    expect(await page.locator(`#${sent.refs.document}-r1`).innerText()).not.toContain("Asked in");
     expect(await page.locator(`#${sent.refs.document}-r1`).innerText()).toContain("Saved responses survive reconnects");
     const again = cli(["submit"], [{ kind: "round", now: "The reconnect fixture now includes an updated report.", questions: [{ ...linkedQuestion([sent.refs.document!], sent.refs.decision), ref: "retry" }] }]);
     await page.goto(`${opened.live.url}#${sent.refs.document}`);
@@ -80,7 +77,6 @@ test("whole Results link to question headers both ways while entries and earlier
         await page.setViewportSize({ width, height: 900 });
         await asked.getByRole("link", { name: "Q1 (attempt 1) →", exact: true }).click();
         expect(new URL(page.url()).hash).toBe(`#${sent.refs.decision}`);
-        if (await sources.getAttribute("aria-expanded") !== "true") await sources.click();
         await question.locator(`a[href="#${sent.refs.document}"]`).click();
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
         const proof = process.env.FLOW_READER_EVIDENCE;

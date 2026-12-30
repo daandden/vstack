@@ -58,7 +58,7 @@ const cli = (args) => {
 };
 test('rendered behavior comes from candidate source', async () => {
   const socket = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } }); process.env.PROOF_PORT = String(socket.port); socket.stop(true);
-  const opened = cli(['open', '--title', 'Candidate proof', '--skill', 'implement']);
+  const opened = cli(['open', '--status', 'Reviewing the change.', '--goal', 'Check the release before shipping.', '--title', 'Candidate proof', '--skill', 'implement']);
   if (!opened.live.url) throw new Error(JSON.stringify(opened.live));
   const browser = await chromium.launch({ headless: true });
   try { const page = await browser.newPage(); await page.goto(opened.live.url); await expect(page.getByRole('heading').textContent()).resolves.toBe('Candidate reader behavior'); }

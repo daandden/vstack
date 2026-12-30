@@ -36,6 +36,9 @@ export function prose(s: string, cites?: Cites): string {
     .join("");
 }
 
+export const bold = (html: string) => html.replace(/<code>[^<]*<\/code>|<[^>]+>|\*\*((?:[^*<]|<code>[^<]*<\/code>|<a [^>]*>[^<]*<\/a>)+)\*\*/g,
+  (match, text?: string) => text ? `<strong>${text}</strong>` : match);
+
 export const withoutQuestionNumber = (caption: string) => caption.replace(/^Q\d+ · /, "");
 export const UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.";
 
@@ -64,7 +67,7 @@ function eventParts(iso: string) {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
   if (!m) return;
   const t = m[4]!.match(eventClock);
-  return { year: m[1]!, day: `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}`, clock: t && `${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""}`, offset: t?.[4] };
+  return { year: m[1]!, day: `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}`, clock: t && `${t[1]}:${t[2]}${t[3] && t[3] !== "00" ? `:${t[3]}` : ""}`, offset: t?.[4]!.replace("+00:00", "Z") };
 }
 
 export function eventTime(iso: string): string {
@@ -78,7 +81,7 @@ export function eventRowTime(iso: string, previous?: string): string {
   const p = eventParts(iso);
   if (!p) return iso;
   if (!p.clock) return `${p.day} ${p.year}`;
-  if (previous?.startsWith(iso.slice(0, 10)) && previous.slice(10).match(eventClock)?.[4] === p.offset) return p.clock;
+  if (previous?.startsWith(iso.slice(0, 10)) && eventParts(previous)?.offset === p.offset) return p.clock;
   return `${p.day} ${p.clock}${p.offset === "Z" ? "" : ` ${p.offset}`}`;
 }
 
@@ -86,7 +89,6 @@ export const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${N
 export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 export const demoValue = (v: number | boolean | string) => (typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
 
-export const STATE_LABELS: Record<string, string> = { "not-started": "Not started", "in-progress": "In progress", finished: "Finished" };
 export const CLAIM_LABELS: Record<string, string> = { confirmed: "confirmed", cleared: "cleared", unproven: "unproven" };
 export const TYPE_LABELS: Record<string, string> = { image: "Image", video: "Video", svg: "SVG figure", mermaid: "Mermaid diagram", file: "File", trace: "Trace", evidence: "Captured evidence", artifact: "Runnable artifact" };
 export const TASK_LABELS: Record<string, string> = { pending: "To do", active: "Active", done: "Done", skipped: "Skipped", inapplicable: "Does not apply" };
@@ -102,4 +104,4 @@ export const MEASURE_LABELS: Record<string, string> = { better: "reported better
 const ENTRY_LETTERS: Record<string, string> = { code: "C", ledger: "L", review: "F", cards: "F" };
 export const entryTag = (shape: string, id: string) => `${ENTRY_LETTERS[shape] ?? "E"}${id.slice(1)}`;
 export const PROVENANCE: Record<string, string> = { picked: "your pick", written: "your recorded words", resolved: "read from your words", unresolved: "not your answer", open: "not answered" };
-export const SHAPE_LABELS: Record<string, string> = { cards: "Cards", review: "Review", ledger: "Ledger", table: "Table", document: "Document", code: "Code", timeline: "Timeline", prototype: "Prototype", comparison: "Comparison", metrics: "Metrics", quiz: "Quiz", demo: "Demo" };
+export const SHAPE_LABELS: Record<string, string> = { cards: "Cards", review: "Review", ledger: "Ledger", table: "Table", document: "Document", code: "Code", timeline: "Timeline", prototype: "Prototype", comparison: "Comparison", metrics: "Metrics", quiz: "Quiz", script: "Script", demo: "Demo" };

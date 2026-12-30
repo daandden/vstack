@@ -3,7 +3,7 @@ import type { Attachment, Figure } from "#flow/model.ts";
 import { useReaderState } from "~/composables/reader";
 const { flow } = useReaderState();
 
-const { figures, part = "complete", todayLetter } = defineProps<{ figures?: Figure[]; part?: "complete" | "inline" | "enlarged" | "source"; todayLetter?: string }>();
+const { figures, part = "complete" } = defineProps<{ figures?: Figure[]; part?: "complete" | "inline" | "enlarged" | "source" }>();
 const f = computed(() => flow.value!);
 const attachment = (id: string) => f.value.attachments.find((a) => a.id === id);
 const displayId = (id: string) => part === "enlarged" ? `${id}-enlarged` : id;
@@ -57,7 +57,7 @@ const displays = computed(() => (figures ?? []).map((fig, index) => ({
 
 <template>
   <template v-for="{ fig, legacy } in displays" :key="fig.id">
-    <QuestionFigure v-if="part === 'complete' && enlarges(fig)" :figure="fig" :today-letter="todayLetter" />
+    <QuestionFigure v-if="part === 'complete' && enlarges(fig)" :figure="fig" />
     <template v-else-if="part === 'source'">
       <FigureSource v-if="'attachment' in fig && attachment(fig.attachment)" :id="`${fig.id}-source`" :a="attachment(fig.attachment)!" />
       <div v-else-if="legacy?.sources.length" class="grid gap-1">
@@ -71,7 +71,7 @@ const displays = computed(() => (figures ?? []).map((fig, index) => ({
         :class="withImages(fig.html) ? 'figure' : 'visual relative overflow-x-auto rounded-md bg-flow-muted p-2'" v-html="legacy!.html" />
     </template>
     <figure v-else :id="displayId(fig.id)" class="figure grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5">
-      <DiagramFigure v-if="attachment(fig.attachment)?.availability === 'captured' && (attachment(fig.attachment)?.type === 'mermaid' || attachment(fig.attachment)?.type === 'svg')" :a="attachment(fig.attachment)!" :today-letter="todayLetter" :fit="part === 'enlarged'" />
+      <DiagramFigure v-if="attachment(fig.attachment)?.availability === 'captured' && (attachment(fig.attachment)?.type === 'mermaid' || attachment(fig.attachment)?.type === 'svg')" :a="attachment(fig.attachment)!" :fit="part === 'enlarged'" :question="fig.kind === 'context-diagram' || fig.kind === 'option-preview'" />
       <img v-else-if="attachment(fig.attachment)?.availability === 'captured' && attachment(fig.attachment)?.type === 'image'" class="rounded bg-flow-accented" :src="`assets/${attachment(fig.attachment)!.file}`" :alt="attachment(fig.attachment)!.caption">
       <video v-else-if="attachment(fig.attachment)?.availability === 'captured' && attachment(fig.attachment)?.type === 'video'" :src="`assets/${attachment(fig.attachment)!.file}`" controls preload="metadata" :aria-label="attachment(fig.attachment)!.caption" />
       <a v-else-if="attachment(fig.attachment)?.availability === 'captured'" :href="`assets/${attachment(fig.attachment)!.file}`" :download="attachment(fig.attachment)!.name">{{ attachment(fig.attachment)!.name }} <span aria-hidden="true">→</span></a>

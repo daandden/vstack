@@ -9,7 +9,7 @@ import { repoKey, scratchRoot } from "../plugin/skills/vstack-tmp/scripts/scratc
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 
-test("Today facts and their sources stay available in separate folds for new and stored questions", async () => {
+test("Today facts stay visible and show retains their sources on new and stored questions", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-sources-")));
   const home = join(root, "home");
   mkdirSync(home);
@@ -49,7 +49,7 @@ test("Today facts and their sources stay available in separate folds for new and
         options: question.options.map(option => ({ ...option, label: `A. ${option.label}` })) },
     ].map(row => JSON.stringify(row)).join("\n") + "\n");
     const migrated = cli(["migrate", historical]);
-    const opened = cli(["open", "--skill", "session", "--title", "New source disclosure"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "session", "--title", "New source disclosure"]);
     const seeded = cli(["submit"], { version: 1, items: [{
       kind: "round", now: "The current connection limit can be reproduced.",
       questions: [{ ...question, ref: "capacity", brief: decisionBrief("the stream transport") }],
@@ -61,23 +61,12 @@ test("Today facts and their sources stay available in separate folds for new and
       await page.goto(`${resumed.live.url}#${id}`);
       const record = page.locator(`#${id}`);
       await record.waitFor();
-      const details = record.getByRole("button", { name: "Details", exact: true });
-      const sources = record.getByRole("button", { name: /^Sources/ });
-      const checkVisibility = async (showFacts: boolean, showSources: boolean) => {
-        for (const fact of facts) {
-          expect(await record.getByText(fact.text, { exact: true }).isVisible()).toBe(showFacts);
-          expect(await record.getByText(fact.source, { exact: true }).isVisible()).toBe(showSources);
-        }
-      };
-      await checkVisibility(false, false);
-      await details.focus();
-      await page.keyboard.press("Enter");
-      await checkVisibility(true, false);
-      await sources.focus();
-      await page.keyboard.press("Enter");
-      await checkVisibility(true, true);
-      await page.keyboard.press("Space");
-      await checkVisibility(true, false);
+      expect(resumed.stages[0].questions[0].today).toEqual(facts);
+      for (const fact of facts) {
+        expect(await record.getByText(fact.text, { exact: true }).isVisible()).toBe(true);
+        expect(await record.getByText(fact.source, { exact: true }).count()).toBe(0);
+      }
+      expect(await record.getByRole("button", { name: /Details|Why I am asking|Sources/ }).count()).toBe(0);
       expect(cli(["show", "--flow", flow]).revision).toBe(resumed.revision);
     }
   } finally {

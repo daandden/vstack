@@ -1,14 +1,16 @@
 import { afterAll, expect, test } from "bun:test";
 import { decisionBrief } from "./support/decision-brief.ts";
+import { createHmac } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
-import { editStoredFlow, pendingDatabase, projectStorage, seedStoredComments, storedActivity, storedFolder } from "./support/flow-store.ts";
+import { pendingDatabase, seedStoredComments, storedFolder } from "./support/flow-store.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
-import { allTasksPath, secrets } from "../plugin/skills/flow-page/scripts/live.ts";
+import { flowUrl, secrets } from "../plugin/skills/flow-page/scripts/live.ts";
 import { newFlow, openStage } from "../plugin/skills/flow-page/scripts/model.ts";
 import { repoKey } from "../plugin/skills/vstack-tmp/scripts/scratch.ts";
 const SKILLS = join(import.meta.dir, "..", "plugin", "skills");
@@ -77,10 +79,10 @@ const ok = (r: Run): any => {
 };
 
 const option = (label: string, ref: string) => ({ label, does: `${ref}: ${label} does`, gains: [`${ref}: ${label} gain`], costs: [`${ref}: ${label} cost`] });
-const question = (ref: string) => ({ ref, brief: decisionBrief(ref), title: `Which ${ref}?`, description: `Why ${ref} matters.`, needs: [{ need: `Understand why ${ref} changes the decision.`, kind: "prose" }], options: [option("First", ref), option("Second", ref)] });
+const question = (ref: string) => ({ ref, short_name: ref, brief: decisionBrief(ref), title: `Which ${ref}?`, description: `Why ${ref} matters.`, needs: [{ need: `Understand why ${ref} changes the decision.`, kind: "prose" }], options: [option("First", ref), option("Second", ref)] });
 const contribution = (...items: object[]) => ({ version: 1, items });
 const round = (...questions: object[]) => ({ kind: "round", now: "The options are ready for review.", questions });
-const open = (w: World, session = "s-1", title = "Checkout limits") => run(["open", "--title", title, "--skill", "grill-me"], w, { session });
+const open = (w: World, session = "s-1", title = "Checkout limits") => run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", title, "--skill", "grill-me"], w, { session });
 
 function hostPids(w: World): number[] {
   const ps = Bun.spawnSync(["ps", "-axo", "pid=,command="], { stdout: "pipe" }).stdout.toString();
@@ -106,7 +108,7 @@ const page = async (url: string) => {
   return { status: r.status, html: await r.text() };
 };
 
-test("All tasks opens a project on the earlier SQLite schema before any Flow read", async () => {
+test("a stored Flow link opens on the earlier SQLite schema before any CLI read", async () => {
   const w = world();
   git(w.cwd, "init", "-q");
   const time = "2026-01-01T00:00:00Z";
@@ -114,116 +116,36 @@ test("All tasks opens a project on the earlier SQLite schema before any Flow rea
   openStage(seeded, "implement", undefined, time);
   pendingDatabase(w.home, w.cwd, seeded);
   const anotherProject = world({ home: w.home, port: w.port });
-  const live = ok(open(anotherProject)).live.url;
-  const url = new URL(allTasksPath(secrets(w.home).read, repoKey(w.cwd)), live);
-  const shell = await page(url.href);
-  const data = await fetch(new URL("content", url));
-  expect([shell.status, data.status]).toEqual([200, 200]);
+  ok(open(anotherProject));
+  const url = flowUrl(w.port, secrets(w.home).read, repoKey(w.cwd), seeded.flow.id);
+  const shell = await page(url);
+  expect(shell.status).toBe(200);
   expect(shell.html).toContain(seeded.flow.title);
-  const { groups } = await data.json() as any;
-  expect(groups.working).toMatchObject([{ id: seeded.flow.id, activity: { exact: false } }]);
+  expect((await contentOf(url)).flow.id).toBe(seeded.flow.id);
   expect(ok(run(["show", "--flow", seeded.flow.id], w)).revision).toBe(seeded.revision);
 });
 
-test("All tasks breaks same-second ties by publication order in either direction", async () => {
+test("retired project links return 404 and a Flow grants no project access", async () => {
   const w = world();
-  for (const blockerFirst of [true, false]) {
-    const session = blockerFirst ? "blocker-first" : "question-first";
-    const task = ok(open(w, session, session));
-    const ask = round(question("launch"));
-    const blocker = { kind: "blocker", ref: "approval", text: "Confirm the deployment approval." };
-    const items = blockerFirst ? [blocker, ask] : [ask, blocker];
-    const receipt = ok(run(["submit"], w, { session, stdin: contribution(...items) }));
-    editStoredFlow(w.home, task.flow, state => {
-      const sameSecond = "2026-01-01T00:00:00Z";
-      state.progress!.blockers[0]!.opened = state.rounds[0]!.time = sameSecond;
-    });
-    const content = await contentOf(task.live.url);
-    const feed = new URL("content", new URL(content.allTasksUrl, task.live.url));
-    const data = await fetch(feed);
-    expect(data.status).toBe(200);
-    const { groups } = await data.json() as any;
-    const row = groups.needsYou.find((item: any) => item.id === task.flow);
-    expect(row.waiting).toMatchObject({ count: 2, oldest: { id: receipt.refs[blockerFirst ? "approval" : "launch"] } });
-  }
-});
-
-test("All tasks is a project-capability read with revision-based activity", async () => {
-  const w = world();
-  const otherDir = join(root, "other-all-tasks-project");
-  mkdirSync(otherDir);
   git(w.cwd, "init", "-q");
-  git(otherDir, "init", "-q");
-  const waiting = ok(open(w, "all-tasks-wait", "Choose the rollout"));
-  const queued = ok(run(["submit"], w, { session: "all-tasks-wait", stdin: contribution(round(question("window"))) }));
-  const stalled = ok(open(w, "all-tasks-stall", "Prepare the release"));
-  const unknown = ok(open(w, "all-tasks-unknown", "Review the launch plan"));
-  const working = ok(open(w, "all-tasks-work", "Write the guide"));
-  const quiet = ok(open(w, "all-tasks-quiet", "Archive the proposal"));
-  ok(run(["submit"], w, { session: "all-tasks-quiet", stdin: contribution({ kind: "stage", state: "finished" }) }));
-  const other = ok(open({ ...w, cwd: otherDir }, "all-tasks-other", "Separate project"));
-
-  const flowPage = await fetch(waiting.live.url);
-  expect(flowPage.status).toBe(200);
-  const content = await contentOf(waiting.live.url);
-  expect(content.allTasksUrl).toBeString();
-  const shell = new URL(content.allTasksUrl, waiting.live.url);
-  const data = new URL("content", shell);
-  const [, , key, projectCap] = shell.pathname.split("/");
-  const flowCap = new URL(waiting.live.url).pathname.split("/")[4]!;
-  for (const url of [shell, data]) {
-    for (const cap of ["0".repeat(64), flowCap]) {
-      expect((await fetch(url.href.replace(projectCap!, cap))).status).toBe(404);
-    }
-    const otherKey = new URL(other.live.url).pathname.split("/")[2]!;
-    expect((await fetch(url.href.replace(`/${key}/`, `/${otherKey}/`))).status).toBe(404);
-    expect((await fetch(url, { method: "POST" })).status).toBe(405);
+  const { flow, live } = ok(open(w));
+  const key = repoKey(w.cwd);
+  const cap = createHmac("sha256", secrets(w.home).read).update(`flow-project-read-v1\n${key}`).digest("hex");
+  const former = new URL(`/tasks/${encodeURIComponent(key)}/${cap}/`, live.url);
+  for (const path of ["", "content", `content?except=${flow}`]) {
+    expect((await fetch(new URL(path, former), { redirect: "manual" })).status).toBe(404);
   }
-  expect((await fetch(waiting.live.url.replace(flowCap, projectCap!))).status).toBe(404);
-
-  const now = Date.now();
-  storedActivity(w.home, waiting.flow, now - 90 * 60_000);
-  storedActivity(w.home, stalled.flow, now - 60 * 60_000);
-  storedActivity(w.home, unknown.flow, null, now - 60 * 60_000);
-  storedActivity(w.home, working.flow, now - 59 * 60_000);
-  const storage = join(projectStorage(w.home, w.cwd), "flow.db");
-  const bytes = () => [storage, `${storage}-wal`].map(path => Bun.file(path).exists().then(exists => exists ? Bun.file(path).text() : null));
-  const before = await Promise.all(bytes());
-  const projectPage = await page(shell.href);
-  expect(projectPage.status).toBe(200);
-  expect(projectPage.html).toContain("All tasks");
-  const summary = async () => {
-    const response = await fetch(data);
-    expect(response.status).toBe(200);
-    return await response.json() as any;
-  };
-  const snapshot = await summary();
-  expect(snapshot.groups.needsYou.map((row: any) => [row.id, row.waiting.count, row.waiting.oldest.id])).toEqual([[waiting.flow, 1, queued.refs.window]]);
-  expect(snapshot.groups.stalled.map((row: any) => [row.id, row.activity.since, row.activity.exact])).toEqual([
-    [stalled.flow, now - 60 * 60_000, true],
-    [unknown.flow, now - 60 * 60_000, false],
-  ].sort(([a], [b]) => String(a).localeCompare(String(b))));
-  expect(snapshot.groups.working.map((row: any) => row.id)).toEqual([working.flow]);
-  expect(snapshot.groups.quiet.map((row: any) => row.id)).toEqual([quiet.flow]);
-  expect(snapshot.groups.stalled.find((row: any) => row.id === stalled.flow).activity.since).toBe(now - 60 * 60_000);
-  expect(await Promise.all(bytes())).toEqual(before);
-
-  const aliased = ok(run(["alias", "ticket:701", "--flow", stalled.flow], w));
-  expect(aliased.revision).toBeGreaterThan(stalled.revision);
-  const afterAlias = await summary();
-  expect(afterAlias.groups.stalled.map((row: any) => row.id)).toEqual([unknown.flow]);
-  const resumed = afterAlias.groups.working.find((row: any) => row.id === stalled.flow);
-  expect(resumed.activity).toMatchObject({ exact: true });
-  expect(resumed.activity.since).toBeGreaterThanOrEqual(now);
-  ok(run(["alias", "ticket:701", "--flow", stalled.flow], w));
-  expect((await summary()).groups.working.find((row: any) => row.id === stalled.flow).activity).toEqual(resumed.activity);
-
-  editStoredFlow(w.home, stalled.flow, state => { state.revision++; });
-  const afterOldWriter = await summary();
-  expect(afterOldWriter.groups.stalled.find((row: any) => row.id === stalled.flow)?.activity).toEqual({
-    since: now - 60 * 60_000, exact: false,
-  });
+  const shell = await page(live.url);
+  expect(shell.status).toBe(200);
+  expect(shell.html).not.toContain(cap);
+  const content = await contentOf(live.url);
+  expect(content.flow.id).toBe(flow);
+  expect(content).not.toHaveProperty("allTasksUrl");
+  const head = await fetch(new URL("content", live.url), { method: "HEAD" });
+  expect(head.status).toBe(200);
+  expect(head.headers.has("Link")).toBe(false);
 });
+
 /** Every file the reader shell loads, by its URL path, read from the served shell itself. */
 async function shellResources(html: string): Promise<string[]> {
   const found: string[] = [];
@@ -283,7 +205,7 @@ test("the Flow URL server-renders its content with a strict script policy and sh
   const shell = await fetch(opened.live.url);
   expect(shell.status).toBe(200);
   expect(shell.headers.get("content-type")).toContain("text/html");
-  expect(shell.headers.get("set-cookie")).toContain("HttpOnly");
+  expect(shell.headers.has("set-cookie")).toBe(false);
   const html = await shell.text();
   const document = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
   expect(document).toContain("Checkout limits");
@@ -316,7 +238,7 @@ test("the Flow URL server-renders its content with a strict script policy and sh
 test("the host exposes the same cross-Stage publication sequence with in-place history", async () => {
   const w = world();
   const a = ok(open(w, "author-a"));
-  const b = ok(run(["open", "--flow", a.flow, "--skill", "research", "--parent", a.stage], w, { session: "author-b" }));
+  const b = ok(run(["open", "--status", "Reviewing the change.", "--flow", a.flow, "--skill", "research", "--parent", a.stage], w, { session: "author-b" }));
   const first = ok(run(["submit"], w, { session: "author-a", stdin: contribution(round(question("first"))) }));
   const second = ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "result", ref: "research", shape: "cards", title: "Research between asks", entries: [{ title: "Recorded finding", label: "fact", blocking: false, impact: "Explains the choice", action: "Read before deciding", evidence: "Original evidence" }] }) }));
   const third = ok(run(["submit"], w, { session: "author-a", stdin: contribution(round(question("last"))) }));
@@ -325,8 +247,8 @@ test("the host exposes the same cross-Stage publication sequence with in-place h
   const ids = [first.refs.first, second.refs.research, third.refs.last];
   expect(model.reading.publications.map((b: any) => b.id)).toEqual(ids);
   ok(run(["submit"], w, { session: "author-a", stdin: contribution({ kind: "answer", question: first.refs.first, response: { status: "answered", picks: ["A"], text: "Keep the evidence." } }) }));
-  ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "result", revises: second.refs.research, shape: "cards", title: "Revised research", entries: [{ title: "Updated finding", label: "fact", blocking: false, impact: "Clarifies the choice", action: "Continue reading", evidence: "New evidence" }] }) }));
-  ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "revise", result: second.refs.research, base: ok(run(["show", "--flow", a.flow], w)).revision, set: { title: "Focused clarification" } }) }));
+  ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "result", revises: second.refs.research, change: change(), shape: "cards", title: "Revised research", entries: [{ title: "Updated finding", label: "fact", blocking: false, impact: "Clarifies the choice", action: "Continue reading", evidence: "New evidence" }] }) }));
+  ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "revise", result: second.refs.research, change: change(), base: ok(run(["show", "--flow", a.flow], w)).revision, set: { title: "Focused clarification" } }) }));
   const current = await contentOf(url);
   expect(current.reading).toEqual(model.reading);
   expect(askedIn(current, first.refs.first).answer.response.text).toBe("Keep the evidence.");
@@ -373,7 +295,7 @@ test("a reader polls finite versions and reads answers, Results, task changes, a
   const completed = await contentOf(opened.live.url);
   expect(completed.revision).toBe(task.revision);
   expect(completed.progress.tasks.find((t: any) => t.id === seed.refs.work).state).toBe("done");
-  const stage = ok(run(["open", "--flow", opened.flow, "--skill", "research"], w, { session: "s-2" }));
+  const stage = ok(run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research"], w, { session: "s-2" }));
   await received(stage.revision);
   expect((await contentOf(opened.live.url)).stages.map((s: any) => s.id)).toContain(stage.stage);
   expect(stage.live.url).toBe(opened.live.url);
@@ -498,12 +420,12 @@ test("reading git observations does not execute a repository's fsmonitor hook", 
 test("close and reopen keep the same live URL and publish their lifecycle revisions", async () => {
   const w = world();
   const opened = ok(open(w));
-  ok(run(["submit"], w, { session: "s-1", stdin: contribution({ kind: "stage", state: "finished" }) }));
+  ok(run(["submit"], w, { session: "s-1", stdin: contribution({ kind: "stage", state: "finished", result: "Review complete." }) }));
   const closed = ok(run(["close", "--flow", opened.flow], w));
   expect(closed.live.url).toBe(opened.live.url);
   expect((await contentOf(closed.live.url)).revision).toBe(closed.revision);
   expect(ok(run(["show", "--flow", opened.flow], w)).open).toBe(false);
-  const reopened = ok(run(["reopen", "--flow", opened.flow, "--skill", "explain"], w, { session: "s-1" }));
+  const reopened = ok(run(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "explain"], w, { session: "s-1" }));
   expect(reopened.live.url).toBe(opened.live.url);
   expect((await contentOf(reopened.live.url)).revision).toBe(reopened.revision);
   expect(ok(run(["show", "--flow", opened.flow], w)).open).toBe(true);
@@ -511,7 +433,7 @@ test("close and reopen keep the same live URL and publish their lifecycle revisi
 
 test("sessions that start at once share one host and each gets a working URL", async () => {
   const w = world();
-  const rs = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => runAsync(["open", "--title", `Flow ${i}`, "--skill", "grill-me"], w, { session: `s-${i}` })));
+  const rs = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => runAsync(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", `Flow ${i}`, "--skill", "grill-me"], w, { session: `s-${i}` })));
   const receipts = rs.map(ok);
   expect(new Set(receipts.map((r) => new URL(r.live.url).origin)).size).toBe(1);
   expect(new Set(receipts.map((r) => r.live.url)).size).toBe(6);
@@ -638,7 +560,7 @@ test("a refreshed reader build makes the running host incompatible: it keeps ser
   const w = world();
   const skills = copiedPlugin();
   const script = join(skills, "flow-page", "scripts", "flow-page.ts");
-  const opened = ok(run(["open", "--title", "Checkout limits", "--skill", "grill-me"], w, { session: "s-1", script }));
+  const opened = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Checkout limits", "--skill", "grill-me"], w, { session: "s-1", script }));
   expect(opened.live.state).toBe("serving");
   const oldPids = hostPids(w);
   expect(oldPids).toHaveLength(1);
@@ -668,7 +590,7 @@ test("an unbuilt reader starts no host: the receipt says why, and the content st
   const skills = copiedPlugin();
   rmSync(join(skills, "flow-page", "reader"), { recursive: true, force: true });
   const script = join(skills, "flow-page", "scripts", "flow-page.ts");
-  const r = run(["open", "--title", "Checkout limits", "--skill", "grill-me"], w, { session: "s-1", script });
+  const r = run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Checkout limits", "--skill", "grill-me"], w, { session: "s-1", script });
   expect(r.code).toBe(0);
   expect(r.json.live.state).toBe("unavailable");
   expect(r.json.live.error).toContain("not built");
@@ -682,7 +604,7 @@ test("an unbuilt reader starts no host: the receipt says why, and the content st
 
 test("VSTACK_FLOW_HOST=off starts no host and reports presentation off, not a file", () => {
   const w = world();
-  const r = Bun.spawnSync(argv(["open", "--title", "Checkout limits", "--skill", "grill-me"], w, {}), {
+  const r = Bun.spawnSync(argv(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Checkout limits", "--skill", "grill-me"], w, {}), {
     cwd: w.cwd,
     env: { ...envOf(w, { session: "s-1" }), VSTACK_FLOW_HOST: "off" },
     stdout: "pipe",
@@ -784,7 +706,7 @@ test("a shared Flow observes the current authoring worktree and recovers when it
   git(main.cwd, "worktree", "add", "-q", "-b", "feat-a", a.cwd);
   git(main.cwd, "worktree", "add", "-q", "-b", "feat-b", b.cwd);
   const opened = ok(open(a, "worktree-a"));
-  const joined = ok(run(["open", "--flow", opened.flow, "--skill", "implement"], b, { session: "worktree-b" }));
+  const joined = ok(run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"], b, { session: "worktree-b" }));
   const observed = async () => (await fetch(new URL("observations", opened.live.url))).json() as Promise<any>;
   let observation: any;
   for (let i = 0; i < 80; i++) {
@@ -851,11 +773,44 @@ test("Picker presence is control-only, read-scoped runtime state that expires an
   expect((await contentOf(opened.live.url)).revision).toBe(opened.revision);
 });
 
+test("a picker move needs its live lease and a newer report for an asked question", async () => {
+  const w = world();
+  const opened = ok(open(w, "moving"));
+  const receipt = ok(run(["submit", "--session", "moving"], w, { stdin: contribution(round(question("first"), question("second"))) }));
+  const { first, second } = receipt.refs;
+  const picker = (...args: string[]) => ok(run(["picker", ...args, "--picker", "card", "--session", "moving"], w));
+  const read = async () => (await (await fetch(new URL("presence", opened.live.url))).json() as any).presences;
+  picker("open", first, second);
+  const [lease] = await read();
+  expect(lease.question).toBeUndefined();
+  expect(picker("move", second, "2").presence).toBe(true);
+  expect(await read()).toEqual([{ ...lease, question: second, sequence: 2 }]);
+  for (const [id, sequence] of [[first, "2"], [first, "1"], ["question-99", "3"]]) {
+    picker("move", id, sequence);
+  }
+  picker("open", first, second);
+  expect(await read()).toMatchObject([{ picker: "card", question: second, sequence: 2 }]);
+  expect(ok(run(["target", "--session", "moving"], w)).target).toBe(`${opened.live.url}#${second}`);
+  const endpoint = `http://127.0.0.1:${w.port}/.host/picker`;
+  const write = (token: string, value: object) => fetch(endpoint, {
+    method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(value),
+  });
+  const move = { key: lease.key, session: "moving", picker: "card", question: first, sequence: 3 };
+  expect((await write(new URL(opened.live.url).pathname.split("/").at(-2)!, move)).status).toBe(401);
+  const control = secrets(w.home).control;
+  await write(control, { ...lease, expires: Date.now() - 1 });
+  expect(picker("move", first, "3").presence).toBe(false);
+  expect(await read()).toEqual([]);
+  picker("open", first, second);
+  expect((await read())[0].question).toBeUndefined();
+  expect((await contentOf(opened.live.url)).revision).toBe(receipt.revision);
+});
+
 test("the session target query follows the main binding, the first asked question, Ratchet, and expiry", async () => {
   const w = world();
   expect(ok(run(["target", "--session", "unbound"], w))).toEqual({ target: null });
   const opened = ok(open(w, "selected"));
-  ok(run(["open", "--flow", opened.flow, "--skill", "research", "--session", "selected", "--agent", "child"], w));
+  ok(run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research", "--session", "selected", "--agent", "child"], w));
   const receipt = ok(run(["submit", "--session", "selected"], w, { stdin: contribution(round(question("first"), question("second"))) }));
   const target = () => ok(run(["target", "--session", "selected", "--agent", "child"], w));
   expect(target().target).toBe(`${opened.live.url}#${opened.stage}`);
@@ -912,10 +867,9 @@ test("retired comment writes return not found and leave saved history and author
   const before = show();
   expect(before.reader_comments).toEqual([saved]);
   const url = new URL(opened.live.url);
-  const cookie = (await fetch(url)).headers.get("set-cookie")!.split(";")[0]!;
   const missing = await fetch(new URL("unregistered", url));
   const post = await fetch(new URL("comments", url), {
-    method: "POST", headers: { cookie, origin: url.origin, "content-type": "application/json" },
+    method: "POST", headers: { origin: url.origin, "content-type": "application/json" },
     body: JSON.stringify({ version: 1, result: sent.refs.report, revision: 1, edit: null, anchor: { kind: "block" }, text: "New comment." }),
   });
   expect(post.status).toBe(404);
@@ -940,7 +894,7 @@ test("an isolated host treats changed Nitro bytes as incompatible without changi
   const w = world();
   const skills = copiedPlugin();
   const script = join(skills, "flow-page/scripts/flow-page.ts");
-  const opened = ok(run(["open", "--title", "Nitro compatibility", "--skill", "implement"], w, { session: "nitro", script }));
+  const opened = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Nitro compatibility", "--skill", "implement"], w, { session: "nitro", script }));
   const versions = async () => (await (await fetch(new URL("versions", opened.live.url))).json()) as { readerGeneration: string };
   const before = await versions();
   const entry = join(skills, "flow-page/reader/server/index.mjs");

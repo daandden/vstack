@@ -16,14 +16,23 @@ function refused(question: object, message: RegExp, ...items: object[]) {
   expect(publish("submit", question, ...items)).toMatchObject({ code: 1, json: checked.json });
 }
 
-test("rule 3 counts the title, description and example but excludes details", () => {
+test("rule 3 counts the visible explanation, not Today sources or the outcome of an earlier answer", () => {
   const { flow } = fixture.openFlow();
   const before = fixture.show(flow);
-  const boundary = { ...owner, example: "word ".repeat(53).trim(), terms: [{ term: "Coverage", text: "word ".repeat(65) }] };
-  refused({ ...boundary, example: `${boundary.example} more` }, /rule 3.*60 words/i);
+  const today = [{ text: "Two teams share ownership.", source: "Release plan, page 8" }];
+  const boundary = { ...owner, ref: "first", example: "word ".repeat(53).trim(), terms: [{ term: "Coverage", text: "word ".repeat(65) }], today };
+  refused({ ...boundary, example: `${boundary.example} more` }, /rule 3.*130 words/i);
   expect(fixture.show(flow)).toEqual(before);
   expect(publish("validate", boundary).code).toBe(0);
-  expect(publish("submit", boundary).code).toBe(0);
+  const first = publish("submit", boundary);
+  expect(first.code).toBe(0);
+  expect(fixture.show(flow).stages[0].questions[0].today).toEqual(today);
+  const retry = { ...boundary, ref: "retry", again: first.json.refs.first, brief: {
+    ...owner.brief, asked_again_because: "The first team declined the release.", again_note: "now with their response",
+  } };
+  expect(publish("validate", retry).code).toBe(0);
+  expect(publish("submit", retry).code).toBe(0);
+  expect(fixture.show(flow).stages[0].questions[1].brief).toEqual(retry.brief);
 });
 
 test("rule 4 keeps file, decision and installed skill identifiers out of picker text and the lead", () => {
@@ -33,6 +42,10 @@ test("rule 4 keeps file, decision and installed skill identifiers out of picker 
     refused({ ...owner, [field!]: value }, /rule 4.*no file.*skill/i);
   }
   refused({ ...owner, options: [option("Open /tmp", { as_today: true, recommended: "Fast." })] }, /rule 4/i);
+  refused({ ...owner, title: "Open /tmp/reports?" }, /rule 4/i);
+  const command = { ...owner, title: "Keep /btw?", description: "Type /btw to start a side chat.", example: "Try `/btw` with a question.", options: [option("Keep /btw", { as_today: true, recommended: "Fast." })] };
+  expect(publish("validate", command).code).toBe(0);
+  expect(publish("submit", command).code).toBe(0);
   expect(publish("submit", { ...owner, description: "Try grilling the proposal. It follows our ADR." }).code).toBe(0);
   const slash = { ...owner, title: "Keep A/B testing?", description: "The teams share CI/CD.", example: "Compare the day/night shifts.", options: [option("Keep read/write access", { as_today: true, recommended: "It keeps both options." })] };
   const validated = publish("validate", slash);
@@ -41,16 +54,24 @@ test("rule 4 keeps file, decision and installed skill identifiers out of picker 
   expect(publish("submit", slash).code).toBe(0);
 });
 
-test("rule 6 requires one tradeoff, one line of recommendation and one as-today choice or reason", () => {
-  fixture.openFlow();
+test("rule 6 accepts one to three gains and costs independently, one recommendation line and one as-today choice or reason", () => {
+  const { flow } = fixture.openFlow();
+  const before = fixture.show(flow);
   const options = [option("Release team", { recommended: "They run the pipeline." }), option("Service team", { as_today: true })];
-  for (const key of ["gains", "costs"]) for (const items of [[], ["First", "Second"]]) {
-    refused({ ...owner, options: [{ ...options[0], [key]: items }, options[1]] }, /rule 6.*exactly one/i);
+  for (const key of ["gains", "costs"]) for (const items of [[], ["First", "Second", "Third", "Fourth"]]) {
+    refused({ ...owner, options: [{ ...options[0], [key]: items }, options[1]] }, /rule 6.*one to three/i);
   }
   refused({ ...owner, options: [{ ...options[0], recommended: "First\nSecond" }, options[1]] }, /rule 6.*one line/i);
   refused({ ...owner, options: [option("Local", { recommended: "Already staffed." })] }, /rule 6.*as_today/i);
   refused({ ...owner, options: [{ ...options[0], as_today: true }, options[1]] }, /rule 6.*as_today/i);
   refused({ ...owner, options, brief: { ...owner.brief, no_as_today: "Both are new." } }, /rule 6.*as_today/i);
+  expect(fixture.show(flow)).toEqual(before);
+  const several = { ...owner, options: [
+    { ...options[0], gains: ["First\ncontinued", "Second", "Third"], costs: ["One", "Two"] },
+    { ...options[1], costs: ["One", "Two", "Three\ncontinued"] },
+  ] };
+  expect(publish("validate", several).code).toBe(0);
+  expect(publish("submit", several).code).toBe(0);
   expect(publish("submit", { ...owner, options }).code).toBe(0);
   expect(publish("submit", { ...owner, options: [option("Operations", { recommended: "They have staff." })], brief: { ...owner.brief, no_as_today: "Nobody owns releases yet." } }).code).toBe(0);
 });
@@ -66,6 +87,8 @@ test("rule 8 checks only the deciding figure, including the stored bytes when it
     refused(question, limit, asset);
   }
   fixture.put("routes.mmd", six);
+  fixture.put("narrow.mmd", six.replace("|B|", "|C|"));
+  refused(question, /rule 8.*letter B/i, { ...asset, narrow_path: "narrow.mmd" });
   refused({ ...question, figures: [figure, figure] }, /rule 8.*at most one/i, asset);
   const accepted = publish("submit", { ...question, needs: [...question.needs, { kind: "context-diagram", need: "Read today's route." }], figures: [{ ...figure, kind: "context-diagram" }, figure] }, asset);
   expect(accepted.code).toBe(0);

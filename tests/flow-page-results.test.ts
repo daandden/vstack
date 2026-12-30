@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { flowPageFixture, CODE, attachment, round, question, questionOf, picked, decide, finish, topic } from "./support/flow-page-fixture.ts";
+import { attachment, change, CODE, decide, finish, flowPageFixture, picked, question, questionOf, round, topic } from "./support/flow-page-fixture.ts";
 
 const { run, openFlow, submit, show, observed, put, bytesOf } = flowPageFixture();
 
@@ -62,6 +62,21 @@ const event = (ref: string, extra: object = {}) => ({ ref, title: `Event ${ref}`
 
 const timeline = (ref: string, ...entries: object[]) => ({ kind: "result", ref, shape: "timeline", title: "The run", entries });
 
+test("a Timeline can describe the recorded outcome, but not omit its state or its words", () => {
+  const { flow } = openFlow();
+  const outcome = { state: "succeeded", text: "failed, then repaired" };
+  for (const value of [{ state: "failed" }, { text: "Fixed" }, { state: "perhaps", text: "Fixed" }, outcome]) {
+    const stdin = { version: 1, items: [{ ...timeline("run", event("retry", { outcome: value })), label: "Build steps" }] };
+    const checked = run(["validate"], { session: "s-1", stdin });
+    expect(checked.code).toBe(value === outcome ? 0 : 1);
+    expect(show(flow).stages[0].results).toEqual([]);
+    const result = run(["submit"], { session: "s-1", stdin });
+    expect(result.code).toBe(checked.code);
+    if (value !== outcome) expect(show(flow).stages[0].results).toEqual([]);
+  }
+  expect(show(flow).stages[0].results[0].entries[0].outcome).toEqual(outcome);
+});
+
 test("a Timeline keeps its events in the given order, with times only where known, outcomes, and evidence", () => {
   openFlow("s-1");
   put("out/run.log", "1 failed\n");
@@ -97,7 +112,7 @@ test("an object-valued append reports the add collection shape without changing 
   const first = submit("s-1", timeline("run", event("build")));
   expect(first.code).toBe(0);
   const before = observed();
-  const refused = submit("s-1", { kind: "revise", result: first.json.refs.run, add: event("test") });
+  const refused = submit("s-1", { kind: "revise", result: first.json.refs.run, change: change(), add: event("test") });
   expect(refused.code).toBe(1);
   expect(JSON.parse(refused.stdout)).toMatchObject({ ok: false, diagnostics: expect.any(Array) });
   expect(observed()).toEqual(before);
@@ -115,7 +130,7 @@ test.each([
   openFlow("s-1");
   const first = submit("s-1", timeline("run", event("build"))).json;
   const before = observed();
-  const refused = submit("s-1", { kind: "revise", result: first.refs.run, base: first.revision, set: { title: "Not saved" }, add });
+  const refused = submit("s-1", { kind: "revise", result: first.refs.run, change: change(), base: first.revision, set: { title: "Not saved" }, add });
   expect(refused.code).toBe(1);
   expect(JSON.parse(refused.stdout)).toMatchObject({ ok: false, diagnostics: expect.any(Array) });
   expect(refused.stderr).toMatch(/add.*(?:array|list|collection)/i);
@@ -131,7 +146,7 @@ test("valid appends preserve Result and entry identities, reciprocal links, evid
   put("out/test.log", "suite passed\n");
   const appended = submit("s-1",
     attachment("log", "evidence", { path: "out/test.log" }),
-    { kind: "revise", result: refs.run, add: [event("test", { attachments: ["log"] }), event("finish")] },
+    { kind: "revise", result: refs.run, change: change(), add: [event("test", { attachments: ["log"] }), event("finish")] },
     round(question("test", { results: [`${refs.run}/test`] })),
   );
   expect(appended.code).toBe(0);
@@ -166,7 +181,7 @@ test.each([
   openFlow("s-1");
   const first = submit("s-1", timeline("run", event("build"))).json;
   const before = observed();
-  const refused = submit("s-1", { kind: "revise", result: first.refs.run, add: [event("valid"), entry] });
+  const refused = submit("s-1", { kind: "revise", result: first.refs.run, change: change(), add: [event("valid"), entry] });
   expect(refused.code).toBe(1);
   expect(JSON.parse(refused.stdout)).toMatchObject({ ok: false, diagnostics: expect.any(Array) });
   expect(refused.stderr).toMatch(/add 2/);
@@ -176,13 +191,13 @@ test.each([
 test("an entry array cannot bypass Result ownership or append to a Result in the same contribution", () => {
   const opened = openFlow("s-1");
   const first = submit("s-1", timeline("run", event("build"))).json;
-  expect(run(["open", "--flow", opened.flow, "--skill", "implement"], { session: "s-2" }).code).toBe(0);
+  expect(run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"], { session: "s-2" }).code).toBe(0);
   const before = observed();
-  const foreign = submit("s-2", { kind: "revise", result: first.refs.run, add: [event("test")] });
+  const foreign = submit("s-2", { kind: "revise", result: first.refs.run, change: change(), add: [event("test")] });
   expect(foreign.code).toBe(1);
   expect(foreign.stderr).toMatch(/belongs to Stage|bound Stage/);
   expect(observed()).toEqual(before);
-  const fresh = submit("s-1", timeline("new", event("start")), { kind: "revise", result: "new", add: [event("end")] });
+  const fresh = submit("s-1", timeline("new", event("start")), { kind: "revise", result: "new", change: change(), add: [event("end")] });
   expect(fresh.code).toBe(1);
   expect(fresh.stderr).toMatch(/earlier contribution/);
   expect(observed()).toEqual(before);
@@ -192,12 +207,12 @@ test("a Timeline grows by focused revisions: add appends later events, and set r
   openFlow("s-1");
   const first = submit("s-1", timeline("run", event("build", { outcome: "unknown" }))).json;
   const id = first.refs.run;
-  const added = submit("s-1", { kind: "revise", result: id, add: [event("test", { time: "2026-10-28T11:00:00Z", outcome: "failed" }), event("retry", { outcome: "succeeded" })] });
+  const added = submit("s-1", { kind: "revise", result: id, change: change(), add: [event("test", { time: "2026-10-28T11:00:00Z", outcome: "failed" }), event("retry", { outcome: "succeeded" })] });
   expect(added.stderr).toBe("");
-  const set = submit("s-1", { kind: "revise", result: `${id}/e1`, base: first.revision, set: { outcome: "succeeded", time: "2026-10-28T10:59:00Z" } });
+  const set = submit("s-1", { kind: "revise", result: `${id}/e1`, change: change(), base: first.revision, set: { outcome: "succeeded", time: "2026-10-28T10:59:00Z" } });
   expect(set.stderr).toBe("");
   const before = observed();
-  const stale = submit("s-1", { kind: "revise", result: `${id}/e1`, base: first.revision, set: { outcome: "failed" } });
+  const stale = submit("s-1", { kind: "revise", result: `${id}/e1`, change: change(), base: first.revision, set: { outcome: "failed" } });
   expect(stale.code).toBe(1);
   expect(stale.stderr).toContain("conflict");
   expect(observed()).toEqual(before);
@@ -248,13 +263,14 @@ function busyFlow() {
   const grill = openFlow("s-1", "grill-me");
   const flow = grill.flow;
   const g = submit("s-1", round(question("old"), question("answered"), question("stale"))).json.refs;
-  const g2 = submit("s-1", picked(g.answered, "A"), round(question("stale-again", { again: g.stale }))).json.refs;
-  const done = run(["open", "--flow", flow, "--skill", "grill-me"], { session: "s-2" }).json;
+  submit("s-1", picked(g.answered, "A"));
+  const g2 = submit("s-1", round(question("stale-again", { again: g.stale }))).json.refs;
+  const done = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "grill-me"], { session: "s-2" }).json;
   const d = submit("s-2", round(question("left"))).json.refs;
   expect(submit("s-2", decide(d.left), finish([d.left, "The spec settles it."])).code).toBe(0);
-  const w1 = run(["open", "--flow", flow, "--skill", "wayfinder", "--ticket", "277"], { session: "s-3" }).json;
+  const w1 = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "wayfinder", "--ticket", "277"], { session: "s-3" }).json;
   const a = submit("s-3", round(question("route"))).json.refs;
-  const w2 = run(["open", "--flow", flow, "--skill", "wayfinder", "--ticket", "278"], { session: "s-4" }).json;
+  const w2 = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "wayfinder", "--ticket", "278"], { session: "s-4" }).json;
   const b = submit("s-4", round(question("store"), question("cache"))).json.refs;
   expect(submit("s-4", picked(b.store, "B")).code).toBe(0);
   return { flow, stages: { grill: grill.stage, done: done.stage, w1: w1.stage, w2: w2.stage }, q: { ...g, ...g2, left: d.left, route: a.route, ...b } };
@@ -267,7 +283,7 @@ test("next visits actionable questions newest in-progress Stage first, excluding
 
 test("the Stage tree data carries every Stage with its actionable question count, and keeps Topics", () => {
   const { flow, stages, q } = busyFlow();
-  const child = run(["open", "--flow", flow, "--skill", "to-spec", "--parent", stages.done], { session: "s-5" }).json;
+  const child = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "to-spec", "--parent", stages.done], { session: "s-5" }).json;
   const r = submit("s-5", topic("money"), round(question("left-again", { again: q.left, topics: ["money"] })));
   expect(r.code).toBe(0);
   const snap = show(flow);

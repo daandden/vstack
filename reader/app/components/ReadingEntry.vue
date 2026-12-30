@@ -19,7 +19,7 @@ const ordinal = computed(() => (props.position === undefined || question.value ?
 </script>
 
 <template>
-  <div class="entry grid gap-1" :class="card || result || topic || close || block.kind === 'background' ? 'reader-card' : question && !question.open ? 'py-1' : 'py-entry'" data-block :data-stage-card="card ? '' : undefined" :data-reading="block.id" :data-position="position" :data-historical="position === undefined ? '' : undefined">
+  <div class="entry grid" :class="result && (result.proofs || olderVersions(result)) ? 'gap-[var(--section-gap)]' : ['gap-1', card || result || topic || close || block.kind === 'background' ? 'reader-card' : question && !question.open ? 'py-1' : 'py-entry']" data-block :data-stage-card="card ? '' : undefined" :data-reading="block.id" :data-position="position" :data-historical="position === undefined ? '' : undefined">
     <p v-if="!question && !result" class="meta">
       <span v-if="topic || close || block.kind === 'background'" class="state-dot" data-state="not-started" aria-hidden="true" />
       <span v-else-if="ordinal" class="text-flow-toned font-bold tabular-nums" :title="`First published at position ${position}`">{{ ordinal }}</span>
@@ -30,6 +30,7 @@ const ordinal = computed(() => (props.position === undefined || question.value ?
       <span v-else-if="close">Summary<template v-if="close.time"> · <time class="text-flow-toned" :datetime="close.time">{{ shortReadingTime(close.time) }}</time></template><template v-if="close.decisions.some(d => d.correction || d.corrects.length)"> · correction</template></span>
     </p>
     <QuestionRecord v-if="question" :q="question" :card="card || rowContent" />
+    <DocumentResult v-else-if="result && readsAsText(result)" :r="result" />
     <ResultBlock v-else-if="result" :r="result" :latest="card && st?.state === 'in-progress'" />
     <BackgroundBlock v-else-if="block.kind === 'background' && st?.background" :bg="st.background" />
     <TopicBlock v-else-if="topic" :topic="topic" />

@@ -286,6 +286,18 @@ function targetColor(target: Target | undefined, intrinsicEligible = true): stri
   return target?.role ? ROLES[target.role] : target?.category !== undefined ? categoryColor(target.category) : intrinsicEligible && target?.intrinsic ? ROLES[target.intrinsic] : category !== undefined ? categoryColor(category) : undefined;
 }
 
+/** The accent the colour pass gives each source id, for a layout that draws the parts itself. */
+export function accents(model: DiagramModel, source: string): Map<string, string> {
+  const clicked = clickTargets(source);
+  const targets = model.type === "flowchart" ? flowTargets(model, clicked) : entityTargets(model, clicked);
+  const colors = new Map<string, string>();
+  for (const [id, [target, ...rest]] of targets ?? []) {
+    const color = rest.length ? undefined : targetColor(target);
+    if (color) colors.set(id, color);
+  }
+  return colors;
+}
+
 function sankeyPaint(svg: string, model: Extract<DiagramModel, { type: "sankey" }>, targets: Map<string, Target[]>, scope: string) {
   const mode = sankeyMode(model);
   const templates = new Map([...svg.matchAll(/<linearGradient\b[^>]*\bid="([^"]+)"[^>]*>[\s\S]*?<\/linearGradient>/g)].map((m) => [m[1]!, m[0]]));

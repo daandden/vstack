@@ -46,7 +46,7 @@ test.each([
 ] as const)("an early exit without inventory records publishes no counts (%j)", (inventory, message) => {
   const f = fixture();
   writeFileSync(join(f.root, "inventory.stdout"), "truncated JSON, private diagnostics and paths");
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const contribution = f.render({ phase: "finished", stop: "inventory", inventory });
   const [result] = contribution.items;
   expect(contribution.items).toHaveLength(1);
@@ -135,7 +135,7 @@ test("a finished summary groups each original checkout once and keeps raw eviden
     { question_ref: "cleanup-approval-1", mapping: mapped.slice(0, 4) },
     { question_ref: "cleanup-approval-2", mapping: mapped.slice(4) },
   ] });
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const contribution = f.render({
     phase: "finished", inventory, approval_plan,
     offers: [{ question_ref: "cleanup-approval-1", picked: mapped.slice(0, 3).map(({ path }) => path) }],
@@ -197,7 +197,7 @@ test("discovery churn and inspection failures are neither verified kept nor remo
       ],
     }) },
   };
-  f.flow(["open", "--skill", "clean-wt", "--title", "Cleanup discovery fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Cleanup discovery fixture"]);
   const contribution = f.render({ phase: "finished", inventory, verification });
   const [result] = contribution.items;
   expect(result.summary).toBe("0 removed · 0 needs your pick · 0 skipped · 0 kept · 1 vanished · 1 replaced · 1 inspection failed");
@@ -214,7 +214,7 @@ test("contents-deferred checkouts count separately until targeted evidence accou
   const [deferred, removed, kept] = checkouts;
   const command = (file: string, json: unknown) => ({ exit_code: 0, file: f.save(file, json) });
   const inventory = command("inventory.json", { checkouts, evidence_gaps: [] });
-  f.flow(["open", "--skill", "clean-wt", "--title", "Cleanup deferred contents fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Cleanup deferred contents fixture"]);
   const running = f.render({ phase: "running", inventory });
   expect(running.items[0].summary).toBe("0 removed · 0 needs your pick · 0 skipped · 0 kept · 3 contents deferred");
   const receipt = f.publish(running);
@@ -269,7 +269,7 @@ test("partly deleted task copies get their own group with size and owner marker 
   ];
   const [, , , removed] = checkouts;
   const command = (file: string, json: unknown) => ({ exit_code: 0, file: f.save(file, json) });
-  f.flow(["open", "--skill", "clean-wt", "--title", "Cleanup partly deleted fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Cleanup partly deleted fixture"]);
 
   const contribution = f.render({
     phase: "running", inventory: command("inventory.json", { checkouts, evidence_gaps: [] }),
@@ -301,7 +301,7 @@ test("guarded skips keep their count and report their actual verification gaps",
   }));
   const [confirmed, missing, uncertain, churned] = targets;
   const checkouts = targets.map(({ path }) => checkout(path));
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const contribution = f.render({
     phase: "finished",
     inventory: { exit_code: 0, file: f.save("inventory.json", { checkouts, evidence_gaps: [] }) },
@@ -357,7 +357,7 @@ test("planner labels and order survive whole-summary links as settled pick rows 
     investigations: targets.map(({ checkout }) => ({ path: checkout.path, status: "complete", checkout })),
     approval_plan: f.save("approval-plan.json", plan),
   };
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const first = f.publish(f.render({ ...records, phase: "running", approval_plan: undefined, investigations: [] }));
   const resultId = first.refs["cleanup-summary"];
   const pickSummary = f.render({ ...records, phase: "picking" }, resultId);
@@ -444,7 +444,7 @@ test("an early exit preserves inventory classifications without confirming a rep
       output: { exit_code: 0, file: f.save("remove.json", { removed: [{ path, method: "git worktree remove" }], skipped: [], failed: [] }) },
     }],
   };
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const initial = f.render({ ...records, phase: "running" });
   expect(initial.items[0].summary).toBe("1 removed · 0 needs your pick · 0 skipped · 3 kept");
   const { refs } = f.publish(initial);
@@ -479,7 +479,7 @@ test("the final summary reports ownership changes and does not confirm unobserve
     observed(missingDisk.path, { disk: "unknown" }), observed(excluded.path, { disk: "unknown" }),
     observed(missingListing.path, { omp_listed: false }),
   ];
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const contribution = f.render({
     phase: "finished", inventory,
     verification: { inventory: { exit_code: 0, file: f.save("verify.json", { checkouts: verified, evidence_gaps: [], observations }) } },
@@ -536,7 +536,7 @@ test("an incomplete verification does not confirm a kept outcome even if the pat
   const path = join(f.home, "in-use");
   const checkouts = [checkout(path, { verdict: "owned", owners: [{ type: "session", id: "PRIVATE" }] })];
   const inventory = { exit_code: 0, file: f.save("inventory.json", { checkouts, evidence_gaps: [] }) };
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const contribution = f.render({
     phase: "finished", inventory,
     verification: {
@@ -559,7 +559,7 @@ test("newly uncertain ownership is not counted as kept even when disk presence i
   const inventory = (file: string, record: typeof before) => ({ exit_code: 0, file: f.save(file, {
     checkouts: [record], evidence_gaps: [],
   }) });
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const contribution = f.render({
     phase: "finished", inventory: inventory("inventory.json", before),
     verification: { inventory: { exit_code: 0, file: f.save("verify.json", {
@@ -581,7 +581,7 @@ test("final counts use only the verification command's independent observations"
   const observation = (name: string, listed: boolean, disk: string, facts = {}) => ({
     path: p(name), omp_listed: listed, ovnfs_listed: false, disk, instance: "same", ...facts,
   });
-  f.flow(["open", "--skill", "clean-wt", "--title", "Cleanup verification fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Cleanup verification fixture"]);
   const contribution = f.render({
     phase: "finished",
     inventory: { exit_code: 0, file: f.save("discovery.json", {
@@ -646,7 +646,7 @@ test("separator characters in checkout fields do not make distinct choices look 
     inventory: { exit_code: 0, file: f.save("inventory.json", { checkouts: targets.map(({ checkout }) => checkout), evidence_gaps: [] }) },
     investigations: targets.map(({ checkout }) => ({ path: checkout.path, status: "complete", checkout })),
   };
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const summary = f.render({ ...records, phase: "picking" });
   const { refs } = f.publish(summary);
   const { question_ref } = plan.rounds[0];
@@ -703,7 +703,7 @@ test("the summary groups a saved recommendation independently of label wording",
     question_ref: "cleanup-approval-1",
     mapping: [{ letter: "A", path, fingerprint: `v1:targeted:${"a".repeat(64)}`, label, recommendation: "remove" }],
   }];
-  f.flow(["open", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
+  f.flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Clean worktrees fixture"]);
   const summary = f.render({
     phase: "picking",
     approval_plan: f.save("approval-plan.json", { version: 1, rounds }),

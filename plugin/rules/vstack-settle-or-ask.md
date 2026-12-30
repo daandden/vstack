@@ -35,11 +35,7 @@ Use a reason only when it applies. A reason permits a question. It does not requ
 
 For a new or re-asked Flow question, state the reason in `brief.ask_reason` and the actual evidence checked in `brief.evidence_checked`. Name what you checked and what it established or left open. The CLI checks the fields, not your judgment.
 
-Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
-
-Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
-
-Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+Before writing or revising a Flow question, follow the ten plain-question rules and round checklist in `skill://flow-page/references/reader-needs.md`.
 
 ## Decisions the agent settles
 
@@ -54,4 +50,4 @@ Use `bigger: true` for a choice that takes real work to reverse. Use `clears` fo
 
 Record each decision you settle with its pick and reason. Give the cited basis or name its Bookkeeping kind and explain why it fits. In a Flow, publish an `assumed` item in the owning Stage, before the round if it helps the reader answer. In chat, list the Assumed picks with their reasons. Assumed picks are not user answers.
 
-When a note, Other text, or pushback names an Assumed pick, reopen only that pick as a normal question. Use `reopens` with its Assumed id in the next Flow round. Preserve the original record and link. The named pick leaves the current Assumed list. Unrelated picks and earlier answers stay as recorded.
+When a note, Other text, or pushback names an Assumed pick, reopen only that pick as a normal question. In the next Flow round, set `reopens` to the Assumed id. For a picker note or Other text, record the answer first and set `reopened_by_answer` to its question id. For a chat message, set `reopened_by_message` to the user's exact words. Preserve the original record and link. The named pick leaves the current Assumed list. Unrelated picks and earlier answers stay as recorded.

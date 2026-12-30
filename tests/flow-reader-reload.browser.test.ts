@@ -7,6 +7,8 @@ import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
+import { openProgress } from "./support/reader-layout.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 type Receipt = { flow: string; stage: string; revision: number; live: { state: string; url?: string; error?: string }; refs: Record<string, string> };
 type Versions = { revision: number; hostGeneration: string; readerGeneration: string };
@@ -52,7 +54,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
   const browser = await chromium.launch({ headless: true });
   try {
     seal();
-    const opened = cli(["open", "--skill", "implement", "--title", "Automatic reader replacement"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Automatic reader replacement"]);
     const table = { kind: "result", ref: "evidence", shape: "table", title: "Restart evidence", columns: ["Check"], rows: [{ ref: "restart", cells: ["Host restart"] }] };
     const seed = cli(["submit"], { version: 1, items: [
       table,
@@ -90,32 +92,23 @@ test("generation swaps refresh unchanged content and restore the reading positio
     const bare = await browser.newPage({ viewport: { width: 360, height: 500 } });
     await bare.goto(url);
     const overview = bare.getByRole("region", { name: "Overview", exact: true });
-    await overview.getByRole("button", { name: /Keep the original draft/ }).waitFor();
-    const tasks = await browser.newPage();
-    const tasksPath = await bare.getByRole("link", { name: "All tasks", exact: true }).getAttribute("href");
-    await tasks.goto(new URL(tasksPath!, url).href);
-    const taskRow = tasks.getByRole("button", { name: "Automatic reader replacement", exact: true });
-    await taskRow.click();
-    expect(await tasks.getByRole("link", { name: "Open the task" }).isVisible()).toBe(true);
+    const question = bare.getByRole("link", { name: /^Open .* Q1$/ });
+    await question.waitFor();
     const progress = bare.getByRole("region", { name: "Authored progress", exact: true });
     const progressRow = overview.getByRole("button", { name: /^Progress/ });
-    await progressRow.focus();
-    await bare.keyboard.press("Enter");
+    await openProgress(bare);
     await progress.waitFor();
-    expect(new URL(bare.url()).hash).toBe("");
+    await progressRow.focus();
+    expect(new URL(bare.url()).hash).toBe("#overview:progress-row");
     const attempts = await browser.newPage();
     await attempts.goto(`${url}#${retry}`);
     const retryCard = attempts.locator(`#${retry}`);
-    await retryCard.getByRole("button", { name: "Details", exact: true }).click();
-    const summary = retryCard.getByRole("button", { name: /^Earlier attempt\b/ });
-    await summary.press("Enter");
-    const priorAttempt = retryCard.getByRole("link", { name: /asked earlier/ });
-    await priorAttempt.waitFor();
+    const priorAttempt = retryCard.locator(`a[href="#${seed.refs.prior}"]`);
+    await priorAttempt.focus();
     const closedEvidence = await browser.newPage();
     await closedEvidence.goto(`${url}#${retry}-evidence`);
-    const sources = closedEvidence.locator(`#${retry}`).getByRole("button", { name: /^Sources\b/ });
-    await closedEvidence.locator(`#${retry}`).getByRole("button", { name: /^Sources\b/, expanded: true }).click();
-    expect(await sources.getAttribute("aria-expanded")).toBe("false");
+    const explanation = closedEvidence.locator(`#${retry}-context`);
+    await explanation.waitFor();
     const closedChoices = await browser.newPage();
     await closedChoices.goto(`${url}#${seed.refs.prior}-choices`);
     const choices = closedChoices.locator(`#${seed.refs.prior}-choices`);
@@ -123,7 +116,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
     await closedChoices.locator(`#${seed.refs.prior}`).getByRole("button", { name: /^Q1 Retain the draft after replacement\?/ }).click();
     await choices.waitFor({ state: "hidden" });
     await page.goto(`${url}#${seed.refs.evidence}`);
-    cli(["submit"], { version: 1, items: [{ ...table, revises: seed.refs.evidence, summary: "A later captured revision." }] });
+    cli(["submit"], { version: 1, items: [{ ...table, revises: seed.refs.evidence, change: change(), summary: "A later captured revision." }] });
     await page.getByRole("paragraph").filter({ hasText: /^A later captured revision\.$/ }).waitFor();
     await page.getByRole("button", { name: /^Compare revisions/ }).click();
     await page.getByRole("link", { name: "Open revision 1 →" }).click();
@@ -134,8 +127,6 @@ test("generation swaps refresh unchanged content and restore the reading positio
     const context = page.getByRole("button", { name: /^Long reading context/ });
     await context.click();
     const longResult = page.locator(`#${seed.refs.context}`);
-    const evidenceSection = longResult.getByRole("button", { name: "Evidence", exact: true });
-    await evidenceSection.click();
     await page.evaluate(() => scrollTo(0, 1200));
     const position = await page.evaluate(() => ({ hash: location.hash, y: scrollY }));
     expect(position.y).toBe(1200);
@@ -146,7 +137,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
     for (const end = Date.now() + 15_000; Date.now() < end && (await versions()).hostGeneration === before.hostGeneration;) await Bun.sleep(100);
     expect((await versions()).hostGeneration).not.toBe(before.hostGeneration);
     expect((await versions()).readerGeneration).toBe(before.readerGeneration);
-    await page.waitForFunction(() => !document.body.textContent?.includes("stopped answering"));
+    await page.waitForFunction(() => !document.body.textContent?.includes("The page server stopped."));
     for (const end = Date.now() + 5000; Date.now() < end && contentLoads <= loads;) await Bun.sleep(100);
     expect(contentLoads).toBeGreaterThan(loads);
     expect(navigations).toBe(1);
@@ -161,17 +152,17 @@ test("generation swaps refresh unchanged content and restore the reading positio
       await legacy.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
       const restored = [
         await legacy.locator(`#${linkedQuestion}-choices`).isVisible(),
-        await legacy.locator(`#${linkedQuestion}-evidence`).getAttribute("aria-expanded") === "true",
-        await legacy.locator(`#${linkedQuestion}-evidence`).evaluate(el => el === document.activeElement),
+        await legacy.locator(`#${linkedQuestion}-context`).isVisible(),
+        await legacy.locator(`#${linkedQuestion}-context`).evaluate(el => el === document.activeElement),
       ];
       await legacy.close();
       return restored;
     };
     const evidence = `${linkedQuestion}-evidence`;
-    expect(await legacyQuestion(linkedQuestion, { details: [0], folds: [], focus: "v-6" })).toEqual([true, false, false]);
+    expect(await legacyQuestion(linkedQuestion, { details: [0], folds: [], focus: "v-6" })).toEqual([true, true, false]);
     expect(await legacyQuestion(evidence, { details: [0], folds: [], focus: evidence })).toEqual([true, true, true]);
     const questionFold = `${linkedQuestion}-fold`;
-    expect(await legacyQuestion(evidence, { openDetails: [questionFold], focusKey: `id:${evidence}` })).toEqual([true, false, true]);
+    expect(await legacyQuestion(evidence, { openDetails: [questionFold], focusKey: `id:${evidence}` })).toEqual([true, true, true]);
     expect(await legacyQuestion(evidence, { openDetails: [questionFold, `${linkedQuestion}-sources-context`], focusKey: `id:${evidence}` })).toEqual([true, true, true]);
     await attempts.evaluate(() => document.fonts.ready.then(() => undefined));
     const attemptPosition = await attempts.evaluate(() => ({ hash: location.hash, y: scrollY }));
@@ -207,11 +198,18 @@ test("generation swaps refresh unchanged content and restore the reading positio
       return loaded && loaded !== old;
     };
     const proof = process.env.FLOW_READER_EVIDENCE;
+    const notice = "A newer version of this page loads when you move to another entry or reload.";
+    const reading = [page, bare, attempts, closedEvidence, closedChoices];
+    await Promise.all(reading.map(tab => tab.getByRole("status").filter({ hasText: notice }).waitFor({ timeout: 10_000 })));
+    expect(navigations).toBe(1);
+    expect(await historical.isVisible()).toBe(true);
     await Promise.all(waitingPages.map(async ({ waiting, colorScheme }) => {
+      await waiting.getByRole("status").filter({ hasText: notice }).waitFor();
+      await waiting.keyboard.press("h");
       await waiting.getByRole("status").filter({ hasText: "A reader update is waiting until this page can save where you were." }).waitFor({ timeout: 10_000 });
       expect(await waiting.locator('meta[name="flow-reader-generation"]').getAttribute("content")).toBe(before.readerGeneration);
-      expect(new URL(waiting.url()).hash).toBe(`#${retry}`);
-      expect(await waiting.getByRole("heading", { name: "Keep the original draft?", exact: true }).isVisible()).toBe(true);
+      expect(new URL(waiting.url()).hash).toBe("#overview");
+      expect(await waiting.getByRole("region", { name: "Overview", exact: true }).isVisible()).toBe(true);
       if (proof) {
         mkdirSync(proof, { recursive: true });
         await waiting.evaluate(() => scrollTo(0, 0));
@@ -220,27 +218,32 @@ test("generation swaps refresh unchanged content and restore the reading positio
         writeFileSync(join(proof, `update-waiting-${colorScheme}.aria.txt`), await waiting.locator("body").ariaSnapshot());
       }
       await waiting.evaluate(() => sessionStorage.removeItem("reader-fixture-quota"));
+      await waiting.keyboard.press("l");
     }));
+    await Promise.all(reading.map(tab => tab.reload()));
     await Promise.all([page, bare, attempts, closedEvidence, closedChoices, ...waitingPages.map(({ waiting }) => waiting)].map(async tab => {
       await tab.waitForFunction(generationChanged, before.readerGeneration, { timeout: 20_000 });
       await tab.waitForFunction(() => sessionStorage.getItem(`flow-reader:reload:${location.pathname}`) === null);
     }));
-    await tasks.waitForFunction(generationChanged, before.readerGeneration, { timeout: 7500 });
-    await tasks.getByRole("link", { name: "Open the task" }).waitFor({ timeout: 4000 });
+    for (const { waiting } of waitingPages) {
+      expect(new URL(waiting.url()).hash).toBe(`#${opened.stage}`);
+      expect(await waiting.getByRole("heading", { name: "Keep the original draft?", exact: true }).isVisible()).toBe(true);
+      expect(await waiting.evaluate(() => document.activeElement?.id)).toBe(opened.stage);
+    }
     expect({
-      attempt: [await priorAttempt.isVisible(), await summary.evaluate(el => document.activeElement === el)],
-      closedEvidence: await sources.getAttribute("aria-expanded"),
+      attempt: [await priorAttempt.isVisible(), await priorAttempt.evaluate(el => document.activeElement === el)],
+      explanation: await explanation.isVisible(),
       closedChoices: !(await choices.isVisible()),
     }).toEqual({
       attempt: [true, true],
-      closedEvidence: "false",
+      explanation: true,
       closedChoices: true,
     });
     expect(await attempts.evaluate(() => location.hash)).toBe(attemptPosition.hash);
     expect(Math.abs(await attempts.evaluate(() => scrollY) - attemptPosition.y)).toBeLessThan(4);
     await progress.waitFor();
-    expect(new URL(bare.url()).hash).toBe("");
-    expect(await bare.getByRole("region", { name: /^Needs you ·/ }).isVisible()).toBe(true);
+    expect(new URL(bare.url()).hash).toBe("#overview:progress-row");
+    expect(await question.isVisible()).toBe(true);
     await bare.waitForFunction(() => document.activeElement?.id === "overview:progress-row", undefined, { timeout: 4000 });
     if (proof) {
       mkdirSync(proof, { recursive: true });

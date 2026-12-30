@@ -47,7 +47,7 @@ test("question context, choices, answers and figures keep their compact themed l
   </svg>`);
   const browser = await chromium.launch({ headless: true });
   try {
-    const opened = cli(["open", "--skill", "grill-me", "--title", "Questions and shared context"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Questions and shared context"]);
     const published = cli(["submit"], [
       { kind: "attachment", ref: "path", type: "mermaid", caption: "Reading path", description: "Read `context` before answering.", origin: "path.mmd", path: "path.mmd", focus: ["b"] },
       { kind: "background", title: "Background", summary: "Two routes share the same context.", sections: [{ heading: "Today", body: "The reader keeps **authored content** separate from your answer." }], sources: ["GLOSSARY.md"] },
@@ -58,7 +58,7 @@ test("question context, choices, answers and figures keep their compact themed l
         { ref: "second", title: "Read the next question?", description: "Keyboard navigation reaches this question.", brief: { no_as_today: "Continuing leaves the current question.", unblocks: "Continue the keyboard walkthrough.", undo: "Return to the first question.", no_recommendation: "Neither order changes the result of this walkthrough.", ask_reason: "taste", evidence_checked: "The tab-order test found both routes reachable." }, needs: [{ need: "Understand the next choice.", kind: "prose" }], options: [{ label: "Continue", does: "Reads the next question.", gains: ["More context"], costs: ["More reading"] }] },
         { ref: "noted", title: "Where should the cap live?", description: "The number sits in code today.", brief: { unblocks: "Implement the cap in the chosen place.", undo: "Move it back to its original owner.", no_recommendation: "The operator has not said how often the cap changes.", ask_reason: "user-only-fact", evidence_checked: "The change log does not list any cap changes outside releases." }, needs: [{ need: "Compare where the cap lives.", kind: "prose" }], options: [{ label: "Keep in code", as_today: true, does: "Keeps the constant.", gains: ["Reviewed with code"], costs: ["A deploy per change"] }, { label: "Move to config", does: "Reads it from settings.", gains: ["Ops can change it"], costs: ["Config drift"] }] },
         { ref: "worded", title: "Should the check run on the server?", description: "Only the browser checks today.", brief: { unblocks: "Add the check to the chosen request path.", undo: "Revert the request validation change.", no_recommendation: "The server's lookup budget is not known.", ask_reason: "undecided-by-evidence", evidence_checked: "The API tests show the unchecked path. The latency budget does not allocate time for the extra lookup." }, needs: [{ need: "Compare where the check runs.", kind: "prose" }], options: [{ label: "Server too", does: "The API rejects carts.", gains: ["Cannot be bypassed"], costs: ["One more lookup"] }, { label: "Browser only", as_today: true, does: "Keeps the client check.", gains: ["No API change"], costs: ["A crafted request skips it"] }] },
-      ] },
+      ].map(q => ({ ...q, short_name: q.ref })) },
     ]);
     cli(["submit"], [
       { kind: "answer", question: published.refs.first, response: { status: "answered", picks: ["A"] } },
@@ -68,7 +68,6 @@ test("question context, choices, answers and figures keep their compact themed l
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.goto(`${opened.live.url}#${published.refs.first}-details-toggle`);
     await page.getByRole("img", { name: "Reading path" }).locator("svg").waitFor();
-    await page.locator(`#${published.refs.first}`).getByRole("button", { name: "Details", exact: true }).click();
     await page.goto(`${opened.live.url}#${published.refs.first}`);
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
@@ -79,17 +78,16 @@ test("question context, choices, answers and figures keep their compact themed l
       }
     }
     const question = page.locator(`#${published.refs.first}`);
-    await question.getByRole("heading", { name: "Keep the reading path?", exact: true }).waitFor();
-    const catchUp = page.getByRole("region", { name: "Grill me", exact: true }).getByLabel("Catch-up", { exact: true });
+    await question.getByRole("button", { name: /^Q1 Keep the reading path\? .*You: Keep/, expanded: true }).waitFor();
+    const catchUp = page.getByLabel("Catch-up", { exact: true });
     expect(await catchUp.getByText(now, { exact: true }).isVisible()).toBe(true);
-    const why = question.getByRole("button", { name: "Why I am asking you", exact: true });
-    await why.click();
-    expect(await question.getByText("Evidence does not decide", { exact: true }).isVisible()).toBe(true);
-    expect(await question.getByRole("link", { name: rolloutPlan, exact: true }).getAttribute("href")).toBe(rolloutPlan);
-    expect(await question.getByText(evidence, { exact: true }).isVisible()).toBe(true);
-    expect(await question.getByText("The path already works.").isVisible()).toBe(true);
-    expect(await question.getByText("Choose the reading order for the reader release.").isVisible()).toBe(true);
-    expect(await question.getByText("Restore the current order in the next release.").isVisible()).toBe(true);
+    expect(await question.getByRole("button", { name: /Details|Why I am asking|Sources/ }).count()).toBe(0);
+    expect(await question.getByText("Evidence does not decide").count()).toBe(0);
+    expect(await question.getByRole("link", { name: rolloutPlan, exact: true }).count()).toBe(0);
+    expect(await question.getByText(evidence).count()).toBe(0);
+    expect(await question.getByText("Retain the path.", { exact: true }).locator("..").innerText()).toBe("Retain the path. The path already works.");
+    expect(await question.getByText("Choose the reading order for the reader release.").count()).toBe(0);
+    expect(await question.getByText("Restore the current order in the next release.").count()).toBe(0);
     expect(await question.getByText(/^Reader needs/).count()).toBe(0);
     expect(await question.getByRole("region", { name: "Current outcome" }).getByText("You: Keep", { exact: true }).isVisible()).toBe(true);
     expect(await question.getByRole("heading", { name: /Keep.*your pick/ }).isVisible()).toBe(true);
@@ -100,7 +98,7 @@ test("question context, choices, answers and figures keep their compact themed l
       const style = getComputedStyle(el);
       return [style.fontSize, style.fontFamily];
     })).toEqual(["18px", expect.stringContaining("IosevkaTermSlab")]);
-    expect(await open.getByText("Answer in the omp picker", { exact: true }).isVisible()).toBe(true);
+    expect(await open.getByText("Answer in the omp picker").count()).toBe(0);
     const noted = page.locator(`#${published.refs.noted}`);
     const worded = page.locator(`#${published.refs.worded}`);
     await page.goto(`${opened.live.url}#${published.refs.noted}`);
@@ -111,28 +109,20 @@ test("question context, choices, answers and figures keep their compact themed l
     await worded.getByRole("list", { name: "Choices" }).waitFor();
     expect(await lineLabels(worded)).toEqual(["Your words on A", "Concern"]);
     await page.goto(`${opened.live.url}#${published.refs.first}`);
-    const sources = question.getByRole("button", { name: /^Sources/ });
-    expect(await sources.isVisible()).toBe(true);
     expect(await question.getByText("Read the context and compare both routes.").isVisible()).toBe(true);
     expect(await question.getByText("Read → compare → answer").isVisible()).toBe(true);
-    expect(await question.getByText("The host serves the built reader.").isVisible()).toBe(false);
-    expect(await question.getByRole("link", { name: "Topic · Shared context Open" }).isVisible()).toBe(false);
-    await sources.press("Enter");
-    expect(await question.getByText("reader/ship.ts", { exact: true }).isVisible()).toBe(true);
-    expect(await question.getByRole("link", { name: "Topic · Shared context Open" }).isVisible()).toBe(true);
-    expect(await question.getByText("The host serves the built reader.").isVisible()).toBe(false);
-    await question.getByRole("button", { name: "Details", exact: true }).click();
+    expect(await question.getByText("reader/ship.ts", { exact: true }).count()).toBe(0);
+    expect(await question.getByRole("link", { name: "Topic · Shared context" }).getAttribute("href")).toBe(`#${published.refs.context}`);
+    expect(await question.getByRole("link", { name: "Background · Background" }).isVisible()).toBe(true);
     expect(await question.getByText("The host serves the built reader.").isVisible()).toBe(true);
     expect(await question.getByText("Related work across Stages.").isVisible()).toBe(true);
-    await sources.press("Space");
-    expect(await question.getByRole("link", { name: "Topic · Shared context Open" }).isVisible()).toBe(false);
     await page.keyboard.press("n");
     await open.getByRole("heading", { name: "Read the next question?", exact: true }).waitFor();
     expect(new URL(page.url()).hash).toBe(`#${published.refs.second}`);
     await page.setViewportSize({ width: 320, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.goto(`${opened.live.url}#${published.refs.first}-why-toggle`);
-    await question.getByText(evidence, { exact: true }).waitFor();
+    await question.getByText("Related work across Stages.").waitFor();
     expect(await catchUp.getByText(now, { exact: true }).innerText()).toContain(rolloutPlan);
     expect(cli(["show", "--flow", opened.flow]).revision).toBe(published.revision + 1);
     const earlierWords = "Does **checklist coverage** include the audit?\nPlease keep the saved report.";
@@ -158,21 +148,14 @@ test("question context, choices, answers and figures keep their compact themed l
     ]);
     await page.goto(`${opened.live.url}#${retry.refs.retry}`);
     const reasked = page.locator(`#${retry.refs.retry}`);
-    await reasked.getByRole("button", { name: "Why I am asking you", exact: true }).click();
+    await reasked.getByText("Q2 · Asked again", { exact: true }).waitFor();
     expect(await reasked.getByText(retryReason, { exact: true }).isVisible()).toBe(true);
     expect(await reasked.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const retryQuestion = page.locator(`#${retry.refs.retry}`);
-    await retryQuestion.getByRole("button", { name: "Details", exact: true }).click();
-    const earlier = retryQuestion.getByRole("button", { name: /^Earlier attempt/ });
-    expect(await earlier.isVisible()).toBe(true);
-    expect(await retryQuestion.getByText("Your words", { exact: true }).isVisible()).toBe(false);
-    await earlier.press("Enter");
-    expect(await retryQuestion.getByText("Your words", { exact: true }).isVisible()).toBe(true);
-    expect(await retryQuestion.locator(".earlier-attempt .answer").getByText("Does **checklist coverage** include the audit?", { exact: false }).textContent()).toBe(earlierWords);
-    expect(await retryQuestion.locator(".earlier-attempt .answer").getByText("Concern", { exact: true }).isVisible()).toBe(true);
-    expect(await retryQuestion.getByText("Whether the walkthrough includes the audit.", { exact: true }).isVisible()).toBe(true);
-    await earlier.press("Space");
-    expect(await retryQuestion.locator(".earlier-attempt .answer").getByText("Concern", { exact: true }).isVisible()).toBe(false);
+    const earlier = retryQuestion.getByRole("link", { name: /You wrote:/ });
+    expect(await earlier.textContent()).toBe(`You wrote: “${earlierWords}”`);
+    expect(await earlier.getAttribute("href")).toBe(`#${published.refs.second}`);
+    expect(await retryQuestion.getByText("What came of it:", { exact: true }).isVisible()).toBe(true);
 
     const retryUrl = `${opened.live.url}#${retry.refs.retry}`;
     const choices = retryQuestion.getByRole("list", { name: "Choices" });
@@ -185,23 +168,25 @@ test("question context, choices, answers and figures keep their compact themed l
       writeFileSync(join(proof, `${name}.aria.txt`), await page.locator("body").ariaSnapshot());
     };
     expect(await figure.isVisible()).toBe(true);
-    await figure.locator("svg").waitFor();
+    await figure.getByText("Publish the release checklist", { exact: true }).waitFor();
     const optionPreview = retryQuestion.getByRole("img", { name: "Release checklist preview", exact: true });
     expect(await optionPreview.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBe(340);
     expect(await retryQuestion.getByText("Original checklist: keep the signed audit report.", { exact: true }).isVisible()).toBe(true);
     const narrowChoice = (await choices.boundingBox())!;
     const narrowFigure = (await figure.boundingBox())!;
-    expect(narrowFigure.y).toBeGreaterThanOrEqual(narrowChoice.y + narrowChoice.height);
+    expect(narrowChoice.y).toBeGreaterThanOrEqual(narrowFigure.y + narrowFigure.height);
     await figure.press("ArrowRight");
     const inlinePan = await figure.evaluate(el => el.scrollLeft);
-    expect(inlinePan).toBeGreaterThan(0);
+    expect(inlinePan).toBe(0);
+    expect(await figure.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(page.url()).toBe(retryUrl);
     await capture("inline-reask-320");
 
     await page.setViewportSize({ width: 1280, height: 900 });
+    await figure.locator("svg").waitFor();
     const desktopChoice = (await choices.boundingBox())!;
     const desktopFigure = (await figure.boundingBox())!;
-    expect(desktopFigure.y).toBeGreaterThanOrEqual(desktopChoice.y + desktopChoice.height);
+    expect(desktopChoice.y).toBeGreaterThanOrEqual(desktopFigure.y + desktopFigure.height);
     await capture("inline-reask-1280");
     await figure.click();
     await overlay.waitFor();
@@ -210,6 +195,7 @@ test("question context, choices, answers and figures keep their compact themed l
     expect((await enlarged.boundingBox())!.width).toBeGreaterThan(desktopFigure.width);
     expect((await overlay.boundingBox())!.width).toBeGreaterThan(1000);
     expect(await overlay.getByText("Read context before answering.").isVisible()).toBe(true);
+    expect(await overlay.getByRole("button", { name: "Source", exact: true }).innerText()).toBe("Reading path Read context before answering.");
     await capture("enlarged-after-pointer-1280");
     if (proof) await page.screenshot({ path: join(proof, "enlarged-after-pointer-1280-viewport.png") });
     const closeFigure = overlay.getByRole("button", { name: "Close figure", exact: true });
@@ -221,7 +207,7 @@ test("question context, choices, answers and figures keep their compact themed l
     await page.setViewportSize({ width: 320, height: 900 });
     await enlarge.press("Enter");
     await enlarged.locator("svg").waitFor();
-    await overlay.getByRole("button", { name: "200%", exact: true }).click();
+    await overlay.getByRole("button", { name: "Zoom figure", exact: true }).press("Enter");
     await enlarged.press("ArrowRight");
     const enlargedPan = await overlay.locator(".figure-viewport").evaluate(el => el.scrollLeft);
     expect(enlargedPan).toBeGreaterThan(0);
@@ -240,7 +226,7 @@ test("question context, choices, answers and figures keep their compact themed l
     await page.goto(`${opened.live.url}#${retry.refs.retry}-figure-1`);
     await retryQuestion.getByText("Original checklist: keep the signed audit report.", { exact: true }).waitFor();
     await enlarge.click();
-    await overlay.getByText("Source", { exact: true }).click();
+    await overlay.getByRole("button", { name: "Source", exact: true }).click();
     expect(await overlay.getByText("Origin", { exact: true }).locator("+ dd").innerText()).toBe("path.mmd");
     await page.keyboard.press("Escape");
     expect(new URL(page.url()).hash).toBe(`#${retry.refs.retry}-figure-1`);
@@ -252,17 +238,17 @@ test("question context, choices, answers and figures keep their compact themed l
 
     cli(["submit"], [{ kind: "answer", question: retry.refs.retry, response: { status: "answered", picks: ["A"] } }]);
     await page.goto(retryUrl);
+    await page.reload();
     await retryQuestion.getByText("your pick", { exact: true }).waitFor();
-    await retryQuestion.getByRole("button", { name: "Reply · audit coverage", exact: true }).click();
     const replies = [];
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
-      const reply = retryQuestion.getByRole("link", { name: "Open Result", exact: true });
+      const reply = retryQuestion.getByRole("link", { name: "Reply · audit coverage", exact: true });
       replies.push(await reply.isVisible() ? await reply.getAttribute("href") : null);
     }
     expect(replies).toEqual([`#${retry.refs.reply}`, `#${retry.refs.reply}`]);
 
-    const old = cli(["open", "--skill", "grill-me", "--title", "Stored before Decision briefs"]);
+    const old = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Stored before Decision briefs"]);
     const oldId = "question-1";
     const oldBriefId = "question-2";
     const oldBriefReason = "Either placement works.";
@@ -293,11 +279,9 @@ test("question context, choices, answers and figures keep their compact themed l
     const migrated = cli(["migrate", source]);
     await page.goto(`${migrated.live.url}#q-scope`);
     const oldScope = page.locator("#q-scope");
-    await oldScope.getByRole("button", { name: "Details", exact: true }).click();
     await oldScope.getByText("The cap is global.", { exact: true }).waitFor();
     expect(await oldScope.getByText("src/limits.ts:10", { exact: true }).isVisible()).toBe(false);
-    await oldScope.getByRole("button", { name: /^Sources/ }).click();
-    expect(await oldScope.getByText("src/limits.ts:10", { exact: true }).isVisible()).toBe(true);
+    expect(cli(["show", "--flow", migrated.flow]).stages.flatMap((s: any) => s.questions).find((q: any) => q.id === "q-scope").today).toContainEqual({ text: "The cap is global.", source: "src/limits.ts:10" });
 
     for (const record of [
       { flow: old.flow, stage: old.stage, id: oldId, description: "This description was stored before Decision briefs.", choice: "A. Keep", proof: "pre-cutover" },
@@ -320,6 +304,11 @@ test("question context, choices, answers and figures keep their compact themed l
         { kind: "answer", question: record.id, response: { status: "answered", picks: ["A"] } },
       ]);
       await question.getByText(`You: ${record.choice}`, { exact: true }).waitFor();
+      const row = question.getByRole("button", { name: /^Q\d+ .*You: A\./ });
+      if (await row.getAttribute("aria-expanded") === "false") await row.click();
+      await question.getByRole("heading", { name: /your pick/ }).waitFor();
+      expect(await row.getByText(`You: ${record.choice}`, { exact: true }).isVisible()).toBe(true);
+      expect(await question.getByText(`You: ${record.choice}`, { exact: true }).count()).toBe(1);
     }
   } finally {
     await browser.close();

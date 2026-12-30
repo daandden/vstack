@@ -1,5 +1,7 @@
 # The Flow page shows the Matt flow path, and replies name no next skill
 
+> Amended by [ADR 20261230-the-flow-page-shows-one-task-in-the-approved-doop-design](20261230-the-flow-page-shows-one-task-in-the-approved-doop-design.md). The Overview lists the Stages that ran and the planned next steps instead of the Path line.
+
 > [ADR 20261202-the-flow-page-opens-on-one-question-at-a-time](20261202-the-flow-page-opens-on-one-question-at-a-time.md) shows the path as the Path line of the Overview's Catch-up.
 
 Agents named the next skill inconsistently at the end of a Matt run. In the newest 200 omp sessions, 22 to-spec runs ended with `/skill:to-tickets` 7 times, `/skill:implement` 3 times, and nothing 12 times. Only grill-with-docs had a next-skill rule (ADR 0032), so every other skill improvised. Now no Matt skill names a next skill in its reply, and no rule tells it not to. The Flow model holds one Matt flow table and derives the path and the current position from the Stages that ran. The reader shows that path and position at the top of the Flow page. The page shows no command to type.

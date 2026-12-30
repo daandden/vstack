@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { snapshot } from "../plugin/skills/flow-page/scripts/model.ts";
 import { ENV } from "./support/fixture.ts";
 import { linkedQuestion, linkedResults, mixedTargets } from "./support/result-links.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-result-links-")));
@@ -31,7 +32,7 @@ type Snapshot = ReturnType<typeof snapshot>;
 
 test("questions cite all whole entryless Results and precise entries together using refs or stored ids", () => {
   const cli = world();
-  const opened = ok<{ flow: string }>(cli(["open", "--title", "Mixed Result links", "--skill", "grill-me"]));
+  const opened = ok<{ flow: string }>(cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Mixed Result links", "--skill", "grill-me"]));
   const sent = ok<Receipt>(cli(["submit"], [...linkedResults(), { kind: "round", now: "Local reconnect evidence is ready to review.", questions: [linkedQuestion()] }]));
   let shown = ok<Snapshot>(cli(["show", "--flow", opened.flow]));
   const q = shown.stages[0].questions[0];
@@ -48,7 +49,7 @@ test("questions cite all whole entryless Results and precise entries together us
   expect(shown.stages[0].questions[1].results).toEqual(stored);
   expect(shown.stages[0].results[0].questions).toEqual([sent.refs.decision, next.refs.later]);
   const document = linkedResults()[0];
-  ok(cli(["submit"], [{ ...document, revises: sent.refs.document, title: "Revised reconnect evidence" }]));
+  ok(cli(["submit"], [{ ...document, revises: sent.refs.document, change: change(), title: "Revised reconnect evidence" }]));
   shown = ok<Snapshot>(cli(["show", "--flow", opened.flow]));
   expect(shown.stages[0].results[0].revision).toBe(2);
   expect(shown.stages[0].questions[0].result_links[0]).toMatchObject({ title: "Revised reconnect evidence", anchor: sent.refs.document });
@@ -57,7 +58,7 @@ test("questions cite all whole entryless Results and precise entries together us
 
 test.each(["missing-result", "cards/missing", "topic"])("unknown or wrong-kind target %s refuses the entire contribution", (target) => {
   const cli = world();
-  const opened = cli(["open", "--title", "Atomic link refusal", "--skill", "grill-me"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Atomic link refusal", "--skill", "grill-me"]);
   const { flow } = ok<{ flow: string }>(opened);
   const before = ok<Snapshot>(cli(["show", "--flow", flow]));
   const refused = cli(["submit"], [
@@ -76,7 +77,7 @@ test.each(["missing-result", "cards/missing", "topic"])("unknown or wrong-kind t
 
 test("previously stored entry-only links retain precise backlinks without inventing whole-Result relationships", () => {
   const cli = world();
-  ok(cli(["open", "--title", "Existing entry link", "--skill", "grill-me"]));
+  ok(cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Existing entry link", "--skill", "grill-me"]));
   const sent = ok<Receipt>(cli(["submit"], [linkedResults()[5], { kind: "round", now: "Local reconnect evidence is ready to review.", questions: [linkedQuestion(["cards/saved"])] }]));
   const shown = ok<Snapshot>(cli(["show", "--flow", sent.flow]));
   expect(shown.stages[0].questions[0].results).toEqual([sent.refs["cards/saved"]]);

@@ -1,44 +1,55 @@
 <script setup lang="ts">
 import { defaultDocument, useEventListener } from "@vueuse/core";
-import { askLabel, foldedQuestionOutcome, type ReadingBlock } from "~/utils/flow";
+import type { FinishedQuestion } from "~/utils/finished";
 
-const { attempts } = defineProps<{ attempts: (ReadingBlock & { position?: number })[] }>();
+const { row } = defineProps<{ row: FinishedQuestion }>();
 const { flow } = useReaderState();
-const last = computed(() => flow.value!.question.get(attempts.at(-1)!.id)!);
 const selected = shallowRef<string>();
-const active = computed(() => selected.value ?? last.value.id);
-const repeatedQuestion = computed(() => attempts.length === 2 && attempts.every(block => {
-  const ask = flow.value!.question.get(block.id)!;
-  return ask.answer.reading?.outcome === "question" && ask.asked_again_by.length;
-}));
-const outcome = computed(() => `${repeatedQuestion.value ? "You asked a question twice" : foldedQuestionOutcome(last.value)}${last.value.asked_again_by.length ? " · asked again" : ""}`);
-
+const active = computed(() => selected.value ?? row.last.id);
 useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   const fragment = (event as CustomEvent<string>).detail;
   const target = flow.value!.aliases.get(fragment) ?? fragment;
-  const match = attempts.find(b => target === b.id || target.startsWith(`${b.id}-`));
+  const match = row.blocks.find(b => target === b.id || target.startsWith(`${b.id}-`));
   if (match) selected.value = match.id;
 });
 </script>
 
 <template>
-  <ReaderFold :id="`${attempts[0]!.id}-attempt-chain`" :label="`Q${last.q} ${last.title}`" :count="outcome"
-    :state="last.asked_again_by.length ? 'open' : last.answer.state" class="attempt-chain" :class="{ 'primary-fold': !last.asked_again_by.length }">
-    <template #label><span class="history-number">Q{{ last.q }}</span> {{ last.title }}</template>
-    <nav aria-label="Question attempts" class="meta">
-      <ReaderLink v-for="block in attempts" :key="block.id" :href="`#${block.id}`" :aria-current="block.id === active ? 'location' : undefined">
-        {{ askLabel(flow!, block.id) }}
-      </ReaderLink>
-    </nav>
-    <div v-for="block in attempts" :key="block.id" :hidden="block.id !== active">
-      <ReadingEntry :block="block" :position="block.position" row-content />
+  <ReaderFold :id="`${row.blocks[0]!.id}-attempt-chain`" :label="`Q${row.last.q} ${row.last.title}`"
+    :count="row.change ? undefined : row.outcome" :state="row.story ? 'written' : row.last.answer.state" class="history-line" :class="{ linked: row.change }">
+    <template #chevron="{ open }"><span class="arrow" aria-hidden="true">{{ open ? '⌄' : '›' }}</span></template>
+    <template #label>
+      <span class="history-number">Q{{ row.last.q }}</span>
+      <span><span v-html="inlineLinkLabel(row.last.title)" /> <small>{{ row.repetition }}</small></span>
+    </template>
+    <template v-if="row.change" #beside>
+      <span class="linked-outcome answer-outcome" :data-state="row.last.answer.state"><span class="state-dot" aria-hidden="true" />{{ row.outcome }} {{ row.change.text }} <ReaderLink :href="`#${row.change.id}`">{{ row.change.name }}</ReaderLink></span>
+    </template>
+    <div v-if="row.story" class="story">
+      <template v-for="attempt in row.story" :key="attempt.id">
+        <p><strong>{{ attempt.when }}</strong> <span v-html="inline(attempt.description)" /></p>
+        <div class="exchange">
+          <p class="words">You wrote: “{{ attempt.words }}”</p>
+          <p v-if="attempt.reason"><strong>What came of it:</strong> <span v-html="inline(attempt.reason)" /></p>
+          <p v-else-if="attempt.reading" class="interpretation"><strong>The agent reads this as:</strong> <span v-html="inline(attempt.reading)" /></p>
+        </div>
+      </template>
     </div>
+    <ReaderFold v-if="row.story" :id="`${row.last.id}-options`" label="Options at that time" :count="row.options" class="history-line nested">
+      <template #chevron="{ open }"><span class="arrow" aria-hidden="true">{{ open ? '⌄' : '›' }}</span></template>
+      <AttemptPages :row="row" :active="active" />
+    </ReaderFold>
+    <AttemptPages v-else :row="row" :active="active" />
   </ReaderFold>
 </template>
 
 <style scoped>
-.history-number { display: inline-block; min-inline-size: calc(1.5 * var(--indent)); color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
-.attempt-chain :deep(.fold-count) { max-inline-size: 48%; overflow-wrap: anywhere; }
-.attempt-chain .meta { padding-block-end: var(--spacing-2); }
-.attempt-chain .meta [aria-current] { font-weight: var(--font-weight-semibold); }
+small { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-subtext0); white-space: nowrap; }
+.story { display: grid; gap: var(--spacing-2); margin-block-end: var(--spacing-2); }
+.exchange { display: grid; gap: 6px; }
+.exchange p { border-inline-start: 2px solid var(--color-subtext0); padding-inline-start: var(--spacing-3); }
+.exchange .words { color: var(--color-yellow-text); border-color: currentColor; white-space: pre-wrap; }
+.exchange .interpretation { border-color: var(--color-teal-text); }
+.interpretation strong { color: var(--color-teal-text); }
+.story :deep(code) { padding-inline: var(--spacing-1); }
 </style>

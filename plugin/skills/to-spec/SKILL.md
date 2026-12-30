@@ -12,11 +12,7 @@ For an MCP tracker such as Jira, read the named server's current tool list, desc
 
 ## Process
 
-Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
-
-Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
-
-Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+Before writing or revising a Flow question, follow the ten plain-question rules and round checklist in `skill://flow-page/references/reader-needs.md`.
 
 
 Follow `skill://flow-page`'s "Stage entry/exit line". Discover the source Flow by `ticket:<source issue>` when known.
@@ -63,7 +59,7 @@ For a consequential architecture gap that survives the [Settle-or-ask test](../.
 
 Pause affected synthesis and publish no canonical spec that commits to the unresolved choice. A recommendation, Assumed pick, timeout, cancellation, empty response, headless selection, or close cannot supply missing architecture consent.
 
-1. In a Flow, save the running to-spec Stage and its binding. Open `--skill grill-with-docs --flow <flow> --parent <to-spec-stage>` on the same Flow. This is the nested grill's Stage entry, not an extra Stage before its run. Use the receipt's Flow and Stage ids for its contributions and asks. Outside a Flow, keep the nested grill in chat.
+1. In a Flow, save the running to-spec Stage and its binding. Open `--skill grill-with-docs --flow <flow> --parent <to-spec-stage> --status <sentence>` on the same Flow. This is the nested grill's Stage entry, not an extra Stage before its run. Use the receipt's Flow and Stage ids for its contributions and asks. Outside a Flow, keep the nested grill in chat.
 2. Read `skill://grill-with-docs` and run it inline for the gap. Carry the settled agreement, decision provenance, vstack root, and Scratch dir. Present the gap's evidence and affected synthesis. Keep the grill's required architecture agreement even when one shape is viable. Deliver questions through flow-page's "Every ask in a Flow" contract when enrolled, or plain `ask` in chat. Preserve raw answers and separate readings. Wait while an answer is pending.
 3. Once explicit answers settle the architecture gap, record the nested grill's agreement and summary close. In a Flow, finish its Stage and restore the saved binding with `bind --flow <flow> --stage <to-spec-stage>`. Resume this to-spec run from those answers. Keep the drift check before publication.
 

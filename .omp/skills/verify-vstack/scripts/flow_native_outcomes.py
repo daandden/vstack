@@ -150,7 +150,7 @@ class NativeOutcomes:
 
     def public_only(self, native, items):
         def round_for(name):
-            self.flow_call("open", "--skill", "implement", "--title", f"Public recording fixture: {name}")
+            self.flow_call("open", "--goal", "Check how answers are recorded.", "--status", "Preparing the question.", "--skill", "implement", "--title", f"Public recording fixture: {name}")
             return self.submit(name, items)
 
         required = round_for("required-timeout-public")
@@ -235,7 +235,8 @@ class NativeOutcomes:
             expected = {ident: {"status": "timed-out", "picks": ["A"]}}
         else:
             assert values == {}, raw
-            expected = {ident: {"status": "empty" if self.case == "empty" else "cancelled"}}
+            expected = {q["id"]: {"status": "empty" if self.case == "empty" else "cancelled"}
+                        for q in receipt["ask"]["questions"]}
         earlier = self.record("outcome", receipt, expected, raw=raw, status=status, values=values)
         if self.case != "later-round":
             return [f"actual {self.case} leaves the decision open in CLI and live content"]

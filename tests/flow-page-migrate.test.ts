@@ -8,6 +8,7 @@ import { repoKey, scratchRoot } from "../plugin/skills/vstack-tmp/scripts/scratc
 import { ENV, git } from "./support/fixture.ts";
 import { editStoredFlow, storedFolder } from "./support/flow-store.ts";
 import { flowContent } from "./support/flow-client.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const FLOW_PAGE = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const FIXTURES = join(import.meta.dir, "fixtures", "flow-page-migrate");
@@ -99,7 +100,7 @@ test("alias discovery offers historical continuation before a new Flow, and requ
   expect(tree(folder)).toEqual(before);
   const migrated = ok(run(w, ["migrate", found.historical[0].source]));
   expect(ok(run(w, ["find", "ticket:42"])).flow).toBe(migrated.flow);
-  const continued = ok(run(w, ["open", "--flow", "ticket:42", "--skill", "research"]));
+  const continued = ok(run(w, ["open", "--status", "Reviewing the change.", "--flow", "ticket:42", "--skill", "research"]));
   expect(continued.flow).toBe(migrated.flow);
 });
 
@@ -165,7 +166,7 @@ test("an expired migrated Flow cannot be resurrected by its retained historical 
   }
   expect(tree(source)).toEqual(before);
   expect(tree(source)).toEqual(beforeSource);
-  expect(ok(run(w, ["open", "--title", "Explicit new work", "--skill", "research"])).flow).not.toBe(migrated.flow);
+  expect(ok(run(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Explicit new work", "--skill", "research"])).flow).not.toBe(migrated.flow);
 });
 
 test("a structured Grilling page migrates into a Flow with its questions, answers, numbers, times, ids, sources, figures, Topics, and Results", async () => {
@@ -372,6 +373,7 @@ test("repeating migration repairs old inline images without replacing later auth
   const migrated = ok(run(w, ["migrate", folder]));
   const continued = ok(run(w, ["submit", "--flow", migrated.flow, "--stage", "impl"], { stdin: { version: 1, items: [
     { kind: "answer", question: "q-open", response: { status: "answered", picks: ["B"] } },
+    { kind: "status", sentence: "The decision is recorded." },
     { kind: "result", ref: "new-work", shape: "document", title: "Later work", sections: [{ heading: "Decision", blocks: [{ prose: "Keep later work intact." }] }] },
   ] } }));
   const laterWork = flowContent(w.home, w.project, migrated.flow).stages.flatMap(s => s.results).find(r => r.id === continued.refs["new-work"]);
@@ -416,7 +418,7 @@ test("an in-flight migrated Stage takes new contributions without changing old Q
   const updated = ok(run(w, ["submit"], { session: "continue", stdin: { version: 1, items: [
     { kind: "answer", question: "q-open", response: { status: "answered", picks: ["B"] } },
     { kind: "round", now: "The migrated Stage is ready for its next decision.", questions: [{ ref: "next", title: "What comes next?", brief: decisionBrief("What comes next"), description: "Continue the implementation.", needs: [{ need: "Decide whether the implementation can continue.", kind: "prose" }], options: [option("Proceed"), option("Stop")] }] },
-    { kind: "revise", result: "checks", add: [{ claim: "Browser checked", status: "confirmed", evidence: "browser", missing_proof: "none", consequence: "continue" }] },
+    { kind: "revise", result: "checks", change: change(), add: [{ claim: "Browser checked", status: "confirmed", evidence: "browser", missing_proof: "none", consequence: "continue" }] },
   ] } }));
   const snap = ok(run(w, ["show", "--flow", migrated.flow]));
   expect(snap.reading.historical).toEqual(retained.historical);
@@ -437,7 +439,7 @@ test("an in-flight migrated Stage takes new contributions without changing old Q
   ok(run(w, ["show", "--flow", migrated.flow]));
   const figure = snap.attachments.find((a: any) => a.used_by.includes("q-scope"));
   expect(readFileSync(join(storedFolder(w.home, migrated.flow), figure.file), "utf8")).toBe(SVG);
-  const nextStage = ok(run(w, ["open", "--flow", migrated.flow, "--skill", "research"]));
+  const nextStage = ok(run(w, ["open", "--status", "Reviewing the change.", "--flow", migrated.flow, "--skill", "research"]));
   expect(snap.stages.some((s: any) => s.id === nextStage.stage)).toBe(false);
 });
 

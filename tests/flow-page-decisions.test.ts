@@ -118,7 +118,7 @@ test("a still-relevant retired question is asked again in the current Stage, lin
   const opened = openFlow("s-1");
   const { refs } = submit("s-1", round(question("first"), question("left"))).json;
   submit("s-1", picked(refs.first, "A"), decide(refs.first, refs.left), finish([refs.left, "Deferred to the spec."]));
-  const later = run(["open", "--flow", opened.flow, "--skill", "to-spec", "--parent", opened.stage], { session: "s-2" }).json;
+  const later = run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "to-spec", "--parent", opened.stage], { session: "s-2" }).json;
   const r = submit("s-2", round(question("left-again", { again: refs.left })));
   expect(r.stderr).toBe("");
   expect(r.json.ask.questions[0].question).toStartWith("Q1. ");
@@ -136,7 +136,7 @@ test("a still-relevant retired question is asked again in the current Stage, lin
 test("a question of another in-progress Stage cannot be asked again across Stages", () => {
   const opened = openFlow("s-1", "wayfinder");
   const { refs } = submit("s-1", round(question("mine"))).json;
-  run(["open", "--flow", opened.flow, "--skill", "wayfinder", "--ticket", "272"], { session: "s-2" });
+  run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "wayfinder", "--ticket", "272"], { session: "s-2" });
   const before = observed();
   const r = submit("s-2", round(question("stolen", { again: refs.mine })));
   expect(r.code).toBe(1);
@@ -160,7 +160,7 @@ test("reopening a decision keeps its earlier answer, and returning to finished w
   expect(questionOf(snap, reopened).answer.picks).toEqual(["B. Second"]);
   const oldStage = snap.stages[0];
 
-  const child = run(["open", "--flow", opened.flow, "--skill", "grill-me", "--parent", opened.stage], { session: "s-2" });
+  const child = run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "grill-me", "--parent", opened.stage], { session: "s-2" });
   expect(child.code).toBe(0);
   const back = submit("s-2", round(question("limit-third", { again: reopened })));
   expect(back.stderr).toBe("");
@@ -173,7 +173,7 @@ test("reopening a decision keeps its earlier answer, and returning to finished w
   expect(oldRest).toEqual(beforeRest);
   expect(oldQs.map((q: any) => [q.id, q.answer])).toEqual(beforeQs.map((q: any) => [q.id, q.answer]));
   expect(submit("s-2", { kind: "answer", question: refs.limit, response: { status: "answered", picks: ["B"] } }).code).toBe(1);
-  expect(run(["open", "--flow", opened.flow, "--skill", "grill-me", "--parent", "stage-99"], { session: "s-3" }).code).toBe(1);
+  expect(run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "grill-me", "--parent", "stage-99"], { session: "s-3" }).code).toBe(1);
 });
 
 const assumed = (ref: string) => ({ kind: "assumed", ref, decision: `Decision ${ref}`, pick: `Pick ${ref}`, why: "README.md:12 says so." });
@@ -187,7 +187,7 @@ test("a close covers every recorded decision and every visible Assumed pick, wit
     picked(refs.user, "B"),
     answer(refs.note, { status: "answered", text: "Second, obviously." }, { outcome: "resolved", decision: "Second holds.", basis: "The user named it." }),
     answer(refs.auto, { status: "headless", picks: ["A"] }),
-    round(question("storage-reopened", { reopens: refs.storage })),
+    round(question("storage-reopened", { reopens: refs.storage, reopened_by_answer: refs.note })),
   ).json;
   const storageQ = reopen.refs["storage-reopened"];
   const missing = submit("s-1", decide(refs.user, refs.note, refs.auto));
@@ -259,7 +259,7 @@ test("a finished Stage takes no more content and cannot reopen, and an answer ca
   const opened = openFlow("s-1");
   const { refs } = submit("s-1", round(question("a"))).json;
   expect(submit("s-1", picked(refs.a, "A"), decide(refs.a), finish()).code).toBe(0);
-  const later = run(["open", "--flow", opened.flow, "--skill", "to-spec"], { session: "s-2" }).json;
+  const later = run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "to-spec"], { session: "s-2" }).json;
   const before = observed();
   for (const r of [
     submit("s-1", round(question("late"))),

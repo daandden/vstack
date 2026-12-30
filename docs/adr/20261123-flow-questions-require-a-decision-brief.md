@@ -1,5 +1,7 @@
 # Flow questions require a Decision brief
 
+> Amended by [ADR 20261230-flow-questions-carry-their-full-explanation](20261230-flow-questions-carry-their-full-explanation.md). The brief stays required, but the page no longer shows its evidence, undo, and unblocks lines.
+
 > Amended by [ADR 20261202-flow-questions-follow-plain-question-rules](20261202-flow-questions-follow-plain-question-rules.md). Questions also follow ten plain-question rules, and `validate` refuses the countable ones.
 
 The user chose this in the `flow-page-decision-context-243080` interview on 2026-11-23, in Grill with docs Q2 and Domain modeling Q1. It amends [ADR 0042](0042-every-grilling-question-declares-its-reader-needs.md) and [ADR 0044](0044-structured-flow-data-drives-server-rendered-pages.md). These are accepted design decisions, not a claim that the implementation is complete.

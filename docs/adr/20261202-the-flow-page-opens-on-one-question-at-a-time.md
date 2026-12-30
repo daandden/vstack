@@ -1,5 +1,7 @@
 # The Flow page opens on one question at a time
 
+> Amended by [ADR 20261230-the-flow-page-shows-one-task-in-the-approved-doop-design](20261230-the-flow-page-shows-one-task-in-the-approved-doop-design.md). Two lines replace the Catch-up of Goal, Now, and Next. The explanation is never folded, and the All tasks crumb goes.
+
 > Amended by [ADR 20261229-vstack-retires-fig-design-baselines](20261229-vstack-retires-fig-design-baselines.md). The `.fig` file cited below is history. The reader's theme and components define its design until the user approves a Doop Design baseline.
 
 The user chose this in the `flow-page-ui-rewrite-8e03a6` grill between 2026-11-30 and 2026-12-02, in Grill with docs Q2, Q7, and Q12, after four judges scored the drawn design over five rounds. It amends [ADR 20261123-the-flow-page-leads-with-the-open-decision](20261123-the-flow-page-leads-with-the-open-decision.md), [ADR 0071](0071-a-map-panel-on-m-shows-the-path-stages-and-wayfinder-map.md), [ADR 0063](0063-the-flow-page-shows-the-matt-flow-path-and-replies-name-no-next-skill.md), and [ADR 0057](0057-figure-captions-are-short-titles-with-source-behind-a-disclosure.md). These are accepted design decisions, not a claim that the implementation is complete.

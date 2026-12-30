@@ -1,56 +1,32 @@
 <script setup lang="ts">
 import { tab } from "~/composables/navigation";
+import { overviewFor } from "~/utils/overview";
+
+const { dated } = defineProps<{ dated?: boolean }>();
 const { flow } = useReaderState();
-const progress = computed(() => {
-  const f = flow.value!;
-  const p = f.progressLists;
-  const parts: { label: string; detail?: boolean }[] = [];
-  if (p.blocked) parts.push({ label: `${p.blocked} blocked` });
-  parts.push({ label: p.tasks.size ? `${p.done} of ${p.work} tasks` : "no tasks yet", detail: !f.progress.complete });
-  if (p.skipped) parts.push({ label: `${p.skipped} skipped or not applicable` });
-  if (f.progress.prs.some(pr => pr.state === "merged")) parts.push({ label: "PR merged", detail: true });
-  if (f.progress.reached) {
-    const label = inlineEndLabel(f.progress.reached.value);
-    if (label) parts.push({ label, detail: true });
-  }
-  return parts;
-});
-const progressState = computed(() => flow.value!.progressLists.blocked ? 'unresolved' : flow.value!.progress.complete ? 'finished' : undefined);
+const view = computed(() => overviewFor(flow.value!));
 </script>
 
 <template>
-  <section id="overview" v-if="flow" data-tab="overview" :hidden="tab !== 'overview'" aria-label="Overview">
-    <FlowCatchUp :flow="flow" />
+  <section v-if="flow" id="overview" class="overview" data-tab="overview" :hidden="tab !== 'overview'" aria-label="Overview">
+    <OverviewDelivery v-if="view.delivery" :delivery="view.delivery" :dated="dated" />
+    <OverviewStands v-if="flow.stages.length || view.stands.map" :stands="view.stands" />
     <ChangedSinceVisit />
-    <section aria-labelledby="overview:status">
-      <h2 id="overview:status">Status</h2>
-      <ReaderFold id="overview:progress" toggle-id="overview:progress-row" reveal-on-link label="Progress" class="overview-progress" :class="{ 'primary-fold': flow.progress.complete }">
-        <template #state>
-          <span class="progress-state" :data-state="progressState">
-            <span v-if="progressState" class="state-dot" aria-hidden="true" />
-            <span class="progress-count"><template v-for="(part, i) in progress" :key="part.label"><span v-if="i" class="progress-separator">·</span><span :class="{ 'text-flow-subtext': part.detail }">{{ part.label }}</span></template></span>
-          </span>
-        </template>
-        <ProgressPanel />
-      </ReaderFold>
+    <OverviewDecided v-if="view.decided.rows.length || view.decided.agent" :decided="view.decided" />
+    <section v-if="view.later?.length" id="overview:later" class="reader-card" data-stop aria-label="Later, not a ticket yet">
+      <div class="section-label">Later, not a ticket yet</div>
+      <ul><li v-for="line in view.later" :key="line" v-html="inline(line)" /></ul>
     </section>
-    <WayfinderMap v-if="flow.wayfinder" :tickets="flow.wayfinder.tickets" />
-    <OverviewDecided :flow="flow" />
+    <OverviewProgress />
   </section>
 </template>
 
 <style scoped>
-#overview:not([hidden]) { display: grid; align-content: start; padding-block-start: var(--reader-view-start, var(--spacing-3)); }
-#overview :deep(.catch-up-next a), #overview :deep(.fold-label:has(.row-number)) { color: var(--color-text); }
-#overview > .catch-up { margin-block-end: var(--spacing-4); }
-#overview > :is(section, nav, figure) ~ :is(section, nav, figure) { margin-block-start: var(--spacing-3); }
-#overview :deep(.overview-label), #overview > section > h2 { margin-block-end: var(--spacing-1); font: var(--text-small)/var(--leading-small) var(--font-sans); color: var(--color-subtext1); }
-#overview :deep(.row-number) { display: inline-block; min-inline-size: 28px; color: var(--color-subtext0); font-size: var(--text-small); font-weight: normal; }
-#overview :deep(.fold-count) { max-inline-size: 50%; text-align: end; }
-#overview :deep(.fold-panel) { overflow-wrap: anywhere; }
-.overview-progress > :deep(.fold-panel) { padding-inline-start: 0; }
-.progress-state, .progress-count { display: inline-flex; align-items: center; gap: 9px; }
-.progress-state { min-inline-size: 0; font-size: var(--text-small); color: var(--color-subtext1); }
-.progress-count { flex-wrap: wrap; justify-content: end; }
-.progress-separator { color: var(--color-overlay0); }
+.overview:not([hidden]) { display: grid; align-content: start; gap: var(--section-gap); min-block-size: 1lh; }
+.overview :deep(.reader-card) { overflow-wrap: anywhere; text-wrap: wrap; }
+.overview :deep(.reader-card > .section-label) { margin-block: var(--spacing-1) var(--spacing-2); }
+.overview :deep(.reader-card > ul:not(.steps)) { display: grid; gap: var(--spacing-1); padding-inline-start: var(--indent); list-style: disc; }
+.overview :deep(.reader-card > ul:not(.steps, :last-child)) { margin-block-end: 10px; }
+.overview :deep(.reader-card > ul > li)::marker { color: var(--color-subtext0); }
+.overview :deep(code) { padding-inline: var(--spacing-1); }
 </style>

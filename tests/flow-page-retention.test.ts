@@ -56,11 +56,11 @@ const snapshotFor = (r: Run, path: string): string => {
 
 const contribution = (...items: object[]) => ({ version: 1, items });
 const card = (ref: string) => ({ ref, title: `Finding ${ref}`, label: "issue", blocking: true, impact: `Users see ${ref}.`, action: `Fix ${ref}.`, evidence: `${ref}.ts:1` });
-const FINISH = { kind: "stage", state: "finished" };
+const FINISH = { kind: "stage", state: "finished", result: "Review complete." };
 const RESULT = contribution({ kind: "result", shape: "cards", title: "Late", entries: [card("late")] });
 /** An open Flow with one Result; its Stage stays in progress unless `more` finishes it. */
 function activeFlow(w: ReturnType<typeof world>, session = "s-1", ...more: object[]) {
-  const o = ok(run(["open", "--title", "Retention proof", "--skill", "explain"], w.at, session));
+  const o = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Retention proof", "--skill", "explain"], w.at, session));
   ok(run(["submit"], w.at, session, contribution({ kind: "result", ref: "r", shape: "cards", title: "Findings", entries: [card("a")] }, ...more)));
   return { ...o, folder: storedFolder(w.at.home, o.flow) };
 }
@@ -86,7 +86,7 @@ test("a settled Flow becomes eligible 15 days after its latest Stage finishes, w
 
 test("a Flow with a Stage in progress, open work, or an unreached End state is never listed, however old", () => {
   const w = world();
-  const busy = ok(run(["open", "--title", "Busy", "--skill", "explain"], w.at, "s-busy"));
+  const busy = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Busy", "--skill", "explain"], w.at, "s-busy"));
   const flows: [string, string, boolean][] = [[storedFolder(w.at.home, busy.flow), "Stage in progress", false]];
   const resolveLater = (refs: Record<string, string>) => [{ kind: "blocker", blocker: refs.b, resolved: "Owner answered" }, { kind: "end-state", reached: "commit", evidence: ["abc123"] }];
   const cases: [string, object[], boolean, ((refs: Record<string, string>) => object[])?][] = [
@@ -99,7 +99,7 @@ test("a Flow with a Stage in progress, open work, or an unreached End state is n
   ];
   for (const [title, items, settled, then] of cases) {
     const session = `s-${flows.length}`;
-    const o = ok(run(["open", "--title", title, "--skill", "explain"], w.at, session));
+    const o = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", title, "--skill", "explain"], w.at, session));
     const refs = ok(run(["submit"], w.at, session, contribution(...items))).refs;
     if (then) ok(run(["submit"], w.at, session, contribution(...then(refs))));
     ok(run(["submit"], w.at, session, contribution(FINISH)));
@@ -118,7 +118,7 @@ test.each([
 ] as const)("Stage finish time (%s) keeps its Flow protected", (_label, finish) => {
   const w = world();
   const f = finishedFlow(w);
-  ok(run(["open", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
+  ok(run(["open", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
   ok(run(["submit"], w.at, "s-2", contribution(FINISH)));
   const now = Date.now();
   const selected = snapshotFor(clean(w.at, now, 500), f.folder);
@@ -153,7 +153,7 @@ test("a settled Flow that gains a Stage after listing is skipped on delete, and 
   const at = Date.parse(lastFinish(w.at, f.flow));
   const selected = snapshotFor(clean(w.at, at, 16), f.folder);
 
-  ok(run(["open", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
+  ok(run(["open", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
   const result = ok(clean(w.at, at, 16, "--delete", selected));
   expect(result.deleted).toEqual([]);
   expect(result.skipped).toMatchObject([{ path: f.folder, reason: "Open Flow" }]);
@@ -189,7 +189,7 @@ test("a closed Flow becomes eligible 15 days after its close, whatever its file 
 
 test("closing needs every Stage finished, and a closed Flow takes no Stage or content until it is reopened", () => {
   const w = world();
-  const o = ok(run(["open", "--title", "Busy flow", "--skill", "explain"], w.at, "s-1"));
+  const o = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Busy flow", "--skill", "explain"], w.at, "s-1"));
   const busy = run(["close", "--flow", o.flow], w.at);
   expect(busy.code).toBe(1);
   expect(busy.stdout).toBe("");
@@ -198,13 +198,13 @@ test("closing needs every Stage finished, and a closed Flow takes no Stage or co
   ok(run(["submit"], w.at, "s-1", contribution(FINISH)));
   ok(run(["close"], w.at, "s-1"));
   const revision = ok(run(["show", "--flow", o.flow], w.at)).revision;
-  for (const [i, r] of [run(["close", "--flow", o.flow], w.at), run(["open", "--flow", o.flow, "--skill", "explain"], w.at, "s-2"), run(["submit", "--flow", o.flow, "--stage", o.stage], w.at, undefined, RESULT)].entries()) {
+  for (const [i, r] of [run(["close", "--flow", o.flow], w.at), run(["open", "--status", "Reviewing the change.", "--flow", o.flow, "--skill", "explain"], w.at, "s-2"), run(["submit", "--flow", o.flow, "--stage", o.stage], w.at, undefined, RESULT)].entries()) {
     expect(r.code).toBe(1);
     if (i === 2) expect(JSON.parse(r.stdout)).toMatchObject({ ok: false, diagnostics: expect.any(Array) });
     else expect(r.stdout).toBe("");
   }
   expect(ok(run(["show", "--flow", o.flow], w.at)).revision).toBe(revision);
-  expect(run(["reopen", "--flow", ok(run(["open", "--title", "Other", "--skill", "explain"], w.at)).flow, "--skill", "explain"], w.at).code).toBe(1);
+  expect(run(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", ok(run(["open", "--status", "Reviewing the change.", "--title", "Other", "--goal", "Test another task.", "--skill", "explain"], w.at)).flow, "--skill", "explain"], w.at).code).toBe(1);
 });
 
 test("reopening adds a Stage, keeps the history, and protects the Flow again until its next close", () => {
@@ -214,7 +214,7 @@ test("reopening adds a Stage, keeps the history, and protects the Flow again unt
   const closedAt = lifecycleTime(w.at, f.flow);
   const selected = snapshotFor(clean(w.at, closedAt, 16), f.folder);
 
-  const re = ok(run(["reopen", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
+  const re = ok(run(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "grill-me", "--parent", f.stage], w.at, "s-2"));
   expect(re.bound).toBe(true);
   const s = ok(run(["show", "--flow", f.flow], w.at));
   expect(s.open).toBe(true);
@@ -235,7 +235,7 @@ test("reopening adds a Stage, keeps the history, and protects the Flow again unt
 
 test("an expired Flow goes with its data and captured files, and its identity reports the loss instead of starting empty", () => {
   const w = world();
-  const opened = ok(run(["open", "--title", "Retention proof", "--skill", "explain"], w.at, "s-1"));
+  const opened = ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Retention proof", "--skill", "explain"], w.at, "s-1"));
   const f = { ...opened, folder: storedFolder(w.at.home, opened.flow) };
   writeFileSync(join(w.project, "captured.bin"), "evidence");
   ok(run(["submit"], w.at, "s-1", contribution(
@@ -257,7 +257,7 @@ test("an expired Flow goes with its data and captured files, and its identity re
   expect(existsSync(late)).toBe(false);
 
   const never = run(["find", "never-seen-000000"], w.at);
-  for (const args of [["find", f.flow], ["show", "--flow", f.flow], ["open", "--flow", f.flow, "--skill", "explain"], ["reopen", "--flow", f.flow, "--skill", "explain"], ["submit", "--flow", f.flow, "--stage", f.stage]]) {
+  for (const args of [["find", f.flow], ["show", "--flow", f.flow], ["open", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "explain"], ["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", f.flow, "--skill", "explain"], ["submit", "--flow", f.flow, "--stage", f.stage]]) {
     const r = run(args, w.at, "s-1", RESULT);
     expect(r.code).toBe(1);
     if (args[0] === "submit") expect(JSON.parse(r.stdout)).toMatchObject({ ok: false, diagnostics: expect.any(Array) });
@@ -267,7 +267,7 @@ test("an expired Flow goes with its data and captured files, and its identity re
   }
   expect(run(["submit"], w.at, "s-1", RESULT).code).toBe(1);
   expect(ok(run(["show", "--flow", keep.flow], w.at)).flow.id).toBe(keep.flow);
-  expect(ok(run(["open", "--title", "Retention proof", "--skill", "explain"], w.at)).flow).not.toBe(f.flow);
+  expect(ok(run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Retention proof", "--skill", "explain"], w.at)).flow).not.toBe(f.flow);
   ok(run(["show"], w.at, "s-keep"));
 });
 

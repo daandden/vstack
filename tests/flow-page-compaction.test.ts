@@ -37,10 +37,10 @@ const snapshots = (listing: ReturnType<typeof clean>, paths: string[]): string[]
 });
 const document = (title: string, prose: string) => ({ version: 1, items: [{ kind: "result", shape: "document", title, sections: [{ heading: "Content", blocks: [{ prose }] }] }] });
 function open(w: World, title: string, prose: string, closed = false) {
-  const flow = cli(w, ["open", "--title", title, "--skill", "explain"]);
+  const flow = cli(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", title, "--skill", "explain"]);
   cli(w, ["submit"], document(title, prose));
   if (closed) {
-    cli(w, ["submit"], { version: 1, items: [{ kind: "stage", state: "finished" }] });
+    cli(w, ["submit"], { version: 1, items: [{ kind: "stage", state: "finished", result: "Review complete." }] });
     cli(w, ["close"]);
   }
   return { ...flow, folder: join(w.scratch, "flow", flow.flow) };

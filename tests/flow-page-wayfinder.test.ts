@@ -18,7 +18,7 @@ function cli(args: string[], items?: object[]) {
 const ticket = (id: string, state = "frontier", blockers: string[] = []) => ({ id, title: `Decide ${id}`, url: `https://tracker.example.test/issues/${id}`, state, blockers });
 
 test("wayfinder graph round-trips every state and preserves charting when a ticket Stage refreshes it", () => {
-  const opened = cli(["open", "--skill", "wayfinder", "--title", "Decision map"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Decision map"]);
   expect(opened.code).toBe(0);
   expect(cli(["show", "--flow", opened.json.flow]).json.wayfinder).toBeUndefined();
   const tickets = [ticket("scope", "resolved"), ticket("storage"), ticket("reader", "blocked", ["storage"]), ticket("auth", "claimed"), ticket("billing", "out-of-scope")];
@@ -29,8 +29,8 @@ test("wayfinder graph round-trips every state and preserves charting when a tick
   const charted = { stage: opened.json.stage, revision: submitted.json.revision, tickets };
   expect(cli(["show", "--flow", opened.json.flow]).json.wayfinder).toEqual({ ...charted, history: [] });
   expect(cli(args, [{ kind: "wayfinder", tickets }]).json.repeated).toBe(true);
-  expect(cli(args, [{ kind: "stage", state: "finished" }]).code).toBe(0);
-  const next = cli(["open", "--skill", "wayfinder", "--flow", opened.json.flow, "--ticket", "storage"]);
+  expect(cli(args, [{ kind: "stage", state: "finished", result: "Review complete." }]).code).toBe(0);
+  const next = cli(["open", "--status", "Reviewing the change.", "--skill", "wayfinder", "--flow", opened.json.flow, "--ticket", "storage"]);
   const updated = tickets.map((t) => t.id === "storage" ? { ...t, state: "resolved" } : t.id === "reader" ? { ...t, state: "frontier" } : t);
   const refresh = cli(["submit", "--flow", opened.json.flow, "--stage", next.json.stage], [{ kind: "wayfinder", tickets: updated }]);
   expect(refresh.code).toBe(0);
@@ -42,7 +42,7 @@ test.each([
   "issues/01-storage.md",
   "/private/vstack/artifacts/storage/issues/01-storage.md",
 ])("local ticket path %s round-trips through submit and show", (url) => {
-  const opened = cli(["open", "--skill", "wayfinder", "--title", "Local decision map"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Local decision map"]);
   const tickets = [{ ...ticket("storage"), url }];
   const submitted = cli(["submit", "--flow", opened.json.flow, "--stage", opened.json.stage], [{ kind: "wayfinder", tickets }]);
   expect(submitted.error).toBe("");
@@ -68,7 +68,7 @@ test.each([
   ["cyclic blocking", [ticket("a", "blocked", ["b"]), ticket("b", "blocked", ["a"])], "cycle"],
   ["unknown field", [{ ...ticket("a"), status: "open" }], "status"],
 ] as const)("wayfinder refuses %s without committing other items", (_name, tickets, message) => {
-  const opened = cli(["open", "--skill", "wayfinder", "--title", "Invalid map"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Invalid map"]);
   const before = cli(["show", "--flow", opened.json.flow]).json;
   const refused = cli(["submit", "--flow", opened.json.flow, "--stage", opened.json.stage], [
     { kind: "assumed", decision: "Not committed", pick: "Keep", why: "Atomic contribution" },
@@ -80,14 +80,14 @@ test.each([
 });
 
 test("an empty graph is a published map with no known tickets", () => {
-  const opened = cli(["open", "--skill", "wayfinder", "--title", "Fog only"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Fog only"]);
   const submitted = cli(["submit", "--flow", opened.json.flow, "--stage", opened.json.stage], [{ kind: "wayfinder", tickets: [] }]);
   expect(submitted.code).toBe(0);
   expect(cli(["show", "--flow", opened.json.flow]).json.wayfinder.tickets).toEqual([]);
 });
 
 test("wayfinder validate accepts graphs without writes and shares coded submit refusals", () => {
-  const opened = cli(["open", "--skill", "wayfinder", "--title", "Map diagnostics"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Map diagnostics"]);
   const target = ["--flow", opened.json.flow, "--stage", opened.json.stage];
   const before = cli(["show", "--flow", opened.json.flow]).json;
   expect(cli(["validate", ...target], [{ kind: "wayfinder", tickets: [ticket("a")] }]).json).toEqual({ ok: true, diagnostics: [] });

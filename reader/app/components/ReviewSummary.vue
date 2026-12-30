@@ -1,34 +1,24 @@
 <script setup lang="ts">
-import type { ResultView } from "~/utils/flow";
+import type { reviewFor } from "~/utils/review";
 
-defineProps<{ rows: NonNullable<ResultView["review"]> }>();
-/** The summary names the file; the finding below keeps its full path. */
-const fileName = (location: string) => location.replace(/^(`?)(?:[^\s/\\,`]+[/\\])+/, "$1");
+defineProps<{ review: ReturnType<typeof reviewFor> }>();
 </script>
 
 <template>
-  <div class="relative overflow-x-auto">
-    <table aria-label="Review summary" class="review-table w-full border-collapse tabular-nums [&_th]:text-small [&_th]:text-flow-subtext [&_th]:pe-2 [&_th]:py-1 [&_thead_th]:border-be [&_thead_th]:border-flow-line [&_thead_th]:font-normal [&_thead_th]:leading-[var(--leading-small)] [&_th]:text-start [&_th]:align-top [&_td]:pe-2 [&_td]:py-1 [&_td]:text-start [&_td]:align-top">
-      <thead>
-        <tr><th scope="col">Axis</th><th scope="col">Status</th><th scope="col">Finding</th><th scope="col">Where</th><th scope="col">Outcome</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="(row, i) in rows" :key="i">
-          <th scope="row" class="whitespace-nowrap text-body! font-normal! text-flow-text!">{{ AXIS_LABELS[row.axis] }}</th>
-          <td><span class="meta" :data-state="row.status === 'findings' ? 'failed' : row.status === 'clean' ? 'finished' : row.status === 'blocked' ? 'blocked' : 'unknown'"><span class="state-dot" aria-hidden="true" />{{ REVIEW_LABELS[row.status] }}</span><p v-if="row.reason" v-html="inline(row.reason)" /></td>
-          <td><a v-if="row.target" class="text-flow-text" :href="`#${row.target}`" v-html="inline(row.finding ?? '')" /><template v-else>none</template></td>
-          <td><span v-if="row.location" :title="row.location" v-html="inline(fileName(row.location))" /><span v-else class="whitespace-nowrap">does not apply</span></td>
-          <td class="whitespace-nowrap">{{ row.blocking === undefined ? "does not apply" : row.blocking ? "blocking" : "suggested" }}</td>
-        </tr>
-      </tbody>
-    </table>
+  <section v-for="group in review.groups" :key="group.id" class="findings" :aria-label="group.label ?? 'Suggestions'">
+    <div v-if="group.label" class="group-label" :data-state="group.state"><span class="state-dot" aria-hidden="true" />{{ group.label }}</div>
+    <ReviewFinding v-for="row in group.rows" :key="row.id" :row="row" />
+    <ReviewRow v-if="group.more" :id="group.id" :label="group.more">
+      <ReviewFinding v-for="row in group.rest" :key="row.id" :row="row" />
+    </ReviewRow>
+  </section>
+  <div v-for="axis in review.axes" :key="axis.axis" class="axis" :data-state="axis.state">
+    <span class="state-dot" aria-hidden="true" />{{ axis.name }} · {{ REVIEW_LABELS[axis.status] }}<template v-if="axis.reason"> · <span v-html="inline(axis.reason)" /></template>
   </div>
 </template>
 
 <style scoped>
-.review-table { min-inline-size: 38rem; table-layout: fixed; overflow-wrap: anywhere; }
-.review-table thead th:nth-child(1) { inline-size: 14.8%; }
-.review-table thead th:nth-child(2) { inline-size: 14.3%; }
-.review-table thead th:nth-child(3) { inline-size: 31.6%; }
-.review-table thead th:nth-child(4) { inline-size: 21.4%; }
+.group-label { margin-block: var(--spacing-1) var(--spacing-2); font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-subtext0); }
+.state-dot { vertical-align: 2px; margin-inline-end: 7px; }
+[data-state="unknown"] { --state: var(--color-subtext0); }
 </style>

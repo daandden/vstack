@@ -68,12 +68,12 @@ const askedAgain = computed(() => !answer.value.legacy && !q.open && q.asked_aga
         <template v-if="answer.legacy.note"><dt>Recorded note</dt><dd class="verbatim">{{ answer.legacy.note }}</dd></template>
       </template>
       <template v-if="reading?.outcome === 'resolved'">
-        <dt>Read as</dt><dd v-html="inline(reading.decision)" />
+        <dt class="interpretation">Read as</dt><dd v-html="inline(reading.decision)" />
         <dt>Because</dt><dd v-html="inline(reading.basis)" />
         <template v-if="reading.maps_to"><dt>Matches</dt><dd class="text-flow-toned"><span v-html="inline(optionLabel(q, reading.maps_to))" />, which you did not pick</dd></template>
       </template>
       <template v-else-if="reading && !askedAgain">
-        <dt>{{ reading.outcome === 'concern' ? 'Concern' : 'Not a decision' }}</dt>
+        <dt class="interpretation">{{ reading.outcome === 'concern' ? 'Concern' : 'Not a decision' }}</dt>
         <dd><template v-if="!q.asked_again_by.length">Still to ask: </template><span v-html="inline(reading.unresolved)" /></dd>
       </template>
       <template v-if="q.retired"><dt>Why</dt><dd v-html="inline(q.retired.reason)" /></template>
@@ -96,5 +96,6 @@ const askedAgain = computed(() => !answer.value.legacy && !q.open && q.asked_aga
 .answer-lines > dd { margin: 0; }
 .answer-lines > dd:not(.text-flow-toned) { color: var(--color-text); }
 .correction-link { color: inherit; }
-.verbatim { white-space: pre-wrap; }
+.answer-lines > dd.verbatim { color: var(--color-yellow-text); white-space: pre-wrap; }
+.answer-lines > dt.interpretation { color: var(--color-teal-text); }
 </style>

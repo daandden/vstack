@@ -1,30 +1,42 @@
 import { createHash } from "node:crypto";
+import type { Learning } from "./learning.ts";
+import { gradeAttempt } from "./quiz.ts";
 import { parse as parseMermaid } from "pele";
 import { linesOf, parseDiff, type Hunk } from "./code.ts";
-import { progressHandlers, type Progress, PROGRESS_KINDS, type ProgressKind, type ProgressView, progressSnapshot, progressView } from "./progress.ts";
+import { progressHandlers, type Progress, type Task, PROGRESS_KINDS, type ProgressKind, type ProgressView, progressSnapshot, progressView } from "./progress.ts";
 import { ASK_REASONS, type AskReason, CODE_ID, collecting, fields, isObj, list, listed, newId, type Obj, REF, refuse, reject, text, texts, validatedMap, VISUAL_KINDS } from "./fields.ts";
-import { contractDiagnostics, contributionPath, ContributionRefusal, refusalDiagnostic, type Diagnostic } from "./contracts.ts";
+import { currentStop } from "./reader-attention.ts";
+import { contractDiagnostics, contributionPath, ContributionRefusal, OUTCOMES, PROOF_OUTCOMES, REPAIRS, refusalDiagnostic, STAGE_MEANING, type Diagnostic } from "./contracts.ts";
 
 export const SCHEMA = 1;
 export const CONTRIBUTION_VERSION = 1;
 
 export const STAGE_STATES = ["not-started", "in-progress", "finished"] as const;
 export type StageState = (typeof STAGE_STATES)[number];
-export type Stage = { id: string; skill: string; ticket?: string; parent?: string; state: StageState; order: number; opened?: string; finished?: string };
+export type Stage = {
+  id: string; skill: string; ticket?: string; parent?: string; state: StageState; order: number;
+  opened?: string; finished?: string; status?: { sentence: string; verdict?: string };
+  answers?: { through: string; result: string };
+  result?: string; meaning?: string[]; stops?: SessionStop[];
+};
+/** omp closed the session that worked on a Stage. Ticket ids have no leading `#`. */
+export type SessionStop = { time: string; by: "omp"; why: string; working: string[]; kept: string[]; continued?: string };
 export type Round = { id: string; stage: string; n: number; seq: number; time: string; session?: number; now?: string };
 export type VisualKind = keyof typeof VISUAL_KINDS;
 export type ReaderNeed = { need: string; kind: VisualKind };
-export type Figure = { id: string; kind?: Exclude<VisualKind, "prose"> } & ({ text: string } | { html: string; css?: string; attachments?: string[] } | { attachment: string });
+export type Figure = { id: string; kind?: Exclude<VisualKind, "prose">; problem?: "before" | "after" } & ({ text: string } | { html: string; css?: string; attachments?: string[] } | { attachment: string });
 export type Option = { label: string; does: string; gains: string[]; costs: string[]; recommended?: string; as_today?: boolean; preview?: Figure };
 export type Fact = { text: string; source: string };
 export type Term = { term: string; text: string };
-type DecisionBrief = { unblocks: string; undo: string; asked_again_because?: string; no_recommendation?: string; no_as_today?: string; ask_reason?: AskReason; evidence_checked?: string };
+type DecisionBrief = { unblocks: string; undo: string; asked_again_because?: string; again_note?: string; no_recommendation?: string; no_as_today?: string; ask_reason?: AskReason; evidence_checked?: string };
 export type Question = {
   id: string; stage: string; round: string; q: number; title: string; description: string; options: Option[];
+  short_name?: string;
   multi?: boolean;
   clears?: string; bigger?: boolean;
   brief?: DecisionBrief;
-  again?: string; reopens?: string; today?: Fact[]; terms?: Term[]; topics?: string[]; entries?: string[]; example?: string; figures?: Figure[]; needs?: ReaderNeed[];
+  table?: { columns: string[]; rows: { cells: string[] }[] };
+  again?: string; reopens?: string; reopened_by_answer?: string; reopened_by_message?: string; today?: Fact[]; terms?: Term[]; topics?: string[]; entries?: string[]; example?: string; figures?: Figure[]; needs?: ReaderNeed[];
 };
 const STATUSES = ["answered", "empty", "cancelled", "timed-out", "headless"] as const;
 export type ResponseStatus = (typeof STATUSES)[number];
@@ -33,17 +45,18 @@ export type AskResponse = { status: ResponseStatus; picks?: string[]; text?: str
 const NON_CONSENT = ["question", "concern", "ambiguous"] as const;
 export type NonConsent = (typeof NON_CONSENT)[number];
 export type Reading = { outcome: "resolved"; decision: string; basis: string; maps_to?: string } | { outcome: NonConsent; unresolved: string };
-export type Answer = { id?: string; question: string; time?: string; response?: AskResponse; reading?: Reading; legacy?: { other?: string; note?: string; unanswered?: string } };
+type PickNote = { option: string; text: string; reading: string; images?: string[] };
+export type Answer = { id?: string; question: string; time?: string; response?: AskResponse; notes?: PickNote[]; reading?: Reading; legacy?: { other?: string; note?: string; unanswered?: string } };
 export type ReadingNote = { id: string; stage: string; question: string; time: string; reading: Reading };
 export type AnswerState = "open" | "picked" | "written" | "resolved" | "unresolved";
 export type Decision = { question: string; text: string; answer: AnswerState };
 export type Close = { id: string; stage: string; seq: number; time?: string; decisions: Decision[]; assumed: string[]; extra?: string[] };
-export type Assumed = { id: string; stage: string; decision: string; pick: string; why: string };
+export type Assumed = { id: string; stage: string; decision: string; pick: string; why: string; example?: string };
 export type Retirement = { question: string; reason: string; time?: string };
 export type Section = { heading: string; body: string };
 export type Background = { id: string; stage: string; title: string; summary: string; sections: Section[]; sources: string[]; figures?: Figure[]; jump?: string };
-export type Topic = { id: string; stage?: string; title: string; summary: string; body: string; sources: string[] };
-const SHAPES = ["cards", "ledger", "table", "document", "prototype", "comparison", "metrics", "code", "timeline", "quiz", "review"] as const;
+export type Topic = { id: string; stage?: string; title: string; summary: string; body: string; sources: string[]; charts?: BarChart[] };
+const SHAPES = ["cards", "ledger", "table", "document", "prototype", "comparison", "metrics", "code", "timeline", "quiz", "script", "review"] as const;
 export type Shape = (typeof SHAPES)[number];
 const REVIEW_AXES = ["standards", "spec", "blast-radius"] as const;
 const REVIEW_STATES = ["findings", "clean", "skipped", "unavailable", "blocked"] as const;
@@ -53,24 +66,28 @@ type ReviewAxis = { axis: (typeof REVIEW_AXES)[number]; status: (typeof REVIEW_S
 type ReviewRow = ReviewAxis & { finding?: string; impact?: string; location?: string; blocking?: boolean; target?: string };
 /** `changed` is the Flow revision that last changed a Result's header or an entry, which a focused revision checks. */
 export type Entry = Record<string, unknown> & { id: string; changed: number };
-/** One block of a Document section. Prose, list items, and steps can cite with `[@<citation ref>]`. */
-export type Block = { prose: string } | { list: string[]; ordered: boolean } | { steps: { title: string; text: string }[] } | { code: string; language?: string; source?: string } | { figure: string };
+/** One block of a Document section. Prose, list items, steps, and table cells can cite with `[@<citation ref>]`. */
+export type Block = { prose: string } | { list: string[]; ordered: boolean } | { steps: { title: string; text: string }[] } | { code: string; language?: string; source?: string } | { figure: string } | { table: { columns: string[]; rows: { cells: string[] }[] } };
 export type DocSection = { heading: string; blocks: Block[] };
 export type DocumentBody = { sections: DocSection[]; citations: { ref: string; source: string }[]; limitations: string[]; sources: string[] };
 /** Alternatives side by side on shared criteria. A pair with no assessment stays a gap. Refs are local to the Result. */
 export type Alternative = { ref: string; name: string; summary?: string; attachments?: string[] };
 export type Criterion = { ref: string; name: string; description?: string };
-export type Assessment = { alternative: string; criterion: string; finding: string; evidence?: string };
+export type Assessment = { alternative: string; criterion: string; finding: string; evidence?: string; score?: number };
 export const VERDICTS = ["chosen", "tie", "inconclusive"] as const;
 export type ComparisonBody = {
   alternatives: Alternative[]; criteria: Criterion[]; assessments: Assessment[];
+  max_score?: number; method?: string; limits?: string;
   verdict: { outcome: (typeof VERDICTS)[number]; alternative?: string; reason: string };
 };
 export type Uncertainty = { low: number; high: number; of: string } | { plusminus: number; of: string };
 export type MetricPoint = { x: number; y: number };
 export type Measured = { series: string; value?: number; points?: MetricPoint[]; samples?: number | number[]; uncertainty?: Uncertainty } | { series: string; missing: string };
 export const MEASURE_VERDICTS = ["better", "worse", "no-difference", "inconclusive"] as const;
-export type Measurement = { ref: string; name: string; unit: string; chart?: "line" | "scatter" | "histogram"; better?: "lower" | "higher"; verdict?: (typeof MEASURE_VERDICTS)[number]; values: Measured[] };
+type Bar = ({ label: string; date?: never } | { date: string; label?: never }) & ({ value: number; missing?: never } | { missing: string; value?: never }) & { marked?: boolean };
+type ChartFacts = { name: string; unit: string; note?: string; finding?: { title: string; detail?: string } };
+export type BarChart = ChartFacts & { bars: Bar[] };
+export type Measurement = ChartFacts & { ref: string; bars?: Bar[]; x_unit?: string; chart?: "line" | "scatter" | "histogram"; better?: "lower" | "higher"; verdict?: (typeof MEASURE_VERDICTS)[number]; values: Measured[] };
 export type MetricsBody = { workload: string; environment?: string; outcome: string; series: { ref: string; label: string; baseline?: true }[]; measurements: Measurement[] };
 /** Where a Result's content is canonically kept, and which revision of it the Result captured. */
 export type Canonical = { file: string; root: string; sha256: string } | { commit: string } | { tracker: string; revision: string };
@@ -91,13 +108,22 @@ export type Demo = {
   actions: { name: string; label: string; transitions: Transition[] }[];
 };
 export type QuizRule = { choice: string } | { text: string[]; case_sensitive: boolean } | { number: number; tolerance: number };
-export type Quiz = { questions: { ref: string; prompt: string; explanation: string; choices?: { ref: string; label: string }[]; answer: QuizRule }[] };
+type QuizChoice = { ref: string; label: string; detail?: string };
+export type Quiz = { questions: { ref: string; prompt: string; context?: string; explanation: string; choices?: QuizChoice[]; answer: QuizRule }[] };
 export type TableColumn = string | { label: string; type?: "text" | "number" | "status" };
+/** What a revision of a Result changed, and why. `repair` stands for `what` when a finding only got a new repair state. */
+export type RevisionChange = { why: string; what?: string; added?: string; repair?: { entry: string; state: string }; title?: string; location?: string; diff?: string };
 /** `revision` counts whole republications of the Result with `revises`; `captured` is when this one was submitted. */
 export type Result = {
   id: string; stage: string; shape: Shape; title: string; summary?: string; columns?: TableColumn[]; entries: Entry[]; changed: number;
   axes?: ReviewAxis[];
+  label?: string;
+  proofs?: { title: string; summary?: string; entries: { tested: string; outcome: typeof PROOF_OUTCOMES[number]; failure: string; detail?: string; evidence?: string }[] };
   edit?: number;
+  /** One for each edit in the contribution that made this revision. Revisions from before this fact was recorded have none. */
+  changes?: RevisionChange[];
+  rows?: { q: number; title: string; answer: string; detail: string }[];
+  script?: { commands: string; leaves: string; worked: string; before?: string };
   document?: DocumentBody; demo?: Demo; artifact?: string; quiz?: Quiz; comparison?: ComparisonBody; metrics?: MetricsBody; attachments?: string[]; canonical?: Canonical; revision?: number; captured?: string; jump?: string;
 };
 export type Source = { id: string; text: string };
@@ -111,6 +137,7 @@ export type Attachment = {
   id: string; stage: string; type: AttachmentType; caption: string; description?: string; origin: string; time: string;
   availability: "captured" | "unavailable" | "external";
   revision?: string; file?: string; size?: number; name?: string; from?: { root: string; path: string };
+  narrow?: ReturnType<Io["capture"]>;
   reason?: string; launch?: string; url?: string; focus?: string[];
   runtime?: "html" | "local-app" | "terminal";
   bundle?: { entry: string; files: { path: string; file: string; size: number }[] };
@@ -122,7 +149,7 @@ export type Io = {
   canonical(path: string, where: string, root?: string): { file: string; root: string; sha256: string };
 };
 /** One explicit lifecycle change of the whole Flow. Retention counts from the latest close; nothing else moves it. */
-export type Lifecycle = { event: "closed" | "reopened"; time: string };
+export type Lifecycle = { event: "closed"; time: string; stopped?: { by: "user"; why: string; kept: string } } | { event: "reopened"; time: string; purpose?: string };
 
 export type CorrectionEndpoint = { id: string; stage: string; revision: number; edit?: number; changed: number } & (
   { kind?: "result"; result: string } | { kind: "reading" | "background" | "topic" | "context" | "decision" | "assumed"; result?: never }
@@ -152,14 +179,16 @@ type Publication = ReadingBlock & { position: number; publication: number };
 type ReadingOrder = { historical: ReadingBlock[]; publications: Publication[] };
 
 const MAP_STATES = ["resolved", "frontier", "blocked", "claimed", "out-of-scope"] as const;
-export type WayfinderTicket = { id: string; title: string; url: string; state: (typeof MAP_STATES)[number]; blockers: string[] };
+export type WayfinderTicket = { id: string; title: string; url: string; state: (typeof MAP_STATES)[number]; blockers: string[]; now?: string; waits_for?: string };
+/** `after` is the order of the last Stage open when `next` was recorded, so a Stage opened later can take a step's place. */
+export type Plan = { next?: string[]; later?: string[]; after: number };
 export type WayfinderMap = { stage: string; revision: number; tickets: WayfinderTicket[] };
 
-function wayfinderTickets(o: Obj, where: string): WayfinderTicket[] {
+function wayfinderTickets(o: Obj, where: string, waitsFor: (v: unknown, where: string) => string): WayfinderTicket[] {
   if (!Array.isArray(o.tickets)) refuse(where, "tickets must be an array, which may be empty");
   const tickets = (o.tickets as unknown[]).map((raw, i): WayfinderTicket => {
     const w = `${where}: ticket ${i + 1}`;
-    const t = fields(raw, w, ["id", "title", "url", "state", "blockers"]);
+    const t = fields(raw, w, ["id", "title", "url", "state", "blockers"], ["now", "waits_for"]);
     const id = text(t, "id", w), title = text(t, "title", w), url = text(t, "url", w);
     if (!/^(?![a-z][a-z\d+.-]*:)(?!\/\/).+\.md$/i.test(url)) {
       try {
@@ -173,7 +202,7 @@ function wayfinderTickets(o: Obj, where: string): WayfinderTicket[] {
     const blockers = t.blockers as string[];
     if (new Set(blockers).size !== blockers.length) refuse(w, "duplicate blocker");
     if (blockers.includes(id)) refuse(w, "a ticket cannot block itself");
-    return { id, title, url, state: t.state as WayfinderTicket["state"], blockers };
+    return { id, title, url, state: t.state as WayfinderTicket["state"], blockers, ...(t.now !== undefined ? { now: text(t, "now", w) } : {}), ...(t.waits_for !== undefined ? { waits_for: waitsFor(t.waits_for, w) } : {}) };
   });
   const byId = new Map(tickets.map((t) => [t.id, t]));
   if (byId.size !== tickets.length) refuse(where, "duplicate ticket id");
@@ -195,7 +224,7 @@ function wayfinderTickets(o: Obj, where: string): WayfinderTicket[] {
 
 export type State = {
   schema: number;
-  flow: { id: string; slug: string; title: string; created: string; crumb?: string };
+  flow: { id: string; slug: string; title: string; goal?: string; created: string; crumb?: string };
   revision: number;
   next: Record<string, number>;
   seq: number;
@@ -221,6 +250,7 @@ export type State = {
   readings?: ReadingNote[];
   progress?: Progress;
   wayfinder?: WayfinderMap[];
+  plan?: Plan;
   /** Closes and reopens, oldest first. A Flow with none, or whose latest is a reopen, is open. */
   lifecycle: Lifecycle[];
   reading: ReadingOrder;
@@ -256,8 +286,7 @@ export function retainedReading(s: State): ReadingOrder {
 
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TICKET = /^#?[A-Za-z0-9][A-Za-z0-9._/-]*$/;
-const WHOLE: Record<string, string> = { document: "a Document", prototype: "a demo", comparison: "a Comparison", metrics: "a Metrics Result", quiz: "a Quiz" };
-const OUTCOMES = ["succeeded", "failed", "blocked", "skipped", "unknown", "noted"] as const;
+const WHOLE: Record<string, string> = { document: "a Document", prototype: "a demo", comparison: "a Comparison", metrics: "a Metrics Result", quiz: "a Quiz", script: "a script" };
 export type TimelineOutcome = (typeof OUTCOMES)[number];
 const TIME = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 function realTime(t: string): boolean {
@@ -341,10 +370,56 @@ export function closeFlow(s: State, time: string): void {
   s.revision++;
 }
 
+export function stopFlow(s: State, why: string, kept: string, time: string): void {
+  if (closedAt(s) !== undefined) refuse("stop", `Flow ${s.flow.id} is already closed, since ${closedAt(s)}`);
+  s.lifecycle.push({ event: "closed", time, stopped: { by: "user", why, kept } });
+  s.revision++;
+}
+
+function ticketWork(s: State, stage: Stage) {
+  const id = (text: string) => text.replace(/^#/, "");
+  const own = stage.ticket && id(stage.ticket);
+  const named = <T extends { state: string }>(items: { id: string; item: T }[], state: T["state"]) => items.filter(({ item }) => item.state === state).map(({ id }) => id);
+  const map = s.wayfinder?.at(-1);
+  if (map?.stage === stage.id && map.tickets.length) {
+    const tickets = map.tickets.map(item => ({ id: id(item.id), item }));
+    const kept = named(tickets, "resolved");
+    // Parallel ticket Stages share one map, so a claim on another ticket belongs to another session.
+    if (own && tickets.some(t => t.id === own)) return { working: kept.includes(own) ? [] : [own], kept };
+    return { working: named(tickets, "claimed"), kept };
+  }
+  const tasks = (s.progress?.tasks ?? []).flatMap(item => {
+    const ticket = item.stage === stage.id && /(?<!\w)#\d+\b/.exec(item.title)?.[0];
+    return ticket ? [{ id: id(ticket), item }] : [];
+  });
+  const active = named(tasks, "active");
+  return { working: own && (!active.length || active.includes(own)) ? [own] : active, kept: named(tasks, "done") };
+}
+
+export function endSession(s: State, stage: Stage, time: string): boolean {
+  if (closedAt(s) !== undefined || stage.state !== "in-progress" || currentStop(stage)) return false;
+  (stage.stops ??= []).push({ time, by: "omp", why: "omp closed the session before the Stage was finished.", ...ticketWork(s, stage) });
+  s.revision++;
+  return true;
+}
+
+function markContinued(stage: Stage, time: string): boolean {
+  const stop = currentStop(stage);
+  if (stop) stop.continued = time;
+  return !!stop;
+}
+
+export function continueSession(s: State, stage: Stage, time: string): boolean {
+  const changed = markContinued(stage, time);
+  if (changed) s.revision++;
+  return changed;
+}
+
 /** Reopens a closed Flow with the new Stage that continues it, in one revision. Earlier Stages stay as they were. */
-export function reopenFlow(s: State, skill: string, ticket: string | undefined, time: string, parent?: string): Stage {
+export function reopenFlow(s: State, skill: string, ticket: string | undefined, time: string, purpose: string, parent?: string): Stage {
   if (closedAt(s) === undefined) refuse("reopen", `Flow ${s.flow.id} is open; add a Stage to it with open --flow`);
-  s.lifecycle.push({ event: "reopened", time });
+  s.lifecycle.push({ event: "reopened", time, purpose });
+  for (const stage of s.stages) markContinued(stage, time);
   return openStage(s, skill, ticket, time, parent);
 }
 
@@ -396,8 +471,13 @@ function ref(o: Obj, where: string): string | undefined {
 }
 
 export type Receipt = { refs: Record<string, string>; ask?: { questions: { id: string; question: string; options: { label: string }[]; multi?: boolean; recommended?: number }[] } };
+type Submission = Receipt & { revision: number; repeated?: true; attempts?: Learning["attempts"] };
+function formQuestion(q: Question) {
+  const rec = q.options.findIndex(op => op.recommended !== undefined);
+  return { id: q.id, question: `Q${q.q}. ${q.title}`, options: q.options.map(op => ({ label: op.label })), ...(q.multi !== undefined ? { multi: q.multi } : {}), ...(rec >= 0 ? { recommended: rec } : {}) };
+}
 
-const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "reading", "close", "stage", "wayfinder", ...PROGRESS_KINDS] as const;
+const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "quiz-attempt", "reading", "close", "retire", "stage", "goal", "status", "wayfinder", "plan", ...PROGRESS_KINDS] as const;
 type ContributionKind = (typeof KINDS)[number];
 type PlannedIds = { id?: string; entries?: string[]; questions?: string[] };
 type ContributionHandler = { plan?: (o: Obj, where: string, ids: PlannedIds) => void; apply: (o: Obj, where: string, ids: PlannedIds) => void };
@@ -409,7 +489,7 @@ const stableJson = (v: unknown): string =>
  * Applies `input` to Stage `stageId` of `s` in place, or throws a Refusal and leaves the caller to discard `s`.
  * A repeat of the Stage's latest contribution changes nothing and returns that contribution's receipt and revision.
  */
-export function contribute(s: State, stageId: string, input: unknown, time: string, io: Io): Receipt & { revision: number; repeated?: true } {
+export function contribute(s: State, stageId: string, input: unknown, time: string, io: Io): Submission {
   const diagnostics = contractDiagnostics(input);
   if (diagnostics.some(d => !d.path.startsWith("$.items["))) throw new ContributionRefusal(diagnostics);
   const structural = [...diagnostics];
@@ -420,7 +500,7 @@ export function contribute(s: State, stageId: string, input: unknown, time: stri
   return collecting(report, () => applyContribution(s, stageId, input, time, io, diagnostics, report));
 }
 
-function applyContribution(s: State, stageId: string, input: unknown, time: string, io: Io, diagnostics: Diagnostic[], report: (error: unknown) => void): Receipt & { revision: number; repeated?: true } {
+function applyContribution(s: State, stageId: string, input: unknown, time: string, io: Io, diagnostics: Diagnostic[], report: (error: unknown) => void): Submission {
   const env = fields(input, "contribution", ["version", "items"]);
   if (env.version !== CONTRIBUTION_VERSION) refuse("contribution", `version ${JSON.stringify(env.version)} is not supported; flow-page reads contribution version ${CONTRIBUTION_VERSION}`);
   const items = list(env, "items", "contribution");
@@ -475,21 +555,63 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   const authoredFigures: Figure[] = [];
   const firstNewQuestion = s.questions.length;
   const figure = (raw: unknown, id: string, where: string): Figure => {
-    const o = fields(raw, where, [], ["attachment", "text", "kind"]);
+    const o = fields(raw, where, [], ["attachment", "text", "kind", "problem"]);
     if (["attachment", "text"].filter((k) => o[k] !== undefined).length !== 1) refuse(where, "a figure needs exactly one of attachment or text");
     const kind = o.kind === undefined ? undefined : visualKind(o.kind, where);
     const f: Figure = { id, ...(kind ? { kind } : {}), ...(o.text === undefined ? { attachment: resolve(o.attachment, "attachment", where) } : { text: text(o, "text", where) }) };
+    if (o.problem === "before" || o.problem === "after") f.problem = o.problem;
     authoredFigures.push(f);
     return f;
   };
   const receipt: Receipt = { refs };
+  let attempts: Learning["attempts"] | undefined;
+  const sentRounds = new Set<string>();
+  const blanks: { index: number; round: string }[] = [];
+  const ticketWaits: { id: string; where: string }[] = [];
   let rounds = 0;
   const handlers: Record<ContributionKind, ContributionHandler> = {
+    "quiz-attempt": {
+      apply(o, where) {
+        const id = text(o, "question", where);
+        (attempts ??= []).push(gradeAttempt(s, stage.id, id, text(o, "answer", where), time, where));
+      },
+    },
+    goal: {
+      apply(o, where) {
+        if (s.flow.goal !== undefined) refuse(where, "the Flow already has a goal");
+        s.flow.goal = text(o, "text", where);
+      },
+    },
+    status: {
+      apply(o, where) {
+        stage.status = { sentence: text(o, "sentence", where), verdict: o.verdict === undefined ? undefined : text(o, "verdict", where) };
+        if (o.answers !== undefined) {
+          const answers = fields(o.answers, where, ["through", "result"]);
+          const through = resolve(answers.through, "question", where);
+          if (!s.questions.some(q => q.id === through && q.stage === stage.id) || !settled(answerState(s, through))) {
+            refuse(where, `answers.through must name an answered question of this Stage, got ${through}`);
+          }
+          stage.answers = { through, result: text(answers, "result", where) };
+        }
+      },
+    },
     wayfinder: {
       apply(o, where) {
         fields(o, where, ["kind", "tickets"]);
-        const tickets = wayfinderTickets(o, where);
+        const tickets = wayfinderTickets(o, where, (v, at) => {
+          const id = resolve(v, { label: "question or blocker", kinds: ["question", "blocker"] }, at);
+          ticketWaits.push({ id, where: at });
+          return id;
+        });
         (s.wayfinder ??= []).push({ stage: stage.id, revision: rev, tickets });
+      },
+    },
+    plan: {
+      apply(o, where) {
+        const { next, later } = fields(o, where, ["kind"], ["next", "later"]) as { next?: string[]; later?: string[] };
+        s.plan ??= { after: s.stages.length };
+        if (next) Object.assign(s.plan, { next, after: s.stages.length });
+        if (later) s.plan.later = later;
       },
     },
     background: {
@@ -517,8 +639,9 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         claim(ref(o, where), (ids.id = newId(s, "topic")), "topic", where);
       },
       apply(o, where, ids) {
-        fields(o, where, ["kind", "title", "summary", "body", "sources"], ["ref"]);
-        s.topics.push({ id: ids.id!, stage: stage.id, title: text(o, "title", where), summary: text(o, "summary", where), body: text(o, "body", where), sources: texts(o, "sources", where).map((t) => sourceId(s, t)) });
+        fields(o, where, ["kind", "title", "summary", "body", "sources"], ["ref", "charts"]);
+        s.topics.push({ id: ids.id!, stage: stage.id, title: text(o, "title", where), summary: text(o, "summary", where), body: text(o, "body", where), sources: texts(o, "sources", where).map((t) => sourceId(s, t)),
+          ...(o.charts !== undefined ? { charts: o.charts as BarChart[] } : {}) });
         publish("topic", ids.id!);
         newContent.add(ids.id!);
       },
@@ -542,7 +665,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
           id = old.id;
         } else id = newId(s, "result");
         claim(ref(o, where), (ids.id = id), "result", where);
-        const rows = Array.isArray(o.entries) ? o.entries : Array.isArray(o.rows) ? o.rows : [];
+        const rows = Array.isArray(o.entries) ? o.entries : o.shape === "table" && Array.isArray(o.rows) ? o.rows : [];
         ids.entries = rows.map((e, j) => {
           const eid = `${ids.id}/e${j + 1}`;
           if (isObj(e)) {
@@ -571,6 +694,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
           r.canonical = io.canonical(old.canonical.file, where, old.canonical.root);
         }
         r.revision = (old.revision ?? 1) + 1;
+        r.changes = [parseChange(o, where)];
         s.history.push(old);
         s.results[i] = r;
       },
@@ -633,8 +757,11 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         claim(ref(o, where), (ids.id = newId(s, "assumed")), "assumed pick", where);
       },
       apply(o, where, ids) {
-        fields(o, where, ["kind", "decision", "pick", "why"], ["ref"]);
-        s.assumed.push({ id: ids.id!, stage: stage.id, decision: text(o, "decision", where), pick: text(o, "pick", where), why: text(o, "why", where) });
+        fields(o, where, ["kind", "decision", "pick", "why"], ["ref", "example"]);
+        s.assumed.push({
+          id: ids.id!, stage: stage.id, decision: text(o, "decision", where), pick: text(o, "pick", where),
+          why: text(o, "why", where), example: optText(o, "example", where),
+        });
         publish("assumed", ids.id!);
         newContent.add(ids.id!);
       },
@@ -655,30 +782,40 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         const round: Round = { id: newId(s, "round"), stage: stage.id, n: Math.max(0, ...s.rounds.filter((r) => r.stage === stage.id).map((r) => r.n)) + 1, seq: ++s.seq, time, now: text(o, "now", where) };
         s.rounds.push(round);
         const parsed = validatedMap(qs, (q, j) => parseQuestion(q, `${where}: question ${j + 1}`, ids.questions![j]!, stage.id, round.id, resolve, figure));
+        for (const [i, q] of parsed.entries()) {
+          if (q.reopened_by_answer && !s.answers.some(a => a.question === q.reopened_by_answer && a.response?.status === "answered"))
+            refuse(`${where}: question ${i + 1}`, "reopened_by_answer must name an earlier question with a submitted user answer", undefined, "reopened_by_answer");
+        }
         refuseRepeatedQuestionText(parsed, where);
         assignQNumbers(s, parsed, stage.id, where);
         s.questions.push(...parsed);
         for (const q of parsed) publish("question", q.id);
         for (const q of parsed) newContent.add(endpointId({ kind: "context", question: q.id }));
-        receipt.ask = {
-          questions: parsed.map((q) => {
-            const rec = q.options.findIndex((op) => op.recommended !== undefined);
-            return { id: q.id, question: `Q${q.q}. ${q.title}`, options: q.options.map((op) => ({ label: op.label })), ...(q.multi !== undefined ? { multi: q.multi } : {}), ...(rec >= 0 ? { recommended: rec } : {}) };
-          }),
-        };
+        receipt.ask = { questions: parsed.map(formQuestion) };
         for (const q of parsed) for (const f of q.today ?? []) f.source = sourceId(s, f.source);
       },
     },
     answer: {
       apply(o, where, ids) {
-        fields(o, where, ["kind", "question", "response"], ["reading"]);
+        fields(o, where, ["kind", "question", "response"], ["reading", "notes"]);
         const qid = resolve(o.question, "question", `${where}: question`);
         const q = s.questions.find((x) => x.id === qid) ?? refuse(where, `question ${qid} does not exist`);
         if (q.stage !== stage.id) refuse(where, `question ${qid} belongs to Stage ${q.stage}, not the bound Stage ${stage.id}`);
+        if (s.retirements.some(r => r.question === qid)) refuse(where, `question ${qid} is retired; ask it again with again`);
         if (s.answers.some((a) => a.question === qid)) refuse(where, `question ${qid} already has an answer; to reopen the decision, ask it again in a later round with again: ${qid}, which keeps this answer`);
         const response = parseResponse(o.response, `${where}: response`, q);
         const reading = parseReading(o.reading, `${where}: reading`, q, response);
-        s.answers.push({ question: qid, time, response, ...(reading ? { reading } : {}) });
+        const notes = o.notes === undefined ? undefined : validatedMap(list(o, "notes", where), (raw, i) => {
+          const at = `${where}: note ${i + 1}`;
+          const note = fields(raw, at, ["option", "text", "reading"], ["images"]);
+          const option = text(note, "option", at);
+          if (response.status !== "answered" || !response.picks?.includes(option)) refuse(at, "a note must name an option the user picked");
+          const images = optTexts(note, "images", at)?.map(id => resolve(id, "attachment", at));
+          return { option, text: text(note, "text", at), reading: text(note, "reading", at), ...(images ? { images } : {}) };
+        });
+        if (response.status === "answered") sentRounds.add(q.round);
+        if (response.status === "empty") blanks.push({ index: s.answers.length, round: q.round });
+        s.answers.push({ question: qid, time, response, ...(reading ? { reading } : {}), ...(notes ? { notes } : {}) });
       },
     },
     reading: {
@@ -730,11 +867,19 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         publish("close", s.closes.at(-1)!.id);
       },
     },
+    retire: {
+      apply(o, where) {
+        const question = resolve(o.question, "question", where);
+        if (!questionActivity(s, [stage]).open.has(question)) refuse(where, `retire needs an open question of Stage ${stage.id}`);
+        s.retirements.push({ question, reason: text(o, "reason", where), time });
+      },
+    },
     stage: {
       apply(o, where, ids) {
-        fields(o, where, ["kind", "state"], ["retire"]);
+        fields(o, where, ["kind", "state", "result"], ["meaning", "retire"]);
+        if (stage.finished) refuse(where, "a Stage can finish only once");
         if (o.state !== "finished") refuse(where, `a Stage moves only from in-progress to finished; ${JSON.stringify(o.state)} is not a transition from in-progress`, ["finished"], "state");
-        const unresolved = [...latestAsks(s, stage.id).values()].filter((q) => !settled(answerState(s, q.id)));
+        const unresolved = [...questionActivity(s, [stage]).open.values()];
         const given = o.retire === undefined ? [] : validatedMap(list(o, "retire", where), (x, j) => {
           const rw = `${where}: retire ${j + 1}`;
           const r = fields(x, rw, ["question", "reason"]);
@@ -749,6 +894,8 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         for (const g of given) s.retirements.push({ question: g.question, reason: g.reason, time });
         stage.state = "finished";
         stage.finished = time;
+        stage.result = text(o, "result", where);
+        stage.meaning = optTexts(o, "meaning", where);
       },
     },
     ...Object.fromEntries(PROGRESS_KINDS.map((kind) => {
@@ -758,7 +905,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
           if (handler.update !== undefined && o[handler.update] === undefined) claim(ref(o, where), (ids.id = newId(s, kind)), kind, where);
         },
         apply(o: Obj, where: string, ids: PlannedIds) {
-          handler.apply({ s, stage: stage.id, o, where, plannedId: ids.id, resolve, time });
+          handler.apply({ s, stage: stage.id, o, where, plannedId: ids.id, resolve, time, answered: id => settled(answerState(s, id)) });
         },
       }];
     })) as Record<ProgressKind, ContributionHandler>,
@@ -782,8 +929,36 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     try { handler.apply(o, where, ids); }
     catch (error) { report(error); }
   }
+  for (const blank of blanks.reverse()) {
+    if (sentRounds.has(blank.round)) s.answers.splice(blank.index, 1);
+  }
+  if (sentRounds.size && stage.state === "in-progress") {
+    const latest = latestAsks(s, stage.id);
+    const remaining = s.questions.filter(q => sentRounds.has(q.round) && latest.get(q.q)?.id === q.id
+      && !s.retirements.some(r => r.question === q.id) && answerState(s, q.id) === "open");
+    const hidden = receipt.ask && remaining.filter(q => !receipt.ask!.questions.some(asked => asked.id === q.id));
+    if (hidden?.length) diagnostics.push({
+      code: "invalid_value", path: `$.items[${items.findIndex(item => isObj(item) && item.kind === "round")}]`,
+      message: `a new round cannot go beside answers that leave ${all(hidden.map(q => `Q${q.q}`))} blank, because the form would no longer ask ${hidden.length === 1 ? "it" : "them"}; submit the answers first, ask the questions left blank with that receipt's form, then publish this round`,
+    });
+    else if (remaining.length && !receipt.ask) receipt.ask = { questions: remaining.map(formQuestion) };
+  }
+  if (stage.finished && !stage.meaning && (
+    s.assumed.some(a => a.stage === stage.id) ||
+    s.closes.some(c => c.stage === stage.id && c.decisions.length) ||
+    s.questions.some(q => q.stage === stage.id && settled(answerState(s, q.id)))
+  )) {
+    const index = items.findIndex(item => isObj(item) && item.kind === "stage");
+    diagnostics.push({ code: "required_field", path: `$.items[${index}].meaning`, message: STAGE_MEANING });
+  }
+  if (!stage.status && planned.some(({ o }) => o.kind === "result" || o.kind === "revise") && !questionActivity(s, [stage]).open.size) {
+    diagnostics.push({ code: "required_field", path: "$.items", message: "Publishing a Result without an open question needs a status item for this Stage." });
+  }
   for (const id of newContent) {
     if (id.startsWith("reading-") && !s.corrections?.some(c => c.replacement.id === id)) diagnostics.push({ code: "invalid_reference", path: locations.get(id) ?? "$", message: "a standalone reading must be the replacement in a corrects relation in this contribution" });
+  }
+  for (const { id, where } of ticketWaits) if (!s.questions.some(q => q.id === id) && !s.progress?.blockers.some(b => b.id === id)) {
+    diagnostics.push({ code: "invalid_reference", path: `${contributionPath(input, where)}.waits_for`, message: `waits_for must name a question or blocker of this Flow, got ${id}` });
   }
   for (const close of s.closes) for (const decision of close.decisions) {
     if (newContent.has(endpointId({ kind: "decision", close: close.id, question: decision.question }))) decision.answer = answerState(s, decision.question);
@@ -807,9 +982,10 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     diagnostics.push({ code: "invalid_reference", path: (locations.get(id) ?? "$") + suffix, message, ...(allowed ? { allowed } : {}) });
   });
   if (diagnostics.length) throw new ContributionRefusal(diagnostics);
+  markContinued(stage, time);
   s.revision = rev;
   s.submissions[stage.id] = { digest, revision: rev, receipt };
-  return { ...receipt, revision: rev };
+  return { ...receipt, revision: rev, attempts };
 }
 
 function sourceId(s: State, t: string): string {
@@ -824,7 +1000,8 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
   if (!SHAPES.includes(o.shape as Shape)) refuse(where, `shape must be ${listed(SHAPES)}, got ${JSON.stringify(o.shape)}`);
   const shape = o.shape as Shape;
   const table = shape === "table";
-  const shared = ["ref", "summary", "attachments", "canonical", "revises"];
+  const shared = ["ref", "summary", "attachments", "canonical", "revises", "change"];
+  if (shape === "document" || shape === "code" || shape === "comparison" || table || shape === "timeline") shared.push("label");
   const head = (body: Partial<Result>): Result => ({
     id, stage, shape, title: text(o, "title", where), ...(o.summary !== undefined ? { summary: text(o, "summary", where) } : {}), entries: [], changed: rev, ...body,
     ...(o.attachments !== undefined ? { attachments: texts(o, "attachments", where).map((a) => attachment(a, `${where}: attachments`)) } : {}),
@@ -832,32 +1009,50 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
   });
   if (shape === "document") {
     fields(o, where, ["kind", "shape", "title", "sections"], [...shared, "citations", "limitations", "sources"]);
-    return head({ document: parseDocument(o, where, attachment, source) });
+    return head({ ...(o.label !== undefined ? { label: text(o, "label", where) } : {}), document: parseDocument(o, where, attachment, source) });
   }
   if (shape === "prototype") {
-    fields(o, where, ["kind", "shape", "title"], [...shared, "demo", "artifact"]);
-    if ((o.demo === undefined) === (o.artifact === undefined)) refuse(where, "a prototype needs exactly one of demo or artifact");
+    fields(o, where, ["kind", "shape", "title"], [...shared, "demo", "artifact", "rows"]);
+    if (o.rows !== undefined) {
+      const seen = new Set<number>();
+      const rows = list(o, "rows", where).map((row, i) => {
+        const w = `${where}: row ${i + 1}`;
+        const item = fields(row, w, ["q", "title", "answer", "detail"]);
+        const q = item.q as number;
+        if (seen.has(q)) refuse(w, `Q${q} already has a row in this demo`);
+        seen.add(q);
+        return { q, title: text(item, "title", w), answer: text(item, "answer", w), detail: safeLinks(text(item, "detail", w), w) };
+      });
+      return head({ rows });
+    }
     return head(o.demo !== undefined ? { demo: parseDemo(o.demo, `${where}: demo`) } : { artifact: attachment(o.artifact, `${where}: artifact`) });
   }
   if (shape === "comparison") {
-    fields(o, where, ["kind", "shape", "title", "alternatives", "criteria", "assessments", "verdict"], shared);
-    return head({ comparison: parseComparison(o, where, attachment) });
+    fields(o, where, ["kind", "shape", "title", "alternatives", "criteria", "assessments", "verdict"], [...shared, "max_score", "method", "limits"]);
+    return head({ ...(o.label !== undefined ? { label: text(o, "label", where) } : {}), comparison: parseComparison(o, where, attachment) });
   }
   if (shape === "metrics") {
-    fields(o, where, ["kind", "shape", "title", "workload", "outcome", "series", "measurements"], [...shared, "environment"]);
+    fields(o, where, ["kind", "shape", "title", "workload", "outcome", "measurements"], [...shared, "series", "environment"]);
     return head({ metrics: parseMetrics(o, where) });
+  }
+  if (shape === "script") {
+    fields(o, where, ["kind", "shape", "title", "commands", "leaves", "worked"], [...shared, "before"]);
+    return head({ script: {
+      commands: text(o, "commands", where), leaves: safeText(o, "leaves", where), worked: safeText(o, "worked", where),
+      ...(o.before !== undefined ? { before: safeText(o, "before", where) } : {}),
+    } });
   }
   if (shape === "quiz") {
     fields(o, where, ["kind", "shape", "title", "questions"], shared);
     return head({ quiz: parseQuiz(o, where) });
   }
   if (shape === "review") {
-    fields(o, where, ["kind", "shape", "title", "axes", "entries"], shared);
+    fields(o, where, ["kind", "shape", "title", "axes", "entries"], [...shared, "proofs"]);
     if (!Array.isArray(o.entries)) refuse(where, "entries must be an array, empty when the review has no findings");
     const entries = (o.entries as unknown[]).map((e, j) => parseEntry(shape, undefined, e, `${where}: entry ${j + 1}`, entryIds[j]!.split("/")[1]!, rev, attachment));
     const axes = parseReviewAxes(o.axes, `${where}: axes`);
     checkReview(axes, entries, where);
-    return head({ axes, entries });
+    return head({ axes, entries, ...(o.proofs !== undefined ? { proofs: parseProofs(o.proofs, `${where}: proofs`) } : {}) });
   }
   fields(o, where, ["kind", "shape", "title", table ? "columns" : "entries", ...(table ? ["rows"] : [])], shared);
   const columns = table ? list(o, "columns", where).map((column, j): TableColumn => {
@@ -866,30 +1061,30 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
     return { label: text(c, "label", `${where}: column ${j + 1}`), ...(c.type !== undefined ? { type: c.type as "text" | "number" | "status" } : {}) };
   }) : undefined;
   const entries = validatedMap(list(o, table ? "rows" : "entries", where), (e, j) => parseEntry(shape, columns, e, `${where}: ${table ? "row" : "entry"} ${j + 1}`, entryIds[j]!.split("/")[1]!, rev, attachment));
-  return head({ ...(columns ? { columns } : {}), entries });
+  return head({ ...(columns ? { columns } : {}), ...(o.label !== undefined ? { label: text(o, "label", where) } : {}), entries });
 }
 
 function parseQuiz(o: Obj, where: string): Quiz {
   const seen = new Set<string>();
   const questions = validatedMap(list(o, "questions", where), (raw, i) => {
     const w = `${where}: quiz question ${i + 1}`;
-    const q = fields(raw, w, ["ref", "prompt", "answer", "explanation"], ["choices"]);
+    const q = fields(raw, w, ["ref", "prompt", "answer", "explanation"], ["choices", "context"]);
     const name = text(q, "ref", w);
     if (!REF.test(name) || seen.has(name)) refuse(w, "ref must be unique lowercase letters, digits, and hyphens");
     seen.add(name);
     const a = fields(q.answer, `${w}: answer`, [], ["choice", "text", "case_sensitive", "number", "tolerance"]);
     if (["choice", "text", "number"].filter((k) => a[k] !== undefined).length !== 1) refuse(w, "answer needs exactly one of choice, text, or number");
     let answer: QuizRule;
-    let choices: { ref: string; label: string }[] | undefined;
+    let choices: QuizChoice[] | undefined;
     if (a.choice !== undefined) {
       fields(a, w, ["choice"]);
       const names = new Set<string>();
       choices = validatedMap(list(q, "choices", w), (raw) => {
-        const c = fields(raw, w, ["ref", "label"]);
+        const c = fields(raw, w, ["ref", "label"], ["detail"]);
         const name = text(c, "ref", w);
         if (!REF.test(name) || names.has(name)) refuse(w, "choice refs must be unique lowercase letters, digits, and hyphens");
         names.add(name);
-        return { ref: name, label: safeLinks(text(c, "label", w), w) };
+        return { ref: name, label: safeText(c, "label", w), ...(c.detail !== undefined ? { detail: safeText(c, "detail", w) } : {}) };
       });
       if (choices.length < 2 || !names.has(text(a, "choice", w))) refuse(w, "answer must name one of at least two choices");
       answer = { choice: a.choice as string };
@@ -905,17 +1100,26 @@ function parseQuiz(o: Obj, where: string): Quiz {
         answer = { number: a.number as number, tolerance: (a.tolerance as number | undefined) ?? 0 };
       }
     }
-    return { ref: name, prompt: safeLinks(text(q, "prompt", w), w), explanation: safeLinks(text(q, "explanation", w), w), ...(choices ? { choices } : {}), answer };
+    return { ref: name, prompt: safeText(q, "prompt", w), explanation: safeText(q, "explanation", w), ...(q.context !== undefined ? { context: safeText(q, "context", w) } : {}), ...(choices ? { choices } : {}), answer };
   });
   return { questions };
 }
 
 function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown, ew: string, id: string, changed: number, attachment: (v: unknown, where: string) => string): Entry {
   if (shape === "cards" || shape === "review") {
-    const c = fields(e, ew, ["title", "label", "blocking", "impact", "action", "evidence", ...(shape === "review" ? ["axis", "location"] : [])], ["ref"]);
+    const c = fields(e, ew, ["title", "label", "blocking", "impact", "action", "evidence", ...(shape === "review" ? ["axis", "location"] : [])], ["ref", ...(shape === "review" ? ["repair", "diff"] : [])]);
     if (typeof c.blocking !== "boolean") reject(ew, "blocking must be true or false", "boolean", "blocking")
-    if (shape === "review" && !REVIEW_AXES.includes(c.axis as never)) reject(ew, `axis must be ${listed([...REVIEW_AXES])}`, REVIEW_AXES, "axis")
-    return { id, ...(c.ref ? { ref: c.ref } : {}), title: text(c, "title", ew), label: text(c, "label", ew), blocking: c.blocking, impact: text(c, "impact", ew), action: text(c, "action", ew), evidence: text(c, "evidence", ew), ...(shape === "review" ? { axis: c.axis, location: text(c, "location", ew) } : {}), changed };
+    const card = { id, ...(c.ref ? { ref: c.ref } : {}), title: text(c, "title", ew), label: text(c, "label", ew), blocking: c.blocking, impact: text(c, "impact", ew), action: text(c, "action", ew), evidence: text(c, "evidence", ew), changed };
+    if (shape === "cards") return card;
+    if (!REVIEW_AXES.includes(c.axis as never)) reject(ew, `axis must be ${listed([...REVIEW_AXES])}`, REVIEW_AXES, "axis");
+    if ((c.blocking || c.repair !== undefined) && !REPAIRS.includes(c.repair as never)) {
+      reject(ew, `repair must be ${listed(REPAIRS)}`, REPAIRS, "repair");
+    }
+    if (c.diff !== undefined) {
+      const parsed = parseDiff(text(c, "diff", ew));
+      if (typeof parsed === "string") reject(ew, `diff: ${parsed}`, "unified diff", "diff");
+    }
+    return { ...card, axis: c.axis, location: text(c, "location", ew), ...(c.repair !== undefined ? { repair: c.repair } : {}), ...(c.diff !== undefined ? { diff: c.diff } : {}) };
   }
   if (shape === "ledger") {
     const c = fields(e, ew, ["claim", "status", "evidence", "missing_proof", "consequence"], ["ref"]);
@@ -923,7 +1127,7 @@ function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown
     return { id, ...(c.ref ? { ref: c.ref } : {}), claim: text(c, "claim", ew), status: c.status, evidence: text(c, "evidence", ew), missing_proof: text(c, "missing_proof", ew), consequence: text(c, "consequence", ew), changed };
   }
   if (shape === "code") {
-    const c = fields(e, ew, ["file"], ["ref", "line", "revision", "language", "code", "diff", "note"]);
+    const c = fields(e, ew, ["file"], ["ref", "line", "mark", "revision", "language", "code", "diff", "note"]);
     const file = text(c, "file", ew);
     if (/[\r\n]/.test(file)) reject(ew, "file must be one line, the path of the source file")
     if ((c.code === undefined) === (c.diff === undefined)) reject(ew, "needs exactly one of code or diff")
@@ -935,8 +1139,15 @@ function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown
       body.code = text(c, "code", ew);
       if (c.line !== undefined && (!Number.isInteger(c.line) || (c.line as number) < 1)) reject(ew, "line must be a positive whole number, the source line of the first line of code")
       if (c.line !== undefined) body.line = c.line;
+      if (c.mark !== undefined) {
+        const first = (c.line as number | undefined) ?? 1;
+        const last = first + linesOf(body.code as string).length - 1;
+        if (!Number.isInteger(c.mark) || (c.mark as number) < first || (c.mark as number) > last) reject(ew, `mark must name one line of the excerpt (${first} to ${last})`, "line number", "mark");
+        body.mark = c.mark;
+      }
     } else {
       if (c.line !== undefined) reject(ew, "line goes with code; a diff's hunk headers give its lines")
+      if (c.mark !== undefined) reject(ew, "mark goes with code, not a diff", "omit mark", "mark");
       const parsed = parseDiff(text(c, "diff", ew));
       if (typeof parsed === "string") reject(ew, `diff: ${parsed}`)
       body.diff = c.diff;
@@ -948,7 +1159,11 @@ function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown
   }
   if (shape === "timeline") {
     const c = fields(e, ew, ["title", "outcome"], ["ref", "time", "detail", "evidence", "attachments"]);
-    if (!OUTCOMES.includes(c.outcome as TimelineOutcome)) reject(ew, `outcome must be ${listed(OUTCOMES)}, got ${JSON.stringify(c.outcome)}`)
+    if (isObj(c.outcome)) {
+      const outcome = fields(c.outcome, `${ew}: outcome`, ["state", "text"]);
+      if (outcome.state !== "picked" && !OUTCOMES.includes(outcome.state as TimelineOutcome)) reject(ew, "invalid outcome state");
+      text(outcome, "text", `${ew}: outcome`);
+    } else if (!OUTCOMES.includes(c.outcome as TimelineOutcome)) reject(ew, `outcome must be ${listed(OUTCOMES)}, got ${JSON.stringify(c.outcome)}`);
     const time = optText(c, "time", ew);
     if (time !== undefined && !realTime(time)) reject(ew, `time must be a real ISO 8601 date such as 2026-10-28, or a date-time with its offset such as 2026-10-28T10:05:00+07:00, got ${JSON.stringify(time)}; leave time out when it is not known`)
     const opt = (k: string) => (c[k] !== undefined ? { [k]: safeLinks(text(c, k, ew), ew) } : {});
@@ -960,6 +1175,22 @@ function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown
   const c = fields(e, ew, ["cells"], ["ref"]);
   if (!Array.isArray(c.cells) || c.cells.length !== columns!.length || c.cells.some((x) => typeof x !== "string")) reject(ew, `cells must list ${columns!.length} strings, one per column`, `${columns!.length} strings, one per column`, "cells")
   return { id, ...(c.ref ? { ref: c.ref } : {}), cells: c.cells as string[], changed };
+}
+
+function parseProofs(raw: unknown, where: string): NonNullable<Result["proofs"]> {
+  const proofs = fields(raw, where, ["title", "entries"], ["summary"]);
+  const entries = list(proofs, "entries", where).map((raw, i) => {
+    const at = `${where}: entry ${i + 1}`;
+    const e = fields(raw, at, ["tested", "outcome", "failure"], ["detail", "evidence"]);
+    const outcome = e.outcome as typeof PROOF_OUTCOMES[number];
+    if (!PROOF_OUTCOMES.includes(outcome)) reject(at, `outcome must be ${listed(PROOF_OUTCOMES)}`, PROOF_OUTCOMES, "outcome");
+    return {
+      tested: text(e, "tested", at), outcome, failure: text(e, "failure", at),
+      ...(e.detail !== undefined ? { detail: text(e, "detail", at) } : {}),
+      ...(e.evidence !== undefined ? { evidence: text(e, "evidence", at) } : {}),
+    };
+  });
+  return { title: text(proofs, "title", where), ...(proofs.summary !== undefined ? { summary: text(proofs, "summary", where) } : {}), entries };
 }
 
 function parseReviewAxes(raw: unknown, where: string): ReviewAxis[] {
@@ -984,7 +1215,7 @@ function checkReview(axes: ReviewAxis[], entries: Entry[], where: string): void 
 }
 
 function revise(s: State, o: Obj, where: string, stage: string, entryIds: string[] | undefined, rev: number, time: string, resolve: (v: unknown, kind: string, where: string) => string): void {
-  fields(o, where, ["kind", "result"], ["base", "set", "add"]);
+  fields(o, where, ["kind", "result"], ["base", "set", "add", "change"]);
   if (o.set === undefined && o.add === undefined) refuse(where, "needs set, add, or both");
   if (typeof o.result !== "string") refuse(where, "result must name a Result as <result ref or id>, or an entry as <result ref or id>/<entry ref or id>");
   const [rname, ename] = (o.result as string).split("/", 2);
@@ -993,6 +1224,7 @@ function revise(s: State, o: Obj, where: string, stage: string, entryIds: string
   if (r.stage !== stage) refuse(where, `Result ${rid} belongs to Stage ${r.stage}, not the bound Stage ${stage}`);
   const entry = ename === undefined ? undefined : (r.entries.find((e) => e.id === ename || e.ref === ename) ?? refuse(where, `Result ${rid} has no entry ${ename}`));
   const previous = structuredClone(r);
+  const change = parseChange(o, where);
   if (o.set !== undefined) {
     if (!Number.isInteger(o.base) || (o.base as number) < 1 || (o.base as number) > s.revision) refuse(where, `set needs base, the Flow revision you read ${o.result} at (1 to ${s.revision}); show prints it as changed`);
     const base = o.base as number;
@@ -1006,10 +1238,11 @@ function revise(s: State, o: Obj, where: string, stage: string, entryIds: string
       const at = r.entries.indexOf(entry);
       r.entries[at] = { ...parseEntry(r.shape, r.columns, { ...content, ...set }, `${where}: set`, id, rev, (v, w) => resolve(v, "attachment", w)), ...(figures ? { figures } : {}) };
     } else {
-      fields(set, `${where}: set`, [], ["title", "summary", ...(r.shape === "review" ? ["axes"] : [])]);
+      fields(set, `${where}: set`, [], ["title", "summary", ...(r.shape === "review" ? ["axes", "proofs"] : [])]);
       if (set.title !== undefined) r.title = text(set, "title", `${where}: set`);
       if (set.summary !== undefined) r.summary = text(set, "summary", `${where}: set`);
       if (set.axes !== undefined) r.axes = parseReviewAxes(set.axes, `${where}: set: axes`);
+      if (set.proofs !== undefined) r.proofs = parseProofs(set.proofs, `${where}: set: proofs`);
       r.changed = rev;
     }
   } else if (o.base !== undefined) refuse(where, "base goes with set; add appends entries without one");
@@ -1021,9 +1254,25 @@ function revise(s: State, o: Obj, where: string, stage: string, entryIds: string
     r.entries.push(...adds.map((e, j) => parseEntry(r.shape, r.columns, e, `${where}: add ${j + 1}`, entryIds![j]!.split("/")[1]!, rev, (v, w) => resolve(v, "attachment", w))));
   }
   if (r.shape === "review") checkReview(r.axes!, r.entries, where);
-  if (previous.edit !== rev) s.history.push(previous);
+  if (entry && change.what === undefined && change.added === undefined) change.repair = { entry: entry.id, state: (o.set as Obj).repair as string };
+  if ((previous.edit ?? previous.changed) !== rev) {
+    s.history.push(previous);
+    r.changes = [];
+  }
+  (r.changes ??= []).push(change);
   r.edit = rev;
   r.captured = time;
+}
+
+function parseChange(item: Obj, itemWhere: string): RevisionChange {
+  if (item.change === undefined) refuse(itemWhere, "needs change", undefined, "change");
+  const where = `${itemWhere}: change`;
+  const o = fields(item.change, where, ["why"], ["what", "added", "title", "location", "diff"]);
+  const diff = optText(o, "diff", where);
+  const parsed = diff === undefined ? undefined : parseDiff(diff);
+  if (typeof parsed === "string") reject(where, `diff: ${parsed}`, "unified diff", "diff");
+  const optional = (key: "what" | "added" | "title" | "location") => o[key] === undefined ? {} : { [key]: safeText(o, key, where) };
+  return { why: safeText(o, "why", where), ...optional("what"), ...optional("added"), ...optional("title"), ...optional("location"), ...(diff === undefined ? {} : { diff }) };
 }
 
 function optionLetter(q: Question, p: string, where: string): string {
@@ -1146,8 +1395,8 @@ function parseDocument(o: Obj, where: string, attachment: (v: unknown, where: st
     const so = fields(sec, sw, ["heading", "blocks"]);
     const blocks = validatedMap(list(so, "blocks", sw), (b, k): Block => {
       const bw = `${sw}: block ${k + 1}`;
-      const forms = isObj(b) ? ["prose", "list", "steps", "code", "figure"].filter((x) => b[x] !== undefined) : [];
-      if (forms.length !== 1) refuse(bw, "must have exactly one of prose, list, steps, code, or figure");
+      const forms = isObj(b) ? ["prose", "list", "steps", "table", "code", "figure"].filter((x) => b[x] !== undefined) : [];
+      if (forms.length !== 1) refuse(bw, "must have exactly one of prose, list, steps, table, code, or figure");
       switch (forms[0]) {
         case "prose": {
           const bo = fields(b, bw, ["prose"]);
@@ -1165,6 +1414,18 @@ function parseDocument(o: Obj, where: string, attachment: (v: unknown, where: st
             const st = fields(step, tw, ["title", "text"]);
             return { title: cited(text(st, "title", tw), `${tw}: title`), text: cited(text(st, "text", tw), `${tw}: text`) };
           }) };
+        }
+        case "table": {
+          const tw = `${bw}: table`;
+          const to = fields(fields(b, bw, ["table"]).table, tw, ["columns", "rows"]);
+          const columns = texts(to, "columns", tw).map(label => safeLinks(label, tw));
+          const rows = validatedMap(list(to, "rows", tw), (row, l) => {
+            const rw = `${tw}: row ${l + 1}`;
+            const { cells } = fields(row, rw, ["cells"]);
+            if (!Array.isArray(cells) || cells.length !== columns.length || cells.some(cell => typeof cell !== "string")) refuse(rw, `cells must list ${columns.length} strings, one per column`);
+            return { cells: (cells as string[]).map(cell => cited(cell, rw)) };
+          });
+          return { table: { columns, rows } };
         }
         case "code": {
           const bo = fields(b, bw, ["code"], ["language", "source"]);
@@ -1355,13 +1616,13 @@ function parseComparison(o: Obj, where: string, attachment: (v: unknown, where: 
   const pairs = new Set<string>();
   const assessments = validatedMap(list(o, "assessments", where), (x, j): Assessment => {
     const xw = `${where}: assessment ${j + 1}`;
-    const xo = fields(x, xw, ["alternative", "criterion", "finding"], ["evidence"]);
+    const xo = fields(x, xw, ["alternative", "criterion", "finding"], ["evidence", "score"]);
     const alternative = oneOf(xo.alternative, altRefs, `${xw}: alternative`, "alternative");
     const criterion = oneOf(xo.criterion, critRefs, `${xw}: criterion`, "criterion");
     if (pairs.has(`${alternative}/${criterion}`)) reject(xw, `${alternative} is already assessed on ${criterion}; give each alternative one assessment per criterion`)
     pairs.add(`${alternative}/${criterion}`);
     const evidence = optSafeText(xo, "evidence", xw);
-    return { alternative, criterion, finding: safeText(xo, "finding", xw), ...(evidence !== undefined ? { evidence } : {}) };
+    return { alternative, criterion, finding: safeText(xo, "finding", xw), ...(evidence !== undefined ? { evidence } : {}), ...(xo.score !== undefined ? { score: xo.score as number } : {}) };
   });
   const vw = `${where}: verdict`;
   const vo = fields(o.verdict, vw, ["outcome", "reason"], ["alternative"]);
@@ -1370,11 +1631,16 @@ function parseComparison(o: Obj, where: string, attachment: (v: unknown, where: 
   if (outcome === "chosen" && vo.alternative === undefined) refuse(vw, "a chosen verdict names the alternative it chose");
   if (outcome !== "chosen" && vo.alternative !== undefined) refuse(vw, `a ${outcome} verdict chooses no alternative; use outcome chosen to name one`);
   const chosen = vo.alternative === undefined ? undefined : oneOf(vo.alternative, altRefs, `${vw}: alternative`, "alternative");
-  return { alternatives, criteria, assessments, verdict: { outcome, ...(chosen !== undefined ? { alternative: chosen } : {}), reason: safeText(vo, "reason", vw) } };
+  return {
+    alternatives, criteria, assessments, verdict: { outcome, ...(chosen !== undefined ? { alternative: chosen } : {}), reason: safeText(vo, "reason", vw) },
+    ...(o.max_score !== undefined ? { max_score: o.max_score as number } : {}),
+    ...(o.method !== undefined ? { method: safeText(o, "method", where) } : {}),
+    ...(o.limits !== undefined ? { limits: safeText(o, "limits", where) } : {}),
+  };
 }
 
 function parseMetrics(o: Obj, where: string): MetricsBody {
-  const rawSeries = list(o, "series", where);
+  const rawSeries = o.series === undefined ? [] : list(o, "series", where);
   const series = localRefs(validatedMap(rawSeries, (x, j) => {
     const sw = `${where}: series ${j + 1}`;
     const so = fields(x, sw, ["ref", "label"], ["baseline"]);
@@ -1386,11 +1652,11 @@ function parseMetrics(o: Obj, where: string): MetricsBody {
     ? rawSeries.map(x => (x as Obj).ref as string) : undefined;
   const measurements = localRefs(validatedMap(list(o, "measurements", where), (m, j): Measurement => {
     const mw = `${where}: measurement ${j + 1}`;
-    const mo = fields(m, mw, ["ref", "name", "unit", "values"], ["better", "verdict", "chart"]);
+    const mo = fields(m, mw, ["ref", "name", "unit"], ["values", "better", "verdict", "chart", "bars", "note", "finding", "x_unit"]);
     if (mo.better !== undefined && mo.better !== "lower" && mo.better !== "higher") reject(mw, `better must be lower or higher, got ${JSON.stringify(mo.better)}`, ["lower", "higher"], "better");
     if (mo.verdict !== undefined && !MEASURE_VERDICTS.includes(mo.verdict as never)) reject(mw, `verdict must be ${listed([...MEASURE_VERDICTS])}, got ${JSON.stringify(mo.verdict)}`, MEASURE_VERDICTS, "verdict");
     const seen = new Set<string>();
-    const values = validatedMap(list(mo, "values", mw), (v, k): Measured => {
+    const values = mo.bars !== undefined ? [] : validatedMap(list(mo, "values", mw), (v, k): Measured => {
       const vw = `${mw}: value ${k + 1}`;
       const vo = fields(v, vw, ["series"], ["missing", "value", "points", "samples", "uncertainty"]);
       const missing = vo.missing !== undefined;
@@ -1424,6 +1690,10 @@ function parseMetrics(o: Obj, where: string): MetricsBody {
     return {
       ref: localRef(mo, mw), name: safeText(mo, "name", mw), unit: safeText(mo, "unit", mw), values,
       ...(mo.chart !== undefined ? { chart: mo.chart as Measurement["chart"] } : {}),
+      ...(mo.bars !== undefined ? { bars: mo.bars as Bar[] } : {}),
+      ...(mo.note !== undefined ? { note: safeText(mo, "note", mw) } : {}),
+      ...(mo.finding !== undefined ? { finding: mo.finding as ChartFacts["finding"] } : {}),
+      ...(mo.x_unit !== undefined ? { x_unit: safeText(mo, "x_unit", mw) } : {}),
       ...(mo.better !== undefined ? { better: mo.better as "lower" | "higher" } : {}), ...(mo.verdict !== undefined ? { verdict: mo.verdict as Measurement["verdict"] } : {}),
     };
   }), where, "measurement");
@@ -1483,14 +1753,16 @@ function parseAttachment(o: Obj, where: string, stage: string, id: string, time:
       ...(o.unavailable !== undefined ? { reason: text(o, "unavailable", where) } : {}),
     };
   }
-  fields(o, where, ["kind", "type", "caption", "origin"], ["ref", "description", "path", "unavailable", ...(type === "mermaid" ? ["focus"] : [])]);
+  fields(o, where, ["kind", "type", "caption", "origin"], ["ref", "description", "path", "unavailable", ...(type === "mermaid" ? ["focus", "narrow_path"] : [])]);
+  if (o.narrow_path !== undefined && o.path === undefined) refuse(where, "narrow_path needs a captured Mermaid path");
   if ((o.path === undefined) === (o.unavailable === undefined)) refuse(where, "needs exactly one of path, the file to capture, or unavailable, the reason there is none");
   const focus = o.focus === undefined ? undefined : texts(o, "focus", where);
   if (focus && (focus.length > 2 || focus.some((f) => !/^[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(f)))) refuse(where, "focus must list one or two Mermaid ids, each of letters, digits, _, ., :, or -");
   const marked = focus ? { focus } : {};
   if (o.unavailable !== undefined) return { ...base, availability: "unavailable", reason: text(o, "unavailable", where), ...marked };
   const c = io.capture(text(o, "path", where), type, where, focus);
-  return { ...base, availability: "captured", revision: c.revision, file: c.file, size: c.size, name: c.name, from: c.from, ...marked };
+  const narrow = o.narrow_path === undefined ? undefined : io.capture(text(o, "narrow_path", where), type, `${where}.narrow_path`, focus);
+  return { ...base, availability: "captured", ...c, ...marked, ...(narrow ? { narrow } : {}) };
 }
 
 export function visualKind(raw: unknown, where: string): Exclude<VisualKind, "prose"> {
@@ -1512,9 +1784,13 @@ export function readerNeeds(raw: unknown, where: string): ReaderNeed[] {
 function decidingFigure(s: State, f: Figure, options: number, io: Io): string | undefined {
   const a = "attachment" in f && s.attachments.find(a => a.id === f.attachment);
   if (!a || a.type !== "mermaid" || !a.file) return "use a captured Mermaid flowchart for the deciding figure";
+  return checkOptionArrows(io, s.flow.id, a.file, options) ?? (a.narrow && checkOptionArrows(io, s.flow.id, a.narrow.file, options));
+}
+
+function checkOptionArrows(io: Io, flow: string, file: string, options: number): string | undefined {
   let model: ReturnType<typeof parseMermaid>;
   try {
-    const source = io.diagramSource(s.flow.id, a.file);
+    const source = io.diagramSource(flow, file);
     if (!source) return "the deciding figure needs a readable Mermaid capture";
     model = parseMermaid(source);
   } catch { return "the deciding figure needs a readable Mermaid capture"; }
@@ -1535,7 +1811,7 @@ function decidingFigure(s: State, f: Figure, options: number, io: Io): string | 
 }
 
 function parseQuestion(raw: unknown, where: string, id: string, stage: string, round: string, resolve: (v: unknown, wanted: string | Wanted, where: string) => string, figure: (raw: unknown, id: string, where: string) => Figure): Question {
-  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "again", "reopens", "today", "terms", "topics", "results", "example", "figures", "multi", "clears", "bigger"]);
+  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "short_name", "again", "reopens", "reopened_by_answer", "reopened_by_message", "today", "terms", "topics", "results", "example", "figures", "table", "multi", "clears", "bigger"]);
   if (o.multi !== undefined && typeof o.multi !== "boolean") refuse(where, "multi must be true or false");
   const options = validatedMap(list(o, "options", where), (op, i) => {
     const ow = `${where}: option ${i + 1}`;
@@ -1552,22 +1828,51 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
       return { [a]: text(xo, a, xw), [b]: text(xo, b, xw) };
     });
   const bw = `${where}: brief`;
-  const b = fields(o.brief, bw, ["unblocks", "undo"], ["asked_again_because", "no_recommendation", "no_as_today", "ask_reason", "evidence_checked"]);
+  const b = fields(o.brief, bw, ["unblocks", "undo"], ["asked_again_because", "again_note", "no_recommendation", "no_as_today", "ask_reason", "evidence_checked"]);
   const brief: DecisionBrief = { unblocks: text(b, "unblocks", bw), undo: text(b, "undo", bw) };
   if (typeof b.ask_reason === "string" && Object.hasOwn(ASK_REASONS, b.ask_reason) && typeof b.evidence_checked === "string") {
     brief.ask_reason = b.ask_reason as AskReason;
     brief.evidence_checked = b.evidence_checked;
   }
   if (b.asked_again_because !== undefined) brief.asked_again_because = text(b, "asked_again_because", bw);
+  if (b.again_note !== undefined) brief.again_note = text(b, "again_note", bw);
   if (b.no_recommendation !== undefined) brief.no_recommendation = text(b, "no_recommendation", bw);
   if (b.no_as_today !== undefined) brief.no_as_today = text(b, "no_as_today", bw);
   const q: Question = { id, stage, round, q: 0, title: text(o, "title", where), description: text(o, "description", where), options, needs: readerNeeds(o.needs, where), brief };
+  if (o.short_name !== undefined) q.short_name = text(o, "short_name", where);
   if (o.multi !== undefined) q.multi = o.multi === true;
   if (typeof o.bigger === "boolean") q.bigger = o.bigger;
   if (o.clears !== undefined) q.clears = resolve(o.clears, "blocker", `${where}: clears`);
-  if (o.figures !== undefined) q.figures = validatedMap(list(o, "figures", where), (f, j) => figure(f, `${id}-figure-${j + 1}`, `${where}: figure ${j + 1}`));
+  if (o.figures !== undefined) {
+    const figures = q.figures = validatedMap(list(o, "figures", where), (f, j) => figure(f, `${id}-figure-${j + 1}`, `${where}: figure ${j + 1}`));
+    for (let i = 0; i < figures.length; i++) {
+      const first = figures[i]!, next = figures[i + 1];
+      if (first.kind === "before-after" && next?.kind === "before-after") {
+        if (next.problem) reject(where, "put problem on the first figure of the before-after pair");
+        i++;
+      } else if (first.problem) reject(where, "problem requires a before-after pair");
+    }
+  }
+  if (o.table !== undefined) {
+    const table = fields(o.table, `${where}: table`, ["columns", "rows"]);
+    q.table = {
+      columns: texts(table, "columns", where),
+      rows: validatedMap(list(table, "rows", where), (row, i) => {
+        const at = `${where}: table row ${i + 1}`;
+        return { cells: texts(fields(row, at, ["cells"]), "cells", at) };
+      }),
+    };
+    if (!q.needs!.some(n => n.kind === "comparison-table")) reject(where, "no need names kind comparison-table");
+  }
   if (o.again !== undefined) q.again = resolve(o.again, "question", `${where}: again`);
-  if (o.reopens !== undefined) q.reopens = resolve(o.reopens, "assumed pick", `${where}: reopens`);
+  if (o.reopens !== undefined) {
+    q.reopens = resolve(o.reopens, "assumed pick", `${where}: reopens`);
+    if ((o.reopened_by_answer === undefined) === (o.reopened_by_message === undefined)) {
+      refuse(where, "reopens needs exactly one source: reopened_by_answer, the question whose answer or note asked for it, or reopened_by_message, the user's exact words from chat");
+    }
+    if (o.reopened_by_answer !== undefined) q.reopened_by_answer = resolve(o.reopened_by_answer, "question", `${where}: reopened_by_answer`);
+    else q.reopened_by_message = text(o, "reopened_by_message", where);
+  } else if (o.reopened_by_answer !== undefined || o.reopened_by_message !== undefined) refuse(where, "reopened_by_answer and reopened_by_message require reopens");
   const today = pairs("today", "text", "source") as Fact[] | undefined;
   if (today) q.today = today;
   const terms = pairs("terms", "term", "text") as Term[] | undefined;
@@ -1585,7 +1890,10 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
     if (f.kind === "option-preview" && !preview) reject(where, "kind option-preview goes only on an option preview");
     if (!q.needs!.some((n) => n.kind === f.kind)) reject(where, `no need names kind ${f.kind}`);
   }
-  for (const n of q.needs!) if (n.kind !== "prose" && !shown.some(({ f }) => f.kind === n.kind)) reject(where, `no visual or option preview on this question is a ${n.kind}`);
+  for (const n of q.needs!) {
+    if (n.kind === "prose" || (n.kind === "comparison-table" && q.table)) continue;
+    if (!shown.some(({ f }) => f.kind === n.kind)) reject(where, `no visual or option preview on this question is a ${n.kind}`);
+  }
   return q;
 }
 
@@ -1683,6 +1991,10 @@ function checkLinks(s: State, report: (id: string, suffix: string, message: stri
   }
   const attachments = new Set(s.attachments.map((a) => a.id));
   const used = new Set<string>();
+  for (const answer of s.answers) for (const note of answer.notes ?? []) for (const id of note.images ?? []) {
+    if (!s.attachments.some(a => a.id === id && a.type === "image")) report(answer.question, ".notes", `note image ${id} must name an image attachment`);
+    used.add(id);
+  }
   for (const [id, figures] of figureOwners(s)) for (const f of figures) for (const attachment of figureAttachments(f)) {
     if (!attachments.has(attachment)) report(id, ".figures", `attachment ${attachment} does not exist`, [...attachments]);
     used.add(attachment);
@@ -1792,7 +2104,7 @@ function codeLocation(e: Entry, anchor: string): CodeLocation {
 }
 
 /** `picks` holds option labels only for an explicit pick; `why` says why an unresolved answer is not consent. */
-export type AnswerView = CorrectionNotice & { state: AnswerState; why?: ResponseStatus | NonConsent; id?: string; time?: string; response?: AskResponse; reading?: Reading; recorded_reading?: Reading; picks?: string[]; legacy?: Answer["legacy"] };
+export type AnswerView = CorrectionNotice & { state: AnswerState; why?: ResponseStatus | NonConsent; id?: string; time?: string; response?: AskResponse; notes?: PickNote[]; reading?: Reading; recorded_reading?: Reading; picks?: string[]; legacy?: Answer["legacy"] };
 export type QuestionView = Question & { context: CorrectionNotice; result_links: ResultLink[]; answer: AnswerView; open: boolean; latest: boolean; retired?: { reason: string; time?: string }; decided_in?: string; asked_again_by: string[] };
 export type DocView = {
   sections: { anchor: string; heading: string; blocks: Block[] }[];
@@ -1801,7 +2113,7 @@ export type DocView = {
   sources: string[]; sourceTexts: string[]; sourcesAnchor: string;
   figures: string[];
 };
-export type ComparisonView = {
+export type ComparisonView = Pick<ComparisonBody, "max_score" | "method" | "limits"> & {
   alternatives: (Alternative & { anchor: string })[];
   criteria: (Criterion & { anchor: string })[];
   /** One cell per alternative and criterion, in criteria order; a cell with no assessment is a gap. */
@@ -1898,6 +2210,7 @@ export type View = {
   corrections: CorrectionView[];
   path?: MattPath;
   wayfinder?: WayfinderMap & { history: WayfinderMap[] };
+  plan?: Plan;
   next: string[];
   topics: (Topic & CorrectionNotice & { sourceTexts: string[]; questions: string[] })[];
   sources: (Source & { cited_by: string[] })[];
@@ -1928,7 +2241,7 @@ function answerView(s: State, q: Question, notice: CorrectionNotice): AnswerView
   if (!a) return { state, ...notice };
   const reading = currentReading(s, q.id);
   const recorded = { ...notice, ...(a.id ? { id: a.id } : {}), ...(a.time ? { time: a.time } : {}), ...(a.response ? { response: a.response } : {}), ...(reading ? { reading } : {}), ...(notice.correction && a.reading ? { recorded_reading: a.reading } : {}), ...(a.legacy ? { legacy: a.legacy } : {}) };
-  if (state === "picked") return { state, ...recorded, picks: a.response!.picks!.map((p) => optionLabel(q, p)) };
+  if (state === "picked") return { state, ...recorded, ...(a.notes ? { notes: a.notes } : {}), picks: a.response!.picks!.map((p) => optionLabel(q, p)) };
   if (state === "resolved" || state === "written" || a.legacy) return { state, ...recorded };
   return { state, why: reading && reading.outcome !== "resolved" ? reading.outcome : a.response!.status, ...recorded };
 }
@@ -1940,7 +2253,8 @@ function comparisonView(c: ComparisonBody, anchor: string): ComparisonView {
     const assessment = c.assessments.find((x) => x.alternative === a.ref && x.criterion === k.ref);
     return { alternative: a.ref, criterion: k.ref, anchor: `${anchor}-k${i + 1}-a${j + 1}`, ...(assessment ? { assessment } : {}) };
   }));
-  return { alternatives, criteria, cells, verdict: { ...c.verdict, anchor: `${anchor}-verdict` } };
+  const { max_score, method, limits } = c;
+  return { alternatives, criteria, cells, max_score, method, limits, verdict: { ...c.verdict, anchor: `${anchor}-verdict` } };
 }
 
 function decimalPlaces(n: number): number {
@@ -1952,6 +2266,7 @@ function metricsView(m: MetricsBody, anchor: string): MetricsView {
   const baseline = m.series.find((x) => x.baseline)?.ref;
   const measurements = m.measurements.map((me, i) => {
     const at = `${anchor}-m${i + 1}`;
+    if (me.bars) return { ...me, anchor: at, values: [] };
     const of = (series: string) => me.values.find((v) => v.series === series);
     const base = baseline === undefined ? undefined : of(baseline);
     const b = base && "value" in base ? base.value : undefined;
@@ -1984,33 +2299,22 @@ function questionActivity(s: State, stages: Stage[]) {
   const asked = new Map(stages.map(stage => [stage.id, [...latestAsks(s, stage.id).values()]]));
   const retired = new Map(s.retirements.map(retirement => [retirement.question, retirement]));
   const open = new Map<string, Question>();
+  const asking = new Map(s.questions.map((question, i) => [question.id, i]));
   for (let i = stages.length - 1; i >= 0; i--) {
     const stage = stages[i]!;
-    if (stage.state !== "in-progress") continue;
-    for (const question of asked.get(stage.id)!) {
-      if (!retired.has(question.id) && !settled(answerState(s, question.id))) open.set(question.id, question);
-    }
+    if (stage.state !== "in-progress" || closedAt(s)) continue;
+    const left = asked.get(stage.id)!.filter(({ id }) => !retired.has(id) && !settled(answerState(s, id)));
+    // A round keeps the order of its form, and the round with the lowest Q number comes first.
+    const lowest = new Map<string, number>();
+    for (const { round, q } of left) lowest.set(round, Math.min(q, lowest.get(round) ?? q));
+    left.sort((a, b) => lowest.get(a.round)! - lowest.get(b.round)! || asking.get(a.id)! - asking.get(b.id)!);
+    for (const question of left) open.set(question.id, question);
   }
   return { asked, retired, open };
 }
 
 function wayfinderView(s: State): View["wayfinder"] {
   return s.wayfinder?.length ? { ...s.wayfinder.at(-1)!, history: s.wayfinder.slice(0, -1) } : undefined;
-}
-
-export function taskView(s: State) {
-  const ordered = s.stages.toSorted((a, b) => a.order - b.order);
-  const labels = stageLabels(ordered);
-  return {
-    flow: s.flow, stages: ordered.map(stage => ({ ...stage, label: labels.get(stage.id)! })),
-    rounds: s.rounds, open: questionActivity(s, ordered).open,
-    blockers: s.progress?.blockers ?? [], lifecycle: s.lifecycle, reached: s.progress?.reached,
-    wayfinder: wayfinderView(s), path: mattPath(s.stages),
-  };
-}
-
-export function openTaskQuestions(s: State): ReadonlyMap<string, Question> {
-  return questionActivity(s, s.stages).open;
 }
 
 export function view(s: State): View {
@@ -2056,7 +2360,7 @@ export function view(s: State): View {
     });
     if (d) {
       const sections = d.sections.map((sec, i) => ({ ...sec, anchor: `${anchor}-s${i + 1}` }));
-      const citesIn = (ref: string) => sections.filter((sec) => sec.blocks.some((b) => ("prose" in b ? [b.prose] : "list" in b ? b.list : "steps" in b ? b.steps.flatMap((step) => [step.title, step.text]) : []).some((t) => [...t.matchAll(CITE)].some((m) => m[1] === ref)))).map((sec) => sec.anchor);
+      const citesIn = (ref: string) => sections.filter((sec) => sec.blocks.some((b) => ("prose" in b ? [b.prose] : "list" in b ? b.list : "steps" in b ? b.steps.flatMap((step) => [step.title, step.text]) : "table" in b ? b.table.rows.flatMap((row) => row.cells) : []).some((t) => [...t.matchAll(CITE)].some((m) => m[1] === ref)))).map((sec) => sec.anchor);
       rv.doc = {
         sections,
         citations: d.citations.map((c, i) => ({ anchor: `${anchor}-c${i + 1}`, n: i + 1, ref: c.ref, source: c.source, text: sourceText.get(c.source)!, cited_in: citesIn(c.ref) })), citationsAnchor: `${anchor}-citations`,
@@ -2114,6 +2418,7 @@ export function view(s: State): View {
     reading: s.reading, corrections,
     path: mattPath(s.stages),
     ...(wayfinder ? { wayfinder } : {}),
+    ...(s.plan ? { plan: s.plan } : {}),
     next: [...activity.open.keys()],
     topics: s.topics.map((t) => ({ ...t, ...notice(t.id), sourceTexts: t.sources.map((x) => sourceText.get(x)!), questions: s.questions.filter((q) => q.topics?.includes(t.id)).map((q) => q.id) })),
     sources: s.sources.map((x) => ({ ...x, cited_by: citers(x.id) })),
@@ -2129,15 +2434,18 @@ export function view(s: State): View {
 
 /** The `show` snapshot: ids, numbers, states, labels, and links, with no presentation markup. */
 export function snapshot(v: View) {
+  const sources = new Map(v.sources.map(source => [source.id, source.text]));
   return {
     flow: v.flow, revision: v.revision, open: v.lifecycle.at(-1)?.event !== "closed", lifecycle: v.lifecycle, ...(v.migrated ? { migrated: { from: v.migrated.from, sha256: v.migrated.sha256, time: v.migrated.time, anchors: v.migrated.anchors } } : {}),
     next: v.next,
     reading: v.reading, corrections: v.corrections,
     ...(v.path ? { path: v.path } : {}),
     ...(v.wayfinder ? { wayfinder: v.wayfinder } : {}),
+    ...(v.plan ? { plan: v.plan } : {}),
     stages: v.stages.map((st) => ({
       id: st.id, label: st.label, skill: st.skill, ...(st.ticket ? { ticket: st.ticket } : {}), ...(st.parent ? { parent: st.parent } : {}), children: st.children,
       state: st.state, order: st.order, opened: st.opened, ...(st.finished ? { finished: st.finished } : {}),
+      status: st.status, result: st.result, meaning: st.meaning, answers: st.answers, stops: st.stops,
       open_questions: st.open_questions,
       background: st.background?.id,
       background_correction: st.background?.correction, background_corrects: st.background?.corrects,
@@ -2146,11 +2454,16 @@ export function snapshot(v: View) {
       results: st.results.map((r) => ({
         id: r.id, shape: r.shape, revision: r.revision, ...(r.edit === undefined ? {} : { edit: r.edit }), ...(r.captured ? { captured: r.captured } : {}), ...(r.canonical ? { canonical: r.canonical } : {}), changed: r.changed,
         ...(r.demo ? { demo: { start: r.demo.start, states: r.demo.states.map((x) => x.name), actions: r.demo.actions.map((x) => x.name), values: r.demo.values.map((x) => x.name) } } : {}),
+        ...(r.rows ? { rows: r.rows } : {}),
         ...(r.artifact ? { artifact: r.artifact } : {}),
         ...(r.review ? { review: r.review } : {}),
+        ...(r.proofs ? { proofs: r.proofs } : {}),
+        ...(r.script ? { script: r.script } : {}),
+        ...(r.label ? { label: r.label } : {}),
+        ...(r.changes ? { changes: r.changes } : {}),
         ...(r.columns ? { columns: r.columns } : {}),
         revisions: [...r.history, r].filter((x, i, all) => !all.slice(i + 1).some((later) => later.revision === x.revision)).map((x) => ({ revision: x.revision, ...(x.captured ? { captured: x.captured } : {}), ...(x.canonical ? { canonical: x.canonical } : {}), attachments: x.shown.map((a) => a.id) })),
-        history: r.history.map((x) => ({ anchor: x.anchor, revision: x.revision, ...(x.edit === undefined ? {} : { edit: x.edit }), ...(x.canonical ? { canonical: x.canonical } : {}), attachments: x.shown.map((a) => a.id) })),
+        history: r.history.map((x) => ({ anchor: x.anchor, revision: x.revision, ...(x.edit === undefined ? {} : { edit: x.edit }), ...(x.changes ? { changes: x.changes } : {}), ...(x.canonical ? { canonical: x.canonical } : {}), attachments: x.shown.map((a) => a.id) })),
         attachments: r.shown.map((a) => a.id),
         questions: r.questions,
         correction: r.correction, corrects: r.corrects,
@@ -2164,9 +2477,10 @@ export function snapshot(v: View) {
         } : {}),
         ...(r.comparison ? {
           comparison: {
+            max_score: r.comparison.max_score, method: r.comparison.method, limits: r.comparison.limits,
             alternatives: r.comparison.alternatives.map((a) => ({ ref: a.ref, anchor: a.anchor, attachments: a.attachments ?? [] })),
             criteria: r.comparison.criteria.map((k) => ({ ref: k.ref, anchor: k.anchor })),
-            cells: r.comparison.cells.map((x) => ({ alternative: x.alternative, criterion: x.criterion, anchor: x.anchor, assessed: x.assessment !== undefined })),
+            cells: r.comparison.cells.map((x) => ({ alternative: x.alternative, criterion: x.criterion, anchor: x.anchor, assessed: x.assessment !== undefined, score: x.assessment?.score })),
             verdict: { outcome: r.comparison.verdict.outcome, ...(r.comparison.verdict.alternative ? { alternative: r.comparison.verdict.alternative } : {}), anchor: r.comparison.verdict.anchor },
           },
         } : {}),
@@ -2174,25 +2488,31 @@ export function snapshot(v: View) {
           metrics: {
             ...(r.metrics.baseline ? { baseline: r.metrics.baseline } : {}),
             measurements: r.metrics.measurements.map((me) => ({
-              ref: me.ref, anchor: me.anchor, unit: me.unit, ...(me.better ? { better: me.better } : {}), ...(me.verdict ? { verdict: me.verdict } : {}), chart: typeof me.chart === "string" ? me.chart : me.chart !== undefined,
+              ref: me.ref, anchor: me.anchor, unit: me.unit, ...(me.better ? { better: me.better } : {}), ...(me.verdict ? { verdict: me.verdict } : {}),
+              ...(me.bars ? { bars: me.bars, name: me.name, chart: "bars" } : { chart: typeof me.chart === "string" ? me.chart : me.chart !== undefined }),
+              ...(me.note ? { note: me.note } : {}), ...(me.finding ? { finding: me.finding } : {}), ...(me.x_unit ? { x_unit: me.x_unit } : {}),
               values: me.values.map(({ label: _, missing, ...x }) => ({ ...x, ...(missing ? { missing: true } : {}) })),
             })),
           },
         } : {}),
       })),
-      assumed: st.assumed.map((a) => ({ id: a.id, correction: a.correction, corrects: a.corrects, ...(a.reopened_by ? { reopened_by: a.reopened_by } : {}) })),
+      assumed: st.assumed.map((a) => ({ id: a.id, example: a.example, correction: a.correction, corrects: a.corrects, ...(a.reopened_by ? { reopened_by: a.reopened_by } : {}) })),
       rounds: st.items.filter((i) => i.type === "round").map(({ round, questions }) => ({
         id: round.id, n: round.n, time: round.time, ...(round.now !== undefined ? { now: round.now } : {}), questions: questions.map((q) => q.id),
       })),
       questions: st.items.flatMap((i) => (i.type === "round" ? i.questions : [])).map((q) => ({
         id: q.id, q: q.q, latest: q.latest, open: q.open, answer: q.answer, ...(q.retired ? { retired: q.retired } : {}),
+        ...(q.short_name ? { short_name: q.short_name } : {}),
         context: q.context,
         ...(q.brief ? { brief: q.brief } : {}),
+        ...(q.today ? { today: q.today.map(({ text, source }) => ({ text, source: sources.get(source) ?? source })) } : {}),
         ...(q.multi !== undefined ? { multi: q.multi } : {}),
         ...(q.clears ? { clears: q.clears } : {}), ...(q.bigger !== undefined ? { bigger: q.bigger } : {}),
         ...(q.again ? { again: q.again } : {}), asked_again_by: q.asked_again_by, ...(q.reopens ? { reopens: q.reopens } : {}),
+        ...(q.reopened_by_answer ? { reopened_by_answer: q.reopened_by_answer } : {}), ...(q.reopened_by_message ? { reopened_by_message: q.reopened_by_message } : {}),
         results: q.entries ?? [], result_links: q.result_links, topics: q.topics ?? [], ...(q.decided_in ? { decided_in: q.decided_in } : {}),
         ...(q.figures ? { figures: q.figures } : {}),
+        ...(q.table ? { table: q.table } : {}),
         ...(q.needs ? { needs: q.needs } : {}),
         ...(q.options.some((o) => o.preview || o.recommended || o.as_today !== undefined) ? { options: q.options.map(({ label, preview, recommended, as_today }) => ({
           label, ...(preview ? { preview } : {}), ...(recommended !== undefined ? { recommended } : {}), ...(as_today !== undefined ? { as_today } : {}),
@@ -2202,11 +2522,12 @@ export function snapshot(v: View) {
         id: i.close.id, time: i.close.time, decisions: i.close.decisions, assumed: i.close.assumed,
       })),
     })),
-    topics: v.topics.map((t) => ({ id: t.id, questions: t.questions, ...(t.correction ? { correction: t.correction } : {}), ...(t.corrects.length ? { corrects: t.corrects } : {}) })),
+    topics: v.topics.map((t) => ({ id: t.id, questions: t.questions, ...(t.charts ? { charts: t.charts } : {}), ...(t.correction ? { correction: t.correction } : {}), ...(t.corrects.length ? { corrects: t.corrects } : {}) })),
     sources: v.sources.map((x) => ({ id: x.id, cited_by: x.cited_by })),
     attachments: v.attachments.map((a) => ({
       id: a.id, stage: a.stage, type: a.type, availability: a.availability, time: a.time, used_by: a.used_by,
       ...(a.revision ? { revision: a.revision } : {}), ...(a.file ? { file: `assets/${a.file}`, size: a.size } : {}), ...(a.from ? { from: a.from } : {}), ...(a.focus ? { focus: a.focus } : {}),
+      ...(a.narrow ? { narrow: { ...a.narrow, file: `assets/${a.narrow.file}` } } : {}),
       ...(a.type === "artifact" ? { launch: a.launch, ...(a.runtime ? { runtime: a.runtime } : {}), ...(a.url ? { url: a.url } : {}), ...(a.reason ? { reason: a.reason } : {}), ...(a.bundle ? { bundle: a.bundle } : {}) } : {}),
     })),
     progress: progressSnapshot(v.progress),

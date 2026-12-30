@@ -1,0 +1,14 @@
+.reader-table, .reader-table :is(thead, tbody) { display: grid; text-align: start; overflow-wrap: anywhere; }
+.reader-table tr { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--indent); padding: 7px 10px; border-block-end: 1px solid var(--color-surface1); }
+.reader-table:not(.comparison) tr:has(> :nth-child(3):last-child) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.6fr); }
+.reader-table thead tr { background: var(--color-surface0); border: 0; border-radius: var(--radius-sm); font-size: var(--text-small); line-height: 18px; }
+.reader-table th { text-align: inherit; font-weight: inherit; }
+.reader-table :is(thead, strong) { font-weight: var(--font-weight-semibold); }
+.reader-table :where(caption, .cell-label) { display: none; text-align: start; font: var(--text-small)/var(--leading-small) var(--font-sans); color: var(--color-subtext0); }
+.reader-table tr:target, .reader-table tr:has(:target) { background: var(--color-surface0); }
+@media (width <= 560px) {
+  .reader-table thead { display: none; }
+  .reader-table caption { display: block; margin-block-end: 10px; }
+  .reader-table .cell-label { display: inline; }
+  .reader-table tbody tr, .reader-table:not(.comparison) tbody tr:has(> :nth-child(3):last-child) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--spacing-2) 0; }
+}

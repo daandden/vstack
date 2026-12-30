@@ -72,7 +72,7 @@ const content = async (url: string) => {
 
 test("the managed host serves content from the linked checkout and resolves Pele from its staged worker", async () => {
   const w = world(resolve(skills, "flow-page/scripts/flow-page.ts"));
-  const opened = await cli(w.script, w.home, w.cwd, w.port, ["open", "--skill", "implement", "--title", "Linked checkout"]);
+  const opened = await cli(w.script, w.home, w.cwd, w.port, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Linked checkout"]);
   expect(opened.json).toMatchObject({ live: { state: "serving" } });
   const flow = ok(opened);
   const submitted = ok<FlowReceipt & { revision: number }>(await cli(w.script, w.home, w.cwd, w.port, ["submit"], {
@@ -102,7 +102,7 @@ test("differing worktree CLIs author and serve through installed code with calle
   for (const [script, name] of [[a, "a"], [b, "b"]]) {
     appendFileSync(join(script, "../fields.ts"), `\nthrow new Error("unfinished worktree ${name}");\n`);
   }
-  const first = ok(await cli(a, w.home, cwdA, w.port, ["open", "--skill", "implement", "--title", "Installed owner", "--agent", "a"]));
+  const first = ok(await cli(a, w.home, cwdA, w.port, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Installed owner", "--agent", "a"]));
   const homeAlias = join(root, "normal-home-alias");
   symlinkSync(w.home, homeAlias);
   expect(ok<HostReceipt>(await cli(b, w.home, w.cwd, w.port, ["host", "status", `--home=${homeAlias}`])).host.state).toBe("running");
@@ -113,7 +113,7 @@ test("differing worktree CLIs author and serve through installed code with calle
   const credentials = readFileSync(join(w.home, ".vstack/host/secrets.json"));
   const projectKey = new URL(first.live.url).pathname.split("/")[2];
   expect(projectKey).toBeTruthy();
-  const joined = ok(await cli(b, w.home, cwdB, w.port, ["open", "--flow", first.flow, "--parent", first.stage, "--skill", "research", "--session", "second-session", "--agent", "b", "--home", w.home]));
+  const joined = ok(await cli(b, w.home, cwdB, w.port, ["open", "--status", "Reviewing the change.", "--flow", first.flow, "--parent", first.stage, "--skill", "research", "--session", "second-session", "--agent", "b", "--home", w.home]));
   const write = (script: string, cwd: string, session: string, agent: string, title: string) => cli(script, w.home, cwd, w.port,
     ["submit", "--session", session, "--agent", agent], { version: 1, items: [{ kind: "result", shape: "table", title, columns: ["Owner"], rows: [{ cells: [title] }] }] });
   const writes = (await Promise.all([write(a, cwdA, "runtime-session", "a", "From A"), write(b, cwdB, "second-session", "b", "From B")])).map(result => ok(result));
@@ -134,7 +134,7 @@ test("differing worktree CLIs author and serve through installed code with calle
   const devArgs = ["--home", developmentHome];
   const devAsset = /(?:src|href)="(\/_flow-reader\/[^"]+\.js)"/.exec(await (await fetch(first.live.url)).text())![1]!;
   appendFileSync(join(candidate, "../../reader", devAsset.slice(1)), "\n// isolated candidate reader\n");
-  const dev = ok(await cli(candidate, w.home, w.cwd, developmentPort, ["open", "--title", "Development candidate", "--skill", "implement", ...devArgs]));
+  const dev = ok(await cli(candidate, w.home, w.cwd, developmentPort, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Development candidate", "--skill", "implement", ...devArgs]));
   homes.push({ home: developmentHome, cwd: w.cwd, script: candidate, port: developmentPort });
   expect(dev.live.state).toBe("serving");
   expect(new URL(dev.live.url).port).toBe(String(developmentPort));
@@ -163,7 +163,7 @@ test("missing installed runtime refuses normal commands without falling back to 
   const script = copy("uninstalled-worktree");
   const selectedPort = port();
   homes.push({ home, cwd, script, port: selectedPort });
-  const result = await cli(script, home, cwd, selectedPort, ["open", "--skill", "implement", "--title", "Must not author"]);
+  const result = await cli(script, home, cwd, selectedPort, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Must not author"]);
   expect(result.code).toBe(1);
   expect(result.stderr).toContain("installed vstack");
   expect(existsSync(join(home, ".vstack"))).toBe(false);
@@ -177,7 +177,7 @@ test("installed runtime discovery leaves an unrelated listener untouched and sen
     return new Response("unrelated listener");
   } });
   try {
-    const result = await cli(caller, w.home, w.cwd, w.port, ["open", "--title", "Unrelated listener", "--skill", "implement"]);
+    const result = await cli(caller, w.home, w.cwd, w.port, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Unrelated listener", "--skill", "implement"]);
     expect(result.code).toBe(0);
     expect((result.json as UnavailableReceipt).live.state).toBe("unavailable");
     expect((result.json as UnavailableReceipt).live.error).toContain("another program");
@@ -226,7 +226,7 @@ test("the installed host stages coherent replacements while its last good genera
   seal(w.script);
   appendFileSync(join(callerA, "../fields.ts"), "\nthrow new Error('unfinished A');\n");
   appendFileSync(join(callerB, "../fields.ts"), "\nthrow new Error('unfinished B');\n");
-  const opened = ok(await cli(callerA, w.home, w.cwd, w.port, ["open", "--skill", "implement", "--title", "Managed update"]));
+  const opened = ok(await cli(callerA, w.home, w.cwd, w.port, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Managed update"]));
   expect(opened.live.state).toBe("serving");
   const url = opened.live.url, before = await generations(url);
   expect(typeof before.hostGeneration).toBe("string");
@@ -298,7 +298,7 @@ test("the installed host stages coherent replacements while its last good genera
 test("missing Nitro output refuses an isolated host without losing committed Flow content", async () => {
   const w = world();
   rmSync(join(w.script, "../../reader/server"), { recursive: true, force: true });
-  const opened = await cli(w.script, join(root, "caller-home"), w.cwd, w.port, ["open", "--home", w.home, "--skill", "implement", "--title", "Missing Nitro output"]);
+  const opened = await cli(w.script, join(root, "caller-home"), w.cwd, w.port, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--home", w.home, "--skill", "implement", "--title", "Missing Nitro output"]);
   expect(opened.code).toBe(0);
   expect((opened.json as UnavailableReceipt).live.state).toBe("unavailable");
   expect((opened.json as UnavailableReceipt).live.error).toContain("Nitro");

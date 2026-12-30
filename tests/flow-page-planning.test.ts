@@ -31,14 +31,14 @@ const option = (label: string) => ({ label, does: label, gains: ["Preserve the w
 const question = (ref: string, extra: object = {}) => ({ ref, brief: decisionBrief("the work boundary"), title: "Which planning route?", description: "Choose the work boundary.", needs: [{ need: "Compare the independently deliverable work boundaries.", kind: "prose" }], options: [option("One ticket"), option("Two tickets")], ...extra });
 
 test("a planning close preserves a resolved note as an interpretation, not a picked answer", () => {
-  const opened = run(["open", "--skill", "grill-me", "--title", "Planning a small change"], "interview");
+  const opened = run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Planning a small change"], "interview");
   const asked = submit("interview", { kind: "round", now: "Independent work boundaries are ready to compare.", questions: [question("scope")] });
   submit("interview", {
     kind: "answer", question: asked.refs.scope,
     response: { status: "answered", text: "Keep both independently demoable tickets." },
     reading: { outcome: "resolved", decision: "Use two independently demoable tickets.", basis: "The note explicitly retains both tickets.", maps_to: "B" },
   });
-  submit("interview", { kind: "close", decisions: [{ question: asked.refs.scope, text: "Use two independently demoable tickets." }] }, { kind: "stage", state: "finished" });
+  submit("interview", { kind: "close", decisions: [{ question: asked.refs.scope, text: "Use two independently demoable tickets." }] }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] });
   const view = run(["show", "--flow", opened.flow], "reader");
   expect(view.next).toEqual([]);
   const q = view.stages[0].questions[0];
@@ -56,16 +56,16 @@ test("unbound triage discovery creates no administrative Flow and bound discover
   const before = files();
   expect(run(["bound"], "discovery").binding).toBeNull();
   expect(files()).toEqual(before);
-  const opened = run(["open", "--skill", "grill-me", "--title", "Issue planning"], "owner");
-  const discovery = run(["open", "--flow", opened.flow, "--skill", "triage"], "discovery");
+  const opened = run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Issue planning"], "owner");
+  const discovery = run(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "triage"], "discovery");
   const found = submit("discovery",
     { kind: "result", ref: "buckets", shape: "table", title: "Needs attention", columns: ["Bucket", "Count", "Item"], rows: [{ ref: "bug", cells: ["Unlabeled", "1", "Missing history"] }, { ref: "empty", cells: ["Needs triage", "0", "None"] }] },
     { kind: "round", now: "Independent work boundaries are ready to compare.", questions: [question("item", { results: ["buckets/bug"] })] },
   );
   submit("discovery", { kind: "answer", question: found.refs.item, response: { status: "answered", picks: ["A"] } });
   run(["alias", "ticket:287"], "discovery");
-  submit("discovery", { kind: "result", shape: "ledger", title: "Claim verification", entries: [{ claim: "Issue is ready for implementation", status: "unproven", evidence: "No reproduction was provided.", missing_proof: "Reporter steps", consequence: "Keep needs-info; do not mark ready." }] }, { kind: "stage", state: "finished" });
-  const continued = run(["open", "--flow", "ticket:287", "--skill", "to-spec"], "later-session");
+  submit("discovery", { kind: "result", shape: "ledger", title: "Claim verification", entries: [{ claim: "Issue is ready for implementation", status: "unproven", evidence: "No reproduction was provided.", missing_proof: "Reporter steps", consequence: "Keep needs-info; do not mark ready." }] }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] });
+  const continued = run(["open", "--status", "Reviewing the change.", "--flow", "ticket:287", "--skill", "to-spec"], "later-session");
   expect(continued.flow).toBe(opened.flow);
   const view = run(["show", "--flow", opened.flow], "reader");
   const triage = view.stages.find((s: any) => s.id === discovery.stage);
@@ -76,14 +76,14 @@ test("unbound triage discovery creates no administrative Flow and bound discover
 });
 
 test("parallel wayfinder ticket Results retain both resolutions and a separate blocking graph", async () => {
-  const map = run(["open", "--skill", "wayfinder", "--title", "Resolve a planning map"], "chart");
-  submit("chart", { kind: "result", shape: "table", title: "Ticket dependencies", columns: ["Ticket", "Blocked by"], rows: [{ cells: ["Research history", "None"] }, { cells: ["Choose retention", "Research history"] }] }, { kind: "stage", state: "finished" });
-  const a = run(["open", "--flow", map.flow, "--skill", "wayfinder", "--ticket", "research"], "a");
-  const b = run(["open", "--flow", map.flow, "--skill", "wayfinder", "--ticket", "retention"], "b");
+  const map = run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Resolve a planning map"], "chart");
+  submit("chart", { kind: "result", shape: "table", title: "Ticket dependencies", columns: ["Ticket", "Blocked by"], rows: [{ cells: ["Research history", "None"] }, { cells: ["Choose retention", "Research history"] }] }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] });
+  const a = run(["open", "--status", "Reviewing the change.", "--flow", map.flow, "--skill", "wayfinder", "--ticket", "research"], "a");
+  const b = run(["open", "--status", "Reviewing the change.", "--flow", map.flow, "--skill", "wayfinder", "--ticket", "retention"], "b");
   async function publish(session: string, stage: string, decision: string) {
     const p = Bun.spawn(["bun", SCRIPT, "submit", "--flow", map.flow, "--stage", stage, "--home", home, "--session", session], {
       cwd, env: { PATH: process.env.PATH!, HOME: join(root, "default-home"), VSTACK_FLOW_HOST: "off" },
-      stdin: new TextEncoder().encode(JSON.stringify({ version: 1, items: [{ kind: "result", shape: "document", title: "Resolution", sections: [{ heading: "Decision", blocks: [{ prose: decision }] }] }, { kind: "stage", state: "finished" }] })),
+      stdin: new TextEncoder().encode(JSON.stringify({ version: 1, items: [{ kind: "result", shape: "document", title: "Resolution", sections: [{ heading: "Decision", blocks: [{ prose: decision }] }] }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }] })),
       stdout: "pipe", stderr: "pipe",
     });
     const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);

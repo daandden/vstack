@@ -1,11 +1,60 @@
 import { expect, test } from "bun:test";
-import { flowPageFixture, contribution, round, question, questionOf, PNG, attachment } from "./support/flow-page-fixture.ts";
+import { attachment, change, contribution, flowPageFixture, PNG, question, questionOf, round } from "./support/flow-page-fixture.ts";
 
 const { run, openFlow, submit, show, observed, put, bytesOf } = flowPageFixture();
 
 const task = (ref: string, extra: object = {}) => ({ kind: "task", ref, title: `Task ${ref}`, ...extra });
 
 const progressOf = (flow: string) => show(flow).progress;
+
+const user = { title: "Allow network volumes", steps: ["Open Settings.", "Grant access."], tried: ["Reconnected."], safe: "No changes lost." };
+const check = { kind: "check", name: "Final checks", outcome: "pending" };
+
+test("a Stage records ticket work, a user action, a group of answers and a check run without losing them on update", () => {
+  const { flow } = openFlow("s-1", "implement-spec");
+  const ticket = { id: "4", title: "Reader", url: "reader.md", state: "claimed", blockers: [] };
+  const items = [
+    { kind: "wayfinder", tickets: [ticket, { ...ticket, id: "5", now: "testing links" }] },
+    task("build"), { kind: "blocker", text: "No access.", tasks: ["build"], user },
+    round(question("allow")), { kind: "answer", question: "allow", response: { status: "answered", picks: ["A"] } },
+    { kind: "status", sentence: "Testing.", answers: { through: "allow", result: "tests allowed" } },
+    check, { ...check, ref: "final", run: { number: 2, total: 8, allowed_by: "allow" } },
+  ];
+  expect(run(["validate"], { session: "s-1", stdin: contribution(...items) }).code).toBe(0);
+  const made = submit("s-1", ...items);
+  expect(made.stderr).toBe("");
+  const { final, allow } = made.json.refs;
+  expect(submit("s-1", { kind: "check", check: final, outcome: "failed", passed: 6, evidence: ["Two failures."] },
+    { kind: "status", sentence: "Repairing." }).code).toBe(0);
+  const snap = show(flow);
+  expect(snap.wayfinder.tickets).toEqual([ticket, { ...ticket, id: "5", now: "testing links" }]);
+  expect(snap.stages[0].answers).toEqual({ through: allow, result: "tests allowed" });
+  expect(snap.progress.blockers[0].user).toEqual(user);
+  expect(snap.progress.checks[0]).not.toHaveProperty("run");
+  expect(snap.progress.checks[1].run).toEqual({ number: 2, total: 8, passed: 6, allowed_by: allow });
+});
+
+test("both commands reject incomplete user actions and impossible run facts atomically", () => {
+  openFlow("s-1", "implement-spec");
+  const before = observed();
+  for (const [field, item] of [
+    ...["steps", "tried", "safe"].map(field => [field, { kind: "blocker", text: "No access.", user: { ...user, [field]: undefined } }] as const),
+    ["passed", { ...check, run: { number: 1, passed: 9, total: 8 } }],
+    ["number", { ...check, run: { number: 1.5 } }],
+    ["now", { kind: "wayfinder", tickets: [{ id: "a", title: "Read", url: "read.md", blockers: [], state: "claimed", now: " " }] }],
+    ["question-9", { ...check, run: { number: 1, allowed_by: "question-9" } }],
+    ["through", { kind: "status", sentence: "Testing.", answers: { through: "question-9", result: "tests allowed" } }],
+  ] as const) {
+    const input = { session: "s-1", stdin: contribution(task("build"), item) };
+    const validation = run(["validate"], input);
+    expect(validation.code).toBe(1);
+    expect(validation.stdout).toContain(field);
+    const refused = run(["submit"], input);
+    expect(refused.code).toBe(1);
+    expect(refused.json).toEqual(validation.json);
+  }
+  expect(observed()).toEqual(before);
+});
 
 test("a task changes state through a focused update", () => {
   openFlow("s-1", "implement");
@@ -50,7 +99,7 @@ test("a delivery Flow is complete only when its tasks are settled and it reached
   p = progressOf(flow);
   expect(p.end_state).toMatchObject({ requested: "shipped", reached: "merge-ready", met: false });
   expect(p.complete).toBe(false);
-  const { refs } = submit("s-1", task("follow-up"), { kind: "end-state", reached: "shipped", evidence: ["merged into main"] }).json;
+  const { refs } = submit("s-1", task("follow-up"), { kind: "end-state", reached: "shipped", evidence: ["merged into main"], have_now: ["The release is on main."] }).json;
   p = progressOf(flow);
   expect(p.end_state.met).toBe(true);
   expect(p.remaining).toEqual([refs["follow-up"]]);
@@ -122,7 +171,7 @@ test("a finished Stage, done tasks, a merged PR, and a passed check do not reach
     { kind: "pr", ref: "pr", url: "https://example.com/acme/app/pull/7", state: "open" },
     { kind: "check", ref: "ci", name: "CI", outcome: "pending" },
   ).json;
-  submit("s-1", { kind: "pr", pr: refs.pr, state: "merged" }, { kind: "check", check: refs.ci, outcome: "passed", evidence: ["run 42 green"] }, { kind: "stage", state: "finished" });
+  submit("s-1", { kind: "pr", pr: refs.pr, state: "merged" }, { kind: "check", check: refs.ci, outcome: "passed", evidence: ["run 42 green"] }, { kind: "stage", state: "finished", result: "Review complete." });
   const p = progressOf(flow);
   expect(p.stages).toEqual({ finished: 1, total: 1 });
   expect(p.remaining).toEqual([]);
@@ -130,7 +179,7 @@ test("a finished Stage, done tasks, a merged PR, and a passed check do not reach
   expect(p.checks).toEqual([{ id: refs.ci, outcome: "passed" }]);
   expect(p.end_state.reached).toBeUndefined();
   expect(p.complete).toBe(false);
-  const later = run(["open", "--flow", flow, "--skill", "implement"], { session: "s-2" }).json;
+  const later = run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "implement"], { session: "s-2" }).json;
   expect(submit("s-2", { kind: "end-state", reached: "commit", evidence: ["commit abc123"] }).code).toBe(0);
   const q = progressOf(flow);
   expect(q.complete).toBe(true);
@@ -142,8 +191,8 @@ test("a finished Stage, done tasks, a merged PR, and a passed check do not reach
 test("a task opened in one Stage takes a focused update from a later Stage of the same Flow", () => {
   const opened = openFlow("s-1", "to-tickets");
   const { refs, flow } = submit("s-1", task("ticket-1")).json;
-  submit("s-1", { kind: "stage", state: "finished" });
-  run(["open", "--flow", flow, "--skill", "implement"], { session: "s-2" });
+  submit("s-1", { kind: "stage", state: "finished", result: "Review complete." });
+  run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "implement"], { session: "s-2" });
   const r = submit("s-2", { kind: "task", task: refs["ticket-1"], state: "done", evidence: ["commit def456"] });
   expect(r.stderr).toBe("");
   const t = progressOf(flow).tasks[0];
@@ -262,14 +311,14 @@ test("a demo Result is revised like any Result: its header changes, it takes no 
   openFlow("s-1", "prototype");
   const first = submit("s-1", demo()).json;
   const id = first.refs.demo;
-  const renamed = submit("s-1", { kind: "revise", result: id, base: first.revision, set: { title: "Cart limit, renamed" } });
+  const renamed = submit("s-1", { kind: "revise", result: id, change: change(), base: first.revision, set: { title: "Cart limit, renamed" } });
   expect(renamed.stderr).toBe("");
   const before = observed();
-  const add = submit("s-1", { kind: "revise", result: id, add: [{ cells: ["x"] }] });
+  const add = submit("s-1", { kind: "revise", result: id, change: change(), add: [{ cells: ["x"] }] });
   expect(add.code).toBe(1);
   expect(add.stderr).toContain(id);
   expect(observed()).toEqual(before);
-  const again = submit("s-1", demo({ states: [{ name: "browsing", label: "Shopping" }, { name: "full", label: "Cart full" }, { name: "paid", label: "Paid" }] }, { revises: id }));
+  const again = submit("s-1", demo({ states: [{ name: "browsing", label: "Shopping" }, { name: "full", label: "Cart full" }, { name: "paid", label: "Paid" }] }, { revises: id, change: change() }));
   expect(again.stderr).toBe("");
   const res = show(first.flow).stages[0].results[0];
   expect(res.revisions.map((x: any) => x.revision)).toEqual([1, 2]);
@@ -453,9 +502,9 @@ test("a Comparison or Metrics Result takes a new revision with revises, and earl
   openFlow("s-1");
   const first = submit("s-1", metrics("m"), cmpWith(() => {})()[0]).json;
   const before = observed();
-  expect(submit("s-1", { kind: "revise", result: first.refs.m, add: [{ cells: ["x"] }] }).code).toBe(1);
+  expect(submit("s-1", { kind: "revise", result: first.refs.m, change: change(), add: [{ cells: ["x"] }] }).code).toBe(1);
   expect(observed()).toEqual(before);
-  const next = metrics("m", { revises: first.refs.m, outcome: "Rerun: no measurable difference." });
+  const next = metrics("m", { revises: first.refs.m, change: change(), outcome: "Rerun: no measurable difference." });
   const r = submit("s-1", next);
   expect(r.stderr).toBe("");
   const res = show(first.flow).stages[0].results.find((x: any) => x.id === first.refs.m);

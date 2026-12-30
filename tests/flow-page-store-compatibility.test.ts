@@ -47,7 +47,7 @@ test("previous-release JSON imports once and pre-SQLite code refuses the renamed
   const flow = "previous-release-ca075c";
   expect(cli(["show", "--flow", flow]).flow.title).toBe("Previous release Flow");
   expect(cli(["bound"]).binding).toMatchObject({ flow, stage: "stage-1" });
-  const opened = cli(["open", "--flow", flow, "--skill", "research"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "research"]);
   expect(opened.revision).toBe(2);
   const receipt = cli(["submit"], { version: 1, items: [{ kind: "result", shape: "cards", title: "Current contribution", entries: [{ title: "Compatibility", label: "info", blocking: false, impact: "Existing Flow content stays readable.", action: "Continue the Flow.", evidence: "The previous release fixture." }] }] });
   expect(receipt.revision).toBe(3);
@@ -57,7 +57,7 @@ test("previous-release JSON imports once and pre-SQLite code refuses the renamed
   expect(readPrevious(flow)).toBeNull();
   expect(existsSync(join(dir, flow, "data/state.json"))).toBe(false);
   expect(readFileSync(join(dir, flow, "data/state.imported.json"))).toEqual(readFileSync(join(fixture, "flow", flow, "data/state.json")));
-  const current = cli(["open", "--title", "Current release Flow", "--skill", "explain"]);
+  const current = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Current release Flow", "--skill", "explain"]);
   expect(readPrevious(current.flow)).toBeNull();
 });
 

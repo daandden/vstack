@@ -16,14 +16,16 @@ const OPEN_WORK: TaskState[] = ["pending", "active"];
 
 type Stamp = { time: string; stage: string };
 export type Task = { id: string; stage: string; title: string; state: TaskState; evidence: string[]; reason?: string; updates: (Stamp & { state: TaskState })[] };
-export type Blocker = { id: string; stage: string; text: string; tasks: string[]; opened: string; seq?: number; resolved?: Stamp & { text: string } };
+type UserAction = { title: string; description?: string; steps: string[]; tried: string[]; safe: string };
+export type Blocker = { id: string; stage: string; text: string; tasks: string[]; opened: string; seq?: number; resolved?: Stamp & { text: string }; user?: UserAction };
 export type Pr = { id: string; url: string; title?: string; state: PrState; reported: Stamp };
-export type Check = { id: string; name: string; outcome: CheckOutcome; evidence: string[]; reported: Stamp };
+type CheckRun = { number: number; total?: number; passed?: number; reason?: string; allowed_by?: string; scope?: string };
+export type Check = { id: string; name: string; outcome: CheckOutcome; evidence: string[]; reported: Stamp; run?: CheckRun };
 export type Progress = {
   tasks: Task[];
   blockers: Blocker[];
   requested?: Stamp & { value: EndState | "none" };
-  reached?: Stamp & { value: EndState; evidence: string[] };
+  reached?: Stamp & { value: EndState; evidence: string[]; have_now?: string[] };
   prs: Pr[];
   checks: Check[];
 };
@@ -46,7 +48,7 @@ const URL_RE = /^https?:\/\/[^\s"'<>`]+$/;
 
 type Resolve = (v: unknown, kind: string, where: string) => string;
 
-type ProgressItem = { s: State; stage: string; o: Obj; where: string; plannedId?: string; resolve: Resolve; time: string };
+type ProgressItem = { s: State; stage: string; o: Obj; where: string; plannedId?: string; resolve: Resolve; answered: (id: string) => boolean; time: string };
 type ProgressHandler = { update?: string; apply(item: ProgressItem): void };
 
 export const progressHandlers: Record<ProgressKind, ProgressHandler> = {
@@ -86,10 +88,11 @@ export const progressHandlers: Record<ProgressKind, ProgressHandler> = {
       const p = progressOf(s);
       const stamp = { time, stage };
       if (o.blocker === undefined) {
-        fields(o, where, ["kind", "text"], ["ref", "tasks"]);
+        fields(o, where, ["kind", "text"], ["ref", "tasks", "user"]);
         const tasks = o.tasks === undefined ? [] : texts(o, "tasks", where).map((x) => resolve(x, "task", `${where}: tasks`));
         for (const tid of tasks) if (!p.tasks.some((t) => t.id === tid)) refuse(where, `task ${tid} does not exist`);
-        p.blockers.push({ id: plannedId!, stage, text: text(o, "text", where), tasks, opened: time, seq: ++s.seq });
+        const user = o.user as UserAction | undefined;
+        p.blockers.push({ id: plannedId!, stage, text: text(o, "text", where), tasks, opened: time, seq: ++s.seq, user });
       } else {
         fields(o, where, ["kind", "blocker", "resolved"]);
         const bid = resolve(o.blocker, "blocker", `${where}: blocker`);
@@ -103,14 +106,14 @@ export const progressHandlers: Record<ProgressKind, ProgressHandler> = {
     apply({ s, stage, o, where, time }) {
       const p = progressOf(s);
       const stamp = { time, stage };
-      fields(o, where, ["kind"], ["requested", "reached", "evidence"]);
+      fields(o, where, ["kind"], ["requested", "reached", "evidence", "have_now"]);
       if (o.requested === undefined && o.reached === undefined) refuse(where, "needs requested, reached, or both");
       if (o.requested !== undefined) p.requested = { ...stamp, value: oneOf(o, "requested", REQUESTS, where) };
       if (o.reached !== undefined) {
         const value = oneOf(o, "reached", END_STATES, where);
         if (p.requested === undefined) refuse(where, "record the requested End state before a reached one");
         if (p.requested!.value === "none") refuse(where, "this Flow requested no delivery, so it reaches no End state; request one first if it now delivers");
-        p.reached = { ...stamp, value, evidence: texts(o, "evidence", where) };
+        p.reached = { ...stamp, value, evidence: texts(o, "evidence", where), have_now: o.have_now as string[] | undefined };
       } else if (o.evidence !== undefined) refuse(where, "evidence goes with reached");
     },
   },
@@ -135,19 +138,35 @@ export const progressHandlers: Record<ProgressKind, ProgressHandler> = {
   },
   check: {
     update: "check",
-    apply({ s, stage, o, where, plannedId, resolve, time }) {
+    apply({ s, stage, o, where, plannedId, resolve, answered, time }) {
       const p = progressOf(s);
       const stamp = { time, stage };
       let c: Check;
       if (o.check === undefined) {
-        fields(o, where, ["kind", "name", "outcome"], ["ref", "evidence"]);
-        c = { id: plannedId!, name: text(o, "name", where), outcome: "pending", evidence: [], reported: stamp };
+        fields(o, where, ["kind", "name", "outcome"], ["ref", "evidence", "run"]);
+        const name = text(o, "name", where);
+        const run = o.run === undefined ? undefined : { ...o.run as CheckRun };
+        if (run) {
+          if (p.checks.some(x => x.reported.stage === stage && x.name === name && x.run?.number === run.number)) refuse(where, `${name} already has run ${run.number}`);
+          if (run.allowed_by) {
+            const id = resolve(run.allowed_by, "question", `${where}: allowed_by`);
+            if (!answered(id)) refuse(where, `allowed_by must name an answered question, got ${id}`);
+            run.allowed_by = id;
+          }
+        }
+        c = { id: plannedId!, name, outcome: "pending", evidence: [], reported: stamp, run };
         p.checks.push(c);
       } else {
-        fields(o, where, ["kind", "check", "outcome"], ["evidence"]);
+        fields(o, where, ["kind", "check", "outcome"], ["evidence", "passed", "reason"]);
         const cid = resolve(o.check, "check", `${where}: check`);
         c = p.checks.find((x) => x.id === cid) ?? refuse(where, `check ${cid} does not exist`);
+        if (o.passed !== undefined || o.reason !== undefined) {
+          if (!c.run) return refuse(where, "passed and reason require a numbered run");
+          if (o.passed !== undefined) c.run.passed = o.passed as number;
+          if (o.reason !== undefined) c.run.reason = text(o, "reason", where);
+        }
       }
+      if (c.run?.passed !== undefined && (c.run.total === undefined || c.run.passed > c.run.total)) refuse(where, "passed needs a total and cannot exceed it");
       c.outcome = oneOf(o, "outcome", CHECK_OUTCOMES, where);
       c.reported = stamp;
       if (o.evidence !== undefined) c.evidence = texts(o, "evidence", where);
@@ -208,14 +227,14 @@ export function progressSnapshot(v: ProgressView) {
     remaining: v.remaining,
     stages: v.stages,
     tasks: v.tasks.map((t) => ({ id: t.id, title: t.title, stage: t.stage, state: t.state, evidence: t.evidence.length, blocked_by: t.blocked_by, ...(t.reason ? { reason: true } : {}) })),
-    blockers: v.blockers.map((b) => ({ id: b.id, state: b.resolved ? "resolved" : "open", tasks: b.tasks })),
+    blockers: v.blockers.map((b) => ({ id: b.id, state: b.resolved ? "resolved" : "open", tasks: b.tasks, user: b.user })),
     end_state: {
       ...(v.requested ? { requested: v.requested.value } : {}),
-      ...(v.reached ? { reached: v.reached.value } : {}),
+      ...(v.reached ? { reached: v.reached.value, have_now: v.reached.have_now } : {}),
       ...(v.delivery === undefined ? {} : { delivery: v.delivery }),
       met: v.end_state_met,
     },
     prs: v.prs.map((x) => ({ id: x.id, state: x.state })),
-    checks: v.checks.map((x) => ({ id: x.id, outcome: x.outcome })),
+    checks: v.checks.map((x) => ({ id: x.id, outcome: x.outcome, run: x.run })),
   };
 }

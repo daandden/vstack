@@ -16,6 +16,7 @@ export const question = (ref: string, { again, options, ...extra }: Record<strin
   }));
   return {
     ref,
+    short_name: ref,
     title: `Which ${ref}?`,
     description: `Why ${ref} matters.`,
     needs: [{ need: `Understand why ${ref} changes the decision.`, kind: "prose" }],
@@ -34,6 +35,8 @@ export const card = (ref: string) => ({ ref, title: `Finding ${ref}`, label: "is
 
 export const cards = (ref: string, ...entries: object[]) => ({ kind: "result", ref, shape: "cards", title: "Findings", entries });
 
+export const change = (extra: object = {}) => ({ what: "the wording.", why: "it was unclear.", ...extra });
+
 export const topic = (ref: string, sources = ["GLOSSARY.md"]) => ({ kind: "topic", ref, title: `Topic ${ref}`, summary: "One line.", body: "Body.", sources });
 
 export const background = (sources = ["GLOSSARY.md"]) => ({ kind: "background", title: "Context", summary: "One line.", sections: [{ heading: "Now", body: "How it works." }], sources });
@@ -44,7 +47,7 @@ export const picked = (question: string, ...picks: string[]) => answer(question,
 
 export const decide = (...questions: string[]) => ({ kind: "close", decisions: questions.map((question) => ({ question, text: `${question} holds.` })) });
 
-export const finish = (...retire: [string, string][]) => ({ kind: "stage", state: "finished", ...(retire.length ? { retire: retire.map(([question, reason]) => ({ question, reason })) } : {}) });
+export const finish = (...retire: [string, string][]) => ({ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], ...(retire.length ? { retire: retire.map(([question, reason]) => ({ question, reason })) } : {}) });
 
 export const stageOfQuestion = (snap: any, id: string) => snap.stages.find((st: any) => st.questions.some((q: any) => q.id === id));
 
@@ -100,7 +103,7 @@ export function flowPageFixture() {
   }
 
   function openFlow(session = "s-1", skill = "grill-me"): any {
-    const r = run(["open", "--title", "Checkout limits", "--skill", skill], { session });
+    const r = run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Checkout limits", "--skill", skill], { session });
     expect(r.stderr).toBe("");
     expect(r.code).toBe(0);
     return r.json;

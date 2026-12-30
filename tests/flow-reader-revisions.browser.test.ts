@@ -1,10 +1,11 @@
-import { setReaderTheme } from "./support/reader-layout.ts";
+import { savedVisit, setReaderTheme } from "./support/reader-layout.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 type Receipt = { flow: string; stage: string; revision: number; refs: Record<string, string>; live: { url: string } };
@@ -35,29 +36,25 @@ test("readers compare known Document and typed edits without losing snapshots or
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
-    const opened = cli(["open", "--skill", "research", "--title", "Revision comparison proof"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Revision comparison proof"]);
     const submit = (items: unknown[]) => cli(["submit"], items);
     const first = submit([doc("Recovered 9 requests [@run]."), table("9"), metrics(9)]);
     let page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    await page.getByText("First visit in this browser", { exact: false }).waitFor();
+    await savedVisit(page);
     await page.close();
-    submit([{ ...doc("Recovered 10 requests [@run].", true), revises: first.refs.doc }, { ...table("10", true), revises: first.refs.table }, { ...metrics(10), revises: first.refs.metrics }]);
+    submit([{ ...doc("Recovered 10 requests [@run].", true), revises: first.refs.doc, change: change() }, { ...table("10", true), revises: first.refs.table, change: change() }, { ...metrics(10), revises: first.refs.metrics, change: change() }]);
     const authored = cli(["show"]);
     page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
-    const index = page.getByRole("navigation", { name: "Changed since you last looked", exact: true });
-    const changed = index.getByRole("button", { name: /Recovery report/ });
-    await changed.press("Enter");
-    await index.getByRole("link", { name: /^Compare revisions in Research/ }).press("Enter");
-    expect(await page.evaluate(() => location.hash)).toBe(`#${first.refs.doc}-changes-${first.revision}`);
+    const index = page.getByRole("region", { name: "New since you last looked" });
+    await index.locator(".work-line").filter({ hasText: "Recovery report" }).getByRole("link", { name: /revised/ }).press("Enter");
+    expect(await page.evaluate(() => location.hash)).toBe(`#${first.refs.doc}`);
+    await page.locator(`#${first.refs.doc}`).getByText("What changed:").waitFor();
+    await page.goto(`${opened.live.url}#${first.refs.doc}-changes-${first.revision}`);
     const comparison = page.getByRole("region", { name: "Changes to Recovery report", exact: true });
-    expect(await comparison.isVisible()).toBe(true);
-    const previous = comparison.getByRole("combobox", { name: "Earlier snapshot", exact: true });
-    const openPrevious = comparison.getByRole("link", { name: "Open revision 1 →", exact: true });
-    expect(await previous.textContent()).toMatch(/^Revision 1 · /);
-    expect(await comparison.getByText("Revision 1 → Revision 2", { exact: true }).count()).toBe(0);
-    expect((await openPrevious.boundingBox())!.x).toBeGreaterThan((await previous.boundingBox())!.x);
+    await comparison.getByText(/^Only changed parts are shown:/).waitFor();
+    expect(await comparison.getByRole("combobox").count()).toBe(0);
     expect(await comparison.locator("del").allTextContents()).toContain("9");
     expect(await comparison.locator("ins").allTextContents()).toContain("10");
     expect(await comparison.locator("ins").allTextContents()).toContain("Verified queued requests independently.");
@@ -73,13 +70,9 @@ test("readers compare known Document and typed edits without losing snapshots or
     expect(appearance).toEqual(["Light", "Dark"].map(theme => ({ theme, citationLeak: false, formerlyEmpty: true, redundantLimit: false })));
     const proof = process.env.FLOW_READER_EVIDENCE;
     if (proof) { mkdirSync(proof, { recursive: true }); await comparison.screenshot({ path: join(proof, "document.png") }); writeFileSync(join(proof, "document.aria.txt"), await comparison.ariaSnapshot()); }
-    await comparison.getByRole("link", { name: "Open revision 1 →", exact: true }).click();
-    await page.locator(`#${first.refs.doc}-r1-s2`).click();
-    expect(await page.locator(`#${first.refs.doc}-r1`).getByText("Recovered 9 requests", { exact: false }).isVisible()).toBe(true);
-    await page.goto(`${opened.live.url}#${first.refs.doc}`);
-    await page.locator(`#${first.refs.doc}-s2`).click();
-    await page.locator(`#${first.refs.doc}-citations`).click();
-    expect(await page.locator(`#${first.refs.doc}`).getByText(/^Recovered 10 requests \[1\]/).isVisible()).toBe(true);
+    expect(await page.locator(`#${first.refs.doc}-r1-s2`).getByText("Recovered 9 requests", { exact: false }).isVisible()).toBe(true);
+    await page.goto(`${opened.live.url}#${first.refs.doc}-s2`);
+    expect(await page.locator(`#${first.refs.doc}-whole`).getByText(/^Recovered 10 requests \[1\]/).isVisible()).toBe(true);
     expect(await page.locator(`#${first.refs.doc}-c1`).getByText("Local recovery run", { exact: true }).isVisible()).toBe(true);
     for (const ref of ["table", "metrics"]) {
       await page.goto(`${opened.live.url}#${first.refs[ref]}-changes-${first.revision}`);
@@ -99,7 +92,7 @@ test("readers compare known Document and typed edits without losing snapshots or
       }
       if (proof) { await view.screenshot({ path: join(proof, `${ref}.png`) }); writeFileSync(join(proof, `${ref}.aria.txt`), await view.ariaSnapshot()); }
     }
-    const second = submit([{ kind: "revise", result: first.refs.table, base: authored.revision, set: { title: "Recovery timings, checked" } }]);
+    const second = submit([{ kind: "revise", result: first.refs.table, change: change(), base: authored.revision, set: { title: "Recovery timings, checked" } }]);
     await page.goto(`${opened.live.url}#${first.refs.table}`);
     await page.getByRole("heading", { name: "Recovery timings, checked", exact: true }).waitFor();
     const changes = page.getByRole("region", { name: "Changes to Recovery timings, checked", exact: true });
@@ -166,7 +159,7 @@ test("readers compare known Document and typed edits without losing snapshots or
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(cli(["show"]).revision).toBe(second.revision);
     await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
-    const identical = submit([{ ...table("10", true), title: "Recovery timings, checked", revises: first.refs.table }]);
+    const identical = submit([{ ...table("10", true), title: "Recovery timings, checked", revises: first.refs.table, change: change() }]);
     await pick(/^Revision 2 · Edit/);
     await changes.getByText("No content changes between these snapshots.", { exact: true }).waitFor();
     expect(cli(["show"]).revision).toBe(identical.revision);
@@ -185,3 +178,56 @@ test("readers compare known Document and typed edits without losing snapshots or
     } finally { await touch.close(); }
   } finally { await context.close(); await browser.close(); cli(["host", "stop"]); rmSync(root, { recursive: true, force: true }); }
 }, 120_000);
+
+test("each small edit is news for a returning reader and can be opened and compared on its own", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-edits-")));
+  const home = join(root, "home"); mkdirSync(home);
+  const socket = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const port = socket.port; socket.stop(true);
+  const cli = (args: string[], ...items: object[]): Receipt => {
+    const result = Bun.spawnSync([process.execPath, SCRIPT, ...args, "--home", home, "--session", "edits", "--agent", "main"], {
+      cwd: root, env: { ...ENV, HOME: join(root, "default-home"), VSTACK_FLOW_PORT: String(port) }, stdin: items.length ? new TextEncoder().encode(JSON.stringify({ version: 1, items })) : "ignore", stdout: "pipe", stderr: "pipe",
+    });
+    if (result.exitCode !== 0) throw new Error(`${args.join(" ")}: ${result.stdout} ${result.stderr}`);
+    return JSON.parse(result.stdout.toString()) as Receipt;
+  };
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 880, height: 900 } });
+  try {
+    const opened = cli(["open", "--status", "Building.", "--goal", "Keep the log.", "--skill", "implement", "--title", "Follow the edits"]);
+    const { log } = cli(["submit"], { kind: "result", ref: "log", shape: "timeline", title: "Build log", entries: [{ ref: "start", title: "Started", outcome: "noted" }] }).refs;
+    const visit = async (fragment = "overview") => {
+      const page = await context.newPage();
+      page.setDefaultTimeout(4000);
+      await page.goto(`${opened.live.url}#${fragment}`);
+      await savedVisit(page);
+      return page;
+    };
+    const add = (title: string) => cli(["submit"], { kind: "revise", result: log, change: change(), add: [{ title, outcome: "noted" }] }).revision;
+    await (await visit()).close();
+    const second = add("Second step");
+    let page = await visit();
+    const news = page.getByRole("region", { name: "New since you last looked" });
+    const link = news.locator(".work-line").filter({ hasText: "Build log" }).getByRole("link", { name: /revised/ });
+    await link.waitFor();
+    await page.close();
+    add("Third step");
+    page = await visit();
+    expect(await page.getByRole("region", { name: "New since you last looked" }).getByRole("link", { name: /revised/ }).getAttribute("href")).toBe(`#${log}-changes-${second}`);
+    await page.goto(`${opened.live.url}#${log}-changes-${second}`);
+    const compared = page.getByRole("region", { name: "Changes to Build log" });
+    await compared.getByText(/^Only changed parts/).waitFor();
+    expect(await compared.innerText()).toContain("Third step");
+    expect(await compared.innerText()).not.toContain("Second step");
+    const selector = compared.getByRole("combobox", { name: "Earlier snapshot", exact: true });
+    await selector.click();
+    await page.getByRole("option", { name: /^Revision 1 · \d/ }).click();
+    await compared.locator("ins").getByText("Second step", { exact: true }).waitFor();
+    await selector.click();
+    await page.getByRole("option", { name: /^Revision 1 · Edit/ }).click();
+    await compared.locator("ins").getByText("Second step", { exact: true }).waitFor({ state: "detached" });
+    await page.close();
+    page = await visit();
+    expect(await page.getByRole("region", { name: "New since you last looked" }).count()).toBe(0);
+  } finally { await context.close(); await browser.close(); cli(["host", "stop"]); rmSync(root, { recursive: true, force: true }); }
+}, 30_000);

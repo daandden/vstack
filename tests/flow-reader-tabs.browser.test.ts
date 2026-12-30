@@ -33,6 +33,7 @@ function cli(args: string[], input?: object, cwd = root) {
 
 const submit = (flow: string, stage: string, items: object[], cwd = root) => cli(["submit", "--flow", flow, "--stage", stage], { version: 1, items }, cwd);
 const question = (ref: string, title: string, again?: string) => ({
+  short_name: ref,
   ref, title, description: `Choose the ${title} route.`, needs: [{ need: `Understand the ${title} consequence.`, kind: "prose" }],
   brief: decisionBrief(title, { again: again ? "The earlier attempt did not settle this route." : undefined }),
   ...(again ? { again } : {}),
@@ -79,15 +80,15 @@ async function capture(page: Page, name: string, fullPage = false) {
 }
 const hash = (page: Page) => page.evaluate(() => location.hash.slice(1));
 
-test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar", async () => {
+test("a 34-Stage Flow keeps one needs-you pill and working menus beside a wrapping title", async () => {
   const title = "Regional rollout for the European production environment and the service catalogue";
   const work = "Decide the production rollout order for the European availability zones";
   const project = join(root, "regional-service-catalogue");
   mkdirSync(project);
   git(project, "init", "-q");
-  const openStage = (args: string[]) => cli(["open", ...args], undefined, project);
+  const openStage = (args: string[]) => cli(["open", "--status", "Reviewing the change.", ...args], undefined, project);
   const send = (s: { flow: string; stage: string }, items: object[]) => submit(s.flow, s.stage, items, project);
-  const opened = openStage(["--skill", "implement", "--title", title, "--ticket", "571"]);
+  const opened = openStage(["--skill", "implement", "--title", title, "--goal", "Check the release before shipping.", "--ticket", "571"]);
   send(opened, [{
     kind: "wayfinder",
     tickets: [{ id: "571", title: work, url: "https://tracker.example.test/issues/571", state: "claimed", blockers: [] }],
@@ -113,7 +114,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
     const ticket = i < 4 ? String(572 + i) : i % 2 === 0 ? "577" : undefined;
     const st = openStage(["--skill", "research", "--flow", opened.flow, "--parent", opened.stage, ...(ticket ? ["--ticket", ticket] : [])]);
     if (i < 4) send(st, [{ kind: "round", now: `The rollout in zone ${i + 1} needs a dependency decision.`, questions: [question("pending", `Keep the dependency for zone ${i + 1}?`)] }]);
-    if (i >= 5) send(st, [{ kind: "stage", state: "finished" }]);
+    if (i >= 5) send(st, [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
     return st;
   });
   const page = await browser.newPage({ viewport: { width: 800, height: 768 } });
@@ -123,8 +124,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
     const bar = page.getByRole("navigation", { name: "Flow navigation", exact: true });
     await waitForReaderLayout(page);
     const overview = bar.getByRole("link", { name: title, exact: true });
-    const allTasks = bar.getByRole("link", { name: "All tasks", exact: true });
-    const pill = bar.getByRole("button", { name: /^Needs you.*of 25$/ });
+    const pill = bar.getByRole("button", { name: /^Needs you · 25$/ });
     const stages = stagesButton(page);
     const jump = contentsButton(page);
     expect(await overview.getAttribute("href")).toBe("#overview");
@@ -134,22 +134,23 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
       expect(box!.width).toBeGreaterThanOrEqual(12);
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(36);
+      expect(box!.y + box!.height).toBeLessThanOrEqual((await bar.boundingBox())!.height);
     };
     const assertBarFits = async () => {
-      expect(await bar.evaluate(el => el.getBoundingClientRect().height)).toBe(36);
-      for (const target of [allTasks, overview, pill, stages, jump, bar.getByRole("button", { name: "Reader", exact: true })]) await assertFits(target);
+      expect(await overview.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect((await pill.boundingBox())!.y).toBeLessThan(16);
+      for (const target of [overview, pill, stages, jump, bar.getByRole("button", { name: "Reader", exact: true })]) await assertFits(target);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     };
     expect(await bar.getByText(work, { exact: true }).isVisible()).toBe(true);
-    expect(await page.locator(`#${open.retry}`).getByText("Answer in the omp picker", { exact: true }).isVisible()).toBe(true);
+    expect(await page.locator(`#${open.retry}`).getByRole("list", { name: "Choices" }).isVisible()).toBe(true);
     await assertBarFits();
     await page.emulateMedia({ colorScheme: "dark" });
     await capture(page, "bar-800-dark");
     await jump.click();
     const queuePanel = page.getByRole("dialog", { name: "Contents", exact: true });
     await queuePanel.waitFor();
-    expect(await queuePanel.getByRole("link").count()).toBe(21);
+    expect(await queuePanel.getByRole("region", { name: "Round 2, open" }).getByRole("link").count()).toBe(21);
     await capture(page, "contents-800-dark");
     await page.keyboard.press("Escape");
     await queuePanel.waitFor({ state: "hidden" });
@@ -166,7 +167,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
     const map = page.getByRole("dialog", { name: "Stages", exact: true });
     const mapStages = map;
     await mapStages.waitFor();
-    expect(await mapStages.getByRole("region", { name: "Needs you" }).getByRole("link").count()).toBe(5);
+    expect(await mapStages.getByRole("link", { name: / needs you · / }).count()).toBe(5);
     await capture(page, "stages-320-dark");
     await page.keyboard.press("Escape");
     await map.waitFor({ state: "hidden" });
@@ -181,18 +182,18 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus in a 36px bar",
   }
 }, 120_000);
 
-test("Stages lists this task, waiting work, and finished Stages by ticket", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Separate finished rollout work"]);
-  const start = (ticket?: string) => cli(["open", "--skill", "research", "--flow", opened.flow, ...(ticket ? ["--ticket", ticket] : [])]);
+test("Stages lists each Stage once, oldest first, and names its ticket", async () => {
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Separate finished rollout work"]);
+  const start = (ticket?: string) => cli(["open", "--status", "Reviewing the change.", "--skill", "research", "--flow", opened.flow, ...(ticket ? ["--ticket", ticket] : [])]);
   const closed = start("501");
-  const closedAgain = cli(["open", "--skill", "implement", "--flow", opened.flow, "--ticket", "501"]);
+  const closedAgain = cli(["open", "--status", "Reviewing the change.", "--skill", "implement", "--flow", opened.flow, "--ticket", "501"]);
   const ticketless = start();
   const ticketTitle = "Verify rollout readiness";
   submit(opened.flow, opened.stage, [{
     kind: "wayfinder",
     tickets: [{ id: "501", title: ticketTitle, url: "https://tracker.example.test/issues/501", state: "resolved", blockers: [] }],
   }]);
-  for (const s of [closed, closedAgain, ticketless]) submit(s.flow, s.stage, [{ kind: "stage", state: "finished" }]);
+  for (const s of [closed, closedAgain, ticketless]) submit(s.flow, s.stage, [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   const waiting = start("502");
   submit(waiting.flow, waiting.stage, [{ kind: "round", now: "The pilot route is ready to review.", questions: [question("ask", "Keep the pilot route?")] }]);
   const page = await browser.newPage();
@@ -204,9 +205,11 @@ test("Stages lists this task, waiting work, and finished Stages by ticket", asyn
     await map.waitFor();
     const pane = map;
     const groups = pane.getByRole("region");
-    expect(await groups.evaluateAll(groups => groups.map(g => g.getAttribute("aria-label")))).toEqual(["This task", "Needs you", "Agent working", `Finished · #501 ${ticketTitle}`, "Finished · no ticket"]);
-    expect(await pane.getByRole("region", { name: "Needs you" }).getByRole("link").getAttribute("href")).toBe(`#${waiting.stage}`);
-    expect(await pane.getByRole("region", { name: `Finished · #501 ${ticketTitle}` }).getByRole("link").evaluateAll(rows => rows.map(r => r.getAttribute("href")))).toEqual([`#${closed.stage}`, `#${closedAgain.stage}`]);
+    expect(await groups.evaluateAll(groups => groups.map(g => g.getAttribute("aria-label")))).toEqual(["This task", "Stages, oldest first"]);
+    const rows = pane.getByRole("region", { name: "Stages, oldest first" }).getByRole("link");
+    expect(await rows.evaluateAll(rows => rows.map(r => r.getAttribute("href")!.slice(1)))).toEqual([opened, closed, closedAgain, ticketless, waiting].map(s => s.stage));
+    expect(await rows.filter({ hasText: ticketTitle }).count()).toBe(2);
+    expect(await pane.getByRole("link", { name: /needs you · Q1$/ }).getAttribute("href")).toBe(`#${waiting.stage}`);
     await pane.locator(`a[href="#${closedAgain.stage}"]`).click();
     await map.waitFor({ state: "hidden" });
     expect(await hash(page)).toBe(closedAgain.stage);
@@ -216,14 +219,14 @@ test("Stages lists this task, waiting work, and finished Stages by ticket", asyn
   }
 }, 120_000);
 
-test("Stage tabs show each Stage's own content in first-publication order under a sticky header", async () => {
-  const a = cli(["open", "--skill", "grill-me", "--title", "Reading by Stage"]);
+test("Stage tabs lead with the open question and answers and Contents follows the page", async () => {
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Reading by Stage"]);
   const first = submit(a.flow, a.stage, [
     { kind: "background", title: "Why tabs", summary: "Context.", sections: [{ heading: "Today", body: "One page." }], sources: ["GLOSSARY.md"] },
     { kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "Keep the first choice?")] },
   ]);
   submit(a.flow, a.stage, [{ kind: "answer", question: first.refs.q1, response: { status: "answered", picks: ["A"] } }]);
-  const b = cli(["open", "--skill", "research", "--flow", a.flow, "--parent", a.stage]);
+  const b = cli(["open", "--status", "Reviewing the change.", "--skill", "research", "--flow", a.flow, "--parent", a.stage]);
   const research = submit(b.flow, b.stage, [doc("doc", "Research findings", 20)]);
   const second = submit(a.flow, a.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q2", "Keep the second choice?")] }]);
   const stageA = a.stage, stageB = b.stage;
@@ -243,11 +246,11 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     await parent.click();
     await shown(page, stageA);
     expect(await selected(page)).toBe(stageA);
-    const fragments = [background, first.refs.q1, second.refs.q2];
+    const fragments = [second.refs.q2, first.refs.q1, background];
     const bodies = page.locator(fragments.map(id => `#${id}`).join(", "));
     expect(await bodies.evaluateAll(els => els.map(el => el.id))).toEqual(fragments);
     const stageJump = await openJump(page);
-    expect(await jumpIds(stageJump)).toEqual([background, first.refs.q1, second.refs.q2]);
+    expect(await jumpIds(stageJump)).toEqual([second.refs.q2, first.refs.q1, background]);
     await page.keyboard.press("Escape");
     await stageJump.waitFor({ state: "hidden" });
 
@@ -269,12 +272,10 @@ test("Stage tabs show each Stage's own content in first-publication order under 
     expect(await selected(page)).toBe("overview");
 
     const overviewIndex = await openJump(page);
-    expect(await jumpIds(overviewIndex)).toEqual(["overview:decisions", "overview:visit-row", "overview:progress-row", "overview:decided"]);
-    await overviewIndex.getByRole("link", { name: "Needs you 1", exact: true }).click();
+    expect(await jumpIds(overviewIndex)).toEqual(["overview:stands", "overview:decided", "overview:progress-row"]);
+    await overviewIndex.getByRole("link", { name: "Where it stands", exact: true }).click();
     await overviewIndex.waitFor({ state: "hidden" });
     expect(await selected(page)).toBe("overview");
-    await page.getByRole("button", { name: /Keep the second choice.*waiting/ }).click();
-    expect(await page.getByRole("link", { name: /^Open Q2 in/ }).isVisible()).toBe(true);
     const reopened = await openJump(page);
     await reopened.getByRole("link", { name: "Progress", exact: true }).click();
     await reopened.waitFor({ state: "hidden" });
@@ -306,21 +307,23 @@ test("Stage tabs show each Stage's own content in first-publication order under 
 
     await page.goto(`${a.live.url}#${second.refs.q2}`);
     await page.locator(`#${second.refs.q2}`).waitFor();
-    await page.keyboard.press("k");
+    await page.keyboard.press("j");
     const ring = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
       const css = getComputedStyle(el);
-      return { stop: el.hasAttribute("data-stop"), width: css.outlineWidth, offset: css.outlineOffset };
+      return { stop: el.closest("[data-stop]")?.id, width: css.outlineWidth, offset: css.outlineOffset };
     });
-    expect(ring.stop).toBe(true);
+    expect(ring.stop).toBe(first.refs.q1);
     expect([ring.width, ring.offset]).toEqual(["2px", "0px"]);
+    await page.keyboard.press("Enter");
+    await page.locator(`#${first.refs.q1}`).getByRole("list", { name: "Choices" }).waitFor();
   } finally {
     await context.close();
   }
 }, 120_000);
 
 test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading destinations", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Long decision history"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Long decision history"]);
   const assumed = (ref: string, decision: string) => ({ kind: "assumed", ref, decision, pick: "Keep the existing choice", why: "The agreed behavior stays unchanged." });
   const first = submit(opened.flow, opened.stage, [
     { kind: "background", ref: "context", title: "Deployment context", summary: "Context.", sections: [{ heading: "Today", body: "One route." }], sources: ["GLOSSARY.md"] },
@@ -333,9 +336,9 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
   const second = submit(opened.flow, opened.stage, [{ kind: "round", now: "The deployment route remains undecided.", questions: [question("retry", "Revisit the deployment route?", first.original)] }]).refs;
   submit(opened.flow, opened.stage, [
     { kind: "answer", question: second.retry, response: { status: "answered", picks: ["A"] } },
-    { kind: "stage", state: "finished", retire: [{ question: first.cross, reason: "Continue in a later Stage." }] },
+    { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], retire: [{ question: first.cross, reason: "Continue in a later Stage." }] },
   ]);
-  const later = cli(["open", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
+  const later = cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
   const third = submit(later.flow, later.stage, [{ kind: "round", now: "The deployment route is settled and the fallback still needs a decision.", questions: [question("retry", "Revisit the fallback?", first.cross)] }]).refs;
   const page = await browser.newPage({ viewport: { width: 800, height: 900 } });
   try {
@@ -348,7 +351,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     await jump.waitFor({ timeout: 3000 });
     const links = jump.getByRole("link");
     expect(await links.evaluateAll(as => as.map(a => a.getAttribute("href")))).toEqual(
-      [first.context, first["first-pick"], first.long, first["third-pick"], second.retry].map(id => `#${id}`),
+      [`${opened.stage}-meaning`, first.long, first.cross, third.retry, second.retry, first["first-pick"], first.context].map(id => `#${id}`),
     );
     expect(await jump.getByRole("link", { name: /Revisit the deployment route/ }).isVisible()).toBe(true);
     expect(await jump.getByRole("link", { name: "Decision evidence", exact: true }).getAttribute("aria-current")).toBe("location");
@@ -356,8 +359,8 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     expect(await formatted.locator("code").innerText()).toBe("evidence");
     expect(await formatted.locator("a").count()).toBe(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    for (const link of [formatted, jump.getByRole("link", { name: "2 decisions the agent made", exact: true })]) {
-      const { height, padding } = await link.evaluate(el => {
+    for (const link of [formatted, jump.getByRole("link", { name: /^Agent decisions/ })]) {
+      const { height, padding } = await link.locator("..").evaluate(el => {
         const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(el);
         return { height: el.getBoundingClientRect().height, padding: [paddingInlineStart, paddingInlineEnd] };
       });
@@ -372,10 +375,10 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
       return code.getBoundingClientRect().left - range.getBoundingClientRect().right;
     });
     expect(gap, "Rendered space between Decision and the inline code").toBeGreaterThan(1);
-    await jump.getByRole("link", { name: "2 decisions the agent made", exact: true }).click();
+    await jump.getByRole("link", { name: /^Agent decisions/ }).click();
     await jump.waitFor({ state: "hidden" });
     expect(await hash(page)).toBe(first["first-pick"]);
-    expect(await page.getByRole("heading", { name: "Keep captured evidence", exact: true }).isVisible()).toBe(true);
+    expect(await page.getByRole("button", { name: /D1 Keep captured evidence/, expanded: true }).isVisible()).toBe(true);
     await trigger.click();
     await page.keyboard.press("Escape");
     await jump.waitFor({ state: "hidden" });
@@ -385,14 +388,14 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     await page.locator(`#${first.cross}`).locator(`a[href="#${third.retry}"]`).first().click();
     await page.locator(`#${third.retry}`).waitFor();
     await trigger.click();
-    expect(await jump.getByRole("link", { name: /Revisit the fallback.*waiting/ }).getAttribute("href")).toBe(`#${third.retry}`);
+    expect(await jump.getByRole("link", { name: /Revisit the fallback.*waits for you/ }).getAttribute("href")).toBe(`#${third.retry}`);
   } finally {
     await page.close();
   }
 }, 120_000);
 
 test("a fresh bare link opens the Flow's current decision queue before choosing a Stage", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Production failover decisions"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Production failover decisions"]);
   const first = submit(opened.flow, opened.stage, [{ kind: "round", now: "The initial failover review is ready.", questions: [
     question("prior", "Keep the existing failover?"),
     question("settled", "Keep the release freeze?"),
@@ -407,31 +410,18 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     question("fresh", "Add the [follow-up report](#report) for `AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion`?"),
   ] }]).refs;
   submit(opened.flow, opened.stage, [{ kind: "answer", question: next.reply, response: { status: "answered", text: "Who receives the alert?" }, reading: { outcome: "question", unresolved: "Name the on-call team." } }]);
-  const research = cli(["open", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
+  const research = cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
   const second = submit(research.flow, research.stage, [{ kind: "round", now: "The retention review needs an owner.", questions: [
     question("retention", "Assign the retention review?"),
   ] }]).refs;
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   try {
     await page.goto(opened.live.url);
-    const decisions = page.getByRole("region", { name: "Needs you · 4", exact: true });
-    await decisions.waitFor({ timeout: 3000 });
+    const named = page.getByRole("link", { name: "Open Grill me Q1" });
+    await named.waitFor({ timeout: 3000 });
+    expect(await named.getAttribute("href")).toBe(`#${next.retry}`);
     expect(await selected(page)).toBe("overview");
     expect(await hash(page)).toBe("");
-    const rows = decisions.getByRole("listitem");
-    const [retry, reply, fresh, retention] = await rows.all();
-    for (const row of [retry!, reply!, fresh!, retention!]) await row.getByRole("button").click();
-    expect(await rows.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual([next.retry, next.reply, next.fresh, second.retention].map(id => `#${id}`));
-    expect(await retention!.getByText("The retention review needs an owner.", { exact: true }).isVisible()).toBe(true);
-    expect(await retry!.getByText("Replica lag crossed the failover threshold.", { exact: true }).isVisible()).toBe(true);
-    expect(await retry!.getByText("Concern", { exact: true }).isVisible()).toBe(true);
-    expect(await reply!.getByText("Your words, still open", { exact: true }).isVisible()).toBe(true);
-    const report = fresh!.getByRole("link");
-    expect(await report.getAttribute("href")).toBe(`#${next.fresh}`);
-    expect(await fresh!.getByRole("button").locator("code").textContent()).toBe("AvailabilityZoneRecoveryConfigurationWithDelayedReplicaPromotion");
-    const time = retry!.locator("time[datetime]");
-    expect(await time.innerText()).toMatch(/just now|\bago$/);
-    expect(Date.parse((await time.getAttribute("datetime"))!)).toBeGreaterThan(0);
     await capture(page, "overview-decisions-1280", true);
     await page.setViewportSize({ width: 320, height: 900 });
     await page.emulateMedia({ colorScheme: "dark" });
@@ -443,19 +433,19 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
     const map = page.getByRole("dialog", { name: "Stages", exact: true });
     const mapStages = map;
     await mapStages.waitFor();
-    expect(await mapStages.getByRole("region", { name: "Needs you" }).getByRole("link").count()).toBe(2);
+    expect(await mapStages.getByRole("link", { name: / needs you · / }).count()).toBe(2);
     await page.keyboard.press("Escape");
     await map.waitFor({ state: "hidden" });
     await capture(page, "overview-decisions-320-dark", true);
     await wideFont.evaluate(el => { el.parentNode?.removeChild(el); });
-    await retry!.getByRole("link").click();
+    await barOf(page).getByRole("button", { name: "Needs you · 4", exact: true }).click();
     await page.locator(`#${next.retry}`).waitFor();
     expect(await selected(page)).toBe(opened.stage);
     expect(await hash(page)).toBe(next.retry);
     await page.keyboard.press("n");
     expect(await hash(page)).toBe(next.reply);
     await page.goBack();
-    await decisions.waitFor();
+    await named.waitFor();
     expect(await hash(page)).toBe("");
     await page.goto(`${opened.live.url}#${research.stage}`);
     await shown(page, research.stage);
@@ -468,7 +458,7 @@ test("a fresh bare link opens the Flow's current decision queue before choosing 
 }, 30_000);
 
 test("with no open question the page opens on Overview", async () => {
-  const a = cli(["open", "--skill", "grill-me", "--title", "Nothing open"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Nothing open"]);
   submit(a.flow, a.stage, [doc("doc", "Settled findings")]);
   const context = await browser.newContext({ viewport: { width: 1280, height: 700 } });
   try {
@@ -477,18 +467,16 @@ test("with no open question the page opens on Overview", async () => {
     await barOf(page).waitFor();
     expect(await selected(page)).toBe("overview");
     expect(await page.locator("#overview").isVisible()).toBe(true);
-    expect(await page.getByRole("heading", { name: /^Needs you ·/ }).count()).toBe(0);
+    expect(await barOf(page).getByRole("button", { name: /^Needs you/ }).count()).toBe(0);
     await page.keyboard.press("g");
     const jump = page.getByRole("dialog", { name: "Contents", exact: true });
     await jump.waitFor();
-    for (const name of ["Progress", "Changed since you last looked", "Decided"]) {
-      expect(await jump.getByRole("link", { name: new RegExp(`^${name}\\b`) }).isVisible()).toBe(true);
-    }
-    await jump.getByRole("link", { name: /^Decided\b/ }).click();
+    expect(await jump.getByRole("link").allTextContents()).toEqual(["Where it stands", "Progress"]);
+    await jump.getByRole("link", { name: "Where it stands" }).click();
     await jump.waitFor({ state: "hidden" });
-    expect(await hash(page)).toBe("overview:decided");
+    expect(await hash(page)).toBe("overview:stands");
     await page.keyboard.press("g");
-    expect(await jump.getByRole("link", { name: /^Decided\b/ }).getAttribute("aria-current")).toBe("location");
+    expect(await jump.getByRole("link", { name: "Where it stands" }).getAttribute("aria-current")).toBe("location");
   } finally {
     await context.close();
   }
@@ -521,7 +509,7 @@ test("old migrated tab fragments open their Stage's tab", async () => {
 }, 120_000);
 
 test("old Topics fragments open the Topics view", async () => {
-  const opened = cli(["open", "--skill", "grill-me", "--title", "Old Topics link"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Old Topics link"]);
   const page = await browser.newPage();
   try {
     for (const fragment of ["overview:topics", "overview:topics-row", "tab-topics"]) {
@@ -532,8 +520,8 @@ test("old Topics fragments open the Topics view", async () => {
   } finally { await page.close(); }
 });
 
-test("n and k keep their place when the preceding question is inside Earlier", async () => {
-  const a = cli(["open", "--skill", "grill-me", "--title", "Tab end"]);
+test("n and j keep their place when the preceding question is inside Earlier", async () => {
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Tab end"]);
   const long = doc("long", "Long findings", 12);
   const round = submit(a.flow, a.stage, [long, { kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "Keep the first choice?"), question("q2", "Keep the second choice?")] }]);
   const { q1, q2 } = round.refs;
@@ -551,7 +539,7 @@ test("n and k keep their place when the preceding question is inside Earlier", a
     expect(visits).toEqual([q1, q2, q1]);
     await page.keyboard.press("n");
     await page.locator(`#${q2}`).getByRole("heading", { name: "Keep the second choice?", exact: true }).waitFor();
-    await page.keyboard.press("k");
+    await page.keyboard.press("j");
     const earlier = page.getByRole("button", { name: /^Earlier in this Stage/ });
     const earlierId = await earlier.evaluate(el => el.id);
     await page.waitForFunction(id => document.activeElement?.id === id, earlierId);
@@ -565,9 +553,9 @@ test("n and k keep their place when the preceding question is inside Earlier", a
 }, 120_000);
 
 test("n stays in the Focused Stage and wraps after Map links, fragments, h, and l", async () => {
-  const a = cli(["open", "--skill", "wayfinder", "--ticket", "410", "--title", "Parallel tickets"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--ticket", "410", "--title", "Parallel tickets"]);
   const first = submit(a.flow, a.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "First route?"), question("q2", "Second route?")] }]).refs;
-  const b = cli(["open", "--skill", "wayfinder", "--ticket", "411", "--flow", a.flow]);
+  const b = cli(["open", "--status", "Reviewing the change.", "--skill", "wayfinder", "--ticket", "411", "--flow", a.flow]);
   const second = submit(b.flow, b.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q1", "Newer first route?"), question("q2", "Newer second route?")] }]).refs;
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
@@ -646,10 +634,10 @@ test("n stays in the Focused Stage and wraps after Map links, fragments, h, and 
 }, 120_000);
 
 test("n stays put and explains when the Focused Stage has no open questions", async () => {
-  const a = cli(["open", "--skill", "wayfinder", "--title", "Settled ticket"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Settled ticket"]);
   const settled = submit(a.flow, a.stage, [doc("doc", "Settled findings"), { kind: "round", now: "The routing options are ready for review.", questions: [question("q", "Settled route?")] }]).refs;
   submit(a.flow, a.stage, [{ kind: "answer", question: settled.q, response: { status: "answered", picks: ["A"] } }]);
-  const b = cli(["open", "--skill", "wayfinder", "--flow", a.flow]);
+  const b = cli(["open", "--status", "Reviewing the change.", "--skill", "wayfinder", "--flow", a.flow]);
   submit(b.flow, b.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q", "Other ticket route?")] }]);
   const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
   try {
@@ -667,24 +655,24 @@ test("n stays put and explains when the Focused Stage has no open questions", as
 }, 120_000);
 
 test("Overview and Topics use Flow-wide n order while Stage tabs keep the existing eligibility rules", async () => {
-  const a = cli(["open", "--skill", "wayfinder", "--title", "Eligible ticket questions"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "wayfinder", "--title", "Eligible ticket questions"]);
   const first = submit(a.flow, a.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [
     question("open", "First open route?"), question("settled", "Settled route?"), question("stale", "Earlier route?"),
   ] }]).refs;
+  submit(a.flow, a.stage, [{ kind: "answer", question: first.settled, response: { status: "answered", picks: ["A"] } }]);
   const again = submit(a.flow, a.stage, [
-    { kind: "answer", question: first.settled, response: { status: "answered", picks: ["A"] } },
     { kind: "round", now: "The routing options are ready for review.", questions: [question("again", "Revised route?", first.stale)] },
   ]).refs.again;
-  const b = cli(["open", "--skill", "wayfinder", "--flow", a.flow]);
+  const b = cli(["open", "--status", "Reviewing the change.", "--skill", "wayfinder", "--flow", a.flow]);
   const newest = submit(b.flow, b.stage, [
     { kind: "topic", title: "Navigation context", summary: "Parallel tickets.", body: "Each ticket has its own Stage.", sources: ["GLOSSARY.md"] },
     { kind: "round", now: "The routing options are ready for review.", questions: [question("q", "Newest route?")] },
   ]).refs.q;
-  const finished = cli(["open", "--skill", "research", "--flow", a.flow]);
+  const finished = cli(["open", "--status", "Reviewing the change.", "--skill", "research", "--flow", a.flow]);
   const retired = submit(finished.flow, finished.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q", "Deferred route?")] }]).refs.q;
   submit(finished.flow, finished.stage, [
     { kind: "close", decisions: [{ question: retired, text: "Deferred until another ticket." }] },
-    { kind: "stage", state: "finished", retire: [{ question: retired, reason: "Deferred until another ticket." }] },
+    { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], retire: [{ question: retired, reason: "Deferred until another ticket." }] },
   ]);
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
@@ -729,10 +717,10 @@ test("Overview and Topics use Flow-wide n order while Stage tabs keep the existi
 }, 120_000);
 
 test("at 360px the bar stays one row without page overflow and fragments clear it", async () => {
-  const a = cli(["open", "--skill", "grill-me", "--title", "Many Stages"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Many Stages"]);
   let last = a;
   for (const skill of ["research", "to-spec", "to-tickets", "code-review", "maintain-app-verification", "open-pr", "babysit"]) {
-    last = cli(["open", "--skill", skill, "--flow", a.flow, "--parent", a.stage]);
+    last = cli(["open", "--status", "Reviewing the change.", "--skill", skill, "--flow", a.flow, "--parent", a.stage]);
     submit(last.flow, last.stage, [doc("doc", `${skill} findings`)]);
   }
   const many = submit(last.flow, last.stage, [doc("long", "Long findings", 20), { kind: "round", now: "The routing options are ready for review.", questions: Array.from({ length: 16 }, (_, i) => question(`q${i}`, `Ship part ${i + 1}?`)) }]).refs;
@@ -767,7 +755,7 @@ test("at 360px the bar stays one row without page overflow and fragments clear i
 }, 120_000);
 
 test("Stages keys move focus without changing the view until the user chooses a row", async () => {
-  const a = cli(["open", "--skill", "research", "--title", "Navigate the Stages"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Navigate the Stages"]);
   const page = await browser.newPage();
   try {
     await page.goto(a.live.url);
@@ -780,9 +768,9 @@ test("Stages keys move focus without changing the view until the user chooses a 
     const rowBox = await topics.boundingBox();
     await page.keyboard.press("j");
     expect(await topics.evaluate(el => {
-      const style = getComputedStyle(el);
+      const style = getComputedStyle(el.parentElement!);
       return [el === document.activeElement, style.outlineWidth, style.outlineOffset];
-    })).toEqual([true, "2px", "0px"]);
+    })).toEqual([true, "1px", "-1px"]);
     expect(await topics.boundingBox()).toEqual(rowBox);
     await page.keyboard.press("k");
     expect(await links.first().evaluate(el => el === document.activeElement)).toBe(true);
@@ -798,7 +786,7 @@ test("Stages keys move focus without changing the view until the user chooses a 
 });
 
 test("Escape returns focus to the Stages trigger after keyboard opening", async () => {
-  const a = cli(["open", "--skill", "research", "--title", "Stages focus return"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Stages focus return"]);
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -822,7 +810,7 @@ test("Escape returns focus to the Stages trigger after keyboard opening", async 
 
 
 test("Map shortcuts ignore editable controls and modified keys", async () => {
-  const a = cli(["open", "--skill", "research", "--title", "Typing with Map"]);
+  const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Typing with Map"]);
   const context = await browser.newContext();
   try {
     const page = await context.newPage();

@@ -6,11 +6,10 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
 import { editStoredFlow } from "./support/flow-store.ts";
-import { actThroughReader } from "./support/reader-agent.ts";
 import { setReaderTheme, useWideReaderFont, waitForReaderLayout } from "./support/reader-layout.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
-const question = (ref: string, again?: string, reason?: string) => ({ ref, brief: decisionBrief(ref, { again: reason }), ...(again ? { again } : {}), title: `Review ${ref}?`, description: `Compare the ${ref} evidence before deciding.`, needs: [{ need: `Read the ${ref} proposal`, kind: "prose" }], options: [{ label: "Keep the recorded evidence", does: `Retains the ${ref} record.`, gains: [`Traceable ${ref} decision`], costs: [`More ${ref} reading`] }] });
+const question = (ref: string, again?: string, reason?: string) => ({ ref, short_name: ref, brief: decisionBrief(ref, { again: reason }), ...(again ? { again } : {}), title: `Review ${ref}?`, description: `Compare the ${ref} evidence before deciding.`, needs: [{ need: `Read the ${ref} proposal`, kind: "prose" }], options: [{ label: "Keep the recorded evidence", does: `Retains the ${ref} record.`, gains: [`Traceable ${ref} decision`], costs: [`More ${ref} reading`] }] });
 
 test("question outcomes keep current readings and direct evidence, choices, and latest-attempt navigation", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-question-outcomes-")));
@@ -33,7 +32,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
   page.on("pageerror", error => errors.push(error.message));
   try {
     writeFileSync(join(root, "evidence.mmd"), "flowchart TD\n  source[Retain source evidence] --> review[Review before choosing]\n");
-    const opened = cli(["open", "--title", "Question outcome navigation", "--skill", "research"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Question outcome navigation", "--skill", "research"]);
     const first = cli(["submit"], [
       { kind: "attachment", ref: "diagram", type: "mermaid", path: "evidence.mmd", origin: "Local fixture", caption: "Decision evidence" },
       { kind: "result", ref: "evidence", shape: "document", title: "Deployment evidence", attachments: ["diagram"], sections: [{ heading: "Assessment", blocks: [{ prose: "Permission needs an explicit decision." }] }] },
@@ -54,6 +53,8 @@ test("question outcomes keep current readings and direct evidence, choices, and 
       { kind: "answer", question: q.corrected, response: { status: "answered", text: "Possibly a technical shaft, not sure <script>alert(1)</script> &amp;" }, reading: { outcome: "resolved", decision: "Proceed with deployment", basis: "Incorrectly inferred permission" } },
       { kind: "answer", question: q.picked, response: { status: "answered", picks: ["A"] } },
       { kind: "answer", question: q.written, response: { status: "answered", text: "Keep the complete audit trail" }, reading: { outcome: "resolved", decision: "Retain the audit trail", basis: "The words settle retention" } },
+    ]);
+    cli(["submit"], [
       ...["headless", "cancelled", "empty", "timed-out"].map(status => ({ kind: "answer", question: q[status], response: { status, ...(status === "empty" ? {} : { picks: ["A"] }) } })),
     ]);
     const reasked = cli(["submit"], [{ kind: "round", now: "The decision evidence is available for review.", questions: [question("reasked-again", q.reasked, "The earlier question has no answer.")] }]).refs["reasked-again"]!;
@@ -63,8 +64,8 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     const summary = (id: string) => page.locator(`#${id}`).getByRole("region", { name: "Current outcome", exact: true });
     await summary(q.corrected).waitFor({ timeout: 5000 });
     expect(await summary(q.corrected).innerText()).toContain("Proceed with deployment");
-    cli(["submit"], [{ kind: "stage", state: "finished", retire: ["headless", "cancelled", "empty", "timed-out", "open"].map(ref => ({ question: q[ref], reason: `The ${ref} decision remains unsettled.` })) }]);
-    cli(["open", "--flow", opened.flow, "--skill", "implement", "--parent", opened.stage]);
+    cli(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], retire: ["headless", "cancelled", "empty", "timed-out", "open"].map(ref => ({ question: q[ref], reason: `The ${ref} decision remains unsettled.` })) }]);
+    cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement", "--parent", opened.stage]);
     const corrected = cli(["submit"], [
       { kind: "reading", ref: "withdrawn", question: q.corrected, reading: { outcome: "ambiguous", unresolved: "Uncertainty is not permission. Ask again before deployment." } },
       { kind: "corrects", target: `${q.corrected}/reading`, replacement: "withdrawn", reason: "The old reading invented permission." },
@@ -76,44 +77,35 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     const article = page.locator(`#${q.corrected}`);
     expect(await article.locator(".answer").innerText()).toContain("Possibly a technical shaft, not sure <script>alert(1)</script> &amp;");
     expect(await article.locator("[data-picked]").count()).toBe(0);
-    expect(await article.getByRole("img", { name: "Decision evidence", exact: true }).count()).toBe(1);
+    expect(await article.getByRole("img", { name: "Decision evidence", exact: true }).count()).toBe(8);
     await page.goto(`${opened.live.url}#${q.corrected}-choices`);
     await article.getByRole("list", { name: "Choices" }).waitFor();
     expect(new URL(page.url()).hash).toBe(`#${q.corrected}-choices`);
     await page.goto(`${opened.live.url}#${q.corrected}-evidence`);
-    const evidence = page.locator(`#${q.corrected}-evidence`);
+    const evidence = page.locator(`#${q.corrected}-context`);
     await evidence.waitFor();
-    expect(await evidence.getAttribute("aria-expanded")).toBe("true");
-    const detail = article.getByRole("button", { name: "Details", exact: true });
     const additionalFigures = article.getByRole("img", { name: "Decision evidence" });
-    expect(await additionalFigures.count()).toBe(1);
-    expect(await article.getByText("The earlier approval screen", { exact: true }).isVisible()).toBe(false);
+    expect(await additionalFigures.count()).toBe(8);
     const bar = page.getByRole("navigation", { name: "Flow navigation", exact: true });
-    const top = await page.locator(`#${q.corrected}-evidence`).evaluate(el => el.getBoundingClientRect().top);
+    const top = await evidence.evaluate(el => el.getBoundingClientRect().top);
     expect(top).toBeGreaterThanOrEqual(await bar.evaluate(el => el.getBoundingClientRect().bottom) - 1);
     await page.reload();
     expect(new URL(page.url()).hash).toBe(`#${q.corrected}-evidence`);
-    expect(await evidence.getAttribute("aria-expanded")).toBe("true");
-    await detail.click();
+    await evidence.waitFor();
     await additionalFigures.first().waitFor();
     expect(await additionalFigures.count()).toBe(8);
     expect(await article.getByText("The earlier approval screen", { exact: true }).isVisible()).toBe(true);
     await summary(q.corrected).getByRole("link", { name: /Latest attempt/ }).click();
     expect(new URL(page.url()).hash).toBe(`#${corrected.refs.retry}`);
-    expect(await summary(corrected.refs.retry).innerText()).toContain("waiting");
+    expect(await summary(corrected.refs.retry).innerText()).toContain("Asked again");
     const retry = page.locator(`#${corrected.refs.retry}`);
-    await retry.getByRole("button", { name: "Details", exact: true }).click();
-    const earlierRow = retry.getByRole("button", { name: /^Earlier attempt/ });
     expect(await retry.getByRole("heading", { level: 2 }).evaluate(el => {
       const css = getComputedStyle(el);
       return [css.fontSize, css.lineHeight];
     })).toEqual(["18px", "24px"]);
-    await actThroughReader(page, "Earlier attempt", "setOpen", true);
-    expect(await earlierRow.getAttribute("aria-expanded")).toBe("true");
+    expect(await retry.getByText("The correction showed the previous words did not settle the decision.", { exact: true }).isVisible()).toBe(true);
     expect(await retry.getByRole("complementary", { name: "Correction notice" }).innerText()).toContain("Proceed with deployment. No longer current.");
-    expect(await retry.getByText("Not a decision", { exact: true }).isVisible()).toBe(true);
-    expect(await retry.getByText("Uncertainty is not permission. Ask again before deployment.", { exact: true }).isVisible()).toBe(true);
-    await retry.getByRole("link", { name: /asked earlier/ }).click();
+    await retry.getByRole("link", { name: /You wrote:/ }).click();
     expect(new URL(page.url()).hash).toBe(`#${q.corrected}`);
     await page.goto(`${opened.live.url}#${q.open}`);
     await page.locator("body").click({ position: { x: 1, y: 1 } });
@@ -154,13 +146,14 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     expect(new URL(page.url()).hash).toBe(`#${branch}`);
     await summary(branch).getByText("You: Keep the recorded evidence", { exact: true }).waitFor();
     await page.goto(`${opened.live.url}#overview`);
-    const decided = page.locator('[id="overview:decided"]');
+    const decided = page.getByRole("region", { name: "Decided so far" });
+    await decided.getByRole("button", { name: /^Research \d+ answers/ }).click();
     await decided.getByText("Agent read your words: Retain the audit trail", { exact: true }).first().waitFor();
     expect(await decided.innerText()).not.toContain("Proceed with deployment");
     cli(["submit"], [{ kind: "answer", question: corrected.refs.retry, response: { status: "answered", picks: ["B"] } }]);
     const timedOutRetry = cli(["submit"], [{ kind: "round", now: "The decision evidence is available for review.", questions: [question("timeout-retry", q["timed-out"], "The earlier picker timed out.")] }]).refs["timeout-retry"]!;
     cli(["submit"], [{ kind: "answer", question: timedOutRetry, response: { status: "answered", picks: ["A"] } }]);
-    cli(["submit"], [{ kind: "stage", state: "finished" }]);
+    cli(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
     await page.goto(`${opened.live.url}#${q.corrected}`);
     await page.reload();
     const correctedOutcome = summary(q.corrected);
@@ -186,7 +179,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     expect(await timedOutOutcome.innerText()).toContain("You: Keep the recorded evidence");
     expect(await timedOutOutcome.getByRole("link", { name: "Latest attempt: Q2 in Implement", exact: true }).getAttribute("href")).toBe(`#${timedOutRetry}`);
     expect(await page.locator(`#${q["timed-out"]}`).innerText()).not.toMatch(/\bOpen\b|Not answered|Still to ask/);
-    cli(["open", "--flow", opened.flow, "--skill", "code-review", "--parent", opened.stage]);
+    cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "code-review", "--parent", opened.stage]);
     const continuation = cli(["submit"], [{ kind: "round", now: "The review will check the question again.", questions: [
       question("continuation", branch, "The latest attempt needs a review in the next Stage."),
     ] }]).refs.continuation!;
@@ -195,6 +188,10 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     await continuationLink.click();
     expect(new URL(page.url()).hash).toBe(`#${continuation}`);
     const overflow = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    const followup = page.locator(`#${continuation}`);
+    expect(await followup.getByRole("link", { name: "You picked: A. Keep the recorded evidence" }).getAttribute("href")).toBe(`#${branch}`);
+    expect(await followup.getByText("New evidence applies to the original question.", { exact: true }).isVisible()).toBe(true);
+    expect(await followup.getByText("The latest attempt needs a review in the next Stage.", { exact: true }).isVisible()).toBe(true);
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
       for (const width of [320, 360, 1280, 2560]) {

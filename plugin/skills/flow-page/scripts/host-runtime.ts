@@ -1,12 +1,10 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { extname } from "node:path";
 import { parseArgs } from "node:util";
-import { allTasksPath, attest, capability, flowUrl, originOf, projectCapability, readerBundle, record, recordPath, same, secrets, version, type HostRecord, type Runtimes } from "./live.ts";
+import { attest, capability, originOf, readerBundle, record, recordPath, same, secrets, version, type HostRecord, type Runtimes } from "./live.ts";
 import { SLUG, view, type State } from "./model.ts";
-import { learning } from "./learning.ts";
 import { hostedStore } from "./store.ts";
-import { allTasks, countOtherWaiting } from "./all-tasks.ts";
 import { writeAtomic } from "./files.ts";
 import { observations, observationVersion, observing } from "./observations.ts";
 import type { Content, PickerPresence, Presence, Versions } from "./host-api.ts";
@@ -148,11 +146,26 @@ async function picker(req: Request): Promise<Response> {
     if (pickers.get(key)?.picker === p.picker) pickers.delete(key);
     return response(JSON.stringify({ ok: true }), 200, { "Content-Type": "application/json" });
   }
+  const current = pickers.get(key);
+  const sameLease = current?.picker === p.picker && current.expires > Date.now();
+  if (p.question !== undefined || p.sequence !== undefined) {
+    if (typeof p.question !== "string" || typeof p.sequence !== "number" || !Number.isSafeInteger(p.sequence) || p.sequence < 1)
+      return response("Invalid picker move.", 400);
+    if (!sameLease || !current.questions.includes(p.question) || p.sequence <= (current.sequence ?? 0))
+      return response("Stale or unrelated picker move.", 409);
+    current.question = p.question;
+    current.sequence = p.sequence;
+    return response(null, 204);
+  }
   if (typeof p.flow !== "string" || !SLUG.test(p.flow) || typeof p.stage !== "string" ||
     !Array.isArray(p.questions) || !p.questions.every(q => typeof q === "string") ||
     !Number.isFinite(p.expires)) return response("Invalid Picker presence.", 400);
   const store = hostedStore(home, p.key);
   if (!store?.read(p.flow)?.stages.some(stage => stage.id === p.stage)) return missing();
+  if (sameLease && current.flow === p.flow && current.stage === p.stage && current.question && p.questions.includes(current.question)) {
+    p.question = current.question;
+    p.sequence = current.sequence;
+  }
   pickers.set(key, p);
   return response(JSON.stringify({ ok: true }), 200, { "Content-Type": "application/json" });
 }
@@ -163,30 +176,6 @@ function readerAsset(req: Request): Response {
   if (!bytes) return missing();
   if (req.method !== "GET" && req.method !== "HEAD") return response("Read-only reader.", 405, { Allow: "GET, HEAD" });
   return response(req.method === "HEAD" ? null : bytes, 200, { "Content-Type": executableMime[extname(path).toLowerCase()] ?? "application/octet-stream" });
-}
-
-function tasks(req: Request, endpoint: "shell" | "content"): Response {
-  const url = new URL(req.url);
-  const m = url.pathname.match(/^\/tasks\/([^/]+)\/([a-f0-9]{64})(\/.*)?$/);
-  if (!m) return missing();
-  let key: string;
-  try { key = decodeURIComponent(m[1]); } catch { return missing(); }
-  if (!same(m[2], projectCapability(secret.read, key))) return missing();
-  if (req.method !== "GET" && req.method !== "HEAD") return response("Read-only host.", 405, { Allow: "GET, HEAD" });
-  if (m[3] === undefined) return response(null, 308, { Location: `${url.pathname}/${url.search}` });
-  if (m[3] !== (endpoint === "shell" ? "/" : "/content")) return missing();
-  const store = hostedStore(home, key);
-  if (!store) return missing();
-  const json = (body: unknown) => response(req.method === "HEAD" ? null : JSON.stringify(body), 200, {
-    "Content-Type": "application/json", "X-Flow-Reader-Generation": readerVersion,
-  });
-  const except = url.searchParams.get("except");
-  if (endpoint === "content" && except !== null) return json({ waitingCount: countOtherWaiting(store.activities(), except) });
-  const summary = allTasks(store.activities(), id => flowUrl(port, secret.read, key, id).slice(origin.length), Date.now());
-  if (endpoint === "content") return json(summary);
-  return response(req.method === "HEAD" ? null : JSON.stringify({ tasks: summary, hostGeneration: instance, readerGeneration: readerVersion }), 200, {
-    "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp,
-  });
 }
 
 async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
@@ -209,32 +198,21 @@ async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
     const observed = observations(store!, key, { flow: { id }, aliases: summary.aliases });
     return response(req.method === "HEAD" ? null : JSON.stringify({
       revision: summary.revision, observationVersion: observationVersion(observed), hostGeneration: instance, readerGeneration: readerVersion,
+      presences: presences(key, id),
     } satisfies Versions), 200, { "Content-Type": "application/json" });
   }
   const s = store?.read(id);
   if (!store || !s || s.flow.id !== id) return missing();
   const json = (body: unknown) => response(req.method === "HEAD" ? null : JSON.stringify(body), 200, { "Content-Type": "application/json" });
-  const progressToken = createHmac("sha256", secret.control).update(`flow-learning-v1\n${key}\n${id}`).digest("hex");
-  if (endpoint === "learning") {
-    const token = req.headers.get("cookie")?.split(";").map((x) => x.trim()).find((x) => x.startsWith("flow_learning="))?.slice(14) ?? "";
-    if (!same(token, progressToken)) return response("Reader permission required.", 401);
-    if (req.method === "POST" && req.headers.get("origin") !== origin) return response("Invalid reader origin.", 403);
-    if (req.method === "POST" && req.headers.get("content-type") !== "application/json") return response("Use application/json.", 415);
-    const result = await learning(store, id, req);
-    return response(JSON.stringify(result.body), result.status, { "Content-Type": "application/json" });
-  }
   if (req.method !== "GET" && req.method !== "HEAD") return response("Read-only host.", 405, { Allow: "GET, HEAD" });
-  if (endpoint === "content" && req.method === "HEAD") return response(null, 200, {
-    "Content-Type": "application/json", Link: `<${allTasksPath(secret.read, key)}>; rel="up"`,
-  });
+  if (endpoint === "content" && req.method === "HEAD") return json(null);
   if (endpoint === "shell" || endpoint === "content") {
     const content = view(s);
     const project = key === "_global" ? "Global" : key.replace(/-[0-9a-f]{6}$/, "");
-    const initial = { ...content, project, questions: [...content.questions.values()], runtimes: await runtimes(s, key), allTasksUrl: allTasksPath(secret.read, key) } satisfies Content;
+    const initial = { ...content, project, questions: [...content.questions.values()], runtimes: await runtimes(s, key), learning: store.readLearning(id) } satisfies Content;
     if (endpoint === "content") return json(initial);
-    return response(req.method === "HEAD" ? null : JSON.stringify({ content: initial, hostGeneration: instance, readerGeneration: readerVersion }), 200, {
+    return response(req.method === "HEAD" ? null : JSON.stringify({ content: initial, presences: presences(key, id), hostGeneration: instance, readerGeneration: readerVersion }), 200, {
       "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp,
-      "Set-Cookie": `flow_learning=${progressToken}; Path=${url.pathname}; HttpOnly; SameSite=Strict; Max-Age=31536000`,
     });
   }
   if (endpoint === "observations") return json(observations(store, key, s));
@@ -242,15 +220,16 @@ async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
   if (endpoint !== "assets") return missing();
   let file: string;
   try { file = decodeURIComponent(m[4].slice(8)); } catch { return missing(); }
-  const a = s.attachments.find((a) => a.availability === "captured" && a.file === file);
+  const a = s.attachments.find((a) => a.availability === "captured" && (a.file === file || a.narrow?.file === file));
   if (!a || !/^[a-f0-9]{64}\/[A-Za-z0-9._-]+$/.test(file)) return missing();
   const path = store.asset(id, file);
   if (!path) return missing();
   const media = ["image", "video", "svg"].includes(a.type);
+  const name = a.narrow?.file === file ? a.narrow.name : a.name!;
   return response(req.method === "HEAD" ? null : Bun.file(path), 200, {
     "Content-Type": mime[extname(path)] ?? "application/octet-stream",
     "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
-    ...(!media ? { "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(a.name!)}` } : {}),
+    ...(!media ? { "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}` } : {}),
   });
 }
 
@@ -302,7 +281,7 @@ function start(fetch: (req: Request) => Response | Promise<Response>) {
 }
 
 export const host: FlowHost = {
-  start, hello, hold, picker, readerAsset, flow, allTasks: tasks, missing,
+  start, hello, hold, picker, readerAsset, flow, missing,
   storage() { return response(JSON.stringify({ storage: "sqlite" }), 200, { "Content-Type": "application/json" }); },
   failure(error: unknown) { return (error as NodeJS.ErrnoException).code === "ENOENT" ? missing() : response("Flow presentation is unavailable. The committed Flow content is unchanged.", 500); },
   stop() { setTimeout(shutdown, 50); return response("Stopping."); },

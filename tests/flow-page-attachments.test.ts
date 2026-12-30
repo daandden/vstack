@@ -4,7 +4,7 @@ import { renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { storedFolder } from "./support/flow-store.ts";
 import { flowContent } from "./support/flow-client.ts";
-import { flowPageFixture, CODE, PNG, attachment, round, question, contribution } from "./support/flow-page-fixture.ts";
+import { attachment, change, CODE, contribution, flowPageFixture, PNG, question, round } from "./support/flow-page-fixture.ts";
 
 const fixture = flowPageFixture();
 const { run, openFlow, submit, show, observed, put, bytesOf } = fixture;
@@ -133,6 +133,35 @@ test("every attachment type keeps its caption, origin, captured revision, and av
   const after = check();
   expect(after.folder).not.toBe(before.folder);
   expect(after.snap.attachments).toEqual(before.snap.attachments);
+});
+
+test("a Mermaid attachment captures its optional narrow drawing or refuses both drawings together", () => {
+  const { flow } = openFlow();
+  const wide = "flowchart LR\n  a[Read] --> b[Reply]";
+  const narrow = "flowchart TD\n  a[Read] --> b[Reply]";
+  put("wide.mmd", wide);
+  put("pane.mmd", narrow);
+  put("broken.mmd", "flowchart LR\n  a[Unclosed");
+  const send = (fields: object) => contribution(attachment("shot", "mermaid", fields), doc("guide"));
+  const before = observed();
+  for (const fields of [{ path: "wide.mmd", narrow_path: "broken.mmd" }, { unavailable: "Not captured", narrow_path: "pane.mmd" }]) {
+    for (const command of ["validate", "submit"]) {
+      const refused = run([command], { session: "s-1", stdin: send(fields) });
+      expect(refused.code).toBe(1);
+      expect(refused.stderr).toMatch(/broken.mmd|narrow_path/);
+      expect(observed()).toEqual(before);
+    }
+  }
+  const stdin = contribution(attachment("shot", "mermaid", { path: "wide.mmd", narrow_path: "pane.mmd" }),
+    attachment("bare", "mermaid", { path: "wide.mmd" }), doc("guide", { attachments: ["bare"] }));
+  expect(run(["validate"], { session: "s-1", stdin }).code).toBe(0);
+  expect(observed()).toEqual(before);
+  const submitted = run(["submit"], { session: "s-1", stdin });
+  expect(submitted.code).toBe(0);
+  const [pair, bare] = show(flow).attachments;
+  expect(pair).toMatchObject({ revision: sha(wide), narrow: { revision: sha(narrow), file: `assets/${sha(narrow)}/pane.mmd` } });
+  expect(bare.revision).toBe(sha(wide));
+  expect(bare.narrow).toBeUndefined();
 });
 
 test.each([
@@ -273,7 +302,7 @@ test("a Result keeps what it captured when its sources change, until a new revis
   expect(bytesOf(flow, refs.shot)).toEqual(PNG);
 
   const sections = doc("doc").sections.map((sec: any, i: number) => (i === 1 ? { ...sec, blocks: [{ figure: "shot-2" }, ...sec.blocks.slice(1)] } : sec));
-  const second = submit("s-1", attachment("shot-2", "image", { path: "shot.png" }), { ...doc("doc"), sections, revises: refs.doc });
+  const second = submit("s-1", attachment("shot-2", "image", { path: "shot.png" }), { ...doc("doc"), sections, revises: refs.doc, change: change() });
   expect(second.stderr).toBe("");
   expect(second.json.refs.doc).toBe(refs.doc);
   const snap = show(flow);
@@ -315,7 +344,7 @@ test.each([
   ["an attachment no Result shows", () => [attachment("a", "file", { unavailable: "none" })], "attached to no Result"],
   ["an attachment with both a path and a reason", () => shown(attachment("a", "file", { path: "media/page.png", unavailable: "none" })), "unavailable"],
   ["an unknown attachment type", () => shown(attachment("a", "hologram", { unavailable: "none" })), "hologram"],
-  ["a revision of a Result that does not exist", () => [prose("Fact.", { revises: "result-9" })], "result-9"],
+  ["a revision of a Result that does not exist", () => [prose("Fact.", { revises: "result-9", change: change() })], "result-9"],
 ])("%s is refused precisely with no partial write", (_, items, names) => {
   openFlow("s-1");
   writeFileSync(join(dirname(fixture.cwd), "outside.png"), PNG);
@@ -346,11 +375,11 @@ test("a Result captured from a tracker or commit revision must name its new revi
   openFlow("s-1");
   const first = submit("s-1", prose("Fact.", { canonical: { tracker: "daandden/vstack#267", revision: "2026-10-28T08:00:00Z" } })).json;
   const before = observed();
-  const r = submit("s-1", prose("Fact, revised.", { revises: first.refs.doc }));
+  const r = submit("s-1", prose("Fact, revised.", { revises: first.refs.doc, change: change() }));
   expect(r.code).toBe(1);
   expect(r.stderr).toContain("daandden/vstack#267");
   expect(observed()).toEqual(before);
-  const ok = submit("s-1", prose("Fact, revised.", { revises: first.refs.doc, canonical: { tracker: "daandden/vstack#267", revision: "2026-10-29T08:00:00Z" } }));
+  const ok = submit("s-1", prose("Fact, revised.", { revises: first.refs.doc, change: change(), canonical: { tracker: "daandden/vstack#267", revision: "2026-10-29T08:00:00Z" } }));
   expect(ok.stderr).toBe("");
   expect(show(first.flow).stages[0].results[0].revisions.map((x: any) => x.canonical.revision)).toEqual(["2026-10-28T08:00:00Z", "2026-10-29T08:00:00Z"]);
 });

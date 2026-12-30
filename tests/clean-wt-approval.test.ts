@@ -92,7 +92,7 @@ test("Flow offers one-line remove batches before keep batches without changing w
       return { path, fingerprint };
     }));
 
-  const opened = flow(["open", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root);
+  const opened = flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root);
   expect(opened.code).toBe(0);
   const { flow: flowId, stage } = JSON.parse(opened.stdout);
   for (const [roundIndex, round] of output.rounds.entries()) {
@@ -173,7 +173,7 @@ test("Flow receipt labels distinguish names with invisible characters without ch
   expect(planned.code).toBe(0);
   const [round] = JSON.parse(planned.stdout).rounds;
 
-  const opened = flow(["open", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root);
+  const opened = flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root);
   expect(opened.code).toBe(0);
   const { flow: flowId, stage } = JSON.parse(opened.stdout);
   const published = flow(["submit", "--flow", flowId, "--stage", stage, "-"], root, round.contribution);
@@ -202,7 +202,7 @@ test("the native confirmation identifies same-named checkouts beside their uncha
   const planned = plan(input, root);
   expect(planned.stderr).toBe("");
   const [round] = JSON.parse(planned.stdout).rounds;
-  expect(flow(["open", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root).code).toBe(0);
+  expect(flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root).code).toBe(0);
   const published = flow(["submit", "-"], root, round.contribution);
   expect(published.stderr).toBe("");
   const { ask, refs } = JSON.parse(published.stdout);
@@ -237,7 +237,7 @@ test("a receipt without the investigated facts on its own checkboxes cannot auth
   const [round] = JSON.parse(planned.stdout).rounds;
   const args = ["check-form", join(root, "investigation.json"), round.question_ref, join(root, "receipt.json")];
   writeFileSync(args[1], JSON.stringify(input));
-  expect(flow(["open", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root).code).toBe(0);
+  expect(flow(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "clean-wt", "--title", "Cleanup approval fixture"], root).code).toBe(0);
   const published = flow(["submit", "-"], root, round.contribution);
   expect(published.stderr).toBe("");
   const receipt = JSON.parse(published.stdout);

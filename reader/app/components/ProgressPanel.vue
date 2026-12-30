@@ -25,6 +25,9 @@ const taskLine = computed(() => {
   return [`${done} of ${work} done`, ...(active ? [`${active} active`] : []), ...(blocked ? [`${blocked} blocked`] : []), ...(skipped ? [`${skipped} skipped or not applicable`] : [])].join(", ");
 });
 const blockerText = (id: string) => lists.value.blockers.get(id)?.text ?? id;
+const blockers = computed(() => p.value.blockers.filter(b => !f.value.waiting.covered.has(b.id)).map(blocker => ({
+  blocker, tasks: [...new Set(blocker.tasks)].flatMap(id => lists.value.tasks.get(id) ?? []),
+})));
 const kinds = { "code-host": "Code host", ci: "CI", git: "Git" } as const;
 const checksAndPRs = ["code-host", "ci"] as const;
 const now = useReadingClock();
@@ -62,6 +65,16 @@ function provenance(kind: keyof Observations) {
         <template v-if="stamp">{{ label }} {{ formatTime(stamp.time) }}, <ReaderLink :href="`#${stamp.stage}`">{{ stageLabel(stamp.stage) }}</ReaderLink></template>
       </p>
       <ul v-if="p.reached?.evidence.length" class="bullets"><li v-for="e in p.reached.evidence" :key="e" v-html="inline(e)" /></ul>
+    </ReaderFold>
+    <ReaderFold v-for="{ blocker, tasks } in blockers" :id="`${blocker.id}-details`" :key="blocker.id" :toggle-id="blocker.id" reveal-on-link :label="blocker.text"
+      :count="blocker.resolved ? 'cleared' : 'blocked'" :state="blocker.resolved ? 'cleared' : 'unresolved'" class="progress-detail">
+      <dl class="blocker-details">
+        <dt>{{ blocker.resolved ? "Waited for" : "Waiting for" }}</dt><dd v-html="inline(blocker.text)" />
+        <template v-if="blocker.resolved"><dt>Cleared by</dt><dd v-html="inline(blocker.resolved.text)" /></template>
+        <template v-else-if="blocker.user"><dt>Steps</dt><dd><ReaderLink :href="`#${blocker.id}-action`">{{ blocker.user.title }}</ReaderLink></dd></template>
+        <template v-if="tasks.length"><dt>Holds up</dt><dd><template v-for="(task, i) in tasks" :key="task.id">{{ i ? ", " : "" }}<ReaderLink :href="`#${task.id}`">{{ task.title }}</ReaderLink></template></dd></template>
+        <dt>Reported</dt><dd>By the agent, <time :datetime="blocker.opened" :title="eventTime(blocker.opened)">{{ readingAge(Date.parse(blocker.opened), now) }}</time></dd>
+      </dl>
     </ReaderFold>
     <ol v-if="p.tasks.length" class="tasks list-none">
       <li v-for="t in p.tasks" :key="t.id" :data-task="t.state" :data-blocked="t.blocked_by.length ? '' : undefined">
@@ -129,6 +142,9 @@ function provenance(kind: keyof Observations) {
 .progress-detail :deep([data-slot="collapsible-trigger"]) { padding-inline-start: var(--indent); }
 .progress-detail :deep([data-slot="collapsible-trigger"] > .fold-label) { color: var(--color-subtext1); }
 .progress-detail :deep(.fold-chevron) { display: none; }
+.blocker-details { display: grid; grid-template-columns: min(7rem, 32%) minmax(0, 1fr); row-gap: var(--spacing-1); align-items: baseline; overflow-wrap: anywhere; }
+.blocker-details > dt { color: var(--color-subtext0); font-size: var(--text-small); }
+.blocker-details time { color: inherit; font: inherit; }
 #observations { margin-block: var(--spacing-3) var(--spacing-2); padding-inline-start: var(--indent); }
 #observations .progress-source { margin: 0; line-height: var(--spacing-control); }
 .observation-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); min-block-size: var(--spacing-control); color: var(--color-subtext1); }

@@ -53,7 +53,7 @@ For a long run without enrollment, only the main agent posts interim progress th
 `out://` is available by default in the interactive TUI, or in any session with `out.enabled` set. Print, RPC, and ACP sessions refuse writes by default. If a write is refused or unavailable, continue the run, stop posting through `out://` for that run, and put its progress in the final reply. An enrolled run keeps progress on the Flow page only.
 
 1. Discover the Flow through [Find a Flow](#find-a-flow). Use the extension's `--session` and `--agent` on every command. Save the caller's binding and Stage before a nested run. A binding belongs to one project, session, and agent, never the globally last active Stage.
-2. Open one Stage before the run's first contribution or ask. Use `open --skill <name> --flow <flow>` on an open Flow, adding `--parent <caller-stage>` for a nested run or continuation of finished work and `--ticket <id>` for ticket work. A closed Flow requires explicit `reopen --skill <name> --flow <flow>` with those same context flags. Only after discovery proves no matching modern or supported historical Flow exists, start one with `open --skill <name> --title <title>`. Its optional `--slug` has 3 to 5 words.
+2. Open one Stage before the run's first contribution or ask. On every `open` and `reopen`, pass `--status <sentence>` to say what the agent is doing or has done. Add `--verdict <text>` for a short verdict such as "Do not merge yet." Use `open --skill <name> --flow <flow> --status <sentence>` on an open Flow, adding `--parent <caller-stage>` for a nested run or continuation of finished work and `--ticket <id>` for ticket work. A closed Flow requires explicit `reopen --for <purpose> --skill <name> --flow <flow> --status <sentence>` with those same context flags. Only after discovery proves no matching modern or supported historical Flow exists, start one with `open --skill <name> --title <title> --goal <goal> --status <sentence>`. Write the goal in plain words, separate from the short title. Its optional `--slug` has 3 to 5 words.
 3. Publish the run's Results and every real ask through [Submit a contribution](#submit-a-contribution), [The receipt](#the-receipt), and [Every ask in a Flow](#every-ask-in-a-flow). A nested result-producing run owns its own Stage even when its caller has an active Stage. A helper that only supplies evidence returns it to the owning producer without creating a separate run. Pass explicit Flow and Stage ids to parallel workers. Workers return structured results and open questions to their coordinator unless the brief explicitly assigns publication. A run-only verifier returns its machine record without authoring.
 4. On every return, publish the actual outcome. A recoverable blocker leaves the owning Stage in progress; record the blocker and resume that Stage when it clears. Follow [Close the Stage](#close-the-stage) only when the skill's work completes or is deliberately abandoned. Restore the saved caller binding with `bind --flow <flow> --stage <caller-stage>` when that Stage is still in progress. A finished caller cannot accept a new binding or more content. Leave the Flow open unless [Close or reopen the Flow](#close-or-reopen-the-flow) applies.
 
@@ -61,7 +61,7 @@ For a long run without enrollment, only the main agent posts interim progress th
 
 Parallel callers and callers outside an omp session name `--flow <flow> --stage <id>` on every write. Contributions from different Stages commit whole against the latest state. Reading content takes its immutable position at the first successful commit, in submitted item order and declared question order. Answers and Result revisions update their original blocks with history, not duplicate publications. Refusal allocates no positions; replay preserves the committed positions. Content whose publication order was not recorded stays behind an explicit retained-order historical boundary.
 
-`show [--flow <flow>]` prints the Flow's structure: Stages with their labels, states, and open-question counts, rounds, Q numbers, answer states, Results with each entry and the revision that last `changed` it, every link and backlink, its aliases, and its `live` status. Its `reading` separates retained historical references from durable publications with immutable `position` and committing `publication` revision. Its `next` lists actionable questions in navigation order, newest in-progress Stage first, independently of reading order.
+`show [--flow <flow>]` prints the Flow's structure: the recorded goal, Stages with their status sentences, labels, states, and open-question counts, rounds, Q numbers, answer states, Results with each entry and the revision that last `changed` it, every link and backlink, its aliases, and its `live` status. Its `reading` separates retained historical references from durable publications with immutable `position` and committing `publication` revision. Its `next` lists actionable questions in navigation order, newest in-progress Stage first, independently of reading order.
 
 When the Flow has a Matt flow path, `show` also prints its path and current position, derived from the recorded Stages.
 
@@ -88,9 +88,12 @@ Present Flow links only at question handoffs under "Every ask in a Flow", includ
 A Flow is open until it is closed. The skill that runs its last Stage says when the Flow's work is done.
 
 - `close [--flow <flow>]` closes the Flow. Every Stage has to be finished first. A closed Flow takes no new Stage and no content, and its page stays readable. The receipt's `closed` is the close time.
-- `reopen --skill <name> [--flow <flow>] [--parent <stage>] [--ticket <id>]` continues a closed Flow. It records the reopen and opens the new Stage in one step, and binds this session's agent to that Stage, as `open` does. The finished Stages stay as they were. `open --flow` refuses a closed Flow.
+- `stop [--flow <flow>] --why <reason> --kept <what is kept>` closes a Flow because the user stopped the task. Run it only when the user says to stop. Give the user's reason and what is kept, each as a full sentence in plain words. The page shows both after "You stopped this on ...". Unfinished Stages stay unfinished and nothing in the Flow waits on the user. The receipt's `stopped` is the close time. The command refuses a stop that lacks either sentence.
+- `reopen --for <purpose> --skill <name> --status <sentence> [--verdict <text>] [--flow <flow>] [--parent <stage>] [--ticket <id>]` continues a closed Flow. Write the purpose so that it follows "for", such as "a repair". The Overview shows it and says that earlier decisions still count. The command records the reopen and opens the new Stage in one step, and binds this session's agent to that Stage, as `open` does. The finished Stages stay as they were. After a stop, also `bind` each unfinished Stage and continue or finish it. `open --flow` refuses a closed Flow.
 
-`show` prints `open` and the `lifecycle` records, oldest first. The page heading says when the Flow was closed or reopened.
+`show` prints `open` and the `lifecycle` records, oldest first. The status line says when the Flow was closed, stopped, or opened again.
+
+When omp closes your session while your bound Stage is in progress, the extension records the end on that Stage, with the claimed and resolved tickets of its `wayfinder` graph. Without a graph it uses the Stage's active and done tasks whose titles name a ticket, such as `#618 UI SDK skill`. Keep those records current, because the page names the saved tickets. A crash records nothing. The next turn of that session, a `bind`, or a `submit` to the Stage clears the stop. `show` lists each one under the Stage's `stops`.
 
 Scratch cleanup offers a Flow for deletion 15 days after its retention starts. A closed Flow's retention starts at its close. An open Flow's starts at its latest Stage finish once the Flow is settled: every Stage is finished with a recorded finish time, no blocker is open, no task is pending or active, and its End state is `none`, reached, or never requested. A new Stage unsettles the Flow until it finishes. Cleanup keeps any other open Flow while the Flow's project repository exists. Commands find a Flow through the repository they run in, so no command can close a Flow whose repository was deleted or moved. Cleanup offers such an open Flow once its newest activity is 15 days old (ADR 20261210-cleanup-offers-open-flows-whose-project-is-gone). The project counts as gone only when its git common dir, which every authoring write records, no longer exists. A removed worktree alone does not count. The user confirms every deletion. Reading the page, `show`, and `find` never move those dates. The Flow's data and captured files go together. Its id is never used again, so a later command that names it is refused with the report that its content is gone.
 
@@ -105,6 +108,8 @@ To correct a finished Stage's Result or entry, publish ordinary replacement cont
 Submitting the Stage's latest contribution again applies nothing and returns its receipt with `repeated: true`. A later contribution, including failure evidence, ends that replay window. Deduplication does not call `ask`. For lost delivery, follow [Recover an unanswered round](#recover-an-unanswered-round).
 
 ## Validate without publishing
+
+If an older Flow has no goal, submit `{ "kind": "goal", "text": "Find tickets by title." }` with the actual goal. To update the Stage, submit `{ "kind": "status", "sentence": "Two checks failed.", "verdict": "Do not merge yet." }`. The verdict is optional. When no question stays open in that Stage, a Result or revision needs a status sentence already on record or in the same contribution. For an open question, put the sentence in `round.now`.
 
 `validate [<file> | -]` checks the same contribution that `submit` accepts, from a file or stdin. Both commands use the bound Stage, or an explicit `--flow <flow> --stage <id>`. Validation checks against the current Flow, including references, captured files, and revision conflicts. A later concurrent write can change that context before submission.
 
@@ -142,7 +147,7 @@ Read the semantic rules for the kind you are about to publish:
 
 ## The receipt
 
-A submit receipt holds the Flow and Stage ids, the committed `revision`, `live`, `refs` (each ref you gave, mapped to its assigned id), and, when the contribution has a round, `ask`. It does not repeat your content.
+A submit receipt holds the Flow and Stage ids, the committed `revision`, `live`, and `refs` (each ref you gave, mapped to its assigned id). It also holds `ask` for a new round or the questions left blank in a partial send.
 
 `ask.html` is the short form for the picker. Each question has its numbered title, and each option has its lettered label as the control's value. The controls use Flow question ids as names. They are radio buttons unless `multi` calls for checkboxes. A recommended option is checked. When there is no recommendation, nothing is selected. The Decision brief, descriptions, Today facts, figures, and the Flow URL stay off the form.
 
@@ -152,19 +157,15 @@ For dirty checkout approvals, the form also shows the full checkout path, source
 
 ## Every ask in a Flow
 
-Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
+Before writing or revising a Flow question, follow the ten plain-question rules and round checklist in `skill://flow-page/references/reader-needs.md`.
 
-Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
-
-Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
-
-
-This contract applies only to enrolled runs. Outside a Flow, use plain `ask` as the Stage entry rule says. Inside a Flow, every ordinary question follows this sequence:
+This contract applies only to enrolled runs. Outside a Flow, use plain `ask` as the Stage entry rule says. For optional practice in a Flow, use the [Quiz picker](references/interactive-results.md#quiz-picker) instead of a decision round. Every decision follows this sequence:
 
 1. Prepare the complete round under [Reader needs and Visual kinds](references/reader-needs.md), including the Decision brief and any required visuals. Publish it once with CLI `submit`.
 2. If `live.state` is `serving`, fetch the receipt URL's read-scoped `content` endpoint. Verify its Flow id, committed revision, question ids from `ask.questions`, and authored context. A generic successful Nuxt shell response is not proof. A mismatch needs correction before asking. Publication failure still leaves the question unanswered. Host unavailability or `off` does not block a committed question or authorize an answer.
 3. Pass the receipt's `ask.html` unchanged as the `html` argument to ordinary `ask`.
 4. Classify the native result. Record actual answers and non-consent responses separately through CLI `submit`. Record interruptions as evidence, not answers. For lost delivery without a recorded response, follow [Recover an unanswered round](#recover-an-unanswered-round) before committing failure evidence.
+5. If the user answered part of the form, submit the answers together and omit the blank questions. Use the answer receipt's `ask.html` unchanged for the remaining questions. Repeat steps 2 to 5 in the same round. Never publish those blanks as a new round. When the next round is ready too, ask the remaining questions first and publish it in a later contribution.
 
 The extension shows a Flow panel above the composer for a checked `ask` in a bound, interactive main-agent TUI. The panel shows only the clickable live Flow URL, ending in the first asked question's fragment in form order. Ratchet uses the bound Stage's fragment. Several questions in one call share one panel. A retry gets a fresh panel. The link stays out of session entries, model context, compaction, and branch summaries. Write no pre-ask chat link and put no URL in the form.
 
@@ -186,12 +187,14 @@ Use the submitted JSON, not the rendered answer summary. Match each control name
 
 If the result explicitly marks a value as Other, exclude that occurrence from matching even when its words equal a listed option. Copy the marked and unmatched words as returned into `response.text`, alongside any picks for that question. Keep words-only replies separate from the reading below.
 
-Preserve each returned selected-option Note in a Document Result. Link to the question's fragment, name the option by its exact label, and copy the most faithful returned note text. Capture image bytes from the corresponding returned image blocks as [attachments](references/attachments.md) on that Result. Use the note's image markers to associate images with notes. If the bytes are unavailable, record that limit instead of substituting the input file. Notes and images are evidence, not extra picks or answer fields.
+For each selected-option Note, append `{ option, text, reading, images? }` to the answer's `notes`. Map the returned option label to its letter. Copy the returned text exactly. Say what you understood in `reading`. The note never changes the pick. In marker order, put the ids or refs of [image attachments](references/attachments.md) in `images`. Capture bytes from the returned image blocks. If they are missing, record why the image is unavailable instead of substituting the input file.
+
+When the user writes "D2: ask me", find `assumed-2` in `show`. Publish a question with `reopens: "assumed-2"` and its source. For a picker note, record the answer first and set `reopened_by_answer` to that answer's question id. For a chat message, set `reopened_by_message` to the user's exact words and record no answer. Explain what the earlier choice was. Ask it through the picker.
 
 `/tree` re-answer changes omp session history. It does not replace an earlier Flow answer, Note, or attachment. For a new decision on the Flow, use a linked round with `again`.
 
 - `answered`: the user explicitly submitted a pick or their own words for the question. A pick takes no `reading`.
-- `empty`: the user submitted the form without a value for the question. An empty value by itself does not prove submission.
+- `empty`: the user submitted the whole form blank. Record `empty` for each question in that form. An empty value by itself does not prove submission.
 - `cancelled`: the tool reports that the user cancelled the ask. A native Cancel can produce `Ask tool was cancelled by the user` without per-question results. Record cancellation for the unanswered questions in that call. A turn abort or an unrelated error does not prove native Cancel.
 - `timed-out`: the tool flags `timedOut` or reports a timeout. `No answer before the timeout; submitted the form's current values:` introduces automatically returned values. Keep observed listed values in `picks` as non-consent evidence, and preserve other returned data separately. `The ask timed out before the user answered its required fields; no answer was given.` has no values to record.
 - `headless`: no user was asked. Keep any observed recommendation as an assumption, not consent. Stop actions that require user confirmation.
@@ -213,7 +216,9 @@ Only an explicit submitted pick or a resolved reading of submitted words is the 
 
 ## Close the Stage
 
-Submit a `close`. Write each decision as what is now true, in one or two plain sentences, not as the option label. Add `extra` bullets only when they apply: "Unchanged from earlier: ...", "Glossary: ...", and "Headless, not user-confirmed" for a close in a headless run. Then submit `{ "kind": "stage", "state": "finished" }` with its `retire` reasons when the Stage's skill finishes. If a retired question still matters later, ask it in the current Stage with `again`.
+Submit a `close`. Write each decision as what is now true, in one or two plain sentences, not as the option label. Add `extra` bullets only when they apply: "Unchanged from earlier: ...", "Glossary: ...", and "Headless, not user-confirmed" for a close in a headless run.
+
+When the skill finishes, submit a [stage item](references/contributions.md) with `state: "finished"` and a short `result`. If the Stage recorded decisions, include `meaning`, a list of what they mean for the user now. Give a `retire` reason for each question still open. If a retired question still matters later, ask it in the current Stage with `again`.
 
 Finishing a Stage authorizes nothing. Follow the calling skill's action policy. A required explicit user pick still gates its action, while tracker and config writes that the calling skill authorizes proceed without a next-prompt confirmation.
 

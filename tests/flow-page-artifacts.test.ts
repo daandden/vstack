@@ -38,7 +38,7 @@ const contentOf = async (url: string) => (await (await fetch(new URL("content", 
 
 test("an HTML bundle is captured once and runs only on an isolated read-only viewer origin", async () => {
   const home = world();
-  const opened = ok(run(home, ["open", "--skill", "prototype", "--title", "Artifact isolation"]));
+  const opened = ok(run(home, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "prototype", "--title", "Artifact isolation"]));
   writeFileSync(join(root, "checkout.html"), '<!doctype html><button>Buy</button><script src="app.js"></script>');
   writeFileSync(join(root, "app.js"), 'document.querySelector("button").onclick = e => e.target.textContent = "Bought";');
   const sent = ok(submit(home, artifact({ runtime: "html", bundle: { entry: "index.html", files: [{ path: "index.html", source: "checkout.html" }, { path: "app.js", source: "app.js" }] } }), prototype));
@@ -73,7 +73,7 @@ test("an HTML bundle is captured once and runs only on an isolated read-only vie
 
 test("a local app opens its real route only while available; missing backends and terminal artifacts keep their launch steps", async () => {
   const home = world();
-  const opened = ok(run(home, ["open", "--skill", "prototype", "--title", "Runtime availability"]));
+  const opened = ok(run(home, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "prototype", "--title", "Runtime availability"]));
   const app = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
     return new URL(req.url).pathname === "/checkout" ? new Response("<!doctype html><button>Pay</button>", { headers: { "Content-Type": "text/html" } }) : new Response("not found", { status: 404 });
   } });
@@ -101,7 +101,7 @@ test("a local app opens its real route only while available; missing backends an
 
 test("unsafe bundles, nonlocal app routes, and non-artifact prototypes are refused without changing the Flow", () => {
   const home = world();
-  ok(run(home, ["open", "--skill", "prototype", "--title", "Artifact refusals"]));
+  ok(run(home, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "prototype", "--title", "Artifact refusals"]));
   writeFileSync(join(root, "fixture.html"), "<!doctype html><p>Fixture</p>");
   symlinkSync("/etc/hosts", join(root, "escape.html"));
   const before = ok(run(home, ["show"]));
@@ -126,7 +126,7 @@ test("unsafe bundles, nonlocal app routes, and non-artifact prototypes are refus
 
 test("captured figures and option previews survive source changes and serve only registered image bytes", async () => {
   const home = world();
-  const opened = ok(run(home, ["open", "--skill", "grill-me", "--title", "Visual choice"]));
+  const opened = ok(run(home, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Visual choice"]));
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="green"/></svg>';
   writeFileSync(join(root, "choice.svg"), svg);
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
@@ -172,7 +172,7 @@ test("captured figures and option previews survive source changes and serve only
 
 test("a Mermaid diagram source is captured once, satisfies diagram needs, and is served as the stored text", async () => {
   const home = world();
-  const opened = ok(run(home, ["open", "--skill", "grill-me", "--title", "Diagram source"]));
+  const opened = ok(run(home, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Diagram source"]));
   const source = 'flowchart TD\n  a1["Read the page"]:::actor -->|A| a2["Answer the question"]:::ok\n  class a2 ok\n  click a1 callback\n  click a2 href "https://example.com"\n';
   writeFileSync(join(root, "reading.mmd"), source);
   const diagram = { kind: "attachment", ref: "flow", type: "mermaid", caption: "Reading then answering", origin: "Mermaid source reading.mmd", path: "reading.mmd", focus: ["a2"] };
@@ -225,7 +225,7 @@ test.each([
   ["hidden focus", 'agentflow-beta LR\n flow G[Group]@{ view: collapsed }\n C[Child]\n end\n', ["C"], "No visible geometry"],
 ] as const)("submit refuses %s with the export's message and commits none of the contribution", (name, source, focus, message) => {
   const home = world();
-  ok(run(home, ["open", "--skill", "grill-me", "--title", `Figure refusal: ${name}`]));
+  ok(run(home, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", `Figure refusal: ${name}`]));
   try {
     writeFileSync(join(root, "valid.mmd"), "flowchart LR\n Start:::actor --> Done:::ok\n");
     const attachment = { kind: "attachment", ref: "invalid", type: "mermaid", caption: "Figure validation", origin: "Fixture", path: "refused.mmd", ...(focus.length ? { focus } : {}) };
@@ -257,7 +257,7 @@ test.each([
 
 test("the reader shell allows only its own scripts and same-origin resources", async () => {
   const home = world();
-  const opened = ok(run(home, ["open", "--skill", "grill-me", "--title", "Shell policy"]));
+  const opened = ok(run(home, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Shell policy"]));
   const shell = await fetch(opened.live.url);
   const html = await shell.text();
   const policy = Object.fromEntries(shell.headers.get("content-security-policy")!.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));

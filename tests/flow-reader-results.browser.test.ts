@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import type { Learning } from "../plugin/skills/flow-page/scripts/host-api.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const proof = process.env.FLOW_READER_EVIDENCE;
@@ -36,13 +36,13 @@ test("all Results retain compact themed rendering, learning progress and isolate
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light" });
   try {
-    const opened = cli(["open", "--skill", "implement", "--title", "Every Result"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Every Result"]);
     writeFileSync(join(root, "artifact.html"), '<!doctype html><button>Try prototype</button><script src="app.js"></script>');
     writeFileSync(join(root, "app.js"), 'document.querySelector("button").onclick = e => e.target.textContent = "Prototype works";');
     const seeded = cli(["submit"], [
       { kind: "attachment", ref: "app", type: "artifact", caption: "Captured prototype", origin: "Browser fixture", revision: "fixture-1", launch: "Open the captured viewer", runtime: "html", bundle: { entry: "index.html", files: [{ path: "index.html", source: "artifact.html" }, { path: "app.js", source: "app.js" }] } },
       { kind: "result", ref: "cards", shape: "cards", title: "Cards", entries: [{ ...finding, location: undefined }] },
-      { kind: "result", ref: "review", shape: "review", title: "Review", axes: [{ axis: "standards", status: "findings" }, { axis: "spec", status: "clean", reason: "Covered." }, { axis: "blast-radius", status: "unavailable", reason: "No external caller." }], entries: [{ ...finding, axis: "standards" }] },
+      { kind: "result", ref: "review", shape: "review", title: "Review", axes: [{ axis: "standards", status: "findings" }, { axis: "spec", status: "clean", reason: "Covered." }, { axis: "blast-radius", status: "unavailable", reason: "No external caller." }], entries: [{ ...finding, axis: "standards", repair: "not-started" }] },
       { kind: "result", ref: "ledger", shape: "ledger", title: "Ledger", entries: [
         { ref: "claim", claim: "Reconnect keeps answers.", status: "unproven", evidence: "One local run.", missing_proof: "Restart evidence.", consequence: "Do not claim persistence yet." },
         { ref: "confirmed", claim: "Drafts remain during polling.", status: "confirmed", evidence: "Two candidate poll cycles.", missing_proof: "None for polling.", consequence: "Keep the draft on the current page." },
@@ -57,7 +57,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
       { kind: "result", ref: "demo", shape: "prototype", title: "Declarative demo", demo: { values: [{ name: "items", label: "Items", initial: 0 }], states: [{ name: "ready", label: "Ready", description: "You can add an item." }, { name: "full", label: "Full" }], start: "ready", actions: [{ name: "add", label: "Add item", transitions: [{ from: ["ready"], to: "full", set: { items: { add: 1 } } }] }] } },
       { kind: "result", ref: "artifact", shape: "prototype", title: "Isolated artifact", artifact: "app" },
     ]);
-    cli(["submit"], [{ kind: "result", revises: seeded.refs.cards, shape: "cards", title: "Cards", entries: [{ ...finding, location: undefined, impact: "Returning readers keep their answers." }] }]);
+    cli(["submit"], [{ kind: "result", revises: seeded.refs.cards, change: change(), shape: "cards", title: "Cards", entries: [{ ...finding, location: undefined, impact: "Returning readers keep their answers." }] }]);
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -84,8 +84,8 @@ test("all Results retain compact themed rendering, learning progress and isolate
       design.push({ theme,
         quietReset: await reset.evaluate(paint) !== await action.evaluate(paint),
         oneStateLine: Math.abs((await stateName.boundingBox())!.y - (await stateText.boundingBox())!.y) < 8,
-        filledCode: await codeBlocks.first().evaluate(el => getComputedStyle(el).backgroundColor === getComputedStyle(document.body).backgroundColor),
-        uniformDiff: await codeBlocks.last().locator(".add").evaluate(paint) === "rgba(0, 0, 0, 0)",
+        filledCode: await code.locator("figure").first().evaluate(el => getComputedStyle(el).backgroundColor === getComputedStyle(document.body).backgroundColor),
+        distinctDiff: await codeBlocks.last().locator(".add").evaluate(paint) !== await codeBlocks.last().locator(".del").evaluate(paint),
         unsortedMarks: (await table.getByRole("columnheader").allTextContents()).join().includes("↕"),
         rowDividers: await table.locator("tbody tr").first().evaluate(el => getComputedStyle(el.nextElementSibling ?? el).borderTopWidth !== "0px"),
         duplicateFindingLabel: (await review.innerText()).includes("Finding (blocking)"),
@@ -104,11 +104,11 @@ test("all Results retain compact themed rendering, learning progress and isolate
         }
       }
     }
-    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, quietReset: true, oneStateLine: true, filledCode: true, uniformDiff: true, unsortedMarks: false, rowDividers: false, duplicateFindingLabel: false, standaloneSource: false })));
+    expect(design).toEqual(["Light", "Dark"].map(theme => ({ theme, quietReset: true, oneStateLine: true, filledCode: true, distinctDiff: true, unsortedMarks: false, rowDividers: false, duplicateFindingLabel: false, standaloneSource: false })));
     const quizRegion = page.getByRole("region", { name: "Quiz", exact: true });
-    expect(await quizRegion.getByRole("radio", { name: "A real ask" }).isVisible()).toBe(true);
+    expect(await quizRegion.getByText("A real ask", { exact: true }).isVisible()).toBe(true);
     for (const ref of ["cards", "review", "ledger", "table", "document", "code", "timeline", "comparison", "metrics", "quiz", "demo", "artifact"]) expect(await page.locator(`#${seeded.refs[ref]}`).isVisible()).toBe(true);
-    expect(await page.getByRole("table", { name: "Review summary" }).innerText()).toContain("Keep saved answers");
+    expect(await review.innerText()).toContain("Keep saved answers");
     const comparison = page.locator(`#${seeded.refs.comparison}`);
     expect(await comparison.innerText()).toContain("not assessed");
     expect(await comparison.innerText()).toMatch(/chosen:\s*Keep/);
@@ -116,13 +116,12 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await page.locator(`#${seeded.refs.metrics}`).getByRole("cell", { name: /^-2 \(/ }).isVisible()).toBe(true);
     expect(await page.locator(`#${seeded.refs.metrics}`).innerText()).toMatch(/reported better[\s\S]*missing\s+Not measured/);
     expect(await page.locator(`#${seeded.refs.ledger}`).innerText()).toMatch(/L1\s+Reconnect keeps answers\.\s+unproven/);
-    expect(await page.locator(`#${seeded.refs.timeline}`).innerText()).toMatch(/Missing persistence · 10 Nov 10:00\s+failed/);
-    expect(await page.getByRole("table", { name: "Review summary" }).innerText()).toMatch(/Standards\s+findings[\s\S]*blocking[\s\S]*Spec\s+clean[\s\S]*does not apply\s+does not apply/);
-    expect(await page.locator(`#${seeded.refs.review}`).innerText()).toMatch(/F1\s+Keep saved answers/);
+    expect(await page.locator(`#${seeded.refs.timeline}`).innerText()).toMatch(/10 Nov 10:00\s*Missing persistence\s+failed/);
+    expect(await review.innerText()).toMatch(/Must be fixed · 1[\s\S]*not started[\s\S]*Fix: Keep it after reconnecting\.[\s\S]*Spec · clean[\s\S]*Blast radius · unavailable/);
     const code = await page.locator(`#${seeded.refs.code}`).innerText();
-    expect(code).toMatch(/C1\s+answers\.ts\s+line 10\s+· ts/);
-    expect(code).toMatch(/C2\s+answers\.ts\s+diff · 1 change at line 1\s+--- a\/answers\.ts/);
-    for (const ref of ["comparison", "metrics", "review"] as const) {
+    expect(code).toMatch(/answers\.ts\s+10\s*const saved = true;/);
+    expect(code).toMatch(/answers\.ts\s+-\s*const saved = false;\s+\+\s*const saved = true;/);
+    for (const ref of ["comparison", "metrics"] as const) {
       const card = page.locator(`[data-reading="${seeded.refs[ref]}"]`);
       const table = card.getByRole("table");
       const cardBox = (await card.boundingBox())!;
@@ -130,7 +129,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
       expect(tableBox.x - cardBox.x).toBe(16);
       expect(cardBox.x + cardBox.width - tableBox.x - tableBox.width).toBe(16);
     }
-    expect(await page.locator(`#${seeded.refs.code} pre`).first().textContent()).toBe("const saved = true;\n");
+    expect(await page.locator(`#${seeded.refs.code} pre code`).first().textContent()).toBe("const saved = true;");
     expect(await page.locator(`#${seeded.refs["code/source"].replace("/", "-")}-L10`).count()).toBe(1);
     const card = page.locator(`#${seeded.refs.cards}`);
     await card.getByRole("button", { name: /^Compare revisions/ }).press("Enter");
@@ -149,110 +148,30 @@ test("all Results retain compact themed rendering, learning progress and isolate
     await page.frameLocator(`#${seeded.refs.artifact} iframe`).getByRole("button", { name: "Try prototype" }).click();
     expect(await page.frameLocator(`#${seeded.refs.artifact} iframe`).getByRole("button", { name: "Prototype works" }).isVisible()).toBe(true);
     const quiz = page.locator(`#${seeded.refs.quiz}`);
-    for (const [colorScheme, text, correct, incorrect] of [
-      ["light", "oklch(0.492 0.038 279.3)", "oklch(0.625 0.177 140.4)", "oklch(0.692 0.204 42.4)"],
-      ["dark", "oklch(0.817 0.04 272.9)", "oklch(0.858 0.109 142.7)", "oklch(0.824 0.101 52.6)"],
-    ] as const) {
-      const themed = await browser.newContext({ colorScheme });
-      try {
-        await themed.route("**/learning", (route) => route.request().method() === "POST" ? route.abort() : route.continue());
-        const quizPage = await themed.newPage();
-        await quizPage.goto(`${seeded.live.url}#${seeded.refs.quiz}`);
-        await quizPage.waitForFunction(theme => document.documentElement.dataset.theme === theme, colorScheme);
-        const question = quizPage.getByRole("radio", { name: "A real ask" }).locator("xpath=ancestor::form");
-        for (const [option, feedback, color] of [
-          ["A quiz click", /^not yet\b/, incorrect],
-          ["A real ask", /^correct\b/, correct],
-        ] as const) {
-          await question.getByRole("radio", { name: option }).click();
-          await question.getByRole("button", { name: "Check answer" }).click();
-          const status = question.getByRole("status").filter({ hasText: feedback });
-          expect(await status.evaluate(el => getComputedStyle(el).color)).toBe(text);
-          expect(await status.locator(".state-dot").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(color);
-        }
-        expect(await quizPage.getByRole("status").filter({ hasText: "lesson in progress" }).isVisible()).toBe(true);
-      } finally { await themed.close(); }
-    }
-    await page.route("**/learning", (route) => route.request().method() === "POST" ? route.abort() : route.continue());
-    const choice = quiz.locator('form[data-question="authority"]');
-    const numeric = quiz.locator('form[data-question="sum"]');
-    const written = quiz.locator('form[data-question="word"]');
-    const radio = choice.getByRole("radio", { name: "A real ask" });
-    const numberAnswer = numeric.getByRole("textbox", { name: "Answer" });
-    const textAnswer = written.getByRole("textbox", { name: "Answer" });
-    for (const [question, message] of [
-      [choice, "choose an answer"],
-      [written, "enter an answer"],
-      [numeric, "enter a number, such as 5 or 2.5"],
-    ] as const) {
-      const error = question.getByText(message, { exact: true });
-      if (question === numeric) await numberAnswer.fill("about 5");
-      expect(await error.isVisible()).toBe(false);
-      await question.getByRole("button", { name: "Check answer" }).click();
-      await error.waitFor({ timeout: 5000 });
-      const fields = question.getByRole(question === choice ? "radio" : "textbox");
-      for (const field of await fields.all()) {
-        expect(await field.getAttribute("aria-invalid")).toBe("true");
-        expect(await field.getAttribute("aria-describedby")).toBe(await error.evaluate(el => el.closest("[role=alert]")?.id ?? null));
-        expect(await field.getAttribute("aria-describedby")).not.toBeNull();
-      }
-    }
-    expect(await numberAnswer.getAttribute("inputmode")).toBe("decimal");
-    expect(await numberAnswer.inputValue()).toBe("about 5");
-    expect(await quiz.getByText(/Attempts:/).count()).toBe(0);
-    if (proof) {
-      for (const theme of ["Dark", "Light"]) {
-        await setReaderTheme(page, theme);
-        await numberAnswer.focus();
-        const name = `quiz-invalid-${theme.toLowerCase()}`;
-        await quiz.screenshot({ path: join(proof, `${name}.png`) });
-        writeFileSync(join(proof, `${name}.aria.txt`), await quiz.ariaSnapshot());
-      }
-    }
-    await radio.focus();
-    await radio.press("Space");
-    await choice.getByText("choose an answer", { exact: true }).waitFor({ state: "hidden" });
-    expect(await radio.getAttribute("aria-invalid")).not.toBe("true");
-    await radio.press("Enter");
-    await choice.getByRole("status").getByText("correct", { exact: true }).waitFor();
-    await numberAnswer.fill("05.0");
-    await numeric.getByText("enter a number, such as 5 or 2.5", { exact: true }).waitFor({ state: "hidden" });
-    expect(await numberAnswer.getAttribute("aria-describedby")).toBeNull();
-    await numberAnswer.press("Enter");
-    await numeric.getByRole("status").getByText("correct", { exact: true }).waitFor();
-    await textAnswer.fill("Flow");
-    await written.getByText("enter an answer", { exact: true }).waitFor({ state: "hidden" });
-    expect(await textAnswer.getAttribute("aria-invalid")).not.toBe("true");
-    await textAnswer.press("Enter");
-    await written.getByRole("status").getByText("correct", { exact: true }).waitFor();
-    await page.waitForFunction((id) => document.getElementById(id)!.textContent!.includes("3 attempt(s) saved"), seeded.refs.quiz);
-    expect(await quiz.innerText()).toContain("lesson complete");
+    expect(await quiz.locator("input, form, button, textarea").count()).toBe(0);
+    const [choice, sum, word] = seeded.quizzes[0].questions;
+    cli(["submit"], [
+      { kind: "quiz-attempt", question: choice, answer: "ask" },
+      { kind: "quiz-attempt", question: sum, answer: "05.0" },
+      { kind: "quiz-attempt", question: word, answer: "Flow" },
+    ]);
+    await quiz.getByText(/Your answer: 05.0, right/).waitFor();
     await page.goto(`${opened.live.url}#${seeded.refs.quiz}`);
     await page.reload();
     await quiz.waitFor();
-    expect(await quiz.innerText()).toContain("lesson complete");
+    expect(await quiz.innerText()).toContain("Your answer: Flow, right");
     await openEarlierResult(/^Declarative demo\b/);
     expect(await demo.locator("strong").innerText()).toBe("Full");
-    await page.unroute("**/learning");
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await page.waitForFunction((id) => document.getElementById(id)!.textContent!.includes("Progress saved with the Flow."), seeded.refs.quiz);
     cli(["host", "stop"]);
     const resumed = cli(["show", "--flow", opened.flow]);
     await page.reload();
     await quiz.waitFor();
-    expect(await quiz.innerText()).toContain("lesson complete");
-    expect(resumed.revision).toBe(seeded.revision + 1);
-    const fresh = await browser.newContext();
-    try {
-      const restored = await fresh.newPage();
-      await restored.goto(`${opened.live.url}#${seeded.refs.quiz}`);
-      await restored.waitForFunction((id) => document.getElementById(id)?.textContent?.includes("lesson complete"), seeded.refs.quiz);
-      expect(await restored.locator(`#${seeded.refs.quiz}`).innerText()).toContain("Attempts: 1.");
-      const response = await restored.request.get(new URL("learning", opened.live.url).href);
-      expect(response.ok()).toBe(true);
-      const { attempts } = await response.json() as Learning;
-      expect(attempts.find(attempt => attempt.question === "sum")?.answer).toBe("5");
-    } finally { await fresh.close(); }
+    expect(await quiz.innerText()).toContain("Your answer: 05.0, right");
+    expect(resumed.learning.completed).toEqual([{ result: seeded.refs.quiz, revision: 1 }]);
+    const fresh = await browser.newPage();
+    await fresh.goto(`${opened.live.url}#${seeded.refs.quiz}`);
+    await fresh.locator(`#${seeded.refs.quiz}`).getByText(/Your answer: Flow, right/).waitFor();
+    await fresh.close();
     await openEarlierResult(/^Declarative demo\b/);
     await demo.getByRole("button", { name: "Reset", exact: true }).click();
     expect(await demo.locator("strong").innerText()).toBe("Ready");
@@ -261,7 +180,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await capture(page, `dark-${width}`);
     }
-    const stress = cli(["open", "--flow", opened.flow, "--skill", "code-review"]);
+    const stress = cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "code-review"]);
     const adverse = cli(["submit"], [
       { kind: "result", ref: "empty", shape: "review", title: "No findings", axes: [{ axis: "standards", status: "clean", reason: "No standards findings." }, { axis: "spec", status: "skipped", reason: "No acceptance changes." }, { axis: "blast-radius", status: "unavailable", reason: "No external caller." }], entries: [] },
       { kind: "result", ref: "large", shape: "table", title: "Long source paths", columns: ["Source", "Status"], rows: Array.from({ length: 1000 }, (_, i) => ({ ref: `row-${i}`, cells: [`reader/app/components/recorded-review-of-reconnection-and-durable-learning-progress-${i}.vue`, i % 2 ? "Covered" : "Not yet measured"] })) },
@@ -274,7 +193,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await largeRows.count()).toBe(1000);
     await stressStage.getByRole("button", { name: /^Earlier in this Stage/ }).click();
     await openEarlierResult(/^No findings\b/);
-    expect(await page.locator(`#${adverse.refs.empty}`).getByRole("cell", { name: "none", exact: true }).count()).toBe(3);
+    expect(await page.locator(`#${adverse.refs.empty}`).innerText()).toMatch(/Standards · clean[\s\S]*Spec · skipped[\s\S]*Blast radius · unavailable/);
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

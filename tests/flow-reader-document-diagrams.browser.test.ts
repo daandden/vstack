@@ -34,7 +34,7 @@ afterAll(async () => {
 const near = (actual: string, expected: number[]) => actual.match(/\d+/g)!.every((value, i) => Math.abs(Number(value) - expected[i]!) <= 1);
 
 test("Document Mermaid draws through the figure reader with accessible naming, authored paints, and a keyboard Source disclosure", async () => {
-  const opened = cli(["open", "--skill", "implement", "--title", "Document diagrams"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Document diagrams"]);
   const source = [
     "flowchart LR",
     "  a[Mapped paint]:::ok --> b[Fixed paint]",
@@ -56,14 +56,15 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#${submitted.refs.doc}-s1`);
     const diagram = page.getByRole("img", { name: "Checkout decision diagram 1", exact: true });
-    await diagram.locator("svg").waitFor();
+    await diagram.getByText("Fixed paint", { exact: true }).waitFor();
+    expect(await diagram.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const figure = page.locator('[data-shape="document"] .doc-section figure').first();
     expect(await figure.getByRole("button", { name: "Source", exact: true }).count()).toBe(0);
     const enlarge = figure.getByRole("button", { name: "Enlarge figure: Checkout decision diagram 1" });
     await enlarge.press("Enter", { timeout: 4000 });
     const dialog = page.getByRole("dialog", { name: "Checkout decision diagram 1" });
     await dialog.getByRole("img", { name: "Checkout decision diagram 1" }).waitFor();
-    expect(await dialog.getByRole("button", { name: "150%" }).isVisible()).toBe(true);
+    expect(await dialog.getByRole("button", { name: "Zoom figure" }).isVisible()).toBe(true);
     const disclosure = dialog.getByRole("button", { name: "Source", exact: true });
     expect(await disclosure.getAttribute("aria-expanded")).toBe("false");
     await disclosure.press("Enter");
@@ -74,8 +75,10 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     expect(await enlarge.evaluate(el => document.activeElement === el)).toBe(true);
-    expect(await page.locator('[data-shape="document"] .doc-section figure.code[data-language="text"] pre code').textContent()).toBe(plain);
-    expect(await page.locator("figure.code figcaption").innerText()).toBe("text · docs/example.txt:1");
+    expect(await page.locator('[data-shape="document"] .doc-section figure.excerpt[data-language="text"] pre code').allTextContents()).toEqual(plain.split("\n"));
+    expect(await page.locator("figure.excerpt figcaption").innerText()).toBe("docs/example.txt:1");
+    await page.setViewportSize({ width: 880, height: 800 });
+    await diagram.locator("svg").waitFor();
     const paints = () => diagram.evaluate((host) => {
       const root = host.shadowRoot!;
       const canvas = document.createElement("canvas");
@@ -124,7 +127,7 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
 }, 120_000);
 
 test("Document Sankey keeps authored node paints when the shared role pass refuses them", async () => {
-  const opened = cli(["open", "--skill", "implement", "--title", "Document Sankey paint"]);
+  const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Document Sankey paint"]);
   const source = '---\nconfig:\n  sankey:\n    linkColor: target\n    nodeColors:\n      Orders: "#123456"\n      Other: "#654321"\n---\nsankey\n\nOrders,Other,3\n';
   const submitted = cli(["submit"], { version: 1, items: [{
     kind: "result", ref: "doc", shape: "document", title: "Authored Sankey", sections: [{ heading: "Authored endpoints", blocks: [{ code: source, language: "mermaid" }] }],

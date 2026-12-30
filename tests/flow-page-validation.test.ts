@@ -28,7 +28,7 @@ function run(args: string[], input?: unknown) {
   return { code: r.exitCode, json, stderr: r.stderr.toString(), stdout: r.stdout.toString() };
 }
 const open = () => {
-  const r = run(["open", "--skill", "implement", "--title", "Contribution validation"]);
+  const r = run(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Contribution validation"]);
   expect(r.code).toBe(0);
   return r.json;
 };
@@ -162,6 +162,7 @@ test("a re-ask needs a reason even before the previous attempt gets an answer", 
 test("repeated Decision brief text is refused within a round", () => {
   open();
   const question = (which: string, id: number) => ({
+    short_name: which,
     title: `Which owner for ${which}?`, description: `The ${which} service is ready.`,
     needs: [{ need: `Compare ownership of ${which}.`, kind: "prose" }],
     brief: { ...selection, evidence_checked: `The service catalog does not name the ${which} owner.`, unblocks: `Assign the team for Q${id}.`, undo: `Revert the ${which} configuration.` },
@@ -180,8 +181,8 @@ test("the committed brief round-trips and only a recommendation preselects a pic
   const ownerBrief = { ...brief, ...selection };
   const noRecommendation = { no_as_today: "There is no scheduled rollout yet.", unblocks: "Set a rollout window.", undo: "Change the scheduled job before it starts.", no_recommendation: "Neither window has user-traffic measurements.", ask_reason: "undecided-by-evidence", evidence_checked: "The job scheduler has both slots free, and there is no traffic history for either slot." };
   const input = envelope({ kind: "round", now, questions: [
-    { ref: "owner", title: "Which owner?", description: "Both owners are available.", needs, brief: ownerBrief, options: [option("Shared"), { ...option("Local"), recommended: "Owns the release." }] },
-    { ref: "window", title: "Which window?", description: "Choose a time for the rollout.", needs: [{ need: "Compare the rollout times.", kind: "prose" }], brief: noRecommendation, options: [option("Morning"), option("Afternoon")] },
+    { ref: "owner", short_name: "release owner", title: "Which owner?", description: "Both owners are available.", needs, brief: ownerBrief, options: [option("Shared"), { ...option("Local"), recommended: "Owns the release." }] },
+    { ref: "window", short_name: "rollout time", title: "Which window?", description: "Choose a time for the rollout.", needs: [{ need: "Compare the rollout times.", kind: "prose" }], brief: noRecommendation, options: [option("Morning"), option("Afternoon")] },
   ] });
   expect(run(["validate"], input)).toMatchObject({ code: 0, json: { ok: true, diagnostics: [] } });
   const receipt = run(["submit"], input);
@@ -264,7 +265,7 @@ test("validation reports missing, unknown, and invalid fields together, and malf
   open();
   const checked = run(["validate"], envelope(
     { kind: "topic", title: "", body: 4, sources: ["ok", null], unexpected: true },
-    { kind: "stage", state: "pending" },
+    { kind: "stage", state: "pending", result: "Review complete." },
   ));
   expect(checked.code).toBe(1);
   expect(checked.json.diagnostics.map((d: any) => [d.code, d.path])).toEqual([

@@ -8,6 +8,18 @@ export function contentsButton(page: Page) {
   return page.getByRole("navigation", { name: "Flow navigation", exact: true }).getByRole("button", { name: "Contents", exact: true });
 }
 
+export async function openProgress(page: Page) {
+  await contentsButton(page).click();
+  await page.getByRole("dialog", { name: "Contents", exact: true }).getByRole("link", { name: "Progress", exact: true }).click();
+  const row = page.getByRole("button", { name: /^Progress/, expanded: true });
+  await row.waitFor();
+  return row;
+}
+
+export function savedVisit(page: Page) {
+  return page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith("flow-visit:")));
+}
+
 export async function openReader(page: Page) {
   await page.getByRole("button", { name: "Reader", exact: true }).click();
   const reader = page.getByRole("dialog", { name: "Reader", exact: true });

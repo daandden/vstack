@@ -36,7 +36,7 @@ No quizzes, pacing labels, or requests to repeat the explanation. Stop at a natu
 
 ## Step 5. Build the picture on one page
 
-In a Flow, publish the explanation as a Document Result through `flow-page submit`. Use headed `sections` with prose, lists, code with source locations, and numbered citations. Keep citations and inference labels beside the claims. Follow-up ad-hoc answers in this Flow are Documents too, not separate report pages. Revise the same explanation with `revises` when correcting or extending it during this run.
+In a Flow, publish the explanation as a Document Result through `flow-page submit`. Use headed `sections` with prose, lists, code with source locations, and numbered citations. Keep citations and inference labels beside the claims. Follow-up ad-hoc answers in this Flow are Documents too, not separate report pages. Revise the same explanation with `revises` and a `change` when correcting or extending it during this run.
 
 Write each figure's Mermaid in your own context. For three or more moving parts, draw a build-up series of two to four figures. The figures are successive versions of one diagram, not separate diagrams for separate phases. Write the first Mermaid source for the core path. For each later figure, copy the previous figure's Mermaid source. Keep its diagram type, nodes or participants, and connections. Add just one part. Before delivery, compare each pair of consecutive sources to check that the later figure preserves the earlier diagram and adds only one part.
 

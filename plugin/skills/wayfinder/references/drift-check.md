@@ -41,11 +41,7 @@ Publish both tables on the owning Stage, retaining original findings, correction
 
 ## Record a pending creation batch
 
-Write the Flow question so the title and each label stand alone. Explain what changes for the user, not the mechanism. Use at most 60 words across `title`, `description` and `example`. Keep file names, paths, ADR numbers and skill names out of those fields and the labels. Give one concrete example for a new idea.
-
-Give each option one gain and one cost. Mark exactly one `as_today: true` or explain `brief.no_as_today`. Give the recommendation in one line. Say how hard the choice is to undo. Use a deciding figure only to distinguish the options: one captured Pele flowchart, at most six nodes, with each option letter on an arrow of the same style. Settle what you can check yourself. In `round.now`, say what is settled; leave counts and next actor to the reader. A rewrite asks the same decision.
-
-Use `bigger: true` for a choice that takes real work to reverse. Use `clears` for the open or resolved blocker its answer clears. Write what the blocker waits for and how to clear it. A Result figure about a decision shows what was chosen.
+Before writing or revising a Flow question, follow the ten plain-question rules and round checklist in `skill://flow-page/references/reader-needs.md`.
 
 
 If decision collection is blocked, the checker cannot start, returns no usable review, or leaves findings unresolved, keep the affected issues uncreated. Existing own-run infrastructure recovery applies. The check blocks issue creation, not the recording of Flow evidence.
@@ -59,7 +55,7 @@ Before returning blocked, save a Document Result titled `Wayfinder creation batc
 - Applicable decisions, visible assumptions, and unresolved questions, with their sources or Flow question ids. Preserve the distinction between a user's answer and a reading.
 - The actual blocker, reviewer identity, reviewed inputs, and original review or observed checker failure. Link any review Results already on the Stage and retain the corrections and recheck outcome.
 
-Keep the Stage in progress and require a `submit` receipt. To update an existing pending Document, submit a `revise` with `base` set to the saved pending Result's `changed` and `set.summary` set to `Pending creation`, followed by the full Document with `revises`, in one contribution. This preserves history and refuses a stale update. Never replace a competing publication marker or a completed outcome with `Pending creation`.
+Keep the Stage in progress and require a `submit` receipt. To update an existing pending Document, submit a `revise` with `base` set to the saved pending Result's `changed` and `set.summary` set to `Pending creation`, followed by the full Document with `revises`, in one contribution. Give both a `change`. This preserves history and refuses a stale update. Never replace a competing publication marker or a completed outcome with `Pending creation`.
 
 ## Read the Flow
 
@@ -102,9 +98,9 @@ Look for the current `Wayfinder creation batch` Result. Match the recorded draft
 
 1. After review and before any create, reload the current Result if the batch has one. Compare its id, summary, and `changed` to the pending revision used for the review. A completed match returns its saved outcome. Otherwise read current tracker evidence for the proposed issues, including possible existing maps when charting and closed children when continuing. If publication may have started or either read is ambiguous, record the evidence on the owning Stage if it is still in progress and stop without replaying.
 2. Compare the current proposal, applicable decisions, map evidence, and blocker paths against the reviewed inputs. If a relevant input changed and publication has not started, review the changed proposal again. Repeat this verification after the review passes. Do not accept a changed pending revision as reviewed without tying it to the actual review.
-3. For a pending Result, submit a version 1 contribution with `kind: "revise"`, `result` set to its id, `base` set to the Result's `changed` established for the reviewed inputs, and `set.summary` set to `Publishing <attempt id>`. Generate a unique attempt id, such as a UUID, so another writer's contribution cannot match yours and return its receipt as a replay. If the reviewed proposal differs from the saved draft, follow the `revise` item with a full Document revision in the same contribution. Keep the publishing summary and record the reviewed proposal for tracker readback. Require this attempt's successful, non-repeated receipt for the same Flow and Stage. If the revision is stale, the claim is refused, or the receipt is missing or ambiguous, stop. Re-read for evidence only. Do not overwrite the competing attempt or replay issue creation.
+3. For a pending Result, submit a version 1 contribution with `kind: "revise"`, `result` set to its id, `base` set to the Result's `changed` established for the reviewed inputs, and `set.summary` set to `Publishing <attempt id>` and a `change`. Generate a unique attempt id, such as a UUID, so another writer's contribution cannot match yours and return its receipt as a replay. If the reviewed proposal differs from the saved draft, follow the `revise` item with a full Document revision in the same contribution. Keep the publishing summary and record the reviewed proposal for tracker readback. Require this attempt's successful, non-repeated receipt for the same Flow and Stage. If the revision is stale, the claim is refused, or the receipt is missing or ambiguous, stop. Re-read for evidence only. Do not overwrite the competing attempt or replay issue creation.
 4. With the checks current and the receipt in hand when required, start the existing create-then-wire steps. The Result revision guard excludes competing publishers of the same pending batch. It does not lock the tracker or exclude external edits. If publication is interrupted or its outcome is uncertain, retain the marker and record tracker readback on the owning Stage. Do not replay the batch.
 
 ## Complete a saved batch
 
-On success, revise the same Document with `revises` and summary `Completed`. Record the published tracker ids and named references or why no new issues were needed. Submit the revision with the Stage's finish. If no batch Result was saved, finish the Stage after the ordinary Results.
+On success, revise the same Document with `revises`, a `change` and summary `Completed`. Record the published tracker ids and named references or why no new issues were needed. Submit the revision with the Stage's finish. If no batch Result was saved, finish the Stage after the ordinary Results.

@@ -1,39 +1,28 @@
 <script setup lang="ts">
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/vue/collapsible";
-import { current, readerFolds, restoreReadingAnchor, setReaderFold } from "~/composables/navigation";
+import { current, readerFolds, setReaderFold, shortcutEligible } from "~/composables/navigation";
 
-const { id, label, count, quiet, keepCard, toggleId, state, stateDot, revealOnLink, activeStop } = defineProps<{
-  id: string; label: string; count?: string; quiet?: boolean; keepCard?: string; toggleId?: string; state?: string; stateDot?: boolean; revealOnLink?: boolean; activeStop?: string;
+const { id, label, count, quiet, toggleId, state, stateDot, revealOnLink, activeStop } = defineProps<{
+  id: string; label: string; count?: string; quiet?: boolean; toggleId?: string; state?: string; stateDot?: boolean; revealOnLink?: boolean; activeStop?: string;
 }>();
 
-async function change(open: boolean) {
-  const el = keepCard ? document.getElementById(keepCard) : null;
-  const stage = el?.closest<HTMLElement>("[data-tab]");
-  const top = el?.getBoundingClientRect().top;
-  setReaderFold(id, open);
-  if (el && top !== undefined) {
-    await nextTick();
-    if (stage) {
-      stage.style.removeProperty("--stage-scroll-space");
-      const missing = innerHeight - top - (stage.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
-      if (open && missing > 0) {
-        stage.style.setProperty("--stage-scroll-space", `${Math.ceil(missing)}px`);
-      }
-    }
-    restoreReadingAnchor({ el, top });
-  }
+function close(event: KeyboardEvent) {
+  if (!shortcutEligible(event) || !readerFolds.has(id) || !(event.currentTarget as Element).closest("[data-tab]")) return;
+  event.preventDefault();
+  setReaderFold(id, false);
 }
 </script>
 
 <template>
-  <Collapsible :id="id" :open="readerFolds.has(id)" @open-change="change" class="reader-fold" :class="{ 'quiet-fold': quiet }">
-    <CollapsibleTrigger :id="toggleId ?? `${id}-toggle`" :data-stop="quiet || activeStop ? undefined : ''" :data-reload-focus="id" :data-reader-fold-toggle="quiet || revealOnLink ? id : undefined"
+  <Collapsible :id="id" :open="readerFolds.has(id)" @open-change="setReaderFold(id, $event)" class="reader-fold" :class="{ 'quiet-fold': quiet }">
+    <CollapsibleTrigger @keydown.esc.self="close" :id="toggleId ?? `${id}-toggle`" :data-stop="quiet || activeStop ? undefined : ''" :data-reload-focus="id" :data-reader-fold-toggle="quiet || revealOnLink ? id : undefined"
       :aria-current="!quiet && current === (activeStop ?? toggleId ?? `${id}-toggle`) ? 'location' : undefined">
-      <span class="fold-chevron i-lucide-chevron-right" aria-hidden="true" />
+      <slot name="chevron" :open="readerFolds.has(id)"><span class="fold-chevron i-lucide-chevron-right" aria-hidden="true" /></slot>
       <span class="fold-label" :title="label"><slot name="label">{{ label }}</slot></span>
       <span v-if="count" class="fold-count" :data-state="state"><span v-if="state || stateDot" class="state-dot" aria-hidden="true" />{{ count }}</span>
       <slot name="state" />
     </CollapsibleTrigger>
+    <slot name="beside" />
     <CollapsiblePanel keep-mounted :data-reader-fold-panel="id" class="fold-panel">
       <slot />
     </CollapsiblePanel>
@@ -73,6 +62,8 @@ async function change(open: boolean) {
 }
 [data-slot="collapsible-trigger"][aria-current="location"] { background: var(--color-surface0); color: var(--color-text); }
 .fold-count { display: inline-flex; flex: none; align-items: center; gap: 6px; margin-inline-start: var(--indent); color: var(--color-subtext0); font-size: var(--text-small); }
+.reader-fold:not(.quiet-fold) > [data-slot="collapsible-trigger"] > .fold-label { min-inline-size: 50%; }
+.reader-fold:not(.quiet-fold) > [data-slot="collapsible-trigger"] > .fold-count { flex-shrink: 1; overflow-wrap: anywhere; }
 .fold-count[data-state] { color: var(--color-subtext1); }
 .fold-panel { padding-inline-start: var(--indent); }
 .quiet-fold [data-slot="collapsible-trigger"] { font-size: var(--text-small); line-height: var(--leading-small); min-block-size: var(--leading-small); inline-size: fit-content; }

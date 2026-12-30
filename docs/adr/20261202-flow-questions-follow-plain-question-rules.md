@@ -1,5 +1,7 @@
 # Flow questions follow plain-question rules, and validate refuses the countable ones
 
+> Amended by [ADR 20261230-flow-questions-carry-their-full-explanation](20261230-flow-questions-carry-their-full-explanation.md). Rule 3 allows 130 words, rule 4 allows a slash command that the question is about, and rule 6 allows one to three gains and one to three costs.
+
 The user chose this in the `flow-page-ui-rewrite-8e03a6` grill on 2026-11-30, in Grill with docs Q4. It amends [ADR 20261123-flow-questions-require-a-decision-brief](20261123-flow-questions-require-a-decision-brief.md). These are accepted design decisions, not a claim that the implementation is complete.
 
 The page can only show what agents write. Of 83 real questions in the user's Flows, 36 titles made no sense alone, and the median question put 209 words before its choices. The user answered one of them with "what does this even means?". Now every new question follows ten rules:

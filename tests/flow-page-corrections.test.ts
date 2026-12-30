@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { ResultView, snapshot } from "../plugin/skills/flow-page/scripts/model.ts";
 import { ENV } from "./support/fixture.ts";
 import { flowContent } from "./support/flow-client.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-corrections-")));
@@ -31,10 +32,10 @@ function world() {
     expect(run.code).toBe(0);
     return JSON.parse(run.stdout) as T;
   };
-  const opened = ok(["open", "--title", "Correction fixture", "--skill", "research"]);
+  const opened = ok(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Correction fixture", "--skill", "research"]);
   const content = () => flowContent(home, home, opened.flow);
   const shown = () => ok<Snapshot>(["show", "--flow", opened.flow]);
-  const next = () => ok(["open", "--flow", opened.flow, "--skill", "implement"]);
+  const next = () => ok(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"]);
   return { cli, ok, opened, content, shown, next, home };
 }
 const payload = ({ correction: _, corrects: __, entries, ...result }: ResultView) => ({
@@ -43,7 +44,7 @@ const payload = ({ correction: _, corrects: __, entries, ...result }: ResultView
 
 test("later Stages correct whole Results and entries atomically while retaining payloads, positions, and one effective head", () => {
   const w = world();
-  const first = w.ok(["submit"], [document("report", "Original report"), cards, { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [document("report", "Original report"), cards, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   const before = w.content();
   const original = before.stages[0].results.map(payload);
   const positions = before.reading.publications;
@@ -65,7 +66,7 @@ test("later Stages correct whole Results and entries atomically while retaining 
   expect(shown.stages[0].results[1].entries[0].correction?.head.id).toBe(sent.refs.withdrawal);
   expect(shown.stages[1].results[0].corrects[0].target.id).toBe(first.refs.report);
   expect(shown.corrections).toHaveLength(2);
-  w.ok(["submit"], [{ kind: "stage", state: "finished" }]);
+  w.ok(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const last = w.ok(["submit"], [document("final", "Corrected sample and conclusion"), { kind: "corrects", target: sent.refs.replacement, replacement: "final", reason: "A later measurement changes the conclusion." }]);
   shown = w.shown();
@@ -82,7 +83,7 @@ test("later Stages correct whole Results and entries atomically while retaining 
 
 test.each(["missing", "missing/e1", "same-stage", "cycle", "old-replacement", "duplicate"])("invalid correction %s publishes neither replacement nor relation", (failure) => {
   const w = world();
-  const first = w.ok(["submit"], [document("report"), { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [document("report"), { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const target = failure === "same-stage" || failure === "cycle" ? "replacement" : failure.startsWith("missing") ? failure : first.refs.report;
   const replacement = failure === "old-replacement" ? first.refs.report : "replacement";
@@ -95,21 +96,21 @@ test.each(["missing", "missing/e1", "same-stage", "cycle", "old-replacement", "d
 
 test("correction endpoints keep exact snapshots when a replacement is revised, and closed Flows require reopening", () => {
   const w = world();
-  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.ok(["close", "--flow", first.flow]);
   const closed = w.shown();
   expect(w.cli(["submit"], [document("forbidden"), { kind: "corrects", target: first.refs["findings/claim"], replacement: "forbidden", reason: "Closed" }]).code).toBe(1);
   expect(w.shown()).toEqual(closed);
-  w.ok(["reopen", "--flow", first.flow, "--skill", "implement"]);
+  w.ok(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement"]);
   const sent = w.ok(["submit"], [document("replacement", "Published correction"), { kind: "corrects", target: first.refs["findings/claim"], replacement: "replacement", reason: "Withdraw permission." }]);
-  w.ok(["submit"], [{ ...document("revised", "Edited correction"), revises: sent.refs.replacement }]);
+  w.ok(["submit"], [{ ...document("revised", "Edited correction"), revises: sent.refs.replacement, change: change() }]);
   let shown = w.shown();
   const correction = shown.stages[0].results[0].entries[0].correction;
   expect(correction?.target).toMatchObject({ id: first.refs["findings/claim"], revision: 1, anchor: `${first.refs.findings}-e1` });
   expect(correction?.replacement).toMatchObject({ id: sent.refs.replacement, revision: 1, anchor: `${sent.refs.replacement}-r1` });
   expect(shown.stages[1].results[0].history[0].anchor).toBe(`${sent.refs.replacement}-r1`);
   expect(w.content().stages[1].results[0].history[0].title).toBe("Published correction");
-  w.ok(["submit"], [{ kind: "stage", state: "finished" }]);
+  w.ok(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.ok(["close", "--flow", first.flow]);
   shown = w.shown();
   expect(shown.open).toBe(false);
@@ -132,7 +133,7 @@ test("non-Result Correction targets carry their title, with the question's attem
   const q = first.refs.go;
   w.ok(["submit"], [{ kind: "answer", question: q, response: { status: "answered", text: "probably fine" }, reading: { outcome: "resolved", decision: "Proceed", basis: "Read as consent" } }]);
   const again = w.ok(["submit"], [{ kind: "round", now: "The proposal is ready for a decision.", questions: [ask("again", "May work proceed now?", q)] }]);
-  w.ok(["submit"], [{ kind: "answer", question: again.refs.again, response: { status: "answered", picks: ["A"] } }, { kind: "stage", state: "finished" }]);
+  w.ok(["submit"], [{ kind: "answer", question: again.refs.again, response: { status: "answered", picks: ["A"] } }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   w.ok(["submit"], [
     { kind: "reading", ref: "withdrawal", question: q, reading: { outcome: "ambiguous", unresolved: "Uncertainty is not permission." } },
@@ -148,7 +149,7 @@ test("entry replacements and forward refs resolve through the same discovery and
   const w = world();
   const description = w.ok<{ fields: Record<string, unknown> }>(["describe", "corrects"]);
   expect(description).toBeDefined();
-  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const items = [
     { kind: "corrects", target: first.refs["findings/claim"], replacement: "findings/claim", reason: "The earlier finding is withdrawn." },
@@ -164,7 +165,7 @@ test("entry replacements and forward refs resolve through the same discovery and
 
 test("competing Stage writers publish exactly one successor and no losing replacement", async () => {
   const w = world();
-  const first = w.ok(["submit"], [document("original"), { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [document("original"), { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   const stages = [w.next().stage, w.next().stage];
   const before = w.shown();
   const commands = stages.map((stage, i) => {
@@ -187,20 +188,20 @@ test("competing Stage writers publish exactly one successor and no losing replac
 
 test("an appended replacement entry keeps its captured edit after later focused revisions", () => {
   const w = world();
-  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const container = w.ok(["submit"], [cards]);
   const entry = { ref: "withdrawal", title: "Withdrawn claim", label: "Correction", blocking: false, impact: "No permission established", action: "Ask again if needed", evidence: "The raw evidence does not settle the decision." };
   const sent = w.ok(["submit"], [
-    { kind: "revise", result: container.refs.findings, add: [entry] },
+    { kind: "revise", result: container.refs.findings, change: change(), add: [entry] },
     { kind: "corrects", target: first.refs["findings/claim"], replacement: `${container.refs.findings}/withdrawal`, reason: "The earlier claim overstated the evidence." },
   ]);
   const replacement = sent.refs[`${container.refs.findings}/withdrawal`];
-  w.ok(["submit"], [{ kind: "revise", result: replacement, base: sent.revision, set: { title: "Clarified withdrawal" } }]);
+  w.ok(["submit"], [{ kind: "revise", result: replacement, change: change(), base: sent.revision, set: { title: "Clarified withdrawal" } }]);
   const relation = w.shown().stages[0].results[0].entries[0].correction;
   expect(relation?.replacement).toMatchObject({ id: replacement, revision: 1, edit: sent.revision, changed: sent.revision, anchor: `${container.refs.findings}-r1-edit${sent.revision}-e2` });
   expect(w.content().stages[1].results[0].history.at(-1)?.entries[1].title).toBe("Withdrawn claim");
   const before = w.shown();
-  expect(w.cli(["submit", "--flow", first.flow, "--stage", w.opened.stage], [{ kind: "revise", result: first.refs.findings, base: first.revision, set: { title: "Forbidden mutation" } }]).code).toBe(1);
+  expect(w.cli(["submit", "--flow", first.flow, "--stage", w.opened.stage], [{ kind: "revise", result: first.refs.findings, change: change(), base: first.revision, set: { title: "Forbidden mutation" } }]).code).toBe(1);
   expect(w.shown()).toEqual(before);
 });

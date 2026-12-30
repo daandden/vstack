@@ -9,6 +9,7 @@ import { actThroughReader } from "./support/reader-agent.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const question = (ref: string, title: string, previous?: { id: string; reason: string }) => ({
+  short_name: ref,
   ref, title, description: `Read the ${ref} evidence before choosing.`, needs: [{ need: `Review the ${ref} evidence`, kind: "prose" }],
   brief: decisionBrief(ref, { again: previous?.reason }),
   ...(previous ? { again: previous.id } : {}),
@@ -35,10 +36,90 @@ async function fixture() {
   return { home, cli, browser, async close() { await browser.close(); cli(["host", "stop"]); rmSync(root, { recursive: true, force: true }); } };
 }
 
+test("finished rows open through the agent bridge and only show recorded facts", async () => {
+  const f = await fixture();
+  try {
+    const flow = f.cli(["open", "--status", "Reading the policy.", "--goal", "Choose the archive.", "--skill", "research", "--title", "Storage policy"]);
+    f.cli(["submit"], [{ kind: "stage", state: "finished", result: "The policy is public." }]);
+    const page = await f.browser.newPage();
+    page.setDefaultTimeout(4000);
+    await page.goto(`${flow.live.url}#${flow.stage}`);
+    await page.getByLabel("Catch-up").getByText("The policy is public.").waitFor();
+    expect(await page.getByText("What it means now").filter({ visible: true }).count()).toBe(0);
+    const next = f.cli(["open", "--flow", flow.flow, "--skill", "implement", "--status", "Reviewing policy."]);
+    const { first } = f.cli(["submit"], [
+      { kind: "background", title: "Privacy policy", summary: "Only owners can write.", sections: [{ heading: "Scope", body: "Every archive." }], sources: ["Signed policy"] },
+      { kind: "round", now: "Choose the policy.", questions: [question("first", "Keep the archive?")] },
+    ]).refs;
+    f.cli(["submit"], [
+      { kind: "answer", question: first, response: { status: "answered", text: "Can it be local?" }, reading: { outcome: "question", unresolved: "Check local storage." } },
+      { kind: "round", now: "Local storage works.", questions: [question("again", "Keep a local archive?", { id: first, reason: "We checked disk capacity." })] },
+      { kind: "answer", question: "again", response: { status: "answered", text: "Yes, keep it local." }, reading: { outcome: "resolved", decision: "Store it locally.", basis: "keep it local" } },
+      { kind: "stage", state: "finished", result: "Store it locally.", meaning: ["The owner keeps the files."] },
+    ]);
+    await page.goto(`${flow.live.url}#${next.stage}`);
+    await page.reload();
+    await page.getByRole("button", { name: /^Q1 Keep a local archive/ }).waitFor();
+    await actThroughReader(page, "Q1 Keep a local archive?", "setOpen", true);
+    expect(await page.getByText("We checked disk capacity.", { exact: true }).filter({ visible: true }).count()).toBe(1);
+    await actThroughReader(page, "Options at that time", "setOpen", true);
+    expect(await page.getByRole("list", { name: "Choices" }).getByText("Preserves the again evidence.").isVisible()).toBe(true);
+    await actThroughReader(page, "Background", "setOpen", true);
+    expect(await page.getByText("Only owners can write.", { exact: true }).isVisible()).toBe(true);
+  } finally { await f.close(); }
+}, 120_000);
+
+test("a finished Stage keeps its outcome and links later changes without losing open rows", async () => {
+  const f = await fixture();
+  try {
+    const flow = f.cli(["open", "--status", "Reading the policy.", "--goal", "Choose the archive.", "--skill", "research", "--title", "Retention"]);
+    const { store, policy } = f.cli(["submit"], [
+      { kind: "assumed", ref: "policy", decision: "Who can read?", pick: "Only the owner", why: "The draft is private." },
+      { kind: "round", now: "The policy is ready.", questions: [question("store", "Keep a local copy?")] },
+    ]).refs;
+    f.cli(["submit"], [
+      { kind: "answer", question: store, response: { status: "answered", picks: ["A"] } },
+      { kind: "stage", state: "finished", result: "Use a local archive.", meaning: ["Copy the data before moving."] },
+    ]);
+    const page = await f.browser.newPage({ viewport: { width: 400, height: 800 } });
+    page.setDefaultTimeout(3500);
+    const response = await page.goto(`${flow.live.url}#${flow.stage}`);
+    expect(await response!.text()).toContain("Copy the data before moving.");
+    const status = page.getByLabel("Catch-up");
+    await status.getByText("Use a local archive.").waitFor();
+    const summary = page.getByRole("region", { name: "What it means now" });
+    await summary.getByText("Copy the data before moving.").waitFor();
+    await actThroughReader(page, "Agent decisions", "setOpen", true);
+    await actThroughReader(page, "D1 Who can read?", "setOpen", true);
+    const decision = page.getByRole("button", { name: /D1 Who can read.*Only the owner/ });
+    await decision.focus();
+    const next = f.cli(["open", "--status", "Reviewing ownership.", "--flow", flow.flow, "--skill", "implement"]);
+    const { replacement, retry } = f.cli(["submit"], [
+      { kind: "assumed", ref: "replacement", decision: "Who can read?", pick: "The team", why: "Shared work." },
+      { kind: "corrects", target: policy, replacement: "replacement", reason: "The team needs access." },
+      { kind: "round", now: "Check cloud storage.", questions: [question("retry", "Keep a shared copy?", { id: store, reason: "The first copy stays on one Mac." })] },
+    ]).refs;
+    await summary.locator(`a[href="#${retry}"]`).waitFor();
+    expect(await summary.locator(`a[href="#${replacement}"]`).innerText()).toContain("The team needs access.");
+    expect(await summary.innerText()).toContain("Copy the data before moving.");
+    expect(await page.getByText("Use a local archive.", { exact: true }).filter({ visible: true }).count()).toBe(1);
+    expect(await decision.getAttribute("aria-expanded")).toBe("true");
+    expect(await decision.evaluate(el => el === document.activeElement)).toBe(true);
+    await summary.locator(`a[href="#${retry}"]`).click();
+    await page.locator(`#${next.stage} #${retry}`).getByRole("list", { name: "Choices" }).waitFor();
+    f.cli(["submit"], [{ kind: "answer", question: retry, response: { status: "answered", picks: ["A"] } }]);
+    await page.goto(`${flow.live.url}#${flow.stage}`);
+    await status.getByText("Use a local archive.").waitFor();
+    expect(await summary.innerText()).toContain("Copy the data before moving.");
+    await summary.locator(`a[href="#${replacement}"]`).click();
+    await page.locator(`#${replacement}`).getByText("The team", { exact: true }).waitFor();
+  } finally { await f.close(); }
+}, 120_000);
+
 test("a Stage reads like one block per round with the intervening Result and declared Q order intact", async () => {
   const f = await fixture();
   try {
-    const opened = f.cli(["open", "--skill", "research", "--title", "Choosing a retention route"]);
+    const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Choosing a retention route"]);
     const first = f.cli(["submit"], [{ kind: "round", now: "The signed source and its audit copy are ready for review.", questions: [question("retention", "Retain the signed source?"), question("audit", "Keep an audit copy?")] }]);
     const second = f.cli(["submit"], [result("report", "Evidence between the asks"), { kind: "round", now: "The evidence report is available after the first round.", questions: [question("owner", "Wait for the owner?"), question("retry", "Retain the signed source this time?", { id: first.refs.retention, reason: "The first ask preceded the evidence report and has no answer." })] }]);
     const shown = f.cli(["show", "--flow", opened.flow]);
@@ -49,11 +130,13 @@ test("a Stage reads like one block per round with the intervening Result and dec
     const split = await f.browser.newPage();
     await split.goto(`${opened.live.url}#${round2.id}`);
     const activeStage = split.getByRole("region", { name: "Research", exact: true });
-    await activeStage.getByRole("heading", { name: /^Round 2 · / }).waitFor();
-    expect(await activeStage.getByRole("button", { name: /^Q3 Wait for the owner/ }).isVisible()).toBe(true);
+    const owner = activeStage.locator(`#${second.refs.owner}`);
+    await owner.getByRole("heading", { name: "Wait for the owner?" }).waitFor();
+    await owner.getByRole("link", { name: /^Q1/ }).click();
     const card = activeStage.locator(`#${second.refs.retry}`);
+    await card.getByRole("link", { name: /^Q3/ }).waitFor();
     expect(await card.getByRole("heading", { name: "Retain the signed source this time?" }).isVisible()).toBe(true);
-    expect(await card.getByRole("region", { name: "Current outcome" }).getByText("Q1", { exact: true }).isVisible()).toBe(true);
+    expect(await card.getByRole("region", { name: "Current outcome" }).getByText("Q1 · Asked again", { exact: true }).isVisible()).toBe(true);
     await split.close();
     f.cli(["submit"], [
       ...[first.refs.audit, second.refs.owner, second.refs.retry].map(question => ({ kind: "answer", question, response: { status: "answered", picks: ["A"] } })),
@@ -80,7 +163,7 @@ test("a Stage reads like one block per round with the intervening Result and dec
 test("folded questions show their own decision provenance and earlier attempts point to the latest ask", async () => {
   const f = await fixture();
   try {
-    const opened = f.cli(["open", "--skill", "research", "--title", "Reviewing decision history"]);
+    const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Reviewing decision history"]);
     const q = f.cli(["submit"], [{ kind: "round", now: "The source records and publication route are ready for review.", questions: [
       question("picked", "Keep a copy of the signed source?"),
       question("words", "Keep the audit trail?"),
@@ -96,6 +179,8 @@ test("folded questions show their own decision provenance and earlier attempts p
       { kind: "answer", question: q.picked, response: { status: "answered", picks: ["A"] } },
       { kind: "answer", question: q.words, response: { status: "answered", text: "Keep the `full` audit trail.\n  [No redaction](https://example.test/review)." }, reading: { outcome: "resolved", decision: "Retain every audit entry", basis: "The note says to keep all entries." } },
       { kind: "answer", question: q.concern, response: { status: "answered", text: "Will this publish private details?" }, reading: { outcome: "concern", unresolved: "Check which fields would become public." } },
+    ]);
+    f.cli(["submit"], [
       { kind: "answer", question: q.timed, response: { status: "timed-out", picks: ["A"] } },
       { kind: "answer", question: q.cancelled, response: { status: "cancelled", picks: ["A"] } },
       { kind: "answer", question: q.empty, response: { status: "empty" } },
@@ -105,8 +190,8 @@ test("folded questions show their own decision provenance and earlier attempts p
       question("retry", "Publish the route with private fields removed?", { id: q.concern, reason: "The reader raised a concern about publishing private details." }),
       question("retry-note", "Send a redacted note?", { id: q.unsettled, reason: "The original note did not receive an answer before redaction." }),
     ] }]).refs;
-    f.cli(["submit"], [{ kind: "stage", state: "finished", retire: [q.timed, q.cancelled, q.empty, q.headless, q.retired, first.retry, first["retry-note"]].map(question => ({ question, reason: "Deferred to a later Stage." })) }]);
-    const later = f.cli(["open", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
+    f.cli(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], retire: [q.timed, q.cancelled, q.empty, q.headless, q.retired, first.retry, first["retry-note"]].map(question => ({ question, reason: "Deferred to a later Stage." })) }]);
+    const later = f.cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
     const latest = f.cli(["submit"], [{ kind: "round", now: "The earlier Stage deferred publication. The privacy check is complete.", questions: [question("latest", "Publish after the privacy review?", { id: first.retry, reason: "The review was still pending when the earlier Stage finished." })] }]).refs.latest;
     const page = await f.browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.goto(`${opened.live.url}#${opened.stage}`);
@@ -114,8 +199,8 @@ test("folded questions show their own decision provenance and earlier attempts p
     await stage.waitFor();
     for (const [ref, status] of Object.entries({
       picked: "You: Keep the record", words: "Agent read your words: Retain every audit entry",
-      concern: "Your words, still open · asked again", timed: "retired · not answered: timed out", cancelled: "retired · not answered: cancelled",
-      empty: "retired · not answered: empty", headless: "retired · not answered: nobody was asked", retired: "retired", unsettled: "not settled",
+      timed: "retired · not answered: timed out", cancelled: "retired · not answered: cancelled",
+      empty: "retired · not answered: empty", headless: "retired · not answered: nobody was asked", retired: "retired",
     })) {
       const row = stage.locator(`#${q[ref]}`);
       const summary = row.getByRole("button", { name: /^Q\d/ }).first();
@@ -129,14 +214,21 @@ test("folded questions show their own decision provenance and earlier attempts p
     const summary = picked.getByRole("button", { name: /^Q1 Keep a copy of the signed source/ });
     await summary.focus();
     await page.keyboard.press("Enter");
-    expect(await picked.getByText("A. Keep the record", { exact: true }).filter({ visible: true }).isVisible()).toBe(true);
+    expect(await picked.getByRole("list", { name: "Choices" }).getByRole("heading", { name: /Keep the record.*your pick/ }).isVisible()).toBe(true);
     await page.keyboard.press("Space");
     expect(await picked.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
     const words = stage.locator(`#${q.words}`);
     await actThroughReader(page, "Q2 Keep the audit trail?", "setOpen", true);
     const rawWords = words.getByText("Keep the `full` audit trail.", { exact: false }).filter({ visible: true });
     expect(await rawWords.textContent()).toBe("Keep the `full` audit trail.\n  [No redaction](https://example.test/review).");
-    await stage.locator(`#${q.concern}`).getByRole("button", { name: /^Q3 Publish the route now/ }).click();
+    expect(await stage.getByRole("button", { name: /^Q3 / }).count()).toBe(1);
+    const deferred = stage.getByRole("button", { name: /^Q9 Send a redacted note.*asked twice/ });
+    await deferred.click();
+    await stage.getByRole("link", { name: "Q9 (attempt 1)", exact: true }).click();
+    expect(await stage.locator(`#${q.unsettled}`).innerText()).toContain("asked again before an answer was recorded");
+    await actThroughReader(page, "Q3 Publish the route with private fields removed?", "setOpen", true);
+    await stage.getByRole("link", { name: "Q3 (attempt 1)", exact: true }).click();
+    expect(await stage.locator(`#${q.concern}`).innerText()).toContain("Will this publish private details?");
     const link = stage.locator(`#${q.concern}`).getByRole("link", { name: /Latest attempt.*Implement/ });
     expect(await link.getAttribute("href")).toBe(`#${latest}`);
     await link.focus();
@@ -157,23 +249,27 @@ async function capture(page: Page, name: string) {
   writeFileSync(join(proof, `${name}.aria.txt`), await page.getByRole("main").ariaSnapshot());
 }
 
-test("adjacent Assumed picks share one folded row without swallowing a Result or its later neighbours", async () => {
+test("finished decisions share one list after the rounds and preserve Result, Correction and reopening links", async () => {
   const f = await fixture();
   try {
-    const opened = f.cli(["open", "--skill", "research", "--title", "Testing Stage history links"]);
+    const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Testing Stage history links"]);
     const assumed = (ref: string, decision: string) => ({ kind: "assumed", ref, decision, pick: `Keep ${ref} for now`, why: "This provisional choice can be undone." });
     const longTitle = "Retain notes for customer-feedback-from-enterprise-onboarding-and-production-deployment-audits";
+    const source = f.cli(["submit"], [
+      { kind: "round", now: "Check the archive.", questions: [question("check", "Keep the archive?")] },
+      { kind: "answer", question: "check", response: { status: "answered", picks: ["A"] } },
+    ]).refs.check;
     const q = f.cli(["submit"], [
       assumed("archive", longTitle), assumed("verification", "Keep Đặng Thị Ngọc Hân's notes"),
       result("proved", "Evidence between the agent decisions"),
       assumed("separate", "Use a second review"),
-      { kind: "round", now: "The evidence is available to revisit the verification notes.", questions: [{ ...question("reopen", "Revisit the verification notes?"), reopens: "verification", results: ["proved"] }] },
+      { kind: "round", now: "The evidence is available to revisit the verification notes.", questions: [{ ...question("reopen", "Revisit the verification notes?"), reopens: "verification", reopened_by_answer: source, results: ["proved"] }] },
     ]).refs;
     f.cli(["submit"], [
       { kind: "answer", question: q.reopen, response: { status: "answered", picks: ["A"] } },
-      { kind: "stage", state: "finished" },
+      { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] },
     ]);
-    f.cli(["open", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
+    f.cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
     const corrected = f.cli(["submit"], [
       assumed("corrected", "Require an archive review"),
       { kind: "corrects", target: q.archive, replacement: "corrected", reason: "The archive needs another review." },
@@ -184,29 +280,29 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await page.goto(`${opened.live.url}#${opened.stage}`);
     const stage = page.getByRole("region", { name: "Research", exact: true });
     await stage.waitFor();
-    const batches = stage.getByRole("button", { name: /^\d+ decisions? the agent made/ });
-    expect(await batches.count()).toBe(2);
-    expect(await batches.first().innerText()).toContain("2 decisions the agent made");
-    const separate = stage.getByRole("button", { name: /^1 decision the agent made/ });
-    expect(await separate.isVisible()).toBe(true);
-    expect(await stage.getByText("Not your answers. To reopen one, name it in a picker note.").filter({ visible: true }).count()).toBe(0);
+    const decisions = stage.getByRole("button", { name: /^Agent decisions/ });
+    expect(await decisions.count()).toBe(1);
+    expect(await decisions.innerText()).toContain("3");
     const report = stage.getByRole("button", { name: /^Evidence between the agent decisions/ });
     const reportTop = () => report.evaluate(el => el.getBoundingClientRect().top + scrollY);
     const before = await reportTop();
-    expect(await batches.first().evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeLessThan(before);
-    expect(await separate.evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeGreaterThan(before);
-    const first = stage.getByRole("heading", { name: longTitle });
-    const second = stage.getByRole("heading", { name: "Keep Đặng Thị Ngọc Hân's notes" });
+    expect(await decisions.evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeGreaterThan(before);
+    const first = stage.getByRole("button", { name: `D1 ${longTitle}` });
+    const second = stage.getByRole("button", { name: "D2 Keep Đặng Thị Ngọc Hân's notes" });
     expect(await first.isVisible()).toBe(false);
     expect(await second.isVisible()).toBe(false);
     await capture(page, "stage-folded-1280");
-    await actThroughReader(page, "2 decisions the agent made", "setOpen", true);
+    await actThroughReader(page, "Agent decisions", "setOpen", true);
     expect(await first.isVisible()).toBe(true);
     expect(await second.isVisible()).toBe(true);
-    expect(await reportTop()).toBeGreaterThan(before);
-    expect(await stage.getByRole("heading", { name: "Use a second review" }).isVisible()).toBe(false);
-    await separate.click();
-    expect(await stage.getByRole("heading", { name: "Use a second review" }).isVisible()).toBe(true);
+    expect(await reportTop()).toBe(before);
+    const third = stage.getByRole("button", { name: /^D3 Use a second review.*Keep separate for now/ });
+    await third.press("Enter");
+    expect(await third.getAttribute("aria-expanded")).toBe("true");
+    await third.press("Escape");
+    expect(await third.getAttribute("aria-expanded")).toBe("false");
+    expect(await third.evaluate(el => el === document.activeElement)).toBe(true);
+    await first.click();
     const warning = stage.locator(`#${q.archive}`).getByRole("complementary", { name: "Correction notice" });
     expect(await warning.innerText()).toContain("Do not rely on this one.");
     await actThroughReader(page, "Show what revision 1 said", "setOpen", true);
@@ -218,7 +314,7 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await replacement.getByRole("link", { name: /^Assumed:/ }).click();
     expect(new URL(page.url()).hash).toBe(`#${q.archive}`);
     expect(await first.isVisible()).toBe(true);
-    await stage.locator(`#${q.verification}`).getByRole("link", { name: "Reopened in Q1" }).click();
+    await stage.locator(`#${q.verification}`).getByRole("link", { name: "Research Q2" }).click();
     expect(new URL(page.url()).hash).toBe(`#${q.reopen}`);
     const reopen = stage.locator(`#${q.reopen}`);
     expect(await reopen.getByRole("list", { name: "Choices" }).isVisible()).toBe(true);
@@ -238,7 +334,7 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await choices.waitFor();
     expect(new URL(deepLink.url()).hash).toBe(`#${q.reopen}-choices`);
     await deepLink.goto(`${opened.live.url}#${opened.stage}-assumed`);
-    await deepLink.getByRole("heading", { name: longTitle }).waitFor();
+    await deepLink.getByRole("button", { name: `D1 ${longTitle}`, expanded: true }).waitFor();
     expect(new URL(deepLink.url()).hash).toBe(`#${opened.stage}-assumed`);
     const noOverflow = () => deepLink.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 0);
     for (const theme of ["light", "dark"] as const) {
@@ -274,7 +370,7 @@ test("a migrated Stage keeps retained order, one boundary notice, and old round 
       { type: "answer", question: "legacy-q", other: "Keep the archive under its old name.", id: "legacy-answer" },
     ].map(record => JSON.stringify(record)).join("\n") + "\n");
     const migrated = f.cli(["migrate", legacy]);
-    const modern = f.cli(["submit", "--flow", migrated.flow, "--stage", "legacy"], [result("modern", "Current evidence")]);
+    const modern = f.cli(["submit", "--flow", migrated.flow, "--stage", "legacy"], [{ kind: "status", sentence: "The current evidence is ready." }, result("modern", "Current evidence")]);
     const shown = f.cli(["show", "--flow", migrated.flow]);
     expect(shown.reading.historical.map((block: { id: string }) => block.id)).toEqual(["legacy-background", "legacy-q"]);
     expect(shown.reading.publications[0]).toMatchObject({ id: modern.refs.modern, position: 1 });

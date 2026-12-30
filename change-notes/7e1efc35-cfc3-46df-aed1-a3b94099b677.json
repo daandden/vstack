@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "The Flow page has a new design, and it shows only the current task. Every view starts with the goal and one line that says what you must do, or that nothing waits on you. The All tasks page is gone. Links to a Flow still work (#753).",
+    "A question shows its full explanation without folds, with its pictures, its numbers, and what came of your earlier answers. Each option lists up to three pros and three cons.",
+    "The page follows the question on screen in the omp-tools Ask card. You can read ahead in a round, go back, and change a pick before you send. If you send only some answers, the next form asks the rest.",
+    "Only the letters that you picked turn yellow, and your exact words stay beside the agent's reading. Write \"D2: ask me\" in a picker note or in chat to get agent decision D2 back as a question.",
+    "The Overview shows where the task stands, what changed since your last visit, and what is decided. A shipped task starts with what you have now. Press `m` for the Stages, `g` for the contents of the view, and `n` for the next open question.",
+    "A running Stage shows what the agents do now and which ticket waits for which. A stuck Stage lists the steps for you. If omp closes before the work is done, or if you stop the task, the page says so and names what is kept.",
+    "Results start with the outcome. Reviews lead with the merge verdict, comparisons give a reason for each score, and a revised Result says what changed and why. You can read a whole spec on the page.",
+    "Click a figure to enlarge it, click again to zoom, and drag to move. A narrow pane lays out tables and diagrams again instead of shrinking the text.",
+    "A quiz is optional, and you answer it in the picker. The page keeps your grade if the right answer changes later.",
+    "Tasks from older versions open in the new design with nothing rewritten and nothing invented. Long old texts stay inside the page.",
+    "Agents must now record a goal for a new Flow, a first sentence for each Stage, and a reason for each revision of a Result. `flow-page` refuses a command or contribution that lacks one. A question can have 130 words."
+  ]
+}

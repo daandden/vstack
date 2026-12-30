@@ -1,5 +1,21 @@
-import { palette } from "#figures/palette";
+import { drawDiagramGridWithLegend, type Legend } from "./diagram-grid";
+import { ticketDiagram } from "./ticketDiagram";
+import type { TicketMap } from "./running";
+import { diagramParts, inColumns, inkParts, type DiagramGroup } from "./diagram-parts";
+import { alignDiagramRows } from "./diagram-rows";
+import { accents, palette } from "#figures/palette";
 import { DIAGRAM_CONFIG, readabilityRules } from "#figures/presentation";
+
+function squareEdgesAndOpenArrows(svg: SVGSVGElement) {
+  for (const marker of svg.querySelectorAll<SVGPathElement>(".pele-edge > .pele-marker")) {
+    const [, x, y] = /^M([-\d.]+),([-\d.]+)/.exec(marker.getAttribute("d")!)!;
+    const line = marker.previousElementSibling!;
+    line.setAttribute("d", `${line.getAttribute("d")!.replace(/Q(\S+) (\S+)/g, "L$1L$2")}L${x},${y}`);
+    marker.setAttribute("d", `M${Number(x) - 5},${Number(y) - 4}L${x},${y}L${Number(x) - 5},${Number(y) + 4}`);
+    marker.style.fill = "none";
+    if (marker.getAttribute("stroke") === "none") marker.setAttribute("stroke", "inherit");
+  }
+}
 
 /** The font Pele measures each label in, and the font the label is drawn in. */
 export const DIAGRAM_FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace";
@@ -29,7 +45,7 @@ function themedPaint(value: string): string {
   });
 }
 
-export type Drawn = { svg: SVGSVGElement; css: string };
+export type Drawn = { svg: SVGSVGElement; css: string; parts?: DiagramGroup[]; legend?: Legend; rows?: boolean; columns?: boolean };
 
 function clean(root: Element): SVGSVGElement {
   for (const el of [...root.querySelectorAll("*")]) {
@@ -89,8 +105,8 @@ function pageMeasurer(probe: HTMLElement) {
   };
 }
 
-export async function drawMermaid(source: string, focus: string[], { todayLetter, nodeLabels, element }: {
-  todayLetter?: string; nodeLabels?: ReadonlyMap<string, string>; element?: HTMLElement;
+export async function drawMermaid(source: string, focus: string[], { question, narrow, enlarged, tickets }: {
+  tickets?: TicketMap["nodes"]; question?: boolean; narrow?: boolean; enlarged?: boolean;
 } = {}): Promise<Drawn> {
   await document.fonts.ready;
   const { detectType, load, parse: parseModel, render } = await import("pele/lazy");
@@ -100,38 +116,59 @@ export async function drawMermaid(source: string, focus: string[], { todayLetter
   probe.setAttribute("aria-hidden", "true");
   document.body.append(probe);
   try {
-    const fontSize = parseFloat(getComputedStyle(element ?? document.body).fontSize);
-    const model = parseModel(source, { config: DIAGRAM_CONFIG });
-    if (nodeLabels && model.type === "flowchart") for (const [id, text] of nodeLabels) model.nodes.get(id)!.text = text;
-    if (todayLetter && model.type === "flowchart") {
-      for (const edge of model.edges) {
-        if (edge.text?.trim() === todayLetter && (edge.type === "arrow_point" || edge.type === "double_arrow_point")) {
-          edge.text = `${todayLetter}, as today`;
-        }
-      }
-    }
-    const { svg } = render(model, { config: DIAGRAM_CONFIG, measurer: pageMeasurer(probe), fontFamily: DIAGRAM_FONT, fontFamilyMono: DIAGRAM_FONT, fontSize, links: false, images: false });
+    const fontSize = parseFloat(getComputedStyle(document.body).fontSize);
+    const measurer = pageMeasurer(probe);
+    const ticketWidth = tickets?.reduce((width, node) => Math.max(width,
+      measurer.width(node.title, fontSize, 0), measurer.width(node.status, 12, 0) + 6), 200);
+    const config = ticketWidth
+      ? { flowchart: { ...DIAGRAM_CONFIG.flowchart, wrappingWidth: ticketWidth + 1, nodeSpacing: 6, rankSpacing: 46 } }
+      : question && /<br\s*\/?>/i.test(source)
+      ? { flowchart: { ...DIAGRAM_CONFIG.flowchart, wrappingWidth: 300, nodeSpacing: 10, rankSpacing: 20 } }
+      : DIAGRAM_CONFIG;
+    const model = parseModel(source, { config });
+    const parts = narrow || !enlarged && !tickets ? diagramParts(model) : undefined;
+    const columns = !narrow && inColumns(parts);
+    // Pele draws backticks as they are. The parts mark them as code.
+    if (model.type === "flowchart") for (const node of model.nodes.values()) node.text = node.text?.replace(/`([^`]+)`/g, "$1");
+    const rows = question && model.type === "flowchart" && model.direction === "LR" && !model.title && !model.subgraphs.length
+      && model.edges.length > 0 && model.edges.every(e => e.text && e.length === 1)
+      && model.edges.length * 2 === model.nodes.size && new Set(model.edges.flatMap(e => [e.start, e.end])).size === model.nodes.size
+      && [...model.nodes.values()].every(node => node.type === "square" && /<br\s*\/?>/i.test(node.text ?? ""));
+    const { svg } = render(model, { config, padding: rows || tickets ? 0 : undefined, measurer: ticketWidth ? { width: () => ticketWidth } : measurer, fontFamily: DIAGRAM_FONT, fontFamilyMono: DIAGRAM_FONT, fontSize, links: false, images: false });
     let painted = svg;
     let css = "";
-    try {
+    let colors: ReadonlyMap<string, string> | undefined;
+    if (!tickets) try {
       painted = palette(svg, model, [], focus, "pele-reader", source).svg;
+      if (parts) colors = accents(model, source);
       css = "svg { background: var(--pele-bg); }";
     } catch {
       css = focusRules(focus);
     }
+    if (parts) inkParts(parts, id => {
+      const color = colors?.get(id);
+      return focus.includes(id) ? "var(--pele-accent)" : color && themedPaint(color);
+    });
     const root = parse(painted);
     if (!root) throw new Error("Pele returned no SVG");
-    return { svg: clean(root), css: `${readabilityRules(".pele", "var(--pele-bg)")}\n${css}` };
+    if (rows || tickets) squareEdgesAndOpenArrows(root);
+    if (rows) css += alignDiagramRows(root, enlarged);
+    if (tickets) css += ticketDiagram(root, tickets);
+    const grid = !narrow && model.type === "block" ? drawDiagramGridWithLegend(root, model) : undefined;
+    if (grid) css += grid.css;
+    return { svg: clean(root), css: `${readabilityRules(".pele", "var(--pele-bg)")}\n${css}`, rows, legend: grid?.legend, columns,
+      parts: narrow || columns ? parts : undefined };
   } finally {
     probe.remove();
   }
 }
 
-/** A captured SVG that Pele drew, re-themed from its own CSS variables, or undefined for any other SVG. Its stored
- *  palette block is dropped; its focus rules are kept in the theme's accent. */
-export function derivePele(markup: string): Drawn | undefined {
+export function derivePele(markup: string): Drawn | "image" | "mask" {
   const root = parse(markup);
-  if (!root || !root.classList.contains("pele")) return undefined;
+  if (!root?.classList.contains("pele")) {
+    return root?.getAttribute("stroke") === "currentColor" && root.getAttribute("fill") === "none"
+      && !root.querySelector("[fill], [stroke], [style], style, image") ? "mask" : "image";
+  }
   const css = [...root.getElementsByTagNameNS(SVG, "style")].map((s) => s.textContent ?? "").join("\n");
   return { svg: clean(root), css: focusRules(storedFocus(css)) };
 }

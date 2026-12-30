@@ -15,7 +15,7 @@ PASTE_IMAGE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfD
 
 
 def question(ref, title, labels, *, multi=False):
-    return {"ref": ref, "title": title, "multi": multi,
+    return {"ref": ref, "short_name": ref, "title": title, "multi": multi,
             "description": f"Compare {labels[0]} and {labels[1]} for this disposable fixture.",
             "brief": {"unblocks": f"Record the submitted value for {ref}.",
                       "undo": f"Use a new session to submit a different value for {ref}.",
@@ -133,9 +133,6 @@ def option_note(result, question, project, out):
     return note["text"], raw, [
         {"kind": "attachment", "ref": "note-image", "type": "image", "path": str(captured),
          "caption": "Image returned with the Alpha Note", "origin": f"native ask {result['toolCallId']}, image #1"},
-        {"kind": "result", "ref": "option-note", "shape": "document", "title": "Native selected-option Note",
-         "sections": [{"heading": "A. Alpha", "blocks": [
-             {"prose": f"[View question](#{question})"}, {"code": note["text"]}, {"figure": "note-image"}]}]},
     ]
 
 
@@ -191,6 +188,9 @@ class NativeAnswers:
             if (result.get("details") or {}).get("notes"):
                 self.note = option_note(result, receipt["refs"]["listed"], self.project, self.out)
                 items.extend(self.note[2])
+                listed = next(item for item in items if item.get("question") == receipt["refs"]["listed"])
+                listed["notes"] = [{"option": "A", "text": self.note[0], "images": ["note-image"],
+                                    "reading": "Alpha has a reference picture."}]
         self.write(f"native-{index}-answers.json", items)
         return self.submit(f"native-{index}-answers.json", f"native-{index}-recorded.json")
 
@@ -210,19 +210,18 @@ class NativeAnswers:
             assert self.note is not None, "Native ask returned no selected-option Note and image"
             note, raw, _ = self.note
             attachment = recorded["refs"]["note-image"]
-            result = recorded["refs"]["option-note"]
             cli_asset = next(a for a in current["attachments"] if a["id"] == attachment)
-            live_note = next(r for r in self.stage(view, receipt)["results"] if r["id"] == result)
             qid = receipt["refs"]["listed"]
-            blocks = live_note["doc"]["sections"][0]["blocks"]
-            assert f"](#{qid})" in blocks[0]["prose"] and blocks[1]["code"] == note, live_note
-            assert self.stage(current, receipt)["results"][-1]["attachments"] == [attachment], current
+            for questions in (from_cli, from_live):
+                stored = next(q["answer"] for q in questions if q["id"] == qid)
+                assert stored["notes"] == [{"option": "A", "text": note, "images": [attachment],
+                                            "reading": "Alpha has a reference picture."}], stored
             url = receipt["live"]["url"].rstrip("/") + "/" + cli_asset["file"]
             with urlopen(url, timeout=5) as asset:
                 got = asset.read()
             assert got == raw, "Flow served different bytes than the native ask result"
             self.save(self.out / "native-note-attachment.json", {"sha256": hashlib.sha256(got).hexdigest(),
-                       "bytes": len(got), "attachment": attachment, "result": result, "question": qid, "url": url})
+                       "bytes": len(got), "attachment": attachment, "question": qid, "url": url})
         return current, view
 
     def provider(self, phase, receipt, done):

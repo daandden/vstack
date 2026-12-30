@@ -29,11 +29,11 @@ test("authored corrections show current non-consent, retained raw words, histori
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
-    const opened = cli(["open", "--title", "Uncertain answer correction", "--skill", "research"]);
+    const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Uncertain answer correction", "--skill", "research"]);
     const first = cli(["submit"], [background("original-background"), topic("original-topic"), { kind: "assumed", ref: "original-assumption", decision: "Keep `captured evidence` for review", pick: "Keep default", why: "Not a user answer" }, { kind: "round", now: "The team has not confirmed whether the shaft is technical.", questions: [{ ref: "permission", title: "May work proceed?", brief: decisionBrief("whether work can proceed"), description: "Is the shaft technical? Evidence is incomplete.", needs: [{ need: "Review uncertainty", kind: "prose" }], options: [{ label: "Proceed", does: "Starts work", gains: ["Progress"], costs: ["Premature action"] }, { label: "Wait", does: "Defers work", gains: ["Evidence first"], costs: ["Delay"] }] }] }]);
     const q = first.refs.permission;
-    const close = cli(["submit"], [{ kind: "answer", question: q, response: { status: "answered", text: "possibly a technical shaft, not sure <script>alert(1)</script> &amp;" }, reading: { outcome: "resolved", decision: "Proceed with work", basis: "Misread uncertainty", maps_to: "A" } }, { kind: "close", ref: "original-summary", decisions: [{ question: q, text: "Work is authorized" }] }, { kind: "stage", state: "finished" }]);
-    cli(["open", "--flow", opened.flow, "--skill", "implement"]);
+    const close = cli(["submit"], [{ kind: "answer", question: q, response: { status: "answered", text: "possibly a technical shaft, not sure <script>alert(1)</script> &amp;" }, reading: { outcome: "resolved", decision: "Proceed with work", basis: "Misread uncertainty", maps_to: "A" } }, { kind: "close", ref: "original-summary", decisions: [{ question: q, text: "Work is authorized" }] }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
+    cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"]);
     const reason = "The original account inferred permission from uncertainty. ".repeat(12) + "https://example.com/workspaces/review/evidence/9f8e7d6c5b4a <script>alert(1)</script>";
     const targets = [first.refs["original-background"], first.refs["original-topic"], `${q}/context`, first.refs["original-assumption"], `${close.refs["original-summary"]}/${q}`, `${q}/reading`];
     const replacements = ["new-background", "new-topic", "new-context/claim", "new-assumption", `new-summary/${q}`, "withdrawal"];
@@ -44,9 +44,8 @@ test("authored corrections show current non-consent, retained raw words, histori
     page.on("pageerror", error => errors.push(error.message));
     const response = await page.goto(`${opened.live.url}#overview`);
     expect(response!.status(), await response!.text()).toBe(200);
-    const decided = page.locator('[id="overview:decided"]');
-    await decided.getByRole("heading", { name: /Decided · 0 questions/ }).waitFor();
-    expect(await decided.innerText()).not.toContain("Proceed with work");
+    await page.getByRole("region", { name: "Decided so far" }).waitFor();
+    expect(await page.getByRole("region", { name: "Overview", exact: true }).innerText()).not.toContain("Proceed with work");
     for (const [i, target] of targets.entries()) {
       const anchor = target.replace("/", "-");
       await page.goto(`${opened.live.url}#${anchor}`);
@@ -86,11 +85,11 @@ test("authored corrections show current non-consent, retained raw words, histori
     expect(await summary.innerText()).toContain("Work is authorized");
     for (const theme of ["Light", "Dark"]) {
       await setReaderTheme(page, theme);
-      for (const anchor of [sent.refs["new-background"], sent.refs["new-topic"]]) {
-        await page.goto(`${opened.live.url}#${anchor}`);
-        const sources = page.locator(`#${anchor}`).getByRole("button", { name: /^Sources/ });
-        expect(await sources.evaluate(el => getComputedStyle(el.parentElement!).borderBlockStartWidth)).toBe("1px");
-      }
+      await page.goto(`${opened.live.url}#${sent.refs["new-background"]}`);
+      const sources = page.locator(`#${sent.refs["new-background"]}`).getByRole("button", { name: /^Sources/ });
+      expect(await sources.evaluate(el => getComputedStyle(el.parentElement!).borderBlockStartWidth)).toBe("1px");
+      await page.goto(`${opened.live.url}#${sent.refs["new-topic"]}-sources-toggle`);
+      await page.locator(`#${sent.refs["new-topic"]}`).getByText("Local evidence", { exact: true }).waitFor();
       for (const width of [320, 1280, 2560]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(`${opened.live.url}#${q}`);

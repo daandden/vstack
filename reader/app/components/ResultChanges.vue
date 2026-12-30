@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { defaultDocument, useEventListener } from "@vueuse/core";
 import { readerFolds } from "~/composables/navigation";
-import type { ResultView } from "~/utils/flow";
+import { editOf, snapshotAt, type ResultView } from "~/utils/flow";
 import { difference, object, type Change, type ObjectValue } from "~/utils/difference";
 
-const props = defineProps<{ r: ResultView }>();
-const selected = shallowRef<number>();
+const props = defineProps<{ r: ResultView; comparedWith?: number }>();
+const selected = shallowRef(props.comparedWith);
 const open = computed(() => readerFolds.has(`${props.r.anchor}-compare`));
-const earlier = computed(() => props.r.history.find(h => h.changed === selected.value) ?? props.r.history.at(-1)!);
+const earlier = computed(() => props.r.history.find(h => editOf(h) === selected.value) ?? props.r.history.at(-1)!);
 const label = (r: ResultView) => `Revision ${r.revision}${r.edit === undefined ? "" : ` · Edit ${r.edit}`}${r.captured ? ` · ${shortReadingTime(r.captured)}` : ""}`;
-const anchor = (r: ResultView) => `${props.r.id}-changes-${r.changed}`;
-const snapshots = computed(() => props.r.history.map(h => ({ label: label(h), value: String(h.changed) })));
+const anchor = (r: ResultView) => `${props.r.id}-changes-${editOf(r)}`;
+const snapshots = computed(() => props.r.history.map(h => ({ label: label(h), value: String(editOf(h)) })));
 useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   const id: unknown = (event as CustomEvent<unknown>).detail;
-  const match = props.r.history.find(h => anchor(h) === id);
-  if (match) selected.value = match.changed;
+  const match = typeof id === "string" && snapshotAt(props.r, id);
+  if (match) selected.value = editOf(match);
 });
 
 function clean(value: unknown): unknown {
@@ -37,10 +37,10 @@ function content(r: ResultView): ObjectValue {
       ...e, ...(typeof location === "string" ? { location } : {}),
       ...(r.shape === "table" ? { name: (e.cells as string[])[0], cells: Object.fromEntries((e.cells as string[]).map((value, i) => [typeof r.columns?.[i] === "string" ? r.columns[i] : r.columns?.[i]?.label ?? String(i + 1), value])) } : {}),
     })),
-    axes: r.axes,
+    axes: r.axes, proofs: r.proofs,
     document: r.doc ? { sections: documentSections(r.doc), citations: r.doc.citations.map(c => ({ ref: c.ref, text: c.text })), limitations: r.doc.limitations, sources: r.doc.sourceTexts } : undefined,
-    comparison: r.comparison ? { alternatives: r.comparison.alternatives, criteria: r.comparison.criteria, assessments: r.comparison.cells.map(c => ({ alternative: c.alternative, criterion: c.criterion, assessment: c.assessment })), verdict: r.comparison.verdict } : undefined,
-    metrics: r.metrics, demo: r.demo, quiz: r.quiz, artifact: r.artifact,
+    comparison: r.comparison ? { alternatives: r.comparison.alternatives, criteria: r.comparison.criteria, assessments: r.comparison.cells.map(c => ({ alternative: c.alternative, criterion: c.criterion, assessment: c.assessment })), verdict: r.comparison.verdict, max_score: r.comparison.max_score, method: r.comparison.method, limits: r.comparison.limits } : undefined,
+    metrics: r.metrics, demo: r.demo, rows: r.rows, quiz: r.quiz, script: r.script, artifact: r.artifact,
     attachments: r.shown.map(({ id, type, caption, description, origin, availability, revision, reason, url }) => ({ id, type, caption, description, origin, availability, revision, reason, url })),
   }) as ObjectValue;
 }
@@ -87,14 +87,14 @@ const changes = computed(() => {
 
 <template>
   <section :id="`${r.id}-changes`" class="revision-compare grid min-w-0 gap-1.5 text-small" :class="{ 'revision-compare-table': r.shape === 'table' }" :aria-label="`Changes to ${r.title}`" :data-expanded="open ? '' : undefined">
-    <ReaderFold :id="`${r.anchor}-compare`" label="Compare revisions" :count="`· ${r.history.length + 1}`" quiet>
+    <ReaderFold :id="`${r.anchor}-compare`" :label="comparedWith === undefined ? 'Compare revisions' : 'Compare with the current version'" :count="comparedWith === undefined ? `· ${r.history.length + 1}` : undefined" quiet>
       <div :id="anchor(earlier)" class="grid gap-1">
-      <div class="flex flex-wrap items-center gap-2">
+      <div v-if="comparedWith === undefined" class="flex flex-wrap items-center gap-2">
         <label class="compare-meta quiet" :for="`${r.id}-earlier`">Compare with</label>
         <ReaderSelect
           :id="`${r.id}-earlier`"
           label="Earlier snapshot"
-          :model-value="String(earlier.changed)"
+          :model-value="String(editOf(earlier))"
           :items="snapshots"
           class="compare-select w-65 max-w-full"
           @update:model-value="selected = Number($event)"

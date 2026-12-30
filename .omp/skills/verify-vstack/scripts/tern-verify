@@ -87,6 +87,22 @@ start)
 	mv "$cfg/settings.json.new" "$cfg/settings.json"
 	mkdir "$cfg/omp"
 	printf '{"managed":false,"checked":0,"no_build":false,"offered":true}\n' >"$cfg/omp/state.json"
+	if [ "${1:-}" = --headless ]; then
+		[ -n "${TERN_VERIFY_HOME:-}" ] || die "headless Ask proof needs an isolated HOME"
+		touch "$data/headless" "$cfg/permissions-offered"
+		cd "$data"
+		with_isolated_tern_env tern serve --control "$ctl_sock" --out "$data" >"$run/window.log" 2>&1 </dev/null &
+		echo $! >"$data/window.pid"
+		tries=0
+		until [ -S "$ctl_sock" ] && ctl state | jq -e '.focused.prompt' >/dev/null; do
+			tries=$((tries + 1))
+			[ $tries -le 60 ] || die "no headless shell prompt after 30 s, see $run/window.log"
+			sleep 0.5
+		done
+		socket_owner "$ctl_sock" >"$data/window.pid"
+		[ -s "$data/window.pid" ] || die "no headless control owner"
+		exit 0
+	fi
 	for plugin in vstack-flow vstack-clean; do
 		with_isolated_tern_env tern plugin link "$repo/plugin/tern/$plugin" >>"$run/start.log" 2>&1 ||
 			die "plugin link failed for $repo/plugin/tern/$plugin, see $run/start.log"
@@ -139,7 +155,10 @@ doctor)
 	fi
 	printf 'ctl.sock:   owner %s\n' "$(socket_owner "$ctl_sock")"
 	daemon_pid=$(socket_owner "$daemon_sock")
-	if [ -n "$daemon_pid" ]; then
+	if [ -f "$data/headless" ]; then
+		printf 'headless:   no session daemon, window plugins or browser pane\n'
+		[ "$(socket_owner "$ctl_sock")" = "$window_pid" ] || status=1
+	elif [ -n "$daemon_pid" ]; then
 		printf 'daemon:     pid %s (started as %s)\n' "$daemon_pid" "$(cat "$data/daemon.pid" 2>/dev/null || echo none)"
 	else
 		printf 'daemon:     NOT RUNNING (started as %s)\n' "$(cat "$data/daemon.pid" 2>/dev/null || echo none)"
@@ -152,15 +171,18 @@ doctor)
 		printf 'sessions:   %s\n' "$(jq -c '[.sessions[] | {name, tabs}]' "$data/doctor-state.json")"
 		printf 'focused:    %s\n' "$(jq -c '.focused | {id, label}' "$data/doctor-state.json")"
 	fi
-	daemon_sessions=$(with_isolated_tern_env tern ls 2>&1) || status=1
-	if [ "$daemon_sessions" = "no sessions" ]; then
-		printf 'daemon sessions: NONE\n'
-		status=1
+	if [ ! -f "$data/headless" ]; then
+		daemon_sessions=$(with_isolated_tern_env tern ls 2>&1) || status=1
+		if [ "$daemon_sessions" = "no sessions" ]; then
+			printf 'daemon sessions: NONE\n'
+			status=1
+		fi
+		printf 'plugins:\n'
+		with_isolated_tern_env tern plugin list | sed 's/^/  /'
+		if with_isolated_tern_env tern plugin list | grep -qv ' ready$'; then status=1; fi
 	fi
-	printf 'plugins:\n'
-	with_isolated_tern_env tern plugin list | sed 's/^/  /'
-	if with_isolated_tern_env tern plugin list | grep -qv ' ready$'; then status=1; fi
 	for link in "$cfg"/plugins/*.path; do
+		[ -f "$link" ] || continue
 		target=$(cat "$link")
 		case $target in
 		"$repo"/*) ;;
@@ -220,8 +242,10 @@ shot)
 	[ $# -eq 1 ] || die "usage: tern-verify shot RUN NAME"
 	name=$1
 	reply=$(ctl shot "$name")
-	png=$data/$(printf %s "$reply" | jq -r .png)
-	layout=$data/$(printf %s "$reply" | jq -r .layout)
+	png=$(printf %s "$reply" | jq -er .png)
+	layout=$(printf %s "$reply" | jq -er .layout)
+	case $png in "$data"/*) ;; /*) die "unexpected shot path" ;; *) png=$data/$png ;; esac
+	case $layout in "$data"/*) ;; /*) die "unexpected layout path" ;; *) layout=$data/$layout ;; esac
 	bun -e 'const [png, out] = process.argv.slice(1);
 await Bun.write(out, await new Bun.Image(await Bun.file(png).bytes()).webp({ lossless: true }).bytes());' \
 		"$png" "$run/$name.webp"
