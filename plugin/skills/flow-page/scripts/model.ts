@@ -21,6 +21,7 @@ export type Term = { term: string; text: string };
 type DecisionBrief = { unblocks: string; undo: string; asked_again_because?: string; again_note?: string; no_recommendation?: string; no_as_today?: string; ask_reason?: AskReason; evidence_checked?: string };
 export type Question = {
   id: string; stage: string; round: string; q: number; title: string; description: string; options: Option[];
+  short_name?: string;
   multi?: boolean;
   clears?: string; bigger?: boolean;
   brief?: DecisionBrief;
@@ -402,6 +403,10 @@ function ref(o: Obj, where: string): string | undefined {
 }
 
 export type Receipt = { refs: Record<string, string>; ask?: { questions: { id: string; question: string; options: { label: string }[]; multi?: boolean; recommended?: number }[] } };
+function formQuestion(q: Question) {
+  const rec = q.options.findIndex(op => op.recommended !== undefined);
+  return { id: q.id, question: `Q${q.q}. ${q.title}`, options: q.options.map(op => ({ label: op.label })), ...(q.multi !== undefined ? { multi: q.multi } : {}), ...(rec >= 0 ? { recommended: rec } : {}) };
+}
 
 const KINDS = ["background", "topic", "attachment", "result", "revise", "corrects", "assumed", "round", "answer", "reading", "close", "stage", "goal", "status", "wayfinder", ...PROGRESS_KINDS] as const;
 type ContributionKind = (typeof KINDS)[number];
@@ -490,6 +495,8 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     return f;
   };
   const receipt: Receipt = { refs };
+  const sentRounds = new Set<string>();
+  const blanks: { index: number; round: string }[] = [];
   let rounds = 0;
   const handlers: Record<ContributionKind, ContributionHandler> = {
     goal: {
@@ -679,12 +686,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         s.questions.push(...parsed);
         for (const q of parsed) publish("question", q.id);
         for (const q of parsed) newContent.add(endpointId({ kind: "context", question: q.id }));
-        receipt.ask = {
-          questions: parsed.map((q) => {
-            const rec = q.options.findIndex((op) => op.recommended !== undefined);
-            return { id: q.id, question: `Q${q.q}. ${q.title}`, options: q.options.map((op) => ({ label: op.label })), ...(q.multi !== undefined ? { multi: q.multi } : {}), ...(rec >= 0 ? { recommended: rec } : {}) };
-          }),
-        };
+        receipt.ask = { questions: parsed.map(formQuestion) };
         for (const q of parsed) for (const f of q.today ?? []) f.source = sourceId(s, f.source);
       },
     },
@@ -697,6 +699,8 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         if (s.answers.some((a) => a.question === qid)) refuse(where, `question ${qid} already has an answer; to reopen the decision, ask it again in a later round with again: ${qid}, which keeps this answer`);
         const response = parseResponse(o.response, `${where}: response`, q);
         const reading = parseReading(o.reading, `${where}: reading`, q, response);
+        if (response.status === "answered") sentRounds.add(q.round);
+        if (response.status === "empty") blanks.push({ index: s.answers.length, round: q.round });
         s.answers.push({ question: qid, time, response, ...(reading ? { reading } : {}) });
       },
     },
@@ -800,6 +804,16 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
   for (const { o, where, ids, handler } of [...planned.filter(p => p.o.kind !== "corrects"), ...planned.filter(p => p.o.kind === "corrects")]) {
     try { handler.apply(o, where, ids); }
     catch (error) { report(error); }
+  }
+  // Only a wholly blank submission records empty responses. Never change earlier submissions.
+  for (const blank of blanks.reverse()) {
+    if (sentRounds.has(blank.round)) s.answers.splice(blank.index, 1);
+  }
+  if (sentRounds.size && !receipt.ask && stage.state === "in-progress") {
+    const latest = latestAsks(s, stage.id);
+    const remaining = s.questions.filter(q => sentRounds.has(q.round) && latest.get(q.q)?.id === q.id
+      && !s.retirements.some(r => r.question === q.id) && answerState(s, q.id) === "open");
+    if (remaining.length) receipt.ask = { questions: remaining.map(formQuestion) };
   }
   if (!stage.status && planned.some(({ o }) => o.kind === "result" || o.kind === "revise") && !questionActivity(s, [stage]).open.size) {
     diagnostics.push({ code: "required_field", path: "$.items", message: "Publishing a Result without an open question needs a status item for this Stage." });
@@ -1595,7 +1609,7 @@ function decidingFigure(s: State, f: Figure, options: number, io: Io): string | 
 }
 
 function parseQuestion(raw: unknown, where: string, id: string, stage: string, round: string, resolve: (v: unknown, wanted: string | Wanted, where: string) => string, figure: (raw: unknown, id: string, where: string) => Figure): Question {
-  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "again", "reopens", "today", "terms", "topics", "results", "example", "figures", "table", "multi", "clears", "bigger"]);
+  const o = fields(raw, where, ["title", "description", "brief", "options", "needs"], ["ref", "short_name", "again", "reopens", "today", "terms", "topics", "results", "example", "figures", "table", "multi", "clears", "bigger"]);
   if (o.multi !== undefined && typeof o.multi !== "boolean") refuse(where, "multi must be true or false");
   const options = validatedMap(list(o, "options", where), (op, i) => {
     const ow = `${where}: option ${i + 1}`;
@@ -1623,6 +1637,7 @@ function parseQuestion(raw: unknown, where: string, id: string, stage: string, r
   if (b.no_recommendation !== undefined) brief.no_recommendation = text(b, "no_recommendation", bw);
   if (b.no_as_today !== undefined) brief.no_as_today = text(b, "no_as_today", bw);
   const q: Question = { id, stage, round, q: 0, title: text(o, "title", where), description: text(o, "description", where), options, needs: readerNeeds(o.needs, where), brief };
+  if (o.short_name !== undefined) q.short_name = text(o, "short_name", where);
   if (o.multi !== undefined) q.multi = o.multi === true;
   if (typeof o.bigger === "boolean") q.bigger = o.bigger;
   if (o.clears !== undefined) q.clears = resolve(o.clears, "blocker", `${where}: clears`);
@@ -2262,6 +2277,7 @@ export function snapshot(v: View) {
       })),
       questions: st.items.flatMap((i) => (i.type === "round" ? i.questions : [])).map((q) => ({
         id: q.id, q: q.q, latest: q.latest, open: q.open, answer: q.answer, ...(q.retired ? { retired: q.retired } : {}),
+        ...(q.short_name ? { short_name: q.short_name } : {}),
         context: q.context,
         ...(q.brief ? { brief: q.brief } : {}),
         ...(q.today ? { today: q.today.map(({ text, source }) => ({ text, source: sources.get(source) ?? source })) } : {}),

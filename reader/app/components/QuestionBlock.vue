@@ -28,11 +28,12 @@ const pickedAt = computed(() => {
         <a :href="`#${page.latest.id}`">Latest attempt: {{ page.latest.label }} <span aria-hidden="true">→</span></a>
         <span v-html="page.latest.outcome.html" />
       </template>
+      <QuestionRound :id="q.id" />
     </section>
     <h2 class="question-title">{{ q.title }}</h2>
     <div :id="`${q.id}-context`" class="explanation" tabindex="-1">
       <CorrectedContent :id="`${q.id}-context`" :notice="q.context">
-        <div class="explanation" v-html="page.description" />
+        <div class="explanation" v-html="page.explanation" />
         <p v-if="q.example && !page.exampleAfterAnswer" v-html="inline(q.example)" />
       </CorrectedContent>
     </div>

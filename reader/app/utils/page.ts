@@ -4,7 +4,7 @@ type Facts = {
   closed?: string;
   stoppedSession?: Message;
   blocker?: Message;
-  question?: Message;
+  question?: Message & { reading?: "ahead" | "back"; picker?: number };
   review?: Message;
   working?: Message;
   finished?: Message;
@@ -24,6 +24,10 @@ export function statusLine(facts: Facts): StatusLine {
   if (facts.closed) return { state: "unknown", lead: facts.closed };
   if (facts.stoppedSession) return { state: "failed", lead: "Stopped, and only you can start it again.", detail: facts.stoppedSession.sentence };
   if (facts.blocker) return { state: "failed", lead: "Stuck, and only you can fix it.", detail: facts.blocker.sentence };
+  if (facts.question?.reading) return {
+    state: "waiting", lead: facts.question.reading === "ahead" ? "You are reading ahead." : "You are reading an earlier question.",
+    detail: `The picker still shows Q${facts.question.picker}. After you answer it, the page follows the picker again.`,
+  };
   if (facts.question) return { state: "waiting", lead: "You decide.", detail: facts.question.sentence };
   const message = facts.review ?? facts.working ?? facts.finished;
   const state = facts.review ? "failed" : facts.working ? "in-progress" : "finished";

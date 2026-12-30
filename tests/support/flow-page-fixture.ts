@@ -16,6 +16,7 @@ export const question = (ref: string, { again, options, ...extra }: Record<strin
   }));
   return {
     ref,
+    short_name: ref,
     title: `Which ${ref}?`,
     description: `Why ${ref} matters.`,
     needs: [{ need: `Understand why ${ref} changes the decision.`, kind: "prose" }],

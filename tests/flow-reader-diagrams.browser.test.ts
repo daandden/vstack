@@ -187,7 +187,7 @@ test.each(["mermaid", "svg"] as const)("Flow diagrams draw safely in the reader'
   const captured = readFileSync(CAPTURED_SVG);
   const capturedSha = new Bun.CryptoHasher("sha256").update(captured).digest("hex");
   const figure = (ref: string, title: string) => ({
-    ref: `${ref}-question`, title, description: `Look at the ${title} diagram.`,
+    ref: `${ref}-question`, short_name: ref, title, description: `Look at the ${title} diagram.`,
     brief: decisionBrief(title),
     needs: [{ need: `Follow the ${title} steps.`, kind: "context-diagram" }],
     figures: [{ attachment: ref, kind: "context-diagram" }],

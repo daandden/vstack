@@ -6,6 +6,7 @@ export function useReaderState() {
   return {
     flow: useState<Flow | undefined>("flow"),
     observations: useState<Observations | undefined>("flow-observations"),
+    pickers: useState<PickerPresence[]>("flow-pickers", () => []),
     failure: useState<string | undefined>("flow-failure"),
     connection: useState<"connecting" | "live" | "reconnecting">("flow-connection", () => "connecting"),
     updateFailure: useState<string | undefined>("flow-update-failure"),
@@ -21,7 +22,7 @@ async function fetchJson<T>(path: string): Promise<T> {
 }
 
 export function startReader(applyUpdate: (change: () => void) => Promise<void>, follow: (pickers: PickerPresence[]) => Promise<void>) {
-  const { flow, observations, failure, connection, updateFailure } = useReaderState();
+  const { flow, observations, pickers, failure, connection, updateFailure } = useReaderState();
   let seenObservations: string | undefined;
   let seenHost = document.querySelector<HTMLMetaElement>('meta[name="flow-host-generation"]')?.content;
   const loadedReader = document.querySelector<HTMLMetaElement>('meta[name="flow-reader-generation"]')?.content;
@@ -49,7 +50,12 @@ export function startReader(applyUpdate: (change: () => void) => Promise<void>, 
         }
       }
       seenHost = versions.hostGeneration;
-      await follow(versions.presences ?? []);
+      const live = versions.presences ?? [];
+      if (pickers.value.length !== live.length || live.some((p, i) =>
+        p.stage !== pickers.value[i]?.stage || p.question !== pickers.value[i]?.question)) {
+        await applyUpdate(() => { pickers.value = live; });
+      }
+      await follow(live);
       if (replaced || versions.observationVersion !== seenObservations) {
         const next = await fetchJson<Observations>("observations");
         await applyUpdate(() => { observations.value = next; });

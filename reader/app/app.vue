@@ -3,10 +3,11 @@ import { startReader, useReaderState } from "~/composables/reader";
 import { applyReaderUpdate, captureReadingPlace, followPickers, restoreReadingPlace, goTo, onClick, onFocusIn, onFocusOut, onHashChange, onKey, onScroll, stageCards, tab } from "~/composables/navigation";
 import { startLearning } from "~/composables/learning";
 import { finishReaderRestore, onReaderReload, readReloadState } from "~/composables/reload";
-const { flow, connection, failure, updateFailure } = useReaderState();
-const page = computed(() => flow.value && pageFor(flow.value, tab.value, stageCards.get(tab.value), connection.value === "reconnecting"));
+const { flow, connection, failure, updateFailure, pickers } = useReaderState();
+const page = computed(() => flow.value && pageFor(flow.value, tab.value, stageCards.get(tab.value), connection.value === "reconnecting", pickers.value));
 const initial = useRequestEvent()?.context.flowPage;
 if (initial?.content) flow.value = flowOf(initial.content);
+if (initial?.presences) pickers.value = initial.presences;
 if (import.meta.client) history.scrollRestoration = "manual";
 
 onReaderReload("place", captureReadingPlace);

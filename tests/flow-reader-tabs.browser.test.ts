@@ -33,6 +33,7 @@ function cli(args: string[], input?: object, cwd = root) {
 
 const submit = (flow: string, stage: string, items: object[], cwd = root) => cli(["submit", "--flow", flow, "--stage", stage], { version: 1, items }, cwd);
 const question = (ref: string, title: string, again?: string) => ({
+  short_name: ref,
   ref, title, description: `Choose the ${title} route.`, needs: [{ need: `Understand the ${title} consequence.`, kind: "prose" }],
   brief: decisionBrief(title, { again: again ? "The earlier attempt did not settle this route." : undefined }),
   ...(again ? { again } : {}),

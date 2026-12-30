@@ -9,7 +9,7 @@ import { editStoredFlow } from "./support/flow-store.ts";
 import { setReaderTheme, useWideReaderFont, waitForReaderLayout } from "./support/reader-layout.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
-const question = (ref: string, again?: string, reason?: string) => ({ ref, brief: decisionBrief(ref, { again: reason }), ...(again ? { again } : {}), title: `Review ${ref}?`, description: `Compare the ${ref} evidence before deciding.`, needs: [{ need: `Read the ${ref} proposal`, kind: "prose" }], options: [{ label: "Keep the recorded evidence", does: `Retains the ${ref} record.`, gains: [`Traceable ${ref} decision`], costs: [`More ${ref} reading`] }] });
+const question = (ref: string, again?: string, reason?: string) => ({ ref, short_name: ref, brief: decisionBrief(ref, { again: reason }), ...(again ? { again } : {}), title: `Review ${ref}?`, description: `Compare the ${ref} evidence before deciding.`, needs: [{ need: `Read the ${ref} proposal`, kind: "prose" }], options: [{ label: "Keep the recorded evidence", does: `Retains the ${ref} record.`, gains: [`Traceable ${ref} decision`], costs: [`More ${ref} reading`] }] });
 
 test("question outcomes keep current readings and direct evidence, choices, and latest-attempt navigation", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-question-outcomes-")));
@@ -53,6 +53,8 @@ test("question outcomes keep current readings and direct evidence, choices, and 
       { kind: "answer", question: q.corrected, response: { status: "answered", text: "Possibly a technical shaft, not sure <script>alert(1)</script> &amp;" }, reading: { outcome: "resolved", decision: "Proceed with deployment", basis: "Incorrectly inferred permission" } },
       { kind: "answer", question: q.picked, response: { status: "answered", picks: ["A"] } },
       { kind: "answer", question: q.written, response: { status: "answered", text: "Keep the complete audit trail" }, reading: { outcome: "resolved", decision: "Retain the audit trail", basis: "The words settle retention" } },
+    ]);
+    cli(["submit"], [
       ...["headless", "cancelled", "empty", "timed-out"].map(status => ({ kind: "answer", question: q[status], response: { status, ...(status === "empty" ? {} : { picks: ["A"] }) } })),
     ]);
     const reasked = cli(["submit"], [{ kind: "round", now: "The decision evidence is available for review.", questions: [question("reasked-again", q.reasked, "The earlier question has no answer.")] }]).refs["reasked-again"]!;

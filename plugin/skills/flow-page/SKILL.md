@@ -142,7 +142,7 @@ Read the semantic rules for the kind you are about to publish:
 
 ## The receipt
 
-A submit receipt holds the Flow and Stage ids, the committed `revision`, `live`, `refs` (each ref you gave, mapped to its assigned id), and, when the contribution has a round, `ask`. It does not repeat your content.
+A submit receipt holds the Flow and Stage ids, the committed `revision`, `live`, and `refs` (each ref you gave, mapped to its assigned id). It also holds `ask` for a new round or the questions left blank in a partial send.
 
 `ask.html` is the short form for the picker. Each question has its numbered title, and each option has its lettered label as the control's value. The controls use Flow question ids as names. They are radio buttons unless `multi` calls for checkboxes. A recommended option is checked. When there is no recommendation, nothing is selected. The Decision brief, descriptions, Today facts, figures, and the Flow URL stay off the form.
 
@@ -161,6 +161,7 @@ This contract applies only to enrolled runs. Outside a Flow, use plain `ask` as 
 2. If `live.state` is `serving`, fetch the receipt URL's read-scoped `content` endpoint. Verify its Flow id, committed revision, question ids from `ask.questions`, and authored context. A generic successful Nuxt shell response is not proof. A mismatch needs correction before asking. Publication failure still leaves the question unanswered. Host unavailability or `off` does not block a committed question or authorize an answer.
 3. Pass the receipt's `ask.html` unchanged as the `html` argument to ordinary `ask`.
 4. Classify the native result. Record actual answers and non-consent responses separately through CLI `submit`. Record interruptions as evidence, not answers. For lost delivery without a recorded response, follow [Recover an unanswered round](#recover-an-unanswered-round) before committing failure evidence.
+5. If the user answered part of the form, submit the answers together and omit the blank questions. Use the answer receipt's `ask.html` unchanged for the remaining questions. Repeat steps 2 to 5 in the same round. Never publish those blanks as a new round.
 
 The extension shows a Flow panel above the composer for a checked `ask` in a bound, interactive main-agent TUI. The panel shows only the clickable live Flow URL, ending in the first asked question's fragment in form order. Ratchet uses the bound Stage's fragment. Several questions in one call share one panel. A retry gets a fresh panel. The link stays out of session entries, model context, compaction, and branch summaries. Write no pre-ask chat link and put no URL in the form.
 
@@ -187,7 +188,7 @@ Preserve each returned selected-option Note in a Document Result. Link to the qu
 `/tree` re-answer changes omp session history. It does not replace an earlier Flow answer, Note, or attachment. For a new decision on the Flow, use a linked round with `again`.
 
 - `answered`: the user explicitly submitted a pick or their own words for the question. A pick takes no `reading`.
-- `empty`: the user submitted the form without a value for the question. An empty value by itself does not prove submission.
+- `empty`: the user submitted the whole form blank. Record `empty` for each question in that form. An empty value by itself does not prove submission.
 - `cancelled`: the tool reports that the user cancelled the ask. A native Cancel can produce `Ask tool was cancelled by the user` without per-question results. Record cancellation for the unanswered questions in that call. A turn abort or an unrelated error does not prove native Cancel.
 - `timed-out`: the tool flags `timedOut` or reports a timeout. `No answer before the timeout; submitted the form's current values:` introduces automatically returned values. Keep observed listed values in `picks` as non-consent evidence, and preserve other returned data separately. `The ask timed out before the user answered its required fields; no answer was given.` has no values to record.
 - `headless`: no user was asked. Keep any observed recommendation as an assumption, not consent. Stop actions that require user confirmation.

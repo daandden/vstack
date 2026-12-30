@@ -5,6 +5,7 @@ import { questionMedia } from './flow-reader-question-media.ts';
 import { editStoredFlow } from '../../../../tests/support/flow-store.ts';
 import { reviewFixtures } from './flow-reader-review.ts';
 import { reask } from './flow-reader-reask.ts';
+import { roundFixtures } from './flow-reader-round.ts';
 
 type Flow = Pick<Fixture, 'home' | 'cli' | 'open' | 'stage' | 'send' | 'finish' | 'close' | 'file'>;
 export type ScreenFixture = (flow: Flow) => {
@@ -49,6 +50,7 @@ fi`,
 
 export const fixtures: Partial<Record<number, ScreenFixture>> = {
 	...questionMedia, 16: reask, 30: topics, 60: code,
+	...roundFixtures,
 	62: measurements, 63: measurements, 64: charts, 65: charts, 66: charts,
 	...reviewFixtures,
 };

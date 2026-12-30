@@ -15,7 +15,7 @@ PASTE_IMAGE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfD
 
 
 def question(ref, title, labels, *, multi=False):
-    return {"ref": ref, "title": title, "multi": multi,
+    return {"ref": ref, "short_name": ref, "title": title, "multi": multi,
             "description": f"Compare {labels[0]} and {labels[1]} for this disposable fixture.",
             "brief": {"unblocks": f"Record the submitted value for {ref}.",
                       "undo": f"Use a new session to submit a different value for {ref}.",

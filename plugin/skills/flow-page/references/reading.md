@@ -10,6 +10,8 @@ A link with no fragment opens **Overview**. Every view starts with the recorded 
 
 A Stage shows one open card. The first waiting question takes precedence over the latest Result. **Earlier in this Stage** and **Later in this Stage** open in place. Records keep their first-publication order. A labelled boundary separates older records whose order was not recorded. Follow a fragment link to open the view and folds that hold its target.
 
+In a round with several questions, follow the short links on the card to read ahead. When the picker reports its position, the page follows its moves. A link takes you back to the question in the picker. You can still change your picks until you send them. If you send part of a round, the next form contains only the questions you left blank.
+
 Answers arrive without moving the card. The pill and the Catch-up update as waiting items clear. Earlier attempts retain their recorded outcomes. A superseded question links to its latest attempt. To reopen an Assumed pick, name it in a picker note.
 
 Corrections also mark Backgrounds, Topic notes, question context, answer readings, Assumed picks, and close decisions. Follow **Correction** to the published replacement and its reciprocal link to return. A corrected answer reading is current in Overview and the question's answer area. **Original agent reading, no longer current** retains the earlier interpretation beside the unchanged user response. Affected historical summaries keep their recorded text and provenance, mark that a Correction affects them, and show the current answer separately. A withdrawal grants no permission. A new decision still needs an explicit re-ask.

@@ -221,7 +221,7 @@ async function flow(req: Request, endpoint: FlowRoute): Promise<Response> {
     const project = key === "_global" ? "Global" : key.replace(/-[0-9a-f]{6}$/, "");
     const initial = { ...content, project, questions: [...content.questions.values()], runtimes: await runtimes(s, key) } satisfies Content;
     if (endpoint === "content") return json(initial);
-    return response(req.method === "HEAD" ? null : JSON.stringify({ content: initial, hostGeneration: instance, readerGeneration: readerVersion }), 200, {
+    return response(req.method === "HEAD" ? null : JSON.stringify({ content: initial, presences: presences(key, id), hostGeneration: instance, readerGeneration: readerVersion }), 200, {
       "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp,
       "Set-Cookie": `flow_learning=${progressToken}; Path=${url.pathname}; HttpOnly; SameSite=Strict; Max-Age=31536000`,
     });

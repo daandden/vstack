@@ -270,6 +270,7 @@ for case in ("omp-tools", "cancel", "eval"):
 ```
 
 - Step `flow-page-picker-send`: In `omp-tools`, compare the card and reader WebPs with each `*.lease.json`. Require the page to stay ahead across a renewal, then follow the second question and the move back. Change Alpha to Beta. Require no recorded pick until Submit and separate CLI recording. Check Beta in `persisted-state.json` and `answered-live-content.json`.
+- Step `flow-page-picker-partial`: Check that only Beta appears in `partial-state.json` and that `answers-receipt.json` has only the second question. Check the second card, its panel and its lease in `remaining.*`. Submit Proceed. Both answers must appear in the original round in `persisted-state.json`.
 - Step `flow-page-picker-cancel`: In `cancel`, compare `observed-outcome.json`, `outcome-show.json`, and `outcome-content.json`. Both questions stay open with a `cancelled` response and no pick.
 - Step `flow-page-picker-eval`: In `eval`, require a refused form to open no panel. Compare `eval-first` and `eval-second` with their card and reader captures. Verify Submit and the result. Require `cleanup.ok: true` in all three summaries.
 

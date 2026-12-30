@@ -2,13 +2,18 @@
 import { readerFolds } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
 import { askLabel, foldedQuestionOutcome, type QuestionView } from "~/utils/flow";
+import { roundKey } from "~/utils/round";
 
 const { q, card } = defineProps<{ q: QuestionView; card?: boolean }>();
 const { flow } = useReaderState();
 const rank = computed(() => flow.value!.waiting.rank.get(q.id));
 const fold = computed(() => `${q.id}-fold`);
 const full = computed(() => `${q.id}-full`);
-const outcome = computed(() => q.open && q.answer.state === "open" ? "waiting" : foldedQuestionOutcome(q));
+const round = inject(roundKey, undefined);
+const outcome = computed(() => {
+  if (!q.open || q.answer.state !== "open") return foldedQuestionOutcome(q);
+  return round?.value?.links.some(link => link.id === q.id) ? "not sent yet" : "waiting";
+});
 const latest = computed(() => flow.value!.latestAttempt.get(q.id));
 const status = computed(() => q.answer.correction ? "unresolved" : q.retired || q.asked_again_by.length || (q.answer.response && q.answer.response.status !== "answered") ? "open" : q.answer.state);
 </script>

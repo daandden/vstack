@@ -66,7 +66,7 @@ export function questionFor(flow: Flow, q: QuestionView) {
   return {
     number: `Q${q.q}` + (repetition ? ` · ${repetition}${q.brief?.again_note ? `${times === 2 ? " " : ", "}${q.brief.again_note}` : ""}` : ""),
     previous, links,
-    description: prose(q.description).replace(/<[^>]+>|\*\*([^*<>]+)\*\*/g, (match, text) => text ? `<strong>${text}</strong>` : match),
+    explanation: prose(q.description).replace(/<[^>]+>|\*\*([^*<>]+)\*\*/g, (match, text) => text ? `<strong>${text}</strong>` : match),
     exampleAfterAnswer: !!previous.length && !q.context.correction,
     figures: questionFigures(flow, q.figures),
     table: q.table,

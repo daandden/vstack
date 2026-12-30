@@ -216,7 +216,7 @@ const returnsBefore = (pending: Promise<unknown>, ms = 500) =>
 
 function flowQuestion(ref: string, again?: string, reason?: string) {
   return {
-    ref, title: `Which ${ref}?`, description: `Choose the ${ref} approach.`,
+    ref, short_name: ref, title: `Which ${ref}?`, description: `Choose the ${ref} approach.`,
     brief: decisionBrief(ref, { again: reason }),
     ...(again ? { again } : {}),
     needs: [{ need: `Understand the ${ref} trade-offs.`, kind: "prose" }],

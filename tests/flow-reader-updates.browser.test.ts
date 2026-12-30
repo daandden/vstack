@@ -130,6 +130,7 @@ test("eight parked readers release HTTP/1.1 capacity and retain their place thro
 }, 60_000);
 
 const question = (ref: string, title = ref, again?: string) => ({
+  short_name: ref,
   ref, title, description: `Choose the ${title} route.`,
   brief: decisionBrief(title, { again: again ? "The reader has not yet settled the earlier route." : undefined }),
   ...(again ? { again } : {}),

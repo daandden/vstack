@@ -187,7 +187,7 @@ const question = optional({
     as_today: { ...boolean, selection: "Rule 6: mark exactly one option true unless brief.no_as_today explains why none qualifies" },
     preview: figure,
   }), 1, 26),
-}, { ref, again: ref, reopens: ref, today: array(object({ text: string, source: string })), terms: array(object({ term: string, text: string })), topics: strings, results: strings, example: string,
+}, { ref, short_name: { ...string, selection: "required for every question in a round with several questions" }, again: ref, reopens: ref, today: array(object({ text: string, source: string })), terms: array(object({ term: string, text: string })), topics: strings, results: strings, example: string,
   table: { ...object({ columns: strings, rows: array(object({ cells: strings })) }), check: resultContracts.table!.check },
   figures: { ...array(questionFigure), selection: "Rule 8: at most one option-diagram, a captured Mermaid flowchart of at most six nodes with arrows labelled with each option letter, all the same style" },
   multi: boolean, clears: { ...ref, selection: "an existing open or resolved blocker" }, bigger: boolean });
@@ -300,7 +300,16 @@ export const contributionKinds: Record<string, Contract> = {
   revise: item({ result: ref }, { base: { ...number, integer: true, min: 1 }, set: { type: "record", items: unknown }, add: array({ type: "record", items: unknown }) }),
   corrects: item({ target: ref, replacement: ref, reason: string }),
   assumed: item({ decision: string, pick: string, why: string }, { ref }),
-  round: item({ now: { ...string, selection: "where the work stands, shared by the round's questions" }, questions: array(question) }),
+  round: {
+    ...item({ now: { ...string, selection: "where the work stands, shared by the round's questions" }, questions: array(question) }),
+    check({ questions }, path) {
+      if (!Array.isArray(questions) || questions.length < 2) return [];
+      return questions.flatMap((q, i) => isObj(q) && q.short_name === undefined ? [{
+        code: "required_field", path: `${path}.questions[${i}].short_name`,
+        message: "Give each question in a round of several questions a short_name for links.", allowed: "non-empty string",
+      }] : []);
+    },
+  },
   answer: item({ question: ref, response: optional({ status: enumeration("answered", "empty", "cancelled", "timed-out", "headless") }, { picks: strings, text: string, note_on: string }) }, { reading: readingContract }),
   reading: item({ question: ref, reading: readingContract }, { ref }),
   close: item({ decisions: array(object({ question: ref, text: string }), 0) }, { ref, extra: strings }),

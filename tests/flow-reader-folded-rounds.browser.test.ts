@@ -9,6 +9,7 @@ import { actThroughReader } from "./support/reader-agent.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const question = (ref: string, title: string, previous?: { id: string; reason: string }) => ({
+  short_name: ref,
   ref, title, description: `Read the ${ref} evidence before choosing.`, needs: [{ need: `Review the ${ref} evidence`, kind: "prose" }],
   brief: decisionBrief(ref, { again: previous?.reason }),
   ...(previous ? { again: previous.id } : {}),
@@ -96,6 +97,8 @@ test("folded questions show their own decision provenance and earlier attempts p
       { kind: "answer", question: q.picked, response: { status: "answered", picks: ["A"] } },
       { kind: "answer", question: q.words, response: { status: "answered", text: "Keep the `full` audit trail.\n  [No redaction](https://example.test/review)." }, reading: { outcome: "resolved", decision: "Retain every audit entry", basis: "The note says to keep all entries." } },
       { kind: "answer", question: q.concern, response: { status: "answered", text: "Will this publish private details?" }, reading: { outcome: "concern", unresolved: "Check which fields would become public." } },
+    ]);
+    f.cli(["submit"], [
       { kind: "answer", question: q.timed, response: { status: "timed-out", picks: ["A"] } },
       { kind: "answer", question: q.cancelled, response: { status: "cancelled", picks: ["A"] } },
       { kind: "answer", question: q.empty, response: { status: "empty" } },

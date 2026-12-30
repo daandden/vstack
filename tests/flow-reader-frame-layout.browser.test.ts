@@ -30,6 +30,7 @@ async function fixture() {
 
 const doc = (prose: string) => ({ kind: "result", shape: "document", title: "Release notes", sections: [{ heading: "Delivery", blocks: [{ prose }] }] });
 const question = (ref: string, again?: string) => ({
+  short_name: ref,
   ref, title: "How should we publish the notes?", description: `Read the ${ref} publication evidence.`,
   brief: decisionBrief(ref, again ? { again: "The earlier publication route needed more evidence." } : {}),
   ...(again ? { again } : {}), needs: [{ need: `Review the ${ref} evidence`, kind: "prose" }],

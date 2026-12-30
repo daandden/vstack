@@ -32,7 +32,7 @@ export const q = (ref: string, title: string, extra: { brief?: object; options?:
 		option(`Keep the current plan for ${name}`, `Keep the existing scope for ${name}.`, `Defer the change for ${name}.`, { as_today: true }),
 		option(`Use the new plan for ${name}`, `Make progress on ${name}.`, `Verify the change for ${name}.`),
 	], ...rest } = extra;
-	return { ref, title, options, description: `The choice concerns ${name}.`, needs: [{ kind: 'prose', need: `Compare the outcomes for ${name}.` }], ...rest,
+	return { ref, short_name: ref, title, options, description: `The choice concerns ${name}.`, needs: [{ kind: 'prose', need: `Compare the outcomes for ${name}.` }], ...rest,
 		brief: { ask_reason: 'explicit-decision-required', evidence_checked: `I compared the routes for ${name}.`, unblocks: `I finish work on ${name}.`, undo: `Revisit the choice about ${name} later.`,
 			...(options.some(o => 'as_today' in o) ? {} : { no_as_today: `Neither option is in place for ${name}.` }),
 			...(options.some(o => 'recommended' in o) ? {} : { no_recommendation: ref === 'no-recommendation' ? 'Both work. It is your taste.' : `Both work for ${name}.` }), ...brief } };

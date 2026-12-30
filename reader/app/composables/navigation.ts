@@ -86,7 +86,7 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false, 
   if (f?.stage.has(id)) stageCards.delete(id);
   const existing = findTarget(id);
   const question = f?.question.get(id) ?? f?.question.get(existing?.closest<HTMLElement>("[data-reading]")?.dataset.reading ?? "");
-  if (question?.open && !keepCard) stageCards.set(question.stage, question.id);
+  if (question?.open && (!keepCard || !existing)) stageCards.set(question.stage, question.id);
   document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
   await nextTick();
   openReaderFolds(findTarget(id), true);
