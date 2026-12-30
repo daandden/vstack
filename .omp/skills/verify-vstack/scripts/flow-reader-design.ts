@@ -28,7 +28,7 @@ async function evidence(page: Page, path: string, frame: Awaited<ReturnType<type
 
 async function capture(f: Fixture, screen: Screen, agreed: Page, fixture: ScreenFixture, path: string, first: boolean, part?: string) {
 	const view = fixture(f);
-	const expected = await inspect(agreed, { part, viewportOnly: first, diagram: view.diagram?.agreed });
+	const expected = await inspect(agreed, { part, viewportOnly: first, diagram: view.diagram?.agreed, preview: view.preview?.agreed });
 	const size = expected.crop ?? agreed.viewportSize()!;
 	const { page, errors } = await f.openPage(theme(screen), size.height, { width: size.width });
 	try {
@@ -40,7 +40,7 @@ async function capture(f: Fixture, screen: Screen, agreed: Page, fixture: Screen
 		await view.check(page);
 		const dark = await page.locator('html').evaluate(el => el.classList.contains('dark'));
 		if (dark !== (theme(screen) === 'dark')) throw Error(`Expected ${screen.theme}`);
-		const actual = await inspect(page, { viewportOnly: first, diagram: view.diagram?.reader });
+		const actual = await inspect(page, { viewportOnly: first, diagram: view.diagram?.reader, preview: view.preview?.reader });
 		await Promise.all([
 			evidence(agreed, `${path}-agreed`, expected, first),
 			evidence(page, `${path}-reader`, actual, first),

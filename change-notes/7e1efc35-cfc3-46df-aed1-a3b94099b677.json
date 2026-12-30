@@ -3,6 +3,7 @@
   "level": "patch",
   "entries": [
     "The Flow page shows only the current Flow. The All tasks page is gone. Existing Flow links still open their Flow.",
+    "After you answer, the next question comes first. Open an answer row to see the full question. Only the letters you picked turn yellow.",
     "The Flow page keeps your place when an answer changes or a Stage finishes.",
     "Comparisons show what earned each score and total only complete scores. Tables keep their recorded order without filters. Open a timeline step to read its evidence.",
     "Measurements lead with the outcome. Metrics Results and Topic notes can show named or dated bars, with a note explaining the marks.",

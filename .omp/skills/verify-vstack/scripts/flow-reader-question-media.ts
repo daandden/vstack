@@ -4,7 +4,7 @@ import { history, pick, q, round, words } from './flow-reader-stage-cases.ts';
 const crossing = (bridge: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 60" width="170" height="60" fill="none" stroke="currentColor" stroke-width="1.5">
 <path d="M85 6V54"/><path d="M20 30${bridge ? 'H78a7 7 0 0 1 14 0' : ''}H150"/><path d="m144 26 6 4-6 4M81 48l4 6 4-6"/></svg>`;
 
-export const waiting: ScreenFixture = f => {
+const drawingQuestion = (state: 'waiting' | 'answered' | 'opened'): ScreenFixture => f => {
 	const now = 'The change is built and tested on a branch. Nothing is live yet.';
 	const flow = f.open('Improve the diagram drawer', 'implement', 'draw diagrams with fewer tokens and no loss in quality.', now);
 	const title = 'The new drawing instructions make worse diagrams. Fix them, ship them, or stop?';
@@ -35,18 +35,28 @@ export const waiting: ScreenFixture = f => {
 				{ label: 'Stop here', does: 'The work stays on its branch, with these results. Diagrams stay as they are today.', gains: ['Nothing gets worse, and the work is kept.'], costs: ['The task stays open.'] },
 			],
 		})));
+	if (state !== 'waiting') f.send(flow, pick(drawing!, 'B'), {
+		kind: 'status', verdict: 'The agent puts the arrow rules back into the map and runs the 24 comparisons again.', sentence: 'It comes back with the result.',
+	});
 	return {
-		url: `${flow.live.url}#${drawing}`,
+		url: `${flow.live.url}#${state === 'waiting' ? drawing : flow.stage}`,
 		diagram: { agreed: '.canvas.dg', reader: '.sides' },
-		async act(page) { await page.keyboard.press('Home'); },
+		async act(page) {
+			await page.keyboard.press('Home');
+			if (state === 'opened') await page.getByRole('button', { name: /^Q1 The new drawing instructions/ }).click();
+		},
 		async check(page) {
-			await page.getByRole('heading', { name: title, exact: true }).waitFor();
+			if (state === 'waiting') await page.getByRole('heading', { name: title, exact: true }).waitFor();
+			else await page.getByRole('button', { name: /Q1 .*You: Add the skipped page to the map/, expanded: state === 'opened' }).waitFor();
+			if (state === 'answered') return;
 			await page.getByRole('table').getByText('under 1%', { exact: true }).waitFor();
 			await page.getByRole('img', { name: caption }).nth(1).waitFor();
 			await page.waitForFunction(() => window.scrollY === 0);
 		},
 	};
 };
+
+export const waiting = drawingQuestion('waiting');
 
 const pane: ScreenFixture = f => {
 	const now = 'Nothing is built yet. A wrong restart can end work in one of your 14 open panes.';
@@ -118,7 +128,7 @@ function popup(task: string): ScreenFixture {
 }
 
 export const questionMedia = {
-	1: waiting, 2: waiting, 3: waiting, 7: pane, 8: pane,
+	1: waiting, 2: waiting, 3: waiting, 4: drawingQuestion('answered'), 5: drawingQuestion('opened'), 7: pane, 8: pane,
 	9: popup('One Flow page link in every session'),
 	10: popup('One Flow page link in every session, also after an omp update'),
 };

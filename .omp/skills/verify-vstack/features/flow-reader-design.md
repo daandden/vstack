@@ -20,6 +20,8 @@ Read `comparison.json` and the paired lossless WebPs, ARIA snapshots, measuremen
 
 Check text, reading order, colour meanings, text sizes and block positions. Ignore font smoothing and moves of at most 2 CSS px. For diagrams check the frame, caption, words, sizes and paints, not box positions. Inspect the pictures for details that browser measurements miss, such as clipped text or swapped arrow colours. Prove behaviour separately.
 
+Screen 06 uses captured images for the three proposals. The driver compares each image's position and size. Check the words, system font, icons, and colours inside each image by eye against the agreed screen.
+
 To add a fixture, follow [screen 60](../scripts/flow-reader-fixtures.ts). Register a `ScreenFixture` under its number in `fixtures`, or its exact screen 72 label in `pageStates`. Create the Flow with the CLI helpers. Return its `url`, user actions in `act` and a `check` that waits for the visible state. For diagrams give `diagram.agreed` and `diagram.reader` frame selectors without captions. You may set stored times or interrupt the connection in `beforeOpen`. Never edit the DOM or browser state.
 
 ## Capture for separate behaviour checks

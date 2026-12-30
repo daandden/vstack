@@ -413,11 +413,12 @@ test("answers, superseded asks, and retirement updates leave the reading place u
       { kind: "stage", state: "finished", retire: [{ question: "retired", reason: "Deferred until another ticket." }] },
     ]);
     await page.locator(`#${settled.refs.retired}[data-retired]`).waitFor({ state: "attached" });
-    const retryLink = page.locator(`#${seed.refs.existing}`).getByRole("link", { name: /Latest attempt/ });
-    expect(await retryLink.getAttribute("href")).toBe(`#${settled.refs.superseding}`);
     expect((await pagePosition(page)).tab).toBe(before.tab);
     expect(await indexedStop(page)).toBe(stop);
     expect(Math.abs(await readingTop() - top)).toBeLessThan(1);
+    await page.locator(`#${seed.refs.existing}`).getByRole("button", { name: /^Q1 existing/ }).click();
+    const retryLink = page.locator(`#${seed.refs.existing}`).getByRole("link", { name: /Latest attempt/ });
+    expect(await retryLink.getAttribute("href")).toBe(`#${settled.refs.superseding}`);
     await page.goto(`${opened.live.url}#${opened.stage}`);
     await page.waitForFunction(id => document.activeElement?.id === id, opened.stage);
     await page.keyboard.press("Home");
@@ -454,7 +455,7 @@ test("a shorter revision keeps the last Result at the same reading position", as
   }
 }, 60_000);
 
-test("an answer keeps its card in place while the pill goes to a blocker and n goes to the remaining question", async () => {
+test("an answer folds at the reading position while the pill goes to a blocker and n goes to the remaining question", async () => {
   const f = await liveReader();
   const { browser, home, opened, seed, submit, cli } = f;
   try {
@@ -480,11 +481,14 @@ test("an answer keeps its card in place while the pill goes to a blocker and n g
     const dark = await browser.newPage({ viewport: { width: 880, height: 720 }, colorScheme: "dark" });
     await dark.goto(`${opened.live.url}#${seed.refs.existing}`);
     await dark.getByRole("heading", { name: "existing", exact: true }).waitFor();
-    const top = (await heading.boundingBox())!.y;
+    const entry = page.locator(`#${seed.refs.existing}`);
+    const top = (await entry.boundingBox())!.y;
     submit(opened.stage, [{ kind: "answer", question: seed.refs.existing, response: { status: "answered", picks: ["A"] } }]);
     await page.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).waitFor({ timeout: 5000 });
     await dark.locator(`#${seed.refs.existing}`).getByText("You: Keep", { exact: true }).filter({ visible: true }).waitFor();
-    expect((await heading.boundingBox())!.y).toBeCloseTo(top, 0);
+    expect((await entry.boundingBox())!.y).toBeCloseTo(top, 0);
+    expect(await entry.getByRole("button", { name: /^Q1 existing/, expanded: false }).isVisible()).toBe(true);
+    expect(await page.getByRole("heading", { name: "Keep the second release?" }).isVisible()).toBe(true);
     expect(new URL(page.url()).hash).toBe(`#${seed.refs.existing}`);
     expect(await page.getByLabel("Catch-up").getByText("Supply the release window.").isVisible()).toBe(true);
     await actThroughReader(page, "Needs you · 2", "press");
@@ -496,7 +500,7 @@ test("an answer keeps its card in place while the pill goes to a blocker and n g
       await page.keyboard.press("n");
       await page.waitForURL(`**/#${remaining.refs["follow-up"]}`, { timeout: 5000 });
     }
-    const darkHeading = dark.getByRole("heading", { name: "existing", exact: true });
+    const darkHeading = dark.getByRole("button", { name: /^Q1 existing/ });
     const readStop = async () => darkHeading.evaluate(el => ({
       y: Math.round(el.getBoundingClientRect().top), url: location.href, loaded: performance.timeOrigin,
     }));

@@ -4,7 +4,7 @@ import { readingAge, useReadingClock } from "~/composables/reading-clock";
 import type { QuestionView } from "~/utils/flow";
 import { questionFor } from "~/utils/question";
 
-const { q } = defineProps<{ q: QuestionView }>();
+const { q, inRow } = defineProps<{ q: QuestionView; inRow?: boolean }>();
 const { flow } = useReaderState();
 const page = computed(() => questionFor(flow.value!, q));
 const clock = useReadingClock();
@@ -16,8 +16,8 @@ const pickedAt = computed(() => {
 </script>
 
 <template>
-  <div class="question-body">
-    <section aria-label="Current outcome" class="meta question-meta" :data-state="q.open ? 'waiting' : q.answer.state">
+  <div class="question-body" :class="{ 'in-row': inRow }">
+    <section v-if="!inRow" aria-label="Current outcome" class="meta question-meta" :data-state="q.open ? 'waiting' : q.answer.state">
       <span>{{ page.number }}</span>
       <template v-if="page.outcome">
         <span aria-hidden="true">·</span><span v-html="page.outcome.html" /><span v-if="page.outcome.previous" v-html="page.outcome.previous.html" />
@@ -30,7 +30,7 @@ const pickedAt = computed(() => {
       </template>
       <QuestionRound :id="q.id" />
     </section>
-    <h2 class="question-title">{{ q.title }}</h2>
+    <h2 v-if="!inRow" class="question-title">{{ q.title }}</h2>
     <div :id="`${q.id}-context`" class="explanation" tabindex="-1">
       <CorrectedContent :id="`${q.id}-context`" :notice="q.context">
         <div class="explanation" v-html="page.explanation" />
@@ -49,7 +49,7 @@ const pickedAt = computed(() => {
     <QuestionFigures :groups="page.figures" />
     <QuestionTable v-if="page.table" :table="page.table" />
     <QuestionOptions :id="`${q.id}-choices`" :options="page.options" />
-    <p v-if="q.brief?.no_recommendation"><strong>No recommendation</strong> <span v-html="inline(q.brief.no_recommendation)" /></p>
+    <p v-if="page.noRecommendation"><strong>No recommendation</strong> <span v-html="inline(page.noRecommendation)" /></p>
     <p v-if="page.otherAttempts.length || page.reopened || q.decided_in" class="meta">
       <a v-for="attempt in page.otherAttempts" :key="attempt.id" :href="`#${attempt.id}`">{{ attempt.label }}, asked again <span aria-hidden="true">→</span></a>
       <a v-if="page.reopened" :href="`#${page.reopened.id}`">Reopens an Assumed pick: <span v-html="inline(page.reopened.decision)" /> <span aria-hidden="true">→</span></a>
@@ -61,9 +61,12 @@ const pickedAt = computed(() => {
 
 <style scoped>
 .question-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; overflow-wrap: anywhere; text-wrap: wrap; }
+.in-row { gap: var(--spacing-2); }
 .question-meta { color: var(--color-subtext0); }
 .question-title { font-weight: var(--font-weight-bold); text-wrap: pretty; }
 .explanation { display: grid; gap: var(--spacing-2); }
+.question-body :deep(code) { padding-inline: var(--spacing-1); font: inherit; }
+.question-body :deep(img) { border-radius: 6px; }
 .explanation :deep(strong), .facts strong { font-weight: var(--font-weight-semibold); }
 .facts { display: grid; gap: var(--spacing-1); padding-inline-start: var(--indent); list-style: disc; }
 .facts li::marker { color: var(--color-subtext0); }

@@ -12,7 +12,7 @@ provide(roundKey, computed(() => entries.value.round));
 const earlier = computed(() => `${stage.id}-earlier`);
 const later = computed(() => `${stage.id}-later`);
 const openCount = computed(() => f.value.waiting.byStage.get(stage.id)?.count ?? 0);
-const empty = computed(() => !entries.value.card && !entries.value.earlierCount && !entries.value.later.length);
+const empty = computed(() => !entries.value.card && !entries.value.answers.length && !entries.value.earlierCount && !entries.value.later.length);
 const stageLabel = (id: string) => f.value.stage.get(id)?.label ?? id;
 const earlierCount = computed(() => {
   const { earlierCount: count, decidedCount } = entries.value;
@@ -27,9 +27,10 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
 <template>
   <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
     <ReadingEntry v-if="entries.questionFirst && entries.card" :key="entries.card.id" :block="entries.card" :position="entries.card.position" card />
-    <section v-if="entries.round?.earlier.length" aria-label="Earlier in this round">
-      <h3 class="section-label">Earlier in this round</h3>
-      <ReaderLink v-for="row in entries.round.earlier" :key="row.id" class="pending" :href="`#${row.id}`">
+    <section v-if="entries.answers.length || entries.round?.earlier.length" class="reader-card answers" :aria-label="entries.answerHeading ?? 'Answers'">
+      <div v-if="entries.answerHeading" class="section-label">{{ entries.answerHeading }}</div>
+      <AnswerRow v-for="row in entries.answers" :key="row.q.id" v-bind="row" />
+      <ReaderLink v-for="row in entries.round?.earlier" :key="row.id" class="pending" :href="`#${row.id}`">
         <span>{{ row.label }}</span><span class="quiet" data-state="waiting">not sent yet</span>
       </ReaderLink>
     </section>
@@ -43,7 +44,8 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       <h3 v-if="entries.earlierHistorical.length && entries.earlierPublished.length" :id="`${stage.id}-publication`" class="boundary quiet pbs-3 pbe-1">In order of publication</h3>
       <StageReading :sections="entries.earlierPublished" :show-rounds="showPublicationRounds" finished />
     </div>
-    <ReaderFold v-else-if="entries.earlierCount" :id="earlier" label="Earlier in this Stage" :count="earlierCount" class="earlier">
+    <ReaderFold v-else-if="entries.earlierCount" :id="earlier" label="Earlier in this Stage" :count="earlierCount" class="earlier"
+      :hidden="entries.earlierInContents && !readerFolds.has(earlier)">
       <h3 v-if="entries.earlierHistorical.length" :id="`${stage.id}-historical`" class="boundary quiet pbs-3">
         Older entries, order not recorded
       </h3>
@@ -57,7 +59,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
       :state="entries.laterWaiting ? 'waiting' : undefined">
       <StageEntryRow v-for="{ block, title } in entries.later" :key="block.id" :block="block" :title="title" :class="{ 'primary-fold': block.kind === 'question' }" />
     </ReaderFold>
-    <p v-if="openCount === 0 && stage.state !== 'finished' && !entries.showsResultStatus" class="quiet" role="status">This Stage has no open questions.</p>
+    <p v-if="openCount === 0 && !entries.answers.length && stage.state !== 'finished' && !entries.showsResultStatus" class="quiet" role="status">This Stage has no open questions.</p>
     <p v-if="empty && stage.state !== 'in-progress'" class="quiet">Nothing recorded yet.</p>
   </section>
 </template>
@@ -72,4 +74,5 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
 .pending .quiet { margin-inline-start: auto; flex: none; color: var(--color-peach); }
 .boundary { font-family: inherit; font-weight: normal; }
 .earlier > :deep(.fold-panel:not([hidden])) { padding-block-end: var(--spacing-2); }
+.answers > .section-label { margin-block: var(--spacing-1) var(--spacing-2); }
 </style>

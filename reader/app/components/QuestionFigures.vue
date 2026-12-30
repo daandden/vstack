@@ -16,15 +16,19 @@ const { groups } = defineProps<{ groups: ReturnType<typeof questionFor>["figures
           </div>
         </div>
       </div>
-      <figcaption v-if="group.caption">{{ group.caption }}</figcaption>
+      <figcaption v-if="group.caption" v-html="inline(group.caption)" />
     </figure>
-    <QuestionFigure v-else :figure="group.figure" :note="group.note" class="single" />
+    <figure v-else class="single">
+      <QuestionFigure :figure="group.figure" :caption-in-row="!!group.caption" />
+      <figcaption v-if="group.caption"><span v-html="inline(group.caption)" /><template v-if="group.note">{{ " " }}<span v-html="inline(group.note)" /></template></figcaption>
+    </figure>
   </template>
 </template>
 
 <style scoped>
 .single, .pair { margin-block: var(--spacing-1); }
-.pair, .side { display: grid; gap: 6px; }
+.pair, .side, .single { display: grid; gap: 6px; }
+.single :deep(img) { background: transparent; }
 .sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-6); padding: var(--spacing-4); background: var(--color-base); border-radius: 6px; }
 .side { grid-template-rows: auto 1fr; }
 .side strong { font-weight: var(--font-weight-semibold); }

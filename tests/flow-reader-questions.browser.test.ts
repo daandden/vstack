@@ -78,7 +78,7 @@ test("question context, choices, answers and figures keep their compact themed l
       }
     }
     const question = page.locator(`#${published.refs.first}`);
-    await question.getByRole("heading", { name: "Keep the reading path?", exact: true }).waitFor();
+    await question.getByRole("button", { name: /^Q1 Keep the reading path\? .*You: Keep/, expanded: true }).waitFor();
     const catchUp = page.getByLabel("Catch-up", { exact: true });
     expect(await catchUp.getByText(now, { exact: true }).isVisible()).toBe(true);
     expect(await question.getByRole("button", { name: /Details|Why I am asking|Sources/ }).count()).toBe(0);
@@ -237,6 +237,7 @@ test("question context, choices, answers and figures keep their compact themed l
 
     cli(["submit"], [{ kind: "answer", question: retry.refs.retry, response: { status: "answered", picks: ["A"] } }]);
     await page.goto(retryUrl);
+    await page.reload();
     await retryQuestion.getByText("your pick", { exact: true }).waitFor();
     const replies = [];
     for (const theme of ["Light", "Dark"]) {

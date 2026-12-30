@@ -63,10 +63,12 @@ export function questionFor(flow: Flow, q: QuestionView) {
   }
   const latest = flow.latestAttempt.get(q.id);
   const stageName = (other: QuestionView) => other.stage === q.stage ? "" : ` in ${flow.stage.get(other.stage)?.label}`;
+  const description = q.multi && q.brief?.no_recommendation ? `${q.description} ${q.brief.no_recommendation}` : q.description;
   return {
-    number: `Q${q.q}` + (repetition ? ` · ${repetition}${q.brief?.again_note ? `${times === 2 ? " " : ", "}${q.brief.again_note}` : ""}` : ""),
+    number: `Q${q.q}` + (repetition ? ` · ${repetition}${q.brief?.again_note ? `${times === 2 ? " " : ", "}${q.brief.again_note}` : ""}` : "") + (q.multi ? " · Pick all that apply" : ""),
     previous, links,
-    explanation: prose(q.description).replace(/<[^>]+>|\*\*([^*<>]+)\*\*/g, (match, text) => text ? `<strong>${text}</strong>` : match),
+    explanation: prose(description).replace(/<[^>]+>|\*\*([^*<>]+)\*\*/g, (match, text) => text ? `<strong>${text}</strong>` : match),
+    noRecommendation: q.multi ? undefined : q.brief?.no_recommendation,
     exampleAfterAnswer: !!previous.length && !q.context.correction,
     figures: questionFigures(flow, q.figures),
     table: q.table,

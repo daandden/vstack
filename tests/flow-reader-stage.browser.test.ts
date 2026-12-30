@@ -351,8 +351,10 @@ test("the pill opens the oldest question in another Stage, while n stays in a St
     await capture(page, "8566", "dark");
     await capture(page, "16457", "dark", 1072);
     cli(["submit", "--flow", flow.flow, "--stage", flow.stage], [{ kind: "answer", question: old, response: { status: "answered", picks: ["A"] } }]);
-    await page.getByText("your pick", { exact: true }).waitFor();
-    expect(await card.isVisible()).toBe(true);
+    const answer = page.locator(`#${old}`).getByRole("button", { name: /You: .*Keep the draft/, expanded: false });
+    await answer.click();
+    expect(await page.getByText("your pick", { exact: true }).isVisible()).toBe(true);
+    expect(await page.getByText("The stored question has no new Decision brief fields.").isVisible()).toBe(true);
     await page.getByRole("button", { name: "Needs you · 1" }).waitFor();
     cli(["submit", "--flow", flow.flow, "--stage", competitor.stage], [
       { kind: "answer", question: newer, response: { status: "answered", picks: ["A"] } },

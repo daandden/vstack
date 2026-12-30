@@ -217,7 +217,7 @@ test("Stages lists this task, waiting work, and finished Stages by ticket", asyn
   }
 }, 120_000);
 
-test("Stage tabs lead with the open question and keep the history in first-publication order", async () => {
+test("Stage tabs lead with the open question and answers while Contents keeps publication order", async () => {
   const a = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Reading by Stage"]);
   const first = submit(a.flow, a.stage, [
     { kind: "background", title: "Why tabs", summary: "Context.", sections: [{ heading: "Today", body: "One page." }], sources: ["GLOSSARY.md"] },
@@ -244,7 +244,7 @@ test("Stage tabs lead with the open question and keep the history in first-publi
     await parent.click();
     await shown(page, stageA);
     expect(await selected(page)).toBe(stageA);
-    const fragments = [second.refs.q2, background, first.refs.q1];
+    const fragments = [second.refs.q2, first.refs.q1, background];
     const bodies = page.locator(fragments.map(id => `#${id}`).join(", "));
     expect(await bodies.evaluateAll(els => els.map(el => el.id))).toEqual(fragments);
     const stageJump = await openJump(page);
@@ -311,10 +311,12 @@ test("Stage tabs lead with the open question and keep the history in first-publi
     const ring = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
       const css = getComputedStyle(el);
-      return { stop: el.hasAttribute("data-stop"), width: css.outlineWidth, offset: css.outlineOffset };
+      return { stop: el.closest("[data-stop]")?.id, width: css.outlineWidth, offset: css.outlineOffset };
     });
-    expect(ring.stop).toBe(true);
+    expect(ring.stop).toBe(first.refs.q1);
     expect([ring.width, ring.offset]).toEqual(["2px", "0px"]);
+    await page.keyboard.press("Enter");
+    await page.locator(`#${first.refs.q1}`).getByRole("list", { name: "Choices" }).waitFor();
   } finally {
     await context.close();
   }

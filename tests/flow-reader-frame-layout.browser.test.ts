@@ -243,7 +243,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     } finally { await f.close(); }
   });
 
-  test(`Only answers show their record times in ${colorScheme}`, async () => {
+  test(`An answered row follows the remaining question without waiting times in ${colorScheme}`, async () => {
     const f = await fixture();
     try {
       const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "grill-me", "--title", "Publish the release notes"]);
@@ -252,14 +252,14 @@ for (const colorScheme of ["dark", "light"] as const) {
       const page = await f.browser.newPage({ viewport, colorScheme });
       await page.goto(`${opened.live.url}#${asked.refs.draft}`);
       f.cli(["submit"], [{ kind: "answer", question: asked.refs.draft, response: { status: "answered", picks: ["A"] } }]);
-      const outcome = page.getByRole("region", { name: "Current outcome" }).filter({ hasText: "You: draft publication route" });
-      await outcome.getByText("just now", { exact: true }).waitFor({ timeout: 4000 });
-      await page.getByRole("button", { name: /^Later in this Stage/ }).click();
-      const later = page.getByRole("button", { name: /Q2 How should we publish the notes\?/ });
-      expect(await later.innerText()).toContain("waiting");
-      expect(await later.innerText()).not.toContain("just now");
-      const laterTitle = page.getByRole("button", { name: /^Later in this Stage/ }).getByText("Later in this Stage", { exact: true });
-      expect(Number(await laterTitle.evaluate(el => getComputedStyle(el).fontWeight))).toBeGreaterThan(400);
+      const answer = page.getByRole("button", { name: /Q1 .*You: draft publication route/, expanded: false });
+      await answer.waitFor({ timeout: 4000 });
+      const next = page.getByRole("heading", { name: "How should we publish the notes?" });
+      expect((await next.boundingBox())!.y).toBeLessThan((await answer.boundingBox())!.y);
+      expect(await answer.innerText()).not.toContain("just now");
+      expect(await page.getByRole("region", { name: "Current outcome" }).filter({ hasText: "Q2" }).innerText()).not.toContain("just now");
+      await answer.click();
+      expect(await page.getByText("Read the draft publication evidence.").isVisible()).toBe(true);
     } finally { await f.close(); }
   });
 

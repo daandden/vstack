@@ -8,6 +8,7 @@ import { reviewFixtures } from './flow-reader-review.ts';
 import { reask } from './flow-reader-reask.ts';
 import { roundFixtures } from './flow-reader-round.ts';
 import { comparison, tickets, timeline } from './flow-reader-rows.ts';
+import { answerFixtures } from './flow-reader-answers.ts';
 
 type Flow = Pick<Fixture, 'home' | 'cli' | 'open' | 'stage' | 'send' | 'finish' | 'close' | 'file'>;
 export type ScreenFixture = (flow: Flow) => {
@@ -16,6 +17,7 @@ export type ScreenFixture = (flow: Flow) => {
 	act?: (page: Page) => Promise<void>;
 	check: (page: Page) => Promise<void>;
 	diagram?: { agreed: string; reader: string };
+	preview?: { agreed: string; reader: string };
 };
 
 const code: ScreenFixture = f => {
@@ -53,6 +55,7 @@ fi`,
 export const fixtures: Partial<Record<number, ScreenFixture>> = {
 	...questionMedia, 16: reask, 30: topics, 60: code,
 	...roundFixtures,
+	...answerFixtures,
 	62: measurements, 63: measurements, 64: charts, 65: charts, 66: charts,
 	48: comparison, 49: comparison, 57: tickets, 58: tickets, 59: timeline,
 	...reviewFixtures,

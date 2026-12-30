@@ -258,18 +258,17 @@ async function questions(f: Fixture) {
 	try {
 		let q7 = '';
 		const answered = async (page: Page) => {
-			const card = page.locator(`[data-stage-card][data-reading="${q7}"]`);
-			await card.getByText('your pick', { exact: true }).waitFor();
-			await card.getByRole('button', { name: /^Reply · what agent access means/ }).waitFor();
-			await button(page, /^Earlier in this Stage.*16 entries/).waitFor();
-			await button(page, /^Later in this Stage.*6 entries/).waitFor();
+			const row = page.locator(`#${q7}`);
+			await row.getByText('your pick', { exact: true }).waitFor();
+			await row.getByRole('link', { name: /^Reply · what agent access means/ }).waitFor();
 		};
 		await seedShipped(f, async (flow, id) => {
 			q7 = id;
 			for (const { page } of answering) { await f.go(page, url(flow, q7)); await visibleFigure(page); }
 		}, async () => {
 			for (const [i, { page, errors }] of answering.entries()) {
-				await answered(page);
+				await unfoldIfPresent(page, /^Earlier in this Stage/);
+				await unfold(page, /^Q7 .*You: Every new screen/);
 				await f.shot('answered', page, themes[i]!, { errors, check: answered });
 			}
 		});
@@ -308,8 +307,8 @@ async function historyCases(f: Fixture) {
 			.map(source => ({ text: `The ${source.toLowerCase()} records the current design.`, source })),
 	})));
 	const longDetail = async (page: Page) => {
-		const card = page.locator(`[data-stage-card][data-reading="${recorded['long-title']}"]`);
-		await card.getByRole('heading', { name: legacyTitle }).waitFor();
+		const card = page.locator(`#${recorded['long-title']}`);
+		await card.getByRole('button', { name: /^Q5 Build the OpenPencil integration/, expanded: true }).waitFor();
 		await card.getByText('The review record records the current design.', { exact: true }).waitFor();
 	};
 	const longPages = await Promise.all(themes.map(theme => f.openPage(theme, 1072)));
@@ -317,7 +316,8 @@ async function historyCases(f: Fixture) {
 		for (const { page } of longPages) await f.go(page, url(longCard, recorded['long-title']));
 		f.send(longCard, ...history(4).map(item => pick(recorded[item.ref]!)), pick(recorded['long-title']!));
 		for (const [i, { page, errors }] of longPages.entries()) {
-			await page.locator('[data-stage-card]').getByText('your pick', { exact: true }).waitFor();
+			await unfold(page, /^Q5 Build the OpenPencil integration.*You: Shape C/);
+			await page.locator(`#${recorded['long-title']}`).getByText('your pick', { exact: true }).waitFor();
 			await f.shot('long-title', page, themes[i]!, { errors, check: longDetail });
 		}
 	} finally { await Promise.all(longPages.map(({ page }) => page.context().close())); }
@@ -397,7 +397,9 @@ async function historyCases(f: Fixture) {
 	const askedAgain = example(2, "Keep the agreed design in the project's Git?");
 	f.send(askedAgain.flow, words(askedAgain.id, 'can we store it somewhere else, like R2 or PikPak?', { outcome: 'question', unresolved: 'Check other places.' }));
 	const again = f.send(askedAgain.flow, round(now, q('again', 'Where is the agreed design kept?', { again: askedAgain.id, brief: { asked_again_because: 'The earlier question asked about other places.' } }))).again!;
-	await show('asked-again', askedAgain.flow, askedAgain.id, again);
+	await f.view('asked-again', 1132, url(askedAgain.flow, again), async page => {
+		await page.getByRole('link', { name: /^You wrote: .*can we store it somewhere else/ }).click();
+	}, { check: rowOpen(askedAgain.id) });
 	const retired = example(8, 'Name the design skill after OpenPencil?');
 	f.send(retired.flow, { kind: 'stage', state: 'finished', retire: [{ question: retired.id, reason: 'The skill was dropped from this work, so the name no longer matters.' }] });
 	await show('retired', retired.flow, retired.id);

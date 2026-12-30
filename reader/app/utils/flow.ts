@@ -84,6 +84,7 @@ export function flowOf({ next, reading, ...content }: Content) {
       if (item.type !== "round") continue;
       const { round } = item;
       rounds.set(round.id, round);
+      if (item.questions[0]) aliases.set(round.id, item.questions[0].id);
     }
   }
   const activeStage = index.stages.findLast(stage => stage.state === "in-progress");
@@ -157,7 +158,7 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, o
   const status = statusLine({
     offline, closed,
     blocker: blocker && { sentence: blocker.blocker.text },
-    question: question && { sentence: flow.rounds.get(question.round)?.now, reading, picker: picker?.q },
+    question: question && { sentence: flow.rounds.get(question.round)?.now, verdict: flow.stage.get(question.stage)?.status?.verdict, reading, picker: picker?.q },
     review: reviewStatus(owner),
     working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
     finished: owner?.state === "finished" ? owner.status : undefined,
@@ -197,7 +198,7 @@ function projectWaiting(flow: FlowIndex, next: string[], rounds: ReadonlyMap<str
   return { ...waiting, items, byStage, rank: new Map(waiting.queue.map((item, i) => [item.id, i])) };
 }
 
-const isDecided = (q: QuestionView) => q.answer.state === "picked" || q.answer.state === "resolved";
+export const isDecided = (q: QuestionView) => q.answer.state === "picked" || q.answer.state === "resolved";
 
 function projectDecided(stages: StageView[]) {
   const groups = [];
@@ -322,17 +323,24 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
   const finished = flow.stage.get(stage)?.state === "finished";
   const review = flow.stage.get(stage)?.results.find(result => result.review);
   const picker = reportedQuestion(flow, stage, pickers);
-  const id = finished ? review?.id : selected ?? picker?.id ?? blocks.openEntry?.id;
+  const selectedQuestion = selected && flow.question.get(selected);
+  const id = finished ? review?.id : (selectedQuestion && !selectedQuestion.open ? undefined : selected) ?? picker?.id ?? blocks.openEntry?.id;
   const publishedAt = id ? blocks.publications.findIndex(block => block.id === id) : -1;
   const historicalAt = id && publishedAt < 0 ? blocks.historical.findIndex(block => block.id === id) : -1;
   const card = blocks.publications[publishedAt] ?? blocks.historical[historicalAt];
   const current = card && flow.question.get(card.id);
   const round = roundFor(flow, current, picker);
-  const outsideRound = (entries: Entry[]) => !round?.reported ? entries : entries.filter(entry => {
+  const answers: { q: QuestionView; outcome: string }[] = [];
+  const outsideRound = (entries: Entry[]) => finished || card && !current ? entries : entries.filter(entry => {
     const q = flow.question.get(entry.id);
-    return !q?.open || q.round !== current?.round || q.answer.state !== "open";
+    if (!q) return true;
+    if (isDecided(q) && !flow.latestAttempt.has(q.id) && (!current?.again || q.round === current.round)) {
+      answers.push({ q, outcome: foldedQuestionOutcome(q) });
+      return false;
+    }
+    return !round?.reported || !q.open || q.round !== current?.round || q.answer.state !== "open";
   });
-  const earlierHistory = outsideRound(historicalAt < 0 ? blocks.historical : blocks.historical.slice(0, historicalAt));
+  const earlierHistory = historicalAt < 0 ? blocks.historical : blocks.historical.slice(0, historicalAt);
   const earlierPublications = outsideRound(publishedAt < 0 ? (card ? [] : blocks.publications) : blocks.publications.slice(0, publishedAt));
   const later = outsideRound(publishedAt >= 0 ? blocks.publications.slice(publishedAt + 1)
     : historicalAt >= 0 ? [...blocks.historical.slice(historicalAt + 1), ...blocks.publications] : []);
@@ -347,6 +355,12 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
     card,
     round,
     showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.shape === "code" || hasRows(r))),
+    answers,
+    answerHeading: round?.earlier.length || current && answers.length && answers.every(row => row.q.round === current.round) ? "Earlier in this round" : undefined,
+    earlierInContents: !finished && !earlierHistory.length && earlierPublications.every(block => {
+      const q = flow.question.get(block.id);
+      return q && (flow.latestAttempt.has(q.id) || current?.again && isDecided(q));
+    }),
     questionFirst: card?.kind === "question",
     earlierCount: countRows(earlierHistorical) + countRows(earlierPublished),
     decidedCount: decided(earlierHistory) + decided(earlierPublications),
@@ -481,8 +495,8 @@ const ROW_NON_CONSENT = {
   empty: "not answered: empty",
 };
 
-const pickText = (q: QuestionView, picks: readonly string[]) =>
-  (q.needs ? picks.map(label => label.replace(/^[A-Z]\.\s+/, "")) : picks).join(", ");
+const pickText = (q: QuestionView, picks: readonly string[], separator = ", ") =>
+  (q.needs ? picks.map(label => label.replace(/^[A-Z]\.\s+/, "")) : picks).join(separator);
 
 function creditedAnswer(q: QuestionView) {
   const a = q.answer;
@@ -496,7 +510,7 @@ export function foldedQuestionOutcome(q: QuestionView): string {
   const { answer: a } = q;
   const status = a.response?.status;
   const reading = a.reading;
-  const outcome = a.picks ? `You: ${pickText(q, a.picks)}`
+  const outcome = a.picks ? `You: ${pickText(q, a.picks, " · ")}`
     : a.legacy?.other !== undefined ? `You: ${a.legacy.other}`
     : reading?.outcome === "resolved" ? `Agent read your words: ${reading.decision}`
     : status && status !== "answered" ? ROW_NON_CONSENT[status]

@@ -9,7 +9,7 @@ const { options } = defineProps<{ options: ReturnType<typeof questionFor>["optio
     <li v-for="option in options" :key="option.letter" class="choice" :data-picked="option.picked ? '' : undefined">
       <span class="choice-key" aria-hidden="true">{{ option.letter }}</span>
       <div class="option-body">
-        <h3 class="choice-label"><span v-html="inline(option.title)" /><span v-if="option.recommended" class="tag text-flow-mauve">recommended</span><span v-if="option.picked" class="tag">your pick</span></h3>
+        <h3 class="choice-label"><span v-html="inline(option.title)" /><span v-if="option.recommended" class="tag text-flow-mauve">recommended</span><span v-if="option.picked" class="sr-only">your pick</span></h3>
         <p><span v-html="inline(option.does)" /><template v-if="option.recommended">{{ " " }}<span v-html="inline(option.recommended)" /></template></p>
         <div v-for="(points, name) in { Pros: option.gains, Cons: option.costs }" :key="name" class="tradeoff" :class="{ pros: name === 'Pros' }">
           <span>{{ name }}</span>

@@ -119647,7 +119647,7 @@ function statusLine(facts) {
   if (facts.question)
     return {
       state: "waiting",
-      lead: "You decide.",
+      lead: facts.question.verdict ?? "You decide.",
       detail: facts.question.sentence
     };
   const message = facts.review ?? facts.working ?? facts.finished;
@@ -120108,6 +120108,8 @@ function flowOf({ next, reading, ...content }) {
         continue;
       const { round } = item;
       rounds.set(round.id, round);
+      if (item.questions[0])
+        aliases.set(round.id, item.questions[0].id);
     }
   const activeStage = index.stages.findLast((stage) => stage.state === "in-progress");
   const waiting = projectWaiting(index, next, rounds);
@@ -120197,6 +120199,7 @@ function pageFor(flow, tab, selected, offline, pickers) {
     blocker: blocker && { sentence: blocker.blocker.text },
     question: question && {
       sentence: flow.rounds.get(question.round)?.now,
+      verdict: flow.stage.get(question.stage)?.status?.verdict,
       reading,
       picker: picker?.q
     },
@@ -120443,17 +120446,28 @@ function stageView(flow, stage, selected, pickers) {
   const finished = flow.stage.get(stage)?.state === "finished";
   const review = flow.stage.get(stage)?.results.find((result) => result.review);
   const picker = reportedQuestion(flow, stage, pickers);
-  const id = finished ? review?.id : selected ?? picker?.id ?? blocks.openEntry?.id;
+  const selectedQuestion = selected && flow.question.get(selected);
+  const id = finished ? review?.id : (selectedQuestion && !selectedQuestion.open ? undefined : selected) ?? picker?.id ?? blocks.openEntry?.id;
   const publishedAt = id ? blocks.publications.findIndex((block) => block.id === id) : -1;
   const historicalAt = id && publishedAt < 0 ? blocks.historical.findIndex((block) => block.id === id) : -1;
   const card = blocks.publications[publishedAt] ?? blocks.historical[historicalAt];
   const current = card && flow.question.get(card.id);
   const round = roundFor(flow, current, picker);
-  const outsideRound = (entries) => !round?.reported ? entries : entries.filter((entry2) => {
+  const answers = [];
+  const outsideRound = (entries) => finished || card && !current ? entries : entries.filter((entry2) => {
     const q = flow.question.get(entry2.id);
-    return !q?.open || q.round !== current?.round || q.answer.state !== "open";
+    if (!q)
+      return true;
+    if (isDecided(q) && !flow.latestAttempt.has(q.id) && (!current?.again || q.round === current.round)) {
+      answers.push({
+        q,
+        outcome: foldedQuestionOutcome(q)
+      });
+      return false;
+    }
+    return !round?.reported || !q.open || q.round !== current?.round || q.answer.state !== "open";
   });
-  const earlierHistory = outsideRound(historicalAt < 0 ? blocks.historical : blocks.historical.slice(0, historicalAt));
+  const earlierHistory = historicalAt < 0 ? blocks.historical : blocks.historical.slice(0, historicalAt);
   const earlierPublications = outsideRound(publishedAt < 0 ? card ? [] : blocks.publications : blocks.publications.slice(0, publishedAt));
   const later = outsideRound(publishedAt >= 0 ? blocks.publications.slice(publishedAt + 1) : historicalAt >= 0 ? [...blocks.historical.slice(historicalAt + 1), ...blocks.publications] : []);
   const decided = (entries) => entries.reduce((count, block) => {
@@ -120467,6 +120481,12 @@ function stageView(flow, stage, selected, pickers) {
     card,
     round,
     showsResultStatus: !!card && flow.stage.get(stage)?.results.some((r) => r.id === card.id && (r.review || r.shape === "code" || hasRows(r))),
+    answers,
+    answerHeading: round?.earlier.length || current && answers.length && answers.every((row) => row.q.round === current.round) ? "Earlier in this round" : undefined,
+    earlierInContents: !finished && !earlierHistory.length && earlierPublications.every((block) => {
+      const q = flow.question.get(block.id);
+      return q && (flow.latestAttempt.has(q.id) || current?.again && isDecided(q));
+    }),
     questionFirst: card?.kind === "question",
     earlierCount: countRows(earlierHistorical) + countRows(earlierPublished),
     decidedCount: decided(earlierHistory) + decided(earlierPublications),
@@ -120648,7 +120668,7 @@ function foldedQuestionOutcome(q) {
   const { answer: a } = q;
   const status = a.response?.status;
   const reading = a.reading;
-  const outcome = a.picks ? `You: ${pickText(q, a.picks)}` : a.legacy?.other !== undefined ? `You: ${a.legacy.other}` : reading?.outcome === "resolved" ? `Agent read your words: ${reading.decision}` : status && status !== "answered" ? ROW_NON_CONSENT[status] : a.correction ? "reading corrected, still open" : reading?.outcome === "question" && q.asked_again_by.length ? "You asked a question" : reading ? "Your words, still open" : "not settled";
+  const outcome = a.picks ? `You: ${pickText(q, a.picks, " \xB7 ")}` : a.legacy?.other !== undefined ? `You: ${a.legacy.other}` : reading?.outcome === "resolved" ? `Agent read your words: ${reading.decision}` : status && status !== "answered" ? ROW_NON_CONSENT[status] : a.correction ? "reading corrected, still open" : reading?.outcome === "question" && q.asked_again_by.length ? "You asked a question" : reading ? "Your words, still open" : "not settled";
   if (!q.retired)
     return outcome;
   return outcome === "not settled" ? "retired" : `retired \xB7 ${outcome}`;
@@ -120763,7 +120783,7 @@ function findTarget(id) {
     return null;
   let el = undefined.getElementById(id);
   if (!el) {
-    const old = /^(.+)-(details|why|sources-context|evidence|earlier-attempt(?:-answer)?|reply-.+?)(?:-toggle)?$/.exec(id);
+    const old = /^(.+)-(full|history-answer|details|why|sources-context|evidence|earlier-attempt(?:-answer)?|reply-.+?)(?:-toggle)?$/.exec(id);
     const owner = old && flow.value?.question.get(old[1]);
     if (owner) {
       const target = old[2].startsWith("earlier-attempt") ? owner.again : owner.id;
@@ -122897,11 +122917,13 @@ function questionFor(flow, q) {
   }
   const latest = flow.latestAttempt.get(q.id);
   const stageName = (other) => other.stage === q.stage ? "" : ` in ${flow.stage.get(other.stage)?.label}`;
+  const description = q.multi && q.brief?.no_recommendation ? `${q.description} ${q.brief.no_recommendation}` : q.description;
   return {
-    number: `Q${q.q}` + (repetition ? ` \xB7 ${repetition}${q.brief?.again_note ? `${times === 2 ? " " : ", "}${q.brief.again_note}` : ""}` : ""),
+    number: `Q${q.q}` + (repetition ? ` \xB7 ${repetition}${q.brief?.again_note ? `${times === 2 ? " " : ", "}${q.brief.again_note}` : ""}` : "") + (q.multi ? " \xB7 Pick all that apply" : ""),
     previous,
     links,
-    explanation: prose(q.description).replace(/<[^>]+>|\*\*([^*<>]+)\*\*/g, (match, text) => text ? `<strong>${text}</strong>` : match),
+    explanation: prose(description).replace(/<[^>]+>|\*\*([^*<>]+)\*\*/g, (match, text) => text ? `<strong>${text}</strong>` : match),
+    noRecommendation: q.multi ? undefined : q.brief?.no_recommendation,
     exampleAfterAnswer: !!previous.length && !q.context.correction,
     figures: questionFigures(flow, q.figures),
     table: q.table,
@@ -128799,7 +128821,7 @@ var _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespace, getContext
     slot,
     prop
   };
-}, emptyRecord, emptyAround, emptySlotProps = () => emptyRecord, propTypes, models, modelOf = (events) => models.find((key) => events.some(({ update }) => update === `update:${key}`)), emitsOf = (events) => events.flatMap(({ event, update }) => update ? [event, update] : [event]), Button, ReaderLink_vue_vue_type_script_setup_true_lang_default, _sfc_setup$77, ReaderLink_default, controlled, connectedKeys, containerProp, InheritedContainer, ContainerScope, PopupTeleport, withPayload = (part) => part, ContainerKey$1, TriggerKey$1, parts$4, Popover, PopoverTrigger, PopoverContent, ShortcutBinding, waitingOrder = (item) => Number.isFinite(item.timestamp) ? item.timestamp : Infinity, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, eventClock, size = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${Number((n / 1024).toFixed(1))} KB` : `${Number((n / 1024 / 1024).toFixed(1))} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, inlineEndLabel = (value) => END_LABELS[value]?.replace(/^./, (first) => first.toLowerCase()), PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, ENTRY_LETTERS, entryTag = (shape, id) => `${ENTRY_LETTERS[shape] ?? "E"}${id.slice(1)}`, PROVENANCE, SHAPE_LABELS, HEADER, HUNK, linesOf = (s) => {
+}, emptyRecord, emptyAround, emptySlotProps = () => emptyRecord, propTypes, models, modelOf = (events) => models.find((key) => events.some(({ update }) => update === `update:${key}`)), emitsOf = (events) => events.flatMap(({ event, update }) => update ? [event, update] : [event]), Button, ReaderLink_vue_vue_type_script_setup_true_lang_default, _sfc_setup$78, ReaderLink_default, controlled, connectedKeys, containerProp, InheritedContainer, ContainerScope, PopupTeleport, withPayload = (part) => part, ContainerKey$1, TriggerKey$1, parts$4, Popover, PopoverTrigger, PopoverContent, ShortcutBinding, waitingOrder = (item) => Number.isFinite(item.timestamp) ? item.timestamp : Infinity, esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), withoutQuestionNumber = (caption) => caption.replace(/^Q\d+ \u00B7 /, ""), UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.", MONTHS, eventClock, size = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${Number((n / 1024).toFixed(1))} KB` : `${Number((n / 1024 / 1024).toFixed(1))} MB`, signed = (n) => n > 0 ? `+${n}` : String(n), demoValue = (v) => typeof v === "boolean" ? v ? "yes" : "no" : String(v), CLAIM_LABELS, TYPE_LABELS, TASK_LABELS, END_LABELS, inlineEndLabel = (value) => END_LABELS[value]?.replace(/^./, (first) => first.toLowerCase()), PR_LABELS, CHECK_LABELS, OUTCOME_LABELS, AXIS_LABELS, REVIEW_LABELS, VERDICT_LABELS, MEASURE_LABELS, ENTRY_LETTERS, entryTag = (shape, id) => `${ENTRY_LETTERS[shape] ?? "E"}${id.slice(1)}`, PROVENANCE, SHAPE_LABELS, HEADER, HUNK, linesOf = (s) => {
   const ls = s.split(`
 `);
   if (ls.at(-1) === "")
@@ -128819,14 +128841,14 @@ var _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespace, getContext
   quotes: ['"', "'"],
   keywords,
   hashNeedsSpace: true
-}), LANGS, NUMBER, WORD, roundKey, sentences, isDecided = (q) => q.answer.state === "picked" || q.answer.state === "resolved", optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, ROW_NON_CONSENT, pickText = (q, picks) => (q.needs ? picks.map((label) => label.replace(/^[A-Z]\.\s+/, "")) : picks).join(", "), current, openMenu, singleKeys, tab, stageCards, readerFolds, shown = (el) => el.getClientRects().length > 0, stops2 = () => [...undefined.querySelectorAll("[data-stop]")].filter(shown), tabOf = (el) => el.closest("[data-tab]")?.dataset.tab, spacedView, editable = (el) => el instanceof Element && (el.isContentEditable || el.closest("input, textarea, select, video, audio") !== null), typingField = (el) => el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select") !== null), BarMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$76, BarMenu_default, MAX_VFOR_LENGTH = 1e4, renderList$2 = (source, ...rest) => exports_vue.renderList(bound(source), ...rest), StagesMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$75, StagesMenu_default, ContentsMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$74, ContentsMenu_default, useColorMode = () => {
+}), LANGS, NUMBER, WORD, roundKey, sentences, isDecided = (q) => q.answer.state === "picked" || q.answer.state === "resolved", optionLabel = (q, letter) => q.options[letter.charCodeAt(0) - 65]?.label ?? letter, NON_CONSENT, ROW_NON_CONSENT, pickText = (q, picks, separator = ", ") => (q.needs ? picks.map((label) => label.replace(/^[A-Z]\.\s+/, "")) : picks).join(separator), current, openMenu, singleKeys, tab, stageCards, readerFolds, shown = (el) => el.getClientRects().length > 0, stops2 = () => [...undefined.querySelectorAll("[data-stop]")].filter(shown), tabOf = (el) => el.closest("[data-tab]")?.dataset.tab, spacedView, editable = (el) => el instanceof Element && (el.isContentEditable || el.closest("input, textarea, select, video, audio") !== null), typingField = (el) => el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select") !== null), BarMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$77, BarMenu_default, MAX_VFOR_LENGTH = 1e4, renderList$2 = (source, ...rest) => exports_vue.renderList(bound(source), ...rest), StagesMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$76, StagesMenu_default, ContentsMenu_vue_vue_type_script_setup_true_lang_default, _sfc_setup$75, ContentsMenu_default, useColorMode = () => {
   return useState("color-mode").value;
 }, FieldKey, toggleProps, textProps, textEmits, readOnlyOf = (props, attrs) => props.readOnly ?? (attrs.readonly != null && attrs.readonly !== false), parts$3, Switch, ReaderSettings_vue_vue_type_script_setup_true_lang_default, _plugin_vue_export_helper_default = (sfc, props) => {
   const target = sfc.__vccOpts || sfc;
   for (const [key, val] of props)
     target[key] = val;
   return target;
-}, _sfc_setup$73, ReaderSettings_default, localProvidedStateMap, injectLocal = (...args) => {
+}, _sfc_setup$74, ReaderSettings_default, localProvidedStateMap, injectLocal = (...args) => {
   var _getCurrentInstance;
   const key = args[0];
   const instance = (_getCurrentInstance = exports_vue.getCurrentInstance()) === null || _getCurrentInstance === undefined ? undefined : _getCurrentInstance.proxy;
@@ -128836,7 +128858,7 @@ var _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespace, getContext
   if (owner && localProvidedStateMap.has(owner) && key in localProvidedStateMap.get(owner))
     return localProvidedStateMap.get(owner)[key];
   return exports_vue.inject(...args);
-}, toString2, isObject = (val) => toString2.call(val) === "[object Object]", defaultWindow = undefined, defaultDocument = undefined, ssrWidthSymbol, UNITS, FlowBar_vue_vue_type_script_setup_true_lang_default, _sfc_setup$72, FlowBar_default, FlowCatchUp_vue_vue_type_script_setup_true_lang_default, _sfc_setup$71, FlowCatchUp_default, parts$2, Collapsible, CollapsibleTrigger, CollapsiblePanel, ReaderFold_vue_vue_type_script_setup_true_lang_default, _sfc_setup$70, ReaderFold_default, sharedClock, OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default, _sfc_setup$69, OverviewNeedsYou_default, CorrectionNotice_vue_vue_type_script_setup_true_lang_default, _sfc_setup$68, CorrectionNotice_default, CorrectedContent_vue_vue_type_script_setup_true_lang_default, _sfc_setup$67, CorrectedContent_default, day = 86400000, MeasurePlot_vue_vue_type_script_setup_true_lang_default, _sfc_setup$66, MeasurePlot_default, MeasureFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$65, MeasureFigure_default, MetricsChart_vue_vue_type_script_setup_true_lang_default, _sfc_setup$64, MetricsChart_default, ExactNumbers_vue_vue_type_script_setup_true_lang_default, _sfc_setup$63, ExactNumbers_default, TopicBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$62, TopicBlock_default, VisitChangeRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$61, VisitChangeRow_default, ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, _sfc_setup$60, ChangedSinceVisit_default, ProgressPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$59, ProgressPanel_default, FigureLegend_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, FigureLegend_default, ToolbarKey, ToolbarGroupKey, parts$1, ToggleGroupKey, Toggle, figureView, FigureViewport_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, FigureViewport_default, TriggerKey, dialogParts, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose, EnlargeFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, EnlargeFigure_default, DiagramParts_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, DiagramParts_default, settingsByModel, trackedSankey, FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", BASE$1 = "#1e1e2e", TEXT = "#cdd6f4", SURFACE = "#313244", BORDER = "#6c7086", MAUVE = "#cba6f7", ROLES, ACCENTS, CHARTS, PELE_CLASS, SHAPE, PAINT, decode = (s) => s.replace(/&(?:quot|apos|amp|lt|gt|#\d+|#x[\da-f]+);/gi, (s) => ({
+}, toString2, isObject = (val) => toString2.call(val) === "[object Object]", defaultWindow = undefined, defaultDocument = undefined, ssrWidthSymbol, UNITS, FlowBar_vue_vue_type_script_setup_true_lang_default, _sfc_setup$73, FlowBar_default, FlowCatchUp_vue_vue_type_script_setup_true_lang_default, _sfc_setup$72, FlowCatchUp_default, parts$2, Collapsible, CollapsibleTrigger, CollapsiblePanel, ReaderFold_vue_vue_type_script_setup_true_lang_default, _sfc_setup$71, ReaderFold_default, sharedClock, OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default, _sfc_setup$70, OverviewNeedsYou_default, CorrectionNotice_vue_vue_type_script_setup_true_lang_default, _sfc_setup$69, CorrectionNotice_default, CorrectedContent_vue_vue_type_script_setup_true_lang_default, _sfc_setup$68, CorrectedContent_default, day = 86400000, MeasurePlot_vue_vue_type_script_setup_true_lang_default, _sfc_setup$67, MeasurePlot_default, MeasureFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$66, MeasureFigure_default, MetricsChart_vue_vue_type_script_setup_true_lang_default, _sfc_setup$65, MetricsChart_default, ExactNumbers_vue_vue_type_script_setup_true_lang_default, _sfc_setup$64, ExactNumbers_default, TopicBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$63, TopicBlock_default, VisitChangeRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$62, VisitChangeRow_default, ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, _sfc_setup$61, ChangedSinceVisit_default, ProgressPanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$60, ProgressPanel_default, FigureLegend_vue_vue_type_script_setup_true_lang_default, _sfc_setup$59, FigureLegend_default, ToolbarKey, ToolbarGroupKey, parts$1, ToggleGroupKey, Toggle, figureView, FigureViewport_vue_vue_type_script_setup_true_lang_default, _sfc_setup$58, FigureViewport_default, TriggerKey, dialogParts, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose, EnlargeFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$57, EnlargeFigure_default, DiagramParts_vue_vue_type_script_setup_true_lang_default, _sfc_setup$56, DiagramParts_default, settingsByModel, trackedSankey, FONT = "'IosevkaTerm Nerd Font Mono', ui-monospace, monospace", BASE$1 = "#1e1e2e", TEXT = "#cdd6f4", SURFACE = "#313244", BORDER = "#6c7086", MAUVE = "#cba6f7", ROLES, ACCENTS, CHARTS, PELE_CLASS, SHAPE, PAINT, decode = (s) => s.replace(/&(?:quot|apos|amp|lt|gt|#\d+|#x[\da-f]+);/gi, (s) => ({
   "&quot;": '"',
   "&apos;": "'",
   "&amp;": "&",
@@ -128846,7 +128868,7 @@ var _WeakRef, _globalThis, globalKey = "__unctx__", defaultNamespace, getContext
 svg { display: block; max-inline-size: none; block-size: auto; }
 :host([data-fit]) { inline-size: 100%; }
 :host([data-fit]) svg { inline-size: 100%; }
-text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, DiagramFigure_default, caption = "Tickets and what blocks what. Green is done, red is blocked, plain ones wait.", WayfinderMap_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, WayfinderMap_default, DecidedRows_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, DecidedRows_default, OverviewDecided_vue_vue_type_script_setup_true_lang_default, _sfc_setup$51, OverviewDecided_default, FlowOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$50, FlowOverview_default, QuestionRound_vue_vue_type_script_setup_true_lang_default, _sfc_setup$49, QuestionRound_default, QuestionAnswer_vue_vue_type_script_setup_true_lang_default, _sfc_setup$48, QuestionAnswer_default, EarlierAttempt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$47, EarlierAttempt_default, FigureSource_vue_vue_type_script_setup_true_lang_default, _sfc_setup$46, FigureSource_default, FigureCaption_vue_vue_type_script_setup_true_lang_default, _sfc_setup$45, FigureCaption_default, FigureList_vue_vue_type_script_setup_true_lang_default, _sfc_setup$44, FigureList_default, VISUAL_KINDS, QuestionFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$43, QuestionFigure_default, QuestionFigures_vue_vue_type_script_setup_true_lang_default, _sfc_setup$42, QuestionFigures_default, QuestionTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$41, QuestionTable_default, OptionPreview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$40, OptionPreview_default, QuestionOptions_vue_vue_type_script_setup_true_lang_default, _sfc_setup$39, QuestionOptions_default, QuestionBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$38, QuestionBlock_default, QuestionRecord_vue_vue_type_script_setup_true_lang_default, _sfc_setup$37, QuestionRecord_default, EntryAsks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$36, EntryAsks_default, CodeFrame_vue_vue_type_script_setup_true_lang_default, _sfc_setup$35, CodeFrame_default, ArtifactView_vue_vue_type_script_setup_true_lang_default, _sfc_setup$34, ArtifactView_default, AttachmentFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$33, AttachmentFigure_default, ReviewRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$32, ReviewRow_default, SourceExcerpt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$31, SourceExcerpt_default, ReviewFinding_vue_vue_type_script_setup_true_lang_default, _sfc_setup$30, ReviewFinding_default, ReviewSummary_vue_vue_type_script_setup_true_lang_default, _sfc_setup$29, ReviewSummary_default, DocumentBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$28, DocumentBody_default, demoControl = "demo-control border border-flow-line bg-flow-muted text-small text-flow-text", DemoBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$27, DemoBody_default, paragraphs = (text) => prose(text).replace(/<p>\*\*([^*<]+)\*\*/g, "<p><strong>$1</strong>"), statusStates, ComparisonBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$26, ComparisonBody_default, MetricsBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$25, MetricsBody_default, learning2, durableLocal, syncError, flowId = "", syncing = false, key = () => `flow-page:learning:${flowId}`, GroupFieldKey, RadioGroup, Radio, RadioIndicator, DescribedKey, outsideRefs, Field3, FieldLabel, FieldError, groupParts, Input, OmpError = class {
+text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$55, DiagramFigure_default, caption = "Tickets and what blocks what. Green is done, red is blocked, plain ones wait.", WayfinderMap_vue_vue_type_script_setup_true_lang_default, _sfc_setup$54, WayfinderMap_default, DecidedRows_vue_vue_type_script_setup_true_lang_default, _sfc_setup$53, DecidedRows_default, OverviewDecided_vue_vue_type_script_setup_true_lang_default, _sfc_setup$52, OverviewDecided_default, FlowOverview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$51, FlowOverview_default, QuestionRound_vue_vue_type_script_setup_true_lang_default, _sfc_setup$50, QuestionRound_default, QuestionAnswer_vue_vue_type_script_setup_true_lang_default, _sfc_setup$49, QuestionAnswer_default, EarlierAttempt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$48, EarlierAttempt_default, FigureSource_vue_vue_type_script_setup_true_lang_default, _sfc_setup$47, FigureSource_default, FigureCaption_vue_vue_type_script_setup_true_lang_default, _sfc_setup$46, FigureCaption_default, FigureList_vue_vue_type_script_setup_true_lang_default, _sfc_setup$45, FigureList_default, VISUAL_KINDS, QuestionFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$44, QuestionFigure_default, QuestionFigures_vue_vue_type_script_setup_true_lang_default, _sfc_setup$43, QuestionFigures_default, QuestionTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$42, QuestionTable_default, OptionPreview_vue_vue_type_script_setup_true_lang_default, _sfc_setup$41, OptionPreview_default, QuestionOptions_vue_vue_type_script_setup_true_lang_default, _sfc_setup$40, QuestionOptions_default, QuestionBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$39, QuestionBlock_default, QuestionRecord_vue_vue_type_script_setup_true_lang_default, _sfc_setup$38, QuestionRecord_default, EntryAsks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$37, EntryAsks_default, CodeFrame_vue_vue_type_script_setup_true_lang_default, _sfc_setup$36, CodeFrame_default, ArtifactView_vue_vue_type_script_setup_true_lang_default, _sfc_setup$35, ArtifactView_default, AttachmentFigure_vue_vue_type_script_setup_true_lang_default, _sfc_setup$34, AttachmentFigure_default, ReviewRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$33, ReviewRow_default, SourceExcerpt_vue_vue_type_script_setup_true_lang_default, _sfc_setup$32, SourceExcerpt_default, ReviewFinding_vue_vue_type_script_setup_true_lang_default, _sfc_setup$31, ReviewFinding_default, ReviewSummary_vue_vue_type_script_setup_true_lang_default, _sfc_setup$30, ReviewSummary_default, DocumentBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$29, DocumentBody_default, demoControl = "demo-control border border-flow-line bg-flow-muted text-small text-flow-text", DemoBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$28, DemoBody_default, paragraphs = (text) => prose(text).replace(/<p>\*\*([^*<]+)\*\*/g, "<p><strong>$1</strong>"), statusStates, ComparisonBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$27, ComparisonBody_default, MetricsBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$26, MetricsBody_default, learning2, durableLocal, syncError, flowId = "", syncing = false, key = () => `flow-page:learning:${flowId}`, GroupFieldKey, RadioGroup, Radio, RadioIndicator, DescribedKey, outsideRefs, Field3, FieldLabel, FieldError, groupParts, Input, OmpError = class {
   path;
   data;
   #rawExpected;
@@ -129933,7 +129955,7 @@ text { font-variant-ligatures: none; }`, DiagramFigure_vue_vue_type_script_setup
     this.error(input);
     return false;
   }
-}, kBase, kSteps, EMPTY_STEPS, EMPTY_META, ARK_COMPAT_SCOPE, JIT_THRESHOLD = 3, OPAQUE_OUTPUT_IR, typeMethods, allowsMethod, assertMethod, fromMethod, kIntersections, GENERIC_META, matchBuilder, MODULE_SCOPE, answered, choiceSchema, textSchema, decimal, numberSchema, QuizQuestion_vue_vue_type_script_setup_true_lang_default, _sfc_setup$24, QuizQuestion_default, QuizBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$23, QuizBody_default, ResultTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$22, ResultTable_default, CodeEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$21, CodeEntry_default, ResultTimeline_vue_vue_type_script_setup_true_lang_default, _sfc_setup$20, ResultTimeline_default, ResultEntries_vue_vue_type_script_setup_true_lang_default, _sfc_setup$19, ResultEntries_default, ListItems, FormInputs, ContainerKey, useSelect = () => useHandle(select), parts, anyValue, Select, SelectTrigger, unselected, SelectValue, SelectContent, SelectItem, SelectItemIndicator, itemDecorations, SelectGroup, SelectGroupLabel, SelectSeparator, SelectItems, listParts, ReaderSelect_vue_vue_type_script_setup_true_lang_default, _sfc_setup$18, ReaderSelect_default, object2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v), title = (s) => s.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()), tokens = (text) => text.match(/\p{L}[\p{L}\p{M}'\u2019]*|\p{N}+(?:[.,]\p{N}+)*|\s+|[^]/gu) ?? [], ResultChanges_vue_vue_type_script_setup_true_lang_default, _sfc_setup$17, ResultChanges_default, ResultBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$16, ResultBlock_default, ReaderSources_vue_vue_type_script_setup_true_lang_default, _sfc_setup$15, ReaderSources_default, BackgroundBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$14, BackgroundBlock_default, AssumedBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$13, AssumedBlock_default, AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$12, AnswerReadingBlock_default, SummaryDecision_vue_vue_type_script_setup_true_lang_default, _sfc_setup$11, SummaryDecision_default, SummaryBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$10, SummaryBlock_default, ReadingEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$9, ReadingEntry_default, RoundHeader_vue_vue_type_script_setup_true_lang_default, _sfc_setup$8, RoundHeader_default, FinishedAttemptsRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$7, FinishedAttemptsRow_default, StageEntryRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$6, StageEntryRow_default, StageReading_vue_vue_type_script_setup_true_lang_default, _sfc_setup$5, StageReading_default, StagePanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$4, StagePanel_default, TopicLinks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$3, TopicLinks_default, app_vue_vue_type_script_setup_true_lang_default, _sfc_setup$2, app_default, _sfc_main$1, _sfc_setup$1, IslandRenderer = () => null, _sfc_main3, _sfc_setup3, entry$1 = async function createNuxtAppServer(ssrContext) {
+}, kBase, kSteps, EMPTY_STEPS, EMPTY_META, ARK_COMPAT_SCOPE, JIT_THRESHOLD = 3, OPAQUE_OUTPUT_IR, typeMethods, allowsMethod, assertMethod, fromMethod, kIntersections, GENERIC_META, matchBuilder, MODULE_SCOPE, answered, choiceSchema, textSchema, decimal, numberSchema, QuizQuestion_vue_vue_type_script_setup_true_lang_default, _sfc_setup$25, QuizQuestion_default, QuizBody_vue_vue_type_script_setup_true_lang_default, _sfc_setup$24, QuizBody_default, ResultTable_vue_vue_type_script_setup_true_lang_default, _sfc_setup$23, ResultTable_default, CodeEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$22, CodeEntry_default, ResultTimeline_vue_vue_type_script_setup_true_lang_default, _sfc_setup$21, ResultTimeline_default, ResultEntries_vue_vue_type_script_setup_true_lang_default, _sfc_setup$20, ResultEntries_default, ListItems, FormInputs, ContainerKey, useSelect = () => useHandle(select), parts, anyValue, Select, SelectTrigger, unselected, SelectValue, SelectContent, SelectItem, SelectItemIndicator, itemDecorations, SelectGroup, SelectGroupLabel, SelectSeparator, SelectItems, listParts, ReaderSelect_vue_vue_type_script_setup_true_lang_default, _sfc_setup$19, ReaderSelect_default, object2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v), title = (s) => s.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()), tokens = (text) => text.match(/\p{L}[\p{L}\p{M}'\u2019]*|\p{N}+(?:[.,]\p{N}+)*|\s+|[^]/gu) ?? [], ResultChanges_vue_vue_type_script_setup_true_lang_default, _sfc_setup$18, ResultChanges_default, ResultBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$17, ResultBlock_default, ReaderSources_vue_vue_type_script_setup_true_lang_default, _sfc_setup$16, ReaderSources_default, BackgroundBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$15, BackgroundBlock_default, AssumedBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$14, AssumedBlock_default, AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$13, AnswerReadingBlock_default, SummaryDecision_vue_vue_type_script_setup_true_lang_default, _sfc_setup$12, SummaryDecision_default, SummaryBlock_vue_vue_type_script_setup_true_lang_default, _sfc_setup$11, SummaryBlock_default, ReadingEntry_vue_vue_type_script_setup_true_lang_default, _sfc_setup$10, ReadingEntry_default, AnswerRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$9, AnswerRow_default, RoundHeader_vue_vue_type_script_setup_true_lang_default, _sfc_setup$8, RoundHeader_default, FinishedAttemptsRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$7, FinishedAttemptsRow_default, StageEntryRow_vue_vue_type_script_setup_true_lang_default, _sfc_setup$6, StageEntryRow_default, StageReading_vue_vue_type_script_setup_true_lang_default, _sfc_setup$5, StageReading_default, StagePanel_vue_vue_type_script_setup_true_lang_default, _sfc_setup$4, StagePanel_default, TopicLinks_vue_vue_type_script_setup_true_lang_default, _sfc_setup$3, TopicLinks_default, app_vue_vue_type_script_setup_true_lang_default, _sfc_setup$2, app_default, _sfc_main$1, _sfc_setup$1, IslandRenderer = () => null, _sfc_main3, _sfc_setup3, entry$1 = async function createNuxtAppServer(ssrContext) {
   const vueApp = exports_vue.createApp(_sfc_main3);
   const nuxt = createNuxtApp({
     vueApp,
@@ -130420,11 +130442,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$77 = ReaderLink_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$78 = ReaderLink_vue_vue_type_script_setup_true_lang_default.setup;
   ReaderLink_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderLink.vue");
-    return _sfc_setup$77 ? _sfc_setup$77(props, ctx) : undefined;
+    return _sfc_setup$78 ? _sfc_setup$78(props, ctx) : undefined;
   };
   ReaderLink_default = Object.assign(ReaderLink_vue_vue_type_script_setup_true_lang_default, { __name: "ReaderLink" });
   controlled = /* @__PURE__ */ new WeakMap;
@@ -130957,11 +130979,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$76 = BarMenu_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$77 = BarMenu_vue_vue_type_script_setup_true_lang_default.setup;
   BarMenu_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/BarMenu.vue");
-    return _sfc_setup$76 ? _sfc_setup$76(props, ctx) : undefined;
+    return _sfc_setup$77 ? _sfc_setup$77(props, ctx) : undefined;
   };
   BarMenu_default = Object.assign(BarMenu_vue_vue_type_script_setup_true_lang_default, { __name: "BarMenu" });
   StagesMenu_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -131086,11 +131108,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$75 = StagesMenu_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$76 = StagesMenu_vue_vue_type_script_setup_true_lang_default.setup;
   StagesMenu_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StagesMenu.vue");
-    return _sfc_setup$75 ? _sfc_setup$75(props, ctx) : undefined;
+    return _sfc_setup$76 ? _sfc_setup$76(props, ctx) : undefined;
   };
   StagesMenu_default = Object.assign(StagesMenu_vue_vue_type_script_setup_true_lang_default, { __name: "StagesMenu" });
   ContentsMenu_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -131198,11 +131220,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$74 = ContentsMenu_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$75 = ContentsMenu_vue_vue_type_script_setup_true_lang_default.setup;
   ContentsMenu_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ContentsMenu.vue");
-    return _sfc_setup$74 ? _sfc_setup$74(props, ctx) : undefined;
+    return _sfc_setup$75 ? _sfc_setup$75(props, ctx) : undefined;
   };
   ContentsMenu_default = Object.assign(ContentsMenu_vue_vue_type_script_setup_true_lang_default, { __name: "ContentsMenu" });
   FieldKey = /* @__PURE__ */ Symbol("field");
@@ -131366,11 +131388,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$73 = ReaderSettings_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$74 = ReaderSettings_vue_vue_type_script_setup_true_lang_default.setup;
   ReaderSettings_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderSettings.vue");
-    return _sfc_setup$73 ? _sfc_setup$73(props, ctx) : undefined;
+    return _sfc_setup$74 ? _sfc_setup$74(props, ctx) : undefined;
   };
   ReaderSettings_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ReaderSettings_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-cf682148"]]), { __name: "ReaderSettings" });
   localProvidedStateMap = /* @__PURE__ */ new WeakMap;
@@ -131507,11 +131529,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$72 = FlowBar_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$73 = FlowBar_vue_vue_type_script_setup_true_lang_default.setup;
   FlowBar_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowBar.vue");
-    return _sfc_setup$72 ? _sfc_setup$72(props, ctx) : undefined;
+    return _sfc_setup$73 ? _sfc_setup$73(props, ctx) : undefined;
   };
   FlowBar_default = Object.assign(FlowBar_vue_vue_type_script_setup_true_lang_default, { __name: "FlowBar" });
   FlowCatchUp_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -131544,11 +131566,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$71 = FlowCatchUp_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$72 = FlowCatchUp_vue_vue_type_script_setup_true_lang_default.setup;
   FlowCatchUp_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowCatchUp.vue");
-    return _sfc_setup$71 ? _sfc_setup$71(props, ctx) : undefined;
+    return _sfc_setup$72 ? _sfc_setup$72(props, ctx) : undefined;
   };
   FlowCatchUp_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowCatchUp_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-ce81215f"]]), { __name: "FlowCatchUp" });
   parts$2 = createParts(collapsible, {
@@ -131693,11 +131715,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$70 = ReaderFold_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$71 = ReaderFold_vue_vue_type_script_setup_true_lang_default.setup;
   ReaderFold_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderFold.vue");
-    return _sfc_setup$70 ? _sfc_setup$70(props, ctx) : undefined;
+    return _sfc_setup$71 ? _sfc_setup$71(props, ctx) : undefined;
   };
   ReaderFold_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ReaderFold_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-6adcc818"]]), { __name: "ReaderFold" });
   sharedClock = createSharedComposable((initial) => {
@@ -131898,11 +131920,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$69 = OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$70 = OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default.setup;
   OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/OverviewNeedsYou.vue");
-    return _sfc_setup$69 ? _sfc_setup$69(props, ctx) : undefined;
+    return _sfc_setup$70 ? _sfc_setup$70(props, ctx) : undefined;
   };
   OverviewNeedsYou_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(OverviewNeedsYou_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-7c00033f"]]), { __name: "OverviewNeedsYou" });
   CorrectionNotice_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -131976,11 +131998,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$68 = CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$69 = CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup;
   CorrectionNotice_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CorrectionNotice.vue");
-    return _sfc_setup$68 ? _sfc_setup$68(props, ctx) : undefined;
+    return _sfc_setup$69 ? _sfc_setup$69(props, ctx) : undefined;
   };
   CorrectionNotice_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(CorrectionNotice_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-01cfab35"]]), { __name: "CorrectionNotice" });
   CorrectedContent_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -132043,11 +132065,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$67 = CorrectedContent_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$68 = CorrectedContent_vue_vue_type_script_setup_true_lang_default.setup;
   CorrectedContent_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CorrectedContent.vue");
-    return _sfc_setup$67 ? _sfc_setup$67(props, ctx) : undefined;
+    return _sfc_setup$68 ? _sfc_setup$68(props, ctx) : undefined;
   };
   CorrectedContent_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(CorrectedContent_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-96cc64b4"]]), { __name: "CorrectedContent" });
   MeasurePlot_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -132182,11 +132204,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$66 = MeasurePlot_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$67 = MeasurePlot_vue_vue_type_script_setup_true_lang_default.setup;
   MeasurePlot_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MeasurePlot.vue");
-    return _sfc_setup$66 ? _sfc_setup$66(props, ctx) : undefined;
+    return _sfc_setup$67 ? _sfc_setup$67(props, ctx) : undefined;
   };
   MeasurePlot_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MeasurePlot_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-dc7bfbe4"]]), { __name: "MeasurePlot" });
   MeasureFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -132225,11 +132247,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$65 = MeasureFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$66 = MeasureFigure_vue_vue_type_script_setup_true_lang_default.setup;
   MeasureFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MeasureFigure.vue");
-    return _sfc_setup$65 ? _sfc_setup$65(props, ctx) : undefined;
+    return _sfc_setup$66 ? _sfc_setup$66(props, ctx) : undefined;
   };
   MeasureFigure_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MeasureFigure_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-80ee12a4"]]), { __name: "MeasureFigure" });
   MetricsChart_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -132333,11 +132355,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$64 = MetricsChart_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$65 = MetricsChart_vue_vue_type_script_setup_true_lang_default.setup;
   MetricsChart_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MetricsChart.vue");
-    return _sfc_setup$64 ? _sfc_setup$64(props, ctx) : undefined;
+    return _sfc_setup$65 ? _sfc_setup$65(props, ctx) : undefined;
   };
   MetricsChart_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MetricsChart_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-0abb998e"]]), { __name: "MetricsChart" });
   ExactNumbers_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -132420,11 +132442,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$63 = ExactNumbers_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$64 = ExactNumbers_vue_vue_type_script_setup_true_lang_default.setup;
   ExactNumbers_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ExactNumbers.vue");
-    return _sfc_setup$63 ? _sfc_setup$63(props, ctx) : undefined;
+    return _sfc_setup$64 ? _sfc_setup$64(props, ctx) : undefined;
   };
   ExactNumbers_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ExactNumbers_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-d3503f81"]]), { __name: "ExactNumbers" });
   TopicBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -132538,11 +132560,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$62 = TopicBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$63 = TopicBlock_vue_vue_type_script_setup_true_lang_default.setup;
   TopicBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/TopicBlock.vue");
-    return _sfc_setup$62 ? _sfc_setup$62(props, ctx) : undefined;
+    return _sfc_setup$63 ? _sfc_setup$63(props, ctx) : undefined;
   };
   TopicBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(TopicBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-80bf1f1b"]]), { __name: "TopicBlock" });
   VisitChangeRow_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -132642,11 +132664,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$61 = VisitChangeRow_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$62 = VisitChangeRow_vue_vue_type_script_setup_true_lang_default.setup;
   VisitChangeRow_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/VisitChangeRow.vue");
-    return _sfc_setup$61 ? _sfc_setup$61(props, ctx) : undefined;
+    return _sfc_setup$62 ? _sfc_setup$62(props, ctx) : undefined;
   };
   VisitChangeRow_default = Object.assign(VisitChangeRow_vue_vue_type_script_setup_true_lang_default, { __name: "VisitChangeRow" });
   ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -132734,11 +132756,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$60 = ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$61 = ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup;
   ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ChangedSinceVisit.vue");
-    return _sfc_setup$60 ? _sfc_setup$60(props, ctx) : undefined;
+    return _sfc_setup$61 ? _sfc_setup$61(props, ctx) : undefined;
   };
   ChangedSinceVisit_default = Object.assign(ChangedSinceVisit_vue_vue_type_script_setup_true_lang_default, { __name: "ChangedSinceVisit" });
   ProgressPanel_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -133154,11 +133176,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$59 = ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$60 = ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup;
   ProgressPanel_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ProgressPanel.vue");
-    return _sfc_setup$59 ? _sfc_setup$59(props, ctx) : undefined;
+    return _sfc_setup$60 ? _sfc_setup$60(props, ctx) : undefined;
   };
   ProgressPanel_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ProgressPanel_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-879acadc"]]), { __name: "ProgressPanel" });
   FigureLegend_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -133175,11 +133197,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$58 = FigureLegend_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$59 = FigureLegend_vue_vue_type_script_setup_true_lang_default.setup;
   FigureLegend_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureLegend.vue");
-    return _sfc_setup$58 ? _sfc_setup$58(props, ctx) : undefined;
+    return _sfc_setup$59 ? _sfc_setup$59(props, ctx) : undefined;
   };
   FigureLegend_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FigureLegend_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-6bd0a4bd"]]), { __name: "FigureLegend" });
   ToolbarKey = /* @__PURE__ */ Symbol("toolbar");
@@ -133379,11 +133401,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$57 = FigureViewport_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$58 = FigureViewport_vue_vue_type_script_setup_true_lang_default.setup;
   FigureViewport_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureViewport.vue");
-    return _sfc_setup$57 ? _sfc_setup$57(props, ctx) : undefined;
+    return _sfc_setup$58 ? _sfc_setup$58(props, ctx) : undefined;
   };
   FigureViewport_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FigureViewport_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-81d12238"]]), { __name: "FigureViewport" });
   TriggerKey = /* @__PURE__ */ Symbol("dialog-trigger");
@@ -133607,11 +133629,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$56 = EnlargeFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$57 = EnlargeFigure_vue_vue_type_script_setup_true_lang_default.setup;
   EnlargeFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/EnlargeFigure.vue");
-    return _sfc_setup$56 ? _sfc_setup$56(props, ctx) : undefined;
+    return _sfc_setup$57 ? _sfc_setup$57(props, ctx) : undefined;
   };
   EnlargeFigure_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(EnlargeFigure_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-832aaf99"]]), { __name: "EnlargeFigure" });
   DiagramParts_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -133654,11 +133676,11 @@ var init_entry = __esm(() => {
       };
     }
   });
-  _sfc_setup$55 = DiagramParts_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$56 = DiagramParts_vue_vue_type_script_setup_true_lang_default.setup;
   DiagramParts_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DiagramParts.vue");
-    return _sfc_setup$55 ? _sfc_setup$55(props, ctx) : undefined;
+    return _sfc_setup$56 ? _sfc_setup$56(props, ctx) : undefined;
   };
   DiagramParts_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(DiagramParts_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-223058be"]]), { __name: "DiagramParts" });
   settingsByModel = /* @__PURE__ */ new WeakMap;
@@ -133914,11 +133936,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$54 = DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$55 = DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup;
   DiagramFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DiagramFigure.vue");
-    return _sfc_setup$54 ? _sfc_setup$54(props, ctx) : undefined;
+    return _sfc_setup$55 ? _sfc_setup$55(props, ctx) : undefined;
   };
   DiagramFigure_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(DiagramFigure_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-a15a0211"]]), { __name: "DiagramFigure" });
   WayfinderMap_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134041,11 +134063,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$53 = WayfinderMap_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$54 = WayfinderMap_vue_vue_type_script_setup_true_lang_default.setup;
   WayfinderMap_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/WayfinderMap.vue");
-    return _sfc_setup$53 ? _sfc_setup$53(props, ctx) : undefined;
+    return _sfc_setup$54 ? _sfc_setup$54(props, ctx) : undefined;
   };
   WayfinderMap_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(WayfinderMap_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-c29b8e45"]]), { __name: "WayfinderMap" });
   DecidedRows_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134096,11 +134118,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$52 = DecidedRows_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$53 = DecidedRows_vue_vue_type_script_setup_true_lang_default.setup;
   DecidedRows_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DecidedRows.vue");
-    return _sfc_setup$52 ? _sfc_setup$52(props, ctx) : undefined;
+    return _sfc_setup$53 ? _sfc_setup$53(props, ctx) : undefined;
   };
   DecidedRows_default = Object.assign(DecidedRows_vue_vue_type_script_setup_true_lang_default, { __name: "DecidedRows" });
   OverviewDecided_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134244,11 +134266,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$51 = OverviewDecided_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$52 = OverviewDecided_vue_vue_type_script_setup_true_lang_default.setup;
   OverviewDecided_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/OverviewDecided.vue");
-    return _sfc_setup$51 ? _sfc_setup$51(props, ctx) : undefined;
+    return _sfc_setup$52 ? _sfc_setup$52(props, ctx) : undefined;
   };
   OverviewDecided_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(OverviewDecided_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-ac042076"]]), { __name: "OverviewDecided" });
   FlowOverview_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134358,11 +134380,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$50 = FlowOverview_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$51 = FlowOverview_vue_vue_type_script_setup_true_lang_default.setup;
   FlowOverview_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FlowOverview.vue");
-    return _sfc_setup$50 ? _sfc_setup$50(props, ctx) : undefined;
+    return _sfc_setup$51 ? _sfc_setup$51(props, ctx) : undefined;
   };
   FlowOverview_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FlowOverview_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-318e37a8"]]), { __name: "FlowOverview" });
   QuestionRound_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134394,11 +134416,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$49 = QuestionRound_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$50 = QuestionRound_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionRound_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionRound.vue");
-    return _sfc_setup$49 ? _sfc_setup$49(props, ctx) : undefined;
+    return _sfc_setup$50 ? _sfc_setup$50(props, ctx) : undefined;
   };
   QuestionRound_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionRound_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-927591ab"]]), { __name: "QuestionRound" });
   QuestionAnswer_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134577,11 +134599,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$48 = QuestionAnswer_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$49 = QuestionAnswer_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionAnswer_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionAnswer.vue");
-    return _sfc_setup$48 ? _sfc_setup$48(props, ctx) : undefined;
+    return _sfc_setup$49 ? _sfc_setup$49(props, ctx) : undefined;
   };
   QuestionAnswer_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionAnswer_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-6097bdad"]]), { __name: "QuestionAnswer" });
   EarlierAttempt_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134621,11 +134643,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$47 = EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$48 = EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup;
   EarlierAttempt_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/EarlierAttempt.vue");
-    return _sfc_setup$47 ? _sfc_setup$47(props, ctx) : undefined;
+    return _sfc_setup$48 ? _sfc_setup$48(props, ctx) : undefined;
   };
   EarlierAttempt_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(EarlierAttempt_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-d45b7f11"]]), { __name: "EarlierAttempt" });
   FigureSource_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134764,11 +134786,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$46 = FigureSource_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$47 = FigureSource_vue_vue_type_script_setup_true_lang_default.setup;
   FigureSource_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureSource.vue");
-    return _sfc_setup$46 ? _sfc_setup$46(props, ctx) : undefined;
+    return _sfc_setup$47 ? _sfc_setup$47(props, ctx) : undefined;
   };
   FigureSource_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(FigureSource_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-d6e4f9b9"]]), { __name: "FigureSource" });
   FigureCaption_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134821,11 +134843,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$45 = FigureCaption_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$46 = FigureCaption_vue_vue_type_script_setup_true_lang_default.setup;
   FigureCaption_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureCaption.vue");
-    return _sfc_setup$45 ? _sfc_setup$45(props, ctx) : undefined;
+    return _sfc_setup$46 ? _sfc_setup$46(props, ctx) : undefined;
   };
   FigureCaption_default = Object.assign(FigureCaption_vue_vue_type_script_setup_true_lang_default, { __name: "FigureCaption" });
   FigureList_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -134970,11 +134992,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$44 = FigureList_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$45 = FigureList_vue_vue_type_script_setup_true_lang_default.setup;
   FigureList_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/FigureList.vue");
-    return _sfc_setup$44 ? _sfc_setup$44(props, ctx) : undefined;
+    return _sfc_setup$45 ? _sfc_setup$45(props, ctx) : undefined;
   };
   FigureList_default = Object.assign(FigureList_vue_vue_type_script_setup_true_lang_default, { __name: "FigureList" });
   VISUAL_KINDS = {
@@ -135088,11 +135110,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$43 = QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$44 = QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionFigure.vue");
-    return _sfc_setup$43 ? _sfc_setup$43(props, ctx) : undefined;
+    return _sfc_setup$44 ? _sfc_setup$44(props, ctx) : undefined;
   };
   QuestionFigure_default = Object.assign(QuestionFigure_vue_vue_type_script_setup_true_lang_default, { __name: "QuestionFigure" });
   QuestionFigures_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -135106,44 +135128,55 @@ ${drawn.css}`;
         ssrRenderList$2(__props.groups, (group) => {
           _push(`<!--[-->`);
           if (group.pair) {
-            _push(`<figure class="pair" data-v-d225667d><div class="sides" data-v-d225667d><!--[-->`);
+            _push(`<figure class="pair" data-v-05c234f1><div class="sides" data-v-05c234f1><!--[-->`);
             ssrRenderList$2(group.pair, (side) => {
-              _push(`<div class="side" data-v-d225667d><strong data-v-d225667d>${exports_server_renderer.ssrInterpolate(side.label)}</strong><div class="sample" data-figure-node${exports_server_renderer.ssrRenderAttr("data-problem", side.problem || undefined)} data-v-d225667d>`);
+              _push(`<div class="side" data-v-05c234f1><strong data-v-05c234f1>${exports_server_renderer.ssrInterpolate(side.label)}</strong><div class="sample" data-figure-node${exports_server_renderer.ssrRenderAttr("data-problem", side.problem || undefined)} data-v-05c234f1>`);
               _push(exports_server_renderer.ssrRenderComponent(_component_QuestionFigure, {
                 figure: side.figure,
                 "caption-in-row": !!group.caption
               }, null, _parent));
               if (side.note)
-                _push(`<div data-v-d225667d>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(side.note) ?? ""}</div>`);
+                _push(`<div data-v-05c234f1>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(side.note) ?? ""}</div>`);
               else
                 _push(`<!---->`);
               _push(`</div></div>`);
             });
             _push(`<!--]--></div>`);
             if (group.caption)
-              _push(`<figcaption data-v-d225667d>${exports_server_renderer.ssrInterpolate(group.caption)}</figcaption>`);
+              _push(`<figcaption data-v-05c234f1>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(group.caption) ?? ""}</figcaption>`);
             else
               _push(`<!---->`);
             _push(`</figure>`);
-          } else
+          } else {
+            _push(`<figure class="single" data-v-05c234f1>`);
             _push(exports_server_renderer.ssrRenderComponent(_component_QuestionFigure, {
               figure: group.figure,
-              note: group.note,
-              class: "single"
+              "caption-in-row": !!group.caption
             }, null, _parent));
+            if (group.caption) {
+              _push(`<figcaption data-v-05c234f1><span data-v-05c234f1>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(group.caption) ?? ""}</span>`);
+              if (group.note)
+                _push(`<!--[-->${exports_server_renderer.ssrInterpolate(" ")}<span data-v-05c234f1>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(group.note) ?? ""}</span><!--]-->`);
+              else
+                _push(`<!---->`);
+              _push(`</figcaption>`);
+            } else
+              _push(`<!---->`);
+            _push(`</figure>`);
+          }
           _push(`<!--]-->`);
         });
         _push(`<!--]-->`);
       };
     }
   });
-  _sfc_setup$42 = QuestionFigures_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$43 = QuestionFigures_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionFigures_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionFigures.vue");
-    return _sfc_setup$42 ? _sfc_setup$42(props, ctx) : undefined;
+    return _sfc_setup$43 ? _sfc_setup$43(props, ctx) : undefined;
   };
-  QuestionFigures_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionFigures_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-d225667d"]]), { __name: "QuestionFigures" });
+  QuestionFigures_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionFigures_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-05c234f1"]]), { __name: "QuestionFigures" });
   QuestionTable_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "QuestionTable",
     __ssrInlineRender: true,
@@ -135171,11 +135204,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$41 = QuestionTable_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$42 = QuestionTable_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionTable_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionTable.vue");
-    return _sfc_setup$41 ? _sfc_setup$41(props, ctx) : undefined;
+    return _sfc_setup$42 ? _sfc_setup$42(props, ctx) : undefined;
   };
   QuestionTable_default = Object.assign(QuestionTable_vue_vue_type_script_setup_true_lang_default, { __name: "QuestionTable" });
   OptionPreview_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -135215,11 +135248,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$40 = OptionPreview_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$41 = OptionPreview_vue_vue_type_script_setup_true_lang_default.setup;
   OptionPreview_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/OptionPreview.vue");
-    return _sfc_setup$40 ? _sfc_setup$40(props, ctx) : undefined;
+    return _sfc_setup$41 ? _sfc_setup$41(props, ctx) : undefined;
   };
   OptionPreview_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(OptionPreview_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-8752287f"]]), { __name: "OptionPreview" });
   QuestionOptions_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -135232,20 +135265,20 @@ ${drawn.css}`;
         _push(`<ol${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
           "aria-label": "Choices",
           class: "choices"
-        }, _attrs))} data-v-2d9d1af4><!--[-->`);
+        }, _attrs))} data-v-d20e419d><!--[-->`);
         ssrRenderList$2(__props.options, (option) => {
-          _push(`<li class="choice"${exports_server_renderer.ssrRenderAttr("data-picked", option.picked ? "" : undefined)} data-v-2d9d1af4><span class="choice-key" aria-hidden="true" data-v-2d9d1af4>${exports_server_renderer.ssrInterpolate(option.letter)}</span><div class="option-body" data-v-2d9d1af4><h3 class="choice-label" data-v-2d9d1af4><span data-v-2d9d1af4>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(option.title) ?? ""}</span>`);
+          _push(`<li class="choice"${exports_server_renderer.ssrRenderAttr("data-picked", option.picked ? "" : undefined)} data-v-d20e419d><span class="choice-key" aria-hidden="true" data-v-d20e419d>${exports_server_renderer.ssrInterpolate(option.letter)}</span><div class="option-body" data-v-d20e419d><h3 class="choice-label" data-v-d20e419d><span data-v-d20e419d>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(option.title) ?? ""}</span>`);
           if (option.recommended)
-            _push(`<span class="tag text-flow-mauve" data-v-2d9d1af4>recommended</span>`);
+            _push(`<span class="tag text-flow-mauve" data-v-d20e419d>recommended</span>`);
           else
             _push(`<!---->`);
           if (option.picked)
-            _push(`<span class="tag" data-v-2d9d1af4>your pick</span>`);
+            _push(`<span class="sr-only" data-v-d20e419d>your pick</span>`);
           else
             _push(`<!---->`);
-          _push(`</h3><p data-v-2d9d1af4><span data-v-2d9d1af4>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(option.does) ?? ""}</span>`);
+          _push(`</h3><p data-v-d20e419d><span data-v-d20e419d>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(option.does) ?? ""}</span>`);
           if (option.recommended)
-            _push(`<!--[-->${exports_server_renderer.ssrInterpolate(" ")}<span data-v-2d9d1af4>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(option.recommended) ?? ""}</span><!--]-->`);
+            _push(`<!--[-->${exports_server_renderer.ssrInterpolate(" ")}<span data-v-d20e419d>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(option.recommended) ?? ""}</span><!--]-->`);
           else
             _push(`<!---->`);
           _push(`</p><!--[-->`);
@@ -135253,9 +135286,9 @@ ${drawn.css}`;
             Pros: option.gains,
             Cons: option.costs
           }, (points, name) => {
-            _push(`<div class="${exports_server_renderer.ssrRenderClass([{ pros: name === "Pros" }, "tradeoff"])}" data-v-2d9d1af4><span data-v-2d9d1af4>${exports_server_renderer.ssrInterpolate(name)}</span><div class="points" data-v-2d9d1af4><!--[-->`);
+            _push(`<div class="${exports_server_renderer.ssrRenderClass([{ pros: name === "Pros" }, "tradeoff"])}" data-v-d20e419d><span data-v-d20e419d>${exports_server_renderer.ssrInterpolate(name)}</span><div class="points" data-v-d20e419d><!--[-->`);
             ssrRenderList$2(points, (point, i) => {
-              _push(`<p data-v-2d9d1af4>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(point) ?? ""}</p>`);
+              _push(`<p data-v-d20e419d>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(point) ?? ""}</p>`);
             });
             _push(`<!--]--></div></div>`);
           });
@@ -135270,17 +135303,20 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$39 = QuestionOptions_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$40 = QuestionOptions_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionOptions_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionOptions.vue");
-    return _sfc_setup$39 ? _sfc_setup$39(props, ctx) : undefined;
+    return _sfc_setup$40 ? _sfc_setup$40(props, ctx) : undefined;
   };
-  QuestionOptions_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionOptions_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-2d9d1af4"]]), { __name: "QuestionOptions" });
+  QuestionOptions_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionOptions_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-d20e419d"]]), { __name: "QuestionOptions" });
   QuestionBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "QuestionBlock",
     __ssrInlineRender: true,
-    props: { q: {} },
+    props: {
+      q: {},
+      inRow: { type: Boolean }
+    },
     setup(__props) {
       const { flow } = useReaderState();
       const page = exports_vue.computed(() => questionFor(flow.value, __props.q));
@@ -135299,39 +135335,48 @@ ${drawn.css}`;
         const _component_QuestionTable = QuestionTable_default;
         const _component_QuestionOptions = QuestionOptions_default;
         const _component_QuestionAnswer = QuestionAnswer_default;
-        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: "question-body" }, _attrs))} data-v-f0abb169><section aria-label="Current outcome" class="meta question-meta"${exports_server_renderer.ssrRenderAttr("data-state", __props.q.open ? "waiting" : __props.q.answer.state)} data-v-f0abb169><span data-v-f0abb169>${exports_server_renderer.ssrInterpolate(exports_vue.unref(page).number)}</span>`);
-        if (exports_vue.unref(page).outcome) {
-          _push(`<!--[--><span aria-hidden="true" data-v-f0abb169>\xB7</span><span data-v-f0abb169>${exports_vue.unref(page).outcome.html ?? ""}</span>`);
-          if (exports_vue.unref(page).outcome.previous)
-            _push(`<span data-v-f0abb169>${exports_vue.unref(page).outcome.previous.html ?? ""}</span>`);
+        _push(`<div${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({ class: ["question-body", { "in-row": __props.inRow }] }, _attrs))} data-v-b3af647e>`);
+        if (!__props.inRow) {
+          _push(`<section aria-label="Current outcome" class="meta question-meta"${exports_server_renderer.ssrRenderAttr("data-state", __props.q.open ? "waiting" : __props.q.answer.state)} data-v-b3af647e><span data-v-b3af647e>${exports_server_renderer.ssrInterpolate(exports_vue.unref(page).number)}</span>`);
+          if (exports_vue.unref(page).outcome) {
+            _push(`<!--[--><span aria-hidden="true" data-v-b3af647e>\xB7</span><span data-v-b3af647e>${exports_vue.unref(page).outcome.html ?? ""}</span>`);
+            if (exports_vue.unref(page).outcome.previous)
+              _push(`<span data-v-b3af647e>${exports_vue.unref(page).outcome.previous.html ?? ""}</span>`);
+            else
+              _push(`<!---->`);
+            if (exports_vue.unref(pickedAt))
+              _push(`<!--[--><span aria-hidden="true" data-v-b3af647e>\xB7</span><time${exports_server_renderer.ssrRenderAttr("datetime", __props.q.answer.time)} data-v-b3af647e>${exports_server_renderer.ssrInterpolate(exports_vue.unref(pickedAt))}</time><!--]-->`);
+            else
+              _push(`<!---->`);
+            _push(`<!--]-->`);
+          } else
+            _push(`<!---->`);
+          if (__props.q.bigger)
+            _push(`<!--[--><span aria-hidden="true" data-v-b3af647e>\xB7</span><span data-v-b3af647e>bigger decision, take your time</span><!--]-->`);
           else
             _push(`<!---->`);
-          if (exports_vue.unref(pickedAt))
-            _push(`<!--[--><span aria-hidden="true" data-v-f0abb169>\xB7</span><time${exports_server_renderer.ssrRenderAttr("datetime", __props.q.answer.time)} data-v-f0abb169>${exports_server_renderer.ssrInterpolate(exports_vue.unref(pickedAt))}</time><!--]-->`);
+          if (exports_vue.unref(page).latest)
+            _push(`<!--[--><a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(page).latest.id}`)} data-v-b3af647e>Latest attempt: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(page).latest.label)} <span aria-hidden="true" data-v-b3af647e>\u2192</span></a><span data-v-b3af647e>${exports_vue.unref(page).latest.outcome.html ?? ""}</span><!--]-->`);
           else
             _push(`<!---->`);
-          _push(`<!--]-->`);
+          _push(exports_server_renderer.ssrRenderComponent(_component_QuestionRound, { id: __props.q.id }, null, _parent));
+          _push(`</section>`);
         } else
           _push(`<!---->`);
-        if (__props.q.bigger)
-          _push(`<!--[--><span aria-hidden="true" data-v-f0abb169>\xB7</span><span data-v-f0abb169>bigger decision, take your time</span><!--]-->`);
+        if (!__props.inRow)
+          _push(`<h2 class="question-title" data-v-b3af647e>${exports_server_renderer.ssrInterpolate(__props.q.title)}</h2>`);
         else
           _push(`<!---->`);
-        if (exports_vue.unref(page).latest)
-          _push(`<!--[--><a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(page).latest.id}`)} data-v-f0abb169>Latest attempt: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(page).latest.label)} <span aria-hidden="true" data-v-f0abb169>\u2192</span></a><span data-v-f0abb169>${exports_vue.unref(page).latest.outcome.html ?? ""}</span><!--]-->`);
-        else
-          _push(`<!---->`);
-        _push(exports_server_renderer.ssrRenderComponent(_component_QuestionRound, { id: __props.q.id }, null, _parent));
-        _push(`</section><h2 class="question-title" data-v-f0abb169>${exports_server_renderer.ssrInterpolate(__props.q.title)}</h2><div${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-context`)} class="explanation" tabindex="-1" data-v-f0abb169>`);
+        _push(`<div${exports_server_renderer.ssrRenderAttr("id", `${__props.q.id}-context`)} class="explanation" tabindex="-1" data-v-b3af647e>`);
         _push(exports_server_renderer.ssrRenderComponent(_component_CorrectedContent, {
           id: `${__props.q.id}-context`,
           notice: __props.q.context
         }, {
           default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
             if (_push) {
-              _push(`<div class="explanation" data-v-f0abb169${_scopeId}>${exports_vue.unref(page).explanation ?? ""}</div>`);
+              _push(`<div class="explanation" data-v-b3af647e${_scopeId}>${exports_vue.unref(page).explanation ?? ""}</div>`);
               if (__props.q.example && !exports_vue.unref(page).exampleAfterAnswer)
-                _push(`<p data-v-f0abb169${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.example) ?? ""}</p>`);
+                _push(`<p data-v-b3af647e${_scopeId}>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.example) ?? ""}</p>`);
               else
                 _push(`<!---->`);
             } else
@@ -135355,31 +135400,31 @@ ${drawn.css}`;
         });
         _push(`<!--]-->`);
         if (__props.q.example && exports_vue.unref(page).exampleAfterAnswer)
-          _push(`<p data-v-f0abb169>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.example) ?? ""}</p>`);
+          _push(`<p data-v-b3af647e>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.example) ?? ""}</p>`);
         else
           _push(`<!---->`);
         if (exports_vue.unref(page).facts.length) {
-          _push(`<ul class="facts" data-v-f0abb169><!--[-->`);
+          _push(`<ul class="facts" data-v-b3af647e><!--[-->`);
           ssrRenderList$2(exports_vue.unref(page).facts, (fact) => {
-            _push(`<li data-v-f0abb169>`);
+            _push(`<li data-v-b3af647e>`);
             if (fact.lead)
-              _push(`<strong data-v-f0abb169>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(fact.lead) ?? ""}</strong>`);
+              _push(`<strong data-v-b3af647e>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(fact.lead) ?? ""}</strong>`);
             else
               _push(`<!---->`);
-            _push(`<span data-v-f0abb169>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(fact.text) ?? ""}</span></li>`);
+            _push(`<span data-v-b3af647e>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(fact.text) ?? ""}</span></li>`);
           });
           _push(`<!--]--></ul>`);
         } else
           _push(`<!---->`);
         _push(`<!--[-->`);
         ssrRenderList$2(__props.q.terms, (term) => {
-          _push(`<p data-v-f0abb169><strong data-v-f0abb169>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(term.term) ?? ""}</strong>: <span data-v-f0abb169>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(term.text) ?? ""}</span></p>`);
+          _push(`<p data-v-b3af647e><strong data-v-b3af647e>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(term.term) ?? ""}</strong>: <span data-v-b3af647e>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(term.text) ?? ""}</span></p>`);
         });
         _push(`<!--]-->`);
         if (exports_vue.unref(page).links.length) {
-          _push(`<div class="references" data-v-f0abb169><!--[-->`);
+          _push(`<div class="references" data-v-b3af647e><!--[-->`);
           ssrRenderList$2(exports_vue.unref(page).links, (link) => {
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${link.anchor}`)} data-v-f0abb169><span data-v-f0abb169>${("inlineLinkLabel" in _ctx ? _ctx.inlineLinkLabel : exports_vue.unref(inlineLinkLabel))(link.title) ?? ""}</span>`);
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${link.anchor}`)} data-v-b3af647e><span data-v-b3af647e>${("inlineLinkLabel" in _ctx ? _ctx.inlineLinkLabel : exports_vue.unref(inlineLinkLabel))(link.title) ?? ""}</span>`);
             if (link.entry)
               _push(`<!--[-->${exports_server_renderer.ssrInterpolate(link.entry)}<!--]-->`);
             else
@@ -135398,22 +135443,22 @@ ${drawn.css}`;
           id: `${__props.q.id}-choices`,
           options: exports_vue.unref(page).options
         }, null, _parent));
-        if (__props.q.brief?.no_recommendation)
-          _push(`<p data-v-f0abb169><strong data-v-f0abb169>No recommendation</strong> <span data-v-f0abb169>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(__props.q.brief.no_recommendation) ?? ""}</span></p>`);
+        if (exports_vue.unref(page).noRecommendation)
+          _push(`<p data-v-b3af647e><strong data-v-b3af647e>No recommendation</strong> <span data-v-b3af647e>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(page).noRecommendation) ?? ""}</span></p>`);
         else
           _push(`<!---->`);
         if (exports_vue.unref(page).otherAttempts.length || exports_vue.unref(page).reopened || __props.q.decided_in) {
-          _push(`<p class="meta" data-v-f0abb169><!--[-->`);
+          _push(`<p class="meta" data-v-b3af647e><!--[-->`);
           ssrRenderList$2(exports_vue.unref(page).otherAttempts, (attempt) => {
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${attempt.id}`)} data-v-f0abb169>${exports_server_renderer.ssrInterpolate(attempt.label)}, asked again <span aria-hidden="true" data-v-f0abb169>\u2192</span></a>`);
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${attempt.id}`)} data-v-b3af647e>${exports_server_renderer.ssrInterpolate(attempt.label)}, asked again <span aria-hidden="true" data-v-b3af647e>\u2192</span></a>`);
           });
           _push(`<!--]-->`);
           if (exports_vue.unref(page).reopened)
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(page).reopened.id}`)} data-v-f0abb169>Reopens an Assumed pick: <span data-v-f0abb169>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(page).reopened.decision) ?? ""}</span> <span aria-hidden="true" data-v-f0abb169>\u2192</span></a>`);
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${exports_vue.unref(page).reopened.id}`)} data-v-b3af647e>Reopens an Assumed pick: <span data-v-b3af647e>${("inline" in _ctx ? _ctx.inline : exports_vue.unref(inline))(exports_vue.unref(page).reopened.decision) ?? ""}</span> <span aria-hidden="true" data-v-b3af647e>\u2192</span></a>`);
           else
             _push(`<!---->`);
           if (__props.q.decided_in)
-            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${__props.q.decided_in}`)} data-v-f0abb169>Decision in the summary <span aria-hidden="true" data-v-f0abb169>\u2192</span></a>`);
+            _push(`<a${exports_server_renderer.ssrRenderAttr("href", `#${__props.q.decided_in}`)} data-v-b3af647e>Decision in the summary <span aria-hidden="true" data-v-b3af647e>\u2192</span></a>`);
           else
             _push(`<!---->`);
           _push(`</p>`);
@@ -135424,13 +135469,13 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$38 = QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$39 = QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionBlock.vue");
-    return _sfc_setup$38 ? _sfc_setup$38(props, ctx) : undefined;
+    return _sfc_setup$39 ? _sfc_setup$39(props, ctx) : undefined;
   };
-  QuestionBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-f0abb169"]]), { __name: "QuestionBlock" });
+  QuestionBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-b3af647e"]]), { __name: "QuestionBlock" });
   QuestionRecord_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "QuestionRecord",
     __ssrInlineRender: true,
@@ -135443,6 +135488,7 @@ ${drawn.css}`;
       const rank = exports_vue.computed(() => flow.value.waiting.rank.get(__props.q.id));
       const fold = exports_vue.computed(() => `${__props.q.id}-fold`);
       const full = exports_vue.computed(() => `${__props.q.id}-full`);
+      const answered = exports_vue.computed(() => isDecided(__props.q));
       const round = exports_vue.inject(roundKey, undefined);
       const outcome = exports_vue.computed(() => {
         if (!__props.q.open || __props.q.answer.state !== "open")
@@ -135463,9 +135509,9 @@ ${drawn.css}`;
           "data-next": exports_vue.unref(rank),
           "data-retired": __props.q.retired ? "" : undefined,
           "data-fold-target": !__props.card ? `${exports_vue.unref(fold)}-toggle` : undefined,
-          "data-reader-fold-target": !__props.card ? exports_vue.unref(full) : undefined,
+          "data-reader-fold-target": !__props.card && !exports_vue.unref(answered) ? exports_vue.unref(full) : undefined,
           "data-stop": ""
-        }, _attrs))} data-v-bafcae0c>`);
+        }, _attrs))} data-v-91c9a60b>`);
         if (__props.card)
           _push(exports_server_renderer.ssrRenderComponent(_component_QuestionBlock, { q: __props.q }, null, _parent));
         else
@@ -135480,54 +135526,63 @@ ${drawn.css}`;
           }, {
             label: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push)
-                _push(`<span class="history-number" data-v-bafcae0c${_scopeId}>Q${exports_server_renderer.ssrInterpolate(__props.q.q)}</span> ${exports_server_renderer.ssrInterpolate(__props.q.title)}`);
+                _push(`<span class="history-number" data-v-91c9a60b${_scopeId}>Q${exports_server_renderer.ssrInterpolate(__props.q.q)}</span> ${exports_server_renderer.ssrInterpolate(__props.q.title)}`);
               else
                 return [exports_vue.createVNode("span", { class: "history-number" }, "Q" + exports_vue.toDisplayString(__props.q.q), 1), exports_vue.createTextVNode(" " + exports_vue.toDisplayString(__props.q.title), 1)];
             }),
             default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push) {
-                if (!exports_vue.unref(readerFolds).has(exports_vue.unref(full))) {
-                  _push(`<div class="history-answer" data-v-bafcae0c${_scopeId}>`);
-                  _push(exports_server_renderer.ssrRenderComponent(_component_QuestionAnswer, {
-                    q: __props.q,
-                    anchor: `${__props.q.id}-history-answer`,
-                    "show-pick": "",
-                    compact: ""
-                  }, null, _parent, _scopeId));
-                  if (exports_vue.unref(latest))
-                    _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, { href: `#${exports_vue.unref(latest).id}` }, {
-                      default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                        if (_push) {
-                          _push(`Latest attempt: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(askLabel)(exports_vue.unref(flow), exports_vue.unref(latest).id))}`);
-                          if (exports_vue.unref(latest).stage !== __props.q.stage)
-                            _push(`<!--[--> in ${exports_server_renderer.ssrInterpolate(exports_vue.unref(flow).stage.get(exports_vue.unref(latest).stage)?.label)}<!--]-->`);
-                          else
-                            _push(`<!---->`);
-                        } else
-                          return [exports_vue.createTextVNode("Latest attempt: " + exports_vue.toDisplayString(exports_vue.unref(askLabel)(exports_vue.unref(flow), exports_vue.unref(latest).id)), 1), exports_vue.unref(latest).stage !== __props.q.stage ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.Fragment, { key: 0 }, [exports_vue.createTextVNode(" in " + exports_vue.toDisplayString(exports_vue.unref(flow).stage.get(exports_vue.unref(latest).stage)?.label), 1)], 64)) : exports_vue.createCommentVNode("", true)];
-                      }),
-                      _: 1
-                    }, _parent, _scopeId));
-                  else
-                    _push(`<!---->`);
-                  _push(`</div>`);
-                } else
-                  _push(`<!---->`);
-                _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
-                  id: exports_vue.unref(full),
-                  label: "Full question",
-                  quiet: ""
-                }, {
-                  default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
-                    if (_push)
-                      _push(exports_server_renderer.ssrRenderComponent(_component_QuestionBlock, { q: __props.q }, null, _parent, _scopeId));
+                if (exports_vue.unref(answered))
+                  _push(exports_server_renderer.ssrRenderComponent(_component_QuestionBlock, { q: __props.q }, null, _parent, _scopeId));
+                else {
+                  _push(`<!--[-->`);
+                  if (!exports_vue.unref(readerFolds).has(exports_vue.unref(full))) {
+                    _push(`<div class="history-answer" data-v-91c9a60b${_scopeId}>`);
+                    _push(exports_server_renderer.ssrRenderComponent(_component_QuestionAnswer, {
+                      q: __props.q,
+                      anchor: `${__props.q.id}-history-answer`,
+                      "show-pick": "",
+                      compact: ""
+                    }, null, _parent, _scopeId));
+                    if (exports_vue.unref(latest))
+                      _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, { href: `#${exports_vue.unref(latest).id}` }, {
+                        default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                          if (_push) {
+                            _push(`Latest attempt: ${exports_server_renderer.ssrInterpolate(exports_vue.unref(askLabel)(exports_vue.unref(flow), exports_vue.unref(latest).id))}`);
+                            if (exports_vue.unref(latest).stage !== __props.q.stage)
+                              _push(`<!--[--> in ${exports_server_renderer.ssrInterpolate(exports_vue.unref(flow).stage.get(exports_vue.unref(latest).stage)?.label)}<!--]-->`);
+                            else
+                              _push(`<!---->`);
+                          } else
+                            return [exports_vue.createTextVNode("Latest attempt: " + exports_vue.toDisplayString(exports_vue.unref(askLabel)(exports_vue.unref(flow), exports_vue.unref(latest).id)), 1), exports_vue.unref(latest).stage !== __props.q.stage ? (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.Fragment, { key: 0 }, [exports_vue.createTextVNode(" in " + exports_vue.toDisplayString(exports_vue.unref(flow).stage.get(exports_vue.unref(latest).stage)?.label), 1)], 64)) : exports_vue.createCommentVNode("", true)];
+                        }),
+                        _: 1
+                      }, _parent, _scopeId));
                     else
-                      return [exports_vue.createVNode(_component_QuestionBlock, { q: __props.q }, null, 8, ["q"])];
-                  }),
-                  _: 1
-                }, _parent, _scopeId));
+                      _push(`<!---->`);
+                    _push(`</div>`);
+                  } else
+                    _push(`<!---->`);
+                  _push(exports_server_renderer.ssrRenderComponent(_component_ReaderFold, {
+                    id: exports_vue.unref(full),
+                    label: "Full question",
+                    quiet: ""
+                  }, {
+                    default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                      if (_push)
+                        _push(exports_server_renderer.ssrRenderComponent(_component_QuestionBlock, { q: __props.q }, null, _parent, _scopeId));
+                      else
+                        return [exports_vue.createVNode(_component_QuestionBlock, { q: __props.q }, null, 8, ["q"])];
+                    }),
+                    _: 1
+                  }, _parent, _scopeId));
+                  _push(`<!--]-->`);
+                }
               } else
-                return [!exports_vue.unref(readerFolds).has(exports_vue.unref(full)) ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
+                return [exports_vue.unref(answered) ? (exports_vue.openBlock(), exports_vue.createBlock(_component_QuestionBlock, {
+                  key: 0,
+                  q: __props.q
+                }, null, 8, ["q"])) : (exports_vue.openBlock(), exports_vue.createBlock(exports_vue.Fragment, { key: 1 }, [!exports_vue.unref(readerFolds).has(exports_vue.unref(full)) ? (exports_vue.openBlock(), exports_vue.createBlock("div", {
                   key: 0,
                   class: "history-answer"
                 }, [exports_vue.createVNode(_component_QuestionAnswer, {
@@ -135548,7 +135603,7 @@ ${drawn.css}`;
                 }, {
                   default: exports_vue.withCtx(() => [exports_vue.createVNode(_component_QuestionBlock, { q: __props.q }, null, 8, ["q"])]),
                   _: 1
-                }, 8, ["id"])];
+                }, 8, ["id"])], 64))];
             }),
             _: 1
           }, _parent));
@@ -135556,13 +135611,13 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$37 = QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$38 = QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup;
   QuestionRecord_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuestionRecord.vue");
-    return _sfc_setup$37 ? _sfc_setup$37(props, ctx) : undefined;
+    return _sfc_setup$38 ? _sfc_setup$38(props, ctx) : undefined;
   };
-  QuestionRecord_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionRecord_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-bafcae0c"]]), { __name: "QuestionRecord" });
+  QuestionRecord_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuestionRecord_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-91c9a60b"]]), { __name: "QuestionRecord" });
   EntryAsks_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "EntryAsks",
     __ssrInlineRender: true,
@@ -135622,11 +135677,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$36 = EntryAsks_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$37 = EntryAsks_vue_vue_type_script_setup_true_lang_default.setup;
   EntryAsks_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/EntryAsks.vue");
-    return _sfc_setup$36 ? _sfc_setup$36(props, ctx) : undefined;
+    return _sfc_setup$37 ? _sfc_setup$37(props, ctx) : undefined;
   };
   EntryAsks_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(EntryAsks_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-ecb528bd"]]), { __name: "EntryAsks" });
   CodeFrame_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -135654,11 +135709,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$35 = CodeFrame_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$36 = CodeFrame_vue_vue_type_script_setup_true_lang_default.setup;
   CodeFrame_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CodeFrame.vue");
-    return _sfc_setup$35 ? _sfc_setup$35(props, ctx) : undefined;
+    return _sfc_setup$36 ? _sfc_setup$36(props, ctx) : undefined;
   };
   CodeFrame_default = Object.assign(CodeFrame_vue_vue_type_script_setup_true_lang_default, { __name: "CodeFrame" });
   ArtifactView_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -135738,11 +135793,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$34 = ArtifactView_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$35 = ArtifactView_vue_vue_type_script_setup_true_lang_default.setup;
   ArtifactView_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ArtifactView.vue");
-    return _sfc_setup$34 ? _sfc_setup$34(props, ctx) : undefined;
+    return _sfc_setup$35 ? _sfc_setup$35(props, ctx) : undefined;
   };
   ArtifactView_default = Object.assign(ArtifactView_vue_vue_type_script_setup_true_lang_default, { __name: "ArtifactView" });
   AttachmentFigure_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -135832,11 +135887,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$33 = AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$34 = AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup;
   AttachmentFigure_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AttachmentFigure.vue");
-    return _sfc_setup$33 ? _sfc_setup$33(props, ctx) : undefined;
+    return _sfc_setup$34 ? _sfc_setup$34(props, ctx) : undefined;
   };
   AttachmentFigure_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(AttachmentFigure_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-a03dda8d"]]), { __name: "AttachmentFigure" });
   ReviewRow_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -135883,11 +135938,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$32 = ReviewRow_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$33 = ReviewRow_vue_vue_type_script_setup_true_lang_default.setup;
   ReviewRow_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReviewRow.vue");
-    return _sfc_setup$32 ? _sfc_setup$32(props, ctx) : undefined;
+    return _sfc_setup$33 ? _sfc_setup$33(props, ctx) : undefined;
   };
   ReviewRow_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ReviewRow_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-accad938"]]), { __name: "ReviewRow" });
   SourceExcerpt_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -135923,11 +135978,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$31 = SourceExcerpt_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$32 = SourceExcerpt_vue_vue_type_script_setup_true_lang_default.setup;
   SourceExcerpt_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/SourceExcerpt.vue");
-    return _sfc_setup$31 ? _sfc_setup$31(props, ctx) : undefined;
+    return _sfc_setup$32 ? _sfc_setup$32(props, ctx) : undefined;
   };
   SourceExcerpt_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(SourceExcerpt_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-a0d8cc10"]]), { __name: "SourceExcerpt" });
   ReviewFinding_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -136056,11 +136111,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$30 = ReviewFinding_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$31 = ReviewFinding_vue_vue_type_script_setup_true_lang_default.setup;
   ReviewFinding_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReviewFinding.vue");
-    return _sfc_setup$30 ? _sfc_setup$30(props, ctx) : undefined;
+    return _sfc_setup$31 ? _sfc_setup$31(props, ctx) : undefined;
   };
   ReviewFinding_default = Object.assign(ReviewFinding_vue_vue_type_script_setup_true_lang_default, { __name: "ReviewFinding" });
   ReviewSummary_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -136128,11 +136183,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$29 = ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$30 = ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup;
   ReviewSummary_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReviewSummary.vue");
-    return _sfc_setup$29 ? _sfc_setup$29(props, ctx) : undefined;
+    return _sfc_setup$30 ? _sfc_setup$30(props, ctx) : undefined;
   };
   ReviewSummary_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ReviewSummary_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-824e765b"]]), { __name: "ReviewSummary" });
   DocumentBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -136473,11 +136528,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$28 = DocumentBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$29 = DocumentBody_vue_vue_type_script_setup_true_lang_default.setup;
   DocumentBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DocumentBody.vue");
-    return _sfc_setup$28 ? _sfc_setup$28(props, ctx) : undefined;
+    return _sfc_setup$29 ? _sfc_setup$29(props, ctx) : undefined;
   };
   DocumentBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(DocumentBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-42c8f385"]]), { __name: "DocumentBody" });
   DemoBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -136653,11 +136708,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$27 = DemoBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$28 = DemoBody_vue_vue_type_script_setup_true_lang_default.setup;
   DemoBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/DemoBody.vue");
-    return _sfc_setup$27 ? _sfc_setup$27(props, ctx) : undefined;
+    return _sfc_setup$28 ? _sfc_setup$28(props, ctx) : undefined;
   };
   DemoBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(DemoBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-dc2f0149"]]), { __name: "DemoBody" });
   statusStates = {
@@ -136847,11 +136902,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$26 = ComparisonBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$27 = ComparisonBody_vue_vue_type_script_setup_true_lang_default.setup;
   ComparisonBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ComparisonBody.vue");
-    return _sfc_setup$26 ? _sfc_setup$26(props, ctx) : undefined;
+    return _sfc_setup$27 ? _sfc_setup$27(props, ctx) : undefined;
   };
   ComparisonBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ComparisonBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-885bca53"]]), { __name: "ComparisonBody" });
   MetricsBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -137006,11 +137061,11 @@ ${drawn.css}`;
       };
     }
   });
-  _sfc_setup$25 = MetricsBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$26 = MetricsBody_vue_vue_type_script_setup_true_lang_default.setup;
   MetricsBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/MetricsBody.vue");
-    return _sfc_setup$25 ? _sfc_setup$25(props, ctx) : undefined;
+    return _sfc_setup$26 ? _sfc_setup$26(props, ctx) : undefined;
   };
   MetricsBody_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(MetricsBody_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-1351d86e"]]), { __name: "MetricsBody" });
   learning2 = exports_vue.ref({
@@ -138825,11 +138880,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$24 = QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$25 = QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup;
   QuizQuestion_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuizQuestion.vue");
-    return _sfc_setup$24 ? _sfc_setup$24(props, ctx) : undefined;
+    return _sfc_setup$25 ? _sfc_setup$25(props, ctx) : undefined;
   };
   QuizQuestion_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(QuizQuestion_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-689b055a"]]), { __name: "QuizQuestion" });
   QuizBody_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -138874,11 +138929,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$23 = QuizBody_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$24 = QuizBody_vue_vue_type_script_setup_true_lang_default.setup;
   QuizBody_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/QuizBody.vue");
-    return _sfc_setup$23 ? _sfc_setup$23(props, ctx) : undefined;
+    return _sfc_setup$24 ? _sfc_setup$24(props, ctx) : undefined;
   };
   QuizBody_default = Object.assign(QuizBody_vue_vue_type_script_setup_true_lang_default, { __name: "QuizBody" });
   ResultTable_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -138993,11 +139048,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$22 = ResultTable_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$23 = ResultTable_vue_vue_type_script_setup_true_lang_default.setup;
   ResultTable_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultTable.vue");
-    return _sfc_setup$22 ? _sfc_setup$22(props, ctx) : undefined;
+    return _sfc_setup$23 ? _sfc_setup$23(props, ctx) : undefined;
   };
   ResultTable_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultTable_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-b386260d"]]), { __name: "ResultTable" });
   CodeEntry_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -139043,11 +139098,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$21 = CodeEntry_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$22 = CodeEntry_vue_vue_type_script_setup_true_lang_default.setup;
   CodeEntry_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/CodeEntry.vue");
-    return _sfc_setup$21 ? _sfc_setup$21(props, ctx) : undefined;
+    return _sfc_setup$22 ? _sfc_setup$22(props, ctx) : undefined;
   };
   CodeEntry_default = Object.assign(CodeEntry_vue_vue_type_script_setup_true_lang_default, { __name: "CodeEntry" });
   ResultTimeline_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -139193,11 +139248,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$20 = ResultTimeline_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$21 = ResultTimeline_vue_vue_type_script_setup_true_lang_default.setup;
   ResultTimeline_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultTimeline.vue");
-    return _sfc_setup$20 ? _sfc_setup$20(props, ctx) : undefined;
+    return _sfc_setup$21 ? _sfc_setup$21(props, ctx) : undefined;
   };
   ResultTimeline_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultTimeline_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-b1877cf4"]]), { __name: "ResultTimeline" });
   ResultEntries_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -139385,11 +139440,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$19 = ResultEntries_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$20 = ResultEntries_vue_vue_type_script_setup_true_lang_default.setup;
   ResultEntries_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultEntries.vue");
-    return _sfc_setup$19 ? _sfc_setup$19(props, ctx) : undefined;
+    return _sfc_setup$20 ? _sfc_setup$20(props, ctx) : undefined;
   };
   ResultEntries_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultEntries_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-f23ed268"]]), { __name: "ResultEntries" });
   ListItems = exports_vue.defineComponent({
@@ -139876,11 +139931,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$18 = ReaderSelect_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$19 = ReaderSelect_vue_vue_type_script_setup_true_lang_default.setup;
   ReaderSelect_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderSelect.vue");
-    return _sfc_setup$18 ? _sfc_setup$18(props, ctx) : undefined;
+    return _sfc_setup$19 ? _sfc_setup$19(props, ctx) : undefined;
   };
   ReaderSelect_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ReaderSelect_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-40ba32f0"]]), { __name: "ReaderSelect" });
   ResultChanges_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -140185,11 +140240,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$17 = ResultChanges_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$18 = ResultChanges_vue_vue_type_script_setup_true_lang_default.setup;
   ResultChanges_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultChanges.vue");
-    return _sfc_setup$17 ? _sfc_setup$17(props, ctx) : undefined;
+    return _sfc_setup$18 ? _sfc_setup$18(props, ctx) : undefined;
   };
   ResultChanges_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultChanges_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-935bff9f"]]), { __name: "ResultChanges" });
   ResultBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -140938,11 +140993,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$16 = ResultBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$17 = ResultBlock_vue_vue_type_script_setup_true_lang_default.setup;
   ResultBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ResultBlock.vue");
-    return _sfc_setup$16 ? _sfc_setup$16(props, ctx) : undefined;
+    return _sfc_setup$17 ? _sfc_setup$17(props, ctx) : undefined;
   };
   ResultBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(ResultBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-b74d9e54"]]), { __name: "ResultBlock" });
   ReaderSources_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -140985,11 +141040,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$15 = ReaderSources_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$16 = ReaderSources_vue_vue_type_script_setup_true_lang_default.setup;
   ReaderSources_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReaderSources.vue");
-    return _sfc_setup$15 ? _sfc_setup$15(props, ctx) : undefined;
+    return _sfc_setup$16 ? _sfc_setup$16(props, ctx) : undefined;
   };
   ReaderSources_default = Object.assign(ReaderSources_vue_vue_type_script_setup_true_lang_default, { __name: "ReaderSources" });
   BackgroundBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -141049,11 +141104,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$14 = BackgroundBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$15 = BackgroundBlock_vue_vue_type_script_setup_true_lang_default.setup;
   BackgroundBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/BackgroundBlock.vue");
-    return _sfc_setup$14 ? _sfc_setup$14(props, ctx) : undefined;
+    return _sfc_setup$15 ? _sfc_setup$15(props, ctx) : undefined;
   };
   BackgroundBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(BackgroundBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-ac3d8040"]]), { __name: "BackgroundBlock" });
   AssumedBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -141116,11 +141171,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$13 = AssumedBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$14 = AssumedBlock_vue_vue_type_script_setup_true_lang_default.setup;
   AssumedBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AssumedBlock.vue");
-    return _sfc_setup$13 ? _sfc_setup$13(props, ctx) : undefined;
+    return _sfc_setup$14 ? _sfc_setup$14(props, ctx) : undefined;
   };
   AssumedBlock_default = Object.assign(AssumedBlock_vue_vue_type_script_setup_true_lang_default, { __name: "AssumedBlock" });
   AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -141158,11 +141213,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$12 = AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$13 = AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default.setup;
   AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AnswerReadingBlock.vue");
-    return _sfc_setup$12 ? _sfc_setup$12(props, ctx) : undefined;
+    return _sfc_setup$13 ? _sfc_setup$13(props, ctx) : undefined;
   };
   AnswerReadingBlock_default = Object.assign(AnswerReadingBlock_vue_vue_type_script_setup_true_lang_default, { __name: "AnswerReadingBlock" });
   SummaryDecision_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -141265,11 +141320,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$11 = SummaryDecision_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$12 = SummaryDecision_vue_vue_type_script_setup_true_lang_default.setup;
   SummaryDecision_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/SummaryDecision.vue");
-    return _sfc_setup$11 ? _sfc_setup$11(props, ctx) : undefined;
+    return _sfc_setup$12 ? _sfc_setup$12(props, ctx) : undefined;
   };
   SummaryDecision_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(SummaryDecision_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-33c1c891"]]), { __name: "SummaryDecision" });
   SummaryBlock_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -141423,11 +141478,11 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$10 = SummaryBlock_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$11 = SummaryBlock_vue_vue_type_script_setup_true_lang_default.setup;
   SummaryBlock_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/SummaryBlock.vue");
-    return _sfc_setup$10 ? _sfc_setup$10(props, ctx) : undefined;
+    return _sfc_setup$11 ? _sfc_setup$11(props, ctx) : undefined;
   };
   SummaryBlock_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(SummaryBlock_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-03bc6660"]]), { __name: "SummaryBlock" });
   ReadingEntry_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
@@ -141532,13 +141587,143 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       };
     }
   });
-  _sfc_setup$9 = ReadingEntry_vue_vue_type_script_setup_true_lang_default.setup;
+  _sfc_setup$10 = ReadingEntry_vue_vue_type_script_setup_true_lang_default.setup;
   ReadingEntry_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
     const ssrContext = exports_vue.useSSRContext();
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/ReadingEntry.vue");
-    return _sfc_setup$9 ? _sfc_setup$9(props, ctx) : undefined;
+    return _sfc_setup$10 ? _sfc_setup$10(props, ctx) : undefined;
   };
   ReadingEntry_default = Object.assign(ReadingEntry_vue_vue_type_script_setup_true_lang_default, { __name: "ReadingEntry" });
+  AnswerRow_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
+    __name: "AnswerRow",
+    __ssrInlineRender: true,
+    props: {
+      q: {},
+      outcome: {}
+    },
+    setup(__props) {
+      const id = exports_vue.computed(() => `${__props.q.id}-fold`);
+      const trigger = exports_vue.useTemplateRef("trigger");
+      return (_ctx, _push, _parent, _attrs) => {
+        const _component_QuestionBlock = QuestionBlock_default;
+        _push(`<article${exports_server_renderer.ssrRenderAttrs(exports_vue.mergeProps({
+          id: __props.q.id,
+          "data-reading": __props.q.id,
+          "data-state": __props.q.answer.state,
+          "data-stop": "",
+          "data-fold-target": `${exports_vue.unref(id)}-toggle`
+        }, _attrs))} data-v-01489a18>`);
+        _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(Collapsible), {
+          id: exports_vue.unref(id),
+          open: exports_vue.unref(readerFolds).has(exports_vue.unref(id)),
+          onOpenChange: ($event) => exports_vue.unref(setReaderFold)(exports_vue.unref(id), $event)
+        }, {
+          default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+            if (_push) {
+              _push(`<section aria-label="Current outcome" data-v-01489a18${_scopeId}>`);
+              _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(CollapsibleTrigger), {
+                ref_key: "trigger",
+                ref: trigger,
+                id: `${exports_vue.unref(id)}-toggle`,
+                "data-reload-focus": exports_vue.unref(id),
+                "data-reader-fold-toggle": exports_vue.unref(id),
+                "aria-current": exports_vue.unref(current) === __props.q.id ? "location" : undefined
+              }, {
+                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                  if (_push)
+                    _push(`<span aria-hidden="true" class="arrow" data-v-01489a18${_scopeId}>${exports_server_renderer.ssrInterpolate(exports_vue.unref(readerFolds).has(exports_vue.unref(id)) ? "\u2304" : "\u203A")}</span><span class="number" data-v-01489a18${_scopeId}>Q${exports_server_renderer.ssrInterpolate(__props.q.q)}</span><span class="title" data-v-01489a18${_scopeId}>${("inlineLinkLabel" in _ctx ? _ctx.inlineLinkLabel : exports_vue.unref(inlineLinkLabel))(__props.q.title) ?? ""}</span><span class="outcome" data-v-01489a18${_scopeId}><span class="state-dot" aria-hidden="true" data-v-01489a18${_scopeId}></span>${exports_server_renderer.ssrInterpolate(__props.outcome)}</span>`);
+                  else
+                    return [
+                      exports_vue.createVNode("span", {
+                        "aria-hidden": "true",
+                        class: "arrow"
+                      }, exports_vue.toDisplayString(exports_vue.unref(readerFolds).has(exports_vue.unref(id)) ? "\u2304" : "\u203A"), 1),
+                      exports_vue.createVNode("span", { class: "number" }, "Q" + exports_vue.toDisplayString(__props.q.q), 1),
+                      exports_vue.createVNode("span", {
+                        class: "title",
+                        innerHTML: ("inlineLinkLabel" in _ctx ? _ctx.inlineLinkLabel : exports_vue.unref(inlineLinkLabel))(__props.q.title)
+                      }, null, 8, ["innerHTML"]),
+                      exports_vue.createVNode("span", { class: "outcome" }, [exports_vue.createVNode("span", {
+                        class: "state-dot",
+                        "aria-hidden": "true"
+                      }), exports_vue.createTextVNode(exports_vue.toDisplayString(__props.outcome), 1)])
+                    ];
+                }),
+                _: 1
+              }, _parent, _scopeId));
+              _push(`</section>`);
+              _push(exports_server_renderer.ssrRenderComponent(exports_vue.unref(CollapsiblePanel), {
+                "keep-mounted": "",
+                "data-reader-fold-panel": exports_vue.unref(id)
+              }, {
+                default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
+                  if (_push)
+                    _push(exports_server_renderer.ssrRenderComponent(_component_QuestionBlock, {
+                      q: __props.q,
+                      "in-row": ""
+                    }, null, _parent, _scopeId));
+                  else
+                    return [exports_vue.createVNode(_component_QuestionBlock, {
+                      q: __props.q,
+                      "in-row": ""
+                    }, null, 8, ["q"])];
+                }),
+                _: 1
+              }, _parent, _scopeId));
+            } else
+              return [exports_vue.createVNode("section", { "aria-label": "Current outcome" }, [exports_vue.createVNode(exports_vue.unref(CollapsibleTrigger), {
+                ref_key: "trigger",
+                ref: trigger,
+                id: `${exports_vue.unref(id)}-toggle`,
+                "data-reload-focus": exports_vue.unref(id),
+                "data-reader-fold-toggle": exports_vue.unref(id),
+                "aria-current": exports_vue.unref(current) === __props.q.id ? "location" : undefined
+              }, {
+                default: exports_vue.withCtx(() => [
+                  exports_vue.createVNode("span", {
+                    "aria-hidden": "true",
+                    class: "arrow"
+                  }, exports_vue.toDisplayString(exports_vue.unref(readerFolds).has(exports_vue.unref(id)) ? "\u2304" : "\u203A"), 1),
+                  exports_vue.createVNode("span", { class: "number" }, "Q" + exports_vue.toDisplayString(__props.q.q), 1),
+                  exports_vue.createVNode("span", {
+                    class: "title",
+                    innerHTML: ("inlineLinkLabel" in _ctx ? _ctx.inlineLinkLabel : exports_vue.unref(inlineLinkLabel))(__props.q.title)
+                  }, null, 8, ["innerHTML"]),
+                  exports_vue.createVNode("span", { class: "outcome" }, [exports_vue.createVNode("span", {
+                    class: "state-dot",
+                    "aria-hidden": "true"
+                  }), exports_vue.createTextVNode(exports_vue.toDisplayString(__props.outcome), 1)])
+                ]),
+                _: 1
+              }, 8, [
+                "id",
+                "data-reload-focus",
+                "data-reader-fold-toggle",
+                "aria-current"
+              ])]), exports_vue.createVNode(exports_vue.unref(CollapsiblePanel), {
+                "keep-mounted": "",
+                "data-reader-fold-panel": exports_vue.unref(id)
+              }, {
+                default: exports_vue.withCtx(() => [exports_vue.createVNode(_component_QuestionBlock, {
+                  q: __props.q,
+                  "in-row": ""
+                }, null, 8, ["q"])]),
+                _: 1
+              }, 8, ["data-reader-fold-panel"])];
+          }),
+          _: 1
+        }, _parent));
+        _push(`</article>`);
+      };
+    }
+  });
+  _sfc_setup$9 = AnswerRow_vue_vue_type_script_setup_true_lang_default.setup;
+  AnswerRow_vue_vue_type_script_setup_true_lang_default.setup = (props, ctx) => {
+    const ssrContext = exports_vue.useSSRContext();
+    (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/AnswerRow.vue");
+    return _sfc_setup$9 ? _sfc_setup$9(props, ctx) : undefined;
+  };
+  AnswerRow_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(AnswerRow_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-01489a18"]]), { __name: "AnswerRow" });
   RoundHeader_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "RoundHeader",
     __ssrInlineRender: true,
@@ -141889,7 +142074,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       const earlier = exports_vue.computed(() => `${__props.stage.id}-earlier`);
       const later = exports_vue.computed(() => `${__props.stage.id}-later`);
       const openCount = exports_vue.computed(() => f.value.waiting.byStage.get(__props.stage.id)?.count ?? 0);
-      const empty = exports_vue.computed(() => !entries.value.card && !entries.value.earlierCount && !entries.value.later.length);
+      const empty = exports_vue.computed(() => !entries.value.card && !entries.value.answers.length && !entries.value.earlierCount && !entries.value.later.length);
       const stageLabel = (id) => f.value.stage.get(id)?.label ?? id;
       const earlierCount = exports_vue.computed(() => {
         const { earlierCount: count, decidedCount } = entries.value;
@@ -141901,6 +142086,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
       const showHistoricalRounds = exports_vue.computed(() => roundCount(entries.value.earlierHistorical) > 1);
       return (_ctx, _push, _parent, _attrs) => {
         const _component_ReadingEntry = ReadingEntry_default;
+        const _component_AnswerRow = AnswerRow_default;
         const _component_ReaderLink = ReaderLink_default;
         const _component_StageReading = StageReading_default;
         const _component_ReaderFold = ReaderFold_default;
@@ -141912,7 +142098,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           "data-state": __props.stage.state,
           hidden: exports_vue.unref(tab) !== __props.stage.id,
           "aria-label": __props.stage.label
-        }, _attrs))} data-v-a8673af8>`);
+        }, _attrs))} data-v-dcc169eb>`);
         if (exports_vue.unref(entries).questionFirst && exports_vue.unref(entries).card)
           _push(exports_server_renderer.ssrRenderComponent(_component_ReadingEntry, {
             key: exports_vue.unref(entries).card.id,
@@ -141922,9 +142108,18 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           }, null, _parent));
         else
           _push(`<!---->`);
-        if (exports_vue.unref(entries).round?.earlier.length) {
-          _push(`<section aria-label="Earlier in this round" data-v-a8673af8><h3 class="section-label" data-v-a8673af8>Earlier in this round</h3><!--[-->`);
-          ssrRenderList$2(exports_vue.unref(entries).round.earlier, (row) => {
+        if (exports_vue.unref(entries).answers.length || exports_vue.unref(entries).round?.earlier.length) {
+          _push(`<section class="reader-card answers"${exports_server_renderer.ssrRenderAttr("aria-label", exports_vue.unref(entries).answerHeading ?? "Answers")} data-v-dcc169eb>`);
+          if (exports_vue.unref(entries).answerHeading)
+            _push(`<div class="section-label" data-v-dcc169eb>${exports_server_renderer.ssrInterpolate(exports_vue.unref(entries).answerHeading)}</div>`);
+          else
+            _push(`<!---->`);
+          _push(`<!--[-->`);
+          ssrRenderList$2(exports_vue.unref(entries).answers, (row) => {
+            _push(exports_server_renderer.ssrRenderComponent(_component_AnswerRow, exports_vue.mergeProps({ key: row.q.id }, { ref_for: true }, row), null, _parent));
+          });
+          _push(`<!--]--><!--[-->`);
+          ssrRenderList$2(exports_vue.unref(entries).round?.earlier, (row) => {
             _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, {
               key: row.id,
               class: "pending",
@@ -141932,7 +142127,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
             }, {
               default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
                 if (_push)
-                  _push(`<span data-v-a8673af8${_scopeId}>${exports_server_renderer.ssrInterpolate(row.label)}</span><span class="quiet" data-state="waiting" data-v-a8673af8${_scopeId}>not sent yet</span>`);
+                  _push(`<span data-v-dcc169eb${_scopeId}>${exports_server_renderer.ssrInterpolate(row.label)}</span><span class="quiet" data-state="waiting" data-v-dcc169eb${_scopeId}>not sent yet</span>`);
                 else
                   return [exports_vue.createVNode("span", null, exports_vue.toDisplayString(row.label), 1), exports_vue.createVNode("span", {
                     class: "quiet",
@@ -141946,13 +142141,13 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         } else
           _push(`<!---->`);
         if (__props.stage.parent || __props.stage.children.length) {
-          _push(`<div class="meta flex flex-wrap gap-x-3" data-v-a8673af8>`);
+          _push(`<div class="meta flex flex-wrap gap-x-3" data-v-dcc169eb>`);
           if (__props.stage.parent) {
-            _push(`<span data-v-a8673af8>Continues `);
+            _push(`<span data-v-dcc169eb>Continues `);
             _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, { href: `#${__props.stage.parent}` }, {
               default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
                 if (_push)
-                  _push(`${exports_server_renderer.ssrInterpolate(stageLabel(__props.stage.parent))} <span aria-hidden="true" data-v-a8673af8${_scopeId}>\u2192</span>`);
+                  _push(`${exports_server_renderer.ssrInterpolate(stageLabel(__props.stage.parent))} <span aria-hidden="true" data-v-dcc169eb${_scopeId}>\u2192</span>`);
                 else
                   return [exports_vue.createTextVNode(exports_vue.toDisplayString(stageLabel(__props.stage.parent)) + " ", 1), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")];
               }),
@@ -141962,13 +142157,13 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           } else
             _push(`<!---->`);
           if (__props.stage.children.length) {
-            _push(`<span data-v-a8673af8>Continued in <!--[-->`);
+            _push(`<span data-v-dcc169eb>Continued in <!--[-->`);
             ssrRenderList$2(__props.stage.children, (id, i) => {
               _push(`<!--[-->${exports_server_renderer.ssrInterpolate(i ? ", " : "")}`);
               _push(exports_server_renderer.ssrRenderComponent(_component_ReaderLink, { href: `#${id}` }, {
                 default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
                   if (_push)
-                    _push(`${exports_server_renderer.ssrInterpolate(stageLabel(id))} <span aria-hidden="true" data-v-a8673af8${_scopeId}>\u2192</span>`);
+                    _push(`${exports_server_renderer.ssrInterpolate(stageLabel(id))} <span aria-hidden="true" data-v-dcc169eb${_scopeId}>\u2192</span>`);
                   else
                     return [exports_vue.createTextVNode(exports_vue.toDisplayString(stageLabel(id)) + " ", 1), exports_vue.createVNode("span", { "aria-hidden": "true" }, "\u2192")];
                 }),
@@ -141983,9 +142178,9 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
         } else
           _push(`<!---->`);
         if (__props.stage.state === "finished" && exports_vue.unref(entries).earlierCount) {
-          _push(`<div class="finished-history" data-v-a8673af8>`);
+          _push(`<div class="finished-history" data-v-dcc169eb>`);
           if (exports_vue.unref(entries).earlierHistorical.length)
-            _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-historical`)} class="boundary quiet pbe-1" data-v-a8673af8>Older entries, order not recorded</h3>`);
+            _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-historical`)} class="boundary quiet pbe-1" data-v-dcc169eb>Older entries, order not recorded</h3>`);
           else
             _push(`<!---->`);
           _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, {
@@ -141994,7 +142189,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
             finished: ""
           }, null, _parent));
           if (exports_vue.unref(entries).earlierHistorical.length && exports_vue.unref(entries).earlierPublished.length)
-            _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-publication`)} class="boundary quiet pbs-3 pbe-1" data-v-a8673af8>In order of publication</h3>`);
+            _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-publication`)} class="boundary quiet pbs-3 pbe-1" data-v-dcc169eb>In order of publication</h3>`);
           else
             _push(`<!---->`);
           _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, {
@@ -142008,12 +142203,13 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
             id: exports_vue.unref(earlier),
             label: "Earlier in this Stage",
             count: exports_vue.unref(earlierCount),
-            class: "earlier"
+            class: "earlier",
+            hidden: exports_vue.unref(entries).earlierInContents && !exports_vue.unref(readerFolds).has(exports_vue.unref(earlier))
           }, {
             default: exports_vue.withCtx((_, _push, _parent, _scopeId) => {
               if (_push) {
                 if (exports_vue.unref(entries).earlierHistorical.length)
-                  _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-historical`)} class="boundary quiet pbs-3" data-v-a8673af8${_scopeId}> Older entries, order not recorded </h3>`);
+                  _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-historical`)} class="boundary quiet pbs-3" data-v-dcc169eb${_scopeId}> Older entries, order not recorded </h3>`);
                 else
                   _push(`<!---->`);
                 _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, {
@@ -142021,7 +142217,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
                   "show-rounds": exports_vue.unref(showHistoricalRounds)
                 }, null, _parent, _scopeId));
                 if (exports_vue.unref(entries).earlierHistorical.length && exports_vue.unref(entries).earlierPublished.length)
-                  _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-publication`)} class="boundary quiet pbs-2" data-v-a8673af8${_scopeId}>In order of publication</h3>`);
+                  _push(`<h3${exports_server_renderer.ssrRenderAttr("id", `${__props.stage.id}-publication`)} class="boundary quiet pbs-2" data-v-dcc169eb${_scopeId}>In order of publication</h3>`);
                 else
                   _push(`<!---->`);
                 _push(exports_server_renderer.ssrRenderComponent(_component_StageReading, {
@@ -142100,12 +142296,12 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
           }, _parent));
         else
           _push(`<!---->`);
-        if (exports_vue.unref(openCount) === 0 && __props.stage.state !== "finished" && !exports_vue.unref(entries).showsResultStatus)
-          _push(`<p class="quiet" role="status" data-v-a8673af8>This Stage has no open questions.</p>`);
+        if (exports_vue.unref(openCount) === 0 && !exports_vue.unref(entries).answers.length && __props.stage.state !== "finished" && !exports_vue.unref(entries).showsResultStatus)
+          _push(`<p class="quiet" role="status" data-v-dcc169eb>This Stage has no open questions.</p>`);
         else
           _push(`<!---->`);
         if (exports_vue.unref(empty) && __props.stage.state !== "in-progress")
-          _push(`<p class="quiet" data-v-a8673af8>Nothing recorded yet.</p>`);
+          _push(`<p class="quiet" data-v-dcc169eb>Nothing recorded yet.</p>`);
         else
           _push(`<!---->`);
         _push(`</section>`);
@@ -142118,7 +142314,7 @@ Right: ${expressionOf(objects[right]).replace(/ }$/, ", + (undeclared): delete }
     (ssrContext.modules || (ssrContext.modules = /* @__PURE__ */ new Set)).add("components/StagePanel.vue");
     return _sfc_setup$4 ? _sfc_setup$4(props, ctx) : undefined;
   };
-  StagePanel_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(StagePanel_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-a8673af8"]]), { __name: "StagePanel" });
+  StagePanel_default = /* @__PURE__ */ Object.assign(_plugin_vue_export_helper_default(StagePanel_vue_vue_type_script_setup_true_lang_default, [["__scopeId", "data-v-dcc169eb"]]), { __name: "StagePanel" });
   TopicLinks_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ */ exports_vue.defineComponent({
     __name: "TopicLinks",
     __ssrInlineRender: true,
@@ -142332,7 +142528,7 @@ __export(exports_precomputed, {
 });
 var client_precomputed;
 var init_precomputed = __esm(() => {
-  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DdzAvkIc.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/nuxt/dist/app/entry.js", "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", "../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.BAkvH_Qm.css"] } }, styles: { "entry.BAkvH_Qm.css": x = { file: "entry.BAkvH_Qm.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.BAkvH_Qm.css": x } }, "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { scripts: {}, styles: { "entry.BAkvH_Qm.css": x }, preload: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DCLg8v7d.js", name: "sheet-presentation", src: "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.BAkvH_Qm.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.BAkvH_Qm.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BSS5Q8nj.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.BAkvH_Qm.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.BAkvH_Qm.css": { scripts: {}, styles: {}, preload: { "entry.BAkvH_Qm.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_BqD2r2EL.js": { scripts: {}, styles: { "entry.BAkvH_Qm.css": x }, preload: { "_BqD2r2EL.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BqD2r2EL.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.BAkvH_Qm.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.BAkvH_Qm.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CCtiKseY.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.BAkvH_Qm.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.BAkvH_Qm.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlzFixm0.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.BAkvH_Qm.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.BAkvH_Qm.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DhmNyNDp.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.BAkvH_Qm.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.BAkvH_Qm.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "dbiwRz6x.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.BAkvH_Qm.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.BAkvH_Qm.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BFFg4h96.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.BAkvH_Qm.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.BAkvH_Qm.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CEv1IfTj.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.BAkvH_Qm.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.BAkvH_Qm.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "oWxdnlBG.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.BAkvH_Qm.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.BAkvH_Qm.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { file: "DCLg8v7d.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BSS5Q8nj.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "DdzAvkIc.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.BAkvH_Qm.css": { file: "entry.BAkvH_Qm.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "CCtiKseY.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "BlzFixm0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "DhmNyNDp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "dbiwRz6x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "BFFg4h96.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "CEv1IfTj.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "oWxdnlBG.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BqD2r2EL.js": { file: "BqD2r2EL.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 65 }))();
+  client_precomputed = ((h, j, k, m, o, q, u, x, z, A, B, C, D, E, F, G, H, I, J, K, L, N, P, Q, R, T, U, V, W, X) => ({ dependencies: { "_WKlkmUxp.js": { scripts: {}, styles: {}, preload: { "_WKlkmUxp.js": h = { resourceType: "script", module: true, prefetch: true, preload: true, file: "WKlkmUxp.js", name: "_plugin-vue_export-helper" } }, prefetch: {} }, "_DPEFMf5Q.js": { scripts: {}, styles: {}, preload: { "_DPEFMf5Q.js": j = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DPEFMf5Q.js", name: "GUJTEFZK" } }, prefetch: {} }, "_CQJ_2c2w.js": { scripts: {}, styles: {}, preload: { "_CQJ_2c2w.js": k = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CQJ_2c2w.js", name: "YWXUFHC7" } }, prefetch: {} }, "_DciMwFJ1.js": { scripts: {}, styles: {}, preload: { "_DciMwFJ1.js": m = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DciMwFJ1.js", name: "DKTLEL5E" } }, prefetch: {} }, "_qj2FSERp.js": { scripts: {}, styles: {}, preload: { "_qj2FSERp.js": o = { resourceType: "script", module: true, prefetch: true, preload: true, file: "qj2FSERp.js", name: "KHUP5TOH", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/nuxt/dist/app/entry.js": { scripts: { "../../node_modules/nuxt/dist/app/entry.js": u = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BLA3Cw_W.js", name: "entry", src: "../../node_modules/nuxt/dist/app/entry.js", isEntry: true, imports: ["_WKlkmUxp.js", "_DPEFMf5Q.js", "_CQJ_2c2w.js", "_DciMwFJ1.js", "_qj2FSERp.js"], dynamicImports: q = ["../../node_modules/nuxt/dist/app/entry.js", "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", "../../node_modules/pele/dist/esm/lazy.js", "../../node_modules/nuxt/dist/app/components/error-404.vue", "../../node_modules/nuxt/dist/app/components/error-500.vue"], css: ["entry.Bxm_n-IF.css"] } }, styles: { "entry.Bxm_n-IF.css": x = { file: "entry.Bxm_n-IF.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bxm_n-IF.css": x } }, "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { scripts: {}, styles: { "entry.Bxm_n-IF.css": x }, preload: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DCLg8v7d.js", name: "sheet-presentation", src: "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bxm_n-IF.css": x } }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { scripts: {}, styles: { "error-404.0VRc7TZD.css": z = { file: "error-404.0VRc7TZD.css", resourceType: "style", prefetch: true, preload: true }, "entry.Bxm_n-IF.css": x }, preload: { "../../node_modules/nuxt/dist/app/components/error-404.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BSS5Q8nj.js", name: "error-404", src: "../../node_modules/nuxt/dist/app/components/error-404.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js", "../../node_modules/nuxt/dist/app/entry.js"], css: ["error-404.0VRc7TZD.css"] }, "error-404.0VRc7TZD.css": z, "_WKlkmUxp.js": h, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "error-404.0VRc7TZD.css": z, "entry.Bxm_n-IF.css": x } }, "error-404.0VRc7TZD.css": { scripts: {}, styles: {}, preload: { "error-404.0VRc7TZD.css": z }, prefetch: {} }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { scripts: {}, styles: { "error-500.B6KHwBYu.css": A = { file: "error-500.B6KHwBYu.css", resourceType: "style", prefetch: true, preload: true } }, preload: { "../../node_modules/nuxt/dist/app/components/error-500.vue": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CGiUq1OU.js", name: "error-500", src: "../../node_modules/nuxt/dist/app/components/error-500.vue", isDynamicEntry: true, imports: ["_WKlkmUxp.js"], css: ["error-500.B6KHwBYu.css"] }, "error-500.B6KHwBYu.css": A, "_WKlkmUxp.js": h }, prefetch: { "error-500.B6KHwBYu.css": A } }, "error-500.B6KHwBYu.css": { scripts: {}, styles: {}, preload: { "error-500.B6KHwBYu.css": A }, prefetch: {} }, "entry.Bxm_n-IF.css": { scripts: {}, styles: {}, preload: { "entry.Bxm_n-IF.css": x }, prefetch: {} }, "_BRacOsTa.js": { scripts: {}, styles: {}, preload: { "_BRacOsTa.js": B = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BRacOsTa.js", name: "IU7WZTP6", imports: ["_CQJ_2c2w.js"] }, "_CQJ_2c2w.js": k }, prefetch: {} }, "_CDgikELR.js": { scripts: {}, styles: {}, preload: { "_CDgikELR.js": C = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CDgikELR.js", name: "D5TW5CPZ", imports: ["_BRacOsTa.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k }, prefetch: {} }, "_Bm_zMqIp.js": { scripts: {}, styles: {}, preload: { "_Bm_zMqIp.js": D = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Bm_zMqIp.js", name: "OHJ2EJXK", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DF47FnbQ.js", name: "43YPWK3Q", src: "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "_jmQjJSVB.js": { scripts: {}, styles: {}, preload: { "_jmQjJSVB.js": E = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jmQjJSVB.js", name: "XLHPVVFU", imports: ["_DPEFMf5Q.js"] }, "_DPEFMf5Q.js": j }, prefetch: {} }, "_Rv0XU_EN.js": { scripts: {}, styles: {}, preload: { "_Rv0XU_EN.js": F = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Rv0XU_EN.js", name: "TR4WJQGX", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DQ7-5EPR.js", name: "45MVAN6X", src: "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m }, prefetch: {} }, "_CggtIYAM.js": { scripts: {}, styles: {}, preload: { "_CggtIYAM.js": G = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CggtIYAM.js", name: "FTXIJQGB" } }, prefetch: {} }, "_D6QVYUu9.js": { scripts: {}, styles: {}, preload: { "_D6QVYUu9.js": H = { resourceType: "script", module: true, prefetch: true, preload: true, file: "D6QVYUu9.js", name: "7WLXJQOR" } }, prefetch: {} }, "_A379Mz0i.js": { scripts: {}, styles: {}, preload: { "_A379Mz0i.js": I = { resourceType: "script", module: true, prefetch: true, preload: true, file: "A379Mz0i.js", name: "YUPSMAUO", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_jUP2eHkt.js": { scripts: {}, styles: {}, preload: { "_jUP2eHkt.js": J = { resourceType: "script", module: true, prefetch: true, preload: true, file: "jUP2eHkt.js", name: "2CHDFZHC" } }, prefetch: {} }, "_Di8lEgbI.js": { scripts: {}, styles: {}, preload: { "_Di8lEgbI.js": K = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Di8lEgbI.js", name: "UWRPUF3N", imports: ["_jUP2eHkt.js", "_qj2FSERp.js"] }, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DjgDzPAI.js": { scripts: {}, styles: {}, preload: { "_DjgDzPAI.js": L = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DjgDzPAI.js", name: "LLLWOAQD", imports: ["_Di8lEgbI.js"] }, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DOzvca2k.js": { scripts: {}, styles: {}, preload: { "_DOzvca2k.js": N = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DOzvca2k.js", name: "PDMLSE6I", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_cWIjF4Ta.js": { scripts: {}, styles: {}, preload: { "_cWIjF4Ta.js": P = { resourceType: "script", module: true, prefetch: true, preload: true, file: "cWIjF4Ta.js", name: "NDSCUZ25", imports: ["_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_DvPkyAGP.js": { scripts: {}, styles: {}, preload: { "_DvPkyAGP.js": Q = { resourceType: "script", module: true, prefetch: true, preload: true, file: "DvPkyAGP.js", name: "VSWIZJ7B", imports: ["_qj2FSERp.js"] }, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "_BqD2r2EL.js": { scripts: {}, styles: { "entry.Bxm_n-IF.css": x }, preload: { "_BqD2r2EL.js": R = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BqD2r2EL.js", name: "O3ACPFEJ", imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bxm_n-IF.css": x } }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { scripts: {}, styles: { "entry.Bxm_n-IF.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CCtiKseY.js", name: "46GJKBLZ", src: "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bxm_n-IF.css": x } }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { scripts: {}, styles: { "entry.Bxm_n-IF.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlzFixm0.js", name: "63WH7YNF", src: "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", isDynamicEntry: true, imports: ["_CggtIYAM.js", "../../node_modules/nuxt/dist/app/entry.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bxm_n-IF.css": x } }, "_BxrxwxIF.js": { scripts: {}, styles: {}, preload: { "_BxrxwxIF.js": T = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BxrxwxIF.js", name: "SXSLPWUD", imports: ["_DPEFMf5Q.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "rsGOuYai.js", name: "6DDU7VKX", src: "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "_DOzvca2k.js", "_DvPkyAGP.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DvPkyAGP.js": Q, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { scripts: {}, styles: { "entry.Bxm_n-IF.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DhmNyNDp.js", name: "CLQLV5VT", src: "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js", "_Bm_zMqIp.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_Bm_zMqIp.js": D, "_DOzvca2k.js": N, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: { "entry.Bxm_n-IF.css": x } }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DtI7bYOl.js", name: "CUSPXG5M", src: "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", isDynamicEntry: true, imports: ["_jmQjJSVB.js", "_Rv0XU_EN.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_jmQjJSVB.js": E, "_DPEFMf5Q.js": j, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "_Ce_hS451.js": { scripts: {}, styles: {}, preload: { "_Ce_hS451.js": U = { resourceType: "script", module: true, prefetch: true, preload: true, file: "Ce_hS451.js", name: "5THPTBWS" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BlSzXU9S.js", name: "D3L7O4X2", src: "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D9lvdoJG.js", name: "EGADTWYV", src: "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", isDynamicEntry: true, imports: ["_Rv0XU_EN.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Rv0XU_EN.js": F, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DC4zHdLs.js", name: "EOJSJZXM", src: "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Dk48IVMN.js", name: "G2OEIG6X", src: "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "4SFSL1cU.js", name: "GXJ2T77W", src: "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CJFzCM--.js", name: "HX3UMAK7", src: "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "GWcLNi_-.js", name: "J5J2NR2G", src: "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "_CgA1WoRv.js": { scripts: {}, styles: {}, preload: { "_CgA1WoRv.js": V = { resourceType: "script", module: true, prefetch: true, preload: true, file: "CgA1WoRv.js", name: "RVARI57O" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "pImnSmIV.js", name: "JRCWTJEL", src: "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CNSF0GFe.js", name: "L74FQTH5", src: "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", isDynamicEntry: true, imports: ["_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_cWIjF4Ta.js": P, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "DpUcO8Ea.js", name: "LAV4ZXOS", src: "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", isDynamicEntry: true, imports: ["_DOzvca2k.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DOzvca2k.js": N, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Cuoq_p7c.js", name: "LBIZYCRR", src: "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", isDynamicEntry: true, imports: ["_Bm_zMqIp.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { scripts: {}, styles: { "entry.Bxm_n-IF.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "dbiwRz6x.js", name: "LFFXNLRS", src: "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", isDynamicEntry: true, imports: ["../../node_modules/nuxt/dist/app/entry.js"] }, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bxm_n-IF.css": x } }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { scripts: {}, styles: { "entry.Bxm_n-IF.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BFFg4h96.js", name: "LTYQZ5U5", src: "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", isDynamicEntry: true, imports: ["_BqD2r2EL.js"] }, "_BqD2r2EL.js": R, "_CggtIYAM.js": G, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q }, prefetch: { "entry.Bxm_n-IF.css": x } }, "_BZmnMkFw.js": { scripts: {}, styles: {}, preload: { "_BZmnMkFw.js": W = { resourceType: "script", module: true, prefetch: true, preload: true, file: "BZmnMkFw.js", name: "G3MDBVQH" } }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "tHiC8OPv.js", name: "NMN3IKWL", src: "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_D6QVYUu9.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DvPkyAGP.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_D6QVYUu9.js": H, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DvPkyAGP.js": Q, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "D-HpbxLB.js", name: "NMUA3R2D", src: "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", isDynamicEntry: true, imports: ["_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CVRYe09m.js", name: "NY5A6PPW", src: "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", isDynamicEntry: true, imports: ["_DPEFMf5Q.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DPEFMf5Q.js": j, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Vp8uTWHn.js", name: "OU2GIT2H", src: "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "BzzWOXOp.js", name: "PJ7X32S5", src: "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", isDynamicEntry: true, imports: ["_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "Y5AakHLu.js", name: "RLLQ44NJ", src: "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", isDynamicEntry: true, imports: ["_CDgikELR.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_Di8lEgbI.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CDgikELR.js": C, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_DciMwFJ1.js": m, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B3inPF54.js", name: "S6DWMCK5", src: "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", isDynamicEntry: true, imports: ["_BZmnMkFw.js", "_A379Mz0i.js", "_DjgDzPAI.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BZmnMkFw.js": W, "_A379Mz0i.js": I, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "B46P-L8x.js", name: "STIOTUT7", src: "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", isDynamicEntry: true, imports: ["_DjgDzPAI.js", "_DOzvca2k.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_Di8lEgbI.js", "_jUP2eHkt.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DjgDzPAI.js": L, "_Di8lEgbI.js": K, "_jUP2eHkt.js": J, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DOzvca2k.js": N, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "C0dqctsN.js", name: "WM7NR6YK", src: "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CF6w7KE0.js", name: "WXKV2YEK", src: "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", isDynamicEntry: true, imports: ["_CgA1WoRv.js", "_DPEFMf5Q.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_CgA1WoRv.js": V, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CKms6LnG.js", name: "YNX532HU", src: "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", isDynamicEntry: true, imports: ["_Ce_hS451.js", "_Bm_zMqIp.js", "_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_Ce_hS451.js": U, "_Bm_zMqIp.js": D, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "_DciMwFJ1.js": m, "_BRacOsTa.js": B }, prefetch: {} }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { scripts: {}, styles: { "entry.Bxm_n-IF.css": x }, preload: { "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CEv1IfTj.js", name: "ZFRCZTLK", src: "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", isDynamicEntry: true, imports: ["_BxrxwxIF.js", "../../node_modules/nuxt/dist/app/entry.js", "_DOzvca2k.js", "_cWIjF4Ta.js", "_DciMwFJ1.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_BxrxwxIF.js": T, "_DPEFMf5Q.js": j, "_qj2FSERp.js": o, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DciMwFJ1.js": m, "_DOzvca2k.js": N, "_cWIjF4Ta.js": P }, prefetch: { "entry.Bxm_n-IF.css": x } }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { scripts: {}, styles: {}, preload: { "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "CPCl8y27.js", name: "ZZDR4CN3", src: "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", isDynamicEntry: true, imports: ["_DciMwFJ1.js", "_BRacOsTa.js", "_qj2FSERp.js", "_CQJ_2c2w.js"] }, "_DciMwFJ1.js": m, "_BRacOsTa.js": B, "_CQJ_2c2w.js": k, "_qj2FSERp.js": o }, prefetch: {} }, "../../node_modules/pele/dist/esm/lazy.js": { scripts: {}, styles: { "entry.Bxm_n-IF.css": x }, preload: { "../../node_modules/pele/dist/esm/lazy.js": { resourceType: "script", module: true, prefetch: true, preload: true, file: "oWxdnlBG.js", name: "lazy", src: "../../node_modules/pele/dist/esm/lazy.js", isDynamicEntry: true, imports: ["_CQJ_2c2w.js", "../../node_modules/nuxt/dist/app/entry.js"], dynamicImports: X = ["../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js", "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js", "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js", "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js", "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js", "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js", "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js", "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js", "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js", "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js", "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js", "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js", "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js", "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js", "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js", "../../node_modules/pele/dist/esm/chunks/YNX532HU.js", "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js", "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js", "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js", "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js", "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js", "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js", "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js", "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js", "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js", "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js", "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js", "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js", "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js", "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js", "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js", "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js", "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js"] }, "_CQJ_2c2w.js": k, "../../node_modules/nuxt/dist/app/entry.js": u, "entry.Bxm_n-IF.css": x, "_WKlkmUxp.js": h, "_DPEFMf5Q.js": j, "_DciMwFJ1.js": m, "_qj2FSERp.js": o }, prefetch: { "entry.Bxm_n-IF.css": x } } }, entrypoints: ["../../node_modules/nuxt/dist/app/entry.js"], modules: { "../../node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js": { file: "DCLg8v7d.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/nuxt/dist/app/components/error-404.vue": { file: "BSS5Q8nj.js", resourceType: "script", mimeType: undefined, module: true }, "error-404.0VRc7TZD.css": { file: "error-404.0VRc7TZD.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/components/error-500.vue": { file: "CGiUq1OU.js", resourceType: "script", mimeType: undefined, module: true }, "error-500.B6KHwBYu.css": { file: "error-500.B6KHwBYu.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/nuxt/dist/app/entry.js": { file: "BLA3Cw_W.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: q }, "entry.Bxm_n-IF.css": { file: "entry.Bxm_n-IF.css", resourceType: "style", mimeType: undefined, module: undefined }, "../../node_modules/pele/dist/esm/chunks/43YPWK3Q.js": { file: "DF47FnbQ.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/45MVAN6X.js": { file: "DQ7-5EPR.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/46GJKBLZ.js": { file: "CCtiKseY.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/63WH7YNF.js": { file: "BlzFixm0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/6DDU7VKX.js": { file: "rsGOuYai.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CLQLV5VT.js": { file: "DhmNyNDp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/CUSPXG5M.js": { file: "DtI7bYOl.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/D3L7O4X2.js": { file: "BlSzXU9S.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EGADTWYV.js": { file: "D9lvdoJG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/EOJSJZXM.js": { file: "DC4zHdLs.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/G2OEIG6X.js": { file: "Dk48IVMN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/GXJ2T77W.js": { file: "4SFSL1cU.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/HX3UMAK7.js": { file: "CJFzCM--.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/J5J2NR2G.js": { file: "GWcLNi_-.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/JRCWTJEL.js": { file: "pImnSmIV.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/L74FQTH5.js": { file: "CNSF0GFe.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LAV4ZXOS.js": { file: "DpUcO8Ea.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LBIZYCRR.js": { file: "Cuoq_p7c.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LFFXNLRS.js": { file: "dbiwRz6x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/LTYQZ5U5.js": { file: "BFFg4h96.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMN3IKWL.js": { file: "tHiC8OPv.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NMUA3R2D.js": { file: "D-HpbxLB.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/NY5A6PPW.js": { file: "CVRYe09m.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/OU2GIT2H.js": { file: "Vp8uTWHn.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/PJ7X32S5.js": { file: "BzzWOXOp.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/RLLQ44NJ.js": { file: "Y5AakHLu.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/S6DWMCK5.js": { file: "B3inPF54.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/STIOTUT7.js": { file: "B46P-L8x.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WM7NR6YK.js": { file: "C0dqctsN.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/WXKV2YEK.js": { file: "CF6w7KE0.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/YNX532HU.js": { file: "CKms6LnG.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZFRCZTLK.js": { file: "CEv1IfTj.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/chunks/ZZDR4CN3.js": { file: "CPCl8y27.js", resourceType: "script", mimeType: undefined, module: true }, "../../node_modules/pele/dist/esm/lazy.js": { file: "oWxdnlBG.js", resourceType: "script", mimeType: undefined, module: true, dynamicImports: X }, "_A379Mz0i.js": { file: "A379Mz0i.js", resourceType: "script", mimeType: undefined, module: true }, "_BRacOsTa.js": { file: "BRacOsTa.js", resourceType: "script", mimeType: undefined, module: true }, "_BZmnMkFw.js": { file: "BZmnMkFw.js", resourceType: "script", mimeType: undefined, module: true }, "_Bm_zMqIp.js": { file: "Bm_zMqIp.js", resourceType: "script", mimeType: undefined, module: true }, "_BqD2r2EL.js": { file: "BqD2r2EL.js", resourceType: "script", mimeType: undefined, module: true }, "_BxrxwxIF.js": { file: "BxrxwxIF.js", resourceType: "script", mimeType: undefined, module: true }, "_CDgikELR.js": { file: "CDgikELR.js", resourceType: "script", mimeType: undefined, module: true }, "_CQJ_2c2w.js": { file: "CQJ_2c2w.js", resourceType: "script", mimeType: undefined, module: true }, "_Ce_hS451.js": { file: "Ce_hS451.js", resourceType: "script", mimeType: undefined, module: true }, "_CgA1WoRv.js": { file: "CgA1WoRv.js", resourceType: "script", mimeType: undefined, module: true }, "_CggtIYAM.js": { file: "CggtIYAM.js", resourceType: "script", mimeType: undefined, module: true }, "_D6QVYUu9.js": { file: "D6QVYUu9.js", resourceType: "script", mimeType: undefined, module: true }, "_DOzvca2k.js": { file: "DOzvca2k.js", resourceType: "script", mimeType: undefined, module: true }, "_DPEFMf5Q.js": { file: "DPEFMf5Q.js", resourceType: "script", mimeType: undefined, module: true }, "_DciMwFJ1.js": { file: "DciMwFJ1.js", resourceType: "script", mimeType: undefined, module: true }, "_Di8lEgbI.js": { file: "Di8lEgbI.js", resourceType: "script", mimeType: undefined, module: true }, "_DjgDzPAI.js": { file: "DjgDzPAI.js", resourceType: "script", mimeType: undefined, module: true }, "_DvPkyAGP.js": { file: "DvPkyAGP.js", resourceType: "script", mimeType: undefined, module: true }, "_Rv0XU_EN.js": { file: "Rv0XU_EN.js", resourceType: "script", mimeType: undefined, module: true }, "_WKlkmUxp.js": { file: "WKlkmUxp.js", resourceType: "script", mimeType: undefined, module: true }, "_cWIjF4Ta.js": { file: "cWIjF4Ta.js", resourceType: "script", mimeType: undefined, module: true }, "_jUP2eHkt.js": { file: "jUP2eHkt.js", resourceType: "script", mimeType: undefined, module: true }, "_jmQjJSVB.js": { file: "jmQjJSVB.js", resourceType: "script", mimeType: undefined, module: true }, "_qj2FSERp.js": { file: "qj2FSERp.js", resourceType: "script", mimeType: undefined, module: true } }, resourceCount: 65 }))();
 });
 
 // reader/.output/server/chunks/build/error-404-styles.CIkI-cSY.mjs
@@ -142464,7 +142660,7 @@ var FigureSource_vue_vue_type_style_index_0_scoped_d6e4f9b9_inline_used_lang_def
 var init_entry_styles_27_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-28.mjs.mjs
-var QuestionFigures_vue_vue_type_style_index_0_scoped_d225667d_inline_used_lang_default = ".pair[data-v-d225667d],.single[data-v-d225667d]{margin-block:var(--spacing-1)}.pair[data-v-d225667d],.side[data-v-d225667d]{gap:6px;display:grid}.sides[data-v-d225667d]{gap:var(--spacing-6);padding:var(--spacing-4);background:var(--color-base);border-radius:6px;grid-template-columns:repeat(2,minmax(0,1fr));display:grid}.side[data-v-d225667d]{grid-template-rows:auto 1fr}.side strong[data-v-d225667d]{font-weight:var(--font-weight-semibold)}.sample[data-v-d225667d]{padding:var(--spacing-2) var(--spacing-3);text-align:center;background:var(--color-mantle);border:1px solid var(--color-surface1);border-radius:6px}.sample[data-problem][data-v-d225667d]{border-color:var(--color-red)}.sample[data-v-d225667d] .decision-visual{background:0 0;justify-items:center;padding:0}figcaption[data-v-d225667d]{font-size:var(--text-small);line-height:var(--leading-small);color:var(--color-subtext0)}@media (width<=560px){.sides[data-v-d225667d]{padding:var(--spacing-3);grid-template-columns:minmax(0,1fr);gap:18px}}";
+var QuestionFigures_vue_vue_type_style_index_0_scoped_05c234f1_inline_used_lang_default = ".pair[data-v-05c234f1],.single[data-v-05c234f1]{margin-block:var(--spacing-1)}.pair[data-v-05c234f1],.side[data-v-05c234f1],.single[data-v-05c234f1]{gap:6px;display:grid}.single[data-v-05c234f1] img{background:0 0}.sides[data-v-05c234f1]{gap:var(--spacing-6);padding:var(--spacing-4);background:var(--color-base);border-radius:6px;grid-template-columns:repeat(2,minmax(0,1fr));display:grid}.side[data-v-05c234f1]{grid-template-rows:auto 1fr}.side strong[data-v-05c234f1]{font-weight:var(--font-weight-semibold)}.sample[data-v-05c234f1]{padding:var(--spacing-2) var(--spacing-3);text-align:center;background:var(--color-mantle);border:1px solid var(--color-surface1);border-radius:6px}.sample[data-problem][data-v-05c234f1]{border-color:var(--color-red)}.sample[data-v-05c234f1] .decision-visual{background:0 0;justify-items:center;padding:0}figcaption[data-v-05c234f1]{font-size:var(--text-small);line-height:var(--leading-small);color:var(--color-subtext0)}@media (width<=560px){.sides[data-v-05c234f1]{padding:var(--spacing-3);grid-template-columns:minmax(0,1fr);gap:18px}}";
 var init_entry_styles_28_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-29.mjs.mjs
@@ -142472,15 +142668,15 @@ var OptionPreview_vue_vue_type_style_index_0_scoped_8752287f_inline_used_lang_de
 var init_entry_styles_29_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-30.mjs.mjs
-var QuestionOptions_vue_vue_type_style_index_0_scoped_2d9d1af4_inline_used_lang_default = ".choices[data-v-2d9d1af4]{gap:var(--spacing-4);margin-block-start:var(--spacing-2);padding:0;list-style:none;display:grid}.choice[data-v-2d9d1af4]{gap:var(--spacing-2);grid-template-columns:20px minmax(0,1fr);display:grid}.choice-key[data-v-2d9d1af4]{border-radius:var(--radius-sm);background:var(--color-surface0);block-size:18px;font-size:var(--text-small);line-height:18px;font-weight:var(--font-weight-semibold);text-align:center;margin-block-start:1px}[data-picked]>.choice-key[data-v-2d9d1af4]{color:var(--color-mantle);background:var(--color-yellow)}.option-body[data-v-2d9d1af4]{gap:var(--spacing-1);min-inline-size:0;display:grid}.choice-label[data-v-2d9d1af4]{font:inherit;font-weight:var(--font-weight-semibold);text-wrap:wrap}.tag[data-v-2d9d1af4]{font-size:var(--text-small);margin-inline-start:var(--spacing-2)}.tradeoff[data-v-2d9d1af4]{-moz-column-gap:1.5ch;grid-template-columns:4ch minmax(0,1fr);column-gap:1.5ch;margin-block-start:var(--spacing-1);display:grid}.tradeoff>span[data-v-2d9d1af4]{font-size:var(--text-small);color:var(--color-subtext0)}.pros>span[data-v-2d9d1af4]{color:var(--color-green-text)}.points[data-v-2d9d1af4]{white-space:pre-wrap;gap:3px;display:grid}";
+var QuestionOptions_vue_vue_type_style_index_0_scoped_d20e419d_inline_used_lang_default = ".choices[data-v-d20e419d]{gap:var(--spacing-4);margin-block-start:var(--spacing-2);padding:0;list-style:none;display:grid}.choice[data-v-d20e419d]{gap:var(--spacing-2);grid-template-columns:20px minmax(0,1fr);display:grid}.choice-key[data-v-d20e419d]{border-radius:var(--radius-sm);background:var(--color-surface0);block-size:18px;font-size:var(--text-small);line-height:18px;font-weight:var(--font-weight-semibold);text-align:center;margin-block-start:1px}[data-picked]>.choice-key[data-v-d20e419d]{color:var(--color-mantle);background:var(--color-yellow)}.option-body[data-v-d20e419d]{gap:var(--spacing-1);min-inline-size:0;display:grid}.choice-label[data-v-d20e419d]{font:inherit;font-weight:var(--font-weight-semibold);text-wrap:wrap}.tag[data-v-d20e419d]{font-size:var(--text-small);margin-inline-start:var(--spacing-2)}.tradeoff[data-v-d20e419d]{-moz-column-gap:1.5ch;grid-template-columns:4ch minmax(0,1fr);column-gap:1.5ch;margin-block-start:var(--spacing-1);display:grid}.tradeoff>span[data-v-d20e419d]{font-size:var(--text-small);color:var(--color-subtext0)}.pros>span[data-v-d20e419d]{color:var(--color-green-text)}.points[data-v-d20e419d]{white-space:pre-wrap;gap:3px;display:grid}";
 var init_entry_styles_30_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-31.mjs.mjs
-var QuestionBlock_vue_vue_type_style_index_0_scoped_f0abb169_inline_used_lang_default = ".question-body[data-v-f0abb169]{overflow-wrap:anywhere;text-wrap:wrap;grid-template-columns:minmax(0,1fr);gap:10px;display:grid}.question-meta[data-v-f0abb169]{color:var(--color-subtext0)}.question-title[data-v-f0abb169]{font-weight:var(--font-weight-bold);text-wrap:pretty}.explanation[data-v-f0abb169]{gap:var(--spacing-2);display:grid}.explanation[data-v-f0abb169] strong,.facts strong[data-v-f0abb169]{font-weight:var(--font-weight-semibold)}.facts[data-v-f0abb169]{gap:var(--spacing-1);padding-inline-start:var(--indent);list-style:outside;display:grid}.facts li[data-v-f0abb169]::marker{color:var(--color-subtext0)}.references[data-v-f0abb169]{gap:var(--spacing-1) var(--indent);flex-wrap:wrap;display:flex}.references a[data-v-f0abb169]{color:var(--color-blue)}";
+var QuestionBlock_vue_vue_type_style_index_0_scoped_b3af647e_inline_used_lang_default = ".question-body[data-v-b3af647e]{overflow-wrap:anywhere;text-wrap:wrap;grid-template-columns:minmax(0,1fr);gap:10px;display:grid}.explanation[data-v-b3af647e],.in-row[data-v-b3af647e]{gap:var(--spacing-2)}.question-meta[data-v-b3af647e]{color:var(--color-subtext0)}.question-title[data-v-b3af647e]{font-weight:var(--font-weight-bold);text-wrap:pretty}.explanation[data-v-b3af647e],.facts[data-v-b3af647e]{display:grid}.question-body[data-v-b3af647e] code{padding-inline:var(--spacing-1);font:inherit}.question-body[data-v-b3af647e] img{border-radius:6px}.explanation[data-v-b3af647e] strong,.facts strong[data-v-b3af647e]{font-weight:var(--font-weight-semibold)}.facts[data-v-b3af647e]{gap:var(--spacing-1);padding-inline-start:var(--indent);list-style:outside}.facts li[data-v-b3af647e]::marker{color:var(--color-subtext0)}.references[data-v-b3af647e]{gap:var(--spacing-1) var(--indent);flex-wrap:wrap;display:flex}.references a[data-v-b3af647e]{color:var(--color-blue)}";
 var init_entry_styles_31_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-32.mjs.mjs
-var QuestionRecord_vue_vue_type_style_index_0_scoped_bafcae0c_inline_used_lang_default = ".history-number[data-v-bafcae0c]{min-inline-size:calc(1.5 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);font-weight:400;display:inline-block}.question-history[data-v-bafcae0c] .fold-count{overflow-wrap:anywhere;max-inline-size:48%}.question-history[data-v-bafcae0c] .state-dot{flex:none}.history-answer[data-v-bafcae0c]{gap:var(--spacing-1);padding-block-end:var(--spacing-1);display:grid}";
+var QuestionRecord_vue_vue_type_style_index_0_scoped_91c9a60b_inline_used_lang_default = ".history-number[data-v-91c9a60b]{min-inline-size:calc(1.5 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);font-weight:400;display:inline-block}.question-history[data-v-91c9a60b] .fold-count{overflow-wrap:anywhere;max-inline-size:48%}.question-history[data-v-91c9a60b] .state-dot{flex:none}.history-answer[data-v-91c9a60b]{gap:var(--spacing-1);padding-block-end:var(--spacing-1);display:grid}";
 var init_entry_styles_32_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-33.mjs.mjs
@@ -142560,40 +142756,44 @@ var SummaryBlock_vue_vue_type_style_index_0_scoped_03bc6660_inline_used_lang_def
 var init_entry_styles_51_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-52.mjs.mjs
-var RoundHeader_vue_vue_type_style_index_0_scoped_8b6a191f_inline_used_lang_default = ".round-header[data-v-8b6a191f]{position:relative}.round-anchor[data-v-8b6a191f]{position:absolute;inset-block-start:0}.round-title[data-v-8b6a191f]{font:inherit}.round-title[data-v-8b6a191f],.round-title time[data-v-8b6a191f]{color:inherit}";
+var AnswerRow_vue_vue_type_style_index_0_scoped_01489a18_inline_used_lang_default = "[data-slot=collapsible-trigger][data-v-01489a18]{-moz-column-gap:1ch;text-align:start;text-wrap:wrap;overflow-wrap:anywhere;padding-block:var(--spacing-1);inline-size:100%;min-block-size:var(--spacing-control);cursor:pointer;grid-template-columns:1ch auto minmax(0,1fr) minmax(0,38%);align-items:baseline;column-gap:1ch;display:grid}.arrow[data-v-01489a18],.number[data-v-01489a18],.outcome[data-v-01489a18]{color:var(--color-subtext0)}.number[data-v-01489a18]{font-size:var(--text-small);min-inline-size:3.6ch}[data-open]>.title[data-v-01489a18]{font-weight:var(--font-weight-semibold)}.outcome[data-v-01489a18]{text-indent:-13px;padding-inline-start:calc(1ch + 13px)}[data-state=picked] .outcome[data-v-01489a18]{color:var(--color-text)}.state-dot[data-v-01489a18]{vertical-align:2px;margin-inline-end:6px}[data-slot=collapsible-panel][data-v-01489a18]{padding-block-start:var(--spacing-1);padding-inline-start:var(--indent)}article:not(:last-child) [data-slot=collapsible-panel][data-v-01489a18]{padding-block-end:var(--spacing-4)}@media (width<=560px){[data-slot=collapsible-trigger][data-v-01489a18]{grid-template-columns:1ch auto minmax(0,1fr)}.outcome[data-v-01489a18]{grid-column:3;padding-inline-start:13px}}";
 var init_entry_styles_52_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-53.mjs.mjs
-var FinishedAttemptsRow_vue_vue_type_style_index_0_scoped_06433ce6_inline_used_lang_default = ".history-number[data-v-06433ce6]{min-inline-size:calc(1.5 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);font-weight:400;display:inline-block}.attempt-chain[data-v-06433ce6] .fold-count{overflow-wrap:anywhere;max-inline-size:48%}.attempt-chain .meta[data-v-06433ce6]{padding-block-end:var(--spacing-2)}.attempt-chain .meta [aria-current][data-v-06433ce6]{font-weight:var(--font-weight-semibold)}";
+var RoundHeader_vue_vue_type_style_index_0_scoped_8b6a191f_inline_used_lang_default = ".round-header[data-v-8b6a191f]{position:relative}.round-anchor[data-v-8b6a191f]{position:absolute;inset-block-start:0}.round-title[data-v-8b6a191f]{font:inherit}.round-title[data-v-8b6a191f],.round-title time[data-v-8b6a191f]{color:inherit}";
 var init_entry_styles_53_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-54.mjs.mjs
-var StageEntryRow_vue_vue_type_style_index_0_scoped_b89b77dc_inline_used_lang_default = ".finished-row[data-v-b89b77dc]>.fold-panel{padding-inline-start:0}.row-number[data-v-b89b77dc]{min-inline-size:calc(2 * var(--indent));color:var(--color-subtext0);font-weight:400;display:inline-block}.row-number[data-v-b89b77dc],.row-state[data-v-b89b77dc]{font-size:var(--text-small)}.row-state[data-v-b89b77dc]{align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);display:flex}";
+var FinishedAttemptsRow_vue_vue_type_style_index_0_scoped_06433ce6_inline_used_lang_default = ".history-number[data-v-06433ce6]{min-inline-size:calc(1.5 * var(--indent));color:var(--color-subtext0);font-size:var(--text-small);font-weight:400;display:inline-block}.attempt-chain[data-v-06433ce6] .fold-count{overflow-wrap:anywhere;max-inline-size:48%}.attempt-chain .meta[data-v-06433ce6]{padding-block-end:var(--spacing-2)}.attempt-chain .meta [aria-current][data-v-06433ce6]{font-weight:var(--font-weight-semibold)}";
 var init_entry_styles_54_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-55.mjs.mjs
-var StageReading_vue_vue_type_style_index_0_scoped_8eadf9d7_inline_used_lang_default = ".round-history[data-v-8eadf9d7]:not(:first-child){margin-block-start:var(--spacing-3)}.boundary+.round-history[data-v-8eadf9d7]{margin-block-start:0}.assumed-history:has(>[data-open])+.round-history[data-v-8eadf9d7]{margin-block-start:calc(var(--spacing-3) + var(--spacing-2))}.round-history>header[data-v-8eadf9d7]{margin-block-end:var(--spacing-1)}.round-history[data-v-8eadf9d7] .entry{padding-block:0}.assumed-history[data-v-8eadf9d7] [data-reading]{padding-block:var(--spacing-1)}.assumed-history[data-v-8eadf9d7] [data-reading]>.meta{display:none}.assumed-history[data-v-8eadf9d7] .fold-panel>[data-reading]:last-child{padding-block-end:0}.assumed-history[data-v-8eadf9d7] .assumed h2{font:inherit;font-weight:var(--font-weight-semibold)}.assumed-history[data-v-8eadf9d7] .assumed{gap:var(--spacing-1)}";
+var StageEntryRow_vue_vue_type_style_index_0_scoped_b89b77dc_inline_used_lang_default = ".finished-row[data-v-b89b77dc]>.fold-panel{padding-inline-start:0}.row-number[data-v-b89b77dc]{min-inline-size:calc(2 * var(--indent));color:var(--color-subtext0);font-weight:400;display:inline-block}.row-number[data-v-b89b77dc],.row-state[data-v-b89b77dc]{font-size:var(--text-small)}.row-state[data-v-b89b77dc]{align-items:center;gap:var(--spacing-1);color:var(--color-subtext1);display:flex}";
 var init_entry_styles_55_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-56.mjs.mjs
-var StagePanel_vue_vue_type_style_index_0_scoped_a8673af8_inline_used_lang_default = ".stage-view[data-v-a8673af8]:not([hidden]){align-content:start;gap:var(--section-gap);display:grid}.pending[data-v-a8673af8]{align-items:baseline;gap:var(--indent);min-block-size:var(--spacing-control);overflow-wrap:anywhere;display:flex}.pending .quiet[data-v-a8673af8]{color:var(--color-peach);flex:none;margin-inline-start:auto}.boundary[data-v-a8673af8]{font-family:inherit;font-weight:400}.earlier[data-v-a8673af8]>.fold-panel:not([hidden]){padding-block-end:var(--spacing-2)}";
+var StageReading_vue_vue_type_style_index_0_scoped_8eadf9d7_inline_used_lang_default = ".round-history[data-v-8eadf9d7]:not(:first-child){margin-block-start:var(--spacing-3)}.boundary+.round-history[data-v-8eadf9d7]{margin-block-start:0}.assumed-history:has(>[data-open])+.round-history[data-v-8eadf9d7]{margin-block-start:calc(var(--spacing-3) + var(--spacing-2))}.round-history>header[data-v-8eadf9d7]{margin-block-end:var(--spacing-1)}.round-history[data-v-8eadf9d7] .entry{padding-block:0}.assumed-history[data-v-8eadf9d7] [data-reading]{padding-block:var(--spacing-1)}.assumed-history[data-v-8eadf9d7] [data-reading]>.meta{display:none}.assumed-history[data-v-8eadf9d7] .fold-panel>[data-reading]:last-child{padding-block-end:0}.assumed-history[data-v-8eadf9d7] .assumed h2{font:inherit;font-weight:var(--font-weight-semibold)}.assumed-history[data-v-8eadf9d7] .assumed{gap:var(--spacing-1)}";
 var init_entry_styles_56_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-57.mjs.mjs
-var TopicLinks_vue_vue_type_style_index_0_scoped_cbf918a5_inline_used_lang_default = ".topic-notes[data-v-cbf918a5]{gap:var(--section-gap);display:grid}";
+var StagePanel_vue_vue_type_style_index_0_scoped_dcc169eb_inline_used_lang_default = ".stage-view[data-v-dcc169eb]:not([hidden]){align-content:start;gap:var(--section-gap);display:grid}.pending[data-v-dcc169eb]{align-items:baseline;gap:var(--indent);min-block-size:var(--spacing-control);overflow-wrap:anywhere;display:flex}.pending .quiet[data-v-dcc169eb]{color:var(--color-peach);flex:none;margin-inline-start:auto}.boundary[data-v-dcc169eb]{font-family:inherit;font-weight:400}.earlier[data-v-dcc169eb]>.fold-panel:not([hidden]){padding-block-end:var(--spacing-2)}.answers>.section-label[data-v-dcc169eb]{margin-block:var(--spacing-1) var(--spacing-2)}";
 var init_entry_styles_57_mjs = () => {};
 
 // reader/.output/server/chunks/build/entry-styles-58.mjs.mjs
-var app_vue_vue_type_style_index_0_scoped_bb0623e8_inline_used_lang_default = ".reader-notice[data-v-bb0623e8]{gap:var(--spacing-2);color:var(--color-subtext1);overflow-wrap:anywhere;padding-block-start:var(--spacing-2);display:grid}.reader-notice-line[data-v-bb0623e8]{align-items:start;gap:var(--spacing-2);text-wrap:wrap;display:flex}.reader-notice-line>.state-dot[data-v-bb0623e8]{align-self:start;margin-block-start:calc(.5 * (-6px + var(--leading-body)))}.reader-notice-line>span[data-v-bb0623e8]:last-child{max-inline-size:740px}.reader-notice>p[data-v-bb0623e8]:not(.reader-notice-line){text-wrap:wrap;max-inline-size:680px}#reading[data-v-bb0623e8]{gap:var(--section-gap);overflow-anchor:none;padding-block-start:var(--frame-start)}.topics-view[data-v-bb0623e8]:not([hidden]){gap:var(--spacing-3);display:grid}.topics-history[data-v-bb0623e8]{gap:var(--spacing-1);display:grid}";
+var TopicLinks_vue_vue_type_style_index_0_scoped_cbf918a5_inline_used_lang_default = ".topic-notes[data-v-cbf918a5]{gap:var(--section-gap);display:grid}";
 var init_entry_styles_58_mjs = () => {};
 
-// reader/.output/server/chunks/build/entry-styles.JoDLpSIe.mjs
-var exports_entry_styles_JoDLpSIe = {};
-__export(exports_entry_styles_JoDLpSIe, {
-  default: () => entryStyles_JoDLpSIe
+// reader/.output/server/chunks/build/entry-styles-59.mjs.mjs
+var app_vue_vue_type_style_index_0_scoped_bb0623e8_inline_used_lang_default = ".reader-notice[data-v-bb0623e8]{gap:var(--spacing-2);color:var(--color-subtext1);overflow-wrap:anywhere;padding-block-start:var(--spacing-2);display:grid}.reader-notice-line[data-v-bb0623e8]{align-items:start;gap:var(--spacing-2);text-wrap:wrap;display:flex}.reader-notice-line>.state-dot[data-v-bb0623e8]{align-self:start;margin-block-start:calc(.5 * (-6px + var(--leading-body)))}.reader-notice-line>span[data-v-bb0623e8]:last-child{max-inline-size:740px}.reader-notice>p[data-v-bb0623e8]:not(.reader-notice-line){text-wrap:wrap;max-inline-size:680px}#reading[data-v-bb0623e8]{gap:var(--section-gap);overflow-anchor:none;padding-block-start:var(--frame-start)}.topics-view[data-v-bb0623e8]:not([hidden]){gap:var(--spacing-3);display:grid}.topics-history[data-v-bb0623e8]{gap:var(--spacing-1);display:grid}";
+var init_entry_styles_59_mjs = () => {};
+
+// reader/.output/server/chunks/build/entry-styles.BleBJLSs.mjs
+var exports_entry_styles_BleBJLSs = {};
+__export(exports_entry_styles_BleBJLSs, {
+  default: () => entryStyles_BleBJLSs
 });
-var entryStyles_JoDLpSIe;
-var init_entry_styles_JoDLpSIe = __esm(() => {
+var entryStyles_BleBJLSs;
+var init_entry_styles_BleBJLSs = __esm(() => {
   init_entry_styles_1_mjs();
   init_entry_styles_2_mjs();
   init_entry_styles_3_mjs();
@@ -142651,9 +142851,10 @@ var init_entry_styles_JoDLpSIe = __esm(() => {
   init_entry_styles_56_mjs();
   init_entry_styles_57_mjs();
   init_entry_styles_58_mjs();
+  init_entry_styles_59_mjs();
   init_server_placeholder();
   init_vue();
-  entryStyles_JoDLpSIe = [
+  entryStyles_BleBJLSs = [
     BarMenu_vue_vue_type_style_index_0_inline_used_lang_default,
     ReaderSettings_vue_vue_type_style_index_0_scoped_cf682148_inline_used_lang_default,
     FlowBar_vue_vue_type_style_index_0_inline_used_lang_default,
@@ -142681,11 +142882,11 @@ var init_entry_styles_JoDLpSIe = __esm(() => {
     QuestionAnswer_vue_vue_type_style_index_0_scoped_6097bdad_inline_used_lang_default,
     EarlierAttempt_vue_vue_type_style_index_0_scoped_d45b7f11_inline_used_lang_default,
     FigureSource_vue_vue_type_style_index_0_scoped_d6e4f9b9_inline_used_lang_default,
-    QuestionFigures_vue_vue_type_style_index_0_scoped_d225667d_inline_used_lang_default,
+    QuestionFigures_vue_vue_type_style_index_0_scoped_05c234f1_inline_used_lang_default,
     OptionPreview_vue_vue_type_style_index_0_scoped_8752287f_inline_used_lang_default,
-    QuestionOptions_vue_vue_type_style_index_0_scoped_2d9d1af4_inline_used_lang_default,
-    QuestionBlock_vue_vue_type_style_index_0_scoped_f0abb169_inline_used_lang_default,
-    QuestionRecord_vue_vue_type_style_index_0_scoped_bafcae0c_inline_used_lang_default,
+    QuestionOptions_vue_vue_type_style_index_0_scoped_d20e419d_inline_used_lang_default,
+    QuestionBlock_vue_vue_type_style_index_0_scoped_b3af647e_inline_used_lang_default,
+    QuestionRecord_vue_vue_type_style_index_0_scoped_91c9a60b_inline_used_lang_default,
     EntryAsks_vue_vue_type_style_index_0_scoped_ecb528bd_inline_used_lang_default,
     AttachmentFigure_vue_vue_type_style_index_0_scoped_a03dda8d_inline_used_lang_default,
     SourceExcerpt_vue_vue_type_style_index_0_scoped_a0d8cc10_inline_used_lang_default,
@@ -142705,26 +142906,40 @@ var init_entry_styles_JoDLpSIe = __esm(() => {
     BackgroundBlock_vue_vue_type_style_index_0_scoped_ac3d8040_inline_used_lang_default,
     SummaryDecision_vue_vue_type_style_index_0_scoped_33c1c891_inline_used_lang_default,
     SummaryBlock_vue_vue_type_style_index_0_scoped_03bc6660_inline_used_lang_default,
+    AnswerRow_vue_vue_type_style_index_0_scoped_01489a18_inline_used_lang_default,
     RoundHeader_vue_vue_type_style_index_0_scoped_8b6a191f_inline_used_lang_default,
     FinishedAttemptsRow_vue_vue_type_style_index_0_scoped_06433ce6_inline_used_lang_default,
     StageEntryRow_vue_vue_type_style_index_0_scoped_b89b77dc_inline_used_lang_default,
     StageReading_vue_vue_type_style_index_0_scoped_8eadf9d7_inline_used_lang_default,
-    StagePanel_vue_vue_type_style_index_0_scoped_a8673af8_inline_used_lang_default,
+    StagePanel_vue_vue_type_style_index_0_scoped_dcc169eb_inline_used_lang_default,
     TopicLinks_vue_vue_type_style_index_0_scoped_cbf918a5_inline_used_lang_default,
     app_vue_vue_type_style_index_0_scoped_bb0623e8_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/app-styles.DTBdPkgh.mjs
-var exports_app_styles_DTBdPkgh = {};
-__export(exports_app_styles_DTBdPkgh, {
-  default: () => appStyles_DTBdPkgh
+// reader/.output/server/chunks/build/app-styles.lhax-OHm.mjs
+var exports_app_styles_lhax_OHm = {};
+__export(exports_app_styles_lhax_OHm, {
+  default: () => appStyles_lhaxOHm
 });
-var appStyles_DTBdPkgh;
-var init_app_styles_DTBdPkgh = __esm(() => {
-  init_entry_styles_58_mjs();
-  appStyles_DTBdPkgh = [
+var appStyles_lhaxOHm;
+var init_app_styles_lhax_OHm = __esm(() => {
+  init_entry_styles_59_mjs();
+  appStyles_lhaxOHm = [
     app_vue_vue_type_style_index_0_scoped_bb0623e8_inline_used_lang_default
+  ];
+});
+
+// reader/.output/server/chunks/build/AnswerRow-styles.DrZufGig.mjs
+var exports_AnswerRow_styles_DrZufGig = {};
+__export(exports_AnswerRow_styles_DrZufGig, {
+  default: () => AnswerRowStyles_DrZufGig
+});
+var AnswerRowStyles_DrZufGig;
+var init_AnswerRow_styles_DrZufGig = __esm(() => {
+  init_entry_styles_52_mjs();
+  AnswerRowStyles_DrZufGig = [
+    AnswerRow_vue_vue_type_style_index_0_scoped_01489a18_inline_used_lang_default
   ];
 });
 
@@ -142949,15 +143164,15 @@ var init_FigureViewport_styles_CjKJam_G = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/FinishedAttemptsRow-styles.FjiujLZ7.mjs
-var exports_FinishedAttemptsRow_styles_FjiujLZ7 = {};
-__export(exports_FinishedAttemptsRow_styles_FjiujLZ7, {
-  default: () => FinishedAttemptsRowStyles_FjiujLZ7
+// reader/.output/server/chunks/build/FinishedAttemptsRow-styles.CoBJo9-F.mjs
+var exports_FinishedAttemptsRow_styles_CoBJo9_F = {};
+__export(exports_FinishedAttemptsRow_styles_CoBJo9_F, {
+  default: () => FinishedAttemptsRowStyles_CoBJo9F
 });
-var FinishedAttemptsRowStyles_FjiujLZ7;
-var init_FinishedAttemptsRow_styles_FjiujLZ7 = __esm(() => {
-  init_entry_styles_53_mjs();
-  FinishedAttemptsRowStyles_FjiujLZ7 = [
+var FinishedAttemptsRowStyles_CoBJo9F;
+var init_FinishedAttemptsRow_styles_CoBJo9_F = __esm(() => {
+  init_entry_styles_54_mjs();
+  FinishedAttemptsRowStyles_CoBJo9F = [
     FinishedAttemptsRow_vue_vue_type_style_index_0_scoped_06433ce6_inline_used_lang_default
   ];
 });
@@ -143127,7 +143342,7 @@ var QuestionBlockStyles_DpFB2WmI;
 var init_QuestionBlock_styles_DpFB2WmI = __esm(() => {
   init_entry_styles_31_mjs();
   QuestionBlockStyles_DpFB2WmI = [
-    QuestionBlock_vue_vue_type_style_index_0_scoped_f0abb169_inline_used_lang_default
+    QuestionBlock_vue_vue_type_style_index_0_scoped_b3af647e_inline_used_lang_default
   ];
 });
 
@@ -143140,7 +143355,7 @@ var QuestionFiguresStyles_BHd_4O5o;
 var init_QuestionFigures_styles_BHd_4O5o = __esm(() => {
   init_entry_styles_28_mjs();
   QuestionFiguresStyles_BHd_4O5o = [
-    QuestionFigures_vue_vue_type_style_index_0_scoped_d225667d_inline_used_lang_default
+    QuestionFigures_vue_vue_type_style_index_0_scoped_05c234f1_inline_used_lang_default
   ];
 });
 
@@ -143153,7 +143368,7 @@ var QuestionOptionsStyles_DSZz_ihG;
 var init_QuestionOptions_styles_DSZz_ihG = __esm(() => {
   init_entry_styles_30_mjs();
   QuestionOptionsStyles_DSZz_ihG = [
-    QuestionOptions_vue_vue_type_style_index_0_scoped_2d9d1af4_inline_used_lang_default
+    QuestionOptions_vue_vue_type_style_index_0_scoped_d20e419d_inline_used_lang_default
   ];
 });
 
@@ -143166,7 +143381,7 @@ var QuestionRecordStyles_CbEC83M;
 var init_QuestionRecord_styles_CbEC83_m = __esm(() => {
   init_entry_styles_32_mjs();
   QuestionRecordStyles_CbEC83M = [
-    QuestionRecord_vue_vue_type_style_index_0_scoped_bafcae0c_inline_used_lang_default
+    QuestionRecord_vue_vue_type_style_index_0_scoped_91c9a60b_inline_used_lang_default
   ];
 });
 
@@ -143326,15 +143541,15 @@ var init_ReviewSummary_styles_CTIYgMhK = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/RoundHeader-styles.DrZufGig.mjs
-var exports_RoundHeader_styles_DrZufGig = {};
-__export(exports_RoundHeader_styles_DrZufGig, {
-  default: () => RoundHeaderStyles_DrZufGig
+// reader/.output/server/chunks/build/RoundHeader-styles.FjiujLZ7.mjs
+var exports_RoundHeader_styles_FjiujLZ7 = {};
+__export(exports_RoundHeader_styles_FjiujLZ7, {
+  default: () => RoundHeaderStyles_FjiujLZ7
 });
-var RoundHeaderStyles_DrZufGig;
-var init_RoundHeader_styles_DrZufGig = __esm(() => {
-  init_entry_styles_52_mjs();
-  RoundHeaderStyles_DrZufGig = [
+var RoundHeaderStyles_FjiujLZ7;
+var init_RoundHeader_styles_FjiujLZ7 = __esm(() => {
+  init_entry_styles_53_mjs();
+  RoundHeaderStyles_FjiujLZ7 = [
     RoundHeader_vue_vue_type_style_index_0_scoped_8b6a191f_inline_used_lang_default
   ];
 });
@@ -143352,41 +143567,41 @@ var init_SourceExcerpt_styles_vaQ_1bz8 = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/StageEntryRow-styles.CoBJo9-F.mjs
-var exports_StageEntryRow_styles_CoBJo9_F = {};
-__export(exports_StageEntryRow_styles_CoBJo9_F, {
-  default: () => StageEntryRowStyles_CoBJo9F
+// reader/.output/server/chunks/build/StageEntryRow-styles.zUR2xakY.mjs
+var exports_StageEntryRow_styles_zUR2xakY = {};
+__export(exports_StageEntryRow_styles_zUR2xakY, {
+  default: () => StageEntryRowStyles_zUR2xakY
 });
-var StageEntryRowStyles_CoBJo9F;
-var init_StageEntryRow_styles_CoBJo9_F = __esm(() => {
-  init_entry_styles_54_mjs();
-  StageEntryRowStyles_CoBJo9F = [
+var StageEntryRowStyles_zUR2xakY;
+var init_StageEntryRow_styles_zUR2xakY = __esm(() => {
+  init_entry_styles_55_mjs();
+  StageEntryRowStyles_zUR2xakY = [
     StageEntryRow_vue_vue_type_style_index_0_scoped_b89b77dc_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/StagePanel-styles.ChFXe20O.mjs
-var exports_StagePanel_styles_ChFXe20O = {};
-__export(exports_StagePanel_styles_ChFXe20O, {
-  default: () => StagePanelStyles_ChFXe20O
+// reader/.output/server/chunks/build/StagePanel-styles.BZQh70-m.mjs
+var exports_StagePanel_styles_BZQh70_m = {};
+__export(exports_StagePanel_styles_BZQh70_m, {
+  default: () => StagePanelStyles_BZQh70M
 });
-var StagePanelStyles_ChFXe20O;
-var init_StagePanel_styles_ChFXe20O = __esm(() => {
-  init_entry_styles_56_mjs();
-  StagePanelStyles_ChFXe20O = [
-    StagePanel_vue_vue_type_style_index_0_scoped_a8673af8_inline_used_lang_default
+var StagePanelStyles_BZQh70M;
+var init_StagePanel_styles_BZQh70_m = __esm(() => {
+  init_entry_styles_57_mjs();
+  StagePanelStyles_BZQh70M = [
+    StagePanel_vue_vue_type_style_index_0_scoped_dcc169eb_inline_used_lang_default
   ];
 });
 
-// reader/.output/server/chunks/build/StageReading-styles.zUR2xakY.mjs
-var exports_StageReading_styles_zUR2xakY = {};
-__export(exports_StageReading_styles_zUR2xakY, {
-  default: () => StageReadingStyles_zUR2xakY
+// reader/.output/server/chunks/build/StageReading-styles.ChFXe20O.mjs
+var exports_StageReading_styles_ChFXe20O = {};
+__export(exports_StageReading_styles_ChFXe20O, {
+  default: () => StageReadingStyles_ChFXe20O
 });
-var StageReadingStyles_zUR2xakY;
-var init_StageReading_styles_zUR2xakY = __esm(() => {
-  init_entry_styles_55_mjs();
-  StageReadingStyles_zUR2xakY = [
+var StageReadingStyles_ChFXe20O;
+var init_StageReading_styles_ChFXe20O = __esm(() => {
+  init_entry_styles_56_mjs();
+  StageReadingStyles_ChFXe20O = [
     StageReading_vue_vue_type_style_index_0_scoped_8eadf9d7_inline_used_lang_default
   ];
 });
@@ -143430,15 +143645,15 @@ var init_TopicBlock_styles_CijkI2qO = __esm(() => {
   ];
 });
 
-// reader/.output/server/chunks/build/TopicLinks-styles.BZQh70-m.mjs
-var exports_TopicLinks_styles_BZQh70_m = {};
-__export(exports_TopicLinks_styles_BZQh70_m, {
-  default: () => TopicLinksStyles_BZQh70M
+// reader/.output/server/chunks/build/TopicLinks-styles.DTBdPkgh.mjs
+var exports_TopicLinks_styles_DTBdPkgh = {};
+__export(exports_TopicLinks_styles_DTBdPkgh, {
+  default: () => TopicLinksStyles_DTBdPkgh
 });
-var TopicLinksStyles_BZQh70M;
-var init_TopicLinks_styles_BZQh70_m = __esm(() => {
-  init_entry_styles_57_mjs();
-  TopicLinksStyles_BZQh70M = [
+var TopicLinksStyles_DTBdPkgh;
+var init_TopicLinks_styles_DTBdPkgh = __esm(() => {
+  init_entry_styles_58_mjs();
+  TopicLinksStyles_DTBdPkgh = [
     TopicLinks_vue_vue_type_style_index_0_scoped_cbf918a5_inline_used_lang_default
   ];
 });
@@ -143467,8 +143682,9 @@ var init_styles = __esm(() => {
   styles2 = {
     "../../node_modules/nuxt/dist/app/components/error-404.vue": () => Promise.resolve().then(() => (init_error_404_styles_CIkI_cSY(), exports_error_404_styles_CIkI_cSY)).then(interopDefault),
     "../../node_modules/nuxt/dist/app/components/error-500.vue": () => Promise.resolve().then(() => (init_error_500_styles_D3rQecbQ(), exports_error_500_styles_D3rQecbQ)).then(interopDefault),
-    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_JoDLpSIe(), exports_entry_styles_JoDLpSIe)).then(interopDefault),
-    "app.vue": () => Promise.resolve().then(() => (init_app_styles_DTBdPkgh(), exports_app_styles_DTBdPkgh)).then(interopDefault),
+    "../../node_modules/nuxt/dist/app/entry.js": () => Promise.resolve().then(() => (init_entry_styles_BleBJLSs(), exports_entry_styles_BleBJLSs)).then(interopDefault),
+    "app.vue": () => Promise.resolve().then(() => (init_app_styles_lhax_OHm(), exports_app_styles_lhax_OHm)).then(interopDefault),
+    "components/AnswerRow.vue": () => Promise.resolve().then(() => (init_AnswerRow_styles_DrZufGig(), exports_AnswerRow_styles_DrZufGig)).then(interopDefault),
     "components/AttachmentFigure.vue": () => Promise.resolve().then(() => (init_AttachmentFigure_styles_DsjJy7QU(), exports_AttachmentFigure_styles_DsjJy7QU)).then(interopDefault),
     "components/BackgroundBlock.vue": () => Promise.resolve().then(() => (init_BackgroundBlock_styles_Dx4CQUMg(), exports_BackgroundBlock_styles_Dx4CQUMg)).then(interopDefault),
     "components/BarMenu.vue": () => Promise.resolve().then(() => (init_BarMenu_styles_Omq_Qowo(), exports_BarMenu_styles_Omq_Qowo)).then(interopDefault),
@@ -143486,7 +143702,7 @@ var init_styles = __esm(() => {
     "components/FigureLegend.vue": () => Promise.resolve().then(() => (init_FigureLegend_styles_Cbezo4r5(), exports_FigureLegend_styles_Cbezo4r5)).then(interopDefault),
     "components/FigureSource.vue": () => Promise.resolve().then(() => (init_FigureSource_styles_DK4FF1Wq(), exports_FigureSource_styles_DK4FF1Wq)).then(interopDefault),
     "components/FigureViewport.vue": () => Promise.resolve().then(() => (init_FigureViewport_styles_CjKJam_G(), exports_FigureViewport_styles_CjKJam_G)).then(interopDefault),
-    "components/FinishedAttemptsRow.vue": () => Promise.resolve().then(() => (init_FinishedAttemptsRow_styles_FjiujLZ7(), exports_FinishedAttemptsRow_styles_FjiujLZ7)).then(interopDefault),
+    "components/FinishedAttemptsRow.vue": () => Promise.resolve().then(() => (init_FinishedAttemptsRow_styles_CoBJo9_F(), exports_FinishedAttemptsRow_styles_CoBJo9_F)).then(interopDefault),
     "components/FlowBar.vue": () => Promise.resolve().then(() => (init_FlowBar_styles_Bg45ANky(), exports_FlowBar_styles_Bg45ANky)).then(interopDefault),
     "components/FlowCatchUp.vue": () => Promise.resolve().then(() => (init_FlowCatchUp_styles_DNPCBZ5L(), exports_FlowCatchUp_styles_DNPCBZ5L)).then(interopDefault),
     "components/FlowOverview.vue": () => Promise.resolve().then(() => (init_FlowOverview_styles__GSsbdwL(), exports_FlowOverview_styles__GSsbdwL)).then(interopDefault),
@@ -143515,15 +143731,15 @@ var init_styles = __esm(() => {
     "components/ResultTimeline.vue": () => Promise.resolve().then(() => (init_ResultTimeline_styles_DfBGaXdK(), exports_ResultTimeline_styles_DfBGaXdK)).then(interopDefault),
     "components/ReviewRow.vue": () => Promise.resolve().then(() => (init_ReviewRow_styles_B_vvGVt3(), exports_ReviewRow_styles_B_vvGVt3)).then(interopDefault),
     "components/ReviewSummary.vue": () => Promise.resolve().then(() => (init_ReviewSummary_styles_CTIYgMhK(), exports_ReviewSummary_styles_CTIYgMhK)).then(interopDefault),
-    "components/RoundHeader.vue": () => Promise.resolve().then(() => (init_RoundHeader_styles_DrZufGig(), exports_RoundHeader_styles_DrZufGig)).then(interopDefault),
+    "components/RoundHeader.vue": () => Promise.resolve().then(() => (init_RoundHeader_styles_FjiujLZ7(), exports_RoundHeader_styles_FjiujLZ7)).then(interopDefault),
     "components/SourceExcerpt.vue": () => Promise.resolve().then(() => (init_SourceExcerpt_styles_vaQ_1bz8(), exports_SourceExcerpt_styles_vaQ_1bz8)).then(interopDefault),
-    "components/StageEntryRow.vue": () => Promise.resolve().then(() => (init_StageEntryRow_styles_CoBJo9_F(), exports_StageEntryRow_styles_CoBJo9_F)).then(interopDefault),
-    "components/StagePanel.vue": () => Promise.resolve().then(() => (init_StagePanel_styles_ChFXe20O(), exports_StagePanel_styles_ChFXe20O)).then(interopDefault),
-    "components/StageReading.vue": () => Promise.resolve().then(() => (init_StageReading_styles_zUR2xakY(), exports_StageReading_styles_zUR2xakY)).then(interopDefault),
+    "components/StageEntryRow.vue": () => Promise.resolve().then(() => (init_StageEntryRow_styles_zUR2xakY(), exports_StageEntryRow_styles_zUR2xakY)).then(interopDefault),
+    "components/StagePanel.vue": () => Promise.resolve().then(() => (init_StagePanel_styles_BZQh70_m(), exports_StagePanel_styles_BZQh70_m)).then(interopDefault),
+    "components/StageReading.vue": () => Promise.resolve().then(() => (init_StageReading_styles_ChFXe20O(), exports_StageReading_styles_ChFXe20O)).then(interopDefault),
     "components/SummaryBlock.vue": () => Promise.resolve().then(() => (init_SummaryBlock_styles_BIlyZI0M(), exports_SummaryBlock_styles_BIlyZI0M)).then(interopDefault),
     "components/SummaryDecision.vue": () => Promise.resolve().then(() => (init_SummaryDecision_styles_Hu8_r6HI(), exports_SummaryDecision_styles_Hu8_r6HI)).then(interopDefault),
     "components/TopicBlock.vue": () => Promise.resolve().then(() => (init_TopicBlock_styles_CijkI2qO(), exports_TopicBlock_styles_CijkI2qO)).then(interopDefault),
-    "components/TopicLinks.vue": () => Promise.resolve().then(() => (init_TopicLinks_styles_BZQh70_m(), exports_TopicLinks_styles_BZQh70_m)).then(interopDefault),
+    "components/TopicLinks.vue": () => Promise.resolve().then(() => (init_TopicLinks_styles_DTBdPkgh(), exports_TopicLinks_styles_DTBdPkgh)).then(interopDefault),
     "components/WayfinderMap.vue": () => Promise.resolve().then(() => (init_WayfinderMap_styles_ewmcDXfD(), exports_WayfinderMap_styles_ewmcDXfD)).then(interopDefault)
   };
   inlinedCSS = { "error-404.0VRc7TZD.css": [["../../node_modules/nuxt/dist/app/components/error-404.vue"]], "error-500.B6KHwBYu.css": [["../../node_modules/nuxt/dist/app/components/error-500.vue"]] };
@@ -144097,7 +144313,7 @@ var NodeRenderResponse = class {
     _to.shift();
   }
   return [..._from.map(() => ".."), ..._to].join("/");
-}, entryIds, entryFileName = "DdzAvkIc.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
+}, entryIds, entryFileName = "BLA3Cw_W.js", HAS_APP_TELEPORTS, APP_TELEPORT_OPEN_TAG, APP_TELEPORT_CLOSE_TAG, entryPaths, renderer, handler, renderer$1;
 var init_renderer2 = __esm(() => {
   init_nitro();
   init_dist2();

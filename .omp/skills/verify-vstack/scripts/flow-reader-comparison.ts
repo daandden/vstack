@@ -11,9 +11,9 @@ export async function offlinePage(browser: Browser, viewport: Viewport, colorSch
 	return page;
 }
 
-type Inspection = { part?: string; viewportOnly?: boolean; diagram?: string };
-export async function inspect(page: Page, { part, viewportOnly = false, diagram = '.canvas:has(.n, svg text)' }: Inspection = {}) {
-	return page.evaluate(async ({ part, viewportOnly, diagram }) => {
+type Inspection = { part?: string; viewportOnly?: boolean; diagram?: string; preview?: string };
+export async function inspect(page: Page, { part, viewportOnly = false, diagram = '.canvas:has(.n, svg text)', preview }: Inspection = {}) {
+	return page.evaluate(async ({ part, viewportOnly, diagram, preview }) => {
 		await document.fonts.ready;
 		await new Promise(requestAnimationFrame);
 		const labels = part ? Array.from(document.querySelectorAll('main > div > p')).filter(p => p.textContent?.trim() === part) : [];
@@ -78,6 +78,10 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 			const painted = fill !== '0,0,0,0' && fill !== background;
 			const screen = element.getBoundingClientRect();
 			const rect = bounds(screen);
+			if (preview && element.matches(preview)) {
+				if (rect) marks.push({ label: 'preview image', rect, colour: '' });
+				return;
+			}
 			if (rect && !palette && element instanceof SVGSVGElement && rect.width <= 24 && rect.height <= 24 && !element.querySelector('text')) {
 				const paints = new Set<string>();
 				for (const shape of element.querySelectorAll('path, line, polyline, polygon, rect, circle, ellipse')) {
@@ -157,7 +161,7 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 		}
 		walk(root, ink(getComputedStyle(document.documentElement).backgroundColor));
 		return { marks, crop };
-	}, { part, viewportOnly, diagram });
+	}, { part, viewportOnly, diagram, preview });
 }
 
 type Frame = Awaited<ReturnType<typeof inspect>>;

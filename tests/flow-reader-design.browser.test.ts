@@ -30,6 +30,15 @@ test('compares what the reader sees, including a status dot, not font smoothing 
 	expect(await changes(html.replace('<p>', '<p style="font-size:18px">'))).toContain('text size');
 });
 
+test('a recorded preview must occupy the whole space of the proposed look', async () => {
+	await page.setContent('<div class="look" style="height:100px">Proposed note</div><p>Next choice</p>');
+	const reference = await inspect(page, { preview: '.look' });
+	await page.setContent('<img alt="Proposed note" style="display:block;width:100%;height:90px"><p>Next choice</p>');
+	const findings = compare(reference, await inspect(page, { preview: 'img' }));
+	expect(findings).toContainEqual(expect.objectContaining({ kind: 'position', label: 'preview image' }));
+	expect(findings).toContainEqual(expect.objectContaining({ kind: 'position', label: 'text: Next' }));
+});
+
 test('reports lost emphasis even when monospace words keep their width', async () => {
 	const original = await render('<pre>Use <b>this</b> option</pre>');
 	expect(compare(original, await render('<pre>Use this option</pre>'))).toContainEqual({

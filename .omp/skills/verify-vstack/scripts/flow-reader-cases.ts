@@ -228,20 +228,17 @@ export async function states(f: Fixture) {
 		...await f.openPage(theme, height), theme, action,
 	}))));
 	try {
-		const reading = async (i: number) => pages[i]!.page.locator('[data-stage-card]').evaluate(el => ({ y: el.getBoundingClientRect().y, hash: location.hash, timeOrigin: performance.timeOrigin }));
+		const reading = async (i: number) => pages[i]!.page.locator(`#${refs.current}`).evaluate(el => ({ y: el.getBoundingClientRect().y, hash: location.hash, timeOrigin: performance.timeOrigin }));
 		for (const { page } of pages) await f.go(page, `${base}#${refs.current}`);
 		const before = await Promise.all(pages.map((_, i) => reading(i)));
 		f.send(flow, pick(refs.current, 'B'));
 		for (const [i, { page, errors, theme, action }] of pages.entries()) {
 			await page.getByText('You: Every new screen', { exact: true }).filter({ visible: true }).waitFor();
 			if (JSON.stringify(before[i]) !== JSON.stringify(await reading(i))) throw Error('An arriving answer moved the reading stop');
-			await unfold(page, /^Later in this Stage/);
 			if (action === 'pill') await f.shot('answer', page, theme, { errors, check: async page => {
-				const card = page.locator(`[data-stage-card][data-reading="${refs.current}"]`);
-				await card.getByText('You: Every new screen', { exact: true }).waitFor();
-				await card.getByText('just now', { exact: true }).waitFor();
+				await page.getByRole('button', { name: /^Q7 .*You: Every new screen/, expanded: false }).waitFor();
 				await page.getByRole('navigation', { name: 'Flow navigation' }).getByRole('button', { name: 'Needs you · 1', exact: true }).waitFor();
-				await page.getByRole('button', { name: /^Q8 Should designs use our theme colours/ }).waitFor();
+				await page.getByRole('heading', { name: 'Should designs use our theme colours?', exact: true }).waitFor();
 			} });
 			if (action === 'pill') await button(page, 'Needs you · 1').click();
 			else await page.keyboard.press('n');

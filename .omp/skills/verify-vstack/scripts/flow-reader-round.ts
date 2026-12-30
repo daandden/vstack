@@ -3,7 +3,7 @@ import { decisionBrief } from '../../../../tests/support/decision-brief.ts';
 import { secrets } from '../../../../plugin/skills/flow-page/scripts/live.ts';
 
 const now = 'The four tickets are ready. The build starts after these two answers.';
-const sessions = {
+export const sessions = {
 	ref: 'sessions', short_name: 'run real test sessions', title: 'May the agent start real test sessions for this work?',
 	description: 'Two of the four tickets can only be proven by a fresh agent that does the work for real. For example, one session builds a small Nuxt app from the new instructions and checks the keyboard and forms in a browser. Everything runs on your Mac in throwaway folders. Nothing is deployed.',
 	brief: decisionBrief('test sessions', { recommended: true }),
@@ -14,7 +14,7 @@ const sessions = {
 		{ label: 'No', does: 'No real sessions run.', gains: ['No quota used.'], costs: ['Two tickets stay unproven, so the task stops before shipping.'] },
 	],
 };
-const account = {
+export const account = {
 	ref: 'account', short_name: 'test with your PikPak account', title: 'May the agent test with your real PikPak account?',
 	description: 'This work saves agreed design files in your PikPak. The test makes its own folder there and uploads two small files: a test design, and a wrong copy of it that the check must refuse. Then it tries one more upload with the read-only key, which PikPak should refuse.\n\n**Your part:** you create two keys in PikPak’s settings. One can upload, move and rename files. The other can only read them. PikPak cannot limit a key to one folder, so both work for your whole account, and the agent itself has to stay in its test folder. You give the keys privately when the test starts. vstack does not store them, and you delete them afterwards.',
 	brief: decisionBrief('account access', { recommended: true }),

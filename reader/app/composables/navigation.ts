@@ -36,7 +36,7 @@ function findTarget(id: string): HTMLElement | null {
   if (!id) return null;
   let el = document.getElementById(id);
   if (!el) {
-    const old = /^(.+)-(details|why|sources-context|evidence|earlier-attempt(?:-answer)?|reply-.+?)(?:-toggle)?$/.exec(id);
+    const old = /^(.+)-(full|history-answer|details|why|sources-context|evidence|earlier-attempt(?:-answer)?|reply-.+?)(?:-toggle)?$/.exec(id);
     const owner = old && flow.value?.question.get(old[1]!);
     if (owner) {
       const target = old[2]!.startsWith("earlier-attempt") ? owner.again : owner.id;
@@ -119,10 +119,8 @@ export async function applyReaderUpdate(change: () => void) {
   change();
   const updated = flow.value;
   const finished = wasActive && updated?.stage.get(stage)?.state === "finished";
-  if (!finished && oldCard?.kind === "question" && !stageCards.has(stage)
-    && previous?.question.get(oldCard.id)?.open && updated?.question.get(oldCard.id)?.open === false) {
-    stageCards.set(stage, oldCard.id);
-  }
+  const answered = openEntry && previous?.question.get(openEntry)?.open && updated?.question.get(openEntry)?.open === false;
+  if (answered) stageCards.delete(stage);
   const question = previous && updated !== previous
     ? updated?.waiting.byStage.get(tab.value)?.items.findLast(({ q }) => !previous.question.has(q.id))?.q
     : undefined;
@@ -133,7 +131,9 @@ export async function applyReaderUpdate(change: () => void) {
     if (finished) stageCards.delete(stage);
     for (const id of new Set([finished ? openEntry : undefined, anchor?.el.id])) if (id) {
       document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
-      openReaderFolds(findTarget(id), true);
+      const entry = findTarget(id);
+      if (!answered || id !== openEntry) openReaderFolds(entry, true);
+      else openReaderFolds(entry?.parentElement, false);
     }
     await nextTick();
     if (anchor && !anchor.el.isConnected) target = findTarget(anchor.el.id) ?? undefined;
@@ -141,6 +141,10 @@ export async function applyReaderUpdate(change: () => void) {
   if (focus && !focus.isConnected) {
     const key = focusKey(focus);
     focus = key ? findFocus(key) ?? undefined : undefined;
+    if (focus && !shown(focus)) {
+      openReaderFolds(focus, false);
+      await nextTick();
+    }
   }
   if (focus && focus !== document.body && focus.isConnected && shown(focus) && document.activeElement !== focus) focus.focus({ preventScroll: true });
   restoreReadingAnchor(target && anchor ? { el: target, top: anchor.top } : undefined);
@@ -153,7 +157,7 @@ async function select(el: HTMLElement | undefined) {
   place(el);
   current.value = el.id;
   history.replaceState(null, "", `#${el.id}`);
-  focusOn(el);
+  focusOn(el.dataset.foldTarget ? document.getElementById(el.dataset.foldTarget) ?? el : el);
 }
 
 export function nextReadingIndex(at: number, length: number, by: -1 | 1): number {

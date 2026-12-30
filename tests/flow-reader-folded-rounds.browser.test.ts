@@ -132,7 +132,7 @@ test("folded questions show their own decision provenance and earlier attempts p
     const summary = picked.getByRole("button", { name: /^Q1 Keep a copy of the signed source/ });
     await summary.focus();
     await page.keyboard.press("Enter");
-    expect(await picked.getByText("A. Keep the record", { exact: true }).filter({ visible: true }).isVisible()).toBe(true);
+    expect(await picked.getByRole("list", { name: "Choices" }).getByRole("heading", { name: /Keep the record.*your pick/ }).isVisible()).toBe(true);
     await page.keyboard.press("Space");
     expect(await picked.getByRole("list", { name: "Choices" }).isVisible()).toBe(false);
     const words = stage.locator(`#${q.words}`);
