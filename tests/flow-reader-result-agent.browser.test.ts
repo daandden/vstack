@@ -73,15 +73,9 @@ test("the reader bridge navigates the reading views but only saves Quiz progress
       await page.locator(`#${first.refs[ref]}`).waitFor();
     };
     await open("times");
-    await action("Sort by Job", "press");
     const rows = page.getByRole("table", { name: "Build times" }).locator("tbody tr");
-    expect(await rows.first().innerText()).toContain("Build");
-    await action("Filters", "press");
-    await action("Filter rows", "setValue", "Ship");
-    expect(await rows.allTextContents()).toEqual(["ShipDone"]);
-    await action("Filter Status", "setValue", "Open");
-    expect(await rows.innerText()).toContain("No matching rows");
-    await action("Clear", "press");
+    expect(await rows.first().innerText()).toContain("Ship");
+    expect(await page.evaluate(() => (window as unknown as { flowReaderAgent: ReturnType<typeof createAgent> }).flowReaderAgent.snapshot().filter(entry => /^(Sort by |Filter|Clear$)/.test(entry.label ?? "")))).toEqual([]);
     expect(await rows.count()).toBe(2);
     await open("notes");
     await action("Release", "setOpen", true);

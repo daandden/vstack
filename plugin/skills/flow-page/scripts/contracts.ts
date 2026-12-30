@@ -49,6 +49,11 @@ const proofs = optional({
   title: string,
   entries: array(optional({ tested: string, outcome: enumeration(...PROOF_OUTCOMES), failure: string }, { detail: string, evidence: string })),
 }, { summary: string });
+export const OUTCOMES = ["succeeded", "failed", "blocked", "skipped", "unknown", "noted"] as const;
+const eventOutcome = {
+  ...union({ state: enumeration(...OUTCOMES), described: object({ state: enumeration(...OUTCOMES, "picked"), text: string }) }),
+  expected: "an event outcome or { state, text }",
+};
 const entryContracts = {
   cards: card,
   review: optional({ ...card.fields!, axis: enumeration("standards", "spec", "blast-radius"), location: string }, {
@@ -57,7 +62,7 @@ const entryContracts = {
   ledger: optional({ claim: string, status: enumeration("confirmed", "cleared", "unproven"), evidence: string, missing_proof: string, consequence: string }, { ref }),
   table: optional({ cells: { ...array({ type: "string", expected: "string" }, 0) } }, { ref }),
   code: { ...optional({ file: string }, { ref, line: { ...number, integer: true, min: 1 }, mark: { ...number, integer: true, min: 1 }, revision: string, language: string, code: string, diff: string, note: string }), oneOf: ["code", "diff"] },
-  timeline: optional({ title: string, outcome: enumeration("succeeded", "failed", "blocked", "skipped", "unknown", "noted") }, { ref, time: string, detail: string, evidence: string, attachments: strings }),
+  timeline: optional({ title: string, outcome: eventOutcome }, { ref, time: string, detail: string, evidence: string, attachments: strings }),
 } satisfies Record<string, Contract>;
 entryContracts.review.required = [...card.required!, "axis", "location"];
 const block = union({ prose: object({ prose: string }), list: optional({ list: strings }, { ordered: boolean }), steps: object({ steps: array(object({ title: string, text: string })) }), code: optional({ code: string }, { language: string, source: string }), figure: object({ figure: ref }) });
@@ -146,17 +151,36 @@ const result = (purpose: string, fields: Record<string, Contract>, extra: Record
 export const resultContracts: Record<string, Contract> = {
   cards: result("Present findings or actions as individual cards.", { entries: array(entryContracts.cards) }),
   ledger: result("Track claims, evidence, missing proof, and consequences.", { entries: array(entryContracts.ledger) }),
-  table: result("Compare rows under shared columns.", { columns: array({ ...union({ text: string, column: optional({ label: string }, { type: enumeration("text", "number", "status") }) }), expected: "string or column object" }), rows: array(entryContracts.table) }),
+  table: result("Compare rows under shared columns.", { columns: array({ ...union({ text: string, column: optional({ label: string }, { type: enumeration("text", "number", "status") }) }), expected: "string or column object" }), rows: array(entryContracts.table) }, { label: string }),
   document: result("Explain a topic in ordered sections with text, code, and figures.", { sections: array(object({ heading: string, blocks: array(block) })) }, { citations: array(object({ ref, source: string })), limitations: strings, sources: strings }),
   prototype: { ...result("Let readers try a state demo or a captured runnable artifact.", {}, { demo, artifact: ref }), oneOf: ["demo", "artifact"] },
-  comparison: result("Assess alternatives against criteria and record a verdict.", { alternatives: array(optional({ ref, name: string }, { summary: string, attachments: strings }), 2), criteria: array(optional({ ref, name: string }, { description: string })), assessments: array(optional({ alternative: ref, criterion: ref, finding: string }, { evidence: string })), verdict: optional({ outcome: enumeration("chosen", "tie", "inconclusive"), reason: string }, { alternative: ref }) }),
+  comparison: result("Assess alternatives against criteria and record a verdict.", {
+    alternatives: array(optional({ ref, name: string }, { summary: string, attachments: strings }), 2),
+    criteria: array(optional({ ref, name: string }, { description: string })),
+    assessments: array(optional({ alternative: ref, criterion: ref, finding: string }, { evidence: string, score: { ...number, min: 0 } })),
+    verdict: optional({ outcome: enumeration("chosen", "tie", "inconclusive"), reason: string }, { alternative: ref }),
+  }, { label: string, max_score: number, method: string, limits: string }),
   metrics: result("Report measured values, baselines, and uncertainty.", { workload: string, outcome: string, series: array(optional({ ref, label: string }, { baseline: enumeration(true) })), measurements: array(measurement) }, { environment: string }),
   code: result("Show source excerpts or unified diffs with file locations.", { entries: array(entryContracts.code) }, { label: string }),
-  timeline: result("Record events and their outcomes in publication order.", { entries: array(entryContracts.timeline) }),
+  timeline: result("Record events and their outcomes in publication order.", { entries: array(entryContracts.timeline) }, { label: string }),
   quiz: result("Check understanding with choice, text, or numeric questions.", { questions: array(optional({ ref, prompt: string, answer: quizAnswer, explanation: string }, { choices: array(object({ ref, label: string })) })) }),
   review: result("Report standards, spec, and blast-radius review findings.", { axes, entries: array(entryContracts.review, 0) }, { proofs }),
 };
 for (const [shape, contract] of Object.entries(resultContracts)) contract.fields!.shape = enumeration(shape);
+resultContracts.comparison!.check = (value, path) => {
+  const max = value.max_score;
+  if (typeof max === "number" && max <= 0) return [{ code: "out_of_range", path: `${path}.max_score`, message: "max_score must be positive" }];
+  if (typeof max === "number" && Array.isArray(value.criteria) && !Number.isFinite(max * value.criteria.length)) {
+    return [{ code: "out_of_range", path: `${path}.max_score`, message: "the maximum total must be finite" }];
+  }
+  if (!Array.isArray(value.assessments)) return [];
+  return value.assessments.flatMap((a, i) => {
+    if (!isObj(a) || typeof a.score !== "number") return [];
+    if (max === undefined) return [{ code: "required_field", path: `${path}.max_score`, message: "scores need a shared max_score" }];
+    return typeof max === "number" && a.score > max
+      ? [{ code: "out_of_range", path: `${path}.assessments[${i}].score`, message: `score exceeds max_score of ${max}` }] : [];
+  });
+};
 resultContracts.metrics!.required = resultContracts.metrics!.required!.filter(key => key !== "series");
 resultContracts.metrics!.check = (value, path) => value.series === undefined && Array.isArray(value.measurements) && value.measurements.some(m => isObj(m) && m.values !== undefined)
   ? [{ code: "required_field", path: `${path}.series`, message: "measurements with values need series" }] : [];
@@ -356,7 +380,7 @@ export function contractDiagnostics(input: unknown): Diagnostic[] {
         visit(value, variants[key]!, path);
       } else if (contract.expected) {
         const candidates = Object.values(variants);
-        const chosen = candidates.find(c => c.type === typeof value || (isObj(value) && c.type === "object" && Object.keys(c.fields ?? {}).some(k => k in value)) || (Array.isArray(value) && c.type === "array"));
+        const chosen = candidates.find(c => c.type === typeof value || (c.type === "literal" && c.values?.includes(value)) || (isObj(value) && c.type === "object" && Object.keys(c.fields ?? {}).some(k => k in value)) || (Array.isArray(value) && c.type === "array"));
         if (chosen) visit(value, chosen, path);
         else report("invalid_type", `must be ${contract.expected}`, contract.expected);
       } else {

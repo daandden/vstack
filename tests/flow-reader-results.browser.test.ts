@@ -116,7 +116,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
     expect(await page.locator(`#${seeded.refs.metrics}`).getByRole("cell", { name: /^-2 \(/ }).isVisible()).toBe(true);
     expect(await page.locator(`#${seeded.refs.metrics}`).innerText()).toMatch(/reported better[\s\S]*missing\s+Not measured/);
     expect(await page.locator(`#${seeded.refs.ledger}`).innerText()).toMatch(/L1\s+Reconnect keeps answers\.\s+unproven/);
-    expect(await page.locator(`#${seeded.refs.timeline}`).innerText()).toMatch(/Missing persistence · 10 Nov 10:00\s+failed/);
+    expect(await page.locator(`#${seeded.refs.timeline}`).innerText()).toMatch(/10 Nov 10:00\s*Missing persistence\s+failed/);
     expect(await review.innerText()).toMatch(/Must be fixed · 1[\s\S]*not started[\s\S]*Fix: Keep it after reconnecting\.[\s\S]*Spec · clean[\s\S]*Blast radius · unavailable/);
     const code = await page.locator(`#${seeded.refs.code}`).innerText();
     expect(code).toMatch(/answers\.ts\s+10\s*const saved = true;/);

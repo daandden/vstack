@@ -101,8 +101,8 @@ export async function results(f: Fixture, filter?: string) {
 					await changes.getByText('(previously empty)', { exact: true }).waitFor();
 					if (await page.evaluate(() => !!getSelection()?.toString())) throw Error('Document text is still selected');
 				} else if (family === 'table') {
-					await fold('Filters');
-					await entry.getByRole('status').getByText(c.state === 'empty' ? '0 of 4 rows' : '3 of 4 rows', { exact: true }).waitFor();
+					await entry.getByRole('row').filter({ hasText: 'WebDAV' }).waitFor();
+					if (await entry.locator('table button, input, [aria-sort]').count()) throw Error('Unexpected table controls');
 				} else if (family === 'comparison') {
 					await entry.getByText(c.state === 'tie' ? 'tie' : c.state === 'inconclusive' ? 'inconclusive' : /^chosen:$/, { exact: true }).first().waitFor();
 					if (!c.state) await fold(/^Evidence for the official tool/);
@@ -151,12 +151,6 @@ export async function results(f: Fixture, filter?: string) {
 					}
 					if (family === 'background') for (const label of ['What exists today', 'What this work decides']) await entry.getByText(label, { exact: true }).waitFor();
 					if (family === 'summary') await entry.getByRole('heading', { name: '10 questions decided in this Stage' }).waitFor();
-					if (family === 'table') {
-						await unfold(page, 'Filters');
-						await button(page, 'Sort by Way').click();
-						await page.getByRole('textbox', { name: 'Filter rows' }).fill(c.state === 'empty' ? 'no matching path' : 'r');
-						await entry.getByRole('heading', { name: 'Ways to reach PikPak', exact: true }).click();
-					}
 					if (family === 'comparison' && !c.state) await unfold(page, /^Evidence for the official tool/);
 					if (family === 'quiz') {
 						if (c.state === 'host-offline') {

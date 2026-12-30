@@ -62,6 +62,21 @@ const event = (ref: string, extra: object = {}) => ({ ref, title: `Event ${ref}`
 
 const timeline = (ref: string, ...entries: object[]) => ({ kind: "result", ref, shape: "timeline", title: "The run", entries });
 
+test("a Timeline can describe the recorded outcome, but not omit its state or its words", () => {
+  const { flow } = openFlow();
+  const outcome = { state: "succeeded", text: "failed, then repaired" };
+  for (const value of [{ state: "failed" }, { text: "Fixed" }, { state: "perhaps", text: "Fixed" }, outcome]) {
+    const stdin = { version: 1, items: [{ ...timeline("run", event("retry", { outcome: value })), label: "Build steps" }] };
+    const checked = run(["validate"], { session: "s-1", stdin });
+    expect(checked.code).toBe(value === outcome ? 0 : 1);
+    expect(show(flow).stages[0].results).toEqual([]);
+    const result = run(["submit"], { session: "s-1", stdin });
+    expect(result.code).toBe(checked.code);
+    if (value !== outcome) expect(show(flow).stages[0].results).toEqual([]);
+  }
+  expect(show(flow).stages[0].results[0].entries[0].outcome).toEqual(outcome);
+});
+
 test("a Timeline keeps its events in the given order, with times only where known, outcomes, and evidence", () => {
   openFlow("s-1");
   put("out/run.log", "1 failed\n");

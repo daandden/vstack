@@ -8,7 +8,7 @@ defineProps<{ id: string; label: string; count?: string; state?: string }>();
   <ReaderFold :id="`${id}-row`" :toggle-id="id" :label="label" :count="count" :state="state" reveal-on-link class="review-row primary-fold">
     <template #label>
       <span aria-hidden="true" class="marker">{{ readerFolds.has(`${id}-row`) ? '⌄' : '›' }}</span>
-      <span>{{ label }}</span>
+      <span><slot name="label">{{ label }}</slot></span>
     </template>
     <slot />
   </ReaderFold>

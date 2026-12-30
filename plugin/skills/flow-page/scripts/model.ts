@@ -3,7 +3,7 @@ import { parse as parseMermaid } from "pele";
 import { linesOf, parseDiff, type Hunk } from "./code.ts";
 import { progressHandlers, type Progress, PROGRESS_KINDS, type ProgressKind, type ProgressView, progressSnapshot, progressView } from "./progress.ts";
 import { ASK_REASONS, type AskReason, CODE_ID, collecting, fields, isObj, list, listed, newId, type Obj, REF, refuse, reject, text, texts, validatedMap, VISUAL_KINDS } from "./fields.ts";
-import { contractDiagnostics, contributionPath, ContributionRefusal, PROOF_OUTCOMES, REPAIRS, refusalDiagnostic, type Diagnostic } from "./contracts.ts";
+import { contractDiagnostics, contributionPath, ContributionRefusal, OUTCOMES, PROOF_OUTCOMES, REPAIRS, refusalDiagnostic, type Diagnostic } from "./contracts.ts";
 
 export const SCHEMA = 1;
 export const CONTRIBUTION_VERSION = 1;
@@ -62,10 +62,11 @@ export type DocumentBody = { sections: DocSection[]; citations: { ref: string; s
 /** Alternatives side by side on shared criteria. A pair with no assessment stays a gap. Refs are local to the Result. */
 export type Alternative = { ref: string; name: string; summary?: string; attachments?: string[] };
 export type Criterion = { ref: string; name: string; description?: string };
-export type Assessment = { alternative: string; criterion: string; finding: string; evidence?: string };
+export type Assessment = { alternative: string; criterion: string; finding: string; evidence?: string; score?: number };
 export const VERDICTS = ["chosen", "tie", "inconclusive"] as const;
 export type ComparisonBody = {
   alternatives: Alternative[]; criteria: Criterion[]; assessments: Assessment[];
+  max_score?: number; method?: string; limits?: string;
   verdict: { outcome: (typeof VERDICTS)[number]; alternative?: string; reason: string };
 };
 export type Uncertainty = { low: number; high: number; of: string } | { plusminus: number; of: string };
@@ -264,7 +265,6 @@ export function retainedReading(s: State): ReadingOrder {
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TICKET = /^#?[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const WHOLE: Record<string, string> = { document: "a Document", prototype: "a demo", comparison: "a Comparison", metrics: "a Metrics Result", quiz: "a Quiz" };
-const OUTCOMES = ["succeeded", "failed", "blocked", "skipped", "unknown", "noted"] as const;
 export type TimelineOutcome = (typeof OUTCOMES)[number];
 const TIME = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 function realTime(t: string): boolean {
@@ -861,7 +861,7 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
   const shape = o.shape as Shape;
   const table = shape === "table";
   const shared = ["ref", "summary", "attachments", "canonical", "revises"];
-  if (shape === "code") shared.push("label");
+  if (shape === "code" || shape === "comparison" || table || shape === "timeline") shared.push("label");
   const head = (body: Partial<Result>): Result => ({
     id, stage, shape, title: text(o, "title", where), ...(o.summary !== undefined ? { summary: text(o, "summary", where) } : {}), entries: [], changed: rev, ...body,
     ...(o.attachments !== undefined ? { attachments: texts(o, "attachments", where).map((a) => attachment(a, `${where}: attachments`)) } : {}),
@@ -877,8 +877,8 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
     return head(o.demo !== undefined ? { demo: parseDemo(o.demo, `${where}: demo`) } : { artifact: attachment(o.artifact, `${where}: artifact`) });
   }
   if (shape === "comparison") {
-    fields(o, where, ["kind", "shape", "title", "alternatives", "criteria", "assessments", "verdict"], shared);
-    return head({ comparison: parseComparison(o, where, attachment) });
+    fields(o, where, ["kind", "shape", "title", "alternatives", "criteria", "assessments", "verdict"], [...shared, "max_score", "method", "limits"]);
+    return head({ ...(o.label !== undefined ? { label: text(o, "label", where) } : {}), comparison: parseComparison(o, where, attachment) });
   }
   if (shape === "metrics") {
     fields(o, where, ["kind", "shape", "title", "workload", "outcome", "measurements"], [...shared, "series", "environment"]);
@@ -1001,7 +1001,11 @@ function parseEntry(shape: Shape, columns: TableColumn[] | undefined, e: unknown
   }
   if (shape === "timeline") {
     const c = fields(e, ew, ["title", "outcome"], ["ref", "time", "detail", "evidence", "attachments"]);
-    if (!OUTCOMES.includes(c.outcome as TimelineOutcome)) reject(ew, `outcome must be ${listed(OUTCOMES)}, got ${JSON.stringify(c.outcome)}`)
+    if (isObj(c.outcome)) {
+      const outcome = fields(c.outcome, `${ew}: outcome`, ["state", "text"]);
+      if (outcome.state !== "picked" && !OUTCOMES.includes(outcome.state as TimelineOutcome)) reject(ew, "invalid outcome state");
+      text(outcome, "text", `${ew}: outcome`);
+    } else if (!OUTCOMES.includes(c.outcome as TimelineOutcome)) reject(ew, `outcome must be ${listed(OUTCOMES)}, got ${JSON.stringify(c.outcome)}`);
     const time = optText(c, "time", ew);
     if (time !== undefined && !realTime(time)) reject(ew, `time must be a real ISO 8601 date such as 2026-10-28, or a date-time with its offset such as 2026-10-28T10:05:00+07:00, got ${JSON.stringify(time)}; leave time out when it is not known`)
     const opt = (k: string) => (c[k] !== undefined ? { [k]: safeLinks(text(c, k, ew), ew) } : {});
@@ -1425,13 +1429,13 @@ function parseComparison(o: Obj, where: string, attachment: (v: unknown, where: 
   const pairs = new Set<string>();
   const assessments = validatedMap(list(o, "assessments", where), (x, j): Assessment => {
     const xw = `${where}: assessment ${j + 1}`;
-    const xo = fields(x, xw, ["alternative", "criterion", "finding"], ["evidence"]);
+    const xo = fields(x, xw, ["alternative", "criterion", "finding"], ["evidence", "score"]);
     const alternative = oneOf(xo.alternative, altRefs, `${xw}: alternative`, "alternative");
     const criterion = oneOf(xo.criterion, critRefs, `${xw}: criterion`, "criterion");
     if (pairs.has(`${alternative}/${criterion}`)) reject(xw, `${alternative} is already assessed on ${criterion}; give each alternative one assessment per criterion`)
     pairs.add(`${alternative}/${criterion}`);
     const evidence = optSafeText(xo, "evidence", xw);
-    return { alternative, criterion, finding: safeText(xo, "finding", xw), ...(evidence !== undefined ? { evidence } : {}) };
+    return { alternative, criterion, finding: safeText(xo, "finding", xw), ...(evidence !== undefined ? { evidence } : {}), ...(xo.score !== undefined ? { score: xo.score as number } : {}) };
   });
   const vw = `${where}: verdict`;
   const vo = fields(o.verdict, vw, ["outcome", "reason"], ["alternative"]);
@@ -1440,7 +1444,12 @@ function parseComparison(o: Obj, where: string, attachment: (v: unknown, where: 
   if (outcome === "chosen" && vo.alternative === undefined) refuse(vw, "a chosen verdict names the alternative it chose");
   if (outcome !== "chosen" && vo.alternative !== undefined) refuse(vw, `a ${outcome} verdict chooses no alternative; use outcome chosen to name one`);
   const chosen = vo.alternative === undefined ? undefined : oneOf(vo.alternative, altRefs, `${vw}: alternative`, "alternative");
-  return { alternatives, criteria, assessments, verdict: { outcome, ...(chosen !== undefined ? { alternative: chosen } : {}), reason: safeText(vo, "reason", vw) } };
+  return {
+    alternatives, criteria, assessments, verdict: { outcome, ...(chosen !== undefined ? { alternative: chosen } : {}), reason: safeText(vo, "reason", vw) },
+    ...(o.max_score !== undefined ? { max_score: o.max_score as number } : {}),
+    ...(o.method !== undefined ? { method: safeText(o, "method", where) } : {}),
+    ...(o.limits !== undefined ? { limits: safeText(o, "limits", where) } : {}),
+  };
 }
 
 function parseMetrics(o: Obj, where: string): MetricsBody {
@@ -1900,7 +1909,7 @@ export type DocView = {
   sources: string[]; sourceTexts: string[]; sourcesAnchor: string;
   figures: string[];
 };
-export type ComparisonView = {
+export type ComparisonView = Pick<ComparisonBody, "max_score" | "method" | "limits"> & {
   alternatives: (Alternative & { anchor: string })[];
   criteria: (Criterion & { anchor: string })[];
   /** One cell per alternative and criterion, in criteria order; a cell with no assessment is a gap. */
@@ -2039,7 +2048,8 @@ function comparisonView(c: ComparisonBody, anchor: string): ComparisonView {
     const assessment = c.assessments.find((x) => x.alternative === a.ref && x.criterion === k.ref);
     return { alternative: a.ref, criterion: k.ref, anchor: `${anchor}-k${i + 1}-a${j + 1}`, ...(assessment ? { assessment } : {}) };
   }));
-  return { alternatives, criteria, cells, verdict: { ...c.verdict, anchor: `${anchor}-verdict` } };
+  const { max_score, method, limits } = c;
+  return { alternatives, criteria, cells, max_score, method, limits, verdict: { ...c.verdict, anchor: `${anchor}-verdict` } };
 }
 
 function decimalPlaces(n: number): number {
@@ -2253,9 +2263,10 @@ export function snapshot(v: View) {
         } : {}),
         ...(r.comparison ? {
           comparison: {
+            max_score: r.comparison.max_score, method: r.comparison.method, limits: r.comparison.limits,
             alternatives: r.comparison.alternatives.map((a) => ({ ref: a.ref, anchor: a.anchor, attachments: a.attachments ?? [] })),
             criteria: r.comparison.criteria.map((k) => ({ ref: k.ref, anchor: k.anchor })),
-            cells: r.comparison.cells.map((x) => ({ alternative: x.alternative, criterion: x.criterion, anchor: x.anchor, assessed: x.assessment !== undefined })),
+            cells: r.comparison.cells.map((x) => ({ alternative: x.alternative, criterion: x.criterion, anchor: x.anchor, assessed: x.assessment !== undefined, score: x.assessment?.score })),
             verdict: { outcome: r.comparison.verdict.outcome, ...(r.comparison.verdict.alternative ? { alternative: r.comparison.verdict.alternative } : {}), anchor: r.comparison.verdict.anchor },
           },
         } : {}),

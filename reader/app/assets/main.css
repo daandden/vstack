@@ -1,6 +1,7 @@
 @layer ui-sdk;
 @layer reset, base;
 @import "./theme.css";
+@import "./reader-table.css";
 
 @layer ui-sdk {
   :where([data-slot][hidden]:not([hidden="until-found"])) { display: none !important; }

@@ -106,7 +106,7 @@ The driver sets the viewport in CSS pixels. Check each fixture separately in bot
 | `menus/narrow` | 400×988 | Both | Narrow bar and menus |
 | `results/background`, `topic`, `summary` | 880×916 | Both | Background, Topic note, and Summary each open |
 | `results/document` | 880×1020 | Both | Document sections, revisions, citations, and Sources open |
-| `results/table`, `table-empty` | 880×812 | Both | Active filter, 3 of 4 rows, then 0 of 4 rows |
+| `results/table` | 880×812 | Both | Four rows in recorded order with stable links and no table controls |
 | `results/comparison`, `comparison-tie`, `comparison-inconclusive` | 880×812 | Both | Chosen, tied, and inconclusive Comparison outcomes |
 | `results/metrics`, `metrics-better`, `metrics-no-difference`, `metrics-inconclusive` | 880×1136 | Both | Worse, better, no measurable difference, and inconclusive Metrics outcomes |
 | `results/quiz`, `quiz-wrong`, `quiz-empty`, `quiz-pending`, `quiz-host-offline`, `quiz-no-storage` | 880×1136 | Both | Correct, wrong, and empty Quiz answers, pending sync, unavailable host, and unavailable storage |

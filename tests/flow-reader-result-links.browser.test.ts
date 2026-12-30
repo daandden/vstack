@@ -41,7 +41,7 @@ test("whole Results link to question headers both ways while entries and earlier
       await question.locator(`a[href="#${id}"]`).click();
       expect(new URL(page.url()).hash).toBe(`#${id}`);
       const result = page.locator(`#${id}`);
-      expect(await result.locator(":scope > header").innerText()).toMatch(/Asked in\s+Q1/);
+      expect(await result.locator(":scope > header").innerText()).toMatch(ref === "comparison" ? /Used for\s+Q1/ : /Asked in\s+Q1/);
       const y = await result.evaluate((el) => el.getBoundingClientRect().top);
       expect(y).toBeGreaterThanOrEqual(await page.locator(".bar").evaluate((el) => el.getBoundingClientRect().bottom) - 1);
       await result.locator(`:scope > header a[href="#${sent.refs.decision}"]`).click();

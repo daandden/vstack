@@ -39,11 +39,12 @@ const resultTime = computed(() => {
   const { captured, correction, corrects, shape, demo } = props.r;
   if (!captured || correction || corrects.length || demo) return;
   if (props.latest) return readingAge(Date.parse(captured), now.value);
-  if (shape === "document" || shape === "table" || shape === "comparison" || shape === "metrics") return shortReadingTime(captured);
+  if (shape === "document" || shape === "metrics") return shortReadingTime(captured);
 });
 const sources = computed(() => props.r.doc?.sourceTexts ?? []);
 const review = computed(() => props.r.review ? reviewFor(props.r, f.value.firstReview) : undefined);
-const heading = computed(() => reviewHeader(props.r, review.value));
+const header = computed(() => rowHeader(props.r, f.value));
+const heading = computed(() => header.value ?? reviewHeader(props.r, review.value));
 const opened = shallowRef<ResultView>();
 useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
   const id = (event as CustomEvent<string>).detail;
@@ -59,10 +60,11 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
       <div class="review-meta">
         <span>{{ heading.label }}<template v-if="heading.time"> · {{ heading.time }}</template></span>
         <span v-if="review?.first">From the <ReaderLink :href="`#${review.first}`">first review</ReaderLink></span>
+        <span v-if="header?.links.length">Used for <template v-for="(link, i) in header.links" :key="link.id"><template v-if="i"> · </template><ReaderLink :href="`#${link.id}`">{{ link.label }}</ReaderLink></template></span>
       </div>
       <h2 :id="`${r.anchor}-title`" v-html="inline(r.title)" />
       <div v-if="heading.summary && !r.correction" class="grid gap-2" v-html="heading.summary" />
-      <EntryAsks :questions="r.questions" :stage="r.stage" />
+      <EntryAsks v-if="!header" :questions="r.questions" :stage="r.stage" />
     </header>
     <header v-else class="grid gap-1">
       <div v-if="r.metrics" class="meta"><span><span v-html="inline(r.metrics.workload)" /><template v-if="r.captured"> · <time :datetime="r.captured">{{ shortReadingTime(r.captured) }}</time></template><template v-if="r.revision > 1"> · revision {{ r.revision }}</template></span></div>
@@ -97,7 +99,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     </CorrectedContent>
     <footer v-if="r.history.length || canonical || sources.length" class="result-extras flex flex-wrap items-start gap-x-4 gap-y-2">
       <ResultChanges v-if="r.history.length" :r="r" />
-      <div v-if="r.metrics && canonical" :id="`${r.anchor}-sources`" class="quiet" v-html="canonical" />
+      <div v-if="(r.metrics || header) && canonical" :id="`${r.anchor}-sources`" class="quiet" v-html="canonical" />
       <ReaderFold v-else-if="canonical || sources.length" :id="r.doc?.sourcesAnchor ?? `${r.anchor}-sources`" label="Sources" :count="`· ${sources.length + Number(!!canonical)}`" quiet>
         <ul v-if="canonical || sources.length" class="bullets"><li v-if="canonical" v-html="canonical" /><li v-for="(s,i) in sources" :key="i" v-html="inline(s)" /></ul>
       </ReaderFold>

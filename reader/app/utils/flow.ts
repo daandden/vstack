@@ -8,6 +8,10 @@ import { reviewStatus } from "./review";
 import { reportedQuestion, roundFor } from "./round";
 import type { PickerPresence } from "#flow/host-api.ts";
 
+export function hasRows(result: ResultView) {
+  return result.shape === 'table' || result.shape === 'comparison' || result.shape === 'timeline';
+}
+
 export type { Attachment, QuestionView, ResultView, StageView, Runtimes, Observations, Content };
 export { stageWorkName };
 export type ReadingBlock = View["reading"]["historical"][number];
@@ -40,9 +44,13 @@ export function flowOf({ next, reading, ...content }: Content) {
     aliases.set(`${id}-sources-toggle`, `${id}-sources`);
   }
   for (const stage of content.stages) for (const result of stage.results) {
-    if (!result.metrics) continue;
+    if (!result.metrics && !hasRows(result)) continue;
     for (const version of [result, ...result.history]) {
       aliases.set(`${version.anchor}-sources-toggle`, `${version.anchor}-sources`);
+      if (version.shape === "table") {
+        for (const suffix of ["filters", "search"]) aliases.set(`${version.anchor}-${suffix}`, version.anchor);
+        version.columns?.forEach((_, i) => aliases.set(`${version.anchor}-cell${i}`, version.anchor));
+      }
     }
     aliases.set(`${result.id}-row`, result.anchor);
     aliases.set(`${result.id}-row-toggle`, result.anchor);
@@ -254,7 +262,7 @@ function finishedSections(flow: Flow, sections: ReadingSection[]) {
     const first = sections[i]!;
     if (first.type === "entry" && first.block.kind === "result" && first.block.stage) {
       const last = flow.stage.get(first.block.stage)!.results.at(-1);
-      if (last?.id === first.id && last.metrics) {
+      if (last?.id === first.id && (last.metrics || hasRows(last))) {
         output.push({ ...first, expanded: true });
         continue;
       }
@@ -328,7 +336,7 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
   return {
     card,
     round,
-    showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.shape === "code")),
+    showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.shape === "code" || hasRows(r))),
     questionFirst: card?.kind === "question",
     earlierCount: countRows(earlierHistorical) + countRows(earlierPublished),
     decidedCount: decided(earlierHistory) + decided(earlierPublications),

@@ -104,7 +104,7 @@ When reader or server source changes, run `bun run reader:build` and commit its 
 
 After changing Flow runtime scripts or their shipped dependencies, run `bun plugin/skills/flow-page/scripts/generation.ts seal`. Commit `plugin/skills/flow-page/runtime.json` with those changes. The reader shipment command also seals this manifest after copying the complete reader. It records every Flow script, reader file, and shipped Scratch and figure script by hash. Do not seal a partial installation.
 
-The reader uses UnoCSS presetWind4, UI SDK, and VueUse. Keep `@ui-sdk/core` and `@ui-sdk/vue` pinned to the same exact version. Style the controls from their slot and state attributes with the reader's Catppuccin tokens in `reader/app/assets/theme.css`. Do not import `@ui-sdk/core/web.css`. Quiz answers use TanStack Form and omptype. Result tables use semantic HTML and TanStack Table. Metrics charts use Unovis.
+The reader uses UnoCSS presetWind4, UI SDK, and VueUse. Keep `@ui-sdk/core` and `@ui-sdk/vue` pinned to the same exact version. Style the controls from their slot and state attributes with the reader's Catppuccin tokens in `reader/app/assets/theme.css`. Do not import `@ui-sdk/core/web.css`. Quiz answers use TanStack Form and omptype. Questions and Results share a responsive table layout. Metrics charts use Unovis and TanStack Table.
 
 The reader uses installed IosevkaTerm fonts when available and ships no fonts. UnoCSS generates icon masks from the local Lucide collection. `@nuxtjs/color-mode` keeps the browser's existing `flow-reader:theme` preference. The shipped reader makes no external font, icon, or color-mode requests and runs under the host's existing CSP.
 
