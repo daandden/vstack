@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ENV } from "./support/fixture.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-quiz-")));
@@ -70,7 +71,7 @@ test("the agent grades the revision asked, even after a change, and no reader ca
   expect(show()).toEqual(before);
   const changed = quiz();
   changed.questions[1]!.answer = { number: 6, tolerance: 0 };
-  const revision = ok(submit(w, { ...changed, revises: sent.refs.lesson }));
+  const revision = ok(submit(w, { ...changed, revises: sent.refs.lesson, change: change() }));
   expect(ok(run(w, ["ask-status", sum])).refusals[0]).toContain("not a published question");
   const answers = [attempt(choice, "quiz"), attempt(sum, "5"), attempt(word, " FLOW ")];
   ok(run(w, ["validate"], { version: 1, items: answers }));

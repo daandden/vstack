@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const report = (ref: string, title: string) => ({ kind: "result", shape: "document", ref, title, sections: [{ heading: "Evidence", blocks: [{ prose: "The stored source remains readable." }] }] });
@@ -46,7 +47,7 @@ test("corrected Results and every entry shape show warnings before original text
       ...targets.map((_, i) => report(`correction-${i}`, `Correction ${i + 1}`)),
       ...targets.map((target, i) => ({ kind: "corrects", target: first.refs[target], replacement: `correction-${i}`, reason })),
     ]);
-    cli(["submit"], [{ ...report("revised", "Edited correction"), revises: sent.refs["correction-0"] }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
+    cli(["submit"], [{ ...report("revised", "Edited correction"), revises: sent.refs["correction-0"], change: change() }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
     cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "code-review"]);
     const last = cli(["submit"], [report("final", "Current correction"), { kind: "corrects", target: sent.refs["correction-0"], replacement: "final", reason: "The final sample changes the conclusion." }]);
     const page = await context.newPage();

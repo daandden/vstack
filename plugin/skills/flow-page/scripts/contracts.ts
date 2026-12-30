@@ -65,7 +65,15 @@ const entryContracts = {
   timeline: optional({ title: string, outcome: eventOutcome }, { ref, time: string, detail: string, evidence: string, attachments: strings }),
 } satisfies Record<string, Contract>;
 entryContracts.review.required = [...card.required!, "axis", "location"];
-const block = union({ prose: object({ prose: string }), list: optional({ list: strings }, { ordered: boolean }), steps: object({ steps: array(object({ title: string, text: string })) }), code: optional({ code: string }, { language: string, source: string }), figure: object({ figure: ref }) });
+const table: Contract = object({ columns: strings, rows: array(object({ cells: array({ type: "string", expected: "string" }) })) });
+const checkCells = (value: Obj, path: string): Diagnostic[] => {
+  if (!Array.isArray(value.columns) || !Array.isArray(value.rows)) return [];
+  const width = value.columns.length;
+  return value.rows.flatMap((row, index) => isObj(row) && Array.isArray(row.cells) && row.cells.length !== width
+    ? [{ code: "invalid_length", path: `${path}.rows[${index}].cells`, message: `cells must list ${width} strings, one per column`, allowed: `${width} strings, one per column` }] : []);
+};
+table.check = checkCells;
+const block = union({ table: object({ table }), prose: object({ prose: string }), list: optional({ list: strings }, { ordered: boolean }), steps: object({ steps: array(object({ title: string, text: string })) }), code: optional({ code: string }, { language: string, source: string }), figure: object({ figure: ref }) });
 const uncertainty = union({ plusminus: object({ plusminus: { ...number, min: 0 }, of: string }), low: object({ low: number, high: number, of: string }) });
 const points = array(object({ x: number, y: number }));
 const measuredValue = optional({ series: ref }, {
@@ -145,14 +153,27 @@ const demo = optional({
   actions: array(object({ name: ref, label: string, transitions: array(optional({}, { from: strings, when: condition, to: ref, set: { type: "record", items: effect, min: 1 } }), 1, 16) }), 1, 32),
 }, { values: array(object({ name: ref, label: string, initial: literal }), 1, 16) });
 const quizAnswer = union({ choice: object({ choice: ref }), text: optional({ text: strings }, { case_sensitive: boolean }), number: optional({ number }, { tolerance: { ...number, min: 0 } }) });
-const shared = { ref, summary: string, attachments: strings, canonical, revises: ref };
+const change: Contract = {
+  ...optional({ why: string }, { what: string, added: string, title: string, location: string, diff: string }),
+  selection: "required for a new revision: why, with exactly one of what or added. A new repair state of a finding is itself what changed, so it needs only why. diff shows the changed lines and needs location",
+  check: (value, path) => (value.diff === undefined) === (value.location === undefined) ? []
+    : [{ code: "invalid_union", path, message: "give diff and location together, or neither" }],
+};
+function checkChange(value: unknown, path: string, needsWhat = true): Diagnostic[] {
+  if (value === undefined) return [{ code: "required_field", path: `${path}.change`, message: "say what changed in this revision and why", allowed: "{ what or added, why }" }];
+  if (!isObj(value)) return [];
+  const given = ["what", "added"].filter(key => value[key] !== undefined).length;
+  return given === 1 || given === 0 && !needsWhat ? []
+    : [{ code: "invalid_union", path: `${path}.change`, message: "give exactly one of what or added", allowed: ["what", "added"] }];
+}
+const shared = { ref, summary: string, attachments: strings, canonical, revises: ref, change };
 const result = (purpose: string, fields: Record<string, Contract>, extra: Record<string, Contract> = {}): Contract => ({ ...optional({ kind: enumeration("result"), shape: string, title: string, ...fields }, { ...shared, ...extra }), purpose });
 
 export const resultContracts: Record<string, Contract> = {
   cards: result("Present findings or actions as individual cards.", { entries: array(entryContracts.cards) }),
   ledger: result("Track claims, evidence, missing proof, and consequences.", { entries: array(entryContracts.ledger) }),
   table: result("Compare rows under shared columns.", { columns: array({ ...union({ text: string, column: optional({ label: string }, { type: enumeration("text", "number", "status") }) }), expected: "string or column object" }), rows: array(entryContracts.table) }, { label: string }),
-  document: result("Explain a topic in ordered sections with text, code, and figures.", { sections: array(object({ heading: string, blocks: array(block) })) }, { citations: array(object({ ref, source: string })), limitations: strings, sources: strings }),
+  document: result("Explain a topic in ordered sections with text, tables, code, and figures.", { sections: array(object({ heading: string, blocks: array(block) })) }, { label: string, citations: array(object({ ref, source: string })), limitations: strings, sources: strings }),
   prototype: { ...result("Let readers try sample answer rows, a state demo or a runnable artifact.", {}, {
     demo, artifact: ref, rows: array(object({ q: { ...number, integer: true, min: 1 }, title: string, answer: string, detail: string })),
   }), oneOf: ["demo", "artifact", "rows"] },
@@ -187,12 +208,15 @@ resultContracts.comparison!.check = (value, path) => {
 resultContracts.metrics!.required = resultContracts.metrics!.required!.filter(key => key !== "series");
 resultContracts.metrics!.check = (value, path) => value.series === undefined && Array.isArray(value.measurements) && value.measurements.some(m => isObj(m) && m.values !== undefined)
   ? [{ code: "required_field", path: `${path}.series`, message: "measurements with values need series" }] : [];
-resultContracts.table!.check = (value, path) => {
-  if (!Array.isArray(value.columns) || !Array.isArray(value.rows)) return [];
-  const width = value.columns.length;
-  return value.rows.flatMap((row, index) => isObj(row) && Array.isArray(row.cells) && row.cells.length !== width
-    ? [{ code: "invalid_length", path: `${path}.rows[${index}].cells`, message: `cells must list ${width} strings, one per column`, allowed: `${width} strings, one per column` }] : []);
-};
+resultContracts.table!.check = checkCells;
+for (const contract of Object.values(resultContracts)) {
+  const { check } = contract;
+  contract.check = (value, path) => [
+    ...(value.revises !== undefined ? checkChange(value.change, path)
+      : value.change === undefined ? [] : [{ code: "invalid_value", path: `${path}.change`, message: "change goes with revises" }]),
+    ...(check?.(value, path) ?? []),
+  ];
+}
 
 const decisionBrief = optional({
   unblocks: string,
@@ -216,7 +240,7 @@ const question = optional({
   }), 1, 26),
 }, { ref, short_name: { ...string, selection: "required for every question in a round with several questions" }, again: ref, reopens: ref, today: array(object({ text: string, source: string })), terms: array(object({ term: string, text: string })), topics: strings, results: strings, example: string,
   reopened_by_answer: { ...ref, selection: "required with reopens: question id of the answer that prompted this question" },
-  table: { ...object({ columns: strings, rows: array(object({ cells: strings })) }), check: resultContracts.table!.check },
+  table: { ...object({ columns: strings, rows: array(object({ cells: strings })) }), check: checkCells },
   figures: { ...array(questionFigure), selection: "Rule 8: at most one option-diagram, a captured Mermaid flowchart of at most six nodes with arrows labelled with each option letter, all the same style" },
   multi: boolean, clears: { ...ref, selection: "an existing open or resolved blocker" }, bigger: boolean });
 const wordLimit = "Rule 3: use at most 130 words across title, description, example, Today facts and Term notes";
@@ -330,7 +354,10 @@ export const contributionKinds: Record<string, Contract> = {
   topic: item({ title: string, summary: string, body: string, sources: strings }, { ref, charts: array(barChart) }),
   attachment: { ...union({ file: attachment, mermaid, artifact }), selection: "type=artifact selects artifact; type=mermaid selects mermaid; otherwise file", select: value => value.type === "artifact" ? artifact : value.type === "mermaid" ? mermaid : attachment },
   result: union(resultContracts, "shape"),
-  revise: item({ result: ref }, { base: { ...number, integer: true, min: 1 }, set: { type: "record", items: unknown }, add: array({ type: "record", items: unknown }) }),
+  revise: {
+    ...item({ result: ref }, { base: { ...number, integer: true, min: 1 }, set: { type: "record", items: unknown }, add: array({ type: "record", items: unknown }), change }),
+    check: ({ set, add, change }, path) => checkChange(change, path, add !== undefined || !isObj(set) || Object.keys(set).join() !== "repair"),
+  },
   corrects: item({ target: ref, replacement: ref, reason: string }),
   assumed: item({ decision: string, pick: string, why: string }, { ref, example: string }),
   round: {

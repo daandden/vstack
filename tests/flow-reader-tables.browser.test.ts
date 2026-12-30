@@ -6,6 +6,7 @@ import { chromium, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
 import { actThroughReader } from "./support/reader-agent.ts";
 import { setReaderTheme } from "./support/reader-layout.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 async function reader(run: (page: Page, url: string, send: (...items: object[]) => any) => Promise<void>) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-tables-")));
@@ -49,7 +50,6 @@ test("tables keep published order, links and labels without controls, even for l
   const empty = refs["legacy/empty"].replace("/", "-");
   const doc = send({ kind: "result", shape: "document", title: "Row links", ref: "doc", sections: [{ heading: "References", blocks: [{ prose: `[Find Alpha](#${row}). [Find empty](#${empty}).` }] }] });
   await page.goto(`${url}#${doc.refs.doc}`);
-  await page.getByRole("button", { name: "References", exact: true }).click();
   await page.getByRole("link", { name: "Find Alpha" }).click();
   await page.locator(`#${row}`).waitFor();
   expect(new URL(page.url()).hash).toBe(`#${row}`);
@@ -114,7 +114,7 @@ test("a verdict can choose the lower total, tie or stay open; shared scores coun
   expect(await table.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   for (const outcome of ["tie", "inconclusive"]) {
     const assessments = outcome === "tie" ? comparison.assessments : comparison.assessments.slice(1);
-    send({ ...comparison, revises: refs.plans, assessments, verdict: { outcome, reason: "Only a local run." } });
+    send({ ...comparison, revises: refs.plans, change: change(), assessments, verdict: { outcome, reason: "Only a local run." } });
     await result.getByText(outcome, { exact: true }).waitFor();
     const text = await table.innerText();
     expect(text).not.toContain("chosen");
@@ -141,7 +141,7 @@ test("timeline details open by bridge and row links, keep their place on a live 
   const row = result.getByRole("button", { name: /Second check/, expanded: true });
   await row.focus();
   const top = (await row.boundingBox())!.y;
-  send({ kind: "revise", result: refs["steps/second"], base: revision, set: { outcome: { state: "succeeded", text: "fixed on retry" } } });
+  send({ kind: "revise", result: refs["steps/second"], change: change(), base: revision, set: { outcome: { state: "succeeded", text: "fixed on retry" } } });
   await result.getByRole("button", { name: /fixed on retry/, expanded: true }).waitFor();
   expect(await row.evaluate(el => document.activeElement === el)).toBe(true);
   expect((await row.boundingBox())!.y).toBe(top);

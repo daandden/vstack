@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { snapshot } from "../plugin/skills/flow-page/scripts/model.ts";
 import { ENV } from "./support/fixture.ts";
 import { linkedQuestion, linkedResults, mixedTargets } from "./support/result-links.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-result-links-")));
@@ -48,7 +49,7 @@ test("questions cite all whole entryless Results and precise entries together us
   expect(shown.stages[0].questions[1].results).toEqual(stored);
   expect(shown.stages[0].results[0].questions).toEqual([sent.refs.decision, next.refs.later]);
   const document = linkedResults()[0];
-  ok(cli(["submit"], [{ ...document, revises: sent.refs.document, title: "Revised reconnect evidence" }]));
+  ok(cli(["submit"], [{ ...document, revises: sent.refs.document, change: change(), title: "Revised reconnect evidence" }]));
   shown = ok<Snapshot>(cli(["show", "--flow", opened.flow]));
   expect(shown.stages[0].results[0].revision).toBe(2);
   expect(shown.stages[0].questions[0].result_links[0]).toMatchObject({ title: "Revised reconnect evidence", anchor: sent.refs.document });

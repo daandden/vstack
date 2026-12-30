@@ -64,7 +64,7 @@ Submit the proposed breakdown on the to-tickets Stage as a table Result. Its col
 
 For MCP, publish the complete drafted binding beside the breakdown. Explain the ownership identity, parent handling, blocking direction, and readiness field.
 
-Continue to publication without asking for breakdown or binding approval. If the draft changes before publication, repeat step 3's drift check and publish the revised Results with `revises`, preserving earlier revisions.
+Continue to publication without asking for breakdown or binding approval. If the draft changes before publication, repeat step 3's drift check and publish the revised Results with `revises` and a `change`, preserving earlier revisions.
 
 ### 5. Publish the tickets to the configured tracker
 

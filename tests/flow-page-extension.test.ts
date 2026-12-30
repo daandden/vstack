@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeHost, type FakeAgent } from "./support/extension-host.ts";
 import { ENV, git } from "./support/fixture.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-extension-")));
@@ -135,7 +136,7 @@ test("session and agent bindings keep ticket contributions and hidden authoring 
   const ar = await w.ok(["submit", "--session", "a"], result("first"));
   const br = await w.ok(["submit", "--session", "b"], result("second"));
   await w.ok(["submit", "--session", "a", "--agent", "worker-1"], result("child"));
-  const wrong = await w.run(["submit", "--session", "b"], { version: 1, items: [{ ...result("wrong").items[0], revises: ar.refs.first }] });
+  const wrong = await w.run(["submit", "--session", "b"], { version: 1, items: [{ ...result("wrong").items[0], revises: ar.refs.first, change: change() }] });
   expect(wrong.code).toBe(1);
   const snapshot = await w.ok(["show", "--flow", a.flow]);
   expect(snapshot.stages.map((s: any) => [s.id, s.results.map((r: any) => r.id)])).toEqual([

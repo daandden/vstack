@@ -36,6 +36,10 @@ export function prose(s: string, cites?: Cites): string {
     .join("");
 }
 
+/** Turns `**words**` into strong text, also around inline code and links. */
+export const bold = (html: string) => html.replace(/<code>[^<]*<\/code>|<[^>]+>|\*\*((?:[^*<]|<code>[^<]*<\/code>|<a [^>]*>[^<]*<\/a>)+)\*\*/g,
+  (match, text?: string) => text ? `<strong>${text}</strong>` : match);
+
 export const withoutQuestionNumber = (caption: string) => caption.replace(/^Q\d+ · /, "");
 export const UNKNOWN_EXAMPLE = "Unrecorded example identity, theme, or viewport: unknown.";
 

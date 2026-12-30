@@ -114,7 +114,6 @@ test("stored flowcharts redraw with export step routes, boxed edge labels, and t
   try {
     const page = await context.newPage();
     await page.goto(`${opened.live.url}#${opened.stage}`);
-    await page.getByRole("button", { name: "Drawings", exact: true }).click();
     for (const [theme, background] of [["Light", [239, 241, 245]], ["Dark", [30, 30, 46]]] satisfies [string, [number, number, number]][]) {
       await setReaderTheme(page, theme);
       for (const name of Object.keys(sources)) {

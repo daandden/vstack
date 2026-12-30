@@ -1,6 +1,6 @@
 import { setReaderTheme } from "./support/reader-layout.ts";
 import { actThroughReader } from "./support/reader-agent.ts";
-import { question, round } from "./support/flow-page-fixture.ts";
+import { change, question, round } from "./support/flow-page-fixture.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -260,7 +260,7 @@ test("Metrics charts show exact data, baseline identity, keyboard values and liv
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
     cli(["submit"], [{
-      kind: "result", revises: seeded.refs.metrics, shape: "metrics", title: "Boundary measurements", workload: "One and one thousand observations", outcome: "Boundary proof only",
+      kind: "result", revises: seeded.refs.metrics, change: change(), shape: "metrics", title: "Boundary measurements", workload: "One and one thousand observations", outcome: "Boundary proof only",
       series: [{ ref: "main", label: "Main with a long benchmark configuration name and <script>literal text</script>", baseline: true }],
       measurements: [
         { ref: "large", name: "One thousand timing observations", unit: "ms", chart: "line", values: [{ series: "main", points: Array.from({ length: 1000 }, (_, x) => ({ x, y: x % 9 - 4 })) }] },

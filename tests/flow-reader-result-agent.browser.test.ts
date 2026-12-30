@@ -8,6 +8,7 @@ import type { Content } from "../plugin/skills/flow-page/scripts/host-api.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { ENV } from "./support/fixture.ts";
 import { actThroughReader } from "./support/reader-agent.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 test("the bridge navigates Results but offers no way to answer a quiz", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "quiz-agent-")));
@@ -43,7 +44,7 @@ test("the bridge navigates Results but offers no way to answer a quiz", async ()
     expect(cli(["show"]).learning.attempts).toEqual([]);
     cli(["submit"], [{ kind: "quiz-attempt", question: seeded.quizzes[0].questions[0], answer: "4" }]);
     await quiz.getByText(/Your answer: 4, right/).waitFor();
-    cli(["submit"], [{ kind: "result", revises: seeded.refs.quiz, shape: "quiz", title: "Practice", questions: [
+    cli(["submit"], [{ kind: "result", revises: seeded.refs.quiz, change: change(), shape: "quiz", title: "Practice", questions: [
       { ref: "sum", prompt: "Two plus three?", answer: { number: 5 }, explanation: "Three more makes five." },
     ] }]);
     await quiz.getByText(/Your answer: 4, right in revision 1/).waitFor();
@@ -58,8 +59,8 @@ test("the bridge navigates Results but offers no way to answer a quiz", async ()
     const docs = { kind: "result", ref: "notes", shape: "document", title: "Release notes", sections: [{ heading: "Release", blocks: [{ prose: "First draft." }] }], sources: ["Build manifest"] };
     const first = cli(["submit"], [table, docs, { kind: "result", ref: "demo", shape: "prototype", title: "Try a release", demo: { states: [{ name: "ready", label: "Ready" }, { name: "done", label: "Finished" }], start: "ready", actions: [{ name: "ship", label: "Try shipping", transitions: [{ from: ["ready"], to: "done" }] }] } },
       { kind: "result", ref: "radio", shape: "quiz", title: "Release practice", questions: [{ ref: "safe", prompt: "Choose a build", choices: [{ ref: "green", label: "Green build" }, { ref: "red", label: "Red build" }], answer: { choice: "green" }, explanation: "Choose a passing build." }] }]);
-    cli(["submit"], [{ ...docs, ref: undefined, revises: first.refs.notes, summary: "Second draft." }]);
-    cli(["submit"], [{ ...docs, ref: undefined, revises: first.refs.notes, summary: "Third draft." }]);
+    cli(["submit"], [{ ...docs, ref: undefined, revises: first.refs.notes, change: change(), summary: "Second draft." }]);
+    cli(["submit"], [{ ...docs, ref: undefined, revises: first.refs.notes, change: change(), summary: "Third draft." }]);
     await page.locator(`#${first.refs.times}`).waitFor({ state: "attached" });
     const open = async (ref: string) => {
       await page.goto(`${opened.live.url}#${first.refs[ref]}`);
@@ -71,17 +72,14 @@ test("the bridge navigates Results but offers no way to answer a quiz", async ()
     expect(await page.evaluate(() => (window as unknown as { flowReaderAgent: ReturnType<typeof createAgent> }).flowReaderAgent.snapshot().filter(entry => /^(Sort by |Filter|Clear$)/.test(entry.label ?? "")))).toEqual([]);
     expect(await rows.count()).toBe(2);
     await open("notes");
+    await page.getByRole("link", { name: "Read the whole document" }).waitFor();
+    await action("Read the whole document", "press");
     await page.getByText("Third draft.", { exact: true }).waitFor();
-    await action("Release", "setOpen", true);
     await action("Sources", "setOpen", true);
     expect(await page.getByText("Build manifest", { exact: true }).isVisible()).toBe(true);
-    await action("Compare revisions", "setOpen", true);
-    const snapshot = page.getByRole("combobox", { name: "Earlier snapshot" });
-    await snapshot.click();
-    const firstRevision = await page.getByRole("option", { name: /^Revision 1 · / }).innerText();
-    await page.keyboard.press("Escape");
-    await action("Earlier snapshot", "setValue", firstRevision);
-    await action("Open revision 1 →", "press");
+    await action("← back to what changed", "press");
+    await action("First version", "setOpen", true);
+    await action("Read the whole first version", "press");
     await page.locator(`#${first.refs.notes}-r1`).waitFor();
     await open("demo");
     await action("Try shipping", "press");

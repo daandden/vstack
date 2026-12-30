@@ -8,6 +8,7 @@ import { repoKey, scratchRoot } from "../plugin/skills/vstack-tmp/scripts/scratc
 import { ENV, git } from "./support/fixture.ts";
 import { editStoredFlow, storedFolder } from "./support/flow-store.ts";
 import { flowContent } from "./support/flow-client.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const FLOW_PAGE = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const FIXTURES = join(import.meta.dir, "fixtures", "flow-page-migrate");
@@ -417,7 +418,7 @@ test("an in-flight migrated Stage takes new contributions without changing old Q
   const updated = ok(run(w, ["submit"], { session: "continue", stdin: { version: 1, items: [
     { kind: "answer", question: "q-open", response: { status: "answered", picks: ["B"] } },
     { kind: "round", now: "The migrated Stage is ready for its next decision.", questions: [{ ref: "next", title: "What comes next?", brief: decisionBrief("What comes next"), description: "Continue the implementation.", needs: [{ need: "Decide whether the implementation can continue.", kind: "prose" }], options: [option("Proceed"), option("Stop")] }] },
-    { kind: "revise", result: "checks", add: [{ claim: "Browser checked", status: "confirmed", evidence: "browser", missing_proof: "none", consequence: "continue" }] },
+    { kind: "revise", result: "checks", change: change(), add: [{ claim: "Browser checked", status: "confirmed", evidence: "browser", missing_proof: "none", consequence: "continue" }] },
   ] } }));
   const snap = ok(run(w, ["show", "--flow", migrated.flow]));
   expect(snap.reading.historical).toEqual(retained.historical);

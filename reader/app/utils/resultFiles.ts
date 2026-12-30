@@ -1,5 +1,13 @@
 import type { Attachment, Block, ResultView } from '#flow/model.ts';
-import { inlineLinkLabel, size } from './format';
+import { esc, inline, inlineLinkLabel, size } from './format';
+
+/** Where the canonical copy of a Result is, and which revision of it the page captured. */
+export function canonicalSource({ canonical: c }: ResultView) {
+  if (!c) return '';
+  if ('file' in c) return ` from <code>${esc(c.file)}</code> at sha256 <code>${c.sha256.slice(0, 12)}</code>`;
+  if ('commit' in c) return ` from commit <code>${esc(c.commit.slice(0, 12))}</code>`;
+  return ` from ${inline(c.tracker)} at <code>${esc(c.revision)}</code>`;
+}
 
 function preview(a: Attachment) {
   return a.availability === 'captured' && (a.type === 'image' || a.type === 'video' || a.type === 'svg' || a.type === 'mermaid');

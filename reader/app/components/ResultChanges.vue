@@ -4,8 +4,9 @@ import { readerFolds } from "~/composables/navigation";
 import type { ResultView } from "~/utils/flow";
 import { difference, object, type Change, type ObjectValue } from "~/utils/difference";
 
-const props = defineProps<{ r: ResultView }>();
-const selected = shallowRef<number>();
+/** `from` fixes the earlier snapshot, for the page of that version. */
+const props = defineProps<{ r: ResultView; from?: number }>();
+const selected = shallowRef(props.from);
 const open = computed(() => readerFolds.has(`${props.r.anchor}-compare`));
 const earlier = computed(() => props.r.history.find(h => h.changed === selected.value) ?? props.r.history.at(-1)!);
 const label = (r: ResultView) => `Revision ${r.revision}${r.edit === undefined ? "" : ` · Edit ${r.edit}`}${r.captured ? ` · ${shortReadingTime(r.captured)}` : ""}`;
@@ -87,9 +88,9 @@ const changes = computed(() => {
 
 <template>
   <section :id="`${r.id}-changes`" class="revision-compare grid min-w-0 gap-1.5 text-small" :class="{ 'revision-compare-table': r.shape === 'table' }" :aria-label="`Changes to ${r.title}`" :data-expanded="open ? '' : undefined">
-    <ReaderFold :id="`${r.anchor}-compare`" label="Compare revisions" :count="`· ${r.history.length + 1}`" quiet>
+    <ReaderFold :id="`${r.anchor}-compare`" :label="from === undefined ? 'Compare revisions' : 'Compare with the current version'" :count="from === undefined ? `· ${r.history.length + 1}` : undefined" quiet>
       <div :id="anchor(earlier)" class="grid gap-1">
-      <div class="flex flex-wrap items-center gap-2">
+      <div v-if="from === undefined" class="flex flex-wrap items-center gap-2">
         <label class="compare-meta quiet" :for="`${r.id}-earlier`">Compare with</label>
         <ReaderSelect
           :id="`${r.id}-earlier`"

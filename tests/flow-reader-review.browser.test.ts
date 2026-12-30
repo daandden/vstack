@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import { card, picked, question, round } from "./support/flow-page-fixture.ts";
+import { card, change, picked, question, round } from "./support/flow-page-fixture.ts";
 import { actThroughReader } from "./support/reader-agent.ts";
 
 test("a review keeps the verdict, live repairs, evidence and proof outcomes separate at 400 px", async () => {
@@ -50,7 +50,7 @@ test("a review keeps the verdict, live repairs, evidence and proof outcomes sepa
     await row.press("Enter");
     expect(await row.getAttribute("aria-expanded")).toBe("true");
     const top = (await row.boundingBox())!.y;
-    cli(["submit"], { kind: "revise", result: saved.refs["review/save"], base: saved.revision, set: { repair: "fixed" } });
+    cli(["submit"], { kind: "revise", result: saved.refs["review/save"], change: change(), base: saved.revision, set: { repair: "fixed" } });
     await page.getByRole("button", { name: /Finding save.*fixed/, expanded: true }).waitFor();
     expect(await row.evaluate(el => document.activeElement === el)).toBe(true);
     expect((await row.boundingBox())!.y).toBeCloseTo(top, 0);

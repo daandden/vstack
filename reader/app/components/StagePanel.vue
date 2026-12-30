@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { readerFolds, stageCards, tab } from "~/composables/navigation";
+import { openDocument, readerFolds, stageCards, tab } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
 import { roundKey } from "~/utils/round";
+import { openedDocument } from "~/utils/document";
 import { stageView, type StageView } from "~/utils/flow";
 
 const { stage, separateResult } = defineProps<{ stage: StageView; separateResult?: string }>();
 const { flow, pickers } = useReaderState();
 const f = computed(() => flow.value!);
 const entries = computed(() => stageView(f.value, stage.id, stageCards.get(stage.id), pickers.value));
+const opened = computed(() => openedDocument(f.value, openDocument.value, stage.id));
 provide(roundKey, computed(() => entries.value.round));
 const earlier = computed(() => `${stage.id}-earlier`);
 const later = computed(() => `${stage.id}-later`);
@@ -26,6 +28,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
 
 <template>
   <section :id="stage.id" class="stage-view" :data-tab="stage.id" :data-state="stage.state" :hidden="tab !== stage.id" :aria-label="stage.label">
+    <WholeDocument v-if="opened" :opened="opened" />
     <p v-if="separateResult">{{ separateResult }}</p>
     <StageActions v-if="entries.work" :actions="entries.work.actions" />
     <section v-if="entries.history && (stage.meaning || entries.history.changes.length)" :id="`${stage.id}-meaning`" class="reader-card meaning" aria-label="What it means now">
@@ -97,6 +100,7 @@ const showHistoricalRounds = computed(() => roundCount(entries.value.earlierHist
   align-content: start;
   gap: var(--section-gap);
 }
+.stage-view:has(> .whole-document) > :not(.whole-document) { display: none; }
 .pending { display: flex; align-items: baseline; gap: var(--indent); min-block-size: var(--spacing-control); overflow-wrap: anywhere; }
 .pending .quiet { margin-inline-start: auto; flex: none; color: var(--color-peach); }
 .boundary { font-family: inherit; font-weight: normal; }

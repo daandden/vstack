@@ -2,7 +2,7 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/vue/popover";
 import { menuOrigin, nextReadingIndex, openMenu, singleKeys, shortcutEligible } from "~/composables/navigation";
 
-const { name, icon, hotkey } = defineProps<{ name: NonNullable<typeof openMenu.value>; icon: string; hotkey?: string }>();
+const { name, icon, hotkey, narrow } = defineProps<{ name: NonNullable<typeof openMenu.value>; icon: string; hotkey?: string; narrow?: boolean }>();
 const page = import.meta.client ? document.body : undefined;
 
 function toggle(open: boolean) {
@@ -31,7 +31,7 @@ function move(e: KeyboardEvent) {
     <PopoverTrigger :id="`flow-${name.toLowerCase()}`" class="menu-trigger" :aria-label="name" :title="hotkey ? `${name} (${hotkey})` : name" :aria-keyshortcuts="singleKeys ? hotkey : undefined">
       <span :class="icon" aria-hidden="true" />
     </PopoverTrigger>
-    <PopoverContent class="bar-menu" :data-menu="name" :aria-label="name" :container="page" :initial-focus="firstRow" :final-focus="() => menuOrigin" @keydown="move">
+    <PopoverContent class="bar-menu" :class="{ narrow }" :data-menu="name" :aria-label="name" :container="page" :initial-focus="firstRow" :final-focus="() => menuOrigin" @keydown="move">
       <div class="menu-body"><slot /></div>
       <p v-if="hotkey" class="menu-keys"><kbd>{{ singleKeys ? "j" : "↑" }}</kbd>{{ " " }}<kbd>{{ singleKeys ? "k" : "↓" }}</kbd> move · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close</p>
     </PopoverContent>
@@ -62,6 +62,7 @@ function move(e: KeyboardEvent) {
   color: var(--color-text);
 }
 .bar-menu[data-menu="Stages"] { inline-size: min(832px, 100vw - 2 * var(--spacing-gutter)); }
+.bar-menu.narrow { inline-size: min(430px, 100vw - 2 * var(--spacing-gutter)); }
 .bar-menu[data-menu="Reader"] { inline-size: min(340px, 100vw - 2 * var(--spacing-gutter)); }
 .bar-menu:not([data-menu="Reader"])::backdrop { inset-block-start: var(--bar); background: var(--color-base); opacity: 0.72; }
 .menu-body {

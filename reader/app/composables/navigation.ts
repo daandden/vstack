@@ -1,6 +1,7 @@
 import { useReaderState } from "~/composables/reader";
 import { savedState, saveReaderState } from "~/composables/reload";
 import type { PickerPresence } from "#flow/host-api.ts";
+import { documentAt, type OpenDocument } from "~/utils/document";
 
 export const current = ref<string>();
 export const openMenu = ref<"Stages" | "Contents" | "Reader">();
@@ -9,6 +10,9 @@ export const menuOrigin = shallowRef<HTMLElement>();
 export const singleKeys = ref(true);
 export const tab = ref("overview");
 export const stageCards = shallowReactive(new Map<string, string>());
+/** The Document that fills the page now, and where the reader was before it opened. */
+export const openDocument = shallowRef<OpenDocument>();
+let documentOrigin: { tab: string; y: number; current?: string; anchor?: string; top?: number; focusKey?: string } | undefined;
 export const readerFolds = shallowReactive(new Set<string>());
 
 export function setReaderFold(id: string, open: boolean) {
@@ -105,11 +109,16 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false, 
   }
   const f = useReaderState().flow.value;
   if (f?.stage.has(id)) stageCards.delete(id);
+  const whole = f && documentAt(f, id);
+  if (!whole) documentOrigin = undefined;
+  else if (!openDocument.value) documentOrigin = focus ? captureReadingPlace() : undefined;
+  openDocument.value = whole;
   const existing = findTarget(id);
   const question = f?.question.get(id) ?? f?.question.get(existing?.closest<HTMLElement>("[data-reading]")?.dataset.reading ?? "");
   if (question?.open && (!keepCard || !existing)) stageCards.set(question.stage, question.id);
   document.dispatchEvent(new CustomEvent("flow-reveal", { detail: id }));
   await nextTick();
+  if (whole && !findTarget(id)) id = whole.id;
   openReaderFolds(findTarget(id), true);
   await nextTick();
   const el = findTarget(id);
@@ -117,7 +126,7 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false, 
   const entering = tabOf(el) !== tab.value;
   const moved = entering || el.closest("[data-stop]")?.id !== current.value;
   await reveal(el);
-  if (entering && (el.dataset.tab !== undefined || el.closest("[data-stage-card]")?.getAttribute("data-reading") === el.id)) {
+  if (el.id === whole?.id || entering && (el.dataset.tab !== undefined || el.closest("[data-stage-card]")?.getAttribute("data-reading") === el.id)) {
     scrollTo({ top: 0, behavior: "instant" });
     keepSelectionAtCurrentScroll();
   } else bringIntoView(el);
@@ -128,6 +137,28 @@ export async function goTo(id: string, focus: boolean, replaceFragment = false, 
   if (replaceFragment) history.replaceState(null, "", `#${id}`);
   if (focus && moved && !replaceFragment) loadPendingReader();
   return true;
+}
+
+/** Goes back from a whole Document to where the reader was, or to the Result when the page opened on the Document. */
+export async function closeDocument() {
+  const opened = openDocument.value;
+  if (!opened) return;
+  const origin = documentOrigin;
+  if (!origin) {
+    await goTo(opened.result, true, true);
+    return;
+  }
+  openDocument.value = documentOrigin = undefined;
+  tab.value = origin.tab;
+  await nextTick();
+  current.value = origin.current;
+  history.replaceState(null, "", `#${origin.current ?? origin.tab}`);
+  scrollTo({ top: origin.y, behavior: "instant" });
+  const anchor = findTarget(origin.anchor ?? "");
+  if (anchor && origin.top !== undefined && shown(anchor)) restoreReadingAnchor({ el: anchor, top: origin.top });
+  const focus = origin.focusKey ? findFocus(origin.focusKey) : undefined;
+  if (focus) focusOn(focus);
+  keepSelectionAtCurrentScroll();
 }
 
 export async function applyReaderUpdate(change: () => void) {
@@ -141,6 +172,8 @@ export async function applyReaderUpdate(change: () => void) {
   const openEntry = wasActive ? stageCards.get(stage) ?? oldCard?.id : undefined;
   change();
   const updated = flow.value;
+  // A new version moves the text of a Document to its own view. Whoever was reading that text stays in it.
+  if (updated && updated !== previous && anchor && !openDocument.value) openDocument.value = documentAt(updated, anchor.el.id);
   const finished = wasActive && updated?.stage.get(stage)?.state === "finished";
   const answered = openEntry && previous?.question.get(openEntry)?.open && updated?.question.get(openEntry)?.open === false;
   if (answered) stageCards.delete(stage);
@@ -294,6 +327,7 @@ export function captureReadingPlace() {
   const focused = document.activeElement;
   return {
     stageCard: stageCards.get(tab.value),
+    document: openDocument.value?.id, documentOrigin,
     readerFolds: [...readerFolds],
     resultRevisions: Array.from(document.querySelectorAll("[data-result-revision]"), el => el.id),
     hash: location.hash, tab: tab.value, current: current.value, y: scrollY,
@@ -304,13 +338,16 @@ export function captureReadingPlace() {
 }
 
 export async function restoreReadingPlace(value: unknown): Promise<boolean> {
-  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", readerFolds: "list", resultRevisions: "list", stageCard: "string", focusKey: "string", focus: "string", selection: "number pair", anchor: "string", top: "number" });
+  const saved = savedState(value, { hash: "string", tab: "string", y: "number" }, { current: "string", openDetails: "list", folds: "list", readerFolds: "list", resultRevisions: "list", stageCard: "string", document: "string", documentOrigin: "record", focusKey: "string", focus: "string", selection: "number pair", anchor: "string", top: "number" });
   if (!saved || saved.hash !== location.hash) return false;
   if (!tabs().includes(saved.tab)) return false;
   tab.value = saved.tab;
   if (saved.stageCard) stageCards.set(saved.tab, saved.stageCard);
   for (const fold of saved.readerFolds ?? saved.openDetails ?? saved.folds ?? []) if (typeof fold === "string") setReaderFold(fold, true);
   if (saved.current !== undefined) current.value = saved.current;
+  const { flow } = useReaderState();
+  openDocument.value = flow.value && documentAt(flow.value, saved.document ?? saved.anchor ?? "");
+  documentOrigin = savedState(saved.documentOrigin, { tab: "string", y: "number" }, { current: "string", anchor: "string", top: "number", focusKey: "string" });
   await nextTick();
   const fragment = saved.hash.length > 1 ? decodeURIComponent(saved.hash.slice(1)) : "";
   const id = saved.anchor || fragment;
@@ -419,7 +456,10 @@ export function onKey(e: KeyboardEvent) {
     return;
   }
   if (openMenu.value) return;
-  if (e.key === "n") {
+  if (e.key === "Escape" && openDocument.value) {
+    e.preventDefault();
+    void closeDocument();
+  } else if (e.key === "n") {
     const f = flow.value;
     const items = f?.stage.has(tab.value) ? f.waiting.byStage.get(tab.value)?.items : f?.waiting.items;
     if (!items?.length) return;
@@ -450,6 +490,10 @@ export function onClick(e: MouseEvent) {
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const id = decodeURIComponent(a.getAttribute("href")!.slice(1));
   e.preventDefault();
+  if (a.hasAttribute("data-document-back")) {
+    void closeDocument();
+    return;
+  }
   if (location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);
   openMenu.value = undefined;
   void goTo(id, true, false, !!a.closest('[data-menu="Contents"]'));

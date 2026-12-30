@@ -28,7 +28,7 @@ export const scriptQuiz: ScreenFixture = f => {
 		worked: 'the upload ends with `PHASE_TYPE_COMPLETE` and both files show the same code.',
 	}, quiz);
 	f.send(flow, { kind: 'quiz-attempt', question: `quiz-${practice}-r1-design`, answer: 'design' }, { kind: 'quiz-attempt', question: `quiz-${practice}-r1-keys`, answer: 'two' });
-	f.send(flow, { ...quiz, revises: practice, questions: [design, { ...keys, answer: { choice: 'one' }, explanation: 'You changed to one key on 26 Nov.' }] });
+	f.send(flow, { ...quiz, revises: practice, change: { what: 'one PikPak key now does both jobs.', why: 'you chose it on 26 Nov.' }, questions: [design, { ...keys, answer: { choice: 'one' }, explanation: 'You changed to one key on 26 Nov.' }] });
 	f.finish(flow);
 	editStoredFlow(f.home, flow.flow, state => {
 		state.results[0]!.captured = '2026-11-26T02:57:00Z';

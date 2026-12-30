@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ENV, git } from "./support/fixture.ts";
 import { flowContent } from "./support/flow-client.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-private-canonical-")));
@@ -57,7 +58,7 @@ test("main and linked checkouts retain one shared Private canonical identity and
   ok(run(w, w.linked, ["bind", "--flow", opened.flow, "--stage", opened.stage]));
   writeFileSync(source, secondBytes);
   expect(read(w.linked).stages[0].results[0]).toEqual(first);
-  ok(run(w, w.linked, ["submit"], [doc({ revises: made.refs.domain })]));
+  ok(run(w, w.linked, ["submit"], [doc({ revises: made.refs.domain, change: change() })]));
   const revised = read(w.main).stages[0].results[0];
   expect(revised.id).toBe(first.id);
   expect(revised.revision).toBe(2);

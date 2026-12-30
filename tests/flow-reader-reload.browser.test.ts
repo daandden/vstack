@@ -8,6 +8,7 @@ import { ENV, git } from "./support/fixture.ts";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
 import { openProgress } from "./support/reader-layout.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 type Receipt = { flow: string; stage: string; revision: number; live: { state: string; url?: string; error?: string }; refs: Record<string, string> };
 type Versions = { revision: number; hostGeneration: string; readerGeneration: string };
@@ -115,7 +116,7 @@ test("generation swaps refresh unchanged content and restore the reading positio
     await closedChoices.locator(`#${seed.refs.prior}`).getByRole("button", { name: /^Q1 Retain the draft after replacement\?/ }).click();
     await choices.waitFor({ state: "hidden" });
     await page.goto(`${url}#${seed.refs.evidence}`);
-    cli(["submit"], { version: 1, items: [{ ...table, revises: seed.refs.evidence, summary: "A later captured revision." }] });
+    cli(["submit"], { version: 1, items: [{ ...table, revises: seed.refs.evidence, change: change(), summary: "A later captured revision." }] });
     await page.getByRole("paragraph").filter({ hasText: /^A later captured revision\.$/ }).waitFor();
     await page.getByRole("button", { name: /^Compare revisions/ }).click();
     await page.getByRole("link", { name: "Open revision 1 →" }).click();
@@ -126,8 +127,6 @@ test("generation swaps refresh unchanged content and restore the reading positio
     const context = page.getByRole("button", { name: /^Long reading context/ });
     await context.click();
     const longResult = page.locator(`#${seed.refs.context}`);
-    const evidenceSection = longResult.getByRole("button", { name: "Evidence", exact: true });
-    await evidenceSection.click();
     await page.evaluate(() => scrollTo(0, 1200));
     const position = await page.evaluate(() => ({ hash: location.hash, y: scrollY }));
     expect(position.y).toBe(1200);
@@ -204,7 +203,6 @@ test("generation swaps refresh unchanged content and restore the reading positio
     await Promise.all(reading.map(tab => tab.getByRole("status").filter({ hasText: notice }).waitFor({ timeout: 10_000 })));
     expect(navigations).toBe(1);
     expect(await historical.isVisible()).toBe(true);
-    expect(await evidenceSection.getAttribute("aria-expanded")).toBe("true");
     await Promise.all(waitingPages.map(async ({ waiting, colorScheme }) => {
       await waiting.getByRole("status").filter({ hasText: notice }).waitFor();
       await waiting.keyboard.press("h");

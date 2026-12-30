@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ENV, git } from "./support/fixture.ts";
 import { editStoredFlow, storedFolder } from "./support/flow-store.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 const EMPTY_GIT_CAPTURE = join(import.meta.dir, "support", "empty-git-capture.ts");
@@ -167,13 +168,13 @@ test("mixed publications keep declared order across Stages, refusal, replay, ans
     { id: second.refs.child, kind: "result", stage: b.stage, position: 4, publication: second.revision },
   ];
   expect(read()).toEqual({ historical: [], publications: expected });
-  const refused = run(["submit"], { ...at, session: "s-a", stdin: contribution(round(question("refused")), { kind: "revise", result: first.refs.r, base: 1, set: { title: "Stale" } }) });
+  const refused = run(["submit"], { ...at, session: "s-a", stdin: contribution(round(question("refused")), { kind: "revise", result: first.refs.r, change: change(), base: 1, set: { title: "Stale" } }) });
   expect(refused.code).toBe(1);
   expect(refused.stderr).toContain("conflict");
   expect(read().publications).toEqual(expected);
   const replay = ok(run(["submit"], { ...at, session: "s-b", stdin: contribution({ kind: "result", ref: "child", shape: "timeline", title: "Earlier draft", entries: [{ title: "Drafted earlier", time: "2000-01-01", outcome: "noted" }] }) }));
   expect(replay).toMatchObject({ repeated: true, refs: second.refs, revision: second.revision });
-  send("s-a", { kind: "answer", question: first.refs.one, response: { status: "answered", text: "Keep the first publication." }, reading: { outcome: "resolved", decision: "Keep publication order.", basis: "The words name that order." } }, { kind: "revise", result: first.refs.r, base: first.revision, set: { title: "Revised research" } });
+  send("s-a", { kind: "answer", question: first.refs.one, response: { status: "answered", text: "Keep the first publication." }, reading: { outcome: "resolved", decision: "Keep publication order.", basis: "The words name that order." } }, { kind: "revise", result: first.refs.r, change: change(), base: first.revision, set: { title: "Revised research" } });
   expect(read().publications).toEqual(expected);
   const last = send("s-a", round(question("three"), { ...question("again"), again: first.refs.one, brief: decisionBrief("the earlier choice", { again: "Reconsider the earlier reading in light of the revised report." }) }));
   expect(last.ask.questions.map((q: any) => q.id)).toEqual([last.refs.three, last.refs.again]);
@@ -290,18 +291,18 @@ test("a focused revision changes one Result entry, and a stale edit of the same 
   const base = made.revision;
   const stored = () => ok(run(["show", "--flow", a.flow], at)).stages[0].results.find((r: any) => r.id === rid);
 
-  ok(run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: `${rid}/one`, base, set: { blocking: false } }) }));
+  ok(run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: `${rid}/one`, change: change(), base, set: { blocking: false } }) }));
   expect(stored().entries[0]).toMatchObject({ title: "Finding one", blocking: false, impact: "Users see one.", evidence: "one.ts:1" });
 
   const before = observed(w.home);
-  const stale = run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: `${rid}/one`, base, set: { impact: "Users see a stale edit." } }) });
+  const stale = run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: `${rid}/one`, change: change(), base, set: { impact: "Users see a stale edit." } }) });
   expect(stale.code).toBe(1);
   expect(JSON.parse(stale.stdout)).toMatchObject({ ok: false, diagnostics: expect.any(Array) });
   expect(stale.stderr).toContain("conflict");
   expect(observed(w.home)).toEqual(before);
 
-  ok(run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: `${rid}/two`, base, set: { action: "Ship two." } }) }));
-  ok(run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: rid, add: [card("three")] }) }));
+  ok(run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: `${rid}/two`, change: change(), base, set: { action: "Ship two." } }) }));
+  ok(run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: rid, change: change(), add: [card("three")] }) }));
   const after = stored();
   expect(after.entries.map((e: any) => [e.id, e.title, e.blocking, e.action])).toEqual([
     [`${rid}/e1`, "Finding one", false, "Fix one."],
@@ -310,7 +311,7 @@ test("a focused revision changes one Result entry, and a stale edit of the same 
   ]);
   expect(after.entries[1].changed).toBeGreaterThan(after.entries[0].changed);
 
-  const invalid = run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: `${rid}/two`, base: ok(run(["show", "--flow", a.flow], at)).revision, set: { blocking: "yes" } }) });
+  const invalid = run(["submit"], { ...at, session: "s-a", stdin: contribution({ kind: "revise", result: `${rid}/two`, change: change(), base: ok(run(["show", "--flow", a.flow], at)).revision, set: { blocking: "yes" } }) });
   expect(invalid.code).toBe(1);
   expect(invalid.stderr).toContain("blocking");
 });

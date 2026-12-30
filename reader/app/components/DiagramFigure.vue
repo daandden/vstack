@@ -2,7 +2,7 @@
 import { useMediaQuery } from "@vueuse/core";
 import type { DiagramGroup } from "~/utils/diagram-parts";
 import { figureView, type Legend } from "~/utils/diagram-grid";
-import { keepPlaceNow } from "~/composables/navigation";
+import { keepPlaceNow, readingAnchor, restoreReadingAnchor } from "~/composables/navigation";
 import { derivePele, drawMermaid } from "~/utils/diagram";
 import type { Attachment } from "~/utils/flow";
 
@@ -15,6 +15,7 @@ const parts = shallowRef<DiagramGroup[]>();
 const view = inject(figureView, undefined);
 const legend = view?.legend ?? shallowRef<Legend>([]);
 const rows = shallowRef(false);
+const columns = shallowRef(false);
 const name = computed(() => props.a?.caption ?? props.name);
 const mode = ref<"pending" | "drawn" | "image" | "mask" | "failed">("pending");
 const error = ref("");
@@ -52,11 +53,15 @@ async function draw() {
       mode.value = drawn;
       return;
     }
+    const place = readingAnchor();
     parts.value = drawn.parts;
+    columns.value = !!drawn.columns;
     rows.value = !!drawn.rows;
     legend.value = drawn.legend ?? [];
     if (parts.value) {
       mode.value = "drawn";
+      await nextTick();
+      restoreReadingAnchor(place);
       return;
     }
     await nextTick();
@@ -98,7 +103,7 @@ watch([() => props.source, src, narrow, () => props.a?.focus?.join("\n"), () => 
   </span>
   <p v-else-if="mode === 'failed'" class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span class="font-semibold text-flow-red">Diagram unavailable</span> {{ error }}</p>
   <div v-else-if="parts" class="diagram w-full" role="img" :aria-label="name" tabindex="-1" @keydown.stop>
-    <DiagramParts :groups="parts" />
+    <DiagramParts :groups="parts" :columns="columns" />
   </div>
   <div v-else ref="host" class="diagram rounded-md bg-flow-muted px-3 py-2.5" :class="{ 'diagram-rows': rows, 'diagram-grid': legend.length }" role="img" :aria-label="name" :aria-busy="mode === 'pending'" :data-render="mode" :data-fit="fit ? '' : undefined" :tabindex="fit ? -1 : 0" @keydown="!fit && ($event.stopPropagation(), pan($event))" />
   <FigureLegend v-if="!view && legend.length" :entries="legend" class="mt-1" />

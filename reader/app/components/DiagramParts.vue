@@ -1,30 +1,33 @@
 <script setup lang="ts">
 import type { DiagramGroup } from "~/utils/diagram-parts";
 
-defineProps<{ groups: DiagramGroup[] }>();
+defineProps<{ groups: DiagramGroup[]; columns?: boolean }>();
 </script>
 
 <template>
-  <div class="paths">
-    <template v-for="group in groups" :key="group.id">
+  <div class="paths" :class="{ columns }">
+    <div v-for="group in groups" :key="group.id" class="group">
       <strong v-if="group.title">{{ group.title }}</strong>
       <ol :class="{ notes: group.notes }">
         <li v-for="part in group.parts" :key="part.id">
           <div class="part" :data-figure-node="group.notes ? undefined : ''" :data-role="part.role">
-            <span>{{ part.label }}</span>
+            <span v-html="inline(part.label)" />
             <span v-if="part.detail" class="detail">{{ part.detail }}</span>
             <span v-for="(branch, i) in part.branches" :key="i" class="detail">→ {{ branch }}</span>
           </div>
           <div v-if="part.next" class="arrow" :class="{ labelled: part.next.text, dashed: part.next.dashed }" :data-role="part.next.role">{{ part.next.text }}</div>
         </li>
       </ol>
-    </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .paths { display: grid; gap: var(--spacing-3); text-wrap: wrap; overflow-wrap: anywhere; }
-strong, .part > :first-child { font-weight: var(--font-weight-semibold); }
+.columns { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 24px; }
+.group { display: contents; }
+.columns > .group { display: grid; align-content: start; gap: 6px; }
+strong, .part:has(> .detail) > :first-child { font-weight: var(--font-weight-semibold); }
 ol { list-style: none; }
 .paths ol:not(.notes) li:has(> .part:last-child) + li { margin-block-start: 18px; }
 .part { display: grid; background: var(--color-mantle); border: 1px solid var(--ink, var(--color-surface1)); border-radius: 6px; padding: var(--spacing-2) var(--spacing-3); }

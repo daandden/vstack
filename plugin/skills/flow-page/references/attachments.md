@@ -21,7 +21,7 @@ Every question figure and option preview also declares `kind`, as [Reader needs 
 
 ## Captured revisions
 
-The script reads an attachment's file once, when you submit it, and stores its bytes in the Flow under their sha256. A `{ file }` canonical link records the file's sha256 at that time. Editing a source file later changes nothing on the page. To show the new content, submit the Result again with `revises`.
+The script reads an attachment's file once, when you submit it, and stores its bytes in the Flow under their sha256. A `{ file }` canonical link records the file's sha256 at that time. Editing a source file later changes nothing on the page. To show the new content, submit the Result again with `revises` and a `change`.
 
 In Private mode, `{ file }` can also reference a regular file in the owning project's shared `<git common directory>/vstack/domain/`. Use its absolute path from either the main checkout or a linked worktree. The stored canonical root is `vstack-domain`, with a domain-relative path and sha256. Later `revises` submissions resolve that identity without changing the working directory. This records the path and hash, not the private file's contents. It admits neither other repository metadata nor new attachment paths. Existing approval requirements still apply before publishing private content.
 

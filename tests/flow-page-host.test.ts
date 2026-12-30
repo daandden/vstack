@@ -8,6 +8,7 @@ import { copyTree } from "./support/copy-tree.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { pendingDatabase, seedStoredComments, storedFolder } from "./support/flow-store.ts";
 import { installFlowRuntimePackage } from "./support/flow-runtime-package.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 import { flowUrl, secrets } from "../plugin/skills/flow-page/scripts/live.ts";
 import { newFlow, openStage } from "../plugin/skills/flow-page/scripts/model.ts";
@@ -246,8 +247,8 @@ test("the host exposes the same cross-Stage publication sequence with in-place h
   const ids = [first.refs.first, second.refs.research, third.refs.last];
   expect(model.reading.publications.map((b: any) => b.id)).toEqual(ids);
   ok(run(["submit"], w, { session: "author-a", stdin: contribution({ kind: "answer", question: first.refs.first, response: { status: "answered", picks: ["A"], text: "Keep the evidence." } }) }));
-  ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "result", revises: second.refs.research, shape: "cards", title: "Revised research", entries: [{ title: "Updated finding", label: "fact", blocking: false, impact: "Clarifies the choice", action: "Continue reading", evidence: "New evidence" }] }) }));
-  ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "revise", result: second.refs.research, base: ok(run(["show", "--flow", a.flow], w)).revision, set: { title: "Focused clarification" } }) }));
+  ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "result", revises: second.refs.research, change: change(), shape: "cards", title: "Revised research", entries: [{ title: "Updated finding", label: "fact", blocking: false, impact: "Clarifies the choice", action: "Continue reading", evidence: "New evidence" }] }) }));
+  ok(run(["submit"], w, { session: "author-b", stdin: contribution({ kind: "revise", result: second.refs.research, change: change(), base: ok(run(["show", "--flow", a.flow], w)).revision, set: { title: "Focused clarification" } }) }));
   const current = await contentOf(url);
   expect(current.reading).toEqual(model.reading);
   expect(askedIn(current, first.refs.first).answer.response.text).toBe("Keep the evidence.");

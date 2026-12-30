@@ -1,7 +1,8 @@
 import type { PickerPresence } from "#flow/host-api.ts";
 import { missingAnswer } from "./answerHistory";
+import { documentPage, headingsOf, isDocument, openedDocument, type OpenDocument } from "./document";
 import { finishedSections, questionRow, type FinishedSections } from "./finished";
-import { blockLabel, foldedQuestionOutcome, isDecided, stageView, stageWorkName, type Flow, type QuestionView, type ReadingBlock, type ReadingSection, type StageView } from "./flow";
+import { blockLabel, foldedQuestionOutcome, isDecided, stageView, stageWorkName, type Flow, type QuestionView, type ReadingBlock, type ReadingSection, type ResultView, type StageView } from "./flow";
 import { isOver, overviewFor, plannedSteps, standingOf } from "./overview";
 import { reportedQuestion } from "./round";
 
@@ -120,6 +121,11 @@ function entryRow(flow: Flow, block: ReadingBlock): MenuRow[] {
   return [{ id: q.id, number: `Q${q.q}`, label: q.title, outcome: foldedQuestionOutcome(q), state: isDecided(q) ? q.answer.state : "unknown" }];
 }
 
+function headingRows(version: ResultView, r = version): MenuGroup[] {
+  const { label } = documentPage(r, version);
+  return [{ name: label, label, rows: headingsOf(version) }];
+}
+
 /** The parts of a Stage in the order in which the page shows them. */
 function stageContents(flow: Flow, stage: StageView, pickers: PickerPresence[]): MenuGroup[] {
   const view = stageView(flow, stage.id, undefined, pickers);
@@ -151,13 +157,19 @@ function stageContents(flow: Flow, stage: StageView, pickers: PickerPresence[]):
     if (history.historical) groups.push(...finishedRows(flow, history.historical));
     if (history.published) groups.push(...finishedRows(flow, history.published));
   } else add("Earlier in this Stage", sectionRows(flow, [...view.earlierHistorical, ...view.earlierPublished]), "Earlier in this Stage");
-  if (card && !question) add("Latest", entryRow(flow, card));
+  if (card && !question) {
+    add("Latest", entryRow(flow, card));
+    const result = stage.results.find(r => r.id === card.id);
+    if (result && !result.history.length && isDocument(result)) groups.push(...headingRows(result));
+  }
   add("Later in this Stage", view.later.flatMap(({ block }) => entryRow(flow, block)), "Later in this Stage");
   return groups;
 }
 
-export function contentsMenu(flow: Flow, tab: string, pickers: PickerPresence[], changed: number): MenuGroup[] {
+export function contentsMenu(flow: Flow, tab: string, pickers: PickerPresence[], changed: number, document?: OpenDocument): MenuGroup[] {
   const stage = flow.stage.get(tab);
+  const opened = openedDocument(flow, document, tab);
+  if (opened) return headingRows(opened.version, opened.r);
   if (stage) return stageContents(flow, stage, pickers);
   if (tab !== "topics") return overviewContents(flow, changed);
   const older = "Older entries, order not recorded";

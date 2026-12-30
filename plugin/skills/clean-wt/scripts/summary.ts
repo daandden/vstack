@@ -100,6 +100,11 @@ const STOP_MESSAGES = {
   verification: "The cleanup stopped before verification finished.",
   other: "The cleanup stopped early.",
 } as const;
+const REVISION_REASONS = {
+  running: "Cleanup finished another step.",
+  picking: "Some checkouts wait for your pick.",
+  finished: "Cleanup finished.",
+} as const;
 
 const DOCUMENT_INLINE_MARKUP = /`[^`]+`|\[@[a-z0-9][a-z0-9-]*\]|\[[^\]]*\]\([^)\s]*\)/;
 
@@ -372,7 +377,10 @@ function render(records: Records, directory: string, revises?: string) {
     shape: "document", title: "Checkout cleanup",
   };
   const sections: Section[] = [];
-  const contribution = (summary: string) => ({ version: 1, items: [{ ...result, summary, sections }] });
+  const why = records.stop ? STOP_MESSAGES[records.stop] : REVISION_REASONS[records.phase];
+  const contribution = (summary: string) => ({
+    version: 1, items: [{ ...result, summary, ...(revises ? { change: { what: `The summary now reads “${summary}”.`, why } } : {}), sections }],
+  });
   const inventory = readInventory(directory, records.inventory);
   if (!inventory) {
     sections.push({ heading: "Inventory", blocks: [{ prose: "No checkout counts are available." }] });

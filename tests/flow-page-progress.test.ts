@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { flowPageFixture, contribution, round, question, questionOf, PNG, attachment } from "./support/flow-page-fixture.ts";
+import { attachment, change, contribution, flowPageFixture, PNG, question, questionOf, round } from "./support/flow-page-fixture.ts";
 
 const { run, openFlow, submit, show, observed, put, bytesOf } = flowPageFixture();
 
@@ -311,14 +311,14 @@ test("a demo Result is revised like any Result: its header changes, it takes no 
   openFlow("s-1", "prototype");
   const first = submit("s-1", demo()).json;
   const id = first.refs.demo;
-  const renamed = submit("s-1", { kind: "revise", result: id, base: first.revision, set: { title: "Cart limit, renamed" } });
+  const renamed = submit("s-1", { kind: "revise", result: id, change: change(), base: first.revision, set: { title: "Cart limit, renamed" } });
   expect(renamed.stderr).toBe("");
   const before = observed();
-  const add = submit("s-1", { kind: "revise", result: id, add: [{ cells: ["x"] }] });
+  const add = submit("s-1", { kind: "revise", result: id, change: change(), add: [{ cells: ["x"] }] });
   expect(add.code).toBe(1);
   expect(add.stderr).toContain(id);
   expect(observed()).toEqual(before);
-  const again = submit("s-1", demo({ states: [{ name: "browsing", label: "Shopping" }, { name: "full", label: "Cart full" }, { name: "paid", label: "Paid" }] }, { revises: id }));
+  const again = submit("s-1", demo({ states: [{ name: "browsing", label: "Shopping" }, { name: "full", label: "Cart full" }, { name: "paid", label: "Paid" }] }, { revises: id, change: change() }));
   expect(again.stderr).toBe("");
   const res = show(first.flow).stages[0].results[0];
   expect(res.revisions.map((x: any) => x.revision)).toEqual([1, 2]);
@@ -502,9 +502,9 @@ test("a Comparison or Metrics Result takes a new revision with revises, and earl
   openFlow("s-1");
   const first = submit("s-1", metrics("m"), cmpWith(() => {})()[0]).json;
   const before = observed();
-  expect(submit("s-1", { kind: "revise", result: first.refs.m, add: [{ cells: ["x"] }] }).code).toBe(1);
+  expect(submit("s-1", { kind: "revise", result: first.refs.m, change: change(), add: [{ cells: ["x"] }] }).code).toBe(1);
   expect(observed()).toEqual(before);
-  const next = metrics("m", { revises: first.refs.m, outcome: "Rerun: no measurable difference." });
+  const next = metrics("m", { revises: first.refs.m, change: change(), outcome: "Rerun: no measurable difference." });
   const r = submit("s-1", next);
   expect(r.stderr).toBe("");
   const res = show(first.flow).stages[0].results.find((x: any) => x.id === first.refs.m);

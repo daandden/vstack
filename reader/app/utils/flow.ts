@@ -4,6 +4,7 @@ import type { Content, Observations } from "#flow/host-api.ts";
 import { currentStop, mergeWaiting, stageWorkName, waitingQuestion } from "#flow/reader-attention.ts";
 import { inline, SHAPE_LABELS, shortReadingTime, TASK_LABELS } from "./format";
 import { statusLine, type ReadFailure } from "./page";
+import { headingsOf, isDocument } from "./document";
 import { activeQuiz } from "./quiz";
 import { quizId } from "#flow/quiz.ts";
 import { decisionNumber, missingAnswer, standingDecisions } from "./answerHistory";
@@ -67,6 +68,10 @@ export function flowOf({ next, reading, ...content }: Content) {
     if (result.quiz) {
       for (const suffix of ['changes', 'compare', 'compare-toggle', 'earlier']) aliases.set(`${result.id}-${suffix}`, result.id);
       for (const old of result.history) aliases.set(`${result.id}-changes-${old.changed}`, result.id);
+    }
+    if (isDocument(result)) {
+      for (const version of [result, ...result.history]) for (const { id } of headingsOf(version)) aliases.set(`${id}-row`, id);
+      for (const suffix of ["changes", "compare", "compare-toggle", "earlier"]) aliases.set(`${result.id}-${suffix}`, result.id);
     }
     if (!result.metrics && !hasRows(result)) continue;
     for (const version of [result, ...result.history]) {
@@ -195,7 +200,7 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
   const status = statusLine({
     ...failure, closed,
     stoppedSession: stopped && { sentence: stoppedSession(stopped.stop) },
-    blocker: blocker && { sentence: blocker.text },
+    blocker: blocker && { sentence: blocker.text, user: !!blocker.user },
     quiz: !!owner?.results.some(r => activeQuiz(r, pickers) !== undefined),
     question: question && {
       sentence: flow.rounds.get(question.round)?.now, verdict: review ? undefined : owner?.status?.verdict, reading, picker: picker?.q,
@@ -205,7 +210,7 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
     review,
     working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
     reopened,
-    invitation: !!latest && (!!latest.demo || !!latest.rows || !!mediaSection(latest)),
+    invitation: !!latest && (!!latest.demo || !!latest.rows || isDocument(latest) || !!mediaSection(latest)),
     finished: owner?.state !== "finished" ? undefined
       : !stage && shippedOn(flow) ? { shipped: shippedOn(flow), sentence: owner.result ?? owner.status?.sentence } : finishedStatus(owner),
   });
@@ -393,7 +398,7 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
   return {
     card,
     round,
-    showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.quiz || r.script || r.shape === "code" || hasRows(r))),
+    showsResultStatus: !!card && flow.stage.get(stage)?.results.some(r => r.id === card.id && (r.review || r.quiz || r.script || r.shape === "code" || isDocument(r) && !flow.waiting.count || hasRows(r))),
     answers, older, timelines, additional, work: blocks.work,
     singleAnswer: blocks.singleAnswer,
     unanswered,
@@ -494,7 +499,7 @@ export function changesSinceVisit(flow: Flow, seen: Visit): VisitRow[] {
       const prior = Number(seen.blocks[id]);
       const version = !isNew && (result.history.find(h => h.changed === prior) ?? result.history.at(-1));
       const name = result.label ?? SHAPE_LABELS[result.shape];
-      return [{ ...row, order: 0, text: `${name} ${isNew && result.corrects.length ? "corrected" : word}`, href: version ? `#${id}-changes-${version.changed}` : row.href }];
+      return [{ ...row, order: 0, text: `${name} ${isNew && result.corrects.length ? "corrected" : word}`, href: version && !(isDocument(result) && result.changes?.length) ? `#${id}-changes-${version.changed}` : row.href }];
     }
     const q = flow.question.get(id);
     if (q) return [{ ...row, order: 3, text: `${stage!.label} Q${q.q} ${isDecided(q) ? "answered" : q.retired ? "taken back" : "asked"}`, state: isDecided(q) ? q.answer.state : "unknown" }];

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const proof = process.env.FLOW_READER_EVIDENCE;
@@ -56,7 +57,7 @@ test("all Results retain compact themed rendering, learning progress and isolate
       { kind: "result", ref: "demo", shape: "prototype", title: "Declarative demo", demo: { values: [{ name: "items", label: "Items", initial: 0 }], states: [{ name: "ready", label: "Ready", description: "You can add an item." }, { name: "full", label: "Full" }], start: "ready", actions: [{ name: "add", label: "Add item", transitions: [{ from: ["ready"], to: "full", set: { items: { add: 1 } } }] }] } },
       { kind: "result", ref: "artifact", shape: "prototype", title: "Isolated artifact", artifact: "app" },
     ]);
-    cli(["submit"], [{ kind: "result", revises: seeded.refs.cards, shape: "cards", title: "Cards", entries: [{ ...finding, location: undefined, impact: "Returning readers keep their answers." }] }]);
+    cli(["submit"], [{ kind: "result", revises: seeded.refs.cards, change: change(), shape: "cards", title: "Cards", entries: [{ ...finding, location: undefined, impact: "Returning readers keep their answers." }] }]);
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));

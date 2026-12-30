@@ -7,6 +7,7 @@ import { chromium, type Page } from "playwright-core";
 import { ENV, git } from "./support/fixture.ts";
 import { actThroughReader } from "./support/reader-agent.ts";
 import { editStoredFlow } from "./support/flow-store.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "plugin", "skills", "flow-page", "scripts", "flow-page.ts");
 
@@ -65,7 +66,6 @@ test("eight parked readers release HTTP/1.1 capacity and retain their place thro
       await Bun.sleep(750);
       await route.fulfill({ response });
     });
-    await selected.getByRole("region", { name: "Earlier evidence", exact: true }).getByRole("button", { name: "Context", exact: true }).click();
     const endViewport = await selected.locator(`#${seed.refs.selected}`).evaluate((el) => Math.ceil(
       document.documentElement.scrollHeight - (el.getBoundingClientRect().top + scrollY)
       + parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart) + 6,
@@ -96,7 +96,7 @@ test("eight parked readers release HTTP/1.1 capacity and retain their place thro
     const updates = readers.map((p) => p.waitForResponse(async (response) =>
       new URL(response.url()).pathname.endsWith("/content") && (await response.json()).revision > seed.revision, { timeout: 6000 }));
     const updated = cli(["submit"], { version: 1, items: [
-      { kind: "result", revises: seed.refs.before, shape: "document", title: "Expanded earlier evidence", sections: [{ heading: "Context", blocks: [{ prose: "Expanded reading context. ".repeat(400) }] }] },
+      { kind: "result", revises: seed.refs.before, change: change(), shape: "document", title: "Expanded earlier evidence", sections: [{ heading: "Context", blocks: [{ prose: "Expanded reading context. ".repeat(400) }] }] },
     ] });
     const responses = await Promise.all(updates);
     for (const response of responses) {
@@ -104,7 +104,7 @@ test("eight parked readers release HTTP/1.1 capacity and retain their place thro
       expect(model.revision).toBe(updated.revision);
       expect(model.stages.flatMap((stage: any) => stage.results).find((result: any) => result.id === seed.refs.before).title).toBe("Expanded earlier evidence");
     }
-    await selected.waitForFunction((previous) => scrollY > previous, scroll);
+    await selected.waitForFunction((previous) => scrollY !== previous, scroll);
     expect(selected.url()).toBe(address);
     expect(await selected.evaluate(() => document.activeElement?.id)).toBe(focus);
     expect(await indexedStop(selected)).toBe(`#${seed.refs.selected}`);
@@ -318,7 +318,7 @@ test("typing holds new questions and outside fragment navigation, then applies o
     await page.goto(`${opened.live.url}#${seed.refs.lesson}`);
     await addEditor();
     await input.fill("My longer draft");
-    submit(opened.stage, [{ ...documentResult("expanded-reading", 500), revises: seed.refs.reading }]);
+    submit(opened.stage, [{ ...documentResult("expanded-reading", 500), revises: seed.refs.reading, change: change() }]);
     await renderedUpdate(page, opened.stage, "expanded-reading");
     const typing = await pagePosition(page);
     submit(opened.stage, [{ kind: "round", now: "The reader shows the latest available route evidence.", questions: [question("before-fragment", "Question before outside fragment")] }]);
@@ -455,14 +455,13 @@ test("a shorter revision keeps the last Result at the same reading position", as
   try {
     const tail = page.locator(`#${seed.refs.tail}`);
     await page.goto(`${opened.live.url}#${seed.refs.tail}`);
-    await tail.getByRole("button", { name: "Reading context" }).click();
     await tail.evaluate(el => el.scrollIntoView());
     const top = (await tail.boundingBox())!.y;
     submit(opened.stage, [{
-      kind: "result", revises: seed.refs.tail, shape: "document", title: "Shorter evidence",
+      kind: "result", revises: seed.refs.tail, change: change(), shape: "document", title: "Shorter evidence",
       sections: [{ heading: "Reading context", blocks: [{ prose: "Only this line remains." }] }],
     }]);
-    await tail.getByText("Only this line remains.").waitFor();
+    await tail.getByText("What changed:").waitFor();
     expect((await tail.boundingBox())!.y).toBeCloseTo(top, 0);
   } finally {
     await f.close();

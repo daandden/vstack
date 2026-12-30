@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
-import { question, round } from "./support/flow-page-fixture.ts";
+import { change, question, round } from "./support/flow-page-fixture.ts";
 
 test("a quiz follows the picker without blocking work or hiding real requests", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-practice-")));
@@ -43,7 +43,7 @@ test("a quiz follows the picker without blocking work or hiding real requests", 
     await status.filter({ hasText: "Checking the report." }).waitFor();
     expect(cli(["show"]).learning.attempts).toEqual([]);
     cli(["submit"], { kind: "quiz-attempt", question: build, answer: "first" });
-    cli(["submit"], { ...quiz, revises: sent.quizzes[0].result, questions: [{ ...choice, answer: { choice: "second" }, explanation: "The report changed on Monday." }] });
+    cli(["submit"], { ...quiz, revises: sent.quizzes[0].result, change: change(), questions: [{ ...choice, answer: { choice: "second" }, explanation: "The report changed on Monday." }] });
     await page.getByText(/Your answer, now wrong/).waitFor();
     expect(await page.getByText("The report changed on Monday.").isVisible()).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(400);

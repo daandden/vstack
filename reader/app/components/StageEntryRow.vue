@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readerFolds } from "~/composables/navigation";
 import { useReaderState } from "~/composables/reader";
 import { foldedQuestionOutcome, type ReadingBlock } from "~/utils/flow";
 
@@ -28,7 +29,7 @@ const label = computed(() => {
 </script>
 
 <template>
-  <ReaderFold :id="`${block.id}-row`" :label="label" :count="result && !finished ? `${SHAPE_LABELS[result.shape]} · revision ${result.revision}` : summary"
+  <ReaderFold :id="`${block.id}-row`" :label="label" :count="result && !finished ? `${SHAPE_LABELS[result.shape]} · revision ${result.revision}` : readerFolds.has(`${block.id}-row`) ? undefined : summary"
     :class="{ 'finished-row': finished }">
     <template v-if="finished" #chevron="{ open }"><span class="arrow" aria-hidden="true">{{ open ? '⌄' : '›' }}</span></template>
     <template v-if="question" #label><span class="row-number">Q{{ question.q }}</span>{{ title }}</template>

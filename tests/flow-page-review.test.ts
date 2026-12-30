@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { card, contribution, flowPageFixture } from "./support/flow-page-fixture.ts";
+import { card, change, contribution, flowPageFixture } from "./support/flow-page-fixture.ts";
 import { editStoredFlow } from "./support/flow-store.ts";
 
 const f = flowPageFixture();
@@ -29,7 +29,7 @@ test("a repair can advance independently of a proof, without replacing the findi
   refused(review(entry, { proofs: { ...proofs, entries: [{ ...proofs.entries[0], failure: undefined }] } }), "failure");
   const saved = f.submit(session, review(entry, { proofs }));
   expect(saved.code).toBe(0);
-  const update = { kind: "revise", result: saved.json.refs["review/save"], base: saved.json.revision, set: { repair: "fixed" } };
+  const update = { kind: "revise", result: saved.json.refs["review/save"], change: change(), base: saved.json.revision, set: { repair: "fixed" } };
   refused({ ...update, set: { repair: "passed" } }, "repair");
   expect(f.submit(session, update).code).toBe(0);
   const result = f.show(flow).stages[0].results[0];
@@ -46,11 +46,11 @@ test("a suggestion needs no repair state until it blocks, and old findings stay 
   expect(result.proofs).toBeUndefined();
   expect(result.entries[0].diff).toBeUndefined();
   expect(result.entries[0].repair).toBeUndefined();
-  refused({ kind: "revise", result: saved.json.refs["review/save"], base: saved.json.revision, set: { blocking: true } }, "repair");
-  refused({ kind: "revise", result: saved.json.refs.review, add: [{ ...finding, ref: "other" }] }, "repair");
+  refused({ kind: "revise", result: saved.json.refs["review/save"], change: change(), base: saved.json.revision, set: { blocking: true } }, "repair");
+  refused({ kind: "revise", result: saved.json.refs.review, change: change(), add: [{ ...finding, ref: "other" }] }, "repair");
   editStoredFlow(f.home, flow, s => { s.results[0].entries[0].blocking = true; });
   expect(f.show(flow).stages[0].results[0].entries[0].repair).toBeUndefined();
-  expect(f.submit(session, { kind: "revise", result: saved.json.refs["review/save"], base: saved.json.revision, set: { repair: "not-started" } }).code).toBe(0);
+  expect(f.submit(session, { kind: "revise", result: saved.json.refs["review/save"], change: change(), base: saved.json.revision, set: { repair: "not-started" } }).code).toBe(0);
 });
 
 test("an excerpt marks exactly one source line, never a missing trailing line or a diff", () => {

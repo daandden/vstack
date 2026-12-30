@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
 import { linkedQuestion, linkedResults } from "./support/result-links.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 test("whole Results link to question headers both ways while entries and earlier revisions stay precise", async () => {
@@ -29,7 +30,7 @@ test("whole Results link to question headers both ways while entries and earlier
     const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", "Whole Result navigation", "--skill", "grill-me"]);
     if (!opened.live.url) throw new Error(`Reader host unavailable: ${JSON.stringify(opened.live)}`);
     const sent = cli(["submit"], [...linkedResults(), { kind: "round", now: "Local reconnect evidence is ready to review.", questions: [linkedQuestion()] }]);
-    cli(["submit"], [{ ...linkedResults()[0], revises: sent.refs.document, summary: "Current evidence" }]);
+    cli(["submit"], [{ ...linkedResults()[0], revises: sent.refs.document, change: change(), summary: "Current evidence" }]);
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -56,10 +57,9 @@ test("whole Results link to question headers both ways while entries and earlier
     expect(new URL(page.url()).hash).toBe(`#${sent.refs.decision}`);
     await page.goto(`${opened.live.url}#${sent.refs.document}`);
     const doc = page.locator(`#${sent.refs.document}`);
-    await doc.getByRole("button", { name: /^Compare revisions/ }).click();
-    await doc.getByRole("link", { name: "Open revision 1 →" }).click();
-    await page.locator(`#${sent.refs.document}-r1-s1`).click();
-    expect(await page.locator(`#${sent.refs.document}-r1 header`).innerText()).not.toContain("Asked in");
+    await doc.waitFor();
+    await page.getByRole("link", { name: /Read the whole first version$/ }).click();
+    expect(await page.locator(`#${sent.refs.document}-r1`).innerText()).not.toContain("Asked in");
     expect(await page.locator(`#${sent.refs.document}-r1`).innerText()).toContain("Saved responses survive reconnects");
     const again = cli(["submit"], [{ kind: "round", now: "The reconnect fixture now includes an updated report.", questions: [{ ...linkedQuestion([sent.refs.document!], sent.refs.decision), ref: "retry" }] }]);
     await page.goto(`${opened.live.url}#${sent.refs.document}`);

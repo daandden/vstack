@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { current, stageCards, tab } from "~/composables/navigation";
+import { current, openDocument, stageCards, tab } from "~/composables/navigation";
 import type { Flow } from "~/utils/flow";
 import { contentsMenu } from "~/utils/menus";
 
 const { flow } = defineProps<{ flow: Flow }>();
 const { pickers } = useReaderState();
 const changed = useState<number>("overview-visit-count", () => 0);
-const groups = computed(() => contentsMenu(flow, tab.value, pickers.value, changed.value));
+const groups = computed(() => contentsMenu(flow, tab.value, pickers.value, changed.value, openDocument.value));
 const at = computed(() => {
   const ids = groups.value.flatMap(group => group.rows.map(row => row.id));
   const id = current.value;

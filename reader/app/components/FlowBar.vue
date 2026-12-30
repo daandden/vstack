@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Button } from "@ui-sdk/vue/button";
 import { useResizeObserver } from "@vueuse/core";
-import { goTo, singleKeys } from "~/composables/navigation";
+import { goTo, openDocument, singleKeys } from "~/composables/navigation";
 import type { Flow, ReaderPage } from "~/utils/flow";
 
 const { flow, page } = defineProps<{ flow: Flow; page: ReaderPage }>();
@@ -31,7 +31,7 @@ function openWaiting(id: string) {
     <div class="bar-actions">
       <Button v-if="page.attention" class="needs-you" @click="openWaiting(page.attention.target)">{{ page.attention.label }}</Button>
       <BarMenu name="Stages" icon="i-lucide-layers-2" hotkey="m"><StagesMenu :flow="flow" /></BarMenu>
-      <BarMenu name="Contents" icon="i-lucide-list" hotkey="g"><ContentsMenu :flow="flow" /></BarMenu>
+      <BarMenu name="Contents" icon="i-lucide-list" hotkey="g" :narrow="!!openDocument"><ContentsMenu :flow="flow" /></BarMenu>
       <BarMenu name="Reader" icon="i-lucide-sliders-horizontal"><ReaderSettings /></BarMenu>
     </div>
   </nav>

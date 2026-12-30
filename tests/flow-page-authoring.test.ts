@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { editStoredFlow } from "./support/flow-store.ts";
-import { flowPageFixture, question, option, round, picked, contribution, cards, card, topic, background } from "./support/flow-page-fixture.ts";
+import { background, card, cards, change, contribution, flowPageFixture, option, picked, question, round, topic } from "./support/flow-page-fixture.ts";
 
 const fixture = flowPageFixture();
 const { run, openFlow, submit, show, observed } = fixture;
@@ -172,7 +172,7 @@ test("a review summary links authoritative findings and stays current after a fo
     { axis: "spec", status: "clean", reason: "Every reviewed requirement is covered." },
     { axis: "blast-radius", status: "unavailable", reason: "The external caller could not be reached." },
   ]);
-  const revised = submit("s-1", { kind: "revise", result: submitted.json.refs["review/lost-answer"], base: submitted.json.revision,
+  const revised = submit("s-1", { kind: "revise", result: submitted.json.refs["review/lost-answer"], change: change(), base: submitted.json.revision,
     set: { impact: "Only the stale browser loses an answer.", location: "answers.ts:51", blocking: false } });
   expect(revised.code).toBe(0);
   const current = show(opened.flow).stages[0].results[0];
@@ -203,7 +203,7 @@ test("a review with no findings states clean, skipped, unavailable, and blocked 
   expect(result.review).toEqual(axes);
   expect(result.entries).toEqual([]);
   axes[2] = { axis: "blast-radius", status: "unavailable", reason: "The provider is unreachable." };
-  const next = submit("s-1", { kind: "revise", result: first.json.refs.review, base: first.json.revision, set: { axes } });
+  const next = submit("s-1", { kind: "revise", result: first.json.refs.review, change: change(), base: first.json.revision, set: { axes } });
   expect(next.code).toBe(0);
   result = show(opened.flow).stages[0].results[0];
   expect(result.review).toEqual(axes);

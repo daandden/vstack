@@ -10,13 +10,9 @@ const props = defineProps<{ r: ResultView; historical?: boolean; latest?: boolea
 const f = computed(() => flow.value!);
 const shown = computed(() => new Map(props.r.shown.map((a) => [a.id, a])));
 const attachments = computed(() => filesFor(props.r, shown.value));
-const canonical = computed(() => {
-  const c = props.r.canonical;
-  if (!c) return "";
-  if ("file" in c) return ` from <code>${esc(c.file)}</code> at sha256 <code>${c.sha256.slice(0, 12)}</code>`;
-  if ("commit" in c) return ` from commit <code>${esc(c.commit.slice(0, 12))}</code>`;
-  return ` from ${inline(c.tracker)} at <code>${esc(c.revision)}</code>`;
-});
+const canonical = computed(() => canonicalSource(props.r));
+const changes = computed(() => props.historical || quiz.value ? [] : changesOf(props.r));
+const versions = computed(() => !props.historical && !!olderVersions(props.r));
 const now = useReadingClock();
 const draft = computed(() => !props.historical && f.value.stageEntries.get(props.r.stage)?.draft);
 const quiz = computed(() => quizFor(props.r, f.value, pickers.value));
@@ -40,7 +36,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 </script>
 
 <template>
-  <component :is="historical ? 'article' : 'section'" :id="r.anchor" class="result grid gap-3" :class="{ 'border-s-2 border-flow-border ps-2': historical, 'reader-card': review?.proofs && !historical, 'review-result': heading }" :data-shape="r.shape" :aria-labelledby="`${r.anchor}-title`" :data-stop="historical ? undefined : ''" :data-result-revision="historical ? '' : undefined">
+  <component :is="historical ? 'article' : 'section'" :id="r.anchor" class="result grid gap-3" :class="{ 'border-s-2 border-flow-border ps-2': historical, 'reader-card': (review?.proofs || versions) && !historical, 'review-result': heading }" :data-shape="r.shape" :aria-labelledby="`${r.anchor}-title`" :data-stop="historical ? undefined : ''" :data-result-revision="historical ? '' : undefined">
     <span v-if="r.review && !historical" :id="`${r.stage}-review`" class="absolute" />
     <header v-if="heading" class="grid gap-2.5">
       <div :id="attachments.section && `${attachments.section.anchor}-row`" class="review-meta">
@@ -65,6 +61,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
     </header>
     <CorrectedContent :id="r.anchor" :notice="r">
     <p v-if="r.summary && r.correction" class="max-w-[680px]" v-html="inline(r.summary)" />
+    <RevisionChanges v-if="changes.length" :changes="changes" />
     <AttachmentFigure v-if="attachments.lead" :a="attachments.lead.a" :anchor="attachments.lead.anchor" class="result-media" />
     <ReviewSummary v-if="review" :review="review" />
     <AttachmentFigure v-else-if="diagram" :a="diagram.figure" :anchor="`${diagram.section.anchor}-f1`" class="diagram-result" />
@@ -105,6 +102,7 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
       </ReviewRow>
     </div>
   </section>
+  <ResultVersions v-if="versions" :r="r" />
 </template>
 
 <style scoped>
@@ -126,5 +124,4 @@ useEventListener(defaultDocument, "flow-reveal", (event: Event) => {
 .result-media { margin-block: var(--spacing-1); }
 .result-media :deep(img) { background: transparent; border-radius: 6px; }
 .result[data-shape="metrics"] > .result-extras:not(:has([data-expanded])) { border-block-start: 1px solid var(--color-surface0); padding-block-start: var(--spacing-2); }
-.result > .document-body + .result-extras:not(:has(.revision-compare)) { margin-block-start: calc(var(--spacing-2) - var(--spacing-3)); }
 </style>

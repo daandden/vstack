@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
 import { ENV } from "./support/fixture.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const SCRIPT = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 type Receipt = { flow: string; stage: string; revision: number; refs: Record<string, string>; live: { url: string } };
@@ -155,7 +156,7 @@ test("returning readers find new and revised blocks in place without authoring o
 
     const longTitle = "Recovery evidence for operations/worker/recovery/confirm-all-queued-customer-requests-completed-without-retries and customer-feedback-from-enterprise-onboarding";
     const changed = submit([
-      { ...doc("updated", "Recovery evidence, revised"), revises: seed.refs.report },
+      { ...doc("updated", "Recovery evidence, revised"), revises: seed.refs.report, change: change() },
       doc("new", longTitle),
       { kind: "answer", question: seed.refs.route, response: { status: "answered", picks: ["B"] } },
     ]);
@@ -164,7 +165,7 @@ test("returning readers find new and revised blocks in place without authoring o
     page = await context.newPage();
     await page.goto(`${opened.live.url}#overview`);
     await index(page).waitFor();
-    const destinations = [`#${seed.refs.report}-changes-${seed.revision}`, `#${changed.refs.new}`, "#old-question", `#${seed.refs.route}`];
+    const destinations = [`#${seed.refs.report}`, `#${changed.refs.new}`, "#old-question", `#${seed.refs.route}`];
     expect(await links(page)).toEqual(destinations);
     expect(await index(page).innerText()).toContain("Historical route?");
     expect(await order(page)).toEqual([
@@ -180,8 +181,7 @@ test("returning readers find new and revised blocks in place without authoring o
     }
     await page.goto(`${opened.live.url}#${seed.refs.report}`);
     const revisions = page.locator(`#${seed.refs.report}`);
-    if (!await revisions.getByRole("link", { name: "Open revision 1 →" }).isVisible()) await revisions.getByRole("button", { name: /^Compare revisions/ }).click();
-    await revisions.getByRole("link", { name: "Open revision 1 →" }).click();
+    await page.getByRole("link", { name: /Read the whole first version$/ }).click();
     expect(await page.locator(`#${seed.refs.report}-r1`).getByRole("heading", { name: "Recovery evidence", exact: true }).isVisible()).toBe(true);
     await page.getByRole("navigation", { name: "Flow navigation" }).getByRole("link", { name: "Returning reader", exact: true }).click();
     for (const theme of ["Light", "Dark"]) {

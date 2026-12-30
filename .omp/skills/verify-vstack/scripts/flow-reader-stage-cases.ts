@@ -106,7 +106,7 @@ async function seedNative(f: Fixture, reopen = true) {
 	const second = f.send(flow, pick(first.first!), pick(first.second!), round(now, q('handoff', handoff), q('kept', 'Where is the agreed design kept?'), q('asked', agentTitle, { options: access })));
 	const reply = f.send(flow, pick(second.handoff!), words(second.kept!, 'Only PikPak.', { outcome: 'resolved', decision: 'PikPak', basis: 'You named only PikPak.', maps_to: 'B' }),
 		words(second.asked!, firstWords, { outcome: 'question', unresolved: 'Explain the agent bridge.' }), doc('reply', 'Reply · what agent access means')).reply!;
-	f.send(flow, { ...doc('reply-2', 'Reply · what agent access means', 'An agent can press, type, and read on a screen.'), revises: reply });
+	f.send(flow, { ...doc('reply-2', 'Reply · what agent access means', 'An agent can press, type, and read on a screen.'), revises: reply, change: { what: 'the reply names what an agent can do.', why: 'you asked what access means.' } });
 	const r = f.send(flow, ...accessGraphs(f), round(now, currentAccess(reply, second.asked!, reopen ? { reopens: first['agent-decision-2'], reopened_by_answer: second.asked } : {}), q('next', themeTitle)));
 	return { flow, r };
 }
@@ -454,7 +454,7 @@ async function laterFlow(f: Fixture) {
 		{ kind: 'blocker', ref: 'wait', text: 'waiting for your answer to Q11', tasks: ['work-item-3'] }, { kind: 'end-state', requested: 'shipped' }, { kind: 'check', name: 'e2e', outcome: 'pending' }, doc('reply', 'Reply · what agent access means'),
 		{ kind: 'wayfinder', tickets: tickets.map((title, i) => ({ id: `${i + 1}`, title, url: `https://example.test/tickets/${i + 1}`, blockers: [[], ['1'], [], ['2', '3'], ['4']][i], state: i < 3 ? 'resolved' : i === 3 ? 'blocked' : 'frontier' })) });
 	f.send(late, round(status, q('test', 'Run the real PikPak test? It needs two tokens from you.', { clears: proof.wait })));
-	const change = () => f.send(late, { ...doc('reply2', 'Reply · what agent access means'), revises: proof.reply },
+	const change = () => f.send(late, { ...doc('reply2', 'Reply · what agent access means'), revises: proof.reply, change: { what: 'the reply names what an agent can do.', why: 'you asked what access means.' } },
 		topic('bridge', 'agent bridge'), doc('result', 'Result · ways to reach PikPak, compared'), doc('fourth', 'Reply · next steps'));
 	return { late, change };
 }
@@ -472,7 +472,7 @@ async function overview(f: Fixture) {
 	const pages = await Promise.all(themes.map(theme => f.openPage(theme, 1100)));
 	try {
 		await firstVisit(f, pages, url(general));
-		f.send(general, round(now, q('eight', themeTitle)), { ...doc('reply2', 'Reply · what agent access means', 'The agent can read and operate the controls.'), revises: first.reply }, topic('bridge', 'agent bridge'));
+		f.send(general, round(now, q('eight', themeTitle)), { ...doc('reply2', 'Reply · what agent access means', 'The agent can read and operate the controls.'), revises: first.reply, change: { what: 'the agent can also operate the controls.', why: 'the bridge is ready.' } }, topic('bridge', 'agent bridge'));
 		for (const [i, { page, errors }] of pages.entries()) {
 			await f.go(page, url(general));
 			const changed = page.getByRole('region', { name: 'New since you last looked' });

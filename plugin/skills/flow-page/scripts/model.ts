@@ -66,8 +66,8 @@ type ReviewAxis = { axis: (typeof REVIEW_AXES)[number]; status: (typeof REVIEW_S
 type ReviewRow = ReviewAxis & { finding?: string; impact?: string; location?: string; blocking?: boolean; target?: string };
 /** `changed` is the Flow revision that last changed a Result's header or an entry, which a focused revision checks. */
 export type Entry = Record<string, unknown> & { id: string; changed: number };
-/** One block of a Document section. Prose, list items, and steps can cite with `[@<citation ref>]`. */
-export type Block = { prose: string } | { list: string[]; ordered: boolean } | { steps: { title: string; text: string }[] } | { code: string; language?: string; source?: string } | { figure: string };
+/** One block of a Document section. Prose, list items, steps, and table cells can cite with `[@<citation ref>]`. */
+export type Block = { prose: string } | { list: string[]; ordered: boolean } | { steps: { title: string; text: string }[] } | { code: string; language?: string; source?: string } | { figure: string } | { table: { columns: string[]; rows: { cells: string[] }[] } };
 export type DocSection = { heading: string; blocks: Block[] };
 export type DocumentBody = { sections: DocSection[]; citations: { ref: string; source: string }[]; limitations: string[]; sources: string[] };
 /** Alternatives side by side on shared criteria. A pair with no assessment stays a gap. Refs are local to the Result. */
@@ -111,6 +111,8 @@ export type QuizRule = { choice: string } | { text: string[]; case_sensitive: bo
 type QuizChoice = { ref: string; label: string; detail?: string };
 export type Quiz = { questions: { ref: string; prompt: string; context?: string; explanation: string; choices?: QuizChoice[]; answer: QuizRule }[] };
 export type TableColumn = string | { label: string; type?: "text" | "number" | "status" };
+/** What a revision of a Result changed, and why. `repair` stands for `what` when a finding only got a new repair state. */
+export type RevisionChange = { why: string; what?: string; added?: string; repair?: { entry: string; state: string }; title?: string; location?: string; diff?: string };
 /** `revision` counts whole republications of the Result with `revises`; `captured` is when this one was submitted. */
 export type Result = {
   id: string; stage: string; shape: Shape; title: string; summary?: string; columns?: TableColumn[]; entries: Entry[]; changed: number;
@@ -118,6 +120,8 @@ export type Result = {
   label?: string;
   proofs?: { title: string; summary?: string; entries: { tested: string; outcome: typeof PROOF_OUTCOMES[number]; failure: string; detail?: string; evidence?: string }[] };
   edit?: number;
+  /** One for each edit in the contribution that made this revision. Revisions from before this fact was recorded have none. */
+  changes?: RevisionChange[];
   rows?: { q: number; title: string; answer: string; detail: string }[];
   script?: { commands: string; leaves: string; worked: string; before?: string };
   document?: DocumentBody; demo?: Demo; artifact?: string; quiz?: Quiz; comparison?: ComparisonBody; metrics?: MetricsBody; attachments?: string[]; canonical?: Canonical; revision?: number; captured?: string; jump?: string;
@@ -685,6 +689,7 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
           r.canonical = io.canonical(old.canonical.file, where, old.canonical.root);
         }
         r.revision = (old.revision ?? 1) + 1;
+        r.changes = [parseChange(o.change, `${where}: change`)];
         s.history.push(old);
         s.results[i] = r;
       },
@@ -986,8 +991,8 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
   if (!SHAPES.includes(o.shape as Shape)) refuse(where, `shape must be ${listed(SHAPES)}, got ${JSON.stringify(o.shape)}`);
   const shape = o.shape as Shape;
   const table = shape === "table";
-  const shared = ["ref", "summary", "attachments", "canonical", "revises"];
-  if (shape === "code" || shape === "comparison" || table || shape === "timeline") shared.push("label");
+  const shared = ["ref", "summary", "attachments", "canonical", "revises", "change"];
+  if (shape === "document" || shape === "code" || shape === "comparison" || table || shape === "timeline") shared.push("label");
   const head = (body: Partial<Result>): Result => ({
     id, stage, shape, title: text(o, "title", where), ...(o.summary !== undefined ? { summary: text(o, "summary", where) } : {}), entries: [], changed: rev, ...body,
     ...(o.attachments !== undefined ? { attachments: texts(o, "attachments", where).map((a) => attachment(a, `${where}: attachments`)) } : {}),
@@ -995,7 +1000,7 @@ function parseResult(o: Obj, where: string, stage: string, id: string, entryIds:
   });
   if (shape === "document") {
     fields(o, where, ["kind", "shape", "title", "sections"], [...shared, "citations", "limitations", "sources"]);
-    return head({ document: parseDocument(o, where, attachment, source) });
+    return head({ ...(o.label !== undefined ? { label: text(o, "label", where) } : {}), document: parseDocument(o, where, attachment, source) });
   }
   if (shape === "prototype") {
     fields(o, where, ["kind", "shape", "title"], [...shared, "demo", "artifact", "rows"]);
@@ -1201,7 +1206,7 @@ function checkReview(axes: ReviewAxis[], entries: Entry[], where: string): void 
 }
 
 function revise(s: State, o: Obj, where: string, stage: string, entryIds: string[] | undefined, rev: number, time: string, resolve: (v: unknown, kind: string, where: string) => string): void {
-  fields(o, where, ["kind", "result"], ["base", "set", "add"]);
+  fields(o, where, ["kind", "result"], ["base", "set", "add", "change"]);
   if (o.set === undefined && o.add === undefined) refuse(where, "needs set, add, or both");
   if (typeof o.result !== "string") refuse(where, "result must name a Result as <result ref or id>, or an entry as <result ref or id>/<entry ref or id>");
   const [rname, ename] = (o.result as string).split("/", 2);
@@ -1210,6 +1215,7 @@ function revise(s: State, o: Obj, where: string, stage: string, entryIds: string
   if (r.stage !== stage) refuse(where, `Result ${rid} belongs to Stage ${r.stage}, not the bound Stage ${stage}`);
   const entry = ename === undefined ? undefined : (r.entries.find((e) => e.id === ename || e.ref === ename) ?? refuse(where, `Result ${rid} has no entry ${ename}`));
   const previous = structuredClone(r);
+  const change = parseChange(o.change, `${where}: change`);
   if (o.set !== undefined) {
     if (!Number.isInteger(o.base) || (o.base as number) < 1 || (o.base as number) > s.revision) refuse(where, `set needs base, the Flow revision you read ${o.result} at (1 to ${s.revision}); show prints it as changed`);
     const base = o.base as number;
@@ -1239,9 +1245,25 @@ function revise(s: State, o: Obj, where: string, stage: string, entryIds: string
     r.entries.push(...adds.map((e, j) => parseEntry(r.shape, r.columns, e, `${where}: add ${j + 1}`, entryIds![j]!.split("/")[1]!, rev, (v, w) => resolve(v, "attachment", w))));
   }
   if (r.shape === "review") checkReview(r.axes!, r.entries, where);
-  if (previous.edit !== rev) s.history.push(previous);
+  if (entry && change.what === undefined && change.added === undefined) change.repair = { entry: entry.id, state: (o.set as Obj).repair as string };
+  if (previous.edit !== rev) {
+    s.history.push(previous);
+    r.changes = [];
+  }
+  (r.changes ??= []).push(change);
   r.edit = rev;
   r.captured = time;
+}
+
+function parseChange(raw: unknown, where: string): RevisionChange {
+  // The contract already refused a revision without a change.
+  if (!isObj(raw)) return { why: "" };
+  const o = fields(raw, where, ["why"], ["what", "added", "title", "location", "diff"]);
+  const diff = optText(o, "diff", where);
+  const parsed = diff === undefined ? undefined : parseDiff(diff);
+  if (typeof parsed === "string") reject(where, `diff: ${parsed}`, "unified diff", "diff");
+  const optional = (key: "what" | "added" | "title" | "location") => o[key] === undefined ? {} : { [key]: safeText(o, key, where) };
+  return { why: safeText(o, "why", where), ...optional("what"), ...optional("added"), ...optional("title"), ...optional("location"), ...(diff === undefined ? {} : { diff }) };
 }
 
 function optionLetter(q: Question, p: string, where: string): string {
@@ -1364,8 +1386,8 @@ function parseDocument(o: Obj, where: string, attachment: (v: unknown, where: st
     const so = fields(sec, sw, ["heading", "blocks"]);
     const blocks = validatedMap(list(so, "blocks", sw), (b, k): Block => {
       const bw = `${sw}: block ${k + 1}`;
-      const forms = isObj(b) ? ["prose", "list", "steps", "code", "figure"].filter((x) => b[x] !== undefined) : [];
-      if (forms.length !== 1) refuse(bw, "must have exactly one of prose, list, steps, code, or figure");
+      const forms = isObj(b) ? ["prose", "list", "steps", "table", "code", "figure"].filter((x) => b[x] !== undefined) : [];
+      if (forms.length !== 1) refuse(bw, "must have exactly one of prose, list, steps, table, code, or figure");
       switch (forms[0]) {
         case "prose": {
           const bo = fields(b, bw, ["prose"]);
@@ -1383,6 +1405,18 @@ function parseDocument(o: Obj, where: string, attachment: (v: unknown, where: st
             const st = fields(step, tw, ["title", "text"]);
             return { title: cited(text(st, "title", tw), `${tw}: title`), text: cited(text(st, "text", tw), `${tw}: text`) };
           }) };
+        }
+        case "table": {
+          const tw = `${bw}: table`;
+          const to = fields(fields(b, bw, ["table"]).table, tw, ["columns", "rows"]);
+          const columns = texts(to, "columns", tw).map(label => safeLinks(label, tw));
+          const rows = validatedMap(list(to, "rows", tw), (row, l) => {
+            const rw = `${tw}: row ${l + 1}`;
+            const { cells } = fields(row, rw, ["cells"]);
+            if (!Array.isArray(cells) || cells.length !== columns.length || cells.some(cell => typeof cell !== "string")) refuse(rw, `cells must list ${columns.length} strings, one per column`);
+            return { cells: (cells as string[]).map(cell => cited(cell, rw)) };
+          });
+          return { table: { columns, rows } };
         }
         case "code": {
           const bo = fields(b, bw, ["code"], ["language", "source"]);
@@ -2309,7 +2343,7 @@ export function view(s: State): View {
     });
     if (d) {
       const sections = d.sections.map((sec, i) => ({ ...sec, anchor: `${anchor}-s${i + 1}` }));
-      const citesIn = (ref: string) => sections.filter((sec) => sec.blocks.some((b) => ("prose" in b ? [b.prose] : "list" in b ? b.list : "steps" in b ? b.steps.flatMap((step) => [step.title, step.text]) : []).some((t) => [...t.matchAll(CITE)].some((m) => m[1] === ref)))).map((sec) => sec.anchor);
+      const citesIn = (ref: string) => sections.filter((sec) => sec.blocks.some((b) => ("prose" in b ? [b.prose] : "list" in b ? b.list : "steps" in b ? b.steps.flatMap((step) => [step.title, step.text]) : "table" in b ? b.table.rows.flatMap((row) => row.cells) : []).some((t) => [...t.matchAll(CITE)].some((m) => m[1] === ref)))).map((sec) => sec.anchor);
       rv.doc = {
         sections,
         citations: d.citations.map((c, i) => ({ anchor: `${anchor}-c${i + 1}`, n: i + 1, ref: c.ref, source: c.source, text: sourceText.get(c.source)!, cited_in: citesIn(c.ref) })), citationsAnchor: `${anchor}-citations`,
@@ -2409,9 +2443,10 @@ export function snapshot(v: View) {
         ...(r.proofs ? { proofs: r.proofs } : {}),
         ...(r.script ? { script: r.script } : {}),
         ...(r.label ? { label: r.label } : {}),
+        ...(r.changes ? { changes: r.changes } : {}),
         ...(r.columns ? { columns: r.columns } : {}),
         revisions: [...r.history, r].filter((x, i, all) => !all.slice(i + 1).some((later) => later.revision === x.revision)).map((x) => ({ revision: x.revision, ...(x.captured ? { captured: x.captured } : {}), ...(x.canonical ? { canonical: x.canonical } : {}), attachments: x.shown.map((a) => a.id) })),
-        history: r.history.map((x) => ({ anchor: x.anchor, revision: x.revision, ...(x.edit === undefined ? {} : { edit: x.edit }), ...(x.canonical ? { canonical: x.canonical } : {}), attachments: x.shown.map((a) => a.id) })),
+        history: r.history.map((x) => ({ anchor: x.anchor, revision: x.revision, ...(x.edit === undefined ? {} : { edit: x.edit }), ...(x.changes ? { changes: x.changes } : {}), ...(x.canonical ? { canonical: x.canonical } : {}), attachments: x.shown.map((a) => a.id) })),
         attachments: r.shown.map((a) => a.id),
         questions: r.questions,
         correction: r.correction, corrects: r.corrects,

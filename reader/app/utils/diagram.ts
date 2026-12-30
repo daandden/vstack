@@ -1,7 +1,7 @@
 import { alignDiagramGrid, type Legend } from "./diagram-grid";
 import { ticketDiagram } from "./ticketDiagram";
 import type { TicketMap } from "./running";
-import { diagramParts, type DiagramGroup } from "./diagram-parts";
+import { diagramParts, inColumns, type DiagramGroup } from "./diagram-parts";
 import { alignDiagramRows } from "./diagram-rows";
 import { palette } from "#figures/palette";
 import { DIAGRAM_CONFIG, readabilityRules } from "#figures/presentation";
@@ -34,7 +34,7 @@ function themedPaint(value: string): string {
   });
 }
 
-export type Drawn = { svg: SVGSVGElement; css: string; parts?: DiagramGroup[]; legend?: Legend; rows?: boolean };
+export type Drawn = { svg: SVGSVGElement; css: string; parts?: DiagramGroup[]; legend?: Legend; rows?: boolean; columns?: boolean };
 
 function clean(root: Element): SVGSVGElement {
   for (const el of [...root.querySelectorAll("*")]) {
@@ -117,6 +117,10 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
       : DIAGRAM_CONFIG;
     const model = parseModel(source, { config });
     if (nodeLabels && model.type === "flowchart") for (const [id, text] of nodeLabels) model.nodes.get(id)!.text = text;
+    const parts = narrow || !enlarged && !tickets && !nodeLabels ? diagramParts(model, focus) : undefined;
+    const columns = !narrow && inColumns(parts);
+    // Pele draws backticks as they are. The parts mark them as code.
+    if (model.type === "flowchart") for (const node of model.nodes.values()) node.text = node.text?.replace(/`([^`]+)`/g, "$1");
     const rows = question && model.type === "flowchart" && model.direction === "LR" && !model.title && !model.subgraphs.length
       && model.edges.length > 0 && model.edges.every(e => e.text && e.length === 1)
       && model.edges.length * 2 === model.nodes.size && new Set(model.edges.flatMap(e => [e.start, e.end])).size === model.nodes.size
@@ -136,8 +140,8 @@ export async function drawMermaid(source: string, focus: string[], { nodeLabels,
     if (tickets) css += ticketDiagram(root, tickets);
     const grid = !narrow && model.type === "block" ? alignDiagramGrid(root, model) : undefined;
     if (grid) css += grid.css;
-    return { svg: clean(root), css: `${readabilityRules(".pele", "var(--pele-bg)")}\n${css}`, rows, legend: grid?.legend,
-      parts: narrow ? diagramParts(model, focus) : undefined };
+    return { svg: clean(root), css: `${readabilityRules(".pele", "var(--pele-bg)")}\n${css}`, rows, legend: grid?.legend, columns,
+      parts: narrow || columns ? parts : undefined };
   } finally {
     probe.remove();
   }

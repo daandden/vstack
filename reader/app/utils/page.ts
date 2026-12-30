@@ -16,7 +16,7 @@ type Facts = {
   error?: string;
   closed?: StatusLine;
   stoppedSession?: Message;
-  blocker?: Message;
+  blocker?: Message & { user: boolean };
   question?: Message & { reading?: "ahead" | "back"; picker?: number; decisions?: string };
   quiz?: boolean;
   review?: Message;
@@ -44,7 +44,7 @@ export function statusLine(facts: Facts): StatusLine {
   if (facts.error) return { state: "failed", lead: "This page could not be updated.", detail: facts.error };
   if (facts.closed) return facts.closed;
   if (facts.stoppedSession) return { state: "failed", lead: "Stopped, and only you can start it again.", detail: facts.stoppedSession.sentence };
-  if (facts.blocker) return { state: "failed", lead: "Stuck, and only you can fix it.", detail: facts.blocker.sentence };
+  if (facts.blocker) return { state: "failed", lead: facts.blocker.user ? "Stuck, and only you can fix it." : "Stuck.", detail: facts.blocker.sentence };
   if (facts.question?.reading) return {
     state: "waiting", lead: facts.question.reading === "ahead" ? "You are reading ahead." : "You are reading an earlier question.",
     detail: `The picker still shows Q${facts.question.picker}. After you answer it, the page follows the picker again.`,

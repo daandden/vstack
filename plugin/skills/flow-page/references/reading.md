@@ -34,9 +34,13 @@ Corrections also mark Backgrounds, Topic notes, question context, answer reading
 
 **New since you last looked** names each new or revised entry, and each ticket or task that changed state, with its new state. It shows five rows and folds the rest. Anything that waits on you stays under **Needs you** instead. The list is absent on a first visit and when nothing changed. If the browser cannot keep your last visit, a notice says so. The comparison uses browser-local state and changes no shared Flow records.
 
-Open **Compare revisions** on a revised Result and choose an earlier snapshot. The comparison lists changed fields with removals struck through and additions underlined. **Open revision** opens the full earlier snapshot, with its citations and attachments. The current Result remains at its original link.
+A revised Result says what changed and why. **Earlier versions, do not use** lists the versions it replaced, newest first. Open a row to read what that version changed. Its time links to the whole old version, with its citations and attachments. A version from an older Flow has no recorded change, so its row shows its summary.
 
-The Focused Stage is the Stage the page shows. In a Stage, `n` cycles only that Stage's open questions and wraps to its first. When the Stage has no open questions, `n` stays put and the page says so. A Stage link, a fragment, or `h` and `l` changes the Focused Stage.
+A Document that was never revised stands open in its Stage. A revised one shows its change, and **Read the whole document** opens the full text as its own view. The link uses the Document's own name, such as **Read the whole spec**. Press `g` there to list its headings and go to one. Choose **← back to what changed** or press Escape to return to where you were.
+
+To compare the text itself, open **Compare revisions** on a revised Result and choose an earlier snapshot. For a Document, open the old version and choose **Compare with the current version**. The comparison strikes through removals and underlines additions.
+
+The Focused Stage is the Stage the page shows. In a Stage, `n` cycles only that Stage's open questions and wraps to its first. When the Stage has no open questions, `n` stays put. A Stage link, a fragment, or `h` and `l` changes the Focused Stage.
 
 When a content update publishes a new open question in the Focused Stage, the page selects it and scrolls to it without a key press, even if you are reading another block. Questions in other Stages and questions becoming answered, retired, or superseded do not move the page. While focus is in an input, textarea, select, or editable content, the page holds navigation, including fragment changes from outside the page. When focus leaves editable content, the page applies only the latest held move.
 

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { ResultView, snapshot } from "../plugin/skills/flow-page/scripts/model.ts";
 import { ENV } from "./support/fixture.ts";
 import { flowContent } from "./support/flow-client.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-corrections-")));
@@ -102,7 +103,7 @@ test("correction endpoints keep exact snapshots when a replacement is revised, a
   expect(w.shown()).toEqual(closed);
   w.ok(["reopen", "--for", "a repair", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement"]);
   const sent = w.ok(["submit"], [document("replacement", "Published correction"), { kind: "corrects", target: first.refs["findings/claim"], replacement: "replacement", reason: "Withdraw permission." }]);
-  w.ok(["submit"], [{ ...document("revised", "Edited correction"), revises: sent.refs.replacement }]);
+  w.ok(["submit"], [{ ...document("revised", "Edited correction"), revises: sent.refs.replacement, change: change() }]);
   let shown = w.shown();
   const correction = shown.stages[0].results[0].entries[0].correction;
   expect(correction?.target).toMatchObject({ id: first.refs["findings/claim"], revision: 1, anchor: `${first.refs.findings}-e1` });
@@ -192,15 +193,15 @@ test("an appended replacement entry keeps its captured edit after later focused 
   const container = w.ok(["submit"], [cards]);
   const entry = { ref: "withdrawal", title: "Withdrawn claim", label: "Correction", blocking: false, impact: "No permission established", action: "Ask again if needed", evidence: "The raw evidence does not settle the decision." };
   const sent = w.ok(["submit"], [
-    { kind: "revise", result: container.refs.findings, add: [entry] },
+    { kind: "revise", result: container.refs.findings, change: change(), add: [entry] },
     { kind: "corrects", target: first.refs["findings/claim"], replacement: `${container.refs.findings}/withdrawal`, reason: "The earlier claim overstated the evidence." },
   ]);
   const replacement = sent.refs[`${container.refs.findings}/withdrawal`];
-  w.ok(["submit"], [{ kind: "revise", result: replacement, base: sent.revision, set: { title: "Clarified withdrawal" } }]);
+  w.ok(["submit"], [{ kind: "revise", result: replacement, change: change(), base: sent.revision, set: { title: "Clarified withdrawal" } }]);
   const relation = w.shown().stages[0].results[0].entries[0].correction;
   expect(relation?.replacement).toMatchObject({ id: replacement, revision: 1, edit: sent.revision, changed: sent.revision, anchor: `${container.refs.findings}-r1-edit${sent.revision}-e2` });
   expect(w.content().stages[1].results[0].history.at(-1)?.entries[1].title).toBe("Withdrawn claim");
   const before = w.shown();
-  expect(w.cli(["submit", "--flow", first.flow, "--stage", w.opened.stage], [{ kind: "revise", result: first.refs.findings, base: first.revision, set: { title: "Forbidden mutation" } }]).code).toBe(1);
+  expect(w.cli(["submit", "--flow", first.flow, "--stage", w.opened.stage], [{ kind: "revise", result: first.refs.findings, change: change(), base: first.revision, set: { title: "Forbidden mutation" } }]).code).toBe(1);
   expect(w.shown()).toEqual(before);
 });

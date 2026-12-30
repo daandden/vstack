@@ -65,7 +65,9 @@ export async function results(f: Fixture, filter?: string) {
 				} : last);
 				target = published.example;
 				if (revision) f.send(flow, {
-					...last, ref: 'revision', revises: target,
+					...last, ref: 'revision', revises: target, change: family === 'document'
+						? { what: 'a design is agreed as one saved file.', why: 'images do not hold its parts.' }
+						: { what: 'the values were measured again.', why: 'the first run was incomplete.' },
 					...(family === 'document' ? { attachments: [published.drawing] } : {}),
 				});
 				if (family === 'document' || family === 'topic' || family === 'table' || family === 'code') {
@@ -91,15 +93,12 @@ export async function results(f: Fixture, filter?: string) {
 				{ kind: 'quiz-attempt', question: `quiz-${target}-r1-how`, answer: '1' });
 			f.finish(writtenIn);
 			const final = async (page: Page) => {
-				const entry = page.locator(`[data-reading="${target}"]:visible`);
+				const entry = page.locator(family === 'document' ? '.whole-document' : `[data-reading="${target}"]:visible`);
 				await entry.waitFor();
 				const fold = (name: string | RegExp) => entry.getByRole('button', { name, exact: typeof name === 'string' }).and(entry.locator('[aria-expanded=true]')).waitFor();
 				if (family === 'document') {
-					for (const label of [/^What changes/, /^Steps/, /^Limits/, /^Citations/, /^Compare revisions/, /^Sources/]) await fold(label);
-					const changes = entry.getByRole('region', { name: /^Changes to Spec/ });
-					await changes.getByText(/A design is agreed as images\./).waitFor();
-					await changes.getByText(/A design is agreed as one saved file\./).waitFor();
-					await changes.getByText('(previously empty)', { exact: true }).waitFor();
+					for (const name of ['What changes', 'Steps', 'Limits', 'Citations']) await entry.getByRole('heading', { name, exact: true }).waitFor();
+					await fold(/^Sources/);
 					if (await page.evaluate(() => !!getSelection()?.toString())) throw Error('Document text is still selected');
 				} else if (family === 'table') {
 					await entry.getByRole('row').filter({ hasText: 'WebDAV' }).waitFor();
@@ -139,15 +138,18 @@ export async function results(f: Fixture, filter?: string) {
 					const entry = page.locator(`[data-reading="${target}"]`).first();
 					await entry.waitFor();
 					if (family === 'document') {
-						for (const label of [/^What changes/, /^Steps/, /^Limits/, /^Citations/, /^Compare revisions/, /^Sources/]) await unfold(page, label);
-						await entry.getByRole('heading', { name: /Spec: UI SDK controls/ }).first().click({ clickCount: 3 });
+						await entry.getByText('a design is agreed as one saved file.', { exact: true }).waitFor();
+						await entry.getByRole('link', { name: 'Read the whole document' }).click();
+						const title = page.getByRole('heading', { name: /Spec: UI SDK controls/ });
+						await unfold(page, /^Sources/);
+						await title.click({ clickCount: 3 });
 						const selection = await page.evaluate(() => getSelection()?.toString());
 						if (!selection?.includes('Spec: UI SDK controls')) throw Error('Select the Result title before testing comment removal');
 						const controls = await page.getByRole('button', { name: /^(Add comment|Comment on selection|Copy feedback)$/i }).filter({ visible: true }).count();
 						const theme = await page.evaluate(() => document.documentElement.classList.contains('dark') ? 'mocha' : 'latte');
 						writeFileSync(join(f.out, `document-selection-${theme}.json`), JSON.stringify({ selection, commentControls: controls }, null, 2));
 						if (controls) throw Error('Selecting Result text exposed a comment control');
-						await entry.getByRole('heading', { name: /Spec: UI SDK controls/ }).first().click();
+						await title.click();
 					}
 					if (family === 'background') for (const label of ['What exists today', 'What this work decides']) await entry.getByText(label, { exact: true }).waitFor();
 					if (family === 'summary') await entry.getByRole('heading', { name: '10 questions decided in this Stage' }).waitFor();

@@ -75,8 +75,8 @@ test("Document Mermaid draws through the figure reader with accessible naming, a
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     expect(await enlarge.evaluate(el => document.activeElement === el)).toBe(true);
-    expect(await page.locator('[data-shape="document"] .doc-section figure.code[data-language="text"] pre code').textContent()).toBe(plain);
-    expect(await page.locator("figure.code figcaption").innerText()).toBe("text · docs/example.txt:1");
+    expect(await page.locator('[data-shape="document"] .doc-section figure.excerpt[data-language="text"] pre code').allTextContents()).toEqual(plain.split("\n"));
+    expect(await page.locator("figure.excerpt figcaption").innerText()).toBe("docs/example.txt:1");
     await page.setViewportSize({ width: 880, height: 800 });
     await diagram.locator("svg").waitFor();
     const paints = () => diagram.evaluate((host) => {

@@ -1,45 +1,39 @@
 <script setup lang="ts">
-import { highlighter, markTrailing } from "#flow/code.ts";
 import type { DocView } from "#flow/model.ts";
 import type { Cites } from "~/utils/format";
 import type { ResultView } from "~/utils/flow";
+import { documentBlocks } from "~/utils/document";
 
-const props = defineProps<{ r: ResultView; doc: DocView }>();
-const cites = computed<Cites>(() => new Map(props.doc.citations.map((c) => [c.ref, { anchor: c.anchor, n: c.n }])));
-const shown = computed(() => new Map(props.r.shown.map((a) => [a.id, a])));
-const listCount = (blocks: DocView['sections'][number]['blocks']) => {
-  const b = blocks.length === 1 && blocks[0];
-  return b && 'list' in b ? String(b.list.length) : undefined;
-};
-const heading = (id: string) => props.doc.sections.find((s) => s.anchor === id)?.heading ?? id;
-const code = (text: string, language?: string) => {
-  const hl = highlighter(language);
-  const lines = text.split("\n");
-  return lines.map((line, i) => {
-    const painted = markTrailing(hl.line(line)).map(t => t.kind ? `<span class="tok-${t.kind}">${esc(t.text)}</span>` : esc(t.text)).join("");
-    return `<span class="line" data-old="${i + 1}">${painted}${i < lines.length - 1 ? "\n" : ""}</span>`;
-  }).join("");
-};
+const { r, doc } = defineProps<{ r: ResultView; doc: DocView }>();
+const cites = computed<Cites>(() => new Map(doc.citations.map((c) => [c.ref, { anchor: c.anchor, n: c.n }])));
+const shown = computed(() => new Map(r.shown.map((a) => [a.id, a])));
+const sections = computed(() => doc.sections.map(section => ({ ...section, blocks: documentBlocks(section) })));
+const heading = (id: string) => doc.sections.find((s) => s.anchor === id)?.heading ?? id;
+const text = (s: string) => bold(inline(s, cites.value));
 </script>
 
 <template>
-  <div class="document-body grid border-bs border-flow-line pbs-2 [&_.cite]:text-small [&_.cite]:text-flow-text [&_.cite]:tabular-nums [&_.cite]:no-underline">
-    <ReaderFold v-for="sec in doc.sections" :key="sec.anchor" :id="`${sec.anchor}-row`" :toggle-id="sec.anchor" :label="sec.heading" :count="listCount(sec.blocks)" reveal-on-link class="doc-section doc-fold primary-fold">
-      <div class="grid gap-1">
-      <template v-for="(b, i) in sec.blocks" :key="i">
-        <div v-if="'prose' in b" class="doc-prose grid gap-1.5" v-html="prose(b.prose, cites)" />
-        <component :is="b.ordered ? 'ol' : 'ul'" v-else-if="'list' in b" class="bullets" :class="{ 'list-decimal': b.ordered }">
-          <li v-for="(t, j) in b.list" :key="j" v-html="inline(t, cites)" />
-        </component>
-        <ol v-else-if="'steps' in b" aria-label="Procedure steps" role="list" class="procedure grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-2 tabular-nums">
+  <div class="document-body">
+    <section v-for="sec in sections" :id="sec.anchor" :key="sec.anchor" class="doc-section" :aria-labelledby="`${sec.anchor}-title`" data-stop>
+      <h3 :id="`${sec.anchor}-title`" v-html="inline(sec.heading)" />
+      <template v-for="({ id, block: b, items, rest, more, excerpt }, i) in sec.blocks" :key="id">
+        <div v-if="'prose' in b" class="doc-text" v-html="bold(prose(b.prose, cites))" />
+        <template v-else-if="items && 'list' in b">
+          <component :is="b.ordered ? 'ol' : 'ul'" class="doc-text"><li v-for="(t, j) in items" :key="j" v-html="text(t)" /></component>
+          <ReviewRow v-if="more" :id="`${id}-more`" :label="more">
+            <component :is="b.ordered ? 'ol' : 'ul'" class="doc-text" :start="b.ordered ? items.length + 1 : undefined"><li v-for="(t, j) in rest" :key="j" v-html="text(t)" /></component>
+          </ReviewRow>
+        </template>
+        <ol v-else-if="'steps' in b" aria-label="Procedure steps" role="list" class="procedure grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 tabular-nums">
           <li v-for="(step, j) in b.steps" :key="j" class="col-span-2 grid grid-cols-subgrid">
             <span class="text-small leading-body text-flow-subtext">{{ j + 1 }}</span>
             <div class="procedure-content grid [overflow-wrap:anywhere]">
               <h4 class="font-semibold" v-html="inline(step.title, cites)" />
-              <div class="grid gap-1 text-flow-toned" v-html="prose(step.text, cites)" />
+              <div class="grid gap-1" v-html="bold(prose(step.text, cites))" />
             </div>
           </li>
         </ol>
+        <DocumentTable v-else-if="'table' in b" :table="b.table" :cites="cites" :label="sec.heading" />
         <figure v-else-if="'code' in b && b.language === 'mermaid'" class="figure min-w-0">
           <EnlargeFigure :title="`${sec.heading} diagram ${i + 1}`">
             <template #media="{ enlarged }">
@@ -53,33 +47,44 @@ const code = (text: string, language?: string) => {
             </template>
           </EnlargeFigure>
         </figure>
-        <CodeFrame v-else-if="'code' in b" :html="code(b.code, b.language)" kind="code" :language="b.language">
-          <template v-if="b.language || b.source" #caption>{{ [b.language, b.source].filter(Boolean).join(" · ") }}</template>
-        </CodeFrame>
-        <AttachmentFigure v-else-if="shown.get(b.figure)" :a="shown.get(b.figure)!" :anchor="`${sec.anchor}-f${i + 1}`" />
+        <SourceExcerpt v-else-if="excerpt" :excerpt="excerpt" />
+        <pre v-else-if="'code' in b" class="doc-code" :data-language="b.language"><code>{{ b.code }}</code></pre>
+        <AttachmentFigure v-else-if="'figure' in b && shown.get(b.figure)" :a="shown.get(b.figure)!" :anchor="`${sec.anchor}-f${i + 1}`" class="doc-figure" />
       </template>
-      </div>
-    </ReaderFold>
-    <ReaderFold v-if="doc.limitations.length" :id="`${doc.limitationsAnchor}-row`" :toggle-id="doc.limitationsAnchor" label="Limits" reveal-on-link class="doc-fold">
-      <ul class="bullets"><li v-for="(l, i) in doc.limitations" :key="i" v-html="inline(l)" /></ul>
-    </ReaderFold>
-    <ReaderFold v-if="doc.citations.length" :id="`${doc.citationsAnchor}-row`" :toggle-id="doc.citationsAnchor" label="Citations" reveal-on-link class="doc-fold">
-      <ol class="citation-list grid list-none gap-0.5 text-flow-toned">
+    </section>
+    <section v-if="doc.limitations.length" :id="doc.limitationsAnchor" class="doc-section" aria-label="Limits" data-stop>
+      <h3>Limits</h3>
+      <ul class="doc-text"><li v-for="(l, i) in doc.limitations" :key="i" v-html="bold(inline(l))" /></ul>
+    </section>
+    <section v-if="doc.citations.length" :id="doc.citationsAnchor" class="doc-section" aria-label="Citations" data-stop>
+      <h3>Citations</h3>
+      <ol class="citation-list grid list-none gap-1">
         <li v-for="c in doc.citations" :id="c.anchor" :key="c.anchor">
           <span><span class="text-small leading-none tabular-nums text-flow-subtext">[{{ c.n }}]</span> <span v-html="inline(c.text)" /></span><template v-if="c.cited_in.length">, </template>
-          <a v-for="(s, n) in c.cited_in" :key="s" class="text-flow-toned no-underline" :href="`#${s}`"><template v-if="n"> · </template><template v-else>cited in </template><span v-html="inline(heading(s))" /></a>
+          <a v-for="(s, n) in c.cited_in" :key="s" :href="`#${s}`"><template v-if="n"> · </template><template v-else>cited in </template><span v-html="inlineLinkLabel(heading(s))" /></a>
         </li>
       </ol>
-    </ReaderFold>
+    </section>
   </div>
 </template>
 
 <style scoped>
+.document-body, .doc-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; text-wrap: wrap; overflow-wrap: anywhere; }
+.doc-section { margin-block-start: var(--doc-lead, 6px); }
+.doc-section > h3 { margin-block-end: -4px; font: inherit; font-weight: var(--font-weight-semibold); }
+.document-body :deep(strong) { font-weight: var(--font-weight-semibold); }
+.document-body :deep(a) { text-decoration: none; }
+.document-body :deep(.cite) { font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.doc-text { display: grid; gap: var(--spacing-2); }
+.doc-text + .doc-text { margin-block-start: -2px; }
+.doc-text:is(ul, ol), .doc-text :deep(ul) { display: grid; gap: var(--spacing-1); list-style: disc; padding-inline-start: 2ch; }
+.doc-text:is(ol) { list-style: decimal; padding-inline-start: 3ch; }
+.doc-text :deep(.bullets > li)::before { content: none; }
+.doc-text :deep(li)::marker { color: var(--color-subtext0); }
+.doc-figure { margin-block: var(--spacing-1); }
+.doc-code { padding: 10px var(--spacing-3); border-radius: 6px; background: var(--color-base); font: 13px/19px var(--font-sans); font-variant-ligatures: none; }
+.doc-code > code { padding: 0; background: none; }
 .procedure { container-type: inline-size; }
-.document-body:has(.doc-section:first-child > [data-open]) { border-block-start-width: 0; padding-block-start: 0; }
-.doc-prose { max-inline-size: 680px; }
-.doc-fold > :deep(.fold-panel:not([hidden])) { padding-block-end: var(--spacing-2); }
-
 @container (inline-size >= 32rem) {
   .procedure-content {
     grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);

@@ -9,6 +9,10 @@ function label(id: string, text: string, role?: string): Part {
   return { id, label: name!, detail: lines.join(" "), role };
 }
 
+/** Two or three separate paths under their own titles, such as before and after, read best side by side. */
+export const inColumns = (groups: DiagramGroup[] | undefined) => !!groups && (groups.length === 2 || groups.length === 3)
+  && groups.every(({ title, parts }) => title && parts.length > 1 && parts.every((part, i) => !part.branches && !!part.next === i < parts.length - 1));
+
 export function diagramParts(model: DiagramModel, focus: string[]) {
   if (model.type !== "flowchart" && model.type !== "block") return;
   const parts = new Map<string, Part>();

@@ -204,7 +204,6 @@ test("a captured note image opens beside the exact words and a previous Document
   const page = await browser.newPage();
   page.setDefaultTimeout(3000);
   await page.goto(`${live.url}#${recorded.refs.old}`);
-  await page.getByRole("button", { name: "A. First", exact: true }).click();
   await page.getByText("Saved before the upgrade", { exact: true }).waitFor();
   await page.getByRole("link", { name: "View question" }).click();
   const original = page.locator(`#${refs.preview}`);

@@ -60,7 +60,7 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     expect(await legacy.locator("li").allTextContents()).toEqual(["Keep the worker", "Read the log"]);
     expect(await legacy.locator("pre").textContent()).toBe("const saved = true;");
     expect(await legacy.locator("ol").evaluate(el => getComputedStyle(el).listStyleType)).toBe("decimal");
-    expect(await page.locator(`#${seeded.refs.runbook}-citations-row`).getByText("[1]", { exact: false }).count()).toBeGreaterThan(0);
+    expect(await page.locator(`#${seeded.refs.runbook}-citations`).getByText("[1]", { exact: false }).count()).toBeGreaterThan(0);
     await stagesButton(page).click();
     const stages = page.getByRole("dialog", { name: "Stages", exact: true });
     expect(await stages.getByText("in progress", { exact: true }).isVisible()).toBe(true);
@@ -85,7 +85,6 @@ test("Documents show numbered joined steps with ordinary formatting and retain e
     await procedure.waitFor();
     expect(await steps.count()).toBe(2);
     await page.getByRole("button", { name: /^One step\b/ }).click();
-    await page.locator(`#${seeded.refs.single}-s1`).click();
     expect(await page.locator(`#${seeded.refs.single}`).getByRole("listitem").count()).toBe(1);
     const large = cli(["submit"], [{ kind: "result", ref: "large", shape: "document", title: "Long recovery procedure", sections: [{ heading: "Restore partitions", blocks: [{ steps: Array.from({ length: 1000 }, (_, i) => ({ title: `Restore partition ${i + 1}`, text: "Confirm the partition is healthy." })) }] }] }]);
     const largeRow = page.locator(`#${large.refs.large}-s1`);

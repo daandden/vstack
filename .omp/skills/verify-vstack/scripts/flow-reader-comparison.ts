@@ -132,7 +132,7 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 			}
 			for (const child of (element.shadowRoot ?? element).childNodes) {
 				if (child instanceof Element) walk(child, painted ? fill : background, palette);
-				if (!(child instanceof Text)) continue;
+				if (!(child instanceof Text) || !parseFloat(style.fontSize)) continue;
 				for (const match of child.data.matchAll(/\S+/gu)) {
 					range.setStart(child, match.index);
 					range.setEnd(child, match.index + match[0].length);

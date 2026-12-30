@@ -6,9 +6,10 @@ import { chromium, type Page } from "playwright-core";
 import { decisionBrief } from "./support/decision-brief.ts";
 import { ENV, git } from "./support/fixture.ts";
 import { openProgress } from "./support/reader-layout.ts";
+import { change } from "./support/flow-page-fixture.ts";
 
 const script = join(import.meta.dir, "../plugin/skills/flow-page/scripts/flow-page.ts");
-type Receipt = { flow: string; stage: string; refs: Record<string, string>; live: { url: string } };
+type Receipt = { flow: string; revision: number; stage: string; refs: Record<string, string>; live: { url: string } };
 
 async function fixture() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "flow-reader-frame-layout-")));
@@ -264,32 +265,19 @@ for (const colorScheme of ["dark", "light"] as const) {
     try {
       const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const first = f.cli(["submit"], [{ ...doc("Publish the older draft."), ref: "doc" }]);
-      f.cli(["submit"], [{ ...doc("Publish the approved copy."), revises: first.refs.doc }]);
+      f.cli(["submit"], [{ ...doc("Publish the approved copy."), revises: first.refs.doc, change: change() }]);
       const page = await f.browser.newPage({ viewport, colorScheme });
       page.setDefaultTimeout(4000);
-      await page.goto(`${flow.live.url}#${first.refs.doc}`);
+      await page.goto(`${flow.live.url}#${first.refs.doc}-changes-${first.revision}`);
       const comparison = page.getByRole("region", { name: "Changes to Release notes" });
-      await comparison.getByRole("button", { name: "Compare revisions · 2", exact: true }).click();
       const heading = comparison.getByText("Delivery", { exact: true });
       await heading.waitFor();
       const edit = comparison.getByRole("listitem").filter({ has: page.getByText("Delivery", { exact: true }) });
       const lines = (await edit.locator("p").allInnerTexts()).map(line => line.replace(/\s+/g, " ").trim());
       expect(lines).toEqual(["Delivery", "− Publish the older draft.", "+ Publish the approved copy."]);
-      const select = comparison.getByRole("combobox", { name: "Earlier snapshot" });
-      expect(await select.evaluate(el => getComputedStyle(el).fontSize)).toBe("14px");
-      const note = comparison.getByText(/^Only changed parts/);
-      const open = comparison.getByRole("link", { name: /^Open revision 1/ });
-      const secondaryInk = await token(page, "--color-subtext1");
-      expect(await open.evaluate(el => getComputedStyle(el).color)).toBe(secondaryInk);
-      const selectBox = (await select.boundingBox())!;
-      const paint = await select.evaluate(el => getComputedStyle(el).borderTopColor);
-      expect(paint).toBe(await token(page, "--color-surface1"));
-      expect((await note.boundingBox())!.y - selectBox.y - selectBox.height).toBeLessThanOrEqual(4);
       const sign = edit.getByText("−", { exact: true });
       expect(Math.round((await sign.boundingBox())!.x - (await heading.boundingBox())!.x)).toBe(112);
-      await comparison.getByRole("link", { name: "Open revision 1 →" }).click();
-      await page.locator(id(`${first.refs.doc}-r1-s1`)).click();
-      await page.locator(id(`${first.refs.doc}-r1`)).getByText("Publish the older draft.", { exact: true }).waitFor();
+      await page.locator(id(`${first.refs.doc}-r1-s1`)).getByText("Publish the older draft.", { exact: true }).waitFor();
     } finally { await f.close(); }
   });
 
@@ -367,20 +355,15 @@ for (const colorScheme of ["dark", "light"] as const) {
       await page.goto(`${opened.live.url}#${refs.doc}`);
       const doc = page.locator(id(refs.doc!));
       const sources = doc.getByRole("button", { name: "Sources · 1", exact: true });
-      expect(Math.round((await sources.boundingBox())!.y - await bottom(doc.getByRole("button", { name: "Steps", exact: true })))).toBe(8);
-      const section = doc.getByRole("button", { name: "What changes", exact: true });
-      expect(await section.getAttribute("aria-expanded")).toBe("false");
-      const closedInk = await section.evaluate(el => getComputedStyle(el).color);
-      if (await section.getAttribute("aria-expanded") !== "true") await section.click();
-      await page.mouse.move(0, 0);
+      expect(Math.round((await sources.boundingBox())!.y - await bottom(doc.getByText("Agree, then build.", { exact: true })))).toBe(10);
+      const section = doc.getByRole("heading", { name: "What changes", exact: true });
       const ink = (target: ReturnType<typeof page.getByText>) => target.evaluate(el => getComputedStyle(el).color);
       expect(await ink(section)).toBe(await ink(doc.getByText("New work uses the guide.", { exact: true })));
-      expect(closedInk).toBe(await ink(doc.getByRole("heading", { name: "Release notes" })));
-      expect(Math.round((await section.boundingBox())!.y - await bottom(doc.getByRole("heading", { name: "Release notes" })))).toBe(12);
+      expect(Math.round((await section.boundingBox())!.y - await bottom(doc.getByRole("heading", { name: "Release notes" })))).toBe(16);
       const list = doc.getByText("A skill reads designs.", { exact: true });
-      expect(Math.round((await list.boundingBox())!.y - await bottom(doc.getByText("The recipe names the guide.", { exact: true })))).toBe(0);
-      expect(Math.round((await doc.getByText("The recipe names the guide.", { exact: true }).boundingBox())!.y - await bottom(doc.getByText("New work uses the guide.", { exact: true })))).toBe(4);
-      expect(Math.round((await doc.getByRole("button", { name: "Steps", exact: true }).boundingBox())!.y - await bottom(list))).toBe(8);
+      expect(Math.round((await list.boundingBox())!.y - await bottom(doc.getByText("The recipe names the guide.", { exact: true })))).toBe(4);
+      expect(Math.round((await doc.getByText("The recipe names the guide.", { exact: true }).boundingBox())!.y - await bottom(doc.getByText("New work uses the guide.", { exact: true })))).toBe(8);
+      expect(Math.round((await doc.getByRole("heading", { name: "Steps", exact: true }).boundingBox())!.y - await bottom(list))).toBe(16);
       await page.goto(`${opened.live.url}#${refs.table}`);
       const table = page.getByRole("table", { name: "Ways to publish" });
       expect(await table.getByRole("row").allInnerTexts()).toHaveLength(3);

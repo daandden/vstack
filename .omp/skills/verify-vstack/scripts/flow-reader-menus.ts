@@ -8,7 +8,7 @@ import { longStage } from './flow-reader-running.ts';
 type Menu = { name: 'Stages' | 'Contents' | 'Reader'; row?: string | RegExp; open: (page: Page) => Promise<void> };
 
 /** The screen behind the menu with that menu open on `row`. */
-const over = (screen: ScreenFixture, menu: Menu): ScreenFixture => f => {
+export const over = (screen: ScreenFixture, menu: Menu): ScreenFixture => f => {
 	const view = screen(f);
 	return {
 		...view,
@@ -29,7 +29,7 @@ const over = (screen: ScreenFixture, menu: Menu): ScreenFixture => f => {
 	};
 };
 /** Presses `j` until the wanted control has focus. */
-const moveTo = async (page: Page, name: RegExp, role: 'button' | 'link') => {
+export const moveTo = async (page: Page, name: RegExp, role: 'button' | 'link') => {
 	const target = await page.getByRole(role, { name }).filter({ visible: true }).elementHandle();
 	for (let i = 0; i < 40; i++) {
 		if (await target!.evaluate(el => el === document.activeElement)) return;
