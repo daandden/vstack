@@ -421,13 +421,16 @@ test("answers, superseded asks, and retirement updates leave the reading place u
         { question: "superseding", text: "The changed route holds." },
         { question: "retired", text: "Deferred until another ticket." },
       ] },
-      { kind: "stage", state: "finished", retire: [{ question: "retired", reason: "Deferred until another ticket." }] },
+      { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], retire: [{ question: "retired", reason: "Deferred until another ticket." }] },
     ]);
     await page.locator(`#${settled.refs.retired}[data-retired]`).waitFor({ state: "attached" });
     expect((await pagePosition(page)).tab).toBe(before.tab);
     expect(await indexedStop(page)).toBe(stop);
     expect(Math.abs(await readingTop() - top)).toBeLessThan(1);
-    await page.locator(`#${seed.refs.existing}`).getByRole("button", { name: /^Q1 existing/ }).click();
+    const chain = page.getByRole("button", { name: /^Q1 Reconsidered and settled.*asked twice.*You: Change/ });
+    await chain.click();
+    await page.getByRole("link", { name: "Q1 (attempt 1)", exact: true }).click();
+    expect(await page.locator(`#${seed.refs.existing}`).innerText()).toContain("You: Keep");
     const retryLink = page.locator(`#${seed.refs.existing}`).getByRole("link", { name: /Latest attempt/ });
     expect(await retryLink.getAttribute("href")).toBe(`#${settled.refs.superseding}`);
     await page.goto(`${opened.live.url}#${opened.stage}`);

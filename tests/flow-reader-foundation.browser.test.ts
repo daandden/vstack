@@ -174,7 +174,7 @@ test("completed and reopened Flows keep lifecycle metadata, topic links, and com
   ]);
   cli(["submit"], [
     { kind: "answer", question: seeded.refs.scope, response: { status: "answered", picks: ["A"] } },
-    { kind: "stage", state: "finished" },
+    { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] },
   ]);
   cli(["close", "--flow", opened.flow]);
   for (const theme of ["light", "dark"] as const) {
@@ -226,7 +226,7 @@ test("Overview and Progress keep PR capitalized in the End state", async () => {
   cli(["submit"], [
     { kind: "task", title: "Verify the patch", state: "done", evidence: ["Verdict PASS"] },
     { kind: "end-state", requested: "open-pr", reached: "open-pr", evidence: ["Ready PR #1"] },
-    { kind: "stage", state: "finished" },
+    { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] },
   ]);
   const page = await browser.newPage();
   try {
@@ -449,7 +449,7 @@ test("a finished Stage neither requests nor counts items waiting in a sibling Fl
   cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "implement", "--title", "Waiting for approval"], undefined, project);
   cli(["submit"], [{ kind: "blocker", text: "Confirm the launch window." }], project);
   const { live, stage } = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "prototype", "--title", "Standalone finished Stage"], undefined, project);
-  cli(["submit"], [{ kind: "stage", state: "finished" }], project);
+  cli(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }], project);
   const page = await browser.newPage();
   try {
     const reads: string[] = [];
@@ -469,7 +469,7 @@ test("a finished Stage neither requests nor counts items waiting in a sibling Fl
 
 test("Flow lifecycle notices remain outside the Overview goal", async () => {
   const opened = cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "explain", "--title", "Lifecycle notices"]);
-  cli(["submit"], [{ kind: "stage", state: "finished" }]);
+  cli(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   const closed = cli(["close", "--flow", opened.flow]);
   const page = await browser.newPage();
   try {

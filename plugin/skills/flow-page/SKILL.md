@@ -211,7 +211,9 @@ Only an explicit submitted pick or a resolved reading of submitted words is the 
 
 ## Close the Stage
 
-Submit a `close`. Write each decision as what is now true, in one or two plain sentences, not as the option label. Add `extra` bullets only when they apply: "Unchanged from earlier: ...", "Glossary: ...", and "Headless, not user-confirmed" for a close in a headless run. Then submit `{ "kind": "stage", "state": "finished" }` with its `retire` reasons when the Stage's skill finishes. If a retired question still matters later, ask it in the current Stage with `again`.
+Submit a `close`. Write each decision as what is now true, in one or two plain sentences, not as the option label. Add `extra` bullets only when they apply: "Unchanged from earlier: ...", "Glossary: ...", and "Headless, not user-confirmed" for a close in a headless run.
+
+When the skill finishes, submit a [stage item](references/contributions.md) with `state: "finished"` and a short `result`. If the Stage recorded decisions, include `meaning`, a list of what they mean for the user now. Give a `retire` reason for each question still open. If a retired question still matters later, ask it in the current Stage with `again`.
 
 Finishing a Stage authorizes nothing. Follow the calling skill's action policy. A required explicit user pick still gates its action, while tracker and config writes that the calling skill authorizes proceed without a next-prompt confirmation.
 

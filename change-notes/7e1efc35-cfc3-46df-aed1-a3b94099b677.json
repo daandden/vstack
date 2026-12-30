@@ -15,6 +15,7 @@
     "Every Flow view shows the recorded goal and one status line. Start a Flow with --goal and give every new Stage its first sentence with --status. Older Flows can add a missing goal without changing their entries.",
     "You can copy numbers from a question, compare pictures side by side and see each preview inside its option. Click a figure to enlarge it, click again to zoom and drag to move. A small map shows where you are. A narrow pane shows the diagram's narrow version or lists the steps in arrow order.",
     "Read ahead in a round and return to the question in the picker. If you send only some answers, the next form asks only the questions you left blank.",
+    "Open a finished Stage to see its result, what its decisions mean and what changed later. Each repeated question has one row with all its attempts.",
     "Flow questions show the whole explanation and every earlier answer with its outcome. Authors can use 130 words and give each option up to three pros and three cons."
   ]
 }

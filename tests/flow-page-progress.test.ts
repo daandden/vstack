@@ -122,7 +122,7 @@ test("a finished Stage, done tasks, a merged PR, and a passed check do not reach
     { kind: "pr", ref: "pr", url: "https://example.com/acme/app/pull/7", state: "open" },
     { kind: "check", ref: "ci", name: "CI", outcome: "pending" },
   ).json;
-  submit("s-1", { kind: "pr", pr: refs.pr, state: "merged" }, { kind: "check", check: refs.ci, outcome: "passed", evidence: ["run 42 green"] }, { kind: "stage", state: "finished" });
+  submit("s-1", { kind: "pr", pr: refs.pr, state: "merged" }, { kind: "check", check: refs.ci, outcome: "passed", evidence: ["run 42 green"] }, { kind: "stage", state: "finished", result: "Review complete." });
   const p = progressOf(flow);
   expect(p.stages).toEqual({ finished: 1, total: 1 });
   expect(p.remaining).toEqual([]);
@@ -142,7 +142,7 @@ test("a finished Stage, done tasks, a merged PR, and a passed check do not reach
 test("a task opened in one Stage takes a focused update from a later Stage of the same Flow", () => {
   const opened = openFlow("s-1", "to-tickets");
   const { refs, flow } = submit("s-1", task("ticket-1")).json;
-  submit("s-1", { kind: "stage", state: "finished" });
+  submit("s-1", { kind: "stage", state: "finished", result: "Review complete." });
   run(["open", "--status", "Reviewing the change.", "--flow", flow, "--skill", "implement"], { session: "s-2" });
   const r = submit("s-2", { kind: "task", task: refs["ticket-1"], state: "done", evidence: ["commit def456"] });
   expect(r.stderr).toBe("");

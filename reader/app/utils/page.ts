@@ -24,7 +24,7 @@ type Facts = {
   emptyStage?: boolean;
   working?: Message;
   invitation?: boolean;
-  finished?: Message;
+  finished?: Message & { decided?: string };
 };
 
 export type StatusLine = {
@@ -58,6 +58,9 @@ export function statusLine(facts: Facts): StatusLine {
   if (facts.topics === "empty") return {
     state: "unknown", lead: "No topics yet.", detail: "The agent writes one when several questions depend on the same finding.",
   };
+  if (!facts.review && !facts.working && facts.finished?.decided) {
+    return { state: "finished", lead: `Decided on ${facts.finished.decided}:`, detail: facts.finished.sentence };
+  }
   const message = facts.review ?? facts.working ?? facts.finished;
   const state = facts.review ? "failed" : facts.working ? "in-progress" : "finished";
   const nothing = facts.emptyStage ? "Nothing to read yet." : "Nothing is waiting on you.";

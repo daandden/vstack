@@ -64,7 +64,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     const summary = (id: string) => page.locator(`#${id}`).getByRole("region", { name: "Current outcome", exact: true });
     await summary(q.corrected).waitFor({ timeout: 5000 });
     expect(await summary(q.corrected).innerText()).toContain("Proceed with deployment");
-    cli(["submit"], [{ kind: "stage", state: "finished", retire: ["headless", "cancelled", "empty", "timed-out", "open"].map(ref => ({ question: q[ref], reason: `The ${ref} decision remains unsettled.` })) }]);
+    cli(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], retire: ["headless", "cancelled", "empty", "timed-out", "open"].map(ref => ({ question: q[ref], reason: `The ${ref} decision remains unsettled.` })) }]);
     cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement", "--parent", opened.stage]);
     const corrected = cli(["submit"], [
       { kind: "reading", ref: "withdrawn", question: q.corrected, reading: { outcome: "ambiguous", unresolved: "Uncertainty is not permission. Ask again before deployment." } },
@@ -152,7 +152,7 @@ test("question outcomes keep current readings and direct evidence, choices, and 
     cli(["submit"], [{ kind: "answer", question: corrected.refs.retry, response: { status: "answered", picks: ["B"] } }]);
     const timedOutRetry = cli(["submit"], [{ kind: "round", now: "The decision evidence is available for review.", questions: [question("timeout-retry", q["timed-out"], "The earlier picker timed out.")] }]).refs["timeout-retry"]!;
     cli(["submit"], [{ kind: "answer", question: timedOutRetry, response: { status: "answered", picks: ["A"] } }]);
-    cli(["submit"], [{ kind: "stage", state: "finished" }]);
+    cli(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
     await page.goto(`${opened.live.url}#${q.corrected}`);
     await page.reload();
     const correctedOutcome = summary(q.corrected);

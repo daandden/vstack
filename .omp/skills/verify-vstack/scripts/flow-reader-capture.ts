@@ -43,7 +43,12 @@ function cli(args: string[], items?: object[]): Receipt {
 const open = (title: string, skill = 'grill-with-docs', goal = title, status = 'Reviewing the change.') => cli(['open', '--skill', skill, '--title', title, '--goal', goal, '--status', status]);
 const stage = (flow: Receipt, skill: string, ...args: string[]) => cli(['open', '--status', 'Reviewing the change.', '--flow', flow.flow, '--skill', skill, ...args]);
 const send = (flow: Receipt, ...items: object[]) => cli(['submit', '--flow', flow.flow, '--stage', flow.stage], items).refs;
-const finish = (flow: Receipt) => send(flow, { kind: 'stage', state: 'finished' });
+const finish = (flow: Receipt) => {
+	const shown = cli(['show', '--flow', flow.flow]) as unknown as { stages: { id: string; status?: { sentence: string }; assumed: object[]; questions: object[] }[] };
+	const stage = shown.stages.find(s => s.id === flow.stage)!;
+	return send(flow, { kind: 'stage', state: 'finished', result: stage.status?.sentence ?? 'Review complete.',
+		meaning: stage.assumed.length || stage.questions.length ? ['The recorded decisions apply.'] : undefined });
+};
 const close = (flow: Receipt) => cli(['close', '--flow', flow.flow]);
 const migrate = (name: string, records: object[], stage = 'grill') => {
 	const r = Bun.spawnSync([process.execPath, join(root, 'plugin/skills/vstack-tmp/scripts/path.ts'), '--home', home], { cwd: project, env, stdout: 'pipe', stderr: 'pipe' });

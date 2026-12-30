@@ -47,7 +47,7 @@ afterAll(async () => {
   for (const w of hosts) await cli({ ...w, scratch: "" }, ["host", "stop"], undefined, "fixture-session", w.port);
   rmSync(root, { recursive: true, force: true });
 });
-const contribution = (title: string) => ({ version: 1, items: [{ kind: "result", shape: "document", title, sections: [{ heading: "Content", blocks: [{ prose: title }] }] }] });
+const contribution = (title: string) => ({ version: 1, items: [{ kind: "status", sentence: "The document is ready." }, { kind: "result", shape: "document", title, sections: [{ heading: "Content", blocks: [{ prose: title }] }] }] });
 test("validate refuses pending JSON import without creating storage and a later command imports it", async () => {
   const w = world(), fixture = legacyFlowFixture(w.home, w.cwd);
   const original = legacyBytes(fixture.source);
@@ -253,7 +253,7 @@ test("JSON imports preserve bindings, aliases, comments, learning, and observati
     if (observed.git.provenance.checkout) break;
   }
   expect(observed.git.provenance.checkout).toBe(w.cwd);
-  ok(await cli(w, ["submit", "--flow", id, "--stage", "stage-1"], { version: 1, items: [{ kind: "stage", state: "finished" }] }));
+  ok(await cli(w, ["submit", "--flow", id, "--stage", "stage-1"], { version: 1, items: [{ kind: "stage", state: "finished", result: "Review complete." }] }));
   const closed = ok(await cli(w, ["close", "--flow", id]));
   expect(clean(w, closed.closed, folder).deleted).toMatchObject([{ removed: [folder] }]);
   expect(existsSync(folder)).toBe(false);
@@ -300,7 +300,7 @@ test("a refused database deletion keeps the Flow and its captured bytes readable
   ok(await cli(w, ["submit"], { version: 1, items: [
     { kind: "attachment", ref: "proof", type: "file", path: "proof.txt", origin: "project", caption: "Proof" },
     { kind: "result", shape: "document", title: "Evidence", sections: [{ heading: "Proof", blocks: [{ prose: "Captured proof" }] }], attachments: ["proof"] },
-    { kind: "stage", state: "finished" },
+    { kind: "stage", state: "finished", result: "Review complete." },
   ] }));
   const closed = ok(await cli(w, ["close"]));
   const snapshot = ok(await cli(w, ["show", "--flow", opened.flow]));

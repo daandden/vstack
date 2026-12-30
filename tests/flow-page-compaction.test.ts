@@ -40,7 +40,7 @@ function open(w: World, title: string, prose: string, closed = false) {
   const flow = cli(w, ["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--title", title, "--skill", "explain"]);
   cli(w, ["submit"], document(title, prose));
   if (closed) {
-    cli(w, ["submit"], { version: 1, items: [{ kind: "stage", state: "finished" }] });
+    cli(w, ["submit"], { version: 1, items: [{ kind: "stage", state: "finished", result: "Review complete." }] });
     cli(w, ["close"]);
   }
   return { ...flow, folder: join(w.scratch, "flow", flow.flow) };

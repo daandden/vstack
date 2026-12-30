@@ -265,7 +265,7 @@ test("validation reports missing, unknown, and invalid fields together, and malf
   open();
   const checked = run(["validate"], envelope(
     { kind: "topic", title: "", body: 4, sources: ["ok", null], unexpected: true },
-    { kind: "stage", state: "pending" },
+    { kind: "stage", state: "pending", result: "Review complete." },
   ));
   expect(checked.code).toBe(1);
   expect(checked.json.diagnostics.map((d: any) => [d.code, d.path])).toEqual([

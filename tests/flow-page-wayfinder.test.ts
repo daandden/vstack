@@ -29,7 +29,7 @@ test("wayfinder graph round-trips every state and preserves charting when a tick
   const charted = { stage: opened.json.stage, revision: submitted.json.revision, tickets };
   expect(cli(["show", "--flow", opened.json.flow]).json.wayfinder).toEqual({ ...charted, history: [] });
   expect(cli(args, [{ kind: "wayfinder", tickets }]).json.repeated).toBe(true);
-  expect(cli(args, [{ kind: "stage", state: "finished" }]).code).toBe(0);
+  expect(cli(args, [{ kind: "stage", state: "finished", result: "Review complete." }]).code).toBe(0);
   const next = cli(["open", "--status", "Reviewing the change.", "--skill", "wayfinder", "--flow", opened.json.flow, "--ticket", "storage"]);
   const updated = tickets.map((t) => t.id === "storage" ? { ...t, state: "resolved" } : t.id === "reader" ? { ...t, state: "frontier" } : t);
   const refresh = cli(["submit", "--flow", opened.json.flow, "--stage", next.json.stage], [{ kind: "wayfinder", tickets: updated }]);

@@ -327,7 +327,7 @@ export const contributionKinds: Record<string, Contract> = {
   result: union(resultContracts, "shape"),
   revise: item({ result: ref }, { base: { ...number, integer: true, min: 1 }, set: { type: "record", items: unknown }, add: array({ type: "record", items: unknown }) }),
   corrects: item({ target: ref, replacement: ref, reason: string }),
-  assumed: item({ decision: string, pick: string, why: string }, { ref }),
+  assumed: item({ decision: string, pick: string, why: string }, { ref, example: string }),
   round: {
     ...item({ now: { ...string, selection: "where the work stands, shared by the round's questions" }, questions: array(question) }),
     check({ questions }, path) {
@@ -346,7 +346,10 @@ export const contributionKinds: Record<string, Contract> = {
   reading: item({ question: ref, reading: readingContract }, { ref }),
   close: item({ decisions: array(object({ question: ref, text: string }), 0) }, { ref, extra: strings }),
   retire: item({ question: ref, reason: string }),
-  stage: item({ state: enumeration("finished") }, { retire: array(object({ question: ref, reason: string })) }),
+  stage: item({ state: enumeration("finished"), result: { ...string, selection: "short outcome of this Stage" } }, {
+    meaning: { ...strings, selection: "what the outcome means now, required when the Stage made decisions" },
+    retire: array(object({ question: ref, reason: string })),
+  }),
   goal: item({ text: string }),
   status: item({ sentence: string }, { verdict: string }),
   wayfinder: item({ tickets: array(object({ id: string, title: string, url: string, state: enumeration("resolved", "frontier", "blocked", "claimed", "out-of-scope"), blockers: array(string, 0) }), 0) }),

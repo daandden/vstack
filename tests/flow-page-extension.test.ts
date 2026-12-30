@@ -661,7 +661,7 @@ test("the bound Stage accepts only the latest unretired questions with no record
   const last = await publishQuestions(w, "strict", "retiring");
   const current = await w.ok(["show", "--flow", opened.flow]);
   const questions = current.stages.find((stage: { id: string }) => stage.id === opened.stage).questions;
-  await submit({ kind: "stage", state: "finished",
+  await submit({ kind: "stage", state: "finished", result: "Review complete.", meaning: ["Keep the settled choice."],
     retire: questions.filter((q: { open: boolean }) => q.open).map((q: { id: string }) => ({ question: q.id, reason: "Stopped work." })) });
   await refuse(last.ask.html, `"${last.refs.retiring}": question is retired`);
 });

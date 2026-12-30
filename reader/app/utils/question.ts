@@ -57,7 +57,7 @@ export function questionFor(flow: Flow, q: QuestionView) {
   const repetition = times === 1 ? undefined : times === 2 ? "Asked again" : times === 3 ? "Third time" : `Asked ${times} times`;
   const stage = flow.stage.get(q.stage)!;
   const links: { anchor: string; title: string; entry?: string }[] = [];
-  if (stage.background) links.push({ anchor: stage.background.id, title: `Background · ${stage.background.title}` });
+  if (stage.background && stage.state !== "finished") links.push({ anchor: stage.background.id, title: `Background · ${stage.background.title}` });
   links.push(...q.result_links);
   for (const id of q.topics ?? []) {
     const topic = flow.topics.find(t => t.id === id);

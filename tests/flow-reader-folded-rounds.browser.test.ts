@@ -36,6 +36,86 @@ async function fixture() {
   return { home, cli, browser, async close() { await browser.close(); cli(["host", "stop"]); rmSync(root, { recursive: true, force: true }); } };
 }
 
+test("finished rows open through the agent bridge and only show recorded facts", async () => {
+  const f = await fixture();
+  try {
+    const flow = f.cli(["open", "--status", "Reading the policy.", "--goal", "Choose the archive.", "--skill", "research", "--title", "Storage policy"]);
+    f.cli(["submit"], [{ kind: "stage", state: "finished", result: "The policy is public." }]);
+    const page = await f.browser.newPage();
+    page.setDefaultTimeout(4000);
+    await page.goto(`${flow.live.url}#${flow.stage}`);
+    await page.getByLabel("Catch-up").getByText("The policy is public.").waitFor();
+    expect(await page.getByText("What it means now").filter({ visible: true }).count()).toBe(0);
+    const next = f.cli(["open", "--flow", flow.flow, "--skill", "implement", "--status", "Reviewing policy."]);
+    const { first } = f.cli(["submit"], [
+      { kind: "background", title: "Privacy policy", summary: "Only owners can write.", sections: [{ heading: "Scope", body: "Every archive." }], sources: ["Signed policy"] },
+      { kind: "round", now: "Choose the policy.", questions: [question("first", "Keep the archive?")] },
+    ]).refs;
+    f.cli(["submit"], [
+      { kind: "answer", question: first, response: { status: "answered", text: "Can it be local?" }, reading: { outcome: "question", unresolved: "Check local storage." } },
+      { kind: "round", now: "Local storage works.", questions: [question("again", "Keep a local archive?", { id: first, reason: "We checked disk capacity." })] },
+      { kind: "answer", question: "again", response: { status: "answered", text: "Yes, keep it local." }, reading: { outcome: "resolved", decision: "Store it locally.", basis: "keep it local" } },
+      { kind: "stage", state: "finished", result: "Store it locally.", meaning: ["The owner keeps the files."] },
+    ]);
+    await page.goto(`${flow.live.url}#${next.stage}`);
+    await page.reload();
+    await page.getByRole("button", { name: /^Q1 Keep a local archive/ }).waitFor();
+    await actThroughReader(page, "Q1 Keep a local archive?", "setOpen", true);
+    expect(await page.getByText("We checked disk capacity.", { exact: true }).filter({ visible: true }).count()).toBe(1);
+    await actThroughReader(page, "Options at that time", "setOpen", true);
+    expect(await page.getByRole("list", { name: "Choices" }).getByText("Preserves the again evidence.").isVisible()).toBe(true);
+    await actThroughReader(page, "Background", "setOpen", true);
+    expect(await page.getByText("Only owners can write.", { exact: true }).isVisible()).toBe(true);
+  } finally { await f.close(); }
+}, 120_000);
+
+test("a finished Stage keeps its outcome and links later changes without losing open rows", async () => {
+  const f = await fixture();
+  try {
+    const flow = f.cli(["open", "--status", "Reading the policy.", "--goal", "Choose the archive.", "--skill", "research", "--title", "Retention"]);
+    const { store, policy } = f.cli(["submit"], [
+      { kind: "assumed", ref: "policy", decision: "Who can read?", pick: "Only the owner", why: "The draft is private." },
+      { kind: "round", now: "The policy is ready.", questions: [question("store", "Keep a local copy?")] },
+    ]).refs;
+    f.cli(["submit"], [
+      { kind: "answer", question: store, response: { status: "answered", picks: ["A"] } },
+      { kind: "stage", state: "finished", result: "Use a local archive.", meaning: ["Copy the data before moving."] },
+    ]);
+    const page = await f.browser.newPage({ viewport: { width: 400, height: 800 } });
+    page.setDefaultTimeout(3500);
+    const response = await page.goto(`${flow.live.url}#${flow.stage}`);
+    expect(await response!.text()).toContain("Copy the data before moving.");
+    const status = page.getByLabel("Catch-up");
+    await status.getByText("Use a local archive.").waitFor();
+    const summary = page.getByRole("region", { name: "What it means now" });
+    await summary.getByText("Copy the data before moving.").waitFor();
+    await actThroughReader(page, "Agent decisions", "setOpen", true);
+    await actThroughReader(page, "D1 Who can read?", "setOpen", true);
+    const decision = page.getByRole("button", { name: /D1 Who can read.*Only the owner/ });
+    await decision.focus();
+    const next = f.cli(["open", "--status", "Reviewing ownership.", "--flow", flow.flow, "--skill", "implement"]);
+    const { replacement, retry } = f.cli(["submit"], [
+      { kind: "assumed", ref: "replacement", decision: "Who can read?", pick: "The team", why: "Shared work." },
+      { kind: "corrects", target: policy, replacement: "replacement", reason: "The team needs access." },
+      { kind: "round", now: "Check cloud storage.", questions: [question("retry", "Keep a shared copy?", { id: store, reason: "The first copy stays on one Mac." })] },
+    ]).refs;
+    await summary.locator(`a[href="#${retry}"]`).waitFor();
+    expect(await summary.locator(`a[href="#${replacement}"]`).innerText()).toContain("The team needs access.");
+    expect(await summary.innerText()).toContain("Copy the data before moving.");
+    expect(await page.getByText("Use a local archive.", { exact: true }).filter({ visible: true }).count()).toBe(1);
+    expect(await decision.getAttribute("aria-expanded")).toBe("true");
+    expect(await decision.evaluate(el => el === document.activeElement)).toBe(true);
+    await summary.locator(`a[href="#${retry}"]`).click();
+    await page.locator(`#${next.stage} #${retry}`).getByRole("list", { name: "Choices" }).waitFor();
+    f.cli(["submit"], [{ kind: "answer", question: retry, response: { status: "answered", picks: ["A"] } }]);
+    await page.goto(`${flow.live.url}#${flow.stage}`);
+    await status.getByText("Use a local archive.").waitFor();
+    expect(await summary.innerText()).toContain("Copy the data before moving.");
+    await summary.locator(`a[href="#${replacement}"]`).click();
+    await page.locator(`#${replacement}`).getByText("The team", { exact: true }).waitFor();
+  } finally { await f.close(); }
+}, 120_000);
+
 test("a Stage reads like one block per round with the intervening Result and declared Q order intact", async () => {
   const f = await fixture();
   try {
@@ -108,7 +188,7 @@ test("folded questions show their own decision provenance and earlier attempts p
       question("retry", "Publish the route with private fields removed?", { id: q.concern, reason: "The reader raised a concern about publishing private details." }),
       question("retry-note", "Send a redacted note?", { id: q.unsettled, reason: "The original note did not receive an answer before redaction." }),
     ] }]).refs;
-    f.cli(["submit"], [{ kind: "stage", state: "finished", retire: [q.timed, q.cancelled, q.empty, q.headless, q.retired, first.retry, first["retry-note"]].map(question => ({ question, reason: "Deferred to a later Stage." })) }]);
+    f.cli(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], retire: [q.timed, q.cancelled, q.empty, q.headless, q.retired, first.retry, first["retry-note"]].map(question => ({ question, reason: "Deferred to a later Stage." })) }]);
     const later = f.cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
     const latest = f.cli(["submit"], [{ kind: "round", now: "The earlier Stage deferred publication. The privacy check is complete.", questions: [question("latest", "Publish after the privacy review?", { id: first.retry, reason: "The review was still pending when the earlier Stage finished." })] }]).refs.latest;
     const page = await f.browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -117,8 +197,8 @@ test("folded questions show their own decision provenance and earlier attempts p
     await stage.waitFor();
     for (const [ref, status] of Object.entries({
       picked: "You: Keep the record", words: "Agent read your words: Retain every audit entry",
-      concern: "Your words, still open · asked again", timed: "retired · not answered: timed out", cancelled: "retired · not answered: cancelled",
-      empty: "retired · not answered: empty", headless: "retired · not answered: nobody was asked", retired: "retired", unsettled: "not settled",
+      timed: "retired · not answered: timed out", cancelled: "retired · not answered: cancelled",
+      empty: "retired · not answered: empty", headless: "retired · not answered: nobody was asked", retired: "retired",
     })) {
       const row = stage.locator(`#${q[ref]}`);
       const summary = row.getByRole("button", { name: /^Q\d/ }).first();
@@ -139,7 +219,14 @@ test("folded questions show their own decision provenance and earlier attempts p
     await actThroughReader(page, "Q2 Keep the audit trail?", "setOpen", true);
     const rawWords = words.getByText("Keep the `full` audit trail.", { exact: false }).filter({ visible: true });
     expect(await rawWords.textContent()).toBe("Keep the `full` audit trail.\n  [No redaction](https://example.test/review).");
-    await stage.locator(`#${q.concern}`).getByRole("button", { name: /^Q3 Publish the route now/ }).click();
+    expect(await stage.getByRole("button", { name: /^Q3 / }).count()).toBe(1);
+    const deferred = stage.getByRole("button", { name: /^Q9 Send a redacted note.*asked twice/ });
+    await deferred.click();
+    await stage.getByRole("link", { name: "Q9 (attempt 1)", exact: true }).click();
+    expect(await stage.locator(`#${q.unsettled}`).innerText()).toContain("asked again before an answer was recorded");
+    await actThroughReader(page, "Q3 Publish the route with private fields removed?", "setOpen", true);
+    await stage.getByRole("link", { name: "Q3 (attempt 1)", exact: true }).click();
+    expect(await stage.locator(`#${q.concern}`).innerText()).toContain("Will this publish private details?");
     const link = stage.locator(`#${q.concern}`).getByRole("link", { name: /Latest attempt.*Implement/ });
     expect(await link.getAttribute("href")).toBe(`#${latest}`);
     await link.focus();
@@ -160,7 +247,7 @@ async function capture(page: Page, name: string) {
   writeFileSync(join(proof, `${name}.aria.txt`), await page.getByRole("main").ariaSnapshot());
 }
 
-test("adjacent Assumed picks share one folded row without swallowing a Result or its later neighbours", async () => {
+test("finished decisions share one list after the rounds and preserve Result, Correction and reopening links", async () => {
   const f = await fixture();
   try {
     const opened = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Testing Stage history links"]);
@@ -178,7 +265,7 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     ]).refs;
     f.cli(["submit"], [
       { kind: "answer", question: q.reopen, response: { status: "answered", picks: ["A"] } },
-      { kind: "stage", state: "finished" },
+      { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] },
     ]);
     f.cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--parent", opened.stage, "--skill", "implement"]);
     const corrected = f.cli(["submit"], [
@@ -191,29 +278,29 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await page.goto(`${opened.live.url}#${opened.stage}`);
     const stage = page.getByRole("region", { name: "Research", exact: true });
     await stage.waitFor();
-    const batches = stage.getByRole("button", { name: /^\d+ decisions? the agent made/ });
-    expect(await batches.count()).toBe(2);
-    expect(await batches.first().innerText()).toContain("2 decisions the agent made");
-    const separate = stage.getByRole("button", { name: /^1 decision the agent made/ });
-    expect(await separate.isVisible()).toBe(true);
-    expect(await stage.getByText("Not your answers. To reopen one, name it in a picker note.").filter({ visible: true }).count()).toBe(0);
+    const decisions = stage.getByRole("button", { name: /^Agent decisions/ });
+    expect(await decisions.count()).toBe(1);
+    expect(await decisions.innerText()).toContain("3");
     const report = stage.getByRole("button", { name: /^Evidence between the agent decisions/ });
     const reportTop = () => report.evaluate(el => el.getBoundingClientRect().top + scrollY);
     const before = await reportTop();
-    expect(await batches.first().evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeLessThan(before);
-    expect(await separate.evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeGreaterThan(before);
-    const first = stage.getByRole("heading", { name: longTitle });
-    const second = stage.getByRole("heading", { name: "Keep Đặng Thị Ngọc Hân's notes" });
+    expect(await decisions.evaluate(el => el.getBoundingClientRect().top + scrollY)).toBeGreaterThan(before);
+    const first = stage.getByRole("button", { name: `D1 ${longTitle}` });
+    const second = stage.getByRole("button", { name: "D2 Keep Đặng Thị Ngọc Hân's notes" });
     expect(await first.isVisible()).toBe(false);
     expect(await second.isVisible()).toBe(false);
     await capture(page, "stage-folded-1280");
-    await actThroughReader(page, "2 decisions the agent made", "setOpen", true);
+    await actThroughReader(page, "Agent decisions", "setOpen", true);
     expect(await first.isVisible()).toBe(true);
     expect(await second.isVisible()).toBe(true);
-    expect(await reportTop()).toBeGreaterThan(before);
-    expect(await stage.getByRole("heading", { name: "Use a second review" }).isVisible()).toBe(false);
-    await separate.click();
-    expect(await stage.getByRole("heading", { name: "Use a second review" }).isVisible()).toBe(true);
+    expect(await reportTop()).toBe(before);
+    const third = stage.getByRole("button", { name: /^D3 Use a second review.*Keep separate for now/ });
+    await third.press("Enter");
+    expect(await third.getAttribute("aria-expanded")).toBe("true");
+    await third.press("Escape");
+    expect(await third.getAttribute("aria-expanded")).toBe("false");
+    expect(await third.evaluate(el => el === document.activeElement)).toBe(true);
+    await first.click();
     const warning = stage.locator(`#${q.archive}`).getByRole("complementary", { name: "Correction notice" });
     expect(await warning.innerText()).toContain("Do not rely on this one.");
     await actThroughReader(page, "Show what revision 1 said", "setOpen", true);
@@ -225,7 +312,7 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await replacement.getByRole("link", { name: /^Assumed:/ }).click();
     expect(new URL(page.url()).hash).toBe(`#${q.archive}`);
     expect(await first.isVisible()).toBe(true);
-    await stage.locator(`#${q.verification}`).getByRole("link", { name: "Reopened in Q2" }).click();
+    await stage.locator(`#${q.verification}`).getByRole("link", { name: "Research Q2" }).click();
     expect(new URL(page.url()).hash).toBe(`#${q.reopen}`);
     const reopen = stage.locator(`#${q.reopen}`);
     expect(await reopen.getByRole("list", { name: "Choices" }).isVisible()).toBe(true);
@@ -245,7 +332,7 @@ test("adjacent Assumed picks share one folded row without swallowing a Result or
     await choices.waitFor();
     expect(new URL(deepLink.url()).hash).toBe(`#${q.reopen}-choices`);
     await deepLink.goto(`${opened.live.url}#${opened.stage}-assumed`);
-    await deepLink.getByRole("heading", { name: longTitle }).waitFor();
+    await deepLink.getByRole("button", { name: `D1 ${longTitle}`, expanded: true }).waitFor();
     expect(new URL(deepLink.url()).hash).toBe(`#${opened.stage}-assumed`);
     const noOverflow = () => deepLink.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 0);
     for (const theme of ["light", "dark"] as const) {

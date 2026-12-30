@@ -42,7 +42,7 @@ function original(w: ReturnType<typeof world>, response = { status: "answered", 
   const asked = w.ok(["submit"], [{ kind: "round", now: "The evidence is ready for review before work proceeds.", questions: [question("permission")] }]);
   w.ok(["submit"], [{ kind: "answer", question: asked.refs.permission, response, ...(response.status === "answered" ? { reading: resolved } : {}) }]);
   const { ref: _, ...bg } = background("background");
-  const sent = w.ok(["submit"], [bg, note("topic"), { kind: "assumed", ref: "assumption", decision: "Reversible detail", pick: "Keep default", why: "No user decision" }, { kind: "close", decisions: [{ question: asked.refs.permission, text: "Work is authorized" }] }, { kind: "stage", state: "finished" }]);
+  const sent = w.ok(["submit"], [bg, note("topic"), { kind: "assumed", ref: "assumption", decision: "Reversible detail", pick: "Keep default", why: "No user decision" }, { kind: "close", decisions: [{ question: asked.refs.permission, text: "Work is authorized" }] }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   const shown = w.shown();
   return { ...sent, refs: { ...sent.refs, ...asked.refs, background: shown.stages[0].background!, summary: shown.stages[0].closes[0].id } };
 }
@@ -70,7 +70,7 @@ test("a later reading withdraws false authorization without changing raw answers
   expect(shown.stages[1].readings[0]).toMatchObject({ id: sent.refs.withdrawal, corrects: [{ target: { id: `${first.refs.permission}/reading` } }] });
   const asked = w.ok(["submit"], [{ kind: "round", now: "The evidence is ready for review before work proceeds.", questions: [question("retry", first.refs.permission)] }]);
   expect(w.shown().next).toContain(asked.refs.retry);
-  w.ok(["submit"], [{ kind: "answer", question: asked.refs.retry, response: { status: "answered", picks: ["B"] } }, { kind: "close", decisions: [{ question: asked.refs.retry, text: "Wait for evidence" }] }, { kind: "stage", state: "finished" }]);
+  w.ok(["submit"], [{ kind: "answer", question: asked.refs.retry, response: { status: "answered", picks: ["B"] } }, { kind: "close", decisions: [{ question: asked.refs.retry, text: "Wait for evidence" }] }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   expect(w.shown().stages[1].questions[0].answer).toMatchObject({ state: "picked", picks: ["B. Wait"] });
 });
 
@@ -97,7 +97,7 @@ test("Background, Topic, question context, Assumed, and close decision correctio
     expect(w.shown()).toEqual(bytes);
   }
   expect(w.shown().stages[0].questions[0].answer.state).toBe("resolved");
-  w.ok(["submit"], [{ kind: "stage", state: "finished" }]);
+  w.ok(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const replacements = [sent.refs["new-background"], sent.refs["new-topic"], sent.refs["new-context"], sent.refs["new-assumption"], `${sent.refs["new-summary"]}/${first.refs.permission}`];
   const last = w.ok(["submit"], [
@@ -112,7 +112,7 @@ test.each(["picked", "empty", "cancelled", "timed-out", "headless"])("a Correcti
   const w = world();
   const asked = w.ok(["submit"], [{ kind: "round", now: "The evidence is ready for review before work proceeds.", questions: [question("permission")] }]);
   const response = status === "picked" ? { status: "answered", picks: ["B"] } : { status, ...(status === "headless" ? { picks: ["A"] } : {}) };
-  w.ok(["submit"], [{ kind: "answer", question: asked.refs.permission, response }, { kind: "stage", state: "finished", ...(status === "picked" ? {} : { retire: [{ question: asked.refs.permission, reason: "No answer" }] }) }]);
+  w.ok(["submit"], [{ kind: "answer", question: asked.refs.permission, response }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], ...(status === "picked" ? {} : { retire: [{ question: asked.refs.permission, reason: "No answer" }] }) }]);
   w.next();
   const before = w.shown();
   const run = w.cli(["submit"], [{ kind: "reading", ref: "false", question: asked.refs.permission, reading: resolved }, { kind: "corrects", target: `${asked.refs.permission}/reading`, replacement: "false", reason: "Attempt to invent consent" }]);
@@ -143,12 +143,12 @@ test("reading chains retain their history, reject orphan readings and renewed co
   expect(w.shown()).toEqual(before);
   w.ok(["reopen", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement"]);
   expect(w.cli(["submit"], [{ kind: "reading", question: first.refs.permission, reading: withdrawn }]).code).toBe(1);
-  const sent = w.ok(["submit"], [{ kind: "reading", ref: "withdrawal", question: first.refs.permission, reading: withdrawn }, { kind: "corrects", target: `${first.refs.permission}/reading`, replacement: "withdrawal", reason: "Withdraw authorization" }, { kind: "stage", state: "finished" }]);
+  const sent = w.ok(["submit"], [{ kind: "reading", ref: "withdrawal", question: first.refs.permission, reading: withdrawn }, { kind: "corrects", target: `${first.refs.permission}/reading`, replacement: "withdrawal", reason: "Withdraw authorization" }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const bytes = w.shown();
   expect(w.cli(["submit"], [{ kind: "reading", ref: "renewed", question: first.refs.permission, reading: resolved }, { kind: "corrects", target: sent.refs.withdrawal, replacement: "renewed", reason: "Renew authorization without asking" }]).code).toBe(1);
   expect(w.shown()).toEqual(bytes);
-  const last = w.ok(["submit"], [{ kind: "reading", ref: "clarified", question: first.refs.permission, reading: { outcome: "question", unresolved: "Which evidence supports proceeding?" } }, { kind: "corrects", target: sent.refs.withdrawal, replacement: "clarified", reason: "Clarify the remaining question" }, { kind: "stage", state: "finished" }]);
+  const last = w.ok(["submit"], [{ kind: "reading", ref: "clarified", question: first.refs.permission, reading: { outcome: "question", unresolved: "Which evidence supports proceeding?" } }, { kind: "corrects", target: sent.refs.withdrawal, replacement: "clarified", reason: "Clarify the remaining question" }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   expect(w.shown().stages[0].questions[0].answer.correction?.head.id).toBe(last.refs.clarified);
   w.ok(["close", "--flow", first.flow]);
   expect(w.shown().open).toBe(false);
@@ -156,7 +156,7 @@ test("reading chains retain their history, reject orphan readings and renewed co
 
 test("a legacy Topic without recorded Stage ownership refuses correction without inventing provenance", () => {
   const w = world();
-  const first = w.ok(["submit"], [note("legacy"), { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [note("legacy"), { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   editStoredFlow(w.home, first.flow, stored => {
     delete stored.topics[0].stage;
     stored.reading.publications = stored.reading.publications.filter(p => p.id !== first.refs.legacy);

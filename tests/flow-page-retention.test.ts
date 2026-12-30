@@ -56,7 +56,7 @@ const snapshotFor = (r: Run, path: string): string => {
 
 const contribution = (...items: object[]) => ({ version: 1, items });
 const card = (ref: string) => ({ ref, title: `Finding ${ref}`, label: "issue", blocking: true, impact: `Users see ${ref}.`, action: `Fix ${ref}.`, evidence: `${ref}.ts:1` });
-const FINISH = { kind: "stage", state: "finished" };
+const FINISH = { kind: "stage", state: "finished", result: "Review complete." };
 const RESULT = contribution({ kind: "result", shape: "cards", title: "Late", entries: [card("late")] });
 /** An open Flow with one Result; its Stage stays in progress unless `more` finishes it. */
 function activeFlow(w: ReturnType<typeof world>, session = "s-1", ...more: object[]) {

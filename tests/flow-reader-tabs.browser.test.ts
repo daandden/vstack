@@ -114,7 +114,7 @@ test("a 34-Stage Flow keeps one needs-you pill and working menus beside a wrappi
     const ticket = i < 4 ? String(572 + i) : i % 2 === 0 ? "577" : undefined;
     const st = openStage(["--skill", "research", "--flow", opened.flow, "--parent", opened.stage, ...(ticket ? ["--ticket", ticket] : [])]);
     if (i < 4) send(st, [{ kind: "round", now: `The rollout in zone ${i + 1} needs a dependency decision.`, questions: [question("pending", `Keep the dependency for zone ${i + 1}?`)] }]);
-    if (i >= 5) send(st, [{ kind: "stage", state: "finished" }]);
+    if (i >= 5) send(st, [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
     return st;
   });
   const page = await browser.newPage({ viewport: { width: 800, height: 768 } });
@@ -193,7 +193,7 @@ test("Stages lists this task, waiting work, and finished Stages by ticket", asyn
     kind: "wayfinder",
     tickets: [{ id: "501", title: ticketTitle, url: "https://tracker.example.test/issues/501", state: "resolved", blockers: [] }],
   }]);
-  for (const s of [closed, closedAgain, ticketless]) submit(s.flow, s.stage, [{ kind: "stage", state: "finished" }]);
+  for (const s of [closed, closedAgain, ticketless]) submit(s.flow, s.stage, [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   const waiting = start("502");
   submit(waiting.flow, waiting.stage, [{ kind: "round", now: "The pilot route is ready to review.", questions: [question("ask", "Keep the pilot route?")] }]);
   const page = await browser.newPage();
@@ -336,7 +336,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
   const second = submit(opened.flow, opened.stage, [{ kind: "round", now: "The deployment route remains undecided.", questions: [question("retry", "Revisit the deployment route?", first.original)] }]).refs;
   submit(opened.flow, opened.stage, [
     { kind: "answer", question: second.retry, response: { status: "answered", picks: ["A"] } },
-    { kind: "stage", state: "finished", retire: [{ question: first.cross, reason: "Continue in a later Stage." }] },
+    { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], retire: [{ question: first.cross, reason: "Continue in a later Stage." }] },
   ]);
   const later = cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "research", "--parent", opened.stage]);
   const third = submit(later.flow, later.stage, [{ kind: "round", now: "The deployment route is settled and the fallback still needs a decision.", questions: [question("retry", "Revisit the fallback?", first.cross)] }]).refs;
@@ -351,7 +351,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     await jump.waitFor({ timeout: 3000 });
     const links = jump.getByRole("link");
     expect(await links.evaluateAll(as => as.map(a => a.getAttribute("href")))).toEqual(
-      [first.context, first["first-pick"], first.long, first["third-pick"], second.retry].map(id => `#${id}`),
+      [first.long, first.cross, second.retry, first["first-pick"], first.context].map(id => `#${id}`),
     );
     expect(await jump.getByRole("link", { name: /Revisit the deployment route/ }).isVisible()).toBe(true);
     expect(await jump.getByRole("link", { name: "Decision evidence", exact: true }).getAttribute("aria-current")).toBe("location");
@@ -359,7 +359,7 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
     expect(await formatted.locator("code").innerText()).toBe("evidence");
     expect(await formatted.locator("a").count()).toBe(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    for (const link of [formatted, jump.getByRole("link", { name: "2 decisions the agent made", exact: true })]) {
+    for (const link of [formatted, jump.getByRole("link", { name: "Agent decisions", exact: true })]) {
       const { height, padding } = await link.evaluate(el => {
         const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(el);
         return { height: el.getBoundingClientRect().height, padding: [paddingInlineStart, paddingInlineEnd] };
@@ -375,10 +375,10 @@ test("Jump lists the latest attempts, one Assumed-picks entry, and exact reading
       return code.getBoundingClientRect().left - range.getBoundingClientRect().right;
     });
     expect(gap, "Rendered space between Decision and the inline code").toBeGreaterThan(1);
-    await jump.getByRole("link", { name: "2 decisions the agent made", exact: true }).click();
+    await jump.getByRole("link", { name: "Agent decisions", exact: true }).click();
     await jump.waitFor({ state: "hidden" });
     expect(await hash(page)).toBe(first["first-pick"]);
-    expect(await page.getByRole("heading", { name: "Keep captured evidence", exact: true }).isVisible()).toBe(true);
+    expect(await page.getByRole("button", { name: /D1 Keep captured evidence/, expanded: true }).isVisible()).toBe(true);
     await trigger.click();
     await page.keyboard.press("Escape");
     await jump.waitFor({ state: "hidden" });
@@ -686,7 +686,7 @@ test("Overview and Topics use Flow-wide n order while Stage tabs keep the existi
   const retired = submit(finished.flow, finished.stage, [{ kind: "round", now: "The routing options are ready for review.", questions: [question("q", "Deferred route?")] }]).refs.q;
   submit(finished.flow, finished.stage, [
     { kind: "close", decisions: [{ question: retired, text: "Deferred until another ticket." }] },
-    { kind: "stage", state: "finished", retire: [{ question: retired, reason: "Deferred until another ticket." }] },
+    { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], retire: [{ question: retired, reason: "Deferred until another ticket." }] },
   ]);
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {

@@ -372,6 +372,7 @@ test("repeating migration repairs old inline images without replacing later auth
   const migrated = ok(run(w, ["migrate", folder]));
   const continued = ok(run(w, ["submit", "--flow", migrated.flow, "--stage", "impl"], { stdin: { version: 1, items: [
     { kind: "answer", question: "q-open", response: { status: "answered", picks: ["B"] } },
+    { kind: "status", sentence: "The decision is recorded." },
     { kind: "result", ref: "new-work", shape: "document", title: "Later work", sections: [{ heading: "Decision", blocks: [{ prose: "Keep later work intact." }] }] },
   ] } }));
   const laterWork = flowContent(w.home, w.project, migrated.flow).stages.flatMap(s => s.results).find(r => r.id === continued.refs["new-work"]);

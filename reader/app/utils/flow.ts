@@ -10,6 +10,7 @@ import { missingAnswer, standingDecisions } from "./answerHistory";
 import { reviewStatus } from "./review";
 import { reportedQuestion, roundFor } from "./round";
 import { mediaSection } from "./resultFiles";
+import { changesAfter, finishedSections, finishedStatus } from "./finished";
 import type { PickerPresence } from "#flow/host-api.ts";
 
 export function hasRows(result: ResultView) {
@@ -22,9 +23,9 @@ export type ReadingBlock = View["reading"]["historical"][number];
 type Entry = ReadingBlock & Partial<Pick<View["reading"]["publications"][number], "position" | "publication">>;
 type Round = Extract<StageView["items"][number], { type: "round" }>["round"];
 export type ReadingSection =
-  | { type: "round"; id: string; round: Round; blocks: Entry[]; through?: Round[]; attempts?: Map<string, Entry[]> }
+  | { type: "round"; id: string; round: Round; blocks: Entry[] }
   | { type: "assumed"; id: string; blocks: Entry[]; count: number }
-  | { type: "entry"; id: string; block: Entry; expanded?: boolean };
+  | { type: "entry"; id: string; block: Entry };
 export type ContentsRow = { id: string; label: string; number?: number; hint?: string; waiting?: boolean };
 type StageEntries = { historical: Entry[]; publications: Entry[] };
 type WaitingItem = { id: string; title: string; q: QuestionView; concern: boolean; lead?: string; status: string; timestamp: number; time: string | undefined };
@@ -135,7 +136,7 @@ export function flowOf({ next, reading, ...content }: Content) {
     const nextQuestion = waiting.byStage.get(stage.id)?.items[0]?.q;
     const openEntry = (nextQuestion && byId.get(nextQuestion.id))
       ?? blocks.publications.findLast(b => b.kind === "result");
-    stageEntries.set(stage.id, { ...projectStageEntries(index, blocks, openEntry), draft: stage.state === "in-progress" });
+    stageEntries.set(stage.id, { ...projectStageEntries(index, stage, blocks, openEntry), draft: stage.state === "in-progress" });
     for (const item of stage.items) {
       if (item.type !== "close") continue;
       summaries.set(item.close.id, {
@@ -195,10 +196,11 @@ export function pageFor(flow: Flow, tab: string, selected: string | undefined, f
     review: reviewStatus(owner),
     working: owner?.state === "in-progress" ? owner.status ?? {} : undefined,
     invitation: !!latest && (!!latest.demo || !!latest.rows || !!mediaSection(latest)),
-    finished: owner?.state === "finished" ? owner.status : undefined,
+    finished: owner?.state === "finished" ? finishedStatus(owner) : undefined,
   });
   return {
     title: flow.flow.title, view, goal: flow.flow.goal, status,
+    separateResult: stage?.state === "finished" && status.state !== "finished" && stage.result !== status.detail ? stage.result : undefined,
     compact: !!(failure || update || emptyStage || topics || stage?.state === "in-progress" && entries?.singleAnswer),
     historicalHeading: flow.topicHistory.length && !(topics === "historical" && status.state === "unknown" && !closed)
       ? "Older entries, order not recorded" : undefined,
@@ -258,20 +260,27 @@ function projectDecided(stages: StageView[]) {
   return { groups, count, assumed, standing: standingDecisions(assumed), stageCounts };
 }
 
-function projectStageEntries(flow: FlowIndex, blocks: StageEntries, openEntry?: Entry) {
+function projectStageEntries(flow: FlowIndex, stage: StageView, blocks: StageEntries, openEntry?: Entry) {
+  const finished = stage.state === "finished";
   const contents: ContentsRow[] = [];
   for (const group of [blocks.historical, blocks.publications]) {
+    let decisions: Entry | undefined, background: Entry | undefined;
     for (let i = 0; i < group.length; i++) {
       const block = group[i]!;
       if (block.kind === "assumed") {
+        if (finished) { decisions ??= block; continue; }
         let count = 1;
         while (group[i + 1]?.kind === "assumed") { i++; count++; }
         contents.push({ id: block.id, label: `${count} ${count === 1 ? "decision" : "decisions"} the agent made` });
       } else if (block.kind === "question") {
         const q = flow.question.get(block.id)!;
-        if (q.latest && !flow.latestAttempt.has(q.id)) contents.push({ id: q.id, number: q.q, label: q.title, waiting: q.open });
+        if (q.latest && (finished || !flow.latestAttempt.has(q.id))) contents.push({ id: q.id, number: q.q, label: q.title, waiting: q.open });
+      } else if (finished && block.kind === "background") {
+        background = block;
       } else contents.push({ id: block.id, label: blockLabel(flow, block) });
     }
+    if (decisions) contents.push({ id: decisions.id, label: "Agent decisions" });
+    if (background) contents.push({ id: background.id, label: "Background" });
   }
   const only = blocks.publications.length === 1 && flow.question.get(blocks.publications[0]!.id);
   const singleAnswer = !!only && !only.again && only.answer.state === "picked"
@@ -310,57 +319,6 @@ export function diagramResult(result: ResultView) {
   if (figure?.type === "mermaid" && figure.availability === "captured") return { section, figure };
 }
 
-function finishedSections(flow: Flow, sections: ReadingSection[]) {
-  const output: ReadingSection[] = [];
-  for (let i = 0; i < sections.length; i++) {
-    const first = sections[i]!;
-    if (first.type === "entry" && first.block.kind === "result" && first.block.stage) {
-      const results = flow.stage.get(first.block.stage)!.results;
-      const last = results.at(-1);
-      if (results.some(r => r.id === first.id && (r.script || r.quiz)) || last?.id === first.id && (last.metrics || hasRows(last) || diagramResult(last))) {
-        output.push({ ...first, expanded: true });
-        continue;
-      }
-    }
-    output.push(first);
-    if (first.type !== "round" || first.blocks.length !== 1) continue;
-    let prior = flow.question.get(first.blocks[0]!.id)!;
-    let last = i;
-    let run: Entry[] = [first.blocks[0]!];
-    const blocks: Entry[] = [];
-    const rounds: Round[] = [];
-    const attempts = new Map<string, Entry[]>();
-    const flush = () => {
-      if (run.length > 1) attempts.set(run[0]!.id, run);
-      blocks.push(run[0]!);
-    };
-    for (let j = i + 1; j < sections.length; j++) {
-      const next = sections[j]!;
-      if (next.type === "entry") continue;
-      if (next.type !== "round" || next.blocks.length !== 1 || next.round.n !== first.round.n + rounds.length + 1) break;
-      const current = flow.question.get(next.blocks[0]!.id)!;
-      if (current.again !== prior.id || current.title !== prior.title) break;
-      if (last + 1 < j) {
-        flush();
-        for (let k = last + 1; k < j; k++) {
-          const entry = sections[k]!;
-          if (entry.type === "entry") blocks.push(entry.block);
-        }
-        run = [];
-      }
-      run.push(next.blocks[0]!);
-      rounds.push(next.round);
-      last = j;
-      prior = current;
-    }
-    if (last !== i) {
-      flush();
-      output[output.length - 1] = { ...first, blocks, through: rounds, attempts };
-      i = last;
-    }
-  }
-  return output;
-}
 
 export function stageView(flow: Flow, stage: string, selected: string | undefined, pickers: PickerPresence[]) {
   const blocks = flow.stageEntries.get(stage)!;
@@ -400,6 +358,12 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
   }, 0);
   const earlierHistorical = readingSections(flow, earlierHistory);
   const earlierPublished = readingSections(flow, earlierPublications);
+  const owner = flow.stage.get(stage)!;
+  const history = finished ? {
+    changes: changesAfter(flow, owner),
+    historical: earlierHistorical.length ? finishedSections(flow, owner, earlierHistorical) : undefined,
+    published: earlierPublished.length ? finishedSections(flow, owner, earlierPublished) : undefined,
+  } : undefined;
   const countRows = (sections: ReadingSection[]) => sections.reduce((n, part) => n + (part.type === "round" ? part.blocks.length : 1), 0);
   return {
     card,
@@ -417,8 +381,7 @@ export function stageView(flow: Flow, stage: string, selected: string | undefine
     questionFirst: card?.kind === "question",
     earlierCount: countRows(earlierHistorical) + countRows(earlierPublished),
     decidedCount: decided(earlierHistory) + decided(earlierPublications),
-    earlierHistorical: finished ? finishedSections(flow, earlierHistorical) : earlierHistorical,
-    earlierPublished: finished ? finishedSections(flow, earlierPublished) : earlierPublished,
+    history, earlierHistorical, earlierPublished,
     later: later.map(block => ({ block, title: blockLabel(flow, block) })),
     laterWaiting: later.reduce((count, block) => count + (flow.question.get(block.id)?.open ? 1 : 0), 0),
   };

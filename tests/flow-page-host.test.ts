@@ -419,7 +419,7 @@ test("reading git observations does not execute a repository's fsmonitor hook", 
 test("close and reopen keep the same live URL and publish their lifecycle revisions", async () => {
   const w = world();
   const opened = ok(open(w));
-  ok(run(["submit"], w, { session: "s-1", stdin: contribution({ kind: "stage", state: "finished" }) }));
+  ok(run(["submit"], w, { session: "s-1", stdin: contribution({ kind: "stage", state: "finished", result: "Review complete." }) }));
   const closed = ok(run(["close", "--flow", opened.flow], w));
   expect(closed.live.url).toBe(opened.live.url);
   expect((await contentOf(closed.live.url)).revision).toBe(closed.revision);

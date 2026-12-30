@@ -43,7 +43,7 @@ const payload = ({ correction: _, corrects: __, entries, ...result }: ResultView
 
 test("later Stages correct whole Results and entries atomically while retaining payloads, positions, and one effective head", () => {
   const w = world();
-  const first = w.ok(["submit"], [document("report", "Original report"), cards, { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [document("report", "Original report"), cards, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   const before = w.content();
   const original = before.stages[0].results.map(payload);
   const positions = before.reading.publications;
@@ -65,7 +65,7 @@ test("later Stages correct whole Results and entries atomically while retaining 
   expect(shown.stages[0].results[1].entries[0].correction?.head.id).toBe(sent.refs.withdrawal);
   expect(shown.stages[1].results[0].corrects[0].target.id).toBe(first.refs.report);
   expect(shown.corrections).toHaveLength(2);
-  w.ok(["submit"], [{ kind: "stage", state: "finished" }]);
+  w.ok(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const last = w.ok(["submit"], [document("final", "Corrected sample and conclusion"), { kind: "corrects", target: sent.refs.replacement, replacement: "final", reason: "A later measurement changes the conclusion." }]);
   shown = w.shown();
@@ -82,7 +82,7 @@ test("later Stages correct whole Results and entries atomically while retaining 
 
 test.each(["missing", "missing/e1", "same-stage", "cycle", "old-replacement", "duplicate"])("invalid correction %s publishes neither replacement nor relation", (failure) => {
   const w = world();
-  const first = w.ok(["submit"], [document("report"), { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [document("report"), { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const target = failure === "same-stage" || failure === "cycle" ? "replacement" : failure.startsWith("missing") ? failure : first.refs.report;
   const replacement = failure === "old-replacement" ? first.refs.report : "replacement";
@@ -95,7 +95,7 @@ test.each(["missing", "missing/e1", "same-stage", "cycle", "old-replacement", "d
 
 test("correction endpoints keep exact snapshots when a replacement is revised, and closed Flows require reopening", () => {
   const w = world();
-  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.ok(["close", "--flow", first.flow]);
   const closed = w.shown();
   expect(w.cli(["submit"], [document("forbidden"), { kind: "corrects", target: first.refs["findings/claim"], replacement: "forbidden", reason: "Closed" }]).code).toBe(1);
@@ -109,7 +109,7 @@ test("correction endpoints keep exact snapshots when a replacement is revised, a
   expect(correction?.replacement).toMatchObject({ id: sent.refs.replacement, revision: 1, anchor: `${sent.refs.replacement}-r1` });
   expect(shown.stages[1].results[0].history[0].anchor).toBe(`${sent.refs.replacement}-r1`);
   expect(w.content().stages[1].results[0].history[0].title).toBe("Published correction");
-  w.ok(["submit"], [{ kind: "stage", state: "finished" }]);
+  w.ok(["submit"], [{ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.ok(["close", "--flow", first.flow]);
   shown = w.shown();
   expect(shown.open).toBe(false);
@@ -132,7 +132,7 @@ test("non-Result Correction targets carry their title, with the question's attem
   const q = first.refs.go;
   w.ok(["submit"], [{ kind: "answer", question: q, response: { status: "answered", text: "probably fine" }, reading: { outcome: "resolved", decision: "Proceed", basis: "Read as consent" } }]);
   const again = w.ok(["submit"], [{ kind: "round", now: "The proposal is ready for a decision.", questions: [ask("again", "May work proceed now?", q)] }]);
-  w.ok(["submit"], [{ kind: "answer", question: again.refs.again, response: { status: "answered", picks: ["A"] } }, { kind: "stage", state: "finished" }]);
+  w.ok(["submit"], [{ kind: "answer", question: again.refs.again, response: { status: "answered", picks: ["A"] } }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   w.ok(["submit"], [
     { kind: "reading", ref: "withdrawal", question: q, reading: { outcome: "ambiguous", unresolved: "Uncertainty is not permission." } },
@@ -148,7 +148,7 @@ test("entry replacements and forward refs resolve through the same discovery and
   const w = world();
   const description = w.ok<{ fields: Record<string, unknown> }>(["describe", "corrects"]);
   expect(description).toBeDefined();
-  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const items = [
     { kind: "corrects", target: first.refs["findings/claim"], replacement: "findings/claim", reason: "The earlier finding is withdrawn." },
@@ -164,7 +164,7 @@ test("entry replacements and forward refs resolve through the same discovery and
 
 test("competing Stage writers publish exactly one successor and no losing replacement", async () => {
   const w = world();
-  const first = w.ok(["submit"], [document("original"), { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [document("original"), { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   const stages = [w.next().stage, w.next().stage];
   const before = w.shown();
   const commands = stages.map((stage, i) => {
@@ -187,7 +187,7 @@ test("competing Stage writers publish exactly one successor and no losing replac
 
 test("an appended replacement entry keeps its captured edit after later focused revisions", () => {
   const w = world();
-  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished" }]);
+  const first = w.ok(["submit"], [cards, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
   w.next();
   const container = w.ok(["submit"], [cards]);
   const entry = { ref: "withdrawal", title: "Withdrawn claim", label: "Correction", blocking: false, impact: "No permission established", action: "Ask again if needed", evidence: "The raw evidence does not settle the decision." };

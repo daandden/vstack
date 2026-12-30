@@ -1,25 +1,21 @@
 <script setup lang="ts">
 import type { ReadingSection } from "~/utils/flow";
 
-withDefaults(defineProps<{ sections: ReadingSection[]; finished?: boolean; showRounds?: boolean }>(), { showRounds: true });
+withDefaults(defineProps<{ sections: ReadingSection[]; showRounds?: boolean }>(), { showRounds: true });
 </script>
 
 <template>
   <template v-for="part in sections" :key="part.id">
     <section v-if="part.type === 'round'" :aria-labelledby="showRounds ? `${part.id}-title` : undefined" class="round-history">
-      <RoundHeader v-if="showRounds" :round="part.round" :through="part.through" />
-      <template v-else><span :id="part.round.id" /><span v-for="member in part.through" :id="member.id" :key="member.id" /></template>
-      <template v-for="b in part.blocks" :key="b.id">
-        <FinishedAttemptsRow v-if="part.attempts?.has(b.id)" :attempts="part.attempts.get(b.id)!" />
-        <StageEntryRow v-else-if="b.kind !== 'question'" :block="b" :finished="finished" />
-        <ReadingEntry v-else :block="b" :position="b.position" />
-      </template>
+      <RoundHeader v-if="showRounds" :round="part.round" />
+      <span v-else :id="part.round.id" />
+      <ReadingEntry v-for="b in part.blocks" :key="b.id" :block="b" :position="b.position" />
     </section>
     <ReaderFold v-else-if="part.type === 'assumed'" :id="`${part.id}-batch`" :label="`${part.count} ${part.count === 1 ? 'decision' : 'decisions'} the agent made`" count="Agent decided" state="agent-decided" class="assumed-history">
       <p class="quiet text-small text-flow-subtext">Not your answers. To reopen one, name it in a picker note.</p>
       <ReadingEntry v-for="b in part.blocks" :key="b.id" :block="b" :position="b.position" />
     </ReaderFold>
-    <StageEntryRow v-else-if="part.block.kind !== 'question' && !part.expanded" :block="part.block" :finished="finished" />
+    <StageEntryRow v-else-if="part.block.kind !== 'question'" :block="part.block" />
     <ReadingEntry v-else :block="part.block" :position="part.block.position" />
   </template>
 </template>

@@ -12,7 +12,11 @@ export const CONTRIBUTION_VERSION = 1;
 
 export const STAGE_STATES = ["not-started", "in-progress", "finished"] as const;
 export type StageState = (typeof STAGE_STATES)[number];
-export type Stage = { id: string; skill: string; ticket?: string; parent?: string; state: StageState; order: number; opened?: string; finished?: string; status?: { sentence: string; verdict?: string } };
+export type Stage = {
+  id: string; skill: string; ticket?: string; parent?: string; state: StageState; order: number;
+  opened?: string; finished?: string; status?: { sentence: string; verdict?: string };
+  result?: string; meaning?: string[];
+};
 export type Round = { id: string; stage: string; n: number; seq: number; time: string; session?: number; now?: string };
 export type VisualKind = keyof typeof VISUAL_KINDS;
 export type ReaderNeed = { need: string; kind: VisualKind };
@@ -43,7 +47,7 @@ export type ReadingNote = { id: string; stage: string; question: string; time: s
 export type AnswerState = "open" | "picked" | "written" | "resolved" | "unresolved";
 export type Decision = { question: string; text: string; answer: AnswerState };
 export type Close = { id: string; stage: string; seq: number; time?: string; decisions: Decision[]; assumed: string[]; extra?: string[] };
-export type Assumed = { id: string; stage: string; decision: string; pick: string; why: string };
+export type Assumed = { id: string; stage: string; decision: string; pick: string; why: string; example?: string };
 export type Retirement = { question: string; reason: string; time?: string };
 export type Section = { heading: string; body: string };
 export type Background = { id: string; stage: string; title: string; summary: string; sections: Section[]; sources: string[]; figures?: Figure[]; jump?: string };
@@ -674,8 +678,11 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         claim(ref(o, where), (ids.id = newId(s, "assumed")), "assumed pick", where);
       },
       apply(o, where, ids) {
-        fields(o, where, ["kind", "decision", "pick", "why"], ["ref"]);
-        s.assumed.push({ id: ids.id!, stage: stage.id, decision: text(o, "decision", where), pick: text(o, "pick", where), why: text(o, "why", where) });
+        fields(o, where, ["kind", "decision", "pick", "why"], ["ref", "example"]);
+        s.assumed.push({
+          id: ids.id!, stage: stage.id, decision: text(o, "decision", where), pick: text(o, "pick", where),
+          why: text(o, "why", where), example: optText(o, "example", where),
+        });
         publish("assumed", ids.id!);
         newContent.add(ids.id!);
       },
@@ -790,7 +797,8 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     },
     stage: {
       apply(o, where, ids) {
-        fields(o, where, ["kind", "state"], ["retire"]);
+        fields(o, where, ["kind", "state", "result"], ["meaning", "retire"]);
+        if (stage.finished) refuse(where, "a Stage can finish only once");
         if (o.state !== "finished") refuse(where, `a Stage moves only from in-progress to finished; ${JSON.stringify(o.state)} is not a transition from in-progress`, ["finished"], "state");
         const unresolved = [...questionActivity(s, [stage]).open.values()];
         const given = o.retire === undefined ? [] : validatedMap(list(o, "retire", where), (x, j) => {
@@ -807,6 +815,8 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
         for (const g of given) s.retirements.push({ question: g.question, reason: g.reason, time });
         stage.state = "finished";
         stage.finished = time;
+        stage.result = text(o, "result", where);
+        stage.meaning = optTexts(o, "meaning", where);
       },
     },
     ...Object.fromEntries(PROGRESS_KINDS.map((kind) => {
@@ -849,6 +859,14 @@ function applyContribution(s: State, stageId: string, input: unknown, time: stri
     const remaining = s.questions.filter(q => sentRounds.has(q.round) && latest.get(q.q)?.id === q.id
       && !s.retirements.some(r => r.question === q.id) && answerState(s, q.id) === "open");
     if (remaining.length) receipt.ask = { questions: remaining.map(formQuestion) };
+  }
+  if (stage.finished && !stage.meaning && (
+    s.assumed.some(a => a.stage === stage.id) ||
+    s.closes.some(c => c.stage === stage.id && c.decisions.length) ||
+    s.questions.some(q => q.stage === stage.id && settled(answerState(s, q.id)))
+  )) {
+    const index = items.findIndex(item => isObj(item) && item.kind === "stage");
+    diagnostics.push({ code: "required_field", path: `$.items[${index}].meaning`, message: "Give one or more lines about what this Stage’s decisions mean now." });
   }
   if (!stage.status && planned.some(({ o }) => o.kind === "result" || o.kind === "revise") && !questionActivity(s, [stage]).open.size) {
     diagnostics.push({ code: "required_field", path: "$.items", message: "Publishing a Result without an open question needs a status item for this Stage." });
@@ -2300,7 +2318,7 @@ export function snapshot(v: View) {
     stages: v.stages.map((st) => ({
       id: st.id, label: st.label, skill: st.skill, ...(st.ticket ? { ticket: st.ticket } : {}), ...(st.parent ? { parent: st.parent } : {}), children: st.children,
       state: st.state, order: st.order, opened: st.opened, ...(st.finished ? { finished: st.finished } : {}),
-      status: st.status,
+      status: st.status, result: st.result, meaning: st.meaning,
       open_questions: st.open_questions,
       background: st.background?.id,
       background_correction: st.background?.correction, background_corrects: st.background?.corrects,
@@ -2350,7 +2368,7 @@ export function snapshot(v: View) {
           },
         } : {}),
       })),
-      assumed: st.assumed.map((a) => ({ id: a.id, correction: a.correction, corrects: a.corrects, ...(a.reopened_by ? { reopened_by: a.reopened_by } : {}) })),
+      assumed: st.assumed.map((a) => ({ id: a.id, example: a.example, correction: a.correction, corrects: a.corrects, ...(a.reopened_by ? { reopened_by: a.reopened_by } : {}) })),
       rounds: st.items.filter((i) => i.type === "round").map(({ round, questions }) => ({
         id: round.id, n: round.n, time: round.time, ...(round.now !== undefined ? { now: round.now } : {}), questions: questions.map((q) => q.id),
       })),

@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/vue/collapsible";
-import { current, readerFolds, setReaderFold } from "~/composables/navigation";
+import { current, readerFolds, setReaderFold, shortcutEligible } from "~/composables/navigation";
 
 const { id, label, count, quiet, toggleId, state, stateDot, revealOnLink, activeStop } = defineProps<{
   id: string; label: string; count?: string; quiet?: boolean; toggleId?: string; state?: string; stateDot?: boolean; revealOnLink?: boolean; activeStop?: string;
 }>();
 
+function close(event: KeyboardEvent) {
+  if (!shortcutEligible(event) || !readerFolds.has(id) || !(event.currentTarget as Element).closest("[data-tab]")) return;
+  event.preventDefault();
+  setReaderFold(id, false);
+}
 </script>
 
 <template>
   <Collapsible :id="id" :open="readerFolds.has(id)" @open-change="setReaderFold(id, $event)" class="reader-fold" :class="{ 'quiet-fold': quiet }">
-    <CollapsibleTrigger :id="toggleId ?? `${id}-toggle`" :data-stop="quiet || activeStop ? undefined : ''" :data-reload-focus="id" :data-reader-fold-toggle="quiet || revealOnLink ? id : undefined"
+    <CollapsibleTrigger @keydown.esc.self="close" :id="toggleId ?? `${id}-toggle`" :data-stop="quiet || activeStop ? undefined : ''" :data-reload-focus="id" :data-reader-fold-toggle="quiet || revealOnLink ? id : undefined"
       :aria-current="!quiet && current === (activeStop ?? toggleId ?? `${id}-toggle`) ? 'location' : undefined">
       <slot name="chevron" :open="readerFolds.has(id)"><span class="fold-chevron i-lucide-chevron-right" aria-hidden="true" /></slot>
       <span class="fold-label" :title="label"><slot name="label">{{ label }}</slot></span>
       <span v-if="count" class="fold-count" :data-state="state"><span v-if="state || stateDot" class="state-dot" aria-hidden="true" />{{ count }}</span>
       <slot name="state" />
     </CollapsibleTrigger>
+    <slot name="beside" />
     <CollapsiblePanel keep-mounted :data-reader-fold-panel="id" class="fold-panel">
       <slot />
     </CollapsiblePanel>

@@ -358,15 +358,15 @@ test("the pill opens the oldest question in another Stage, while n stays in a St
     await page.getByRole("button", { name: "Needs you · 1" }).waitFor();
     cli(["submit", "--flow", flow.flow, "--stage", competitor.stage], [
       { kind: "answer", question: newer, response: { status: "answered", picks: ["A"] } },
-      { kind: "stage", state: "finished" },
+      { kind: "stage", state: "finished", result: "Review complete.", meaning: ["Keep the draft."] },
     ]);
     await page.getByRole("button", { name: /Needs you/ }).waitFor({ state: "hidden" });
     expect(await page.getByRole("button", { name: /Needs you/ }).count()).toBe(0);
     expect(await page.getByLabel("Catch-up").getByText("Nothing is waiting on you.").isVisible()).toBe(true);
-    cli(["submit", "--flow", flow.flow, "--stage", working.stage], [{ kind: "stage", state: "finished" }]);
+    cli(["submit", "--flow", flow.flow, "--stage", working.stage], [{ kind: "stage", state: "finished", result: "Review complete." }]);
     cli(["submit", "--flow", flow.flow, "--stage", flow.stage], [
       { kind: "result", shape: "document", title: "Legacy decision archived", sections: [{ heading: "Outcome", blocks: [{ prose: "The approved draft remains." }] }] },
-      { kind: "stage", state: "finished" },
+      { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The approved draft remains."] },
     ]);
     await page.getByLabel("Catch-up").getByText("Nothing is waiting on you.", { exact: true }).waitFor();
     await page.goto(`${flow.live.url}#${flow.stage}`);
@@ -379,7 +379,7 @@ test("the pill opens the oldest question in another Stage, while n stays in a St
     await page.keyboard.press("Tab");
     await page.keyboard.press("Shift+Tab");
     expect(await row.locator(".fold-label").evaluate(title =>
-      title.scrollWidth > title.clientWidth && getComputedStyle(title).whiteSpace === "nowrap")).toBe(true);
+      title.scrollWidth <= title.clientWidth && title.scrollHeight <= title.clientHeight)).toBe(true);
     expect(await row.evaluate(el => {
       const style = getComputedStyle(el);
       return [el === document.activeElement, style.outlineWidth, style.outlineOffset, style.borderRadius];

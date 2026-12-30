@@ -5,6 +5,36 @@ import { flowPageFixture, question, option, round, picked, contribution, cards, 
 const fixture = flowPageFixture();
 const { run, openFlow, submit, show, observed } = fixture;
 
+test("finishing records a result, and requires its meaning only for decisions", () => {
+  const { flow } = openFlow();
+  const finish = { kind: "stage", state: "finished" };
+  const done = { ...finish, result: "The archive stays private." };
+  const choice = { kind: "assumed", decision: "Where?", pick: "Local disk", why: "No network needed.", example: "Archives stay local." };
+  const before = show(flow);
+  for (const command of ["validate", "submit"]) {
+    for (const [field, items] of [
+      ["result", [finish]], ["meaning", [choice, done]], ["meaning", [done, choice]],
+      ["meaning", [choice, { ...done, meaning: [] }]], ["example", [{ ...choice, example: " " }]],
+      ["result", [{ ...done, result: " " }]],
+      ["meaning", [round(question("archive")), picked("archive", "A"), done]],
+    ] as const) {
+      const refused = run([command], { session: "s-1", stdin: contribution(...items) });
+      expect(refused.code).not.toBe(0);
+      expect(refused.stderr + refused.stdout).toContain(field);
+      expect(show(flow)).toEqual(before);
+    }
+  }
+  const meaning = ["Only this machine can open it.", "Back up the local copy."];
+  expect(submit("s-1", choice, { ...done, meaning }).code).toBe(0);
+  expect(show(flow).stages[0]).toMatchObject({ result: done.result, meaning });
+  expect(show(flow).stages[0].assumed[0].example).toBe(choice.example);
+  expect(submit("s-1", { ...done, result: "Published.", meaning }).code).not.toBe(0);
+  expect(show(flow).stages[0].result).toBe(done.result);
+  const other = openFlow("report");
+  expect(submit("report", done).code).toBe(0);
+  expect(show(other.flow).stages[0]).not.toHaveProperty("meaning");
+});
+
 test.each([
   ["before spec", [["grill-with-docs", "finished"]], [
     ["grill", "finished"], ["to-spec", "to-come"], ["implement", "to-come"], ["to-tickets", "to-come"], ["implement-spec", "to-come"],
@@ -38,7 +68,7 @@ test.each([
     const opened = run(["open", "--status", "Reviewing the change.", "--skill", skill, ...(flow ? ["--flow", flow] : ["--title", "Matt path", "--goal", "Plan the release."])], { session });
     expect(opened.code).toBe(0);
     flow = opened.json.flow;
-    if (state === "finished") expect(submit(session, { kind: "stage", state }).code).toBe(0);
+    if (state === "finished") expect(submit(session, { kind: "stage", state, result: "Planning complete." }).code).toBe(0);
   }
   const snapshot = show(flow);
   if (!expected.length) {
@@ -63,7 +93,7 @@ test.each([
 
 test("show counts repeated skills, parent continuations, and reopened Stages in the Matt path", () => {
   const first = openFlow("path-first", "implement");
-  expect(submit("path-first", { kind: "stage", state: "finished" }).code).toBe(0);
+  expect(submit("path-first", { kind: "stage", state: "finished", result: "Implementation complete." }).code).toBe(0);
   expect(run(["close", "--flow", first.flow]).code).toBe(0);
   const continued = run(["reopen", "--status", "Reviewing the change.", "--flow", first.flow, "--skill", "implement", "--parent", first.stage], { session: "path-again" });
   expect(continued.code).toBe(0);

@@ -141,14 +141,17 @@ for (const colorScheme of ["dark", "light"] as const) {
       const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const earlier = f.cli(["submit"], [{ kind: "round", now: "The earlier notes are ready for review.", questions: [question("earlier")] }]).refs.earlier!;
       const latest = f.cli(["submit"], [{ kind: "round", now: "The replacement notes are ready for review.", questions: [question("latest", earlier)] }]).refs.latest!;
-      f.cli(["submit"], [{ kind: "answer", question: latest, response: { status: "answered", picks: ["A"] } }, { ...doc("Publish the final notes."), ref: "report" }, { kind: "stage", state: "finished" }]);
+      f.cli(["submit"], [{ kind: "answer", question: latest, response: { status: "answered", picks: ["A"] } }, { ...doc("Publish the final notes."), ref: "report" }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
       const context = await f.browser.newContext({ viewport, colorScheme, timezoneId: "UTC" });
       try {
         const page = await context.newPage();
         page.setDefaultTimeout(4000);
         await page.goto(`${flow.live.url}#${flow.stage}`);
         const stage = page.getByRole("region", { name: "Research", exact: true });
-        await stage.getByRole("heading", { name: /^Rounds 1 to 2 · \d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/ }).waitFor();
+        const rounds = stage.getByRole("heading", { name: /^Round [12] · \d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/ });
+        await rounds.last().waitFor();
+        expect((await rounds.allTextContents()).map(text => text.trim().split(" · ")[0])).toEqual(["Round 1", "Round 2"]);
+        expect(await stage.getByRole("button", { name: /asked twice, first in round 1/ }).count()).toBe(1);
         expect(await stage.getByRole("button", { name: /Earlier in this Stage/ }).count()).toBe(0);
         expect(await stage.getByRole("button", { name: /^Q1 How should we publish the notes/ }).count()).toBe(1);
         expect(await stage.getByRole("heading", { name: "Release notes", exact: true }).count()).toBe(0);
@@ -162,7 +165,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       const flow = f.cli(["open", "--status", "Reviewing the change.", "--goal", "Check the release before shipping.", "--skill", "research", "--title", "Publish the release notes"]);
       const earlier = f.cli(["submit"], [{ kind: "round", now: "The earlier notes are ready for review.", questions: [question("earlier")] }]).refs.earlier!;
       const latest = f.cli(["submit"], [{ kind: "round", now: "The replacement notes are ready for review.", questions: [question("latest", earlier)] }]).refs.latest!;
-      f.cli(["submit"], [{ kind: "answer", question: latest, response: { status: "answered", picks: ["A"] } }, { kind: "stage", state: "finished" }]);
+      f.cli(["submit"], [{ kind: "answer", question: latest, response: { status: "answered", picks: ["A"] } }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
       for (const [fragment, active, other] of [[earlier, "earlier", "latest"], [latest, "latest", "earlier"], [`${earlier}-choices`, "earlier", "latest"]] as const) {
         const page = await f.browser.newPage({ viewport, colorScheme });
         try {
@@ -546,7 +549,7 @@ for (const colorScheme of ["dark", "light"] as const) {
       seen.topicReference = await ink(draft.getByRole("link", { name: /^Topic · Release checklist/ }));
       await page.goto(`${opened.live.url}#overview:decided`);
       await page.getByRole("button", { name: /^1 decision the agent made/ }).click();
-      const decision = page.getByRole("link", { name: "Keep the same route", exact: true });
+      const decision = page.getByRole("link", { name: "D1 Keep the same route", exact: true });
       await decision.waitFor();
       seen.decision = await ink(decision);
       seen.decisionOrigin = await ink(decision.locator("..").getByText("Grill me", { exact: true }));

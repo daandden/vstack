@@ -45,7 +45,7 @@ export const picked = (question: string, ...picks: string[]) => answer(question,
 
 export const decide = (...questions: string[]) => ({ kind: "close", decisions: questions.map((question) => ({ question, text: `${question} holds.` })) });
 
-export const finish = (...retire: [string, string][]) => ({ kind: "stage", state: "finished", ...(retire.length ? { retire: retire.map(([question, reason]) => ({ question, reason })) } : {}) });
+export const finish = (...retire: [string, string][]) => ({ kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."], ...(retire.length ? { retire: retire.map(([question, reason]) => ({ question, reason })) } : {}) });
 
 export const stageOfQuestion = (snap: any, id: string) => snap.stages.find((st: any) => st.questions.some((q: any) => q.id === id));
 

@@ -37,7 +37,7 @@ test("corrected Results and every entry shape show warnings before original text
       { kind: "result", ref: "table", shape: "table", title: "Table", columns: ["Claim"], rows: [{ ref: "claim", cells: ["Original table claim"] }] },
       { kind: "result", ref: "code", shape: "code", title: "Code", entries: [{ ref: "claim", file: "source.ts", code: "const original = true;\n", language: "ts" }] },
       { kind: "result", ref: "timeline", shape: "timeline", title: "Timeline", entries: [{ ref: "claim", title: "Original timeline claim", outcome: "noted" }] },
-      { kind: "stage", state: "finished" },
+      { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] },
     ]);
     cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "implement"]);
     const targets = ["document", "cards/claim", "review/claim", "ledger/claim", "table/claim", "code/claim", "timeline/claim"];
@@ -46,7 +46,7 @@ test("corrected Results and every entry shape show warnings before original text
       ...targets.map((_, i) => report(`correction-${i}`, `Correction ${i + 1}`)),
       ...targets.map((target, i) => ({ kind: "corrects", target: first.refs[target], replacement: `correction-${i}`, reason })),
     ]);
-    cli(["submit"], [{ ...report("revised", "Edited correction"), revises: sent.refs["correction-0"] }, { kind: "stage", state: "finished" }]);
+    cli(["submit"], [{ ...report("revised", "Edited correction"), revises: sent.refs["correction-0"] }, { kind: "stage", state: "finished", result: "Review complete.", meaning: ["The recorded decisions apply."] }]);
     cli(["open", "--status", "Reviewing the change.", "--flow", opened.flow, "--skill", "code-review"]);
     const last = cli(["submit"], [report("final", "Current correction"), { kind: "corrects", target: sent.refs["correction-0"], replacement: "final", reason: "The final sample changes the conclusion." }]);
     const page = await context.newPage();

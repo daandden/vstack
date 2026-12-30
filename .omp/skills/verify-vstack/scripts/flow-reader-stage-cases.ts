@@ -280,8 +280,8 @@ async function historyCases(f: Fixture) {
 	const shipped = await seedShipped(f);
 	const finished = async (page: Page) => {
 		await page.getByRole('heading', { name: /^Round 1 · \d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/ }).waitFor();
-		await page.getByRole('heading', { name: /^Rounds 4 to 6 · / }).waitFor();
-		await page.getByRole('button', { name: /Q10.*You asked a question twice · asked again/ }).waitFor();
+		for (const n of [4, 5, 6]) await page.getByRole('heading', { name: new RegExp(`^Round ${n} · `) }).waitFor();
+		await page.getByRole('button', { name: /Q10.*asked 3 times.*You: official tool · two tokens/ }).waitFor();
 		await page.getByRole('button', { name: /^Summary · 10 questions decided/ }).waitFor();
 		if (await button(page, /^(Earlier|Later) in this Stage/).count()) throw Error('A finished Stage encloses its history in Earlier or Later');
 	};
@@ -400,11 +400,11 @@ async function historyCases(f: Fixture) {
 		await page.getByRole('link', { name: /^You wrote: .*can we store it somewhere else/ }).click();
 	}, { check: rowOpen(askedAgain.id) });
 	const retired = example(8, 'Name the design skill after OpenPencil?');
-	f.send(retired.flow, { kind: 'stage', state: 'finished', retire: [{ question: retired.id, reason: 'The skill was dropped from this work, so the name no longer matters.' }] });
+	f.send(retired.flow, { kind: 'stage', state: 'finished', result: 'Review complete.', meaning: ['The recorded decisions apply.'], retire: [{ question: retired.id, reason: 'The skill was dropped from this work, so the name no longer matters.' }] });
 	await show('retired', retired.flow, retired.id);
 	const corrected = example(9, 'Call the agreed design a Design baseline?');
 	const prev = f.send(corrected.flow, { ...doc('old', 'Reply: where design files can live', 'Git stores the design beside its spec.'), summary: 'the agreed design lives in Git.' });
-	f.send(corrected.flow, words(corrected.id, 'Do we need a distinct name?', { outcome: 'resolved', decision: 'Yes, use Design baseline.', basis: 'The agent read the words as yes.', maps_to: 'A' }), { kind: 'stage', state: 'finished' });
+	f.send(corrected.flow, words(corrected.id, 'Do we need a distinct name?', { outcome: 'resolved', decision: 'Yes, use Design baseline.', basis: 'The agent read the words as yes.', maps_to: 'A' }), { kind: 'stage', state: 'finished', result: 'Review complete.', meaning: ['The recorded decisions apply.'] });
 	const author = f.stage(corrected.flow, 'implement');
 	const replaced = f.send(author, { ...doc('new', 'Reply: where design files can live', 'Later steps download the approved file using its id.'), summary: 'The agreed design is one saved file, kept in PikPak.' }, { kind: 'corrects', target: prev.old, replacement: 'new', reason: 'the agent read your note as PikPak.' },
 		{ kind: 'reading', ref: 'new-reading', question: corrected.id, reading: { outcome: 'ambiguous', unresolved: 'A later correction withdrew that reading.' } },
@@ -432,7 +432,7 @@ async function historyCases(f: Fixture) {
 	}))).example! };
 	f.send(reopened.flow, pick(reopened.id, 'B'));
 	const questionIds = [...earlier.map(item => initial[item.ref]!), reopened.id];
-	f.send(reopened.flow, { kind: 'close', decisions: questionIds.map((question, i) => ({ question, text: i === 6 ? 'Every new screen built with the UI guide gets agent access.' : SHIPPED_DECISIONS[i]! })) }, { kind: 'stage', state: 'finished' });
+	f.send(reopened.flow, { kind: 'close', decisions: questionIds.map((question, i) => ({ question, text: i === 6 ? 'Every new screen built with the UI guide gets agent access.' : SHIPPED_DECISIONS[i]! })) }, { kind: 'stage', state: 'finished', result: 'Review complete.', meaning: ['The recorded decisions apply.'] });
 	await show('reopened', reopened.flow, reopened.id);
 }
 
@@ -587,7 +587,7 @@ async function menus(f: Fixture) {
 	f.send(prototype, ...[1, 2, 3].map(n => pick(protoIds[`proto-${n}`]!))); f.finish(prototype);
 	const domain = f.stage(flow, 'domain-modeling');
 	const term = f.send(domain, round(now, q('terms', 'Name the agreed design and its saved copy?', { terms: [{ term: 'Design baseline', text: 'The agreed design, saved as one file.' }, { term: 'Approved copy', text: 'The saved file that later steps read.' }] }))).terms!;
-	f.send(domain, { kind: 'stage', state: 'finished', retire: [{ question: term, reason: 'The glossary records both terms.' }] });
+	f.send(domain, { kind: 'stage', state: 'finished', result: 'Review complete.', meaning: ['The recorded decisions apply.'], retire: [{ question: term, reason: 'The glossary records both terms.' }] });
 	for (const skill of ['to-spec', 'to-tickets', 'implement-spec', 'verify', 'explain', 'diagnosing-bugs', 'tdd', 'research', 'code-review']) {
 		const done = f.stage(flow, skill); f.send(done, doc('output', `Output of ${skill}`)); f.finish(done);
 	}
@@ -623,7 +623,7 @@ async function menus(f: Fixture) {
 	f.send(sketch, ...[1, 2, 3].map(n => pick(sketchIds[`proto-${n}`]!))); f.finish(sketch);
 	const glossary = f.stage(editorial, 'domain-modeling');
 	const glossaryTerm = f.send(glossary, round('Two terms are recorded.', q('terms', 'Name the agreed design and its saved copy?', { terms: [{ term: 'Design baseline', text: 'The agreed design, saved as one file.' }, { term: 'Approved copy', text: 'The saved file that later steps read.' }] }))).terms!;
-	f.send(glossary, { kind: 'stage', state: 'finished', retire: [{ question: glossaryTerm, reason: 'The glossary records both terms.' }] });
+	f.send(glossary, { kind: 'stage', state: 'finished', result: 'Review complete.', meaning: ['The recorded decisions apply.'], retire: [{ question: glossaryTerm, reason: 'The glossary records both terms.' }] });
 	f.stage(editorial, 'compare-attempts');
 	const waiting = f.send(editorial, round(now, q('access', agentTitle), q('theme', themeTitle)));
 	for (let i = 0, receipt = f.cli(['submit', '--flow', editorial.flow, '--stage', editorial.stage], [{ kind: 'wayfinder', tickets: [] }]); receipt.revision < 24 && i < 30; i++) {
