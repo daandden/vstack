@@ -61,6 +61,35 @@ test('compares a diagram frame, caption, text and paints, but lets Pele move the
 	expect(await changes(html.replace('height="90"', 'height="100"'))).toContain('position');
 });
 
+const nodes = {
+	HTML: (fill: string, otherFill: string, border: string, otherBorder: string) => `<div class="canvas" style="height:90px">
+		<div class="n" style="background:${fill};border:1px solid ${border}"><b>Work</b> item</div>
+		<div class="n" style="background:${otherFill};border:1px solid ${otherBorder}">Done</div>
+	</div>`,
+	SVG: (fill: string, otherFill: string, border: string, otherBorder: string) => `<div class="canvas"><svg width="300" height="90" style="display:block">
+		<rect x="160" y="10" width="90" height="40" fill="${otherFill}" stroke="${otherBorder}"/>
+		<text x="170" y="35">Done</text>
+		<g transform="translate(10 30)"><rect width="100" height="50" fill="${fill}" stroke="${border}"/>
+			<text><tspan x="10" y="20">Work</tspan><tspan x="10" y="40">item</tspan></text></g>
+	</svg></div>`,
+};
+
+for (const [form, draw] of Object.entries(nodes)) {
+	test(`${form} diagram reports the labels whose fills or borders swapped`, async () => {
+		const original = await render(draw('red', 'blue', 'green', 'purple'));
+		const fills = compare(original, await render(draw('blue', 'red', 'green', 'purple')));
+		expect(fills).toContainEqual({ kind: 'colour', label: 'diagram 1 fill: Work item', expected: '255,0,0,255', actual: '0,0,255,255' });
+		expect(fills).toContainEqual({ kind: 'colour', label: 'diagram 1 fill: Done', expected: '0,0,255,255', actual: '255,0,0,255' });
+		const borders = compare(original, await render(draw('red', 'blue', 'purple', 'green')));
+		expect(borders).toContainEqual({ kind: 'colour', label: 'diagram 1 border: Work item', expected: '0,128,0,255', actual: '128,0,128,255' });
+	});
+}
+
+test('matches HTML and SVG nodes despite a different order, layout and label wrapping', async () => {
+	const colours = ['red', 'blue', 'green', 'purple'] as const;
+	expect(compare(await render(nodes.HTML(...colours)), await render(nodes.SVG(...colours)))).toEqual([]);
+});
+
 test('isolates a named state and compares the first viewport independently of the full page', async () => {
 	const html = '<main><div><p>First</p><div>Loading</div></div><div><p>Next</p><div>Closed</div></div></main>';
 	const part = await render(html, 'Next');
@@ -83,13 +112,33 @@ test('does not let baseline HTML reach even a loopback resource', async () => {
 	} finally { server.stop(true); }
 });
 
-test.if(!!process.env.VSTACK_DESIGN_BASELINES)('agreed screen 60 matches itself and detects each planted difference', async () => {
-	const { sha256, width, height } = screens.find(s => s.number === 60)!;
+async function agreedScreen(number: number) {
+	const { sha256, width, height } = screens.find(s => s.number === number)!;
 	const file = join(process.env.VSTACK_DESIGN_BASELINES!, `${sha256}.html`);
 	const verified = Bun.spawnSync([process.execPath, 'plugin/skills/doop/scripts/design-baseline.ts', 'verify', '--sha256', sha256, file]);
 	expect(verified.exitCode, verified.stderr.toString()).toBe(0);
-	const html = await Bun.file(file).text();
 	await page.setViewportSize({ width, height });
+	return Bun.file(file).text();
+}
+
+for (const [number, label] of [[1, 'The agent reads'], [51, 'Subagents']] as const) {
+	test.if(!!process.env.VSTACK_DESIGN_BASELINES)(`agreed screen ${number} matches itself and detects swapped node borders`, async () => {
+		const html = await agreedScreen(number);
+		await page.setContent(html);
+		const original = await inspect(page);
+		await page.setContent(html);
+		expect(compare(original, await inspect(page))).toEqual([]);
+		const swapped = number === 1
+			? html.replace(/class="n"(.*?)class="n hot"/s, 'class="n hot"$1class="n"')
+			: html.replace(/(<rect [^>]+)stroke="var\(--line\)"(.*?<rect [^>]+)stroke="var\(--ty\)"/s, '$1stroke="var(--ty)"$2stroke="var(--line)"');
+		await page.setContent(swapped);
+		const findings = compare(original, await inspect(page));
+		expect(findings.some(f => f.kind === 'colour' && f.label.includes(label))).toBe(true);
+	});
+}
+
+test.if(!!process.env.VSTACK_DESIGN_BASELINES)('agreed screen 60 matches itself and detects each planted difference', async () => {
+	const html = await agreedScreen(60);
 	await page.setContent(html);
 	const original = await inspect(page);
 	const changes = async (copy: string) => {

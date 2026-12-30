@@ -49,13 +49,30 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 			return { x, y, width: r.width, height: r.height };
 		}
 		let diagramNumber = 0;
+		type NodeBox = { rect: DOMRect; shape?: SVGGeometryElement; fill: string; border: string; words: string[] };
+		const nodes: NodeBox[] = [];
+		// Doop can draw the text beside the shape in the DOM. Use screen coordinates
+		// only to find the smallest box behind each word, never to compare layouts.
+		function labelNode(word: string, rect: DOMRect) {
+			const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+			let owner: NodeBox | undefined;
+			for (const node of nodes) {
+				const { left, right, top, bottom, width, height } = node.rect;
+				if (x < left || x > right || y < top || y > bottom) continue;
+				if (owner && width * height > owner.rect.width * owner.rect.height) continue;
+				if (node.shape && !node.shape.isPointInFill(new DOMPoint(x, y).matrixTransform(node.shape.getScreenCTM()!.inverse()))) continue;
+				owner = node;
+			}
+			owner?.words.push(word);
+		}
 		function walk(element: Element, background: string, palette?: Set<string>) {
 			if (element.matches('script, style, template, .sr-only, defs, title, desc')) return;
 			const style = getComputedStyle(element);
 			if (style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0') return;
 			const fill = ink(style.backgroundColor);
 			const painted = fill !== '0,0,0,0' && fill !== background;
-			const rect = bounds(element.getBoundingClientRect());
+			const screen = element.getBoundingClientRect();
+			const rect = bounds(screen);
 			if (rect && !palette && element instanceof SVGSVGElement && rect.width <= 24 && rect.height <= 24 && !element.querySelector('text')) {
 				const paints = new Set<string>();
 				for (const shape of element.querySelectorAll('path, line, polyline, polygon, rect, circle, ellipse')) {
@@ -75,12 +92,23 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 			if ((rect || palette) && (!part || element !== root)) {
 				const colours: string[] = [];
 				if (painted || style.maskImage !== 'none') colours.push(fill);
+				const borderStart = colours.length;
 				for (const side of ['top', 'right', 'bottom', 'left']) {
 					if (parseFloat(style.getPropertyValue(`border-${side}-width`))) colours.push(ink(style.getPropertyValue(`border-${side}-color`)));
 				}
-				if (element instanceof SVGGeometryElement) colours.push(ink(style.fill), ink(style.stroke));
+				if (element instanceof SVGGeometryElement) {
+					const fill = ink(style.fill), border = ink(style.stroke);
+					colours.push(fill, border);
+					if (palette && screen.width && screen.height && (fill !== 'none' || !element.matches('path, polyline'))) {
+						nodes.push({ rect: screen, shape: element, fill, border, words: [] });
+					}
+				}
 				if (palette && !frame) {
 					for (const colour of colours) if (colour !== 'none') palette.add(colour);
+					if (element.matches('.n')) {
+						const border = [...new Set(colours.slice(borderStart))].join(' ') || 'none';
+						nodes.push({ rect: screen, fill: fill === '0,0,0,0' ? 'none' : fill, border, words: [] });
+					}
 				} else if (frame || colours.length || element.matches('svg,img,video,canvas,iframe')) {
 					const label = frame ? `diagram ${diagramNumber}` : style.maskImage !== 'none' ? 'icon' : 'block';
 					marks.push({ label, rect, colour: colours.join(' ') });
@@ -94,17 +122,28 @@ export async function inspect(page: Page, { part, viewportOnly = false, diagram 
 				for (const match of child.data.matchAll(/\S+/gu)) {
 					range.setStart(child, match.index);
 					range.setEnd(child, match.index + match[0].length);
-					const rect = bounds(range.getBoundingClientRect());
+					const word = range.getBoundingClientRect();
+					if (palette) labelNode(match[0], word);
+					const rect = palette ? undefined : bounds(word);
 					if (!rect && !palette) continue;
 					const ctm = element instanceof SVGGraphicsElement ? element.getScreenCTM() : null;
 					const size = parseFloat(style.fontSize) * (ctm ? Math.hypot(ctm.c, ctm.d) : 1);
 					marks.push({
 						label: `${palette ? `diagram ${diagramNumber} ` : ''}text: ${match[0]}`,
-						rect: palette ? undefined : rect, size, colour: ink(element instanceof SVGElement ? style.fill : style.color),
+						rect, size, colour: ink(element instanceof SVGElement ? style.fill : style.color),
 					});
 				}
 			}
-			if (frame) marks.push({ label: `diagram ${diagramNumber} paints`, colour: [...palette!].sort().join(' ') });
+			if (frame) {
+				for (const { words, fill, border } of nodes) {
+					if (!words.length) continue;
+					const label = words.join(' ');
+					marks.push({ label: `diagram ${diagramNumber} fill: ${label}`, colour: fill });
+					marks.push({ label: `diagram ${diagramNumber} border: ${label}`, colour: border });
+				}
+				nodes.length = 0;
+				marks.push({ label: `diagram ${diagramNumber} paints`, colour: [...palette!].sort().join(' ') });
+			}
 		}
 		walk(root, ink(getComputedStyle(document.documentElement).backgroundColor));
 		return { marks, crop };
