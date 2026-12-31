@@ -279,7 +279,6 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
     if (!("directory" in entry)) continue;
     const { path, kind, ancestor, directory } = entry;
     archiveError ??= archives.error;
-    if (archives.paths.get(path) !== directory) archiveError ??= "Old Scratch changed during the archive search";
     const link = archives.links?.get(path);
     const rowKind = link ? "session" : "folder", rowName = link?.owner ?? kind;
     if (only && (targetKind !== rowKind || targetName !== rowName)) continue;
@@ -287,6 +286,7 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
     current.hasLegacy = true;
     current.ancestors.push(ancestor);
     addMember(ctx, current, path);
+    if (archives.paths.get(path) !== directory) current.error = "Old Scratch changed during the archive search";
     if (link) {
       current.linkedSessions ??= new Set();
       for (const id of link.sessions) current.linkedSessions.add(id);

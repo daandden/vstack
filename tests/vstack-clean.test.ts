@@ -484,6 +484,55 @@ test.skipIf(process.platform === "win32")("delete skips old Scratch mentioned in
   }
 });
 
+test.skipIf(process.platform === "win32")("delete skips only the rows whose old Scratch was added or replaced during the archive search", async () => {
+  const witness = await holdSessionLease(WITNESS, { home });
+  try {
+    const linked = file("shop/notes/linked.md", "delete", 30);
+    const replaced = file("shop/notes/replaced.md", "replace", 30);
+    const owner = `${archive(SESSION, "2026-10-11", "Old Scratch owner", 20, linked)}.jsonl`;
+    archive(ANOTHER, "2026-10-11", "Replaced owner", 20, replaced);
+    const markedId = "019abcde-1234-7abc-8def-000000000004";
+    marked("shop", "verify", markedId);
+    const markedFile = file(`shop/verify/${markedId}/report.txt`, "delete", 30);
+    const quiet = file("shop/built/shot.txt", "delete", 30);
+    const busy = file("shop/verify/loose.txt", "keep", 30);
+    const args = ["--home", home, ...leaseArgs()];
+    const { rows } = clean(...args).json;
+    const selections = [SESSION, ANOTHER, markedId, "built", "verify"]
+      .map(name => rows.find((row: { name: string }) => row.name === name).snapshot);
+    const release = join(dir, "release-archive");
+    const deletion = Bun.spawn([process.execPath, "--preload", CLEAN_FAULT, CLEAN, ...args, "--delete", ...selections], {
+      cwd: dir, env: { ...ENV, CLEAN_FAULT: "pause-archive", CLEAN_FAULT_PATH: owner, CLEAN_RELEASE: release },
+      stdout: "pipe", stderr: "pipe",
+    });
+    const stderr = deletion.stderr.getReader();
+    try {
+      const paused = await stderr.read();
+      expect(new TextDecoder().decode(paused.value)).toBe("Scratch archive read paused\n");
+      file("shop/verify/live-run/output.txt", "new", 30);
+      rmSync(replaced);
+      file("shop/notes/replaced.md/output.txt", "new", 30);
+    } finally {
+      writeFileSync(release, "");
+      await deletion.exited;
+      stderr.releaseLock();
+    }
+
+    expect(deletion.exitCode).toBe(0);
+    const reason = "Old Scratch changed during the archive search";
+    expect(JSON.parse(await new Response(deletion.stdout).text())).toMatchObject({
+      deleted: [{ name: SESSION }, { name: markedId }, { name: "built" }], partial: [],
+      skipped: [{ name: ANOTHER, reason }, { name: "verify", reason }],
+    });
+    for (const path of [linked, markedFile, quiet]) expect(existsSync(path)).toBe(false);
+    expect(readFileSync(busy, "utf8")).toBe("keep");
+    expect(readFileSync(join(root, "shop/verify/live-run/output.txt"), "utf8")).toBe("new");
+    expect(readFileSync(join(replaced, "output.txt"), "utf8")).toBe("new");
+  } finally {
+    await stopSessionLeaseHolders([witness]);
+  }
+});
+
 test.skipIf(process.platform === "win32")("delete keeps old Scratch that a live session mentions while the preceding row is removed", async () => {
   const witness = await holdSessionLease(WITNESS, { home });
   try {

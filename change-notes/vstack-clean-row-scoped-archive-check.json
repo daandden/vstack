@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Let vstack-clean delete a project's other rows when unmarked Scratch is added or replaced while the delete runs. Only the row that contains the changed entry is skipped."
+  ]
+}
