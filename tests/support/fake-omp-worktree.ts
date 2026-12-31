@@ -1,7 +1,3 @@
-// Stands in for `omp session lease --json` and `omp worktree list --json` at the omp CLI boundary. A lease is held while
-// the process that `holdSessionLease` recorded for it runs; $FAKE_OMP_LEASES names their dir, else the one under $HOME.
-// $FAKE_OMP_UNCHECKED names ids (comma-separated) that omp cannot check. The worktree listing holds every dir directly under
-// $OMP_WORKTREE_DIR, except the names in $FAKE_OMP_HIDE (comma-separated). $FAKE_OMP_FAIL makes it fail.
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { leaseDir } from "./session-lease-holder.ts";

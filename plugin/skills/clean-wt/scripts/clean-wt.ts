@@ -222,7 +222,7 @@ function readSessions(): SessionHeader[] {
   return [...headersByFile.values()];
 }
 
-/** The session archives that processes hold open, with the pid that holds each. A running omp keeps its session file open. */
+/** A running omp keeps its session file open. */
 function openSessionFiles(native: ReturnType<typeof run> | undefined): Map<string, number> {
   const files = new Map<string, number>();
   let pid = 0;
@@ -234,11 +234,8 @@ function openSessionFiles(native: ReturnType<typeof run> | undefined): Map<strin
 }
 
 interface Leases {
-  /** Why live sessions may be missing from `held`. */
   gap?: string;
-  /** Live session ids, with the process that has the session file open when one is known. */
   held: Map<string, number | null>;
-  /** Open session files that cannot be read, with the process that holds each. */
   unreadable: Map<string, number>;
 }
 
@@ -287,7 +284,6 @@ function parseSourceOverrides(targets: Set<string>, refusals?: Map<string, strin
   return overrides;
 }
 
-/** Why the run cannot trust a free lease: omp must report its own session as held, and every live session needs a readable session file. */
 function leaseDetectionGap(): string | undefined {
   if (!ownSession) return "PI_SESSION_ID is not set, so the run cannot prove it sees session leases; run clean-wt from an omp session";
   if (leases.gap !== undefined) return leases.gap;
@@ -309,7 +305,6 @@ function gatherOwnership(): string | undefined {
       : run(["lsof", "-n", "-P", "-d", "cwd", "-u", String(process.getuid!()), "-Fpcfn"]);
     const buf = Buffer.alloc(1 << 16);
     const open = new Map<string, { file: string; pid: number }>();
-    /** Sessions named only by their file, because the file is gone or its header cannot be parsed. */
     const headerless: string[] = [];
     const unreadable = new Map<string, number>();
     let discovered = false;
@@ -317,7 +312,6 @@ function gatherOwnership(): string | undefined {
       try {
         accessSync(file, constants.R_OK);
       } catch {
-        // Another run can delete its own session files while it still runs. A deleted file matters only if omp reports its session.
         if (existsSync(file)) unreadable.set(file, pid);
         else {
           const id = archiveSessionId(basename(file));

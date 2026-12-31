@@ -328,7 +328,6 @@ function rowLeaseStatus(row: OrdinaryRow, leases: LeaseObservations): RowStatus 
   return unavailable === undefined ? offered : withheld(unavailable);
 }
 
-/** Rereads changed archives of sessions that may be live, so the row rebuilt next sees their latest mentions. */
 export async function settleDeleteEvidence(ctx: CleanupContext, key: RowKey, evidence: DeleteEvidence) {
   if (key[1] !== "session" && key[1] !== "folder") return;
   const current = captureSessionLeases(ctx.witness, ctx.ompHome, scratchSessions([key]));

@@ -172,7 +172,6 @@ function realDirectory(path: string) {
   return st;
 }
 
-/** The session id that an archive file or folder name ends with. */
 export function archiveSessionId(name: string) {
   const stem = name.replace(archiveSuffix, "");
   const id = stem.slice(-36);

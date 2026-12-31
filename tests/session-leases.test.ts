@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Subprocess } from "bun";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ENV } from "./support/fixture.ts";
@@ -66,6 +66,18 @@ test.skipIf(process.platform === "win32")("an id that omp cannot check is unknow
     const failed = observe(WITNESS, env);
     expect(failed.sessions[FREE]).toEqual({ state: "unknown", reason: expect.stringContaining("omp session lease failed") });
     expect(failed.gap).toContain("omp session lease failed");
+  }
+});
+
+test.skipIf(process.platform === "win32")("an archive folder that cannot be listed leaves a gap", async () => {
+  holders.push(await holdSessionLease(WITNESS, { home }));
+  const archives = join(home, ".omp", "agent", "sessions", "project");
+  mkdirSync(archives, { recursive: true });
+  chmodSync(archives, 0);
+  try {
+    expect(observe(WITNESS).gap).toContain("cannot list session archives");
+  } finally {
+    chmodSync(archives, 0o700);
   }
 });
 

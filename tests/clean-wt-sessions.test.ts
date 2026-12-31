@@ -78,7 +78,6 @@ test("a task sandbox with no owner marker is uncertain", () => {
   expect(c.reasons.join(" ")).toContain(".omp-isolation-owner.json");
 });
 
-// Only the lsof scan sees open session files, and Linux does not run it.
 test.skipIf(process.platform === "linux")("an open session file protects its checkout without a reported lease, and an unreadable one protects every unowned checkout", async () => {
   const path = linkedWorktree("wt-a");
   const other = linkedWorktree("wt-b");

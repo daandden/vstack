@@ -7,16 +7,13 @@ type LeaseLocation = ({ home: string } | { ownersDir: string }) & { sessionFile?
 
 export const FAKE_OMP = join(import.meta.dir, "fake-omp-worktree.ts");
 
-/** Where the fake omp finds the leases of a HOME. The real location is omp's own business. */
 export const leaseDir = (home: string) => resolve(home, ".omp", "fake-leases");
 
-/** Puts an `omp` in `bin` that answers `session lease` from the leases that `holdSessionLease` records. */
 export function installFakeOmp(bin: string) {
   mkdirSync(bin, { recursive: true });
   writeExecutable(join(bin, "omp"), "sh", `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(FAKE_OMP)} "$@"`);
 }
 
-/** A process that stands in for a running omp: it owns the session until it exits, and may hold its session file open. */
 export async function holdSessionLease(id: string, location: LeaseLocation) {
   const lease = join("home" in location ? leaseDir(location.home) : location.ownersDir, encodeURIComponent(id));
   mkdirSync(dirname(lease), { recursive: true });

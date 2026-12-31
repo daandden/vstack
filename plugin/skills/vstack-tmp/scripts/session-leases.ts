@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { archiveSessionId } from "./session-archives.ts";
 
@@ -9,14 +9,11 @@ type SessionLease =
 
 export interface LeaseObservations {
   sessions: Map<string, SessionLease>;
-  /** Every id the snapshot saw held, including ids the caller did not name. */
   held: Set<string>;
-  /** Why an id that omp does not report as held is not proven free. */
   gap?: string;
 }
 
 type LeaseSnapshot = {
-  /** Whether the session may still write: held, or not proven free. */
   mayBeLive: (id: string) => boolean;
   read: (ids: Iterable<string>) => LeaseObservations;
 };
@@ -24,16 +21,11 @@ type LeaseSnapshot = {
 /** Keeps the ids of one command well below the OS argument limit. */
 const BATCH = 4_000;
 
-/** Ids of the sessions whose archives sit directly under a project's archive folder. */
 function archivedSessions(home: string): string[] {
   const root = join(home, ".omp", "agent", "sessions");
-  try {
-    return readdirSync(root, { withFileTypes: true }).filter(slug => slug.isDirectory())
-      .flatMap(slug => readdirSync(join(root, slug.name)).flatMap(name => archiveSessionId(name) ?? []));
-  } catch {
-    // mayBeLive and read ask about each id this listing misses.
-    return [];
-  }
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { withFileTypes: true }).filter(slug => slug.isDirectory())
+    .flatMap(slug => readdirSync(join(root, slug.name)).flatMap(name => archiveSessionId(name) ?? []));
 }
 
 function askOmp(ids: string[], home: string): { held: Set<string>; unknown: Set<string> } {
@@ -46,13 +38,7 @@ function askOmp(ids: string[], home: string): { held: Set<string>; unknown: Set<
   return { held: new Set(report.held), unknown: new Set(report.unknown) };
 }
 
-/**
- * Asks omp which sessions a running omp owns. omp 19.5 moved its leases from lock files to its daemon, so only its own
- * command knows where they are. omp also reports nothing held when it finds no daemon, so an id counts as free only if
- * the same answer reports the witness as held.
- *
- * The snapshot covers `ids` and every archived session. An id outside them is asked about when it is first read.
- */
+/** omp reports nothing held when it finds no daemon, so an id counts as free only if the same answer reports the witness as held. */
 export function captureSessionLeases(witness: string | undefined, home: string, ids: Iterable<string> = []): LeaseSnapshot {
   const leases = new Map<string, SessionLease>();
   let gap = witness ? undefined : "no witness session id was supplied";
@@ -79,7 +65,13 @@ export function captureSessionLeases(witness: string | undefined, home: string, 
     for (let at = 0; at < missing.length; at += BATCH) askBatch(missing.slice(at, at + BATCH));
   }
 
-  ask([...(witness ? [witness] : []), ...archivedSessions(home), ...ids]);
+  let archived: string[] = [];
+  try {
+    archived = archivedSessions(home);
+  } catch (error) {
+    gap ??= `cannot list session archives: ${(error as Error).message}`;
+  }
+  ask([...(witness ? [witness] : []), ...archived, ...ids]);
   return {
     mayBeLive(id) {
       ask([id]);
