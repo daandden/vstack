@@ -83,7 +83,8 @@ start)
 	shell=$(command -v fish || true)
 	[ -n "$shell" ] || shell=${SHELL:-/bin/zsh}
 	[ -x "$shell" ] || die "no usable shell for the isolated window: $shell"
-	jq --arg shell "$shell" '.shell = $shell' "$cfg/settings.json" >"$cfg/settings.json.new"
+	# With updates on, the isolated window downloads a new Tern and installs it over the user's app when it quits.
+	jq --arg shell "$shell" '.shell = $shell | .auto_update = false' "$cfg/settings.json" >"$cfg/settings.json.new"
 	mv "$cfg/settings.json.new" "$cfg/settings.json"
 	mkdir "$cfg/omp"
 	printf '{"managed":false,"checked":0,"no_build":false,"offered":true}\n' >"$cfg/omp/state.json"
