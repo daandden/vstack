@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { writeExecutable } from "./support/executable.ts";
 import { git } from "./support/fixture.ts";
-import { cleanWtFixture, FAKE_OMP, type Checkout, FAKE_OVNFS } from "./support/clean-wt-fixture.ts";
+import { cleanWtFixture, type Checkout, FAKE_OVNFS } from "./support/clean-wt-fixture.ts";
+import { FAKE_OMP } from "./support/session-lease-holder.ts";
 
 const fixture = cleanWtFixture();
 const { cleanWt, inventory, linkedWorktree, taskSandbox, remove, ovnfsCheckout } = fixture;

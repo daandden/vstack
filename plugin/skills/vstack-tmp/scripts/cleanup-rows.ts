@@ -5,7 +5,7 @@ import { parseHistorical } from "../../flow-page/scripts/migrate.ts";
 import { CLOSED_RETENTION, FLOW_KIND, flowRetentionEntries, type FlowRetentionEntry } from "../../flow-page/scripts/store.ts";
 import { isRetiredScratch, isScratchSessionId, KIND, readScratchSession, RETIRED_MARK, SESSION_MARK, TICKETS_KIND } from "./scratch.ts";
 import { searchSessionArchives } from "./session-archives.ts";
-import { captureSessionLeases, readSessionLeases } from "./session-leases.ts";
+import { captureSessionLeases, type LeaseObservations } from "./session-leases.ts";
 
 export const DAY = 86_400_000;
 
@@ -188,9 +188,11 @@ async function readArchives(ctx: CleanupContext, projects: ProjectInventory[], i
   return { paths };
 }
 
+const scratchSessions = (keys: RowKey[]) => keys.filter(key => key[1] === "session").map(key => key[2]);
+
 export async function readDeleteEvidence(ctx: CleanupContext, keys: RowKey[]): Promise<DeleteEvidence> {
   const ordinary = keys.filter(key => key[1] === "session" || key[1] === "folder");
-  const leases = ordinary.length || keys.some(key => key[1] === "retired") ? captureSessionLeases(ctx.witness, ctx.ompHome) : undefined;
+  const leases = ordinary.length || keys.some(key => key[1] === "retired") ? captureSessionLeases(ctx.witness, ctx.ompHome, scratchSessions(keys)) : undefined;
   const projects = [];
   for (const repo of new Set(ordinary.map(key => key[0]))) {
     const project = projectInventory(ctx, repo);
@@ -312,8 +314,8 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
   return { rows: result, selectionError, inventoryIssues: issues.map(issue => issue.reason) };
 }
 
-function rowLeaseStatus(row: OrdinaryRow, leases: ReturnType<typeof readSessionLeases>): RowStatus {
-  if (row.key[1] === "folder") return leases.unnamed.available ? offered : withheld(leases.unnamed.reason);
+function rowLeaseStatus(row: OrdinaryRow, leases: LeaseObservations): RowStatus {
+  if (row.key[1] === "folder") return leases.gap === undefined ? offered : withheld(leases.gap);
   if (row.key[1] !== "session") return offered;
   const own = leases.sessions.get(row.key[2]);
   if (own?.state === "held") return kept("Session holds a lease");
@@ -329,7 +331,7 @@ function rowLeaseStatus(row: OrdinaryRow, leases: ReturnType<typeof readSessionL
 /** Rereads changed archives of live sessions, so the row rebuilt next sees their latest mentions. */
 export async function settleDeleteEvidence(ctx: CleanupContext, key: RowKey, evidence: DeleteEvidence) {
   if (key[1] !== "session" && key[1] !== "folder") return;
-  const current = captureSessionLeases(ctx.witness, ctx.ompHome);
+  const current = captureSessionLeases(ctx.witness, ctx.ompHome, scratchSessions([key]));
   const { archives, leases: early } = evidence;
   if (archives.settleHeldArchives) {
     archives.heldArchiveError = await archives.settleHeldArchives(id => current.isHeld(id) || !!early?.isHeld(id));
@@ -341,8 +343,8 @@ export function recheckRowLeases(ctx: CleanupContext, row: OrdinaryRow, evidence
   const [, kind, id] = row.key;
   if (kind !== "session" && kind !== "folder") return offered;
   try {
-    const final = captureSessionLeases(ctx.witness, ctx.ompHome);
     const named = kind === "session" ? row.linkedSessions ?? [id] : [];
+    const final = captureSessionLeases(ctx.witness, ctx.ompHome, named);
     const status = rowLeaseStatus(row, final.read(named));
     if (status.state !== "offered" || !row.hasLegacy) return status;
     const { archives, leases: early } = evidence;
@@ -378,7 +380,7 @@ export async function buildRows(ctx: CleanupContext, selection?: { key: RowKey }
     if (row.linkedSessions) for (const id of row.linkedSessions) sessions.add(id);
   }
   if (sessions.size || needsEnumeration) {
-    const leases = selection?.leases?.read(sessions) ?? readSessionLeases(sessions, ctx.witness, ctx.ompHome);
+    const leases = (selection?.leases ?? captureSessionLeases(ctx.witness, ctx.ompHome, sessions)).read(sessions);
     for (const row of rows) {
       if (row.status.state === "offered") row.status = rowLeaseStatus(row, leases);
     }

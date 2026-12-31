@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, lstatSync, lutimesSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { ENV } from "./support/fixture.ts";
+import { ENV as BASE_ENV } from "./support/fixture.ts";
 import { legacyFlowFixture } from "./support/flow-store.ts";
-import { holdSessionLease, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
+import { holdSessionLease, installFakeOmp, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
 
 const CLEAN = join(import.meta.dir, "..", "plugin", "skills", "vstack-tmp", "scripts", "clean.ts");
 const PATH_SCRIPT = join(dirname(CLEAN), "path.ts");
@@ -15,8 +15,11 @@ const daysAgo = (n: number) => new Date(Date.now() - n * DAY);
 let dir: string;
 let home: string;
 let root: string;
+let ENV: Record<string, string>;
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "vstack-clean-test-")));
+  installFakeOmp(join(dir, "bin"));
+  ENV = { ...BASE_ENV, PATH: `${join(dir, "bin")}:${BASE_ENV.PATH}` };
   home = join(dir, "home");
   root = join(home, ".vstack", "tmp");
   mkdirSync(root, { recursive: true });
@@ -169,14 +172,9 @@ test.skipIf(process.platform === "win32")("uses exact normalized paths in the se
       expect.objectContaining({ repo_key: "shop", kind: "session", session_id: SESSION, size: 10, age_days: 30 }),
       expect.objectContaining({ repo_key: "shop", kind: "to-tickets", path: dirname(ticket), size: 7 }),
     ]));
-    if (process.platform === "linux") {
-      expect(json.rows).toHaveLength(2);
-      expect(json.withheld).toEqual([{ reason: "unnamed lease holders cannot be enumerated on Linux", count: 1 }]);
-    } else {
-      expect(json.rows).toHaveLength(3);
-      expect(json.rows).toContainEqual(expect.objectContaining({ kind: "folder", name: "verify", size: 11, age_days: 25 }));
-      expect(json.withheld).toEqual([]);
-    }
+    expect(json.rows).toHaveLength(3);
+    expect(json.rows).toContainEqual(expect.objectContaining({ kind: "folder", name: "verify", size: 11, age_days: 25 }));
+    expect(json.withheld).toEqual([]);
     expect(readFileSync(unlinked, "utf8")).toBe("eeeee");
     expect(readFileSync(tool, "utf8")).toBe("dddd");
   } finally {
@@ -1090,7 +1088,7 @@ test("a failed lease scan withholds dependent rows without hiding to-tickets", (
   expect(result.json).toMatchObject({
     rows: [{ kind: "to-tickets", path: dirname(record) }],
     kept: 0,
-    withheld: [{ reason: expect.stringMatching(/Injected lease scan failure|leases are named mutexes on Windows/), count: 2 }],
+    withheld: [{ reason: expect.stringMatching(/Injected lease scan failure|leases are not checked on Windows/), count: 2 }],
   });
 });
 

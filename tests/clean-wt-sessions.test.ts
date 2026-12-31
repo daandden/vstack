@@ -78,13 +78,38 @@ test("a task sandbox with no owner marker is uncertain", () => {
   expect(c.reasons.join(" ")).toContain(".omp-isolation-owner.json");
 });
 
-// On Linux a held lease is an abstract socket named by a hash, so held leases cannot be listed back to their ids.
-test.skipIf(process.platform === "linux")("a held session lease with no readable session file makes unowned checkouts uncertain", async () => {
+// Only the lsof scan sees open session files, and Linux does not run it.
+test.skipIf(process.platform === "linux")("an open session file protects its checkout without a reported lease, and an unreadable one protects every unowned checkout", async () => {
   const path = linkedWorktree("wt-a");
-  await holdLease("ghost-session-1");
+  const other = linkedWorktree("wt-b");
+  const file = session("unleased-session-1", path);
+  const process = Bun.spawn(["tail", "-f", file], { stdout: "pipe" });
+  fixture.holders.push(process);
+  await process.stdout.getReader().read();
+  const inv = inventory();
+  expect(inv[path]).toMatchObject({ verdict: "owned", owners: [{ type: "session", id: "unleased-session-1", pid: process.pid }] });
+  expect(inv[other]).toMatchObject({ verdict: "unused", owners: [] });
+  chmodSync(file, 0);
+  try {
+    const hidden = inventory({}, true)[other];
+    expect(hidden).toMatchObject({ verdict: "uncertain", fingerprint: "" });
+    expect(hidden.reasons.join(" ")).toContain(file);
+  } finally {
+    chmodSync(file, 0o600);
+  }
+  rmSync(file);
+  expect(inventory()[other]).toMatchObject({ verdict: "unused", owners: [] });
+});
+
+test.skipIf(process.platform === "linux")("a session that omp reports as live after its session file was deleted still protects every unowned checkout", async () => {
+  const id = "019abcde-1234-7abc-8def-000000000001";
+  const path = linkedWorktree("wt-deleted-session");
+  const file = session(id, fixture.repo, `-deleted/2026-10-21T00-00-00-000Z_${id}.jsonl`);
+  await holdLease(id, file);
+  rmSync(file);
   const c = inventory({}, true)[path];
-  expect(c.verdict).toBe("uncertain");
-  expect(c.reasons.join(" ")).toContain("ghost-session-1");
+  expect(c).toMatchObject({ verdict: "uncertain", fingerprint: "" });
+  expect(c.reasons.join(" ")).toContain(id);
 });
 
 test("an ignored link counts as preserved only when it resolves to the same target", () => {

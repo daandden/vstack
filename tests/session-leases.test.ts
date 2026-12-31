@@ -1,21 +1,22 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Subprocess } from "bun";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeExecutable } from "./support/executable.ts";
-import { holdSessionLease, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
+import { ENV } from "./support/fixture.ts";
+import { holdSessionLease, installFakeOmp, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
 
 const MODULE = join(import.meta.dir, "../plugin/skills/vstack-tmp/scripts/session-leases.ts");
 const WITNESS = "fixture-witness";
 const HELD = "held/session";
 const FREE = "free-session";
-const UNNAMED = "unnamed-session";
+const ARCHIVED = "019abcde-1234-7abc-8def-000000000001";
 let home: string;
 let holders: Subprocess[];
 
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), "session-leases-test-")));
+  installFakeOmp(join(home, "bin"));
   holders = [];
 });
 
@@ -24,16 +25,14 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
-function observe(witness: string, path = process.env.PATH) {
+function observe(witness: string | undefined, env: Record<string, string> = {}, ids = [HELD, FREE]) {
   const proc = Bun.spawnSync([process.execPath, "-e", `
-    import { readSessionLeases } from ${JSON.stringify(MODULE)};
-    const result = readSessionLeases(${JSON.stringify([HELD, FREE])}, ${JSON.stringify(witness)}, ${JSON.stringify(home)});
-    console.log(JSON.stringify({
-      sessions: Object.fromEntries(result.sessions),
-      unnamed: { ...result.unnamed, holders: Object.fromEntries(result.unnamed.holders) },
-    }));
+    import { captureSessionLeases } from ${JSON.stringify(MODULE)};
+    const snapshot = captureSessionLeases(${JSON.stringify(witness)}, ${JSON.stringify(home)});
+    const { sessions, gap } = snapshot.read(${JSON.stringify(ids)});
+    console.log(JSON.stringify({ sessions: Object.fromEntries(sessions), gap, archived: snapshot.isHeld(${JSON.stringify(ARCHIVED)}) }));
   `], {
-    env: { ...process.env, HOME: join(home, "wrong-home"), USERPROFILE: join(home, "wrong-home"), PI_SESSION_ID: "wrong-witness", PATH: path },
+    env: { ...ENV, HOME: join(home, "wrong-home"), PI_SESSION_ID: "wrong-witness", PATH: `${join(home, "bin")}:${ENV.PATH}`, ...env },
     stdout: "pipe", stderr: "pipe",
   });
   expect(proc.stderr.toString()).toBe("");
@@ -41,44 +40,39 @@ function observe(witness: string, path = process.env.PATH) {
   return JSON.parse(proc.stdout.toString());
 }
 
-test.skipIf(process.platform === "win32")("a lease witness under the supplied home distinguishes held, verified free, and unverified ids", async () => {
-  holders.push(await holdSessionLease(WITNESS, { home }));
-  const held = await holdSessionLease(HELD, { home });
-  holders.push(held);
-  const unnamed = await holdSessionLease(UNNAMED, { home });
-  holders.push(unnamed);
+test.skipIf(process.platform === "win32")("a held witness under the supplied home separates held, free, and unverified ids", async () => {
+  const archives = join(home, ".omp", "agent", "sessions", "project");
+  mkdirSync(archives, { recursive: true });
+  writeFileSync(join(archives, `2026-10-12T08-00-00_${ARCHIVED}.jsonl`), "");
+  for (const id of [WITNESS, HELD, ARCHIVED]) holders.push(await holdSessionLease(id, { home }));
 
-  const observed = observe(WITNESS);
-  expect(observed.sessions).toEqual({
-    [HELD]: { state: "held", pid: process.platform === "linux" ? null : held.pid },
-    [FREE]: { state: "free" },
-  });
-  if (process.platform === "linux") {
-    expect(observed.unnamed).toEqual({ available: false, reason: expect.stringMatching(/Linux/), holders: {} });
-  } else {
-    expect(observed.unnamed).toEqual({ available: true, holders: { [UNNAMED]: unnamed.pid } });
-  }
+  expect(observe(WITNESS)).toEqual({ sessions: { [HELD]: { state: "held" }, [FREE]: { state: "free" } }, archived: true });
 
   const unverified = observe("absent-witness");
-  expect(unverified.sessions[HELD]).toEqual(observed.sessions[HELD]);
-  expect(unverified.sessions[FREE]).toEqual({ state: "unknown", reason: expect.stringContaining("absent-witness") });
-  expect(unverified.unnamed.available).toBe(false);
-  expect(unverified.unnamed.reason).toBeTruthy();
+  expect(unverified.sessions).toEqual({
+    [HELD]: { state: "held" }, [FREE]: { state: "unknown", reason: expect.stringContaining("absent-witness") },
+  });
+  expect(unverified.gap).toContain("absent-witness");
+  expect(observe(undefined)).toMatchObject({ sessions: { [FREE]: { state: "unknown" } }, gap: "no witness session id was supplied" });
 });
 
-test.skipIf(process.platform !== "darwin")("unreadable native lease evidence reports unknown with the scan failure", async () => {
+test.skipIf(process.platform === "win32")("an id that omp cannot check is unknown, and a failed or missing omp proves nothing free", async () => {
   holders.push(await holdSessionLease(WITNESS, { home }));
-  const bin = join(home, "bin");
-  mkdirSync(bin);
-  writeExecutable(join(bin, "lsof"), "sh", "echo 'lease state unreadable' >&2; exit 2");
+  const partial = observe(WITNESS, { FAKE_OMP_UNCHECKED: HELD });
+  expect(partial.sessions).toEqual({ [HELD]: { state: "unknown", reason: expect.any(String) }, [FREE]: { state: "free" } });
+  expect(partial.gap).toContain("could not check");
 
-  const observed = observe(WITNESS, `${bin}:${process.env.PATH}`);
-  expect(observed.sessions[FREE]).toEqual({ state: "unknown", reason: expect.stringContaining("lease state unreadable") });
-  expect(observed.unnamed).toEqual({ available: false, reason: expect.stringContaining("lease state unreadable"), holders: {} });
+  for (const env of [{ FAKE_OMP_LEASE_FAIL: "1" }, { PATH: "/usr/bin:/bin" }] as Record<string, string>[]) {
+    const failed = observe(WITNESS, env);
+    expect(failed.sessions[FREE]).toEqual({ state: "unknown", reason: expect.stringContaining("omp session lease failed") });
+    expect(failed.gap).toContain("omp session lease failed");
+  }
 });
 
-test.skipIf(process.platform !== "win32")("Windows reports lease detection unavailable with a reason", () => {
-  const observed = observe(WITNESS);
-  expect(observed.sessions[FREE]).toEqual({ state: "unknown", reason: expect.stringMatching(/Windows/) });
-  expect(observed.unnamed).toEqual({ available: false, reason: expect.stringMatching(/Windows/), holders: {} });
+test.skipIf(process.platform === "win32")("every batch of a long id list is asked and carries its own witness", async () => {
+  for (const id of [WITNESS, HELD]) holders.push(await holdSessionLease(id, { home }));
+  const { sessions, gap } = observe(WITNESS, {}, [...Array.from({ length: 9_000 }, (_, i) => `free-${i}`), HELD]);
+  expect(gap).toBeUndefined();
+  expect(Object.keys(sessions)).toHaveLength(9_001);
+  expect(Object.entries(sessions).filter(([, lease]) => (lease as { state: string }).state !== "free")).toEqual([[HELD, { state: "held" }]]);
 });

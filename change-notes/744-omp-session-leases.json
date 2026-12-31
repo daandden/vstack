@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "clean-wt and `/vstack-clean` find running sessions again on omp 19.5 and later. omp moved its session leases from lock files to its daemon, so both treated every session as unverified and offered nothing for removal. They now ask `omp session lease`. On Linux, `/vstack-clean` now also offers old Scratch folders that no session names, as it already did on macOS (#744)."
+  ]
+}
