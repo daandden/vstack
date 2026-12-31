@@ -27,7 +27,7 @@ Ordinary Scratch goes under `~/.vstack/tmp/<repo-key>/<kind>/<session-id>/`. The
 
 ### Readiness
 
-Step `scratch-dir-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc) for the Command route and resolve `vstack-tmp/scripts/path.ts` for the CLI route. In explicit mode use one valid disposable Scratch marker and a separate marker with a different session ID. Require the real path CLI to resolve the valid target and refuse the mismatched target without changing it. The CLI uses its exit and marked path rather than a form. No Restore is required. Save the mark inventories before removing the probe fixtures.
+Step `scratch-dir-readiness`: Run [checkout and RPC readiness](../READINESS.md#omp-rpc) for the Command route and resolve `vstack-tmp/scripts/path.ts` for the CLI route. In explicit mode use one valid disposable Scratch marker and a separate marker with a different session ID. Require the real path CLI to resolve the valid target and refuse the mismatched target without changing it. The CLI uses its exit and marked path rather than a form. `clean.ts` imports `pele` through the Flow scripts, so a checkout without `node_modules` needs the locked Restore first: run `bun install --frozen-lockfile` in `CHECKOUT`. The path CLI needs none. Save the mark inventories before removing the probe fixtures.
 
 ### Journey
 
