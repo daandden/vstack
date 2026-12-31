@@ -43,6 +43,8 @@ The popup offers one row per inactive omp session in each project. It uses the n
 
 For a CLI listing, run `bun "$(realpath skill://vstack-tmp/scripts/clean.ts)" --home "$HOME"`. Supply `--witness <session-id>` and, if different from `--home`, `--omp-home <dir>` to verify leases against a running omp session. Without verified lease evidence the script withholds dependent rows. Listing makes no changes to Scratch.
 
+Add `--progress` to a listing or deletion for one JSON object per line on stderr. Stdout keeps the final JSON. Listing reports `phase: "scan"` with `done` and `total` for each `unit`. It counts `archive folders` when it searches omp archives, then `projects` as it measures Scratch. Deletion reports `phase: "result"` after each row. Its `outcome` names the final JSON array that contains the same `item`: `deleted`, `skipped`, or `partial`.
+
 To explain why cleanup frees nothing, read `kept_by_reason`, which splits `kept` by reason. Every listing `size` is the sum of each file's logical size in bytes, `st.size`, so it can differ from `du`. Historical Grilling rows are not measured, so their size reads 0 whatever the folder holds.
 
 Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md). Keep the explicit deletion selection. Eligibility is not consent.

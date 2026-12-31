@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { createHash, randomBytes } from "node:crypto";
 import { checkoutEntry, cleanupOvnfsLocations, defaultCheckoutBase, listNativeCheckoutsForCleanup, listOvnfsCheckoutsForCleanup, locationInstance, ompWorktreeListing, OVNFS_WRAPPER_METADATA, ovnfsListing, readOvnfsRunRecord, taskMarker, wrapperArtifacts, type CheckoutLocation, type ListedCheckoutInstance, type OvnfsCleanupLocation, type OvnfsRunRecord } from "../../vstack-fan-out/scripts/checkout-locator.ts";
 import { isOvnfsRemote, removeOvnfsCheckoutForCleanup } from "../../vstack-worktree/scripts/ovnfs.ts";
+import { recordResult, reportScan } from "../../vstack-tmp/scripts/cleanup-progress.ts";
 import { archiveSessionId } from "../../vstack-tmp/scripts/session-archives.ts";
 import { captureSessionLeases, listOpenFiles, parseOpenFiles } from "../../vstack-tmp/scripts/session-leases.ts";
 import { fingerprintKind, makeFingerprint, type Fingerprint } from "./fingerprint.ts";
@@ -1531,14 +1532,23 @@ function unconfirmedOvnfsCheckout(path: string, reason: string): Checkout {
 }
 
 async function scan(): Promise<Checkout[]> {
-  const unconfirmed = [...unconfirmedOvnfs].map(([path, reason]) => unconfirmedOvnfsCheckout(path, reason));
-  return [...await scanLocations(), ...unconfirmed];
+  const total = nativeLocations.length + ovnfsLocations.length + unconfirmedOvnfs.size;
+  const checkouts = await scanLocations(total);
+  for (const [path, reason] of unconfirmedOvnfs) {
+    if (values.progress) await reportScan("checkouts", checkouts.length, total);
+    checkouts.push(unconfirmedOvnfsCheckout(path, reason));
+  }
+  if (values.progress) await reportScan("checkouts", checkouts.length, total);
+  return checkouts;
 }
 
-async function scanLocations(): Promise<Checkout[]> {
+async function scanLocations(total: number): Promise<Checkout[]> {
   const locations = [...nativeLocations, ...ovnfsLocations];
   const inspected = [];
-  for (const location of locations) inspected.push(await inspectLocation(location, discoveryInspection));
+  for (const location of locations) {
+    if (values.progress) await reportScan("checkouts", inspected.length, total);
+    inspected.push(await inspectLocation(location, discoveryInspection));
+  }
   const checkouts = inspected.map((checkout, i) => verifyInstance(locations[i], listedInstances.get(checkout.path), checkout));
   if (!checkouts.some((checkout) => checkout.failure)) return checkouts;
 
@@ -1741,7 +1751,7 @@ async function removeAll() {
     if (!t.entry || blocker || sourceRefusals.has(t.path)) {
       const reason = !t.entry || missingPath(t.path) ? unavailableTarget(t.path, t.entry) : blocker ?? sourceRefusals.get(t.path)!;
       progress("remove", { stage: "skipped", path: t.path, blocker: reason });
-      skipped.push({ path: t.path, reason });
+      await recordResult(values.progress, "skipped", skipped, { path: t.path, reason });
       continue;
     }
     let inspection: Inspection = discoveryInspection;
@@ -1775,11 +1785,12 @@ async function removeAll() {
     if (c) reason ??= lateUse(c);
     if (reason || !c) {
       progress("remove", { stage: "skipped", path: t.path, blocker: reason });
-      skipped.push({ path: t.path, reason: reason! });
+      await recordResult(values.progress, "skipped", skipped, { path: t.path, reason: reason! });
       continue;
     }
+    let method: string;
+    let wrapper: WrapperOutcome | undefined;
     try {
-      let method: string;
       if (c.kind === "ovnfs") {
         if (!ovnfs.ok || !ovnfs.command || !c.ovnfs) throw new Error("ovnfs identity is unavailable");
         method = "ovnfs rm";
@@ -1813,11 +1824,12 @@ async function removeAll() {
         removeTree(c.entry);
       }
       if (!missingPath(c.entry)) throw new Error("the directory's absence could not be verified after removal");
-      const wrapper = c.wrapper && await retireWrapper(c).catch((error): WrapperOutcome => ({ entry: c.wrapper!.entry, outcome: "failed", error: String(error) }));
-      removed.push({ path: c.path, method, ...(wrapper ? { wrapper } : {}) });
+      wrapper = c.wrapper && await retireWrapper(c).catch((error): WrapperOutcome => ({ entry: c.wrapper!.entry, outcome: "failed", error: String(error) }));
     } catch (e) {
-      failed.push({ path: c.path, error: (e as Error).message });
+      await recordResult(values.progress, "failed", failed, { path: c.path, error: (e as Error).message });
+      continue;
     }
+    await recordResult(values.progress, "removed", removed, { path: c.path, method, ...(wrapper ? { wrapper } : {}) });
   }
   return { removed, skipped, failed };
 }
@@ -1831,11 +1843,14 @@ function observeTarget(target: VerificationTarget): Instance {
 function verificationTargets(file: string): VerificationTarget[] {
   try {
     const records = JSON.parse(readFileSync(file, "utf8"));
-    requireSummaryRecordsVersion(records?.version);
-    if (records.inventory?.exit_code !== 0 || typeof records.inventory.file !== "string") {
-      throw new Error("expected a successful discovery inventory in summary records");
+    let checkouts = records;
+    if (!Array.isArray(records)) {
+      requireSummaryRecordsVersion(records?.version);
+      if (records.inventory?.exit_code !== 0 || typeof records.inventory.file !== "string") {
+        throw new Error("expected a successful discovery inventory in summary records");
+      }
+      checkouts = JSON.parse(readFileSync(resolve(dirname(file), records.inventory.file), "utf8")).checkouts;
     }
-    const { checkouts } = JSON.parse(readFileSync(resolve(dirname(file), records.inventory.file), "utf8"));
     if (!Array.isArray(checkouts)) throw new Error("expected a discovery checkouts array");
     const targets = new Map<string, VerificationTarget>();
     for (const checkout of checkouts) {

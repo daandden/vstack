@@ -40,6 +40,10 @@ test("machine-wide inventory resolves two repositories equally from Git and non-
     expect(progress.filter((event) => event.stage === "native listing")).toHaveLength(1);
     expect(progress.filter((event) => event.stage === "ovnfs listing")).toHaveLength(1);
     expect(progress.filter((event) => event.phase === "checkout" && event.stage === "ownership").map((event) => event.path).sort()).toEqual(records.map((record) => record.path).sort());
+    expect(progress.filter(event => event.phase === "scan")).toEqual(
+      Array.from({ length: 7 }, (_, done) => ({ phase: "scan", unit: "checkouts", done, total: 6 })),
+    );
+    expect(progress.findIndex(event => event.done === 1)).toBeLessThan(progress.findLastIndex(event => event.stage === "ownership"));
     return records;
   });
   expect(inventories[1]).toEqual(inventories[0]);

@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { removeEntry } from "../../flow-page/scripts/files.ts";
 import { prepareStorage } from "../../flow-page/scripts/live.ts";
 import { compactFlowDatabase, deleteFlowEntry } from "../../flow-page/scripts/store.ts";
+import { recordResult } from "./cleanup-progress.ts";
 import { buildRows, DAY, flowStatus, parseRetiredName, projectGone, readDeleteEvidence, recheckRowLeases, settleDeleteEvidence, type CleanupContext, type Row, type RowKey } from "./cleanup-rows.ts";
 import { isScratchSessionId, scratchRoot, SESSION_MARK, TICKETS_KIND } from "./scratch.ts";
 import { sessionTitles } from "./session-archives.ts";
@@ -20,7 +21,10 @@ let parsed;
 try {
   parsed = parseArgs({
     args: Bun.argv.slice(2),
-    options: { home: { type: "string" }, "omp-home": { type: "string" }, witness: { type: "string" }, "older-than": { type: "string" }, now: { type: "string" }, delete: { type: "boolean" } },
+    options: {
+      home: { type: "string" }, "omp-home": { type: "string" }, witness: { type: "string" },
+      "older-than": { type: "string" }, now: { type: "string" }, delete: { type: "boolean" }, progress: { type: "boolean" },
+    },
     allowPositionals: true,
   });
 } catch (e) {
@@ -161,7 +165,7 @@ async function recheckedRow(key: RowKey, members: string, newest: string): Promi
 const print = (v: unknown) => new Promise<void>((done, fail) => process.stdout.write(`${JSON.stringify(v, null, 2)}\n`, (e) => (e ? fail(e) : done())));
 
 if (!values.delete) {
-  const { rows: inventory, inventoryIssues, archiveTitles } = await buildRows(ctx);
+  const { rows: inventory, inventoryIssues, archiveTitles } = await buildRows(ctx, undefined, values.progress);
   const ready = inventory.filter(row => row.status.state === "offered");
   const titles = archiveTitles ?? await sessionTitles(ctx.ompHome, titledSessions(ready.map(row => row.key)));
   const rows = ready.map(row => {
@@ -205,12 +209,12 @@ const compact = new Set<string>();
 let storagePrepared = false;
 for (const [_, key, scope, members, newest] of targets) {
   if (scope !== request) {
-    skipped.push({ ...display(key, titles), reason: "Snapshot home or age does not match" });
+    await recordResult(values.progress, "skipped", skipped, { ...display(key, titles), reason: "Snapshot home or age does not match" });
     continue;
   }
   const { row, reason } = await recheckedRow(key, members, newest);
   if (!row || reason) {
-    skipped.push({ ...display(key, titles, row), reason: reason ?? "Row is missing" });
+    await recordResult(values.progress, "skipped", skipped, { ...display(key, titles, row), reason: reason ?? "Row is missing" });
     continue;
   }
   const shown = display(key, titles, row);
@@ -218,6 +222,7 @@ for (const [_, key, scope, members, newest] of targets) {
   const removed: string[] = [];
   const failed_entries: Failure[] = [];
   let freed = 0;
+  let refusal: string | undefined;
   for (const member of row.members) {
     const parent = dirname(member.path);
     try {
@@ -225,15 +230,12 @@ for (const [_, key, scope, members, newest] of targets) {
       if (row.flow) {
         if (!storagePrepared) { await prepareStorage(home); storagePrepared = true; }
         checkAncestors(parent);
-        const refusal = await deleteFlowEntry(member.path, entry => {
+        refusal = await deleteFlowEntry(member.path, entry => {
           if (flowIdentity(entry) !== members) return "Flow identity changed";
           const { status } = flowStatus(entry, ctx);
           if (status.state !== "offered") return status.reason;
         });
-        if (refusal) {
-          skipped.push({ ...shown, reason: refusal });
-          break;
-        }
+        if (refusal) break;
         if (row.flow.retention) compact.add(join(root, key[0]));
         removed.push(member.path);
       } else {
@@ -261,8 +263,9 @@ for (const [_, key, scope, members, newest] of targets) {
     }
   }
   const completed = { ...shown, removed, freed };
-  if (failed_entries.length) partial.push({ ...completed, failed_entries });
-  else if (removed.length) deleted.push(completed);
+  if (refusal) await recordResult(values.progress, "skipped", skipped, { ...shown, reason: refusal });
+  else if (failed_entries.length) await recordResult(values.progress, "partial", partial, { ...completed, failed_entries });
+  else if (removed.length) await recordResult(values.progress, "deleted", deleted, completed);
 }
 const maintenance_errors: Failure[] = [];
 for (const projectScratch of compact) {

@@ -122,6 +122,21 @@ test("remove takes an unused clean linked worktree out of git and off disk, and 
   expect(git(fixture.repo, "rev-parse", "--verify", "refs/heads/wt/wt-a")).toMatch(/^[0-9a-f]{40}$/);
 });
 
+test("a killed checkout removal leaves the first result readable during the second teardown", () => {
+  const paths = ["wt-first", "wt-second", "wt-third"].map(name => linkedWorktree(name));
+  const before = inventory();
+  const targets = paths.map(path => `${path}=${before[path].fingerprint}`);
+  const result = cleanWt(["remove", "--progress", ...targets], {
+    CLEAN_FAULT: "kill-worktree", CLEAN_FAULT_PATH: paths[1],
+  }, fixture.repo, ["--preload", join(import.meta.dir, "support", "cleanup-fault.ts")]);
+  expect(result.code).not.toBe(0);
+  expect(result.stdout).toBe("");
+  expect(paths.map(path => existsSync(path))).toEqual([false, true, true]);
+  expect(result.stderr.trim().split("\n").map(line => JSON.parse(line)).filter(event => event.phase === "result")).toEqual([
+    { phase: "result", outcome: "removed", item: { path: paths[0], method: "git worktree remove" } },
+  ]);
+});
+
 test.each(["nonzero", "empty"])("remove reports a registration check failure (%s) without repeating Git teardown", (kind) => {
   const path = linkedWorktree("wt-verify-failed");
   const { fingerprint } = inventory()[path];
@@ -136,9 +151,12 @@ exec "$FAKE_GIT" "$@"
 `);
   const error = kind === "nonzero" ? "fixture: cannot verify Git registration" : "git worktree list returned no registrations after removal";
 
-  expect(remove(`${path}=${fingerprint}`)).toEqual({
-    removed: [], skipped: [], failed: [{ path, error }],
-  });
+  const result = cleanWt(["remove", "--progress", `${path}=${fingerprint}`]);
+  expect(result.code).toBe(0);
+  expect(result.json).toEqual({ removed: [], skipped: [], failed: [{ path, error }] });
+  expect(result.stderr.trim().split("\n").map(line => JSON.parse(line)).filter(event => event.phase === "result")).toEqual([
+    { phase: "result", outcome: "failed", item: { path, error } },
+  ]);
   expect(readFileSync(log, "utf8")).toBe("remove\n");
   expect(existsSync(path)).toBe(false);
   expect(git(fixture.repo, "rev-parse", "--verify", "refs/heads/wt/wt-verify-failed")).toMatch(/^[0-9a-f]{40}$/);
@@ -243,6 +261,10 @@ test.each(["linked", "ovnfs"])("remove skips a vanished %s target and continues 
     failed: [],
   });
   expect(result.stderr).toContain('"stage":"skipped"');
+  expect(result.stderr.trim().split("\n").map(line => JSON.parse(line)).filter(event => event.phase === "result")).toEqual([
+    { phase: "result", outcome: "skipped", item: result.json.skipped[0] },
+    { phase: "result", outcome: "removed", item: result.json.removed[0] },
+  ]);
   expect(existsSync(gone)).toBe(false);
   expect(existsSync(survivor)).toBe(false);
   expect(git(fixture.repo, "branch", "--list", "wt/wt-a")).toContain("wt/wt-a");

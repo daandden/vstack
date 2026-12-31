@@ -3,6 +3,7 @@ import { lstatSync, readFileSync, readdirSync, type BigIntStats } from "node:fs"
 import { dirname, join, relative } from "node:path";
 import { parseHistorical } from "../../flow-page/scripts/migrate.ts";
 import { CLOSED_RETENTION, FLOW_KIND, flowRetentionEntries, type FlowRetentionEntry } from "../../flow-page/scripts/store.ts";
+import { reportScan } from "./cleanup-progress.ts";
 import { isRetiredScratch, isScratchSessionId, KIND, readScratchSession, RETIRED_MARK, SESSION_MARK, TICKETS_KIND } from "./scratch.ts";
 import { searchSessionArchives } from "./session-archives.ts";
 import { captureSessionLeases, type LeaseObservations } from "./session-leases.ts";
@@ -176,13 +177,14 @@ function projectInventory(ctx: CleanupContext, repo: string, recordKind?: string
   return project;
 }
 
-async function readArchives(ctx: CleanupContext, projects: ProjectInventory[], mayBeLive?: (id: string) => boolean): Promise<ArchiveEvidence> {
+async function readArchives(ctx: CleanupContext, projects: ProjectInventory[], mayBeLive?: (id: string) => boolean, progress = false): Promise<ArchiveEvidence> {
   const paths = new Map<string, boolean>();
   for (const { entries } of projects) for (const entry of entries) {
     if ("directory" in entry) paths.set(entry.path, entry.directory);
   }
   if (paths.size) {
-    try { return { paths, ...await searchSessionArchives(ctx.ompHome, ctx.root, paths, mayBeLive) }; }
+    const onFolder = progress ? (done: number, total: number) => reportScan("archive folders", done, total) : undefined;
+    try { return { paths, ...await searchSessionArchives(ctx.ompHome, ctx.root, paths, mayBeLive, onFolder) }; }
     catch (error) { return { paths, error: `Session attribution is unavailable: ${errorMessage(error)}` }; }
   }
   return { paths };
@@ -355,9 +357,12 @@ export function recheckRowLeases(ctx: CleanupContext, row: OrdinaryRow, evidence
   }
 }
 
-export async function buildRows(ctx: CleanupContext, selection?: { key: RowKey } & DeleteEvidence): Promise<BuiltRows> {
+export async function buildRows(ctx: CleanupContext, selection?: { key: RowKey } & DeleteEvidence, progress = false): Promise<BuiltRows> {
   const rootStat = stat(ctx.root);
-  if (!rootStat?.isDirectory()) return { rows: [], inventoryIssues: [] };
+  if (!rootStat?.isDirectory()) {
+    if (progress) await reportScan("projects", 0, 0);
+    return { rows: [], inventoryIssues: [] };
+  }
   const only = selection?.key;
   const repos = only ? [only[0]] : readdirSync(ctx.root).sort();
   const recordKind = isRecordKind(only?.[1]) ? only?.[1] : undefined;
@@ -365,9 +370,14 @@ export async function buildRows(ctx: CleanupContext, selection?: { key: RowKey }
     const project = projectInventory(ctx, repo, recordKind);
     return project ? [project] : [];
   });
-  const archives = selection?.archives ?? await readArchives(ctx, projects);
+  const archives = selection?.archives ?? await readArchives(ctx, projects, undefined, progress);
+  if (progress) await reportScan("projects", 0, projects.length);
   const rootIdentity = identity(rootStat);
-  const builds = projects.map(project => projectRows(ctx, rootIdentity, project, archives, only));
+  const builds = [];
+  for (const project of projects) {
+    builds.push(projectRows(ctx, rootIdentity, project, archives, only));
+    if (progress) await reportScan("projects", builds.length, projects.length);
+  }
   const rows = builds.flatMap(build => build.rows);
   const sessions = new Set<string>();
   let needsEnumeration = false;

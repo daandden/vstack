@@ -59,6 +59,26 @@ test("verification checks the full branch ref when a tag has the same name", () 
   expect(verify()).toBe(false);
 });
 
+test("verification accepts original checkouts with later branch evidence instead of summary records", () => {
+  const path = linkedWorktree("wt-verified");
+  const [target] = cleanWt(["inventory"]).json.checkouts;
+  const { branch, branch_ref, git_common_dir, ...original } = target;
+  const records = verificationInput({ checkouts: [original] }, [{ path, status: "complete", checkout: target }]);
+  const list = join(fixture.dir, "targets.json");
+  writeFileSync(list, JSON.stringify([{ ...original, branch, branch_ref, git_common_dir }]));
+  expect(fixture.remove(`${path}=${target.fingerprint}`).removed).toEqual([{ path, method: "git worktree remove" }]);
+  const summary = cleanWt(["inventory", "--verify", records]);
+  expect(summary.json.observations).toEqual([expect.objectContaining({
+    path, disk: "absent", git_registered: false, branch_preserved: true,
+  })]);
+  const plain = cleanWt(["inventory", "--verify", list]);
+  expect(plain.code).toBe(0);
+  expect(plain.stderr).toBe("");
+  expect(plain.json).toEqual(summary.json);
+  writeFileSync(list, JSON.stringify([target, target]));
+  expect(cleanWt(["inventory", "--verify", list]).code).toBe(2);
+});
+
 test("verification distinguishes a replacement between discovery and verification", () => {
   const path = linkedWorktree("wt-recreated");
   const unconfirmed = linkedWorktree("wt-no-discovery-identity");

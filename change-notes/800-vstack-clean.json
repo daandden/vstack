@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "major",
+  "entries": [
+    "Show how far each cleanup scan has gone. Report each removal as it happens so an interruption leaves earlier results readable."
+  ]
+}

@@ -231,6 +231,7 @@ async function scanArtifacts(path: string, scan: (path: string) => Promise<void>
 
 export async function searchSessionArchives(
   home: string, root: string, entries: ReadonlyMap<string, boolean>, mayBeLive?: MayBeLive,
+  onFolder?: (done: number, total: number) => Promise<void>,
 ): Promise<ArchiveSearch> {
   const scanPaths = pathScanner(root, entries);
   const buffer = Buffer.allocUnsafe(1024 * 1024);
@@ -268,7 +269,11 @@ export async function searchSessionArchives(
     else return;
     current.records.add(path);
   }
-  for (const slug of readdirSync(archiveRoot, { withFileTypes: true })) {
+  const slugs = readdirSync(archiveRoot, { withFileTypes: true });
+  const total = onFolder ? slugs.reduce((count, slug) => count + Number(slug.isDirectory()), 0) : 0;
+  let done = 0;
+  if (onFolder) await onFolder(done, total);
+  for (const slug of slugs) {
     const bucket = join(archiveRoot, slug.name);
     if (slug.isSymbolicLink()) throw new Error(`Linked archive directory: ${bucket}`);
     if (!slug.isDirectory()) continue;
@@ -277,6 +282,7 @@ export async function searchSessionArchives(
       const id = archiveSessionId(record.name);
       if (id) await scanRecord(id, join(bucket, record.name), record);
     }
+    if (onFolder) await onFolder(++done, total);
   }
   const links = new Map<string, ArchiveLink>();
   function linkPaths() {
