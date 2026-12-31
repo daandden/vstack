@@ -5,13 +5,13 @@ import { createGunzip } from "node:zlib";
 import { isScratchSessionId } from "./scratch.ts";
 
 type ArchiveLink = { owner: string; sessions: string[] };
-type IsHeld = (id: string) => boolean;
+type MayBeLive = (id: string) => boolean;
 type ArchiveStamps = Map<string, Map<string, string>>;
 type HeldChange = { path: string; id?: string; record?: string };
 type ArchiveSearch = {
   links: Map<string, ArchiveLink>; titles: Map<string, string>; heldArchiveError?: string;
-  settleHeldArchives?: (isHeld: IsHeld) => Promise<string | undefined>;
-  changedHeldArchive?: (isHeld: IsHeld) => string | undefined;
+  settleHeldArchives?: (mayBeLive: MayBeLive) => Promise<string | undefined>;
+  changedHeldArchive?: (mayBeLive: MayBeLive) => string | undefined;
 };
 
 const archiveSuffix = /\.jsonl(?:\.gz)?$/;
@@ -172,17 +172,17 @@ function realDirectory(path: string) {
   return st;
 }
 
-function archiveSessionId(name: string) {
+export function archiveSessionId(name: string) {
   const stem = name.replace(archiveSuffix, "");
   const id = stem.slice(-36);
   return stem.at(-37) === "_" && isScratchSessionId(id) ? id : undefined;
 }
 
-function* heldChanges(root: string, rootStamp: string, buckets: Map<string, string>, watched: ArchiveStamps, isHeld: IsHeld): Generator<HeldChange> {
+function* heldChanges(root: string, rootStamp: string, buckets: Map<string, string>, watched: ArchiveStamps, mayBeLive: MayBeLive): Generator<HeldChange> {
   function* unscannedArchives(bucket: string): Generator<HeldChange> {
     for (const entry of readdirSync(bucket, { withFileTypes: true })) {
       const id = archiveSessionId(entry.name);
-      if (!id || !isHeld(id) || !entry.isDirectory() && !entry.isSymbolicLink() && !archiveSuffix.test(entry.name)) continue;
+      if (!id || !mayBeLive(id) || !entry.isDirectory() && !entry.isSymbolicLink() && !archiveSuffix.test(entry.name)) continue;
       const archive = join(bucket, entry.name);
       if (!watched.get(id)?.has(archive)) yield { path: archive, id, record: archive };
     }
@@ -205,7 +205,7 @@ function* heldChanges(root: string, rootStamp: string, buckets: Map<string, stri
       if (fingerprint(realDirectory(bucket)) !== stamp) yield* unscannedArchives(bucket);
     }
     for (const [id, archive] of watched) {
-      if (!isHeld(id)) continue;
+      if (!mayBeLive(id)) continue;
       for (const [path, stamp] of archive) {
         checking = path;
         if (fingerprint(lstatSync(path, { bigint: true })) !== stamp) {
@@ -230,7 +230,7 @@ async function scanArtifacts(path: string, scan: (path: string) => Promise<void>
 }
 
 export async function searchSessionArchives(
-  home: string, root: string, entries: ReadonlyMap<string, boolean>, isHeld?: IsHeld,
+  home: string, root: string, entries: ReadonlyMap<string, boolean>, mayBeLive?: MayBeLive,
 ): Promise<ArchiveSearch> {
   const scanPaths = pathScanner(root, entries);
   const buffer = Buffer.allocUnsafe(1024 * 1024);
@@ -242,8 +242,8 @@ export async function searchSessionArchives(
   realDirectory(omp);
   realDirectory(agent);
   const rootStat = realDirectory(archiveRoot);
-  const watched: ArchiveStamps | undefined = isHeld && new Map();
-  const buckets = isHeld && new Map<string, string>();
+  const watched: ArchiveStamps | undefined = mayBeLive && new Map();
+  const buckets = mayBeLive && new Map<string, string>();
   async function scanRecord(id: string, path: string, record: { isDirectory(): boolean; isSymbolicLink(): boolean }) {
     let session = sessions.get(id);
     if (!session) sessions.set(id, session = { paths: new Set(), records: new Set() });
@@ -297,10 +297,10 @@ export async function searchSessionArchives(
   let settleHeldArchives: ArchiveSearch["settleHeldArchives"];
   let changedHeldArchive: ArchiveSearch["changedHeldArchive"];
   let heldArchiveError: string | undefined;
-  if (isHeld && buckets && watched) {
+  if (mayBeLive && buckets && watched) {
     const rootStamp = fingerprint(rootStat);
     let failure: string | undefined;
-    async function settle(held: IsHeld) {
+    async function settle(held: MayBeLive) {
       for (let round = 0; !failure; round++) {
         const changed = [...heldChanges(archiveRoot, rootStamp, buckets!, watched!, held)];
         if (!changed.length) return;
@@ -331,7 +331,7 @@ export async function searchSessionArchives(
     }
     settleHeldArchives = settle;
     changedHeldArchive = held => heldChanges(archiveRoot, rootStamp, buckets, watched, held).next().value?.path;
-    heldArchiveError = await settle(isHeld);
+    heldArchiveError = await settle(mayBeLive);
   }
   return {
     links, titles: new Map([...titles].map(([id, value]) => [id, value.title])),

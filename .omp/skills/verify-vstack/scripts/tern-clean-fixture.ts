@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { holdSessionLease, stopSessionLeaseHolders } from "../../../../tests/support/session-lease-holder.ts";
+import { holdSessionLease, installFakeOmp, stopSessionLeaseHolders } from "../../../../tests/support/session-lease-holder.ts";
 import { legacyFlowFixture, legacyFlow } from "../../../../tests/support/flow-store.ts";
 
 const run = resolve(process.argv[2] ?? "."), checkout = resolve(import.meta.dir, "../../../..");
@@ -54,7 +54,7 @@ exec([bun, join(checkout, "plugin/skills/flow-page/scripts/flow-page.ts"), "show
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const bin = join(data, "bin"), qHome = quote(home);
-mkdirSync(bin);
+installFakeOmp(bin);
 const fault = join(checkout, "tests/support/cleanup-fault.ts");
 writeFileSync(join(bin, "bun"), `#!/bin/sh
 set -eu

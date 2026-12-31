@@ -1,9 +1,26 @@
-// Stands in for `omp worktree list --json` at the omp CLI boundary: lists every dir directly under
-// $OMP_WORKTREE_DIR, except the names in $FAKE_OMP_HIDE (comma-separated). $FAKE_OMP_FAIL makes it fail.
-import { existsSync, lstatSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { leaseDir } from "./session-lease-holder.ts";
 
 const args = process.argv.slice(2);
+if (args.slice(0, 4).join(" ") === "session lease --json --") {
+  if (process.env.FAKE_OMP_LEASE_FAIL) {
+    console.error("lease state unreadable");
+    process.exit(1);
+  }
+  const leases = process.env.FAKE_OMP_LEASES ?? leaseDir(process.env.HOME!);
+  const unchecked = (process.env.FAKE_OMP_UNCHECKED ?? "").split(",").filter(Boolean);
+  const held = args.slice(4).filter((id) => {
+    try {
+      process.kill(Number(readFileSync(join(leases, encodeURIComponent(id)), "utf8")), 0);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  console.log(JSON.stringify({ held, unknown: args.slice(4).filter((id) => unchecked.includes(id)) }));
+  process.exit(0);
+}
 if (args.join(" ") === "config get ovnfs.path") {
   console.log(process.env.FAKE_OVNFS_PATH ?? "(not set)");
   process.exit(0);

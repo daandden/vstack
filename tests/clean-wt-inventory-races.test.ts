@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { copyTree } from "./support/copy-tree.ts";
 import { writeExecutable } from "./support/executable.ts";
 import { git } from "./support/fixture.ts";
-import { cleanWtFixture, FAKE_OMP, type Checkout, FAKE_OVNFS } from "./support/clean-wt-fixture.ts";
+import { cleanWtFixture, type Checkout, FAKE_OVNFS } from "./support/clean-wt-fixture.ts";
+import { FAKE_OMP } from "./support/session-lease-holder.ts";
 
 const fixture = cleanWtFixture();
 const { cleanWt, inventory, linkedWorktree, taskSandbox, remove, ovnfsCheckout } = fixture;
@@ -18,6 +19,17 @@ fi
 exec "$FAKE_GIT" "$@"
 `);
 }
+
+test("removal skips a checkout whose session resumes during its inspection", async () => {
+  const path = linkedWorktree("wt-resumed");
+  fixture.session("resumed-session", path);
+  const { fingerprint } = inventory()[path];
+  gitDuring(path, '[ "$1" = status ]', `printf %s ${process.pid} > ${JSON.stringify(join(fixture.owners, "resumed-session"))}`);
+  const { json } = cleanWt(["remove", `${path}=${fingerprint}`]);
+  expect(json.removed).toEqual([]);
+  expect(json.skipped).toEqual([{ path, reason: expect.stringContaining("it is in use now: session resumed-session") }]);
+  expect(existsSync(path)).toBe(true);
+});
 
 test.each(["linked", "ovnfs"])("inventory accounts for a %s checkout deleted during a sibling inspection", (kind) => {
   const survivor = linkedWorktree("wt-a");
@@ -212,7 +224,6 @@ test("inventory reports missing Git without mistaking it for a missing checkout"
   const path = linkedWorktree("wt-a");
   const bins = join(fixture.dir, "bin");
   symlinkSync(process.execPath, join(bins, "bun"));
-  if (process.platform === "darwin") symlinkSync(Bun.which("lsof")!, join(bins, "lsof"));
   const r = cleanWt(["inventory", "--progress"], { PATH: bins });
   expect(r.code).toBe(0);
   expect(r.json.checkouts).toEqual([expect.objectContaining({

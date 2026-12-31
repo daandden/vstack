@@ -22,14 +22,12 @@ function beforeLeaseScan() {
   if (fault === "late-lease-mention" || (fault === "pause-reread" && ++leaseScans === 2)) appendLateMention();
 }
 
-if (process.platform !== "linux") {
-  const spawnSync = Bun.spawnSync;
-  Bun.spawnSync = ((...args: Parameters<typeof spawnSync>) => {
-    if (Array.isArray(args[0]) && args[0][0] === "lsof") beforeLeaseScan();
-    return Reflect.apply(spawnSync, Bun, args);
-  }) as typeof spawnSync;
-}
-const { appendFileSync, existsSync, lstatSync, openSync, readFileSync, readdirSync, unlinkSync } = fs;
+const spawnSync = Bun.spawnSync;
+Bun.spawnSync = ((...args: Parameters<typeof spawnSync>) => {
+  if (Array.isArray(args[0]) && args[0][0] === "omp") beforeLeaseScan();
+  return Reflect.apply(spawnSync, Bun, args);
+}) as typeof spawnSync;
+const { appendFileSync, existsSync, lstatSync, openSync, readdirSync, unlinkSync } = fs;
 
 function pause(message: string) {
   process.stderr.write(`${message}\n`);
@@ -51,10 +49,6 @@ mock.module("node:fs", () => ({
     if (fault === "pause-archive" && args[0] === path) pause("Scratch archive read paused");
     if (fault === "pause-reread" && args[0] === path && mentioned) pause("Archive reread paused");
     return Reflect.apply(openSync, fs, args);
-  },
-  readFileSync: (...args: Parameters<typeof readFileSync>) => {
-    if (args[0] === "/proc/net/unix") beforeLeaseScan();
-    return Reflect.apply(readFileSync, fs, args);
   },
   readdirSync: (...args: Parameters<typeof readdirSync>) => {
     if (fault === "inventory" && args[0] === path) throw new Error("Injected unreadable Scratch folder");

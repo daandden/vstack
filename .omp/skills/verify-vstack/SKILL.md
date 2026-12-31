@@ -70,7 +70,7 @@ The ordinary drive waits for each command response and a prompt's `prompt_result
 Teardown: the script stops its own omp process and stub server. If it was killed before that, `scripts/cleanup.sh` stops what it left (see Cleanup).
 `--no-ui` passes the same flag to `omp --mode rpc`. Extensions get `ctx.hasUI: false`. omp drops extension UI notifications, so a missing warning is a product finding when the feature requires an observable refusal.
 `--rpc-ui` starts `omp --mode rpc-ui` and exposes the `ask` tool. Read the actual request method before choosing the fixture reply. Current omp sends a whole `form` request for `ask`. A plain `--mode rpc` does not expose `ask`.
-`--session` drops the `--no-session` flag that a drive passes by default. omp then writes the session file under `$VERIFY_RUN_DIR/data/home/.omp/agent/sessions/` and holds its lease under `$VERIFY_RUN_DIR/data/home/.omp/run/session-owners/` while the drive runs. Tool calls get `PI_SESSION_ID` in both modes, but only with `--session` does a session file and a held lease back it. Use it for a skill whose script checks the running session, such as clean-wt.
+`--session` drops the `--no-session` flag that a drive passes by default. omp then writes the session file under `$VERIFY_RUN_DIR/data/home/.omp/agent/sessions/` and holds its lease while the drive runs. `HOME="$VERIFY_RUN_DIR/data/home" omp session lease --json -- <session-id>` lists the id under `held`. Tool calls get `PI_SESSION_ID` in both modes, but only with `--session` does a session file and a held lease back it. Use it for a skill whose script checks the running session, such as clean-wt.
 
 For actual-model non-consent cases, run the controller through eval without a stub provider:
 

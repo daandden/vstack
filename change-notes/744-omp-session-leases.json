@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "clean-wt and `/vstack-clean` find running sessions again on omp 19.5 and later. omp moved its session leases from lock files to its daemon, so clean-wt kept every checkout without another owner, and the Scratch popup withheld every session row. Both now ask `omp session lease`, and also count a session as live while a process holds its archive or an older omp's lock file open. clean-wt checks ownership again right before each removal. On Linux, `/vstack-clean` now also offers old Scratch folders that no session names, as it already did on macOS (#744)."
+  ]
+}

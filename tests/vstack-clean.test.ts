@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, lstatSync, lutimesSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { ENV } from "./support/fixture.ts";
+import { ENV as BASE_ENV } from "./support/fixture.ts";
 import { legacyFlowFixture } from "./support/flow-store.ts";
-import { holdSessionLease, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
+import { holdSessionLease, installFakeOmp, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
 
 const CLEAN = join(import.meta.dir, "..", "plugin", "skills", "vstack-tmp", "scripts", "clean.ts");
 const PATH_SCRIPT = join(dirname(CLEAN), "path.ts");
@@ -15,8 +15,11 @@ const daysAgo = (n: number) => new Date(Date.now() - n * DAY);
 let dir: string;
 let home: string;
 let root: string;
+let ENV: Record<string, string>;
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "vstack-clean-test-")));
+  installFakeOmp(join(dir, "bin"));
+  ENV = { ...BASE_ENV, PATH: `${join(dir, "bin")}:${BASE_ENV.PATH}` };
   home = join(dir, "home");
   root = join(home, ".vstack", "tmp");
   mkdirSync(root, { recursive: true });
@@ -169,14 +172,9 @@ test.skipIf(process.platform === "win32")("uses exact normalized paths in the se
       expect.objectContaining({ repo_key: "shop", kind: "session", session_id: SESSION, size: 10, age_days: 30 }),
       expect.objectContaining({ repo_key: "shop", kind: "to-tickets", path: dirname(ticket), size: 7 }),
     ]));
-    if (process.platform === "linux") {
-      expect(json.rows).toHaveLength(2);
-      expect(json.withheld).toEqual([{ reason: "unnamed lease holders cannot be enumerated on Linux", count: 1 }]);
-    } else {
-      expect(json.rows).toHaveLength(3);
-      expect(json.rows).toContainEqual(expect.objectContaining({ kind: "folder", name: "verify", size: 11, age_days: 25 }));
-      expect(json.withheld).toEqual([]);
-    }
+    expect(json.rows).toHaveLength(3);
+    expect(json.rows).toContainEqual(expect.objectContaining({ kind: "folder", name: "verify", size: 11, age_days: 25 }));
+    expect(json.withheld).toEqual([]);
     expect(readFileSync(unlinked, "utf8")).toBe("eeeee");
     expect(readFileSync(tool, "utf8")).toBe("dddd");
   } finally {
@@ -393,6 +391,46 @@ test.skipIf(process.platform === "win32")("delete skips old Scratch that a sessi
       expect(new TextDecoder().decode(paused.value)).toBe("Scratch archive read paused\n");
       holders.push(await holdSessionLease(ANOTHER, { home }));
       appendFileSync(newlyHeld, `${JSON.stringify({ type: "message", text: old })}\n`);
+    } finally {
+      writeFileSync(release, "");
+      await deletion.exited;
+      stderr.releaseLock();
+    }
+
+    expect(deletion.exitCode).toBe(0);
+    expect(JSON.parse(await new Response(deletion.stdout).text())).toMatchObject({
+      deleted: [{ name: markedId }], partial: [],
+      skipped: [{ name: SESSION, reason: "Row is missing" }],
+    });
+    expect(readFileSync(old, "utf8")).toBe("keep");
+    expect(existsSync(markedFile)).toBe(false);
+  } finally {
+    await stopSessionLeaseHolders(holders);
+  }
+});
+
+test.skipIf(process.platform === "win32")("delete skips old Scratch that a session omp cannot check mentions during the search", async () => {
+  const holders = [await holdSessionLease(WITNESS, { home })];
+  try {
+    const old = file("shop/verify/old.md", "keep", 30);
+    const unchecked = `${archive(ANOTHER, "2026-10-10", "Lease unknown", 20)}.jsonl`;
+    const owner = `${archive(SESSION, "2026-10-11", "Old Scratch owner", 5, old)}.jsonl`;
+    const markedId = "019abcde-1234-7abc-8def-000000000004";
+    marked("shop", "verify", markedId);
+    const markedFile = file(`shop/verify/${markedId}/report.txt`, "delete", 30);
+    const args = ["--home", home, ...leaseArgs()];
+    const { rows } = clean(...args).json;
+    const selections = [SESSION, markedId].map(id => rows.find((row: { name: string }) => row.name === id).snapshot);
+    const release = join(dir, "release-archive");
+    const deletion = Bun.spawn([process.execPath, "--preload", CLEAN_FAULT, CLEAN, ...args, "--delete", ...selections], {
+      cwd: dir, env: { ...ENV, CLEAN_FAULT: "pause-archive", CLEAN_FAULT_PATH: owner, CLEAN_RELEASE: release, FAKE_OMP_UNCHECKED: ANOTHER },
+      stdout: "pipe", stderr: "pipe",
+    });
+    const stderr = deletion.stderr.getReader();
+    try {
+      const paused = await stderr.read();
+      expect(new TextDecoder().decode(paused.value)).toBe("Scratch archive read paused\n");
+      appendFileSync(unchecked, `${JSON.stringify({ type: "message", text: old })}\n`);
     } finally {
       writeFileSync(release, "");
       await deletion.exited;
@@ -1090,7 +1128,7 @@ test("a failed lease scan withholds dependent rows without hiding to-tickets", (
   expect(result.json).toMatchObject({
     rows: [{ kind: "to-tickets", path: dirname(record) }],
     kept: 0,
-    withheld: [{ reason: expect.stringMatching(/Injected lease scan failure|leases are named mutexes on Windows/), count: 2 }],
+    withheld: [{ reason: expect.stringMatching(/Injected lease scan failure|leases are not checked on Windows/), count: 2 }],
   });
 });
 

@@ -1,4 +1,4 @@
-import { chmodSync, closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
@@ -6,7 +6,8 @@ import { parseArgs } from "node:util";
 import { createHash, randomBytes } from "node:crypto";
 import { checkoutEntry, cleanupOvnfsLocations, defaultCheckoutBase, listNativeCheckoutsForCleanup, listOvnfsCheckoutsForCleanup, locationInstance, ompWorktreeListing, OVNFS_WRAPPER_METADATA, ovnfsListing, readOvnfsRunRecord, taskMarker, wrapperArtifacts, type CheckoutLocation, type ListedCheckoutInstance, type OvnfsCleanupLocation, type OvnfsRunRecord } from "../../vstack-fan-out/scripts/checkout-locator.ts";
 import { isOvnfsRemote, removeOvnfsCheckoutForCleanup } from "../../vstack-worktree/scripts/ovnfs.ts";
-import { readSessionLeases, sessionLeaseName, sessionOwnersDir } from "../../vstack-tmp/scripts/session-leases.ts";
+import { archiveSessionId } from "../../vstack-tmp/scripts/session-archives.ts";
+import { captureSessionLeases, listOpenFiles, parseOpenFiles } from "../../vstack-tmp/scripts/session-leases.ts";
 import { fingerprintKind, makeFingerprint, type Fingerprint } from "./fingerprint.ts";
 import { requireSummaryRecordsVersion } from "./summary-records.ts";
 
@@ -22,7 +23,6 @@ try {
     options: {
       base: { type: "string" },
       sessions: { type: "string", multiple: true },
-      "session-owners": { type: "string" },
       approve: { type: "string", multiple: true },
       target: { type: "string", multiple: true },
       "prepare-source": { type: "string", multiple: true },
@@ -134,7 +134,6 @@ const realpath = (p: string) => {
 const requestedBase = resolve(values.base ?? defaultCheckoutBase(0));
 const base = realpath(requestedBase) || requestedBase;
 const home = homedir();
-const ownersDir = values["session-owners"] === undefined ? sessionOwnersDir(home) : resolve(values["session-owners"]);
 const sessionRoots = (values.sessions ?? [join(process.env.PI_CODING_AGENT_DIR ?? join(home, ".omp", "agent"), "sessions")]).map((p) => resolve(p));
 const inside = (p: string, dir: string) => p === dir || p.startsWith(dir + sep);
 
@@ -173,6 +172,19 @@ function readHeader(p: string, buf: Buffer): SessionHeader | undefined {
   return undefined;
 }
 
+/** Whether a file that should be a session archive does not even start with a JSON record. Tools keep other JSONL files beside archives. */
+function isBrokenArchive(p: string, buf: Buffer): boolean {
+  try {
+    const fd = openSync(p, "r");
+    const n = readSync(fd, buf, 0, buf.length, 0);
+    closeSync(fd);
+    JSON.parse(buf.subarray(0, n).toString("utf8").split("\n", 1)[0]);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 const sessionDirectories = new Map<string, { stamp: string; children: string[]; files: string[] }>();
 const headersByFile = new Map<string, SessionHeader>();
 
@@ -207,9 +219,9 @@ function readSessions(): SessionHeader[] {
         const file = join(dir, name);
         const stat = lstat(file);
         if (stat?.isDirectory()) children.push(file);
-        else if (stat?.isFile() && name.endsWith(".jsonl")) {
+        else if (stat?.isFile() && /\.jsonl(\.gz)?$/.test(name)) {
           files.push(file);
-          update(file);
+          if (name.endsWith(".jsonl")) update(file);
         }
       }
       for (const file of cached?.files ?? []) if (!files.includes(file)) headersByFile.delete(file);
@@ -220,32 +232,34 @@ function readSessions(): SessionHeader[] {
     for (const child of cached.children) walk(child);
   };
   for (const root of sessionRoots) walk(root);
+  for (const file of registeredSessionFiles()) {
+    if (!lstat(file)?.isFile()) headersByFile.delete(file);
+    else if (!headersByFile.has(file)) update(file);
+  }
   return [...headersByFile.values()];
 }
 
-function discoverHolderSessions(pids: number[]): SessionHeader[] {
-  const r = run(["lsof", "-a", "-p", pids.join(","), "-Fn"]);
-  const files = new Set(r.out.split("\n").filter((l) => l.startsWith("n") && l.endsWith(".jsonl")).map((l) => l.slice(1)));
-  const buf = Buffer.alloc(1 << 16);
-  for (const file of files) {
-    if (!readHeader(file, buf)) continue;
-    const root = dirname(file);
-    if (!sessionRoots.some((existing) => inside(root, existing))) sessionRoots.push(root);
-  }
-  return readSessions();
+let registered: { stamp: string; files: string[] } | undefined;
+
+/** Session files outside omp's sessions dir, such as `--session <path>`. omp keeps one marker per file, which holds its path. */
+function registeredSessionFiles(): string[] {
+  const dir = join(process.env.PI_CODING_AGENT_DIR ?? join(home, ".omp", "agent"), "custom-session-files");
+  const st = lstat(dir);
+  if (!st?.isDirectory()) return [];
+  const stamp = `${st.ino}:${st.mtimeMs}`;
+  if (registered?.stamp !== stamp) registered = { stamp, files: readdirSync(dir).map((name) => readFileSync(join(dir, name), "utf8").trim()) };
+  return registered.files;
 }
 
 interface Leases {
-  ok: boolean;
-  reason?: string;
+  gap?: string;
   held: Map<string, number | null>;
-  /** Held lease names, with their holder pid, that no readable session header names. Linux leases cannot be listed, so this stays empty there. */
-  unknown: Map<string, number | null>;
+  unreadable: Map<string, number | null>;
 }
 
 const ownSession = process.env.PI_SESSION_ID;
 let sessionHeaders: SessionHeader[] = [];
-let leases: Leases = { ok: false, held: new Map(), unknown: new Map() };
+let leases: Leases = { held: new Map(), unreadable: new Map() };
 let cwds: { ok: boolean; reason?: string; list: ProcessCwd[] } = { ok: false, list: [] };
 let listing: ReturnType<typeof ompWorktreeListing> = { ok: false, paths: new Set(), parentRepos: new Map(), ovnfsParentRepos: new Map(), kindConflicts: new Map() };
 let ovnfs: ReturnType<typeof ovnfsListing> = { ok: false, checkouts: [] };
@@ -288,15 +302,13 @@ function parseSourceOverrides(targets: Set<string>, refusals?: Map<string, strin
   return overrides;
 }
 
-/** Why the run cannot trust a free lease: it must see its own session's held lease and session file, and every held lease's session. */
 function leaseDetectionGap(): string | undefined {
-  if (!leases.ok) return leases.reason;
   if (!ownSession) return "PI_SESSION_ID is not set, so the run cannot prove it sees session leases; run clean-wt from an omp session";
-  if (!leases.held.has(ownSession)) return `the running session's own lease (${ownSession}) does not show as held under ${ownersDir}`;
+  if (leases.gap !== undefined) return leases.gap;
   if (!sessionHeaders.some((s) => s.id === ownSession)) return `the running session ${ownSession} has no session file under ${sessionRoots.join(", ")}, so other sessions may be missing too; supply its readable session directory with --sessions`;
   const missing = [...leases.held.keys()].filter((id) => !sessionHeaders.some((s) => s.id === id));
   if (missing.length > 0) return `live sessions have no readable current header (${missing.join(", ")}), so their checkouts are unknown; restore header access or supply their session directories with --sessions`;
-  if (leases.unknown.size > 0) return `live sessions hold leases with no readable session file (${[...leases.unknown.keys()].join(", ")}), so their checkouts are unknown; inspect lease-holder processes (${[...new Set(leases.unknown.values())].join(", ")}) and supply their readable session directories with --sessions; retain unowned checkouts until ownership is resolved`;
+  if (leases.unreadable.size > 0) return `live sessions have files that this run cannot read (${[...leases.unreadable].map(([file, pid]) => pid === null ? file : `${file} in process ${pid}`).join(", ")}), so their checkouts are unknown; restore those files`;
   return undefined;
 }
 
@@ -305,38 +317,69 @@ function gatherOwnership(): string | undefined {
     progress("evidence", { stage: "session headers" });
     sessionHeaders = readSessions();
     progress("evidence", { stage: "live ownership" });
-    // lsof unions file selections unless -a is supplied, so one scan covers both ownership guards.
+    // lsof unions its selections unless -a is supplied, so one scan covers every process's cwd and this user's open session files.
     const native = process.platform === "linux" || process.platform === "win32"
       ? undefined
-      : run(["lsof", "-d", "cwd", "+d", ownersDir, "-Fpcfn"]);
-    const observed = readSessionLeases([...sessionHeaders.map((s) => s.id), ...(ownSession ? [ownSession] : [])], ownSession, home, { ownersDir, nativeScan: native });
-    const held = new Map<string, number | null>();
-    for (const [id, lease] of observed.sessions) if (lease.state === "held") held.set(id, lease.pid);
-    leases = { ok: !observed.scanError, reason: observed.scanError, held, unknown: observed.unnamed.holders };
+      : run(["lsof", "-n", "-P", "-d", "cwd", "-u", String(process.getuid!()), "-Fpcfn"]);
     const buf = Buffer.alloc(1 << 16);
+    const open = new Map<string, { file: string; pid: number }>();
+    const headerless: string[] = [];
+    const unreadable = new Map<string, number | null>();
+    let discovered = false;
+    const files = native ? parseOpenFiles(native.out) : process.platform === "linux" ? listOpenFiles() : new Map<string, number>();
+    for (const [file, pid] of files) {
+      if (!file.endsWith(".jsonl")) continue;
+      try {
+        accessSync(file, constants.R_OK);
+      } catch {
+        if (existsSync(file)) unreadable.set(file, pid);
+        else {
+          const id = archiveSessionId(basename(file));
+          if (id) headerless.push(id);
+        }
+        continue;
+      }
+      const header = readHeader(file, buf);
+      if (!header) {
+        const id = archiveSessionId(basename(file));
+        if (isBrokenArchive(file, buf)) unreadable.set(file, pid);
+        else if (id) headerless.push(id);
+        continue;
+      }
+      open.set(header.id, { file, pid });
+      const root = dirname(file);
+      if (sessionRoots.some((existing) => inside(root, existing))) continue;
+      sessionRoots.push(root);
+      discovered = true;
+    }
+    if (discovered) sessionHeaders = readSessions();
+    const withoutHeader = [...sessionDirectories.values()].flatMap((dir) => dir.files).concat(registeredSessionFiles().filter((file) => existsSync(file)))
+      .filter((file) => !headersByFile.has(file));
+    headerless.push(...withoutHeader.flatMap((file) => archiveSessionId(basename(file)) ?? []));
+    const ids = [...sessionHeaders.map((s) => s.id), ...open.keys(), ...headerless];
+    const observed = captureSessionLeases(ownSession, home, ids, files).read(ids);
+    const held = new Map<string, number | null>();
+    for (const id of observed.held) held.set(id, open.get(id)?.pid ?? null);
+    for (const [id, { file, pid }] of open) if (existsSync(file)) held.set(id, pid);
+    const isHeldFolder = (dir: string) => held.has(archiveSessionId(basename(dir)) ?? "") || held.has(headersByFile.get(`${dir}.jsonl`)?.id ?? "");
+    for (const file of withoutHeader) {
+      if (archiveSessionId(basename(file))) continue;
+      let dir = dirname(file);
+      while (dir !== dirname(dir) && !isHeldFolder(dir)) dir = dirname(dir);
+      if (dir !== dirname(dir) && isBrokenArchive(file, buf)) unreadable.set(file, null);
+    }
+    leases = { gap: observed.gap, held, unreadable };
     sessionHeaders = sessionHeaders.flatMap((header) => {
-      if (!leases.held.has(header.id)) return [header];
+      if (!held.has(header.id)) return [header];
       const current = readHeader(header.file, buf);
       if (current) headersByFile.set(header.file, current);
       else headersByFile.delete(header.file);
       return current ? [current] : [];
     });
-    const known = new Set(sessionHeaders.map((s) => s.id));
-    const holders = [...new Set([...leases.unknown.values(), ...[...leases.held].filter(([id]) => !known.has(id)).map(([, pid]) => pid)])].filter((p): p is number => p !== null);
-    if (holders.length > 0) {
-      for (const h of discoverHolderSessions(holders)) {
-        const name = sessionLeaseName(h.id);
-        if (known.has(h.id) || (!leases.held.has(h.id) && !leases.unknown.has(name))) continue;
-        known.add(h.id);
-        sessionHeaders.push(h);
-        leases.held.set(h.id, leases.held.get(h.id) ?? leases.unknown.get(name) ?? null);
-        leases.unknown.delete(name);
-      }
-    }
     cwds = processCwds(native);
     return undefined;
   } catch (error) {
-    leases = { ok: false, held: new Map(), unknown: new Map() };
+    leases = { held: new Map(), unreadable: new Map() };
     cwds = { ok: false, list: [] };
     return `cannot establish shared ownership evidence: ${String(error)}`;
   }
@@ -1580,6 +1623,16 @@ type WrapperOutcome = { entry: string; outcome: "retired" } | { entry: string; o
  * directory is checked again, with fresh ownership evidence because a process working in the wrapper moves with it, and
  * moves back if anything changed. A failed deletion restores the metadata it already removed.
  */
+/** Inspection takes time, so ownership is read once more right before removal. */
+function lateUse(c: Checkout): string | undefined {
+  const gap = gatherOwnership() ?? leaseDetectionGap() ?? (cwds.ok ? undefined : cwds.reason);
+  if (gap) return `its ownership is uncertain: ${gap}`;
+  const marked = c.wrapper?.entry ?? (c.kind === "task-isolation" ? c.entry : undefined);
+  const task = marked ? taskOwner(marked).owner : undefined;
+  const users = ownersOf(c.entry, task ? [task] : [], sessionLinks(c.entry).sessions);
+  return users.length > 0 ? `it is in use now: ${users.map(describeOwner).join(", ")}` : undefined;
+}
+
 async function retireWrapper(c: Checkout): Promise<WrapperOutcome> {
   const { entry, reasons: inventoried } = c.wrapper!;
   const keep = (reason: string): WrapperOutcome => {
@@ -1719,6 +1772,7 @@ async function removeAll() {
     else if (c.unique_history.length > 0) reason = `it holds commits or stashes that exist nowhere else (${c.unique_history.map((h) => h.ref).join(", ")}); push or branch them first`;
     else if (c.state === "unknown") reason = "its Git state and history cannot be verified; repair the checkout before removal";
     else if (needsApproval && !approved.has(t.path)) reason = `it holds ${c.state} work, and removing it needs --approve`;
+    if (c) reason ??= lateUse(c);
     if (reason || !c) {
       progress("remove", { stage: "skipped", path: t.path, blocker: reason });
       skipped.push({ path: t.path, reason: reason! });
