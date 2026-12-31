@@ -607,7 +607,7 @@ bun test --timeout 30000 --path-ignore-patterns '**/*.browser.test.ts' --timings
 
 Bun writes each file's duration in milliseconds. Keep the command, revision, runtime, platform, exit status, timings file, and raw output for both versions. Repeat the same selection with a fresh timings file to report variation. A failed run is diagnostic evidence, not a passing baseline.
 
-clean-wt and Scratch cleanup ask `omp session lease` which sessions are live, through `plugin/skills/vstack-tmp/scripts/session-leases.ts`. omp decides where it keeps leases, so neither reads them directly. On macOS, the clean-wt ownership refresh also runs one `lsof` query for process working directories and the user's open session files. Every pre-removal refresh still executes. Linux retains its procfs path. To compare the affected inventory, removal, and source-fact cases:
+clean-wt and Scratch cleanup ask `omp session lease` which sessions are live, through `plugin/skills/vstack-tmp/scripts/session-leases.ts`. omp decides where it keeps leases, so its command is the authority. Open files add live sessions that the command cannot see, such as those of an omp older than 19.5. They never prove a session free. On macOS, one `lsof` query per clean-wt ownership refresh covers process working directories and open files. Linux reads both from `/proc`. Every pre-removal refresh still executes, and one more runs right before each removal. To compare the affected inventory, removal, and source-fact cases:
 
 ```sh
 bun test --timeout 30000 ./tests/clean-wt-fingerprints.test.ts ./tests/clean-wt-removal.test.ts ./tests/clean-wt-source-facts.test.ts --test-name-pattern 'unused clean linked|dirty work is removed only|shared prepared source facts'

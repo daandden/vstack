@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Subprocess } from "bun";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { writeExecutable } from "./support/executable.ts";
 import { ENV } from "./support/fixture.ts";
 import { holdSessionLease, installFakeOmp, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
 
@@ -25,10 +26,10 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
-function observe(witness: string | undefined, env: Record<string, string> = {}, ids = [HELD, FREE]) {
+function observe(witness: string | undefined, env: Record<string, string> = {}, ids = [HELD, FREE], named: string[] = []) {
   const proc = Bun.spawnSync([process.execPath, "-e", `
     import { captureSessionLeases } from ${JSON.stringify(MODULE)};
-    const snapshot = captureSessionLeases(${JSON.stringify(witness)}, ${JSON.stringify(home)});
+    const snapshot = captureSessionLeases(${JSON.stringify(witness)}, ${JSON.stringify(home)}, ${JSON.stringify(named)});
     const { sessions, held, gap } = snapshot.read(${JSON.stringify(ids)});
     console.log(JSON.stringify({ sessions: Object.fromEntries(sessions), held: [...held].sort(), gap, archived: snapshot.mayBeLive(${JSON.stringify(ARCHIVED)}) }));
   `], {
@@ -67,6 +68,46 @@ test.skipIf(process.platform === "win32")("an id that omp cannot check is unknow
     expect(failed.sessions[FREE]).toEqual({ state: "unknown", reason: expect.stringContaining("omp session lease failed") });
     expect(failed.gap).toContain("omp session lease failed");
   }
+});
+
+test.skipIf(process.platform === "win32")("an open archive or an old omp lock file proves a session live without a daemon lease", async () => {
+  holders.push(await holdSessionLease(WITNESS, { home }));
+  const lock = join(home, ".omp", "run", "session-owners", "old-omp-session.lock");
+  const archive = join(home, ".omp", "agent", "sessions", "project", `2026-10-12T08-00-00_${ARCHIVED}.jsonl`);
+  for (const file of [lock, archive]) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "");
+  }
+  expect(observe(WITNESS, {}, ["old-omp-session", ARCHIVED]).held).toEqual([WITNESS]);
+  for (const [id, sessionFile] of [["unrelated-1", lock], ["unrelated-2", archive]]) {
+    const holder = await holdSessionLease(id, { ownersDir: join(home, "other"), sessionFile });
+    holders.push(holder);
+  }
+  expect(observe(WITNESS, {}, ["old-omp-session", ARCHIVED])).toMatchObject({
+    sessions: { "old-omp-session": { state: "held" }, [ARCHIVED]: { state: "held" } }, archived: true,
+  });
+});
+
+test.skipIf(process.platform === "win32")("a malformed omp report proves nothing free", async () => {
+  writeExecutable(join(home, "bin", "omp"), "sh", `echo '{"held":["${WITNESS}"],"unknown":[{}]}'`);
+  const { sessions, gap } = observe(WITNESS);
+  expect(sessions[FREE]).toEqual({ state: "unknown", reason: expect.stringContaining("omp session lease failed") });
+  expect(gap).toContain("omp session lease failed");
+});
+
+test.skipIf(process.platform === "win32")("the ids a caller names are asked last", async () => {
+  holders.push(await holdSessionLease(WITNESS, { home }));
+  const archives = join(home, ".omp", "agent", "sessions", "project");
+  mkdirSync(archives, { recursive: true });
+  const id = (n: number) => `019abcde-1234-7abc-8def-${String(n).padStart(12, "0")}`;
+  for (let n = 0; n < 4_100; n++) writeFileSync(join(archives, `2026-10-12T08-00-00_${id(n)}.jsonl`), "");
+  const log = join(home, "asked");
+  const fake = readFileSync(join(home, "bin", "omp"), "utf8");
+  writeFileSync(join(home, "bin", "omp"), fake.replace("exec ", `printf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexec `));
+  observe(WITNESS, {}, [id(0)], [id(0)]);
+  const asked = readFileSync(log, "utf8").trim().split("\n");
+  expect(asked).toHaveLength(2);
+  expect(asked.map(line => line.includes(id(0)))).toEqual([false, true]);
 });
 
 test.skipIf(process.platform === "win32")("an archive folder that cannot be listed leaves a gap", async () => {

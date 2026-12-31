@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { git } from "./support/fixture.ts";
@@ -98,6 +98,58 @@ test.skipIf(process.platform === "linux")("an open session file protects its che
   }
   rmSync(file);
   expect(inventory()[other]).toMatchObject({ verdict: "unused", owners: [] });
+});
+
+test.skipIf(process.platform === "linux")("an open archive with a broken header protects every unowned checkout even when omp does not report its session", async () => {
+  const path = linkedWorktree("wt-open-broken");
+  const file = session("019abcde-1234-7abc-8def-000000000003", path, "-broken/2026-10-21T00-00-00-000Z_019abcde-1234-7abc-8def-000000000003.jsonl");
+  writeFileSync(file, "{ broken json\n");
+  const reader = Bun.spawn(["tail", "-f", file], { stdout: "pipe" });
+  fixture.holders.push(reader);
+  await reader.stdout.getReader().read();
+  const c = inventory({}, true)[path];
+  expect(c).toMatchObject({ verdict: "uncertain", outcome: "protected", fingerprint: "" });
+  expect(c.reasons.join(" ")).toContain(file);
+});
+
+test("a broken child archive protects checkouts while its parent is live, and other JSONL files beside it do not", async () => {
+  const path = linkedWorktree("wt-broken-child");
+  const parent = "019abcde-1234-7abc-8def-000000000004";
+  const stem = `-parent/2026-10-21T00-00-00-000Z_${parent}`;
+  session(parent, fixture.repo, `${stem}.jsonl`);
+  mkdirSync(join(fixture.sessions, stem));
+  writeFileSync(join(fixture.sessions, stem, "changes.jsonl"), `${JSON.stringify({ path: "a.ts" })}\n`);
+  await holdLease(parent);
+  expect(inventory()[path]).toMatchObject({ verdict: "unused" });
+  const child = join(fixture.sessions, stem, "Worker.jsonl");
+  writeFileSync(child, "{ broken json\n");
+  const c = inventory({}, true)[path];
+  expect(c.verdict).toBe("uncertain");
+  expect(c.reasons.join(" ")).toContain(child);
+});
+
+test("a live session known only by a compressed archive protects every unowned checkout", async () => {
+  const id = "019abcde-1234-7abc-8def-000000000005";
+  const path = linkedWorktree("wt-gzip");
+  const file = session(id, path, `-gzip/2026-10-21T00-00-00-000Z_${id}.jsonl.gz`);
+  writeFileSync(file, Bun.gzipSync(readFileSync(file)));
+  expect(inventory()[path]).toMatchObject({ verdict: "unused" });
+  await holdLease(id);
+  expect(inventory({}, true)[path].reasons.join(" ")).toContain(id);
+});
+
+test("a live session in a custom session file owns the checkouts it names", async () => {
+  const path = linkedWorktree("wt-custom-file");
+  const file = join(fixture.dir, "elsewhere", "work");
+  mkdirSync(dirname(file));
+  writeFileSync(file, `${JSON.stringify({ type: "session", version: 3, id: "custom-session", cwd: path })}\n`);
+  const registry = join(fixture.home, ".omp", "agent", "custom-session-files");
+  mkdirSync(registry, { recursive: true });
+  writeFileSync(join(registry, "marker"), file);
+  writeFileSync(join(registry, "gone"), join(fixture.dir, "gone.jsonl"));
+  expect(inventory()[path]).toMatchObject({ verdict: "unused" });
+  await holdLease("custom-session");
+  expect(inventory()[path]).toMatchObject({ verdict: "owned", owners: [{ type: "session", id: "custom-session", file }] });
 });
 
 test.each(["{ broken json\n", ""])("a live session whose archive header is %j protects every unowned checkout until its lease ends", async (content) => {
