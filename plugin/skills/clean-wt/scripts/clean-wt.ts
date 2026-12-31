@@ -309,7 +309,8 @@ function gatherOwnership(): string | undefined {
       : run(["lsof", "-n", "-P", "-d", "cwd", "-u", String(process.getuid!()), "-Fpcfn"]);
     const buf = Buffer.alloc(1 << 16);
     const open = new Map<string, { file: string; pid: number }>();
-    const deleted: string[] = [];
+    /** Sessions named only by their file, because the file is gone or its header cannot be parsed. */
+    const headerless: string[] = [];
     const unreadable = new Map<string, number>();
     let discovered = false;
     for (const [file, pid] of openSessionFiles(native)) {
@@ -320,12 +321,17 @@ function gatherOwnership(): string | undefined {
         if (existsSync(file)) unreadable.set(file, pid);
         else {
           const id = archiveSessionId(basename(file));
-          if (id) deleted.push(id);
+          if (id) headerless.push(id);
         }
         continue;
       }
       const header = readHeader(file, buf);
-      if (!header) continue;
+      if (!header) {
+        const id = archiveSessionId(basename(file));
+        if (id) headerless.push(id);
+        else if (sessionRoots.some((existing) => inside(file, existing))) unreadable.set(file, pid);
+        continue;
+      }
       open.set(header.id, { file, pid });
       const root = dirname(file);
       if (sessionRoots.some((existing) => inside(root, existing))) continue;
@@ -333,10 +339,14 @@ function gatherOwnership(): string | undefined {
       discovered = true;
     }
     if (discovered) sessionHeaders = readSessions();
-    const ids = [...sessionHeaders.map((s) => s.id), ...open.keys(), ...deleted];
+    for (const { files } of sessionDirectories.values()) for (const file of files) {
+      const id = headersByFile.has(file) ? undefined : archiveSessionId(basename(file));
+      if (id) headerless.push(id);
+    }
+    const ids = [...sessionHeaders.map((s) => s.id), ...open.keys(), ...headerless];
     const observed = captureSessionLeases(ownSession, home, ids).read(ids);
     const held = new Map<string, number | null>();
-    for (const [id, lease] of observed.sessions) if (lease.state === "held") held.set(id, open.get(id)?.pid ?? null);
+    for (const id of observed.held) held.set(id, open.get(id)?.pid ?? null);
     for (const [id, { file, pid }] of open) if (existsSync(file)) held.set(id, pid);
     leases = { gap: observed.gap, held, unreadable };
     sessionHeaders = sessionHeaders.flatMap((header) => {

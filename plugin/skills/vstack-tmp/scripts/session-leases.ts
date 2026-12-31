@@ -9,6 +9,8 @@ type SessionLease =
 
 export interface LeaseObservations {
   sessions: Map<string, SessionLease>;
+  /** Every id the snapshot saw held, including ids the caller did not name. */
+  held: Set<string>;
   /** Why an id that omp does not report as held is not proven free. */
   gap?: string;
 }
@@ -85,7 +87,10 @@ export function captureSessionLeases(witness: string | undefined, home: string, 
     read(wanted) {
       const requested = [...new Set(wanted)];
       ask(requested);
-      return { sessions: new Map(requested.map(id => [id, leases.get(id)!])), gap };
+      return {
+        sessions: new Map(requested.map(id => [id, leases.get(id)!])),
+        held: new Set([...leases].flatMap(([id, lease]) => lease.state === "held" ? [id] : [])), gap,
+      };
     },
   };
 }

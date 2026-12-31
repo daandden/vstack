@@ -101,6 +101,21 @@ test.skipIf(process.platform === "linux")("an open session file protects its che
   expect(inventory()[other]).toMatchObject({ verdict: "unused", owners: [] });
 });
 
+test.each(["{ broken json\n", ""])("a live session whose archive header is %j protects every unowned checkout until its lease ends", async (content) => {
+  const id = "019abcde-1234-7abc-8def-000000000002";
+  const path = linkedWorktree("wt-broken-header");
+  const file = session(id, path, `-broken/2026-10-21T00-00-00-000Z_${id}.jsonl`);
+  writeFileSync(file, content);
+  expect(inventory()[path]).toMatchObject({ verdict: "unused", automatic: true });
+  const holder = await holdLease(id);
+  const c = inventory({}, true)[path];
+  expect(c).toMatchObject({ verdict: "uncertain", outcome: "protected", fingerprint: "" });
+  expect(c.reasons.join(" ")).toContain(id);
+  holder.kill();
+  await holder.exited;
+  expect(inventory()[path]).toMatchObject({ verdict: "unused", automatic: true });
+});
+
 test.skipIf(process.platform === "linux")("a session that omp reports as live after its session file was deleted still protects every unowned checkout", async () => {
   const id = "019abcde-1234-7abc-8def-000000000001";
   const path = linkedWorktree("wt-deleted-session");

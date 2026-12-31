@@ -29,8 +29,8 @@ function observe(witness: string | undefined, env: Record<string, string> = {}, 
   const proc = Bun.spawnSync([process.execPath, "-e", `
     import { captureSessionLeases } from ${JSON.stringify(MODULE)};
     const snapshot = captureSessionLeases(${JSON.stringify(witness)}, ${JSON.stringify(home)});
-    const { sessions, gap } = snapshot.read(${JSON.stringify(ids)});
-    console.log(JSON.stringify({ sessions: Object.fromEntries(sessions), gap, archived: snapshot.isHeld(${JSON.stringify(ARCHIVED)}) }));
+    const { sessions, held, gap } = snapshot.read(${JSON.stringify(ids)});
+    console.log(JSON.stringify({ sessions: Object.fromEntries(sessions), held: [...held].sort(), gap, archived: snapshot.isHeld(${JSON.stringify(ARCHIVED)}) }));
   `], {
     env: { ...ENV, HOME: join(home, "wrong-home"), PI_SESSION_ID: "wrong-witness", PATH: `${join(home, "bin")}:${ENV.PATH}`, ...env },
     stdout: "pipe", stderr: "pipe",
@@ -46,7 +46,7 @@ test.skipIf(process.platform === "win32")("a held witness under the supplied hom
   writeFileSync(join(archives, `2026-10-12T08-00-00_${ARCHIVED}.jsonl`), "");
   for (const id of [WITNESS, HELD, ARCHIVED]) holders.push(await holdSessionLease(id, { home }));
 
-  expect(observe(WITNESS)).toEqual({ sessions: { [HELD]: { state: "held" }, [FREE]: { state: "free" } }, archived: true });
+  expect(observe(WITNESS)).toEqual({ sessions: { [HELD]: { state: "held" }, [FREE]: { state: "free" } }, held: [ARCHIVED, WITNESS, HELD].sort(), archived: true });
 
   const unverified = observe("absent-witness");
   expect(unverified.sessions).toEqual({
