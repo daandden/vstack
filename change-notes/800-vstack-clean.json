@@ -2,6 +2,7 @@
   "schema": 1,
   "level": "major",
   "entries": [
-    "Show how far each cleanup scan has gone. Report each removal as it happens so an interruption leaves earlier results readable."
+    "Show how far each cleanup scan has gone. Report each removal as it happens so an interruption leaves earlier results readable.",
+    "Type `/skill:vstack-clean` in Tern to clean up old files in a window beside omp. The window stays open while you work elsewhere. Tick rows, confirm once, and see what happened to each row."
   ]
 }

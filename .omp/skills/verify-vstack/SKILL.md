@@ -35,7 +35,7 @@ Never use your already-running omp session as proof. It loaded the plugin when i
 
 Reasoning-led skill behavior is an exception to the stub-model isolation below. For architecture assessment and agreement, use `features/architecture-agreement.md` and skill-creator's actual isolated evaluations with the Session model and real `HOME`. Keep their Flow homes and outputs disposable and separate. Scripted replies prove tool plumbing, never the model's reasoning or a human's consent.
 
-The Tern plugin recipes use `scripts/tern-verify`, ported from `tern-plugins`. It links the checkout's `plugin/tern/vstack-flow` and `plugin/tern/vstack-clean` into a new config directory, with separate daemon and control sockets. Read `features/README.md`'s Tern baseline and the matching `features/vstack-flow.md` or `features/vstack-clean.md` recipe for Launch, Doctor, Drive, Evidence, and Cleanup. Every Tern command uses the helper. A bare `tern` command can act on the user's working window.
+The Tern plugin recipes use `scripts/tern-verify`, ported from `tern-plugins`. It links the checkout's `plugin/tern/vstack-flow` and `plugin/tern/vstack-clean` into a new config directory, with separate daemon and control sockets. Read `features/README.md`'s Tern baseline and the matching `features/vstack-flow.md`, `features/vstack-clean.md`, or `features/cleanup-window.md` recipe for Launch, Doctor, Drive, Evidence, and Cleanup. Every Tern command uses the helper. A bare `tern` command can act on the user's working window.
 
 ## Proof step IDs
 
@@ -71,6 +71,14 @@ Teardown: the script stops its own omp process and stub server. If it was killed
 `--no-ui` passes the same flag to `omp --mode rpc`. Extensions get `ctx.hasUI: false`. omp drops extension UI notifications, so a missing warning is a product finding when the feature requires an observable refusal.
 `--rpc-ui` starts `omp --mode rpc-ui` and exposes the `ask` tool. Read the actual request method before choosing the fixture reply. Current omp sends a whole `form` request for `ask`. A plain `--mode rpc` does not expose `ask`.
 `--session` drops the `--no-session` flag that a drive passes by default. omp then writes the session file under `$VERIFY_RUN_DIR/data/home/.omp/agent/sessions/` and holds its lease while the drive runs. `HOME="$VERIFY_RUN_DIR/data/home" omp session lease --json -- <session-id>` lists the id under `held`. Tool calls get `PI_SESSION_ID` in both modes, but only with `--session` does a session file and a held lease back it. Use it for a skill whose script checks the running session, such as clean-wt.
+
+`drive.ts` runs outside Tern. For a skill that needs a Tern window, start `scripts/tern-omp.ts` on an isolated `tern-verify` run. It runs omp in a pane of that window with the same stub model and replies format:
+
+```sh
+TERN_VERIFY_HOME="$RUN/data/home" bun "$SKILL_DIR/scripts/tern-omp.ts" "$RUN" <pane id> <replies.json>
+```
+
+Keep it running while you type into the pane with `"$V" ctl "$RUN"`. Its model requests go to `$RUN/omp-model-requests.jsonl`.
 
 For actual-model non-consent cases, run the controller through eval without a stub provider:
 

@@ -1,4 +1,6 @@
 
+require("./cleanup")
+
 local ui = tern.ui
 
 local CLEAN = tern.plugin.dir .. "/../../skills/vstack-tmp/scripts/clean.ts"

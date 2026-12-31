@@ -23,7 +23,7 @@ try {
     args: Bun.argv.slice(2),
     options: {
       home: { type: "string" }, "omp-home": { type: "string" }, witness: { type: "string" },
-      "older-than": { type: "string" }, now: { type: "string" }, delete: { type: "boolean" }, progress: { type: "boolean" },
+      "older-than": { type: "string" }, now: { type: "string" }, delete: { type: "boolean" }, progress: { type: "boolean" }, "await-save": { type: "boolean" },
     },
     allowPositionals: true,
   });
@@ -33,6 +33,7 @@ try {
 const { values, positionals } = parsed;
 if (!values.home) usage("--home is required");
 if (positionals.length > 0 && !values.delete) usage(`unexpected argument ${positionals[0]}`);
+const reporting = values["await-save"] ? "await-save" : values.progress;
 const olderThan = values["older-than"] ?? "15d";
 const m = /^(\d+)([hdw]?)$/.exec(olderThan);
 if (!m) usage(`--older-than must look like 90d, 90, 36h, or 2w, got ${JSON.stringify(olderThan)}`);
@@ -209,12 +210,12 @@ const compact = new Set<string>();
 let storagePrepared = false;
 for (const [_, key, scope, members, newest] of targets) {
   if (scope !== request) {
-    await recordResult(values.progress, "skipped", skipped, { ...display(key, titles), reason: "Snapshot home or age does not match" });
+    await recordResult(reporting, "skipped", skipped, { ...display(key, titles), reason: "Snapshot home or age does not match" });
     continue;
   }
   const { row, reason } = await recheckedRow(key, members, newest);
   if (!row || reason) {
-    await recordResult(values.progress, "skipped", skipped, { ...display(key, titles, row), reason: reason ?? "Row is missing" });
+    await recordResult(reporting, "skipped", skipped, { ...display(key, titles, row), reason: reason ?? "Row is missing" });
     continue;
   }
   const shown = display(key, titles, row);
@@ -263,9 +264,9 @@ for (const [_, key, scope, members, newest] of targets) {
     }
   }
   const completed = { ...shown, removed, freed };
-  if (refusal) await recordResult(values.progress, "skipped", skipped, { ...shown, reason: refusal });
-  else if (failed_entries.length) await recordResult(values.progress, "partial", partial, { ...completed, failed_entries });
-  else if (removed.length) await recordResult(values.progress, "deleted", deleted, completed);
+  if (refusal) await recordResult(reporting, "skipped", skipped, { ...shown, reason: refusal });
+  else if (failed_entries.length) await recordResult(reporting, "partial", partial, { ...completed, failed_entries });
+  else if (removed.length) await recordResult(reporting, "deleted", deleted, completed);
 }
 const maintenance_errors: Failure[] = [];
 for (const projectScratch of compact) {
@@ -273,3 +274,5 @@ for (const projectScratch of compact) {
   catch (error) { maintenance_errors.push({ path: projectScratch, reason: (error as Error).message }); }
 }
 await print({ root, deleted, skipped, partial, pruned, maintenance_errors });
+// An open stdin would keep the process alive.
+if (values["await-save"]) process.exit(0);

@@ -1,12 +1,17 @@
 schema = 1
 id = "vstack-clean"
-name = "vstack Scratch cleanup"
+name = "vstack cleanup"
 version = "0.1.0"
-description = "The popup that /vstack-clean opens over its pane: tick expired Scratch entries, confirm, and delete them."
+description = "The cleanup window that /skill:vstack-clean opens beside omp, and the Scratch popup that /vstack-clean opens over its pane."
 window = "window.luau"
 host = "host.luau"
 
 [[blocks]]
 id = "popup"
 title = "Scratch cleanup"
+palette = false
+
+[[blocks]]
+id = "window"
+title = "Clean up"
 palette = false

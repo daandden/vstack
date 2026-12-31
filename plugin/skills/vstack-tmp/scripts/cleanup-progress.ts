@@ -1,4 +1,8 @@
+import { createInterface } from "node:readline";
+
 type Outcome = "removed" | "skipped" | "failed" | "deleted" | "partial";
+/** `await-save` also holds the next item until the caller sends a line on stdin, because it saved the result. */
+export type Reporting = boolean | "await-save" | undefined;
 
 // Wait for the pipe to take the whole line before starting the next item.
 function report(event: object) {
@@ -11,7 +15,13 @@ export function reportScan(unit: "checkouts" | "projects" | "archive folders", d
   return report({ phase: "scan", unit, done, total });
 }
 
-export function recordResult<T>(progress: boolean | undefined, outcome: Outcome, results: T[], item: NoInfer<T>) {
+let saves: AsyncIterator<string> | undefined;
+
+export async function recordResult<T>(reporting: Reporting, outcome: Outcome, results: T[], item: NoInfer<T>) {
   results.push(item);
-  if (progress) return report({ phase: "result", outcome, item });
+  if (!reporting) return;
+  await report({ phase: "result", outcome, item });
+  if (reporting !== "await-save") return;
+  saves ??= createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+  if ((await saves.next()).done) throw new Error("the caller stopped before it saved a result");
 }

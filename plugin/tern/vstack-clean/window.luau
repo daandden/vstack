@@ -34,6 +34,22 @@ tern.css("popup", [[
 }
 ]])
 
+tern.css("window", [[
+.sf-region[data-surface="plugin.vstack-clean.window"]:is(.sf-main, .sf-dock) {
+	padding-inline: calc(20px * var(--tn-zoom, 1));
+}
+.sf-main[data-surface="plugin.vstack-clean.window"] {
+	padding-block: calc(12px * var(--tn-zoom, 1));
+}
+.sf-main[data-surface="plugin.vstack-clean.window"] .sf-tbl-row .sf-button.only-ic {
+	inline-size: 1.15em;
+	block-size: 1.15em;
+	min-inline-size: 0;
+	padding: 0;
+	border-radius: 0.3em;
+}
+]])
+
 -- Popup panes whose first focus has landed; a later focus elsewhere closes them. Which panes are popups is read from
 -- the session each time, so a reload or a pane closed by Tern leaves nothing stale.
 local settled = {}
@@ -88,6 +104,17 @@ local function open_popup(cx, caller, home, age, witness)
 		end
 	end)
 end
+
+tern.route.open(function(request, cx)
+	local home, caller, run = string.match(request.path, "^(.+)/%.vstack/clean%-window/(%d+)/(%x+)$")
+	if home == nil or cx.session:pane(tonumber(caller)) == nil then
+		return nil
+	end
+	-- An unclaimed path makes `tern open` fail, so the start reports a window that did not open.
+	local owner = tiled_owner(cx, tonumber(caller))
+	local pane = cx.layout:split(owner, "right", { block = "vstack-clean.window", args = { home, run } }, { focus = false })
+	return if pane then { handled = true } else nil
+end)
 
 tern.route.open(function(request, cx)
 	local home, caller, age, witness = string.match(request.path, "^(.+)/%.vstack/clean%-popup/(%d+)/(%d+[hdw]?)/([%w_%-]+)$")

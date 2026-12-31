@@ -65,7 +65,7 @@ printf '%s\\n' "$*" >> ${quote(join(run, "process-argv.txt"))}
 if [ -f ${quote(join(data, "fault"))} ]; then
   export CLEAN_FAULT="$(cat ${quote(join(data, "fault"))})"
   export CLEAN_FAULT_PATH="$(cat ${quote(join(data, "fault-path"))})"
-  exec ${quote(bun)} --preload ${quote(fault)} "$@"
+  export BUN_OPTIONS=${quote(`--preload=${fault}`)}
 fi
 exec ${quote(bun)} "$@"
 `, { mode: 0o755 });

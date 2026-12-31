@@ -1238,6 +1238,25 @@ test("a killed old-file deletion leaves the first result readable during the sec
   });
 });
 
+test("with --await-save a removal starts only after the caller saved the result before it", async () => {
+  const files = ["a", "b", "c"].map(name => file(`shop/to-tickets/${name}/record`, "old", 30));
+  const selection = listed().map(row => row.snapshot);
+  const child = Bun.spawn([process.execPath, CLEAN, "--home", home, "--older-than", "14d", "--delete", "--await-save", ...selection], {
+    cwd: dir, env: ENV, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+  });
+  const reader = child.stderr.getReader();
+  const result = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value));
+  expect(await result()).toMatchObject({ phase: "result", outcome: "deleted", item: { name: "a" } });
+  await Bun.sleep(300);
+  expect(files.map(path => existsSync(path))).toEqual([false, true, true]);
+  child.stdin.write("\n");
+  child.stdin.flush();
+  expect(await result()).toMatchObject({ phase: "result", outcome: "deleted", item: { name: "b" } });
+  child.stdin.end();
+  expect(await child.exited).not.toBe(0);
+  expect(files.map(path => existsSync(path))).toEqual([false, false, true]);
+});
+
 test("old-file reports follow selection order even when a skip precedes a partial deletion", () => {
   const changed = file("shop/to-tickets/a/record", "old", 30);
   const failed = file("shop/to-tickets/b/record", "old", 30);
