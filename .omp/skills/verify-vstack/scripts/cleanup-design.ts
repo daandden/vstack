@@ -12,25 +12,28 @@
 import { join, resolve } from "node:path";
 
 type Region = "main" | "dock" | "layer";
-type State = { sha256: string; regions: Region[] };
+/** `list` names the state that supplies the list, when the approved file draws one that the window does not have yet. */
+type State = { sha256: string; regions: Region[]; list?: string };
 
 const STATES: Record<string, State> = {
   "4-old-files": { sha256: "7729e18d203de1ecd4720fd80c585919f948f53b83f5f58bfa5642469827eb27", regions: ["main", "dock", "layer"] },
   // The approved confirm step lies over the Checkouts list, which this window does not have yet.
   "5-confirm": { sha256: "7a71a280a7eceb3ce3284ecfd4c57396683bce9c977e0866eadad8da2a5e13c9", regions: ["dock", "layer"] },
   "6-result": { sha256: "7b597d38dea43a1dd7aac9bd45cddd0e44de6cf58efc1b284270c4d8c0a6a1c1", regions: ["main", "dock", "layer"] },
+  // The approved file shows the closed Checkouts list. Its message, its hints, and its rows without tick boxes are compared.
+  "9-session-ended": { sha256: "31366dd78ad0c78e283daddae5e792d6f71bc69ff5ff2c80f3eb219f86830d0c", regions: ["main", "dock", "layer"], list: "4-old-files" },
   "10-nothing-to-decide": { sha256: "b3b113d7f15afd22702bf7d9ced0ab169d3fdb64b61a1c8ebfa6f3d97f9cd30c", regions: ["main", "dock", "layer"] },
 };
 
 /** A line of either side. A row keeps its cells, because its names are samples. */
-type Line = { kind: "text" | "status" | "tab" | "hint" | "button"; text: string } | { kind: "row"; cells: string[] };
+type Line = { kind: "text" | "status" | "tab" | "hint" | "button"; text: string } | { kind: "row"; tick: boolean; cells: string[] };
 
 /** The checkout parts of the approved files that the window does not have yet. */
 const LEFT_OUT = {
   line: (line: Line) => line.kind === "row"
     ? /^(Checkout you ticked|Proven safe, went during the scan)$/.test(line.cells.at(-1)!) || line.cells.length === 2 && !SIZE.test(line.cells[1]!)
     : line.kind === "tab" && line.text.startsWith("Checkouts ") || / were never compared with its repo\.$/.test(line.text),
-  words: [/\d+ checkouts and (?=\d+ (old )?file rows)/, /\d+ checkouts, (?=\d+ old file rows)/, /Agents suggested the \d+ checkouts\. /, /\d+ proven safe checkouts were deleted\. /],
+  words: [/\d+ checkouts and (?=\d+ (old )?file rows)/, /\d+ checkouts, (?=\d+ old file rows)/, /Agents suggested the \d+ checkouts\. /, /\d+ proven safe checkouts were deleted\. /, / The \d+ deleted checkouts stay deleted\./],
 };
 
 const SIZE = /\d+(\.\d+)? [KMGT]?B/;
@@ -45,7 +48,7 @@ function compared(lines: Line[]): string[] {
     if (line.kind === "row") {
       const cells = line.cells.length === 3 ? [line.cells[0]!, "<name>", line.cells[0] === "Skipped" ? "<reason>" : samples(line.cells[2]!)]
         : line.cells.map(cell => SIZE.test(cell) || /^\d+ [dh]$/.test(cell) ? samples(cell) : "<name>");
-      const row = `row: ${cells.join(" | ")}`;
+      const row = `row${line.tick ? " with a tick box" : ""}: ${cells.join(" | ")}`;
       if (out.at(-1) !== row) out.push(row);
     } else {
       const text = samples(line.kind === "button" ? line.text.toLowerCase() : line.text);
@@ -58,7 +61,7 @@ function compared(lines: Line[]): string[] {
   return out;
 }
 
-type Element = { classes: string[]; children: (Element | string)[] };
+type Element = { classes: string[]; tick?: string | null; children: (Element | string)[] };
 const VOID = new Set(["br", "img", "input", "hr", "meta", "link"]);
 
 function parseBody(html: string): Element {
@@ -69,7 +72,7 @@ function parseBody(html: string): Element {
     element(tag) {
       if (tag.selfClosing || VOID.has(tag.tagName)) return;
       const hidden = ["svg", "style", "script"].includes(tag.tagName);
-      const element: Element = { classes: (tag.getAttribute("class") ?? "").split(/\s+/), children: [] };
+      const element: Element = { classes: (tag.getAttribute("class") ?? "").split(/\s+/), tick: tag.getAttribute("data-tick"), children: [] };
       if (hidden) drawing++;
       if (!drawing) open.at(-1)!.children.push(element);
       open.push(element);
@@ -102,7 +105,7 @@ function approvedLines(element: Element, layer: boolean): Line[] {
   // In the confirm step a row is a name with its project, and a value.
   const sheetRow = layer && inner.length === 2 && typeof inner[0]!.children[0] === "string" && elements(inner[0]!).length === 1;
   if (sheetRow || element.classes.some(name => ROWS.includes(name))) {
-    return [{ kind: "row", cells: inner.filter(cell => !cell.classes.includes("tk")).map(cell => clean(textOf(cell))) }];
+    return [{ kind: "row", tick: !!element.tick && element.tick !== "none", cells: inner.filter(cell => !cell.classes.includes("tk")).map(cell => clean(textOf(cell))) }];
   }
   if (inner.length && inner.some(child => holdsLines(child, layer))) return inner.flatMap(child => approvedLines(child, layer));
   return [{ kind: "text", text: clean(spaced(element)) }];
@@ -111,21 +114,35 @@ function holdsLines(element: Element, layer: boolean): boolean {
   return approvedLines(element, layer).some(line => line.kind !== "text") || elements(element).some(child => holdsLines(child, layer));
 }
 
-async function approved(state: State, region: Region): Promise<Line[]> {
+async function approvedParts(state: State, region: Region): Promise<Element[]> {
   const checkout = resolve(import.meta.dir, "../../../..");
   const file = resolve(process.env.VSTACK_DESIGN_BASELINES ?? join(checkout, ".design-baseline"), `${state.sha256}.html`);
   const verified = Bun.spawnSync([process.execPath, join(checkout, "plugin/skills/doop/scripts/design-baseline.ts"), "verify", "--sha256", state.sha256, file], { stdout: "pipe", stderr: "pipe" });
   if (verified.exitCode !== 0) throw new Error(verified.stderr.toString());
   const pane = find(parseBody(await Bun.file(file).text()), "pane r")!;
   const part = find(pane, region === "main" ? "body" : region)!;
-  return elements(part).flatMap(child => approvedLines(child, region === "layer")).filter(line => !LEFT_OUT.line(line)).map(line =>
+  return elements(part);
+}
+const holdsRows = (element: Element): boolean => element.classes.some(name => ROWS.includes(name)) || elements(element).some(holdsRows);
+const tickedAs = (element: Element, tick: string): Element => ({
+  ...element, tick: element.tick && tick, children: element.children.map(child => typeof child === "string" ? child : tickedAs(child, tick)),
+});
+
+async function approved(state: State, region: Region): Promise<Line[]> {
+  let parts = await approvedParts(state, region);
+  if (state.list && region === "main") {
+    const list = (await approvedParts(STATES[state.list]!, region)).find(holdsRows)!;
+    const ticks = (element: Element): string[] => [...(element.tick ? [element.tick] : []), ...elements(element).flatMap(ticks)];
+    parts = parts.map(part => holdsRows(part) ? tickedAs(list, ticks(part).every(tick => tick === "none") ? "none" : "no") : part);
+  }
+  return parts.flatMap(child => approvedLines(child, region === "layer")).filter(line => !LEFT_OUT.line(line)).map(line =>
     line.kind === "row" ? line : { ...line, text: LEFT_OUT.words.reduce((text, words) => text.replace(words, ""), line.text) });
 }
 
 /** Tern's own parts, in document order. */
 const PARTS = [
   ".sf-ov-title", ".sf-text", ".sf-badge", ".kit-tab-label", ".kit-tab-badge", ".sf-tbl-h", ".sf-tbl-row", ".sf-tbl-c",
-  ".sf-item-label", ".sf-item-detail", ".sf-item-value", ".sf-progress", ".sf-btn-label", ".sf-kbd",
+  ".sf-card-head", ".sf-item-label", ".sf-item-detail", ".sf-item-value", ".sf-progress", ".sf-btn-label", ".sf-kbd",
 ];
 
 function shown(run: string, region: Region): Line[] {
@@ -139,9 +156,9 @@ function shown(run: string, region: Region): Line[] {
     if (has("kit-tab-label")) lines.push({ kind: "tab", text });
     else if (has("sf-btn-label")) lines.push({ kind: "button", text });
     else if (has("kit-tab-badge") || has("sf-kbd")) (lines.at(-1) as { text: string }).text += ` ${text}`;
-    else if (has("sf-tbl-row")) { if (!has("head")) lines.push({ kind: "row", cells: [] }); }
-    else if (has("sf-tbl-c")) { if (!has("c-btn")) row().cells.push(clean(text)); }
-    else if (has("sf-item-label")) lines.push({ kind: "row", cells: [clean(text)] });
+    else if (has("sf-tbl-row")) { if (!has("head")) lines.push({ kind: "row", tick: false, cells: [] }); }
+    else if (has("sf-tbl-c")) { if (has("c-btn")) row().tick = true; else if (clean(text)) row().cells.push(clean(text)); }
+    else if (has("sf-item-label")) lines.push({ kind: "row", tick: false, cells: [clean(text)] });
     else if (has("sf-item-detail")) row().cells[0] += ` ${text}`;
     else if (has("sf-item-value")) row().cells.push(clean(text));
     else if (has("sf-badge")) lines.push({ kind: "status", text });

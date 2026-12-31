@@ -10,10 +10,14 @@ The user types `/skill:vstack-clean [age]` in omp inside Tern. A pane titled `Cl
 - `cleanup-window-list` Old files shows what made each row, its project, age, and size, with the largest first and nothing ticked.
 - `cleanup-window-keys` Up, Down, `j`, and `k` move. Space ticks. `a` ticks every row. Tab changes the list. `d` opens the confirm step, Enter confirms, Esc goes back, and `q` finishes. Each has a click: the row, its tick box, the key hints, the tabs, and the buttons.
 - `cleanup-window-confirm` the confirm step lists every ticked row. Only its Delete starts a deletion. Enter does nothing in the list.
-- `cleanup-window-result` Deleted shows deleted, skipped, partly deleted, and failed rows with reasons, and the head shows the space that was freed.
+- `cleanup-window-result` Deleted shows deleted, skipped, partly deleted, failed, and unknown rows with reasons, and the head shows the space that was freed.
 - `cleanup-window-kept` Kept groups kept and withheld rows by reason.
 - `cleanup-window-status` the tab reads `working`, `waiting for you`, `finished`, or `failed`.
 - `cleanup-window-failed-scan` a failed scan shows its error, with Finish as the only button.
+- `cleanup-window-reopen` a start while a cleanup is open shows the same run with the same ticks, from any omp session, in one window beside the omp that asked. It names the age of the open list if the typed age differs.
+- `cleanup-window-restart` a plugin reload and a restart of Tern's daemon bring the window back on the same run.
+- `cleanup-window-killed-delete` a killed deletion process leaves `Unknown` on the row in progress. Rows that had not started stay ticked and need a new confirm.
+- `cleanup-window-ended` the end of the omp session that started the run closes the list: a red tab dot, no tick boxes, and results that stay readable. A start from another session makes a new run. The list opens again if omp resumes the session under its id.
 
 ## How to get to it (user POV)
 
@@ -48,6 +52,13 @@ Preconditions:
 11. Step `cleanup-window-refusals`: Unlink the plugin with `"$V" tern "$RUN" plugin unlink vstack-clean` and start. Require the reason that names `/skill:setup-vstack` and no new pane. Link the checkout's plugin again. Start with `--age soon` and require its refusal.
 12. Step `cleanup-window-omp`: Save the replies `[{"tool":"bash","args":{"command":"bun \"$(realpath skill://vstack-clean/scripts/cleanup-run.ts)\" start","timeout":3600}},{"text":"done"}]`. Start `scripts/tern-omp.ts` on the shell pane in a supervised process. After the Message composer appears, type `/skill:vstack-clean` with `ctl type` and press Enter. Require the pane beside omp. In `omp-model-requests.jsonl`, require the tool result with the run's `message` and no delete proof. A proof starts with `WzEsWyJ`, as `snapshot` in a direct `clean.ts` listing shows. Tick a row, delete it, and require it gone from disk. Require the same `sqlite3 .dump` of the fixture's `flow.db` before and after.
 13. Step `cleanup-window-user-only`: In the first model request of the previous step, require no `vstack-clean` in the system prompt's skill list. Then type `/vstack-clean` in the same omp and require the popup, not a skill turn.
+14. Step `cleanup-window-reopen`: In a fresh run of the fixture, tick every row, untick one, and close the pane. Start again. Require the same run id in `$TERN_VERIFY_HOME/.vstack/clean/run.db`, the same rows, and the unticked row still unticked. Start with `--age 30d`. Require the message that names `15d` and Finish, and one `Clean up` pane.
+15. Step `cleanup-window-restart`: Run `"$V" tern "$RUN" plugin reload`, then `"$V" restart "$RUN"`. After each, require the same run, rows, ticks, and cursor.
+16. Step `cleanup-window-crash-delete`: Seed two `to-tickets` records with 20,000 old files each. Tick only those rows and confirm. While the window shows `Deleting`, note the pid of `cleanup-run.ts … delete` and run `"$V" restart "$RUN" --crash`. Require the same pid afterwards, both folders gone, and both rows in Deleted.
+17. Step `cleanup-window-killed-delete`: Finish and seed two such records again. Start, tick both rows, confirm, and send SIGKILL to the `cleanup-run.ts … delete` process while the first row is in progress. Require `Unknown` for that row, the other folder untouched, and its row still ticked. Confirm it again and require it gone.
+18. Step `cleanup-window-ended`: Tick a row and open the confirm step. Send SIGTERM to `holder`, the pid that the fixture printed, and focus the shell. Within 10 seconds require the confirm step closed and the tab name `failed`. Run `cleanup-design.ts` with `9-session-ended` and require exit 0, then with `4-old-files` and require exit 1. Press Space, `a`, `d`, and Enter and require no change in the record or on disk. Press Tab and require the earlier results.
+19. Step `cleanup-window-replace`: Hold a lease for a second id: write the pid of a live process to `$TERN_VERIFY_HOME/.omp/fake-leases/<id>`. Start with `PI_SESSION_ID=<id>`. Require a new run and one `Clean up` pane.
+20. Step `cleanup-window-scan-session-end`: In a fresh run with `tern-omp.ts`, seed 6,000 old records in separate projects and type the skill. While the window shows `Scanning`, close the omp pane. An omp that quits ends the scan with it. Require `The old file scan did not finish` and the badge `omp session ended`. Repeat in another run with SIGKILL on the omp process. The scan then runs to its end. Require its rows without tick boxes and the same badge.
 
 ## Proof
 
@@ -59,6 +70,9 @@ Step `cleanup-window-cleanup`: Stop `tern-omp.ts` and the fixture process, then 
 
 ## Gotchas
 
+- `ctl tree` cuts a node's text after about 240 characters. Read rows and headings one by one.
+- Omp asks the model for a composer prediction after a turn, and that request takes a scripted reply. Put a spare text reply after each turn that another turn follows.
+- Tern runs the omp of a pane again after a daemon restart, with the real `HOME`. `tern-verify restart` refuses such a run, so prove a restart with the fixture's sessions.
 - The real omp does not see the fixture's fake leases, so in step 12 the fixture's witness session is listed as old files too.
 - The window's `follow` process reads the fault files when it starts. A fault written later needs a plugin reload.
 - Tern draws a keycap in its own form, such as `Q` for `q`. The comparison ignores the case of keycaps.

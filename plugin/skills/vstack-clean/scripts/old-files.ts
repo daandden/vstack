@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { ownerIsOpen } from "./owner.ts";
 import type { Confirmed, Failure, Kept, Offer, Result, Run, RunRecord } from "./record.ts";
 
 const CLEAN = join(import.meta.dir, "..", "..", "vstack-tmp", "scripts", "clean.ts");
@@ -17,8 +18,11 @@ const keyOf = ({ repo_key, kind, name }: Key) => JSON.stringify([repo_key, kind,
 /** The cleaner labels a session without a title with the start of its id. */
 const nameOf = (row: Listing["rows"][number]) => row.kind === "session" && row.name.startsWith(row.label) ? `Session ${row.label}` : row.label;
 
-/** Runs the old-file cleaner under the scan's conditions. `onReport` finishes before the cleaner continues past a result. */
-async function clean<T>(run: Run, args: string[], onReport: (report: Report) => void): Promise<T> {
+/**
+ * Runs the old-file cleaner under the scan's conditions. `onReport` finishes before the cleaner continues past a
+ * result. If it returns false, the cleaner stops there.
+ */
+async function clean<T>(run: Run, args: string[], onReport: (report: Report) => void | Promise<boolean>): Promise<T> {
   const child = Bun.spawn([
     process.execPath, CLEAN, "--home", run.home, "--omp-home", run.ompHome, "--witness", run.session, "--older-than", run.age, ...args,
   ], { cwd: run.home, env: { ...process.env, HOME: run.home, PATH: run.path }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
@@ -32,11 +36,11 @@ async function clean<T>(run: Run, args: string[], onReport: (report: Report) => 
       for (const line of lines) {
         if (!line.startsWith('{"phase":')) { said.push(line); continue; }
         const report = JSON.parse(line) as Report;
-        onReport(report);
-        if (report.phase === "result") {
-          child.stdin.write("\n");
-          child.stdin.flush();
-        }
+        const goOn = await onReport(report);
+        if (report.phase !== "result") continue;
+        if (goOn === false) { child.stdin.end(); continue; }
+        child.stdin.write("\n");
+        child.stdin.flush();
       }
     }
     if (rest) said.push(rest);
@@ -64,13 +68,25 @@ export async function scanOldFiles(record: RunRecord, run: Run) {
   }
 }
 
-/** Deletes the rows in order. The cleaner rechecks each one, and it starts a row only after the result before it is saved. */
+/**
+ * Deletes the rows in order. The cleaner rechecks each one, and it starts a row only after the result before it is
+ * saved. Each row also needs the omp session that started the run. Rows that never started go back to the list.
+ */
 export async function deleteOldFiles(record: RunRecord, run: Run, rows: Confirmed[]) {
   if (!rows.length) return;
   const waiting = new Map(rows.map(row => [row.key, row.id]));
-  const startNext = () => {
-    const [next] = waiting.values();
-    if (next !== undefined) record.rowStarted(next);
+  let stopped = false;
+  const startNext = async () => {
+    const [next] = waiting;
+    if (!next) return true;
+    try {
+      stopped = !await ownerIsOpen(record, run);
+    } catch (error) {
+      stopped = true;
+      settle(next[0], { state: "failed", reason: (error as Error).message });
+    }
+    if (!stopped) record.rowStarted(next[1]);
+    return !stopped;
   };
   const settle = (key: string, result: Result) => {
     const id = waiting.get(key);
@@ -78,19 +94,20 @@ export async function deleteOldFiles(record: RunRecord, run: Run, rows: Confirme
     waiting.delete(key);
     record.rowSettled(id, result);
   };
-  startNext();
+  if (!await startNext()) return record.reopen([...waiting.values()]);
   try {
-    const { maintenance_errors } = await clean<{ maintenance_errors: Failure[] }>(run, ["--await-save", "--delete", ...rows.map(row => row.proof)], report => {
-      if (report.phase !== "result") return;
+    const { maintenance_errors } = await clean<{ maintenance_errors: Failure[] }>(run, ["--await-save", "--delete", ...rows.map(row => row.proof)], async report => {
+      if (report.phase !== "result") return true;
       const { reason, freed, failed_entries } = report.item;
       settle(keyOf(report.item), { state: report.outcome, reason, freed, failures: failed_entries });
-      startNext();
+      return startNext();
     });
     for (const key of [...waiting.keys()]) settle(key, { state: "failed", reason: "The cleaner reported no result for it." });
     record.addProblems(run.id, maintenance_errors);
   } catch (error) {
+    // A cleaner that stops without a result can have removed part of the row.
     const [current] = waiting.keys();
-    if (current !== undefined) settle(current, { state: "failed", reason: (error as Error).message });
+    if (current !== undefined && !stopped) settle(current, { state: "unknown", reason: (error as Error).message });
     record.reopen([...waiting.values()]);
   }
 }

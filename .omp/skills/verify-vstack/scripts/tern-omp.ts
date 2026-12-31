@@ -38,6 +38,8 @@ const requests = join(run, "omp-model-requests.jsonl");
 const stub = serveStubModel(home, requests, JSON.parse(readFileSync(repliesPath, "utf8")) as Reply[]);
 writeFileSync(join(home, ".omp", "agent", "config.yml"), "setupVersion: 3\n");
 
+// tern-verify restart refuses such a run, because Tern would resume this omp with the real home.
+writeFileSync(join(data, "omp-started"), "");
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const command = `cd ${quote(project)} && env HOME=${quote(home)} PATH=${quote(path)} ${quote(omp)} --no-title --model stub/stub-model`;
 const typed = Bun.spawnSync([join(import.meta.dir, "tern-verify"), "tern", run, "run", pane, command], { stdout: "pipe", stderr: "pipe" });

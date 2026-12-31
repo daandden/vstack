@@ -14,6 +14,7 @@ local LISTS = {
 
 local RESULTS = {
 	{ state = "failed", label = "Failed", tone = "error", note = "It could not be deleted, so it stayed" },
+	{ state = "unknown", label = "Unknown", tone = "warning", note = "Some or all of it can be gone. A new cleanup lists what is left" },
 	{ state = "partial", label = "Partly deleted", tone = "warning", note = "Some of it could not be deleted" },
 	{ state = "skipped", label = "Skipped", tone = "warning", note = "Changed after you ticked it, so it stayed" },
 	{ state = "deleted", label = "Deleted", tone = "success" },
@@ -93,6 +94,8 @@ local function phase(state)
 		return "stopped"
 	elseif view == nil then
 		return "scanning"
+	elseif view.ended then
+		return "ended"
 	end
 	local scan = view.scans["old-file"]
 	if scan.state == "running" then
@@ -109,7 +112,7 @@ end
 
 local function result_text(d)
 	local parts = { (d.batch.deleted or 0) .. " deleted" }
-	for _, part in { { "skipped", "skipped" }, { "partial", "partly deleted" }, { "failed", "failed" } } do
+	for _, part in { { "skipped", "skipped" }, { "partial", "partly deleted" }, { "failed", "failed" }, { "unknown", "unknown" } } do
 		if d.batch[part[1]] then
 			table.insert(parts, d.batch[part[1]] .. " " .. part[2])
 		end
@@ -128,9 +131,11 @@ local function headline(state, now)
 		return "Scan failed", "error"
 	elseif now == "stopped" then
 		return "Stopped", "error"
+	elseif now == "ended" then
+		return "omp session ended", "error"
 	elseif now == "result" then
 		local d = state.digest
-		return result_text(d), if d.batch.failed or d.batch.partial then "warning" else "success"
+		return result_text(d), if d.batch.failed or d.batch.partial or d.batch.unknown then "warning" else "success"
 	end
 	return "Done", "success"
 end
@@ -143,7 +148,7 @@ local function report_status(state)
 		status, opts = "working", { msg = headline(state, now) }
 	elseif now == "waiting" then
 		status, opts = "blocked", { msg = plural(#state.digest.open, "old file row") .. " to decide", kind = "question" }
-	elseif now == "failed" or now == "stopped" then
+	elseif now == "failed" or now == "stopped" or now == "ended" then
 		status, opts = "error", { msg = headline(state, now) }
 	else
 		status, opts = "done", { msg = headline(state, now) }
@@ -163,7 +168,9 @@ local function subtitle(state, now)
 		return since_text(view.started)
 	elseif now == "result" or now == "deleting" then
 		return human(d.freed) .. " of old files freed"
-	elseif state.list == "old-file" and #d.open > 0 then
+	elseif now == "ended" and view.scans["old-file"].state ~= "done" then
+		return ""
+	elseif now ~= "ended" and state.list == "old-file" and #d.open > 0 then
 		return limit_text(view.age) .. ", " .. human(d.open_size)
 	end
 	return plural(#view.rows + d.kept, "file row")
@@ -178,7 +185,7 @@ end
 
 local function tabs(state, now)
 	local d = state.digest
-	local unknown = now == "scanning" or now == "failed" or now == "stopped"
+	local unknown = now == "scanning" or now == "failed" or now == "stopped" or state.view.scans["old-file"].state ~= "done"
 	local counts = {
 		["old-file"] = if d and not unknown then tostring(#d.open) else "…",
 		deleted = if d then tostring(#d.by_state.deleted) else "0",
@@ -221,7 +228,9 @@ local function cursor(state, ids)
 	return ids[at]
 end
 
+-- A closed list has no tick boxes, because none of its rows can be deleted.
 local function old_files(state)
+	local closed = state.view.ended
 	local ids, rows = {}, {}
 	for _, item in state.digest.open do
 		table.insert(ids, tostring(item.id))
@@ -232,7 +241,7 @@ local function old_files(state)
 			id = tostring(item.id),
 			title = item.project,
 			cells = {
-				tick = { button = {
+				tick = if closed then "" else { button = {
 					text = "", act = "tick", variant = if item.ticked then "primary" else "quiet",
 					icon = if item.ticked then "check" else "fill-none",
 				} },
@@ -254,7 +263,7 @@ local function old_files(state)
 				{ id = "size", head = "Size", align = "end", priority = 3 },
 			},
 		}),
-		hints({ TICK, MOVE, NEXT, ALL }),
+		hints(if closed then { MOVE, NEXT } else { TICK, MOVE, NEXT, ALL }),
 	}
 end
 
@@ -378,6 +387,11 @@ local function main_view(state, now)
 	elseif now == "deleting" then
 		add({ progress_row("Old files", state.digest.batch_done, state.digest.batch_size) })
 	end
+	if now == "ended" then
+		add({ ui.card("This list is closed", {
+			ui.text("Cleanup needs the omp session that started it, to see which other sessions are running. Start cleanup again from any omp session."),
+		}, { key = "ended", tone = "error" }) })
+	end
 	add({ tabs(state, now) })
 	if state.refused then
 		add({ ui.card("Not deleted", { ui.text(state.refused) }, { tone = "warning", icon = "warning" }) })
@@ -390,6 +404,8 @@ local function main_view(state, now)
 		add(deleted(state))
 	elseif now == "failed" then
 		add({ ui.card("The old file scan failed", { ui.code(view.scans["old-file"].error) }, { tone = "error", icon = "error" }) })
+	elseif now == "ended" and view.scans["old-file"].state ~= "done" then
+		add({ empty("The old file scan did not finish"), hints({ NEXT }) })
 	elseif state.list == "kept" then
 		add(kept(state))
 	elseif #state.digest.open > 0 then
@@ -550,6 +566,9 @@ local function receive(state, line)
 	elseif message.refused then
 		state.refused = message.refused
 	else
+		if message.ended and not (state.view and state.view.ended) then
+			state.confirm, state.refused = nil, nil
+		end
 		state.view, state.digest = message, digest(message)
 	end
 	report_status(state)
@@ -579,7 +598,7 @@ tern.block.define("window", {
 	init = function(cx, args, saved)
 		local state = {
 			cx = cx, home = args[1], run = args[2], list = if saved then saved.list else LISTS[1].id,
-			cursors = {}, ids = {},
+			cursors = if saved and saved.cursors then saved.cursors else {}, ids = {},
 		}
 		connect(state)
 		report_status(state)
@@ -633,7 +652,7 @@ tern.block.define("window", {
 	end,
 
 	save = function(state)
-		return { list = state.list }
+		return { list = state.list, cursors = state.cursors }
 	end,
 
 	unmount = function(state, _cx)

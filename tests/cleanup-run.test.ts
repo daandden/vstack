@@ -13,6 +13,7 @@ const CLEAN = join(SKILLS, "vstack-tmp", "scripts", "clean.ts");
 const FAULT = join(import.meta.dir, "support", "cleanup-fault.ts");
 const DAY = 86_400_000;
 const WITNESS = "019abcde-1234-7abc-8def-000000000001";
+const OTHER = "019abcde-1234-7abc-8def-00000000000a";
 const READY = [{ id: "vstack-clean", status: "ready", window: true, blocks: [{ id: "popup" }, { id: "window" }] }];
 
 type Row = {
@@ -20,7 +21,7 @@ type Row = {
   age_seconds: number; size: number; reason?: string; freed?: number; failures?: { path: string; reason: string }[];
 };
 type View = {
-  gone?: boolean; refused?: string; finished?: boolean; deleting?: boolean;
+  gone?: boolean; refused?: string; finished?: boolean; ended?: boolean; deleting?: boolean;
   scans: Record<string, { state: string; done?: number; total?: number; error?: string }>;
   rows: Row[]; kept: { state: string; reason: string; count: number }[];
 };
@@ -31,6 +32,7 @@ let scratch: string;
 let env: Record<string, string>;
 let ternLog: string;
 let witness: Subprocess;
+let other: Subprocess | undefined;
 const children: Subprocess[] = [];
 
 beforeEach(async () => {
@@ -54,7 +56,8 @@ printf '{"blocks":[]}'`);
 });
 afterEach(async () => {
   for (const child of children.splice(0)) child.kill();
-  await stopSessionLeaseHolders([witness]);
+  await stopSessionLeaseHolders(other ? [witness, other] : [witness]);
+  other = undefined;
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -66,6 +69,15 @@ function record(repo: string, name: string, bytes: number, days: number) {
   const time = new Date(Date.now() - days * DAY);
   utimesSync(path, time, time);
   return path;
+}
+
+/** The old Scratch of one omp session. Its listing asks omp for the session's lease. */
+function sessionScratch(id: string) {
+  const made = Bun.spawnSync([process.execPath, join(dirname(CLEAN), "path.ts"), "--scratch-dir", join(scratch, "shop-a1b2c3"), "--session-id", id, "verify"], { cwd: dir, env });
+  const path = join(made.stdout.toString().trim(), "report.txt");
+  writeFileSync(path, "old");
+  const time = new Date(Date.now() - 30 * DAY);
+  utimesSync(path, time, time);
 }
 
 async function start(args: string[] = [], extra: Record<string, string | undefined> = {}) {
@@ -116,6 +128,12 @@ function follow(run: string, extra: Record<string, string | undefined> = {}) {
 }
 const listed = (view: View) => view.scans?.["old-file"]?.state === "done";
 const row = (view: View, name: string) => view.rows.find(item => item.name === name)!;
+const states = (view: View) => Object.fromEntries(view.rows.map(item => [item.name, [item.state, item.ticked]]));
+/** The detached process of one job of a run. */
+function jobPid(job: "scan" | "delete", run: string) {
+  const out = Bun.spawnSync(["ps", "-axww", "-o", "pid=,args="]).stdout.toString();
+  return Number(out.split("\n").find(line => line.includes(CLEANUP) && line.includes(` ${job} ${run}`))!.trim().split(" ")[0]);
+}
 const settled = (view: View) => listed(view) && !view.deleting && view.rows.some(item => item.state !== "open");
 
 test.skipIf(process.platform === "win32")("start opens the window beside its pane and offers old files unticked, without a delete proof", async () => {
@@ -147,12 +165,7 @@ test.skipIf(process.platform === "win32")("start opens the window beside its pan
 });
 
 test.skipIf(process.platform === "win32")("a session without a title is named by the start of its id", async () => {
-  const id = "019abcde-1234-7abc-8def-000000000002";
-  const made = Bun.spawnSync([process.execPath, join(dirname(CLEAN), "path.ts"), "--scratch-dir", join(scratch, "shop-a1b2c3"), "--session-id", id, "verify"], { cwd: dir, env });
-  const path = join(made.stdout.toString().trim(), "report.txt");
-  writeFileSync(path, "old");
-  const time = new Date(Date.now() - 30 * DAY);
-  utimesSync(path, time, time);
+  sessionScratch("019abcde-1234-7abc-8def-000000000002");
   const { json } = await start();
   expect((await follow(json!.run).until(listed)).rows).toMatchObject([{ name: "Session 019abcde", size: 3 }]);
 });
@@ -240,7 +253,7 @@ test.skipIf(process.platform === "win32")("saves each result before the next row
   expect(existsSync(second)).toBe(false);
 });
 
-test.skipIf(process.platform === "win32")("a cleaner that dies fails the row in progress and leaves the next one ticked", async () => {
+test.skipIf(process.platform === "win32")("a cleaner that dies leaves an unknown result and keeps the next one ticked", async () => {
   const first = record("shop-a1b2c3", "first", 40, 30);
   const second = record("shop-a1b2c3", "second", 30, 30);
   const { json } = await start();
@@ -249,7 +262,7 @@ test.skipIf(process.platform === "win32")("a cleaner that dies fails the row in 
   window.send({ do: "tick", rows: ids, on: true });
   window.send({ do: "delete", rows: ids });
   const done = await window.until(settled);
-  expect(row(done, "first").state).toBe("failed");
+  expect(row(done, "first").state).toBe("unknown");
   expect(row(done, "first").reason).toBeTruthy();
   expect(row(done, "second")).toMatchObject({ state: "open", ticked: true });
   expect(existsSync(second)).toBe(true);
@@ -288,4 +301,166 @@ test.skipIf(process.platform === "win32")("Finish ends the run, and only a new s
   const again = await follow(second.json!.run).until(listed);
   expect(again.rows).toMatchObject([{ name: "old", state: "open", ticked: false }]);
   expect(again.rows[0]!.id).not.toBe(id);
+});
+
+test.skipIf(process.platform === "win32")("Finish reaches the window whole when the list is longer than a pipe holds", async () => {
+  for (let i = 0; i < 600; i++) record("shop-a1b2c3", `row-${i}`, 5, 30);
+  const { json } = await start();
+  // Tern reads the follow process through a pipe, and a busy window reads late.
+  const late = Bun.spawn(["sh", "-c", `"$0" "$1" --home "$2" follow "$3" | (sleep 1; cat)`, process.execPath, CLEANUP, home, json!.run], {
+    cwd: dir, env, stdin: "pipe", stdout: "pipe", stderr: "inherit",
+  });
+  children.push(late);
+  late.stdin.write(`${JSON.stringify({ do: "finish" })}\n`);
+  late.stdin.flush();
+  const lines = (await new Response(late.stdout).text()).split("\n");
+  expect(lines.pop()).toBe("");
+  expect(JSON.parse(lines.at(-1)!)).toMatchObject({ finished: true });
+});
+
+test.skipIf(process.platform === "win32")("a second start from any live session shows the open run with its ticks and names its age", async () => {
+  for (const [name, bytes] of [["one", 40], ["two", 30], ["three", 20]] as const) record("shop-a1b2c3", name, bytes, 30);
+  const first = await start();
+  const window = follow(first.json!.run);
+  const list = await window.until(listed);
+  window.send({ do: "tick", rows: list.rows.map(item => item.id), on: true });
+  window.send({ do: "tick", rows: [row(list, "two").id], on: false });
+  const left = await window.until(view => view.rows?.map(item => item.ticked).join() === "true,false,true");
+  window.close();
+  await window.exited;
+
+  other = await holdSessionLease(OTHER, { home });
+  const same = await start(["--age", "360h"]);
+  expect(same.json!.run).toBe(first.json!.run);
+  expect(same.json!.message).toBe("The open cleanup is back in the window beside this. 3 old file rows wait for you there.");
+  const typed = await start(["--age", "20d"], { PI_SESSION_ID: OTHER, TERN_PANE: "9" });
+  expect(typed.json).toEqual({
+    run: first.json!.run,
+    message: "The open cleanup is back in the window beside this. 3 old file rows wait for you there. It lists files of 15d or older, not 20d. Finish it to start with another age.",
+  });
+  expect(readFileSync(ternLog, "utf8")).toContain(`/clean-window/9/${first.json!.run}`);
+  expect((await follow(first.json!.run).until(listed)).rows).toEqual(left.rows);
+});
+
+test.skipIf(process.platform === "win32")("two starts at the same moment give one run", async () => {
+  record("shop-a1b2c3", "old", 40, 30);
+  other = await holdSessionLease(OTHER, { home });
+  const [one, two] = await Promise.all([start(), start([], { PI_SESSION_ID: OTHER })]);
+  expect(one.json!.run).toBe(two.json!.run);
+  expect((await follow(one.json!.run).until(listed)).rows).toHaveLength(1);
+});
+
+test.skipIf(process.platform === "win32")("the end of the omp session closes the list, and the next start from another session replaces it", async () => {
+  record("shop-a1b2c3", "gone", 40, 30);
+  const kept = record("shop-a1b2c3", "kept", 30, 30);
+  const { json } = await start();
+  const window = follow(json!.run, { PATH: "/usr/bin:/bin" });
+  const list = await window.until(listed);
+  const [gone, open] = ["gone", "kept"].map(name => row(list, name).id) as [number, number];
+  window.send({ do: "tick", rows: [gone], on: true });
+  window.send({ do: "delete", rows: [gone] });
+  await window.until(settled);
+  window.send({ do: "tick", rows: [open], on: true });
+  await window.until(view => row(view, "kept")?.ticked);
+
+  await stopSessionLeaseHolders([witness]);
+  // The window has not noticed yet, so its confirm step is still open.
+  window.send({ do: "delete", rows: [open] });
+  const ended = await window.until(view => view.ended === true && !view.deleting);
+  expect(row(ended, "gone")).toMatchObject({ state: "deleted", freed: 40 });
+  window.send({ do: "tick", rows: [open], on: false });
+  window.send({ do: "delete", rows: [open] });
+  await window.until(view => /Nothing was deleted/.test(view.refused ?? ""));
+  expect(row(ended, "kept")).toMatchObject({ state: "open", ticked: true });
+  expect(existsSync(kept)).toBe(true);
+
+  // omp can resume the session under its id, as Tern makes it do after a crash. The list is the same one.
+  witness = await holdSessionLease(WITNESS, { home });
+  await window.until(view => view.ended === false && row(view, "kept").ticked);
+  await stopSessionLeaseHolders([witness]);
+  await window.until(view => view.ended === true);
+
+  other = await holdSessionLease(OTHER, { home });
+  const next = await start(["--age", "20d"], { PI_SESSION_ID: OTHER });
+  expect(next.json!.run).not.toBe(json!.run);
+  await window.until(view => view.gone === true);
+  expect(states(await follow(next.json!.run).until(listed))).toEqual({ kept: ["open", false] });
+}, 15_000);
+
+test.skipIf(process.platform === "win32")("a deletion stops after the row in progress when the omp session ends", async () => {
+  const first = record("shop-a1b2c3", "first", 40, 30);
+  const second = record("shop-a1b2c3", "second", 30, 30);
+  const release = join(dir, "release");
+  const { json } = await start();
+  const window = follow(json!.run, { BUN_OPTIONS: `--preload=${FAULT}`, CLEAN_FAULT: "pause-remove", CLEAN_FAULT_PATH: first, CLEAN_RELEASE: release });
+  const ids = (await window.until(listed)).rows.map(item => item.id);
+  window.send({ do: "tick", rows: ids, on: true });
+  window.send({ do: "delete", rows: ids });
+  await window.until(view => row(view, "first")?.state === "deleting");
+  await stopSessionLeaseHolders([witness]);
+  writeFileSync(release, "");
+  const done = await window.until(view => view.ended === true && !view.deleting);
+  expect(row(done, "first").state).toBe("deleted");
+  expect(row(done, "second").state).toBe("open");
+  expect([existsSync(first), existsSync(second)]).toEqual([false, true]);
+});
+
+test.skipIf(process.platform === "win32")("an omp that cannot answer leaves the list open and deletes nothing", async () => {
+  const old = record("shop-a1b2c3", "old", 40, 30);
+  const { json } = await start();
+  const window = follow(json!.run, { FAKE_OMP_LEASE_FAIL: "1" });
+  const { id } = (await window.until(listed)).rows[0]!;
+  window.send({ do: "tick", rows: [id], on: true });
+  window.send({ do: "delete", rows: [id] });
+  const done = await window.until(settled);
+  expect(done.ended).toBe(false);
+  expect(row(done, "old")).toMatchObject({ state: "failed", reason: expect.stringContaining("lease state unreadable") });
+  expect(existsSync(old)).toBe(true);
+});
+
+test.skipIf(process.platform === "win32")("a killed deletion leaves an unknown result, and only a new run offers that row again", async () => {
+  const names = ["first", "second", "third"];
+  const paths = names.map((name, i) => record("shop-a1b2c3", name, 40 - i, 30)) as [string, string, string];
+  const release = join(dir, "release");
+  const { json } = await start();
+  const window = follow(json!.run, { BUN_OPTIONS: `--preload=${FAULT}`, CLEAN_FAULT: "pause-remove", CLEAN_FAULT_PATH: paths[1], CLEAN_RELEASE: release });
+  const ids = (await window.until(listed)).rows.map(item => item.id);
+  window.send({ do: "tick", rows: ids, on: true });
+  window.send({ do: "delete", rows: ids });
+  await window.until(view => row(view, "second")?.state === "deleting");
+  window.close();
+  await window.exited;
+  process.kill(jobPid("delete", json!.run), "SIGKILL");
+
+  const reopened = follow(json!.run);
+  const done = await reopened.until(view => listed(view) && !view.deleting);
+  expect(states(done)).toEqual({ first: ["deleted", false], second: ["unknown", false], third: ["open", true] });
+  expect(row(done, "second").reason).toBeTruthy();
+  reopened.send({ do: "tick", rows: [ids[1]], on: true });
+  reopened.send({ do: "delete", rows: [ids[1]] });
+  await reopened.until(view => /Nothing was deleted/.test(view.refused ?? ""));
+  expect(paths.map(path => existsSync(path))).toEqual([false, true, true]);
+
+  reopened.send({ do: "finish" });
+  await reopened.exited;
+  const again = await start();
+  expect(states(await follow(again.json!.run).until(listed))).toEqual({ second: ["open", false], third: ["open", false] });
+  writeFileSync(release, "");
+});
+
+test.skipIf(process.platform === "win32")("a killed scan fails in the window, and Finish closes the run", async () => {
+  sessionScratch(OTHER);
+  writeExecutable(join(dir, "bin", "omp"), "sh", "exec sleep 20");
+  const starting = Bun.spawn([process.execPath, CLEANUP, "start"], { cwd: dir, env, stdout: "ignore", stderr: "ignore" });
+  let run: string | undefined;
+  while (!(run = /clean-window\/7\/(\w+)/.exec(readFileSync(ternLog, "utf8"))?.[1])) await Bun.sleep(20);
+  const window = follow(run);
+  await window.until(view => view.scans?.["old-file"]?.state === "running");
+  await Bun.sleep(300);
+  starting.kill("SIGKILL");
+  await starting.exited;
+  process.kill(jobPid("scan", run), "SIGKILL");
+  await window.until(view => view.scans?.["old-file"]?.state === "failed");
+  window.send({ do: "finish" });
+  await window.until(view => view.finished === true);
 });

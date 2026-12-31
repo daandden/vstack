@@ -1,5 +1,6 @@
 
 local KIND = "vstack-clean.popup"
+local WINDOW = "vstack-clean.window"
 
 tern.css("popup", [[
 :root:root:root .tn-stage > .tn-pane.pip[aria-label^="Scratch cleanup,"] {
@@ -110,9 +111,15 @@ tern.route.open(function(request, cx)
 	if home == nil or cx.session:pane(tonumber(caller)) == nil then
 		return nil
 	end
+	-- One window per run: a second start moves it beside the omp that asked. The record keeps the ticks.
+	for _, pane in cx.session:panes() do
+		if pane.block == WINDOW then
+			cx.layout:close(pane.pane)
+		end
+	end
 	-- An unclaimed path makes `tern open` fail, so the start reports a window that did not open.
 	local owner = tiled_owner(cx, tonumber(caller))
-	local pane = cx.layout:split(owner, "right", { block = "vstack-clean.window", args = { home, run } }, { focus = false })
+	local pane = cx.layout:split(owner, "right", { block = WINDOW, args = { home, run } }, { focus = false })
 	return if pane then { handled = true } else nil
 end)
 
