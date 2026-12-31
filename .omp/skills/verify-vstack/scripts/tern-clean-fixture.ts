@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { holdSessionLease, installFakeOmp, stopSessionLeaseHolders } from "../../../../tests/support/session-lease-holder.ts";
+import { cleanupCheckouts } from "../../../../tests/support/cleanup-checkouts.ts";
+import { holdSessionLease, installFakeOmp, installFixtureLsof, stopSessionLeaseHolders } from "../../../../tests/support/session-lease-holder.ts";
 import { legacyFlowFixture, legacyFlow } from "../../../../tests/support/flow-store.ts";
 
 const run = resolve(process.argv[2] ?? "."), checkout = resolve(import.meta.dir, "../../../..");
@@ -42,6 +43,9 @@ for (const [session, title, kinds] of [
     `${JSON.stringify({ type: "title", title })}\n${JSON.stringify({ type: "session", id: session, cwd: project })}\n`, 25);
 }
 file(join(scratch, "to-tickets/native-fixture/approved.json"), "{}\n", 20);
+// Kept rows, at least two for each reason that the window names.
+for (const name of ["fresh-one", "fresh-two"]) file(join(scratch, "to-tickets", name, "approved.json"), "{}\n", 1);
+mkdirSync(join(scratch, "to-tickets/empty-fixture"));
 mkdirSync(project);
 exec(["git", "init", "-q"], project);
 const open = legacyFlowFixture(home, project), closed = "closed-native-fixture";
@@ -50,6 +54,8 @@ legacyFlow(home, project, closed, {
   ...open.state, flow: { ...open.state.flow, id: closed, slug: closed, title: "Closed native fixture" },
   lifecycle: [{ event: "closed", time: new Date(Date.now() - 30 * 86_400_000).toISOString() }],
 });
+const second = "second-open-fixture";
+legacyFlow(home, project, second, { ...open.state, flow: { ...open.state.flow, id: second, slug: second, title: "Second open fixture" } });
 exec([bun, join(checkout, "plugin/skills/flow-page/scripts/flow-page.ts"), "show", "--session", "verify-seed", "--agent", "main", "--home", home, "--flow", closed], project);
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -71,9 +77,37 @@ exec ${quote(bun)} "$@"
 `, { mode: 0o755 });
 writeFileSync(join(home, ".zprofile"), `export PATH=${quote(`${bin}:${dirname(bun)}:/usr/bin:/bin:/usr/sbin:/sbin`)}\n`);
 const holder = await holdSessionLease(WITNESS, { home });
+
+// Checkouts beside the old files, with an ovnfs daemon of this run only. Tern's own environment does not name that daemon.
+mkdirSync(join(data, "omp-bin"));
+for (const dir of [bin, join(data, "omp-bin")]) installFixtureLsof(dir, data);
+// While this file exists, an old-file listing stops where it asks for leases, which is after its first progress.
+const holdFiles = join(bin, "hold-old-files"), omp = readFileSync(join(bin, "omp"), "utf8");
+writeFileSync(join(bin, "omp"), omp.replace("exec ", `case "$*" in "session lease"*)
+  while [ -e ${quote(holdFiles)} ] && ps -o command= -p "$PPID" | grep -q vstack-tmp/scripts/clean.ts; do sleep 0.05; done;;
+esac
+exec `));
+const ovnfs = Bun.which("ovnfs")!;
+const daemon = { OVNFS_STATE: join(data, "ov/s"), OVNFS_MOUNT: join(data, "ov/m") };
+function ovnfsJson(...args: string[]) {
+  const p = Bun.spawnSync([ovnfs, "--json", "--state", daemon.OVNFS_STATE, "--mount", daemon.OVNFS_MOUNT, ...args], { cwd: data, env: { ...process.env, HOME: home }, stdout: "pipe", stderr: "pipe" });
+  if (p.exitCode !== 0) throw new Error(`ovnfs ${args.join(" ")}: ${p.stderr}${p.stdout}`);
+  return p.stdout.toString();
+}
+mkdirSync(join(data, "ov"));
+ovnfsJson("start");
+const status = JSON.parse(ovnfsJson("status"));
+if (realpathSync(status.mount) !== realpathSync(daemon.OVNFS_MOUNT) || JSON.parse(ovnfsJson("ls")).checkouts.length) {
+  throw new Error("The ovnfs daemon of this fixture is not isolated");
+}
+const checkouts = cleanupCheckouts({
+  dir: data, base: join(home, ".omp/wt"), bin, ovnfs: quote(ovnfs),
+  open: (source, name) => JSON.parse(ovnfsJson("new", source, "--name", name)).checkout.path,
+});
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, async () => {
-  await stopSessionLeaseHolders([holder]);
+  await Promise.all([stopSessionLeaseHolders([holder]), checkouts.stop()]);
+  ovnfsJson("stop");
   process.exit(0);
 });
-console.log(JSON.stringify({ home, scratch, ids: { WITNESS, DELETED, SKIPPED, PARTIAL }, holder: holder.pid }));
+console.log(JSON.stringify({ home, scratch, ids: { WITNESS, DELETED, SKIPPED, PARTIAL }, holder: holder.pid, env: daemon, holdFiles, checkouts }));
 await holder.exited;

@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { copyTree } from "./copy-tree.ts";
 import { writeExecutable } from "./executable.ts";
 import { ENV, git } from "./fixture.ts";
-import { holdSessionLease, installFakeOmp, stopSessionLeaseHolders } from "./session-lease-holder.ts";
+import { holdSessionLease, installFakeOmp, installFixtureLsof, stopSessionLeaseHolders } from "./session-lease-holder.ts";
 
 export const SCRIPT = join(import.meta.dir, "..", "..", "plugin", "skills", "clean-wt", "scripts", "clean-wt.ts");
 
@@ -83,9 +83,7 @@ export function cleanWtFixture() {
     installFakeOmp(join(fixture.dir, "bin"));
     fixture.home = join(fixture.dir, "home");
     mkdirSync(fixture.home);
-    // The real scan covers every session of the user who runs the tests, so keep only this fixture's session files.
-    const lsof = Bun.which("lsof");
-    if (lsof) writeExecutable(join(fixture.dir, "bin", "lsof"), "sh", `"${lsof}" "$@" | "${Bun.which("awk")}" -v dir="n${fixture.dir}/" '!/^n.*\\.jsonl$/ || index($0, dir) == 1'`);
+    installFixtureLsof(join(fixture.dir, "bin"), fixture.dir);
     fixture.ovnfsRoot = join(fixture.dir, "checkouts");
     mkdirSync(fixture.ovnfsRoot);
     writeFileSync(join(fixture.ovnfsRoot, "checkouts.json"), "[]");
@@ -114,8 +112,12 @@ export function cleanWtFixture() {
     return file;
   }
 
+  function baseEnv(): Record<string, string> {
+    return { ...ENV, HOME: fixture.home, PI_SESSION_ID: OWN, PATH: `${join(fixture.dir, "bin")}:${ENV.PATH}`, FAKE_OMP_PARENT: fixture.repo, FAKE_OMP_LEASES: fixture.owners, FAKE_OVNFS_ROOT: fixture.ovnfsRoot, FAKE_GIT: Bun.which("git")! };
+  }
+
   function cleanWt(args: string[], env: Record<string, string | undefined> = {}, cwd = fixture.repo, bunArgs: string[] = []) {
-    const merged: Record<string, string> = { ...ENV, HOME: fixture.home, PI_SESSION_ID: OWN, PATH: `${join(fixture.dir, "bin")}:${ENV.PATH}`, FAKE_OMP_PARENT: fixture.repo, FAKE_OMP_LEASES: fixture.owners, FAKE_OVNFS_ROOT: fixture.ovnfsRoot, FAKE_GIT: Bun.which("git")! };
+    const merged = baseEnv();
     for (const [k, v] of Object.entries(env)) {
       if (v === undefined) delete merged[k];
       else merged[k] = v;
@@ -216,6 +218,7 @@ export function cleanWtFixture() {
   return Object.assign(fixture, {
     holdLease,
     session,
+    env: baseEnv,
     cleanWt,
     inventory,
     linkedWorktree,

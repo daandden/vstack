@@ -1,10 +1,11 @@
 import type { Run, RunRecord } from "./record.ts";
+import { conditions } from "./scope.ts";
 
 const RECHECK_MS = 1_000;
 
 /** Asks omp which of the sessions are open. Async, so that a slow omp never holds up the window. */
 async function heldSessions(run: Run, ids: string[]): Promise<Set<unknown>> {
-  const env = { ...process.env, HOME: run.ompHome, PATH: run.path };
+  const env = { ...conditions(run), HOME: run.ompHome };
   const omp = Bun.which("omp", { PATH: run.path });
   if (!omp) throw new Error("omp is not on the PATH of the cleanup");
   const child = Bun.spawn([omp, "session", "lease", "--json", "--", ...ids], { env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
@@ -17,13 +18,14 @@ async function heldSessions(run: Run, ids: string[]): Promise<Set<unknown>> {
 }
 
 /**
- * Whether the omp session that started the run is open now. Saves the answer, and the list is closed while it is not.
+ * Whether the run is open: the omp session that started it is open now, and nobody finished it. Saves the answer about
+ * the session, and the list is closed while the session is not open.
  * A crash of Tern ends the session too, and Tern resumes it under the same id, so the answer can change back.
  * omp also reports nothing held while its own daemon restarts, so one such answer counts only if omp reports the
  * `witness` session as held at the same time. Without a witness, a second answer has to agree.
  * Throws when omp cannot answer, and the run stays as it is.
  */
-export async function ownerIsOpen(record: RunRecord, run: Run, witness?: string): Promise<boolean> {
+export async function runIsOpen(record: RunRecord, run: Run, witness?: string): Promise<boolean> {
   const ids = witness ? [run.session, witness] : [run.session];
   for (let recheck = false; ; recheck = true) {
     const held = await heldSessions(run, ids).catch((error: Error) => {
@@ -31,8 +33,7 @@ export async function ownerIsOpen(record: RunRecord, run: Run, witness?: string)
     });
     const open = held.has(run.session);
     if (open || recheck || witness && held.has(witness)) {
-      record.ownerOpen(run.id, open);
-      return open;
+      return record.ownerOpen(run.id, open);
     }
     await Bun.sleep(RECHECK_MS);
   }

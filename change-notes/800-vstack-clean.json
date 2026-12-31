@@ -4,6 +4,7 @@
   "entries": [
     "Show how far each cleanup scan has gone. Report each removal as it happens so an interruption leaves earlier results readable.",
     "Type `/skill:vstack-clean` in Tern to clean up old files in a window beside omp. The window stays open while you work elsewhere. Tick rows, confirm once, and see what happened to each row.",
-    "Close the cleanup window or restart Tern and lose nothing. Type `/skill:vstack-clean` again to get the open list back with your ticks. The list closes when the omp session that started it ends."
+    "Close the cleanup window or restart Tern and lose nothing. Type `/skill:vstack-clean` again to get the open list back with your ticks. The list closes when the omp session that started it ends.",
+    "`/skill:vstack-clean` also scans your omp checkouts. It deletes the proven safe ones without a tick, checks afterwards that they are gone, and shows why every other checkout stays, with the branches that you still have to push."
   ]
 }

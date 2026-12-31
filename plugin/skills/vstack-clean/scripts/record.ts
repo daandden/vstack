@@ -2,49 +2,78 @@ import { Database, SQLiteError } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+/** Who confirmed a row for deletion: the user, or the run itself for a proven safe checkout. */
+type By = "user" | "run";
+const AUTOMATIC: Record<By, number> = { user: 0, run: 1 };
+
 /** What a row stands for. Its cleaner owns the proof and every deletion rule. */
-export type Kind = "old-file";
+export type Kind = "old-file" | "checkout";
 
 /** The conditions of the scan. A deletion repeats them, because it starts from Tern, whose environment can differ. */
-export type Run = { id: string; session: string; age: string; home: string; ompHome: string; path: string };
+export type Run = {
+  id: string; session: string; age: string; home: string; ompHome: string; path: string;
+  /** The variables that name the omp agent directory with its sessions, the checkout base, and the ovnfs state and mount. */
+  scope: Record<string, string>;
+  /** The checkout base that the scan used. */
+  base: string | null;
+};
 
-export type Offer = { key: string; proof: string; name: string; project: string; ageSeconds: number; size: number };
-export type Kept = { state: "kept" | "withheld"; reason: string; count: number; size: number };
+/**
+ * An `open` row takes a tick. A `safe` one is proven safe, so the run confirms it itself. An `unchecked` one is a leftover
+ * checkout that no agent has judged, so nothing can tick or confirm it.
+ */
+export type Offer = {
+  key: string; proof: string; name: string; project: string; ageSeconds: number; size: number;
+  as?: "open" | "safe" | "unchecked"; remains?: string; evidence?: object;
+};
+/** Rows that stay. A named one is a single checkout: `word` and `reason` say why it stays, and `detail` says it in full. */
+export type Kept = {
+  state: "kept" | "withheld" | "unique" | "in-use"; reason: string; count: number; size: number;
+  name?: string; word?: string; detail?: string; path?: string;
+};
 export type Failure = { path: string; reason: string };
 export type Result = { state: "deleted" | "skipped" | "partial" | "failed" | "unknown"; reason?: string; freed?: number; failures?: Failure[] };
-export type Confirmed = { id: number; key: string; proof: string };
+export type Confirmed = { id: number; key: string; proof: string; evidence: string | null };
 
-type ScanRow = { kind: Kind; state: "running" | "done" | "failed"; done: number | null; total: number | null; error: string | null; pid: number | null; born: string | null };
+type ScanRow = { kind: Kind; state: "running" | "done" | "failed"; done: number | null; total: number | null; error: string | null; pid: number; born: string };
 type ItemRow = {
-  id: number; kind: Kind; state: "open" | "confirmed" | "deleting" | Result["state"]; ticked: number; name: string; project: string;
+  id: number; kind: Kind; state: "open" | "unchecked" | "confirmed" | "deleting" | "removed" | Result["state"]; ticked: number; automatic: number; name: string; project: string;
   age_seconds: number; size: number; batch: number | null; reason: string | null; freed: number | null; failures: string | null;
+  remains: string | null; path: string | null;
 };
-type RunRow = { id: string; session: string; age: string; home: string; omp_home: string; path: string; started: number; finished: number | null; batch: number; problems: string; ended: number | null; deleter: number | null; deleter_born: string | null };
+type RunRow = { id: string; session: string; age: string; home: string; omp_home: string; path: string; scope: string; base: string | null; started: number; finished: number | null; batch: number; problems: string; ended: number | null; deleter: number | null; deleter_born: string | null };
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS run (
   id TEXT PRIMARY KEY, session TEXT NOT NULL, age TEXT NOT NULL, home TEXT NOT NULL, omp_home TEXT NOT NULL, path TEXT NOT NULL,
-  started INTEGER NOT NULL, finished INTEGER, batch INTEGER NOT NULL DEFAULT 0, problems TEXT NOT NULL DEFAULT '[]',
+  scope TEXT NOT NULL, base TEXT, started INTEGER NOT NULL, finished INTEGER, batch INTEGER NOT NULL DEFAULT 0, problems TEXT NOT NULL DEFAULT '[]',
   ended INTEGER, deleter INTEGER, deleter_born TEXT
 ) STRICT;
 CREATE TABLE IF NOT EXISTS scan (
   run TEXT NOT NULL REFERENCES run ON DELETE CASCADE, kind TEXT NOT NULL,
-  state TEXT NOT NULL DEFAULT 'running', done INTEGER, total INTEGER, error TEXT, pid INTEGER, born TEXT, PRIMARY KEY (run, kind)
+  state TEXT NOT NULL DEFAULT 'running', done INTEGER, total INTEGER, error TEXT, pid INTEGER NOT NULL, born TEXT NOT NULL, PRIMARY KEY (run, kind)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS item (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run TEXT NOT NULL REFERENCES run ON DELETE CASCADE, kind TEXT NOT NULL,
   key TEXT NOT NULL, proof TEXT NOT NULL, name TEXT NOT NULL, project TEXT NOT NULL, age_seconds INTEGER NOT NULL, size INTEGER NOT NULL,
   state TEXT NOT NULL DEFAULT 'open', ticked INTEGER NOT NULL DEFAULT 0,
-  batch INTEGER, reason TEXT, freed INTEGER, failures TEXT
+  batch INTEGER, reason TEXT, freed INTEGER, failures TEXT,
+  automatic INTEGER NOT NULL DEFAULT 0, remains TEXT, evidence TEXT
 ) STRICT;
 CREATE TABLE IF NOT EXISTS kept (
   run TEXT NOT NULL REFERENCES run ON DELETE CASCADE, kind TEXT NOT NULL,
-  state TEXT NOT NULL, reason TEXT NOT NULL, count INTEGER NOT NULL, size INTEGER NOT NULL
+  state TEXT NOT NULL, reason TEXT NOT NULL, count INTEGER NOT NULL, size INTEGER NOT NULL,
+  name TEXT, word TEXT, detail TEXT, path TEXT
 ) STRICT;`;
 
-const DELETING = "state IN ('confirmed', 'deleting')";
-/** Only an open run takes ticks and confirms. */
+// The cleaner reported a `removed` checkout gone, and the read-only pass after the batch has not confirmed it yet.
+const STARTED = "state IN ('deleting', 'removed')";
+const DELETING = "state IN ('confirmed', 'deleting', 'removed')";
+/** Only an open run takes ticks and confirms, and only its rows can be deleted. */
 const OPEN = "finished IS NULL AND ended IS NULL";
+/** Rows whose deletion never started go back to the list, still ticked. A row that the user never ticked stays instead. */
+const REOPEN = `UPDATE item SET batch = NULL, state = iif(automatic, 'skipped', 'open'),
+  reason = iif(automatic, 'The cleanup stopped before it reached this one', NULL) WHERE state = 'confirmed'`;
 const present = <T extends object>(row: T) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
 
 /** When the process started, or "" if it is gone. A pid alone can name another process after a restart of the machine. */
@@ -89,9 +118,19 @@ export function openRecord(home: string) {
   const openId = () => db.query<{ id: string }, []>(`SELECT id FROM run WHERE ${OPEN}`).get()?.id;
   const run = (id: string): Run | undefined => {
     const row = runRow(id);
-    return row ? { id: row.id, session: row.session, age: row.age, home: row.home, ompHome: row.omp_home, path: row.path } : undefined;
+    return row ? {
+      id: row.id, session: row.session, age: row.age, home: row.home, ompHome: row.omp_home, path: row.path,
+      scope: JSON.parse(row.scope), base: row.base,
+    } : undefined;
   };
-  const deleting = (id: string) => db.query(`SELECT 1 FROM item WHERE run = ? AND ${DELETING} LIMIT 1`).get(id) !== null;
+  /** Whether rows that `by` confirmed still wait for a result. The user's batch and the run's own can go on at the same time. */
+  const deletes = (id: string, by: By) => db.query(`SELECT 1 FROM item WHERE run = ? AND automatic = ? AND ${DELETING} LIMIT 1`).get(id, AUTOMATIC[by]) !== null;
+  /** Settles the rows of a deletion whose process is gone. */
+  const abandon = (id: string, by: By) => {
+    db.query(`UPDATE item SET state = 'unknown', ticked = 0, reason = ? WHERE run = ? AND automatic = ? AND ${STARTED}`)
+      .run("The deletion was stopped before it could save a result.", id, AUTOMATIC[by]);
+    db.query(`${REOPEN} AND run = ? AND automatic = ?`).run(id, AUTOMATIC[by]);
+  };
   const scanning = (id: string) => db.query("SELECT 1 FROM scan WHERE run = ? AND state = 'running' LIMIT 1").get(id) !== null;
 
   return {
@@ -109,8 +148,8 @@ export function openRecord(home: string) {
         if (open !== undefined) return open;
         if (db.query(`SELECT 1 FROM item WHERE ${DELETING} LIMIT 1`).get()) return undefined;
         db.run("DELETE FROM run");
-        db.query("INSERT INTO run (id, session, age, home, omp_home, path, started) VALUES (?, ?, ?, ?, ?, ?, ?)")
-          .run(run.id, run.session, run.age, run.home, run.ompHome, run.path, Date.now());
+        db.query("INSERT INTO run (id, session, age, home, omp_home, path, scope, base, started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(run.id, run.session, run.age, run.home, run.ompHome, run.path, JSON.stringify(run.scope), run.base, Date.now());
         // The start holds each scan until the scan's own process takes over.
         for (const kind of kinds) db.query("INSERT INTO scan (run, kind, pid, born) VALUES (?, ?, ?, ?)").run(run.id, kind, process.pid, since);
         return run.id;
@@ -118,22 +157,31 @@ export function openRecord(home: string) {
     },
     discard: (id: string) => { db.query("DELETE FROM run WHERE id = ?").run(id); },
     run,
-    /** Closes the list while its omp session is not open. A session that omp resumes under its id opens the list again. */
-    ownerOpen: (id: string, open: boolean) => {
+    /** Closes the list while its omp session is not open. A session that omp resumes under its id opens the list again. Returns whether the run is open. */
+    ownerOpen: (id: string, open: boolean): boolean => {
       if (open) db.query("UPDATE run SET ended = NULL WHERE id = ? AND ended IS NOT NULL").run(id);
       else db.query("UPDATE run SET ended = ? WHERE id = ? AND ended IS NULL").run(Date.now(), id);
+      return openId() === id;
     },
 
     scanStarted: (id: string, kind: Kind, pid: number) => { db.query("UPDATE scan SET pid = ?, born = ? WHERE run = ? AND kind = ?").run(pid, born(pid), id, kind); },
     scanProgress: (id: string, kind: Kind, done: number, total: number) => {
       db.query("UPDATE scan SET done = ?, total = ? WHERE run = ? AND kind = ?").run(done, total, id, kind);
     },
-    scanDone(id: string, kind: Kind, offers: Offer[], kept: Kept[]) {
+    /** Saves the whole list at once. The safe rows are confirmed in the same step, so Finish waits for them. */
+    scanDone(id: string, kind: Kind, offers: Offer[], kept: Kept[], base: string | null = null) {
       db.transaction(() => {
-        const item = db.query("INSERT INTO item (run, kind, key, proof, name, project, age_seconds, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        for (const row of offers) item.run(id, kind, row.key, row.proof, row.name, row.project, row.ageSeconds, row.size);
-        const group = db.query("INSERT INTO kept (run, kind, state, reason, count, size) VALUES (?, ?, ?, ?, ?, ?)");
-        for (const row of kept) group.run(id, kind, row.state, row.reason, row.count, row.size);
+        const item = db.query(`INSERT INTO item (run, kind, key, proof, name, project, age_seconds, size, state, automatic, remains, evidence)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+        for (const { as = "open", ...row } of offers) {
+          item.run(id, kind, row.key, row.proof, row.name, row.project, row.ageSeconds, row.size,
+            as === "safe" ? "confirmed" : as, as === "safe" ? 1 : 0, row.remains ?? null, row.evidence ? JSON.stringify(row.evidence) : null);
+        }
+        const group = db.query("INSERT INTO kept (run, kind, state, reason, count, size, name, word, detail, path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        for (const row of kept) {
+          group.run(id, kind, row.state, row.reason, row.count, row.size, row.name ?? null, row.word ?? null, row.detail ?? null, row.path ?? null);
+        }
+        if (base !== null) db.query("UPDATE run SET base = ? WHERE id = ?").run(base, id);
         db.query("UPDATE scan SET state = 'done' WHERE run = ? AND kind = ?").run(id, kind);
       }).immediate();
     },
@@ -142,18 +190,17 @@ export function openRecord(home: string) {
     },
     /** Settles the work of processes that are gone. The row in progress gets an unknown result, and the rows after it go back to the list. */
     settle(id: string) {
-      for (const { kind, pid, born } of db.query<ScanRow, [string]>("SELECT * FROM scan WHERE run = ? AND state = 'running' AND pid IS NOT NULL").all(id)) {
-        if (!alive(pid!, born)) this.scanFailed(id, kind, "The scan stopped before it finished.");
+      for (const { kind, state, pid, born } of db.query<ScanRow, [string]>("SELECT * FROM scan WHERE run = ?").all(id)) {
+        // The process of the checkout scan also deletes the safe checkouts.
+        const working = state === "running" || kind === "checkout" && deletes(id, "run");
+        if (!working || alive(pid, born)) continue;
+        if (state === "running") this.scanFailed(id, kind, "The scan stopped before it finished.");
+        else db.transaction(() => abandon(id, "run")).immediate();
       }
       const at = runRow(id);
-      if (!at || at.deleter === null || !deleting(id) || alive(at.deleter, at.deleter_born)) return;
-      db.transaction(() => {
-        // Another process can have settled this batch, and the user can have confirmed the next one.
-        if (runRow(id)?.batch !== at.batch) return;
-        db.query("UPDATE item SET state = 'unknown', ticked = 0, reason = ? WHERE run = ? AND state = 'deleting'")
-          .run("The deletion was stopped before it could save a result.", id);
-        db.query("UPDATE item SET state = 'open', batch = NULL WHERE run = ? AND state = 'confirmed'").run(id);
-      }).immediate();
+      if (!at || at.deleter === null || !deletes(id, "user") || alive(at.deleter, at.deleter_born)) return;
+      // Another process can have settled this batch, and the user can have confirmed the next one.
+      db.transaction(() => { if (runRow(id)?.batch === at.batch) abandon(id, "user"); }).immediate();
     },
 
     tick(id: string, rows: number[], on: boolean) {
@@ -166,23 +213,26 @@ export function openRecord(home: string) {
       return db.transaction(() => {
         const run = runRow(id);
         const ticked = db.query("SELECT 1 FROM item WHERE id = ? AND run = ? AND state = 'open' AND ticked = 1");
-        if (!run || run.finished !== null || run.ended !== null || deleting(id) || !rows.length || !rows.every(row => ticked.get(row, id))) return false;
+        if (!run || run.finished !== null || run.ended !== null || deletes(id, "user") || !rows.length || !rows.every(row => ticked.get(row, id))) return false;
         db.query("UPDATE run SET batch = ?, deleter = ?, deleter_born = ? WHERE id = ?").run(run.batch + 1, process.pid, since, id);
         const take = db.query("UPDATE item SET state = 'confirmed', batch = ? WHERE id = ?");
         for (const row of rows) take.run(run.batch + 1, row);
         return true;
       }).immediate();
     },
-    confirmed: (id: string, kind: Kind) =>
-      db.query<Confirmed, [string, string]>("SELECT id, key, proof FROM item WHERE run = ? AND kind = ? AND state = 'confirmed' ORDER BY size DESC, id").all(id, kind),
+    /** The rows that wait for deletion: those of the user's batch, or those that the run confirmed itself. */
+    confirmed: (id: string, kind: Kind, by: By = "user") =>
+      db.query<Confirmed, [string, string, number]>(`SELECT id, key, proof, evidence FROM item
+        WHERE run = ? AND kind = ? AND automatic = ? AND state = 'confirmed' ORDER BY size DESC, id`).all(id, kind, AUTOMATIC[by]),
     rowStarted: (row: number) => { db.query("UPDATE item SET state = 'deleting' WHERE id = ?").run(row); },
+    rowRemoved: (row: number) => { db.query("UPDATE item SET state = 'removed' WHERE id = ?").run(row); },
     rowSettled: (row: number, result: Result) => {
       db.query("UPDATE item SET state = ?, ticked = 0, reason = ?, freed = ?, failures = ? WHERE id = ?")
         .run(result.state, result.reason ?? null, result.freed ?? null, result.failures ? JSON.stringify(result.failures) : null, row);
     },
-    /** Gives rows whose deletion never started back to the list, still ticked. */
+    /** Gives back rows whose deletion never started. */
     reopen: (rows: number[]) => {
-      const update = db.query("UPDATE item SET state = 'open', batch = NULL WHERE id = ? AND state = 'confirmed'");
+      const update = db.query(`${REOPEN} AND id = ?`);
       db.transaction(() => { for (const row of rows) update.run(row); }).immediate();
     },
     addProblems: (id: string, problems: Failure[]) => {
@@ -192,7 +242,7 @@ export function openRecord(home: string) {
     /** Returns false while a deletion still runs, or a scan of an open run. */
     finish(id: string): boolean {
       return db.transaction(() => {
-        if (deleting(id) || runRow(id)?.ended === null && scanning(id)) return false;
+        if (deletes(id, "user") || deletes(id, "run") || runRow(id)?.ended === null && scanning(id)) return false;
         db.query("UPDATE run SET finished = ? WHERE id = ? AND finished IS NULL").run(Date.now(), id);
         return true;
       }).immediate();
@@ -204,15 +254,16 @@ export function openRecord(home: string) {
         const run = runRow(id);
         if (!run) return undefined;
         const scans = db.query<ScanRow, [string]>("SELECT * FROM scan WHERE run = ?").all(id);
-        const items = db.query<ItemRow, [string]>(`SELECT id, kind, state, ticked, name, project, age_seconds, size, batch, reason, freed, failures
-          FROM item WHERE run = ? ORDER BY batch DESC, size DESC, id`).all(id);
-        const kept = db.query<Kept & { kind: Kind }, [string]>("SELECT kind, state, reason, count, size FROM kept WHERE run = ? ORDER BY count DESC, reason").all(id);
+        const items = db.query<ItemRow, [string]>(`SELECT id, kind, state, ticked, automatic, name, project, age_seconds, size, batch, reason, freed, failures,
+          remains, iif(kind = 'checkout', key, NULL) AS path FROM item WHERE run = ? ORDER BY batch DESC, size DESC, id`).all(id);
+        const kept = db.query<Kept & { kind: Kind }, [string]>(`SELECT kind, state, reason, count, size, name, word, detail, path FROM kept
+          WHERE run = ? ORDER BY count DESC, iif(name IS NULL, reason, NULL), rowid`).all(id).map(present);
         return {
           run: run.id, age: run.age, started: Math.floor(run.started / 1000), finished: run.finished !== null, ended: run.ended !== null, batch: run.batch,
-          deleting: items.some(({ state }) => state === "confirmed" || state === "deleting"),
+          deleting: deletes(id, "user"),
           scans: Object.fromEntries(scans.map(({ kind, state, done, total, error }) => [kind, present({ state, done, total, error })])),
-          rows: items.map(({ ticked, failures, ...item }) => ({
-            ...present(item), kind: item.kind, state: item.state, ticked: ticked === 1, ...(failures ? { failures: JSON.parse(failures) as Failure[] } : {}),
+          rows: items.map(({ ticked, automatic, failures, ...item }) => ({
+            ...present(item), kind: item.kind, state: item.state, ticked: ticked === 1, automatic: automatic === 1, ...(failures ? { failures: JSON.parse(failures) as Failure[] } : {}),
           })),
           kept, problems: JSON.parse(run.problems) as Failure[],
         };

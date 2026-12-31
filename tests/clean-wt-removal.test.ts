@@ -315,3 +315,24 @@ test("a retained task workspace on a mount backend stays uncertain, because only
   expect(c.verdict).toBe("uncertain");
   expect(c.reasons.join(" ")).toContain("native teardown");
 });
+
+test("with --await-save a removal starts only after the caller saved the result before it", async () => {
+  const paths = ["wt-a", "wt-b"].map((name) => linkedWorktree(name));
+  const listed = inventory();
+  expect(cleanWt(["inventory", "--await-save"]).stderr).toContain("--await-save requires remove");
+  const child = Bun.spawn(["bun", SCRIPT, "remove", "--await-save", "--base", fixture.base, "--sessions", fixture.sessions, ...paths.map((path) => `${path}=${listed[path].fingerprint}`)], {
+    cwd: fixture.repo, env: fixture.env(), stdin: "pipe", stdout: "pipe", stderr: "pipe",
+  });
+  const reader = child.stderr.getReader();
+  const result = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value));
+  expect(await result()).toMatchObject({ phase: "result", outcome: "removed", item: { path: paths[0] } });
+  await Bun.sleep(300);
+  expect(paths.map((path) => existsSync(path))).toEqual([false, true]);
+  child.stdin.write("\n");
+  child.stdin.flush();
+  expect(await result()).toMatchObject({ phase: "result", outcome: "removed", item: { path: paths[1] } });
+  child.stdin.write("\n");
+  child.stdin.flush();
+  expect(JSON.parse(await new Response(child.stdout).text()).removed).toHaveLength(2);
+  expect(await child.exited).toBe(0);
+});

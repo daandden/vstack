@@ -1,30 +1,34 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Subprocess } from "bun";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { cleanupCheckouts } from "./support/cleanup-checkouts.ts";
 import { writeExecutable } from "./support/executable.ts";
-import { ENV as BASE_ENV } from "./support/fixture.ts";
-import { holdSessionLease, installFakeOmp, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
+import { ENV as BASE_ENV, git } from "./support/fixture.ts";
+import { FAKE_OMP, holdSessionLease, installFakeOmp, installFixtureLsof, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
 
 const SKILLS = join(import.meta.dir, "..", "plugin", "skills");
 const CLEANUP = join(SKILLS, "vstack-clean", "scripts", "cleanup-run.ts");
 const CLEAN = join(SKILLS, "vstack-tmp", "scripts", "clean.ts");
 const FAULT = join(import.meta.dir, "support", "cleanup-fault.ts");
+const FAKE_OVNFS = join(import.meta.dir, "support", "fake-ovnfs.ts");
 const DAY = 86_400_000;
 const WITNESS = "019abcde-1234-7abc-8def-000000000001";
 const OTHER = "019abcde-1234-7abc-8def-00000000000a";
 const READY = [{ id: "vstack-clean", status: "ready", window: true, blocks: [{ id: "popup" }, { id: "window" }] }];
 
 type Row = {
-  id: number; kind: string; state: string; ticked: boolean; name: string; project: string;
+  id: number; kind: string; state: string; ticked: boolean; automatic: boolean; name: string; project: string; path?: string; remains?: string;
   age_seconds: number; size: number; reason?: string; freed?: number; failures?: { path: string; reason: string }[];
 };
 type View = {
   gone?: boolean; refused?: string; finished?: boolean; ended?: boolean; deleting?: boolean;
   scans: Record<string, { state: string; done?: number; total?: number; error?: string }>;
-  rows: Row[]; kept: { state: string; reason: string; count: number }[];
+  rows: Row[]; kept: { kind: string; state: string; reason: string; count: number; name?: string; word?: string; detail?: string }[];
 };
+
+const OVNFS = `'${process.execPath}' '${FAKE_OVNFS}'`;
 
 let dir: string;
 let home: string;
@@ -42,6 +46,13 @@ beforeEach(async () => {
   mkdirSync(scratch, { recursive: true });
   const bin = join(dir, "bin");
   installFakeOmp(bin);
+  installFixtureLsof(bin, dir);
+  // Without this stand-in a scan would reach the real ovnfs daemon of the user who runs the tests.
+  mkdirSync(join(dir, "ovnfs"));
+  writeExecutable(join(bin, "ovnfs"), "sh", `exec ${OVNFS} "$@"`);
+  const archive = join(home, ".omp", "agent", "sessions", "project", `2026-12-01T00-00-00-000Z_${WITNESS}.jsonl`);
+  mkdirSync(dirname(archive), { recursive: true });
+  writeFileSync(archive, `${JSON.stringify({ type: "session", version: 3, id: WITNESS, cwd: dir })}\n`);
   ternLog = join(dir, "tern.log");
   writeFileSync(ternLog, "");
   writeExecutable(join(bin, "tern"), "sh", `echo "$*" >> '${ternLog}'
@@ -51,6 +62,7 @@ printf '{"blocks":[]}'`);
   env = {
     ...BASE_ENV, PATH: `${bin}:${BASE_ENV.PATH}`, HOME: home, PI_SESSION_ID: WITNESS, TERN_PANE: "7",
     TERN_EXE: join(bin, "tern"), FAKE_TERN_PLUGINS: JSON.stringify({ plugins: READY }), FAKE_TERN_OPEN_FAILS: "",
+    FAKE_OVNFS_ROOT: join(dir, "ovnfs"), FAKE_GIT: Bun.which("git")!,
   };
   witness = await holdSessionLease(WITNESS, { home });
 });
@@ -130,10 +142,11 @@ const listed = (view: View) => view.scans?.["old-file"]?.state === "done";
 const row = (view: View, name: string) => view.rows.find(item => item.name === name)!;
 const states = (view: View) => Object.fromEntries(view.rows.map(item => [item.name, [item.state, item.ticked]]));
 /** The detached process of one job of a run. */
-function jobPid(job: "scan" | "delete", run: string) {
+function jobPid(job: "scan" | "delete", run: string, kind = "") {
   const out = Bun.spawnSync(["ps", "-axww", "-o", "pid=,args="]).stdout.toString();
-  return Number(out.split("\n").find(line => line.includes(CLEANUP) && line.includes(` ${job} ${run}`))!.trim().split(" ")[0]);
+  return Number(out.split("\n").find(line => line.includes(CLEANUP) && line.includes(` ${job} ${run} ${kind}`))!.trim().split(" ")[0]);
 }
+const scanned = (view: View) => listed(view) && view.scans["checkout"]?.state === "done";
 const settled = (view: View) => listed(view) && !view.deleting && view.rows.some(item => item.state !== "open");
 
 test.skipIf(process.platform === "win32")("start opens the window beside its pane and offers old files unticked, without a delete proof", async () => {
@@ -459,8 +472,187 @@ test.skipIf(process.platform === "win32")("a killed scan fails in the window, an
   await Bun.sleep(300);
   starting.kill("SIGKILL");
   await starting.exited;
-  process.kill(jobPid("scan", run), "SIGKILL");
-  await window.until(view => view.scans?.["old-file"]?.state === "failed");
+  for (const kind of ["old-file", "checkout"]) process.kill(jobPid("scan", run, kind), "SIGKILL");
+  await window.until(view => ["old-file", "checkout"].every(kind => view.scans?.[kind]?.state === "failed"));
   window.send({ do: "finish" });
   await window.until(view => view.finished === true);
 });
+
+/** The checkouts of the shared fixture, in the base that omp uses without a setting. */
+function checkouts() {
+  const made = cleanupCheckouts({
+    dir, base: join(home, ".omp", "wt"), bin: join(dir, "bin"), ovnfs: OVNFS,
+    open(source, name) {
+      const done = Bun.spawnSync([process.execPath, FAKE_OVNFS, "--json", "new", source, "--name", name], { cwd: dir, env, stdout: "pipe", stderr: "pipe" });
+      if (done.exitCode !== 0) throw new Error(done.stderr.toString());
+      return JSON.parse(done.stdout.toString()).checkout.path as string;
+    },
+  });
+  stops.push(made.stop);
+  return made;
+}
+const stops: (() => Promise<void>)[] = [];
+afterEach(async () => { for (const stop of stops.splice(0)) await stop(); });
+const checkout = (view: View, path: string) => view.rows.find(item => item.path === path)!;
+
+test.skipIf(process.platform === "win32")("deletes only proven safe checkouts, checks the removals, and says why the others stay", async () => {
+  const made = checkouts();
+  record("shop-a1b2c3", "old", 5, 30);
+  const started = await start();
+  expect(started.stderr).toBe("");
+  expect(started.json!.message).toBe("1 old file row waits for you in the window beside this. 2 proven safe checkouts were deleted. 2 proven safe checkouts have another result, which the window shows. 2 checkouts with leftover work stay.");
+
+  const window = follow(started.json!.run);
+  const view = await window.until(scanned);
+  for (const path of Object.values(made.safe)) expect(checkout(view, path)).toMatchObject({ state: "deleted", automatic: true });
+  expect(checkout(view, made.lateEdit)).toMatchObject({ state: "skipped", name: "late-edit", reason: "It changed after the scan" });
+  expect(checkout(view, made.cameBack)).toMatchObject({ state: "unknown", reason: "It is still listed as a checkout" });
+  expect(made.missing([made.safe.worktree, made.safe.ovnfs, made.lateEdit])).toEqual(Object.values(made.safe));
+  expect(readFileSync(join(made.lateEdit, "late.txt"), "utf8")).toBe("edit\n");
+  expect(made.missing(made.protected)).toEqual([]);
+  expect(git(made.repo, "branch", "--list", "feat/review-fix").trim()).toBe("feat/review-fix");
+
+  expect(view.rows.filter(item => item.state === "unchecked")).toMatchObject([
+    { kind: "checkout", name: "half-done", project: "shop", ticked: false, remains: "1 changed, 1 new" },
+    { kind: "checkout", name: "only-notes", project: "shop", ticked: false, remains: "2 new files" },
+  ]);
+  const kept = (state: string) => view.kept.filter(group => group.state === state);
+  expect(kept("unique")).toMatchObject([
+    { name: "impl-516", word: "3 branches", reason: "feat/diagram-drawer and 2 more", detail: "feat/diagram-drawer, feat/shared-state, feat/zoom" },
+    { name: "tame-alpaca", word: "1 branch", reason: "fix/stream-retry" },
+    { name: "no-branch", word: "No branch", reason: "Commits without a branch" },
+  ]);
+  expect(kept("in-use")).toMatchObject([
+    { name: "build-api", word: "omp task", reason: "Task BuildApi is running" },
+    { name: "landing-page", word: "Open pane", reason: "A shell is open in it" },
+    { name: "dev-server", word: "Process", reason: "sleep runs in it" },
+  ]);
+  expect(kept("withheld")).toMatchObject([
+    { reason: "Record without a checkout", count: 3 },
+    { reason: "Named or verifier checkout", count: 1 },
+    { reason: "Other checkouts are based on it", count: 1 },
+  ]);
+  expect(started.stdout + JSON.stringify(view)).not.toMatch(/v1:(discovery|targeted):/);
+
+  const unchecked = view.rows.filter(item => item.state === "unchecked").map(item => item.id);
+  window.send({ do: "tick", rows: unchecked, on: true });
+  window.send({ do: "delete", rows: unchecked });
+  await window.until(later => /Nothing was deleted/.test(later.refused ?? ""));
+  expect(made.missing([...made.leftover])).toEqual([]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("old files can go while the checkout scan runs, and a closed window stops neither that scan nor the safe deletions", async () => {
+  const made = checkouts();
+  const old = record("shop-a1b2c3", "old", 5, 30);
+  writeFileSync(made.hold, "");
+  const starting = start();
+  let run: string | undefined;
+  while (!run) {
+    run = /clean-window\/7\/(\w+)/.exec(readFileSync(ternLog, "utf8"))?.[1];
+    await Bun.sleep(20);
+  }
+  const window = follow(run);
+  const early = await window.until(listed);
+  expect(early.scans["checkout"]!.state).toBe("running");
+  const { id } = row(early, "old");
+  window.send({ do: "tick", rows: [id], on: true });
+  window.send({ do: "delete", rows: [id] });
+  const done = await window.until(settled);
+  expect(done.scans["checkout"]!.state).toBe("running");
+  expect(row(done, "old").state).toBe("deleted");
+  expect(existsSync(old)).toBe(false);
+  window.send({ do: "finish" });
+  await window.until(view => /Finish waits/.test(view.refused ?? ""));
+  expect(made.missing(Object.values(made.safe))).toEqual([]);
+
+  window.close();
+  await window.exited;
+  rmSync(made.hold);
+  expect((await starting).json!.message).toContain("proven safe checkouts were deleted");
+  expect(made.missing([...Object.values(made.safe), ...made.protected])).toEqual(Object.values(made.safe));
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a failed checkout scan shows its error, deletes nothing, and leaves the old files to the user", async () => {
+  const made = checkouts();
+  const old = record("shop-a1b2c3", "old", 5, 30);
+  const { json } = await start([], { VSTACK_CLEAN_WT_READER_WIDTH: "0" });
+  expect(json!.message).toBe("The checkout scan failed. The window beside this shows why. 1 old file row waits for you in the window beside this. Nothing was deleted.");
+  const window = follow(json!.run);
+  const view = await window.until(listed);
+  expect(view.scans["checkout"]).toMatchObject({ state: "failed", error: expect.stringContaining("VSTACK_CLEAN_WT_READER_WIDTH") });
+  expect(made.missing([...Object.values(made.safe), ...made.protected])).toEqual([]);
+  window.send({ do: "tick", rows: [row(view, "old").id], on: true });
+  window.send({ do: "delete", rows: [row(view, "old").id] });
+  await window.until(settled);
+  expect(existsSync(old)).toBe(false);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a deletion uses the omp and ovnfs directories of the scan, not those of the window", async () => {
+  sessionScratch("019abcde-1234-7abc-8def-000000000002");
+  const log = join(dir, "omp.log");
+  writeExecutable(join(dir, "bin", "omp"), "sh", `[ "$1" != session ] || echo "$OMP_WORKTREE_DIR|$PI_CODING_AGENT_DIR|$OVNFS_STATE|\${OVNFS_MOUNT-unset}|$PI_SESSION_ID" >> '${log}'
+exec '${process.execPath}' '${FAKE_OMP}' "$@"`);
+  const agent = join(home, ".omp", "agent"), base = join(dir, "wt"), state = join(dir, "state");
+  const { json } = await start([], { OMP_WORKTREE_DIR: base, PI_CODING_AGENT_DIR: agent, OVNFS_STATE: state });
+  const scan = readFileSync(log, "utf8").trim().split("\n");
+  writeFileSync(log, "");
+  const window = follow(json!.run, {
+    OMP_WORKTREE_DIR: "/elsewhere/wt", PI_CODING_AGENT_DIR: "/elsewhere/agent", OVNFS_STATE: "/elsewhere/state", OVNFS_MOUNT: "/elsewhere/mount", PI_SESSION_ID: "other",
+  });
+  const { id } = (await window.until(listed)).rows[0]!;
+  window.send({ do: "tick", rows: [id], on: true });
+  window.send({ do: "delete", rows: [id] });
+  await window.until(settled);
+  const expected = [`${base}|${agent}|${state}|unset|${WITNESS}`];
+  expect([...new Set(scan)]).toEqual(expected);
+  expect([...new Set(readFileSync(log, "utf8").trim().split("\n"))]).toEqual(expected);
+});
+
+/** Runs `script` in front of each removal of a linked worktree. `$n` counts them. */
+function beforeWorktreeRemoval(script: string) {
+  const bin = join(dir, "bin"), counter = join(dir, "removals");
+  renameSync(join(bin, "git"), join(bin, "fixture-git"));
+  writeExecutable(join(bin, "git"), "sh", `case " $* " in *" worktree remove "*) echo >> '${counter}'; n=$(wc -l < '${counter}' | tr -d ' '); ${script};; esac
+exec '${join(bin, "fixture-git")}' "$@"`);
+}
+const STOPPED = "The cleanup stopped before it reached this one";
+
+test.skipIf(process.platform === "win32")("the end of the omp session stops the deletion of safe checkouts after the row in progress", async () => {
+  const made = checkouts();
+  beforeWorktreeRemoval(`[ "$n" != 1 ] || kill ${witness.pid}`);
+  const { json } = await start();
+  const view = await follow(json!.run).until(later => scanned(later) && later.ended === true);
+  const safe = view.rows.filter(item => item.automatic);
+  const skipped = safe.filter(item => item.state === "skipped");
+  expect(safe).toHaveLength(4);
+  expect(readFileSync(join(dir, "removals"), "utf8")).toBe("\n");
+  expect(skipped.length).toBeGreaterThan(0);
+  expect(skipped.map(item => item.reason)).toEqual(skipped.map(() => STOPPED));
+  expect(made.missing(skipped.map(item => item.path!))).toEqual([]);
+  expect(made.missing(made.protected)).toEqual([]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a killed deletion of safe checkouts leaves unknown results for the started rows and repeats nothing", async () => {
+  const made = checkouts();
+  const release = join(dir, "release");
+  beforeWorktreeRemoval(`if [ "$n" = 2 ]; then until [ -e '${release}' ] || [ ! -d '${dir}' ]; do sleep 0.05; done; exit 1; fi`);
+  const starting = start();
+  let run: string | undefined;
+  while (!(run = /clean-window\/7\/(\w+)/.exec(readFileSync(ternLog, "utf8"))?.[1])) await Bun.sleep(20);
+  const window = follow(run);
+  while (!existsSync(join(dir, "removals")) || readFileSync(join(dir, "removals"), "utf8").length < 2) await Bun.sleep(20);
+  const busy = await window.until(view => view.rows?.some(item => item.state === "removed") && view.rows.some(item => item.state === "deleting"));
+  const started = busy.rows.filter(item => ["removed", "deleting"].includes(item.state)).map(item => item.id);
+  window.send({ do: "finish" });
+  await window.until(view => /Finish waits/.test(view.refused ?? ""));
+  process.kill(jobPid("scan", run, "checkout"), "SIGKILL");
+  const done = await window.until(view => view.rows?.filter(item => item.automatic).every(item => !["confirmed", "deleting", "removed"].includes(item.state)));
+  writeFileSync(release, "");
+  const others = done.rows.filter(item => item.automatic && !started.includes(item.id));
+  expect(done.rows.filter(item => started.includes(item.id)).map(item => item.state)).toEqual(started.map(() => "unknown"));
+  expect(others.map(item => [item.state, item.reason])).toEqual(others.map(() => ["skipped", STOPPED]));
+  expect(made.missing(others.map(item => item.path!))).toEqual([]);
+  expect((await starting).json!.message).toContain("4 proven safe checkouts have another result, which the window shows.");
+  window.send({ do: "finish" });
+  await window.until(view => view.finished === true);
+}, 60_000);

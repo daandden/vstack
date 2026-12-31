@@ -31,6 +31,7 @@ try {
       source: { type: "string", multiple: true },
       verify: { type: "string" },
       progress: { type: "boolean" },
+      "await-save": { type: "boolean" },
     },
   });
 } catch (e) {
@@ -46,6 +47,7 @@ if (values.verify !== undefined && (command !== "inventory" || values.target || 
 if (command === "remove" && (values.target || values["prepare-source"] || values["source-facts"])) usage("integration evidence options belong to inventory");
 if (values.target && (!(values["source-facts"] || values.source) || values["prepare-source"])) usage("--target requires --source-facts or --source and cannot accompany --prepare-source");
 if (values["source-facts"] && !values.target) usage("--source-facts requires --target");
+if (values["await-save"] && command !== "remove") usage("--await-save requires remove");
 if (values.source && command === "inventory" && !values.target) usage("--source requires --target or remove");
 
 function run(cmd: string[], cwd?: string, env?: Record<string, string | undefined>): { code: number; out: string; err: string } {
@@ -1599,7 +1601,9 @@ function unavailableTarget(path: string, entry = path): string {
 }
 
 function print(v: unknown) {
-  process.stdout.write(`${JSON.stringify(v, null, 2)}\n`);
+  return new Promise<void>((done, fail) => {
+    process.stdout.write(`${JSON.stringify(v, null, 2)}\n`, (error) => error ? fail(error) : done());
+  });
 }
 
 function refreshRemoteDefault(path: string): { commonDir: string; fact: RemoteFact } | undefined {
@@ -1723,6 +1727,7 @@ async function retireWrapper(c: Checkout): Promise<WrapperOutcome> {
 async function removeAll() {
   if (positionals.length < 2) usage("remove needs at least one <path>=<fingerprint>");
   const approved = new Set((values.approve ?? []).map((p) => realpath(p) || resolve(p)));
+  const reporting = values["await-save"] ? "await-save" : values.progress;
   const targetPaths = new Set<string>();
   const targets = positionals.slice(1).map((arg) => {
     const at = arg.lastIndexOf("=");
@@ -1751,7 +1756,7 @@ async function removeAll() {
     if (!t.entry || blocker || sourceRefusals.has(t.path)) {
       const reason = !t.entry || missingPath(t.path) ? unavailableTarget(t.path, t.entry) : blocker ?? sourceRefusals.get(t.path)!;
       progress("remove", { stage: "skipped", path: t.path, blocker: reason });
-      await recordResult(values.progress, "skipped", skipped, { path: t.path, reason });
+      await recordResult(reporting, "skipped", skipped, { path: t.path, reason });
       continue;
     }
     let inspection: Inspection = discoveryInspection;
@@ -1785,7 +1790,7 @@ async function removeAll() {
     if (c) reason ??= lateUse(c);
     if (reason || !c) {
       progress("remove", { stage: "skipped", path: t.path, blocker: reason });
-      await recordResult(values.progress, "skipped", skipped, { path: t.path, reason: reason! });
+      await recordResult(reporting, "skipped", skipped, { path: t.path, reason: reason! });
       continue;
     }
     let method: string;
@@ -1826,10 +1831,10 @@ async function removeAll() {
       if (!missingPath(c.entry)) throw new Error("the directory's absence could not be verified after removal");
       wrapper = c.wrapper && await retireWrapper(c).catch((error): WrapperOutcome => ({ entry: c.wrapper!.entry, outcome: "failed", error: String(error) }));
     } catch (e) {
-      await recordResult(values.progress, "failed", failed, { path: c.path, error: (e as Error).message });
+      await recordResult(reporting, "failed", failed, { path: c.path, error: (e as Error).message });
       continue;
     }
-    await recordResult(values.progress, "removed", removed, { path: c.path, method, ...(wrapper ? { wrapper } : {}) });
+    await recordResult(reporting, "removed", removed, { path: c.path, method, ...(wrapper ? { wrapper } : {}) });
   }
   return { removed, skipped, failed };
 }
@@ -2000,7 +2005,11 @@ if (values.verify !== undefined) {
 }
 
 refreshLocalCheckoutEvidence();
-if (command === "remove") print(await removeAll());
+if (command === "remove") {
+  await print(await removeAll());
+  // An open stdin would keep the process alive.
+  if (values["await-save"]) process.exit(0);
+}
 else if (values["prepare-source"]) {
   const source_facts = [...new Set(values["prepare-source"].map((p) => realpath(p) || resolve(p)))].map((source_git_dir) => {
     const fact = remoteDefault(source_git_dir);

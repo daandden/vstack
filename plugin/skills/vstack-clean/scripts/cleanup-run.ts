@@ -5,12 +5,16 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
+import { removeCheckouts, scanCheckouts } from "./checkouts.ts";
 import { deleteOldFiles, scanOldFiles } from "./old-files.ts";
-import { ownerIsOpen } from "./owner.ts";
-import { openRecord, type Run, type RunRecord } from "./record.ts";
+import { runIsOpen } from "./owner.ts";
+import { openRecord, type Kind, type Run, type RunRecord } from "./record.ts";
+import { conditions, currentScope } from "./scope.ts";
 
 const USAGE = `usage: bun cleanup-run.ts [--home <dir>] start [--age <age>]
        bun cleanup-run.ts [--home <dir>] follow <run>`;
+const SCANS: Record<Kind, (record: RunRecord, run: Run) => Promise<void>> = { checkout: scanCheckouts, "old-file": scanOldFiles };
+const KINDS = Object.keys(SCANS) as Kind[];
 const AGE = /^(\d+)([hdw]?)$/;
 const OWNER_POLL_MS = 3_000;
 /** The exit code of a delete whose rows were no longer the ones in the list. */
@@ -21,12 +25,11 @@ function usage(message: string): never {
   process.exit(2);
 }
 
-/** A process of its own session. Closing the window or stopping the agent's command does not end it. An omp that quits still ends the scan it started. */
-function detach(run: Run, job: "scan" | "delete", rows: number[] = []): ChildProcess & { pid: number } {
-  const child = spawn(process.execPath, [import.meta.filename, "--home", run.home, job, run.id, ...rows.map(String)], {
-    cwd: run.home, env: { ...process.env, HOME: run.home, PATH: run.path }, detached: true, stdio: "ignore",
+/** A process of its own session. Closing the window or stopping the agent's command does not end it. An omp that quits still ends the scans it started. */
+function detach(run: Run, job: "scan" | "delete", args: (Kind | number)[]): ChildProcess & { pid: number } {
+  const child = spawn(process.execPath, [import.meta.filename, "--home", run.home, job, run.id, ...args.map(String)], {
+    cwd: run.home, env: conditions(run), detached: true, stdio: "ignore",
   });
-  child.unref();
   if (child.pid === undefined) throw new Error(`could not start the ${job}`);
   return child as ChildProcess & { pid: number };
 }
@@ -66,15 +69,27 @@ const hours = (age: string) => {
 
 type View = NonNullable<ReturnType<RunRecord["view"]>>;
 
-function waiting(view: View, where: string) {
-  const open = view.rows.filter(row => row.state === "open").length;
-  return open ? `${plural(open, "old file row")} ${open === 1 ? "waits" : "wait"} for you ${where}.` : "Nothing needs you.";
+/** What the scans and the run's own deletions left, and what waits for the user `where` the window is. */
+function summary({ rows, scans }: View, where: string): string {
+  const count = (accept: (row: View["rows"][number]) => boolean) => rows.filter(accept).length;
+  const failed = KINDS.filter(kind => scans[kind]!.state === "failed");
+  const open = count(({ state }) => state === "open"), unchecked = count(({ state }) => state === "unchecked");
+  const deleted = count(({ automatic, state }) => automatic && state === "deleted"), stayed = count(({ automatic, state }) => automatic && state !== "deleted");
+  const said = failed.map(kind => `The ${kind === "checkout" ? "checkout" : "old file"} scan failed. The window beside this shows why.`);
+  if (open) said.push(`${plural(open, "old file row")} ${open === 1 ? "waits" : "wait"} for you ${where}.`);
+  else if (!failed.length) said.push("Nothing needs you.");
+  if (deleted) said.push(`${plural(deleted, "proven safe checkout")} ${deleted === 1 ? "was" : "were"} deleted.`);
+  else if (failed.length && rows.every(({ state }) => state === "open" || state === "unchecked")) said.push("Nothing was deleted.");
+  if (stayed) said.push(`${plural(stayed, "proven safe checkout")} ${stayed === 1 ? "has" : "have"} another result, which the window shows.`);
+  if (unchecked) said.push(`${plural(unchecked, "checkout")} with leftover work ${unchecked === 1 ? "stays" : "stay"}.`);
+  return said.join(" ");
 }
 
 function reopened(view: View, typed: string | undefined) {
-  const scan = view.scans["old-file"]!.state;
-  const now = scan === "running" ? "It is still scanning." : scan === "failed" ? "Its old file scan failed, and the window shows why."
-    : view.deleting ? "It is deleting the rows you confirmed." : waiting(view, "there");
+  const now = Object.values(view.scans).some(scan => scan.state === "running") ? "It is still scanning."
+    : view.deleting ? "It is deleting the rows you confirmed."
+    : view.rows.some(({ state }) => ["confirmed", "deleting", "removed"].includes(state)) ? "It is deleting the proven safe checkouts."
+    : summary(view, "there");
   const age = typed && hours(typed) !== hours(view.age)
     ? ` It lists files of ${view.age} or older, not ${typed}. Finish it to start with another age.` : "";
   return `The open cleanup is back in the window beside this. ${now}${age}`;
@@ -86,8 +101,8 @@ async function takeRun(record: RunRecord, wanted: Run): Promise<Run> {
     const last = record.unfinished();
     // The session that starts cleanup is open itself.
     if (last?.session === wanted.session) record.ownerOpen(last.id, true);
-    else if (last) await ownerIsOpen(record, last, wanted.session);
-    const id = record.begin(wanted, ["old-file"]);
+    else if (last) await runIsOpen(record, last, wanted.session);
+    const id = record.begin(wanted, KINDS);
     const run = id === undefined ? undefined : record.run(id);
     if (run) return run;
     // A closed run still deletes its last row.
@@ -105,7 +120,9 @@ async function start(home: string, typed: string | undefined) {
   if (!session) throw new Error("it needs the omp session that starts it, and PI_SESSION_ID is not set");
   requireWindow();
 
-  const wanted: Run = { id: randomBytes(8).toString("hex"), session, age, home, ompHome: home, path: process.env.PATH ?? "" };
+  const wanted: Run = {
+    id: randomBytes(8).toString("hex"), session, age, home, ompHome: home, path: process.env.PATH ?? "", scope: currentScope(), base: null,
+  };
   const record = openRecord(home);
   const run = await takeRun(record, wanted);
   if (run.id !== wanted.id) {
@@ -122,19 +139,17 @@ async function start(home: string, typed: string | undefined) {
     record.discard(run.id);
     throw error;
   }
-  record.scanStarted(run.id, "old-file", detach(run, "scan").pid);
-
-  for (;;) {
-    record.settle(run.id);
-    const view = record.view(run.id);
-    const scan = view?.scans["old-file"];
-    if (scan?.state === "running") { await Bun.sleep(200); continue; }
-    const message = !view || !scan ? "Another start replaced this cleanup."
-      : scan.state === "failed" ? "The old file scan failed. The window beside this shows why. Nothing was deleted."
-      : waiting(view, "in the window beside this");
-    process.stdout.write(`${JSON.stringify({ run: run.id, message })}\n`);
-    return;
-  }
+  await Promise.all(KINDS.map(kind => {
+    const scan = detach(run, "scan", [kind]);
+    // The process of the checkout scan also deletes the proven safe checkouts.
+    const exited = new Promise<void>(done => { scan.once("exit", () => done()); });
+    record.scanStarted(run.id, kind, scan.pid);
+    return exited;
+  }));
+  record.settle(run.id);
+  const view = record.view(run.id);
+  const message = view ? summary(view, "in the window beside this") : "Another start replaced this cleanup.";
+  process.stdout.write(`${JSON.stringify({ run: run.id, message })}\n`);
 }
 
 type Command = { do: "tick"; rows: number[]; on: boolean } | { do: "delete"; rows: number[] } | { do: "finish" };
@@ -158,7 +173,7 @@ async function follow(record: RunRecord, id: string) {
   const obey = (command: Command) => {
     if (command.do === "tick") return record.tick(id, command.rows, command.on);
     if (command.do === "finish") {
-      if (!record.finish(id)) say({ refused: "Finish waits until the scan and the deletion are done." });
+      if (!record.finish(id)) say({ refused: "Finish waits until the scans and the deletion are done." });
       return;
     }
     const refuse = () => say({ refused: "The list changed after you opened the confirm step. Nothing was deleted." });
@@ -170,7 +185,7 @@ async function follow(record: RunRecord, id: string) {
   /** Closes the list while its omp session is not open. While omp cannot answer, the list stays as it is. */
   const watchOwner = async (run: Run) => {
     for (;;) {
-      await ownerIsOpen(record, run).then(show, () => {});
+      await runIsOpen(record, run).then(show, () => {});
       await Bun.sleep(OWNER_POLL_MS);
     }
   };
@@ -203,9 +218,9 @@ try {
 } catch (error) {
   usage((error as Error).message);
 }
-const { values, positionals: [command, id, ...extra] } = parsed;
+const { values, positionals: [command, id, ...rest] } = parsed;
 const home = resolve(values.home ?? (process.env.HOME || homedir()));
-if (extra.length && command !== "delete" || (command === "start") !== (id === undefined)) usage("wrong arguments");
+if ((command === "start") !== (id === undefined) || (command === "scan" ? rest.length !== 1 || !KINDS.includes(rest[0] as Kind) : command !== "delete" && rest.length)) usage("wrong arguments");
 
 if (command === "start") {
   try {
@@ -219,9 +234,10 @@ if (command === "start") {
 } else if (command === "scan" || command === "delete") {
   const record = openRecord(home);
   const run = record.run(id!);
-  if (run && command === "scan") await scanOldFiles(record, run);
+  if (run && command === "scan") await SCANS[rest[0] as Kind](record, run);
   if (command === "delete") {
-    if (!run || !record.confirm(run.id, extra.map(Number))) process.exit(REFUSED);
+    if (!run || !record.confirm(run.id, rest.map(Number))) process.exit(REFUSED);
+    await removeCheckouts(record, run, record.confirmed(run.id, "checkout"));
     await deleteOldFiles(record, run, record.confirmed(run.id, "old-file"));
   }
 } else {

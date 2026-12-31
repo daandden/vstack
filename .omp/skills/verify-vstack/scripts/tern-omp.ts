@@ -26,9 +26,10 @@ if (process.env.TERN_VERIFY_HOME !== home || realpathSync(home) !== home ||
 const checkout = resolve(import.meta.dir, "../../../..");
 const project = join(data, "project");
 if (!existsSync(project)) mkdirSync(project);
-const omp = Bun.which("omp"), tern = Bun.which("tern");
+const omp = Bun.which("omp"), tern = Bun.which("tern"), ovnfs = Bun.which("ovnfs");
 if (!omp || !tern) throw new Error("omp and tern must be on PATH");
-const path = [...new Set([process.execPath, omp, tern].map(dirname)), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
+// `omp-bin` holds the stand-ins that a fixture gives to a real omp.
+const path = [join(data, "omp-bin"), ...new Set([process.execPath, omp, tern, ...ovnfs ? [ovnfs] : []].map(dirname)), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
 
 const link = Bun.spawnSync([omp, "plugin", "link", join(checkout, "plugin")], {
   cwd: project, env: { PATH: path, HOME: home, TERM: "dumb" }, stdout: "pipe", stderr: "pipe",
@@ -41,7 +42,9 @@ writeFileSync(join(home, ".omp", "agent", "config.yml"), "setupVersion: 3\n");
 // tern-verify restart refuses such a run, because Tern would resume this omp with the real home.
 writeFileSync(join(data, "omp-started"), "");
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-const command = `cd ${quote(project)} && env HOME=${quote(home)} PATH=${quote(path)} ${quote(omp)} --no-title --model stub/stub-model`;
+// The driven skill can delete ovnfs checkouts, so it gets the daemon of the run's fixture and never the shared one.
+const daemon = `OVNFS_STATE=${quote(join(data, "ov/s"))} OVNFS_MOUNT=${quote(join(data, "ov/m"))}`;
+const command = `cd ${quote(project)} && env HOME=${quote(home)} ${daemon} PATH=${quote(path)} ${quote(omp)} --no-title --model stub/stub-model`;
 const typed = Bun.spawnSync([join(import.meta.dir, "tern-verify"), "tern", run, "run", pane, command], { stdout: "pipe", stderr: "pipe" });
 if (typed.exitCode !== 0) throw new Error(`tern run failed: ${typed.stderr}`);
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => {
