@@ -204,6 +204,14 @@ _Avoid_: temp files, artifacts, tmp output
 Scratch of a running omp session that the run owning it has marked as no longer needed, such as a superseded attempt's output. vstack-clean can offer it before the session's other Scratch ages out.
 _Avoid_: stale Scratch, dead attempt, obsolete output
 
+**Cleanup run**:
+One pass of vstack-clean over unused checkouts and old Scratch, from its scans until the user finishes it or its omp session ends. The agent, its investigators, and the Cleanup window share its one list.
+_Avoid_: cleanup session, cleanup job, inventory run
+
+**Cleanup window**:
+The Tern pane beside omp where the user ticks and deletes the rows of a Cleanup run.
+_Avoid_: cleanup popup, cleanup tab, cleanup picker
+
 **Flow**:
 Related vstack work on one change, tracker item, or topic across one or more skill runs. A standalone explanation can start a flow without a grill or a tracker item.
 _Avoid_: session, Matt run
