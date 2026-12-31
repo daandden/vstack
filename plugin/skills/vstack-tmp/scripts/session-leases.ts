@@ -16,7 +16,8 @@ export interface LeaseObservations {
 }
 
 type LeaseSnapshot = {
-  isHeld: (id: string) => boolean;
+  /** Whether the session may still write: held, or not proven free. */
+  mayBeLive: (id: string) => boolean;
   read: (ids: Iterable<string>) => LeaseObservations;
 };
 
@@ -30,7 +31,7 @@ function archivedSessions(home: string): string[] {
     return readdirSync(root, { withFileTypes: true }).filter(slug => slug.isDirectory())
       .flatMap(slug => readdirSync(join(root, slug.name)).flatMap(name => archiveSessionId(name) ?? []));
   } catch {
-    // isHeld and read ask about each id this listing misses.
+    // mayBeLive and read ask about each id this listing misses.
     return [];
   }
 }
@@ -80,9 +81,9 @@ export function captureSessionLeases(witness: string | undefined, home: string, 
 
   ask([...(witness ? [witness] : []), ...archivedSessions(home), ...ids]);
   return {
-    isHeld(id) {
+    mayBeLive(id) {
       ask([id]);
-      return leases.get(id)!.state === "held";
+      return leases.get(id)!.state !== "free";
     },
     read(wanted) {
       const requested = [...new Set(wanted)];

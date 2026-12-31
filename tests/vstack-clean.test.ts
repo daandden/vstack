@@ -409,6 +409,46 @@ test.skipIf(process.platform === "win32")("delete skips old Scratch that a sessi
   }
 });
 
+test.skipIf(process.platform === "win32")("delete skips old Scratch that a session omp cannot check mentions during the search", async () => {
+  const holders = [await holdSessionLease(WITNESS, { home })];
+  try {
+    const old = file("shop/verify/old.md", "keep", 30);
+    const unchecked = `${archive(ANOTHER, "2026-10-10", "Lease unknown", 20)}.jsonl`;
+    const owner = `${archive(SESSION, "2026-10-11", "Old Scratch owner", 5, old)}.jsonl`;
+    const markedId = "019abcde-1234-7abc-8def-000000000004";
+    marked("shop", "verify", markedId);
+    const markedFile = file(`shop/verify/${markedId}/report.txt`, "delete", 30);
+    const args = ["--home", home, ...leaseArgs()];
+    const { rows } = clean(...args).json;
+    const selections = [SESSION, markedId].map(id => rows.find((row: { name: string }) => row.name === id).snapshot);
+    const release = join(dir, "release-archive");
+    const deletion = Bun.spawn([process.execPath, "--preload", CLEAN_FAULT, CLEAN, ...args, "--delete", ...selections], {
+      cwd: dir, env: { ...ENV, CLEAN_FAULT: "pause-archive", CLEAN_FAULT_PATH: owner, CLEAN_RELEASE: release, FAKE_OMP_UNCHECKED: ANOTHER },
+      stdout: "pipe", stderr: "pipe",
+    });
+    const stderr = deletion.stderr.getReader();
+    try {
+      const paused = await stderr.read();
+      expect(new TextDecoder().decode(paused.value)).toBe("Scratch archive read paused\n");
+      appendFileSync(unchecked, `${JSON.stringify({ type: "message", text: old })}\n`);
+    } finally {
+      writeFileSync(release, "");
+      await deletion.exited;
+      stderr.releaseLock();
+    }
+
+    expect(deletion.exitCode).toBe(0);
+    expect(JSON.parse(await new Response(deletion.stdout).text())).toMatchObject({
+      deleted: [{ name: markedId }], partial: [],
+      skipped: [{ name: SESSION, reason: "Row is missing" }],
+    });
+    expect(readFileSync(old, "utf8")).toBe("keep");
+    expect(existsSync(markedFile)).toBe(false);
+  } finally {
+    await stopSessionLeaseHolders(holders);
+  }
+});
+
 test.skipIf(process.platform === "win32")("delete skips old Scratch mentioned in a new archive folder by a session missing from the first lease read", async () => {
   const holders = [await holdSessionLease(WITNESS, { home })];
   try {

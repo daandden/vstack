@@ -30,7 +30,7 @@ function observe(witness: string | undefined, env: Record<string, string> = {}, 
     import { captureSessionLeases } from ${JSON.stringify(MODULE)};
     const snapshot = captureSessionLeases(${JSON.stringify(witness)}, ${JSON.stringify(home)});
     const { sessions, held, gap } = snapshot.read(${JSON.stringify(ids)});
-    console.log(JSON.stringify({ sessions: Object.fromEntries(sessions), held: [...held].sort(), gap, archived: snapshot.isHeld(${JSON.stringify(ARCHIVED)}) }));
+    console.log(JSON.stringify({ sessions: Object.fromEntries(sessions), held: [...held].sort(), gap, archived: snapshot.mayBeLive(${JSON.stringify(ARCHIVED)}) }));
   `], {
     env: { ...ENV, HOME: join(home, "wrong-home"), PI_SESSION_ID: "wrong-witness", PATH: `${join(home, "bin")}:${ENV.PATH}`, ...env },
     stdout: "pipe", stderr: "pipe",

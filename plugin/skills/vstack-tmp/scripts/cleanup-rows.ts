@@ -176,13 +176,13 @@ function projectInventory(ctx: CleanupContext, repo: string, recordKind?: string
   return project;
 }
 
-async function readArchives(ctx: CleanupContext, projects: ProjectInventory[], isHeld?: (id: string) => boolean): Promise<ArchiveEvidence> {
+async function readArchives(ctx: CleanupContext, projects: ProjectInventory[], mayBeLive?: (id: string) => boolean): Promise<ArchiveEvidence> {
   const paths = new Map<string, boolean>();
   for (const { entries } of projects) for (const entry of entries) {
     if ("directory" in entry) paths.set(entry.path, entry.directory);
   }
   if (paths.size) {
-    try { return { paths, ...await searchSessionArchives(ctx.ompHome, ctx.root, paths, isHeld) }; }
+    try { return { paths, ...await searchSessionArchives(ctx.ompHome, ctx.root, paths, mayBeLive) }; }
     catch (error) { return { paths, error: `Session attribution is unavailable: ${errorMessage(error)}` }; }
   }
   return { paths };
@@ -198,7 +198,7 @@ export async function readDeleteEvidence(ctx: CleanupContext, keys: RowKey[]): P
     const project = projectInventory(ctx, repo);
     if (project) projects.push(project);
   }
-  return { leases, archives: await readArchives(ctx, projects, leases?.isHeld) };
+  return { leases, archives: await readArchives(ctx, projects, leases?.mayBeLive) };
 }
 
 function projectRows(ctx: CleanupContext, rootIdentity: string, project: ProjectInventory, archives: ArchiveEvidence, only?: RowKey) {
@@ -328,13 +328,13 @@ function rowLeaseStatus(row: OrdinaryRow, leases: LeaseObservations): RowStatus 
   return unavailable === undefined ? offered : withheld(unavailable);
 }
 
-/** Rereads changed archives of live sessions, so the row rebuilt next sees their latest mentions. */
+/** Rereads changed archives of sessions that may be live, so the row rebuilt next sees their latest mentions. */
 export async function settleDeleteEvidence(ctx: CleanupContext, key: RowKey, evidence: DeleteEvidence) {
   if (key[1] !== "session" && key[1] !== "folder") return;
   const current = captureSessionLeases(ctx.witness, ctx.ompHome, scratchSessions([key]));
   const { archives, leases: early } = evidence;
   if (archives.settleHeldArchives) {
-    archives.heldArchiveError = await archives.settleHeldArchives(id => current.isHeld(id) || !!early?.isHeld(id));
+    archives.heldArchiveError = await archives.settleHeldArchives(id => current.mayBeLive(id) || !!early?.mayBeLive(id));
   }
 }
 
@@ -349,7 +349,7 @@ export function recheckRowLeases(ctx: CleanupContext, row: OrdinaryRow, evidence
     if (status.state !== "offered" || !row.hasLegacy) return status;
     const { archives, leases: early } = evidence;
     if (!early || !archives.changedHeldArchive) return withheld("Session archive freshness is unavailable");
-    const changed = archives.changedHeldArchive(session => final.isHeld(session) || early.isHeld(session));
+    const changed = archives.changedHeldArchive(session => final.mayBeLive(session) || early.mayBeLive(session));
     return changed ? { state: "changed", reason: `Held session archive kept changing during the recheck: ${changed}` } : offered;
   } catch (error) {
     return withheld(`Cannot recheck session leases: ${errorMessage(error)}`);
