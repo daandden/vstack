@@ -73,5 +73,5 @@ For controller changes, run `bun test --timeout 60000 ./.omp/skills/verify-vstac
 - A case that times out, uses the installed skill copy, or changes the Shared checkout is unavailable proof. Preserve it and do not retry a paid case without an applicable approval.
 - A Shared repository can carry `ovnfs/<checkout>` remotes from earlier ovnfs use. They are not a configured remote, so the `local` case still has none.
 - The landing child may commit through omp's eval `commit` namespace instead of `git commit`. It still runs the hooks, so `commit-fails` stays valid.
-- The fixture's Scratch folder lives under the real `~/.vstack/tmp/` because the case keeps real `HOME`. The controller copies it into the case evidence; `/vstack-clean` removes the original later.
+- The fixture's Scratch folder lives under the real `~/.vstack/tmp/` because the case keeps real `HOME`. The controller copies it into the case evidence. The user can remove the original later in the Cleanup window.
 - Run the shared Verify Cleanup after retaining the evidence. Do not delete retained children directly.

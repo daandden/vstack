@@ -21,7 +21,7 @@ Each entry of `checkouts` has:
 
 ## Judge each checkout
 
-Stay outside the checkout. A shell inside it counts as a user and blocks its deletion. Use `git --no-optional-locks -C <path>` and absolute paths, and change nothing in it. Never run clean-wt.ts.
+Stay outside the checkout. A shell inside it counts as a user and blocks its deletion. Use `git --no-optional-locks -C <path>` and absolute paths, and change nothing in it. Use only the Cleanup run commands above to compare a copy and submit a finding.
 
 1. Read the remaining diff, staged diff, untracked files, and ignored files.
 2. Compare them with the commit in `integration.default` and with the source repo's branches. Check every changed path, not only the one in `reason`.

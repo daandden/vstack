@@ -7,6 +7,16 @@ import { cleanWtFixture, type Checkout } from "./support/clean-wt-fixture.ts";
 const fixture = cleanWtFixture();
 const { cleanWt, linkedWorktree, verificationInput, integratedDraft, ovnfsCheckout } = fixture;
 
+test("the read-only pass refuses indirect input even when it names a valid inventory", () => {
+  const file = join(fixture.dir, "inventory.json");
+  writeFileSync(file, cleanWt(["inventory"]).stdout);
+  const indirect = join(fixture.dir, "indirect.json");
+  writeFileSync(indirect, JSON.stringify({ version: 2, inventory: { file, exit_code: 0 } }));
+  const result = cleanWt(["inventory", "--verify", indirect]);
+  expect(result.code).not.toBe(0);
+  expect(result.stderr).toContain("expected a discovery checkouts array");
+});
+
 test("machine-wide inventory resolves two repositories equally from Git and non-Git directories", () => {
   const first = linkedWorktree("wt-first");
   const other = join(fixture.dir, "other");
@@ -78,7 +88,7 @@ test("opt-in progress reports scan work and the actual ownership blocker without
   expect(blocked.code).toBe(0);
   const blockedEvents = blocked.stderr.trim().split("\n").map(line => JSON.parse(line));
   expect(blockedEvents).toContainEqual({ phase: "evidence", stage: "complete", blockers: blocked.json.evidence_gaps });
-  expect(blockedEvents.find(event => event.phase === "checkout" && event.stage === "protected" && event.path === path).blockers.join(" ")).toContain("run clean-wt from an omp session");
+  expect(blockedEvents.find(event => event.phase === "checkout" && event.stage === "protected" && event.path === path).blockers.join(" ")).toContain("start /skill:vstack-clean from an omp session");
   expect(blockedEvents.some(event => event.phase === "contents")).toBe(false);
 });
 
@@ -148,7 +158,7 @@ test("large ignored trees keep fresh cleanup guards within a bounded content-rea
     inspections: 1, files: investigation.files, bytes: investigation.bytes,
   });
   const survivingFile = join(survivor, "local-cache", "package-0", "0.bin");
-  const records = verificationInput(discovered, [{ path, status: "complete", checkout: investigated }]);
+  const records = verificationInput({ checkouts: [investigated, ...discovered.checkouts.filter((c: Checkout) => c.path !== path)] });
   const verified = measure("final verification", ["inventory", "--verify", records]);
   expect(verified.checkouts).toEqual([{ path: survivor, verdict: "unused", owners: [], reasons: [] }]);
   expect(verified.observations).toEqual(expect.arrayContaining([

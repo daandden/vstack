@@ -17,7 +17,3 @@ export function makeFingerprint<Kind extends InspectionKind>(kind: Kind, evidenc
   const digest = createHash("sha256").update(prefix).update(JSON.stringify(evidence)).digest("hex");
   return `${prefix}${digest}`;
 }
-
-export function isTargetedFingerprint(value: unknown): value is Fingerprint<"targeted"> {
-  return fingerprintKind(value) === "targeted";
-}

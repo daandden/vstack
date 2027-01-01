@@ -7,12 +7,12 @@ export type Finding = {
   recommendation: { action: "keep" | "remove"; reason: string };
 };
 
-export function object(value: unknown, at: string): Record<string, unknown> {
+function object(value: unknown, at: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${at} must be an object`);
   return value as Record<string, unknown>;
 }
 
-export function text(value: unknown, at: string): string {
+function text(value: unknown, at: string): string {
   if (typeof value !== "string" || !value.trim() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) throw new Error(`${at} must be nonempty text without control characters`);
   return value;
 }
@@ -23,11 +23,10 @@ function oneLine(value: unknown, at: string): string {
   return line;
 }
 
-/** Throws at the first field that is missing or wrong. `named` starts the messages about the two fields that the user reads first. */
-export function readFinding(value: unknown, at: string, named = at): Finding {
+export function readFinding(value: unknown, at: string): Finding {
   const input = object(value, at);
-  const repository = oneLine(input.repository, `${named}.repository`);
-  const verdict = oneLine(input.verdict, `${named}.verdict`);
+  const repository = oneLine(input.repository, `${at}.repository`);
+  const verdict = oneLine(input.verdict, `${at}.verdict`);
   if (!Array.isArray(input.contents) || input.contents.length === 0) throw new Error(`${at}.contents must describe the remaining contents`);
   const contents = input.contents.map((value, n) => {
     const content = object(value, `${at}.contents[${n}]`);

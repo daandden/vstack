@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # vstack-tmp
 
-Scratch holds vstack output such as explanations, proof, and eval workspaces. Ordinary Scratch goes under `~/.vstack/tmp/<repo-key>/<kind>/<session-id>/`. Flows and to-tickets publication records have their own paths and can be read by later runs. `/skill:vstack-clean` opens a cleanup window in Tern, and the `vstack-clean` Command opens the Tern popup. Outside Tern neither deletes anything.
+Scratch holds vstack output such as explanations, proof, and eval workspaces. Ordinary Scratch goes under `~/.vstack/tmp/<repo-key>/<kind>/<session-id>/`. Flows and to-tickets publication records have their own paths and can be read by later runs. Only the user can start `/skill:vstack-clean` in Tern. It also scans checkouts and deletes proven safe ones at once.
 
 ## Get the dir
 
@@ -39,7 +39,7 @@ The script writes the retirement mark and prints the folder with a trailing slas
 
 ## Clean up
 
-The popup offers one row per inactive omp session in each project. It uses the newest file across that session's Scratch and defaults to 15 days. The popup also offers each Retired Scratch folder as its own row, aged by the newest file in that folder. A session row never includes its retired folders. Deleting a session row keeps every unticked retired folder and its session mark. Cleanup searches omp session archives for unmarked Scratch. If that archive evidence is missing or unreadable, cleanup withholds the affected project's session rows and unmarked folder rows. It also withholds rows that lack verified lease evidence. Flow and to-tickets rows use their own retention checks. Stray files directly under the `flow` kind stay protected.
+The Old files list in the Cleanup window offers one row per inactive omp session in each project. It uses the newest file across that session's Scratch and defaults to 15 days. It also offers each Retired Scratch folder as its own row, aged by the newest file in that folder. A session row never includes its retired folders. Deleting a session row keeps every unticked retired folder and its session mark. Cleanup searches omp session archives for unmarked Scratch. If that archive evidence is missing or unreadable, cleanup withholds the affected project's session rows and unmarked folder rows. It also withholds rows that lack verified lease evidence. Flow and to-tickets rows use their own retention checks. Stray files directly under the `flow` kind stay protected.
 
 For a CLI listing, run `bun "$(realpath skill://vstack-tmp/scripts/clean.ts)" --home "$HOME"`. Supply `--witness <session-id>` and, if different from `--home`, `--omp-home <dir>` to verify leases against a running omp session. Without verified lease evidence the script withholds dependent rows. Listing makes no changes to Scratch.
 
@@ -47,7 +47,7 @@ Add `--progress` to a listing or deletion for one JSON object per line on stderr
 
 To explain why cleanup frees nothing, read `kept_by_reason`, which splits `kept` by reason. Every listing `size` is the sum of each file's logical size in bytes, `st.size`, so it can differ from `du`. Historical Grilling rows are not measured, so their size reads 0 whatever the folder holds.
 
-Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md). Keep the explicit deletion selection. Eligibility is not consent.
+The user ticks rows in Old files and confirms in the Cleanup window. Eligibility is not consent.
 
 After the user confirms, pass the selected rows' `snapshot` strings to `--delete` with the same home and age. The script rebuilds each row before its first removal and reports deleted, skipped, and partly deleted rows separately. A retired row is skipped when its mark is gone or any file in it changed. After an interruption, list again and get fresh confirmation from the user through the popup or through `ask`. In a Flow, follow `skill://flow-page`'s "Every ask in a Flow" contract. An agent never confirms on its own.
 

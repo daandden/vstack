@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { writeExecutable } from "./support/executable.ts";
 import { git } from "./support/fixture.ts";
 import { cleanWtFixture, writeListedIgnoredTree, SCRIPT } from "./support/clean-wt-fixture.ts";
@@ -268,24 +268,6 @@ test.each(["linked", "ovnfs"])("remove skips a vanished %s target and continues 
   expect(existsSync(gone)).toBe(false);
   expect(existsSync(survivor)).toBe(false);
   expect(git(fixture.repo, "branch", "--list", "wt/wt-a")).toContain("wt/wt-a");
-});
-
-test.each(["vanished", "replaced", "inspection failed"])("the approval planner refuses a %s discovery outcome", (outcome) => {
-  const path = linkedWorktree("wt-a");
-  writeFileSync(join(path, "draft.txt"), "draft");
-  const checkout = inventory()[path];
-  const target = {
-    checkout: { ...checkout, outcome }, repository: "fixture", verdict: "Uncommitted draft",
-    contents: [{ category: "source", detail: "draft.txt" }], integration: { gap: "No integrated copy" },
-    classification: "unique unfinished work", risk: "Loses the draft", recommendation: { action: "keep", reason: "Only copy" },
-  };
-  const r = Bun.spawnSync([process.execPath, join(dirname(SCRIPT), "approval.ts"), "-"], {
-    cwd: fixture.repo, stdin: Buffer.from(JSON.stringify({ version: 1, targets: [target] })), stdout: "pipe", stderr: "pipe",
-  });
-  expect(r.exitCode).not.toBe(0);
-  expect(r.stdout.toString()).toBe("");
-  expect(r.stderr.toString()).toContain(outcome);
-  expect(readFileSync(join(path, "draft.txt"), "utf8")).toBe("draft");
 });
 
 test("inventory exits nonzero when two memberships claim the same checkout path", () => {

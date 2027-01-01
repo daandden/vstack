@@ -437,12 +437,12 @@ local function facts_row(key, left, right)
 end
 
 -- "node_modules, 41 files, 3.2 MB" for each part that no comparison has read.
-local function uncompared_lines(item)
+local function uncompared_list(item)
 	local lines = {}
-	for _, part in item.uncompared or {} do
+	for _, part in item.uncompared do
 		table.insert(lines, ui.text({ ui.span(part.path, "path"), ui.span(", " .. plural(part.files, "file") .. ", " .. human(part.bytes), "muted") }))
 	end
-	return lines
+	return ui.node("col", { key = "uncompared", gap = "none" }, lines)
 end
 
 local function detail_card(state, item)
@@ -478,7 +478,7 @@ local function detail_card(state, item)
 		end
 		if item.uncompared then
 			table.insert(lost, ui.text(ui.span("Never compared with its repo", "warning")))
-			table.move(uncompared_lines(item), 1, #item.uncompared, #lost + 1, lost)
+			table.insert(lost, uncompared_list(item))
 		end
 		add(ui.node("row", { key = "lost", justify = "between", align = "end", gap = "md" }, {
 			ui.node("col", { key = "paths", grow = 1 }, lost),
@@ -652,7 +652,7 @@ end
 
 -- Reasons that a closed group names, for one row and for several. It counts the others together.
 local SHORT = {
-	["Newer than the TTL"] = { "too new", "too new" },
+	["Not old enough to delete"] = { "too new", "too new" },
 	["Open Flow"] = { "open Flow", "open Flows" },
 	["Record without a checkout"] = { "record without a checkout", "records without a checkout" },
 }
@@ -892,7 +892,7 @@ local function confirm_view(state)
 				files += part.files
 			end
 			local lines = { ui.text(ui.span(plural(files, "file") .. " in " .. item.name .. (if files == 1 then " was" else " were") .. " never compared with its repo.", "warning")) }
-			table.move(uncompared_lines(item), 1, #item.uncompared, 2, lines)
+			table.insert(lines, uncompared_list(item))
 			table.insert(children, ui.node("col", { key = "uncompared-" .. item.id, gap = "none" }, lines))
 		end
 	end

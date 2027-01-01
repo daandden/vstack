@@ -10,10 +10,9 @@ import { recordResult, reportScan } from "../../vstack-tmp/scripts/cleanup-progr
 import { archiveSessionId } from "../../vstack-tmp/scripts/session-archives.ts";
 import { captureSessionLeases, listOpenFiles, parseOpenFiles } from "../../vstack-tmp/scripts/session-leases.ts";
 import { fingerprintKind, makeFingerprint, type Fingerprint } from "./fingerprint.ts";
-import { requireSummaryRecordsVersion } from "./summary-records.ts";
 
 function usage(message: string): never {
-  process.stderr.write(`clean-wt: ${message}\n`);
+  process.stderr.write(`checkout-cleaner: ${message}\n`);
   process.exit(2);
 }
 
@@ -306,7 +305,7 @@ function parseSourceOverrides(targets: Set<string>, refusals?: Map<string, strin
 }
 
 function leaseDetectionGap(): string | undefined {
-  if (!ownSession) return "PI_SESSION_ID is not set, so the run cannot prove it sees session leases; run clean-wt from an omp session";
+  if (!ownSession) return "PI_SESSION_ID is not set, so the run cannot prove it sees session leases; start /skill:vstack-clean from an omp session";
   if (leases.gap !== undefined) return leases.gap;
   if (!sessionHeaders.some((s) => s.id === ownSession)) return `the running session ${ownSession} has no session file under ${sessionRoots.join(", ")}, so other sessions may be missing too; supply its readable session directory with --sessions`;
   const missing = [...leases.held.keys()].filter((id) => !sessionHeaders.some((s) => s.id === id));
@@ -1847,35 +1846,19 @@ function observeTarget(target: VerificationTarget): Instance {
 
 function verificationTargets(file: string): VerificationTarget[] {
   try {
-    const records = JSON.parse(readFileSync(file, "utf8"));
-    let checkouts = records;
-    if (!Array.isArray(records)) {
-      requireSummaryRecordsVersion(records?.version);
-      if (records.inventory?.exit_code !== 0 || typeof records.inventory.file !== "string") {
-        throw new Error("expected a successful discovery inventory in summary records");
-      }
-      checkouts = JSON.parse(readFileSync(resolve(dirname(file), records.inventory.file), "utf8")).checkouts;
-    }
+    const checkouts = JSON.parse(readFileSync(file, "utf8"));
     if (!Array.isArray(checkouts)) throw new Error("expected a discovery checkouts array");
-    const targets = new Map<string, VerificationTarget>();
+    const paths = new Set<string>();
     for (const checkout of checkouts) {
       if (!checkout || typeof checkout.path !== "string" || !isAbsolute(checkout.path) ||
         typeof checkout.entry !== "string" || !isAbsolute(checkout.entry) ||
-        typeof checkout.kind !== "string" || targets.has(checkout.path) ||
+        typeof checkout.kind !== "string" || paths.has(checkout.path) ||
         (checkout.wrapper !== undefined && (typeof checkout.wrapper?.entry !== "string" || !isAbsolute(checkout.wrapper.entry)))) {
         throw new Error("expected distinct discovery checkouts with absolute paths and entries");
       }
-      targets.set(checkout.path, checkout);
+      paths.add(checkout.path);
     }
-    for (const item of records.investigations ?? []) {
-      const target = targets.get(item?.path);
-      if (target && item.status === "complete" && item.checkout?.path === target.path && item.checkout.kind === target.kind) {
-        targets.set(target.path, {
-          ...target, branch: item.checkout.branch, branch_ref: item.checkout.branch_ref, git_common_dir: item.checkout.git_common_dir,
-        });
-      }
-    }
-    return [...targets.values()];
+    return checkouts;
   } catch (error) {
     usage(`cannot read --verify: ${(error as Error).message}`);
   }

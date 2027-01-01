@@ -12,7 +12,7 @@ mkdir -p "$HOME/.omp/natives/1.0.0" && echo addon >"$HOME/.omp/natives/1.0.0/pi_
 case "$1" in
   plugin) echo linked ;;
   --mode) cat >/dev/null
-    echo '{"type":"response","id":"s","data":{"systemPrompt":["<skills>\\n- one: One.\\n</skills>"],"dumpTools":[]}}'
+    echo '{"type":"response","id":"s","data":{"systemPrompt":["<skills>\\n- one: One.\\n</skills>"],"dumpTools":[{"name":"inject_addons"},{"name":"inject_principles"}]}}'
     echo '{"type":"response","id":"c","data":{"commands":${JSON.stringify(commands)}}}' ;;
   skill) echo '{"skills":[],"warnings":[]}' ;;
 esac
@@ -35,13 +35,8 @@ test("load smoke keeps its evidence and the home's config but removes the home's
   expect(existsSync(join(out, "home", ".omp", "natives"))).toBe(false);
 });
 
-test("load smoke lists only extension-sourced Commands in extensionCommands", () => {
-  const { r, out } = smoke([
-    { source: "skill", name: "skill:one" },
-    { source: "extension", name: "vstack-clean" },
-    { source: "builtin", name: "new" },
-    { source: "extension", name: "autoresearch" },
-  ]);
+test("load smoke reports the tools of a session without an extension command", () => {
+  const { r, out } = smoke([]);
   expect(r.exitCode).toBe(0);
-  expect(JSON.parse(readFileSync(join(out, "summary.json"), "utf8")).extensionCommands).toEqual(["vstack-clean", "autoresearch"]);
+  expect(JSON.parse(readFileSync(join(out, "summary.json"), "utf8")).tools).toEqual(["inject_addons", "inject_principles"]);
 });

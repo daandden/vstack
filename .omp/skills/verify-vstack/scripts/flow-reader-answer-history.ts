@@ -6,7 +6,7 @@ const note: ScreenFixture = f => {
 	const now = 'The agent looks at how the /goto popup works and follows it.';
 	const flow = f.open('Cleanup screen in Tern', 'grill-with-docs', goal, now);
 	const { screen } = f.send(flow, round(now, q('screen', 'Where should the cleanup screen live?', {
-		description: 'Today `/vstack-clean` prints a long list and then asks about each item in the picker. You asked for one screen where you tick items and press Delete. Deleted files cannot come back, so it matters which program asks you to confirm.',
+		description: 'You asked for one screen where you tick items and press Delete. Deleted files cannot come back, so it matters which program asks you to confirm.',
 		options: [
 			{ label: 'In Tern, as its own screen', does: 'A table with checkboxes and one Delete button.', recommended: 'Best for you, because you see everything before you delete anything.', gains: ['One screen replaces the list and the picker.', 'Works without an omp session.'], costs: ['A second place that confirms deletion.', 'A new part to maintain in the Tern plugin.'] },
 			{ label: 'A card inside omp', does: 'The list becomes a card. The picker still asks.', gains: ['Smallest change: only the list gets a new look.'], costs: ['You still answer item by item, and that was the reason for this task.'] },
@@ -31,9 +31,9 @@ const reopened: ScreenFixture = f => {
 	const prior = decisions.map((decision, i) => q(`earlier-${i}`, `Should cleanup ${decision}?`));
 	const refs = f.send(flow, ...decisions.map((decision, i) => ({ kind: 'assumed', ref: `d-${i}`, decision, pick: `to ${decision}.`, why: 'This follows the current picker.' })), round(now, ...prior));
 	f.send(flow, ...prior.map((item, i) => i !== 2 ? pick(refs[item.ref]!) : {
-		...pick(refs[item.ref]!), notes: [{ option: 'A', text: 'i prefer use open the popup using /vstack-clean only, make this tern only command is ok', reading: 'Tern only is fine. You did not say whether the old list should go away in other terminals.' }],
+		...pick(refs[item.ref]!), notes: [{ option: 'A', text: 'open cleanup only in Tern', reading: 'Tern only is fine. You did not say whether the old list should go away in other terminals.' }],
 	}));
-	f.send(flow, round(now, q('terminal', 'What should /vstack-clean do outside Tern?', {
+	f.send(flow, round(now, q('terminal', 'What should cleanup do outside Tern?', {
 		reopens: refs['d-0'], reopened_by_answer: refs['earlier-2'],
 		description: 'Today the command prints a list and asks about each item. In Tern, the new popup replaces that. A plain terminal cannot show the popup, for example when you work over SSH.',
 		options: [

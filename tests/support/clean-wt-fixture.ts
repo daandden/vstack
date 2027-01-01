@@ -8,7 +8,7 @@ import { writeExecutable } from "./executable.ts";
 import { ENV, git } from "./fixture.ts";
 import { holdSessionLease, installFakeOmp, installFixtureLsof, stopSessionLeaseHolders } from "./session-lease-holder.ts";
 
-export const SCRIPT = join(import.meta.dir, "..", "..", "plugin", "skills", "clean-wt", "scripts", "clean-wt.ts");
+export const SCRIPT = join(import.meta.dir, "..", "..", "plugin", "skills", "vstack-clean", "scripts", "checkout-cleaner.ts");
 
 export const FAKE_OVNFS = join(import.meta.dir, "fake-ovnfs.ts");
 
@@ -147,13 +147,10 @@ export function cleanWtFixture() {
     return path;
   }
 
-  function verificationInput(discovered: unknown, investigations: unknown[] = []) {
-    const records = join(fixture.dir, "summary-records.json");
-    writeFileSync(join(fixture.dir, "discovery.json"), JSON.stringify(discovered));
-    writeFileSync(records, JSON.stringify({
-      version: 2, inventory: { exit_code: 0, file: "discovery.json" }, investigations,
-    }));
-    return records;
+  function verificationInput({ checkouts }: { checkouts: Checkout[] }) {
+    const list = join(fixture.dir, "targets.json");
+    writeFileSync(list, JSON.stringify(checkouts));
+    return list;
   }
 
   /** A task-isolation sandbox: a wrapper dir with omp's owner marker and a clone of the repo in `m`. */

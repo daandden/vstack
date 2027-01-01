@@ -13,7 +13,6 @@ const ORDINARY = "t0123abcd9";
 const RETAINED = "t0123abcd9.retained-mx97wlf3-704882db";
 const NAME = "omp-task1-abc123";
 const LINK = { command: "ovnfs", checkout: NAME };
-const SUMMARY = join(import.meta.dir, "../plugin/skills/clean-wt/scripts/summary.ts");
 
 /** An omp task wrapper as omp leaves it for an ovnfs run whose task has exited. */
 function wrapper(name: string, record: unknown, owner: unknown = { pid: Bun.spawnSync(["true"]).pid, id: "Task1" }) {
@@ -175,7 +174,7 @@ test.each([
   expect(rmCalls()).toHaveLength(1);
 });
 
-/** Runs `action` in a shell right after the fixture ovnfs completes `rm`, before clean-wt checks the wrapper. */
+/** Runs `action` in a shell right after the fixture ovnfs completes `rm`, before the checkout cleaner checks the wrapper. */
 function afterOvnfsRm(action: string) {
   writeExecutable(join(fixture.dir, "bin", "ovnfs"), "sh", `
 bun ${quote(FAKE_OVNFS)} "$@"
@@ -259,25 +258,12 @@ while [ ! -e ${quote(ready)} ]; do sleep 0.01; done`);
   }
 });
 
-/** Saves the commands' output, verifies the removal, and renders the finished summary. */
-function summarize(discovery: ReturnType<typeof cleanWt>, removal: ReturnType<typeof cleanWt>, targets: string[]) {
-  const save = (file: string, result: { code: number | null; stdout: string }) => {
-    writeFileSync(join(fixture.dir, file), result.stdout);
-    return { exit_code: result.code, file };
-  };
-  const records = join(fixture.dir, "summary-records.json");
-  const base = {
-    version: 2, inventory: save("inventory.json", discovery),
-    removals: [{ origin: "automatic", targets: targets.map((path) => ({ path, repository: "repo" })), output: save("remove.json", removal) }],
-  };
-  writeFileSync(records, JSON.stringify(base));
-  const verification = cleanWt(["inventory", "--verify", records]);
+function verify(discovery: ReturnType<typeof cleanWt>) {
+  const verification = cleanWt(["inventory", "--verify", fixture.verificationInput(discovery.json)]);
   expect(verification.code).toBe(0);
-  writeFileSync(records, JSON.stringify({ ...base, phase: "finished", verification: { inventory: save("verification.json", verification) } }));
-  const rendered = Bun.spawnSync(["bun", SUMMARY, records], { stdout: "pipe", stderr: "pipe" });
-  expect(rendered.stderr.toString()).toBe("");
-  const observations = Object.fromEntries((verification.json.observations as { path: string }[]).map((o) => [o.path, o]));
-  return { observations, result: JSON.parse(rendered.stdout.toString()).items[0] };
+  const observations = verification.json.observations as { path: string }[];
+  expect(observations.map(o => o.path).sort()).toEqual(discovery.json.checkouts.map((c: Checkout) => c.path).sort());
+  return Object.fromEntries(observations.map(o => [o.path, o]));
 }
 
 test.each([
@@ -297,13 +283,7 @@ test.each([
   expect(after).toHaveLength(1);
   if (existsSync(path)) expect(after[0]).toMatchObject({ path, kind: "ovnfs", wrapper: { entry } });
   else expect(after[0]).toMatchObject({ path: entry, kind: "excluded", reasons: [expect.stringContaining("ovnfs task wrapper records a checkout that the ovnfs listing does not include")] });
-  const { observations, result } = summarize(discovery, out, [path]);
-  expect(observations[path]).toMatchObject({ wrapper_disk: "present" });
-  expect(result.summary).toBe("0 removed · 0 needs your pick · 0 skipped · 0 kept");
-  expect(result.sections).toEqual([
-    { heading: "Removal failed", blocks: [{ list: [`${path} · the removal command reported a failure`] }] },
-    { heading: "Task wrappers", blocks: [{ list: [`${entry} · kept with its checkout`] }] },
-  ]);
+  expect(verify(discovery)[path]).toMatchObject({ wrapper_disk: "present" });
 });
 
 test("a live task's wrapper keeps its checkout owned and gives no fingerprint", () => {
@@ -351,7 +331,7 @@ test.skipIf(process.platform !== "darwin")("a wrapper whose run record cannot be
   }
 });
 
-test("inventory, removal, verification and the summary count each checkout once and report wrappers apart", () => {
+test("inventory, removal and verification count each checkout once and report wrappers apart", () => {
   const retired = ovnfsCheckout(NAME);
   const retiredWrapper = wrapper(RETAINED, LINK);
   const kept = ovnfsCheckout("omp-task2-def456");
@@ -367,15 +347,9 @@ test("inventory, removal, verification and the summary count each checkout once 
     { path: retired, method: "ovnfs rm", wrapper: { entry: retiredWrapper, outcome: "retired" } },
     { path: kept, method: "ovnfs rm", wrapper: { entry: keptWrapper, outcome: "retained", reason: expect.stringContaining("(notes.md)") } },
   ]);
-  const { observations, result } = summarize(discovery, removal, [retired, kept]);
+  const observations = verify(discovery);
   expect(observations[retired]).toMatchObject({ disk: "absent", ovnfs_listed: false, omp_listed: false, wrapper_disk: "absent" });
   expect(observations[kept]).toMatchObject({ disk: "absent", ovnfs_listed: false, omp_listed: false, wrapper_disk: "present" });
-  expect(result.summary).toBe("2 removed · 0 needs your pick · 0 skipped · 1 kept · 1 task wrapper retired · 1 task wrapper kept");
-  expect(result.sections).toEqual([
-    { heading: "Removed", blocks: [{ list: [`${retired} · repo`, `${kept} · repo`] }] },
-    { heading: "Kept, not safe to judge", blocks: [{ list: ["1 · Task wrapper without its checkout"] }] },
-    { heading: "Task wrappers", blocks: [{ list: [`${retiredWrapper} · retired after its checkout was removed`, `${keptWrapper} · kept, because it holds other files`] }] },
-  ]);
   expect(readFileSync(join(keptWrapper, "notes.md"), "utf8")).toBe("keep me\n");
   expect(contents(unmatched)).toEqual([OWNER, RECORD]);
   const after = rows();
@@ -390,10 +364,7 @@ test("a reported retirement that verification finds on disk counts as unverified
   const removal = cleanWt(["remove", `${path}=${discovery.json.checkouts[0].fingerprint}`]);
   expect(removal.json.removed).toEqual([{ path, method: "ovnfs rm", wrapper: { entry, outcome: "retired" } }]);
   mkdirSync(entry);
-  const { observations, result } = summarize(discovery, removal, [path]);
-  expect(observations[path]).toMatchObject({ disk: "absent", wrapper_disk: "present" });
-  expect(result.summary).toBe("1 removed · 0 needs your pick · 0 skipped · 0 kept · 1 task wrapper unverified");
-  expect(result.sections).toContainEqual({ heading: "Task wrappers", blocks: [{ list: [`${entry} · retirement reported, but its absence from disk was not verified`] }] });
+  expect(verify(discovery)[path]).toMatchObject({ disk: "absent", wrapper_disk: "present" });
 });
 
 test.each(["omp/19.2.1", "omp/19.4.11", "omp/19.5.0", "omp/19.5.1"])("on checked release %s, removal retires the wrapper", (version) => {

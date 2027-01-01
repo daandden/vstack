@@ -1,6 +1,6 @@
 ---
 name: verify-vstack
-description: Drives the vstack omp plugin from a checkout as a user and captures proof. Covers fresh omp sessions, skills, agents, rules, model-free Commands, Bun CLIs, Pele figures, the Flow page served by the Local Flow host, the vstack-flow Tern plugin, and maintainer scripts. Use before reporting plugin/ or scripts/ changes done.
+description: Drives the vstack omp plugin from a checkout as a user and captures proof. Covers fresh omp sessions, skills, agents, rules, Bun CLIs, Pele figures, the Flow page served by the Local Flow host, the vstack-flow and vstack-clean Tern plugins, and maintainer scripts. Use before reporting plugin/ or scripts/ changes done.
 ---
 
 # Verify vstack
@@ -9,7 +9,7 @@ vstack is an omp plugin. omp loads `plugin/` (skills, agents, rules, and the Typ
 
 The user-facing parts:
 
-- Primary: the plugin inside an omp session. That covers the skill list, `/skill:<name>` commands, the model-free `/vstack-clean` Command that the extension registers, the agents in `task`, and the always-on rules.
+- Primary: the plugin inside an omp session. That covers the skill list, `/skill:<name>` commands, the `inject_principles` and `inject_addons` tools, the agents in `task`, and the always-on rules.
 - Bun CLIs that skills run through `bun "$(realpath skill://<skill>/scripts/<script>.ts)"`, such as the Scratch scripts under vstack-tmp and the flow-page script.
 - The HTML pages those scripts serve, such as the Flow page at its live `http://127.0.0.1` URL. You view them in a browser. The Flow page needs the host; it has no `file://` form.
 - The maintainer CLIs in `scripts/` (`check-register.ts`, `vstack-maintain.ts`, `addon-judge-check.ts`, `load-smoke.sh`), documented in the repo `docs/maintainer.md`.
@@ -35,7 +35,7 @@ Never use your already-running omp session as proof. It loaded the plugin when i
 
 Reasoning-led skill behavior is an exception to the stub-model isolation below. For architecture assessment and agreement, use `features/architecture-agreement.md` and skill-creator's actual isolated evaluations with the Session model and real `HOME`. Keep their Flow homes and outputs disposable and separate. Scripted replies prove tool plumbing, never the model's reasoning or a human's consent.
 
-The Tern plugin recipes use `scripts/tern-verify`, ported from `tern-plugins`. It links the checkout's `plugin/tern/vstack-flow` and `plugin/tern/vstack-clean` into a new config directory, with separate daemon and control sockets. Read `features/README.md`'s Tern baseline and the matching `features/vstack-flow.md`, `features/vstack-clean.md`, or `features/cleanup-window.md` recipe for Launch, Doctor, Drive, Evidence, and Cleanup. Every Tern command uses the helper. A bare `tern` command can act on the user's working window.
+The Tern plugin recipes use `scripts/tern-verify`, ported from `tern-plugins`. It links the checkout's `plugin/tern/vstack-flow` and `plugin/tern/vstack-clean` into a new config directory, with separate daemon and control sockets. Read `features/README.md`'s Tern baseline and the matching `features/vstack-flow.md` or `features/cleanup-window.md` recipe for Launch, Doctor, Drive, Evidence, and Cleanup. Every Tern command uses the helper. A bare `tern` command can act on the user's working window.
 
 ## Proof step IDs
 
@@ -70,7 +70,7 @@ The ordinary drive waits for each command response and a prompt's `prompt_result
 Teardown: the script stops its own omp process and stub server. If it was killed before that, `scripts/cleanup.sh` stops what it left (see Cleanup).
 `--no-ui` passes the same flag to `omp --mode rpc`. Extensions get `ctx.hasUI: false`. omp drops extension UI notifications, so a missing warning is a product finding when the feature requires an observable refusal.
 `--rpc-ui` starts `omp --mode rpc-ui` and exposes the `ask` tool. Read the actual request method before choosing the fixture reply. Current omp sends a whole `form` request for `ask`. A plain `--mode rpc` does not expose `ask`.
-`--session` drops the `--no-session` flag that a drive passes by default. omp then writes the session file under `$VERIFY_RUN_DIR/data/home/.omp/agent/sessions/` and holds its lease while the drive runs. `HOME="$VERIFY_RUN_DIR/data/home" omp session lease --json -- <session-id>` lists the id under `held`. Tool calls get `PI_SESSION_ID` in both modes, but only with `--session` does a session file and a held lease back it. Use it for a skill whose script checks the running session, such as clean-wt.
+`--session` drops the `--no-session` flag that a drive passes by default. omp then writes the session file under `$VERIFY_RUN_DIR/data/home/.omp/agent/sessions/` and holds its lease while the drive runs. `HOME="$VERIFY_RUN_DIR/data/home" omp session lease --json -- <session-id>` lists the id under `held`. Tool calls get `PI_SESSION_ID` in both modes, but only with `--session` does a session file and a held lease back it. Use it for a skill whose script checks the running session, such as vstack-clean.
 
 `drive.ts` runs outside Tern. For a skill that needs a Tern window, start `scripts/tern-omp.ts` on an isolated `tern-verify` run. It runs omp in a pane of that window with the same stub model and replies format:
 
@@ -101,7 +101,7 @@ The helper appends instructions to use the recorded explicit `--home <new-case>/
 
 `summary.json` reports transport completion, not a behavioral pass. Inspect `terminal.bin`, `terminal.txt`, `inputs.json`, `tool-results.json`, `before-picker.json`, `launch.json`, and `sessions/` alongside the actual Flow and file inventory. Check that all Flow commands use the recorded isolated home and the child's own identity. Keep human confirmation separate from automated keyboard actions. Preserve failed attempts. Copy exports, close only owned Flows, and authenticate host cleanup with the same explicit `--home`. Record normal-HOME discovery, secrets, and binding hashes and nonsecret host identity before and after the proof, never their secret contents. Leave normal-HOME hosts and foreign listeners untouched.
 
-For a load check with no session turn, use the repo's own load gate. `scripts/load.sh` runs `loadGate` from the checkout's `scripts/lib/update-gates.ts`, which runs `scripts/load-smoke.sh` on a throwaway home. The gate fails when a registered skill, agent, or rule is missing, when the extension's `vstack-clean` Command is missing, or when omp warns about a skill:
+For a load check with no session turn, use the repo's own load gate. `scripts/load.sh` runs `loadGate` from the checkout's `scripts/lib/update-gates.ts`, which runs `scripts/load-smoke.sh` on a throwaway home. The gate fails when a registered skill, agent, or rule is missing, when the extension lacks either `inject_principles` or `inject_addons`, or when omp warns about a skill:
 
 ```sh
 bash "$SKILL_DIR/scripts/load.sh" "$CHECKOUT" "$VERIFY_RUN_DIR"
@@ -167,7 +167,7 @@ Step `cleanup`: Do all three items below.
    The script accepts a `vstack-*` run entry in the marked `verify/<session-id>/` Scratch folder. It also accepts a legacy `vstack-*` run entry directly under `verify/`. The script stops only the processes in `$VERIFY_RUN_DIR/data/pids` whose working directory is still this run's temp project dir. It removes the temp dir linked by `data/outside` and `$VERIFY_RUN_DIR/data/`, then prints what it kept.
 3. Make sure that the proof files and `notes.md` from Evidence are still at their paths.
 
-Never stop a process because of its name. Never delete the run dir itself. The `/vstack-clean` Command removes old run dirs later.
+Never stop a process because of its name. Never delete the run dir itself. The user can delete old runs later in the Cleanup window.
 
 ## Helpers
 

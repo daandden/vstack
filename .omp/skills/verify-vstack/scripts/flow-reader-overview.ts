@@ -113,7 +113,7 @@ const shipped: ScreenFixture = f => {
 
 const decisions = [
 	['115', 'What is the core of vstack?', 'Matt’s skills'], ['117', 'Do the always-on rules stay on?', 'Two stay, one is deleted'],
-	['120', 'Where does `vstack-clean` go?', 'It becomes a command'], ['122', 'Which of the five loose Addons stay?', '`architect` goes'],
+	['120', 'Where does `vstack-clean` go?', 'It opens beside omp'], ['122', 'Which of the five loose Addons stay?', '`architect` goes'],
 	['123', 'How do the four writing skills merge?', 'Three merge, one stays'],
 ] as const;
 const manyTickets: ScreenFixture = f => {

@@ -16,7 +16,7 @@ const FAKE_OVNFS = join(import.meta.dir, "support", "fake-ovnfs.ts");
 const DAY = 86_400_000;
 const WITNESS = "019abcde-1234-7abc-8def-000000000001";
 const OTHER = "019abcde-1234-7abc-8def-00000000000a";
-const READY = [{ id: "vstack-clean", status: "ready", window: true, blocks: [{ id: "popup" }, { id: "window" }] }];
+const READY = [{ id: "vstack-clean", status: "ready", window: true, blocks: [{ id: "window" }] }];
 
 type Row = {
   id: number; kind: string; state: string; ticked: boolean; automatic: boolean; name: string; project: string; path?: string; remains?: string;
@@ -170,7 +170,7 @@ test.skipIf(process.platform === "win32")("start opens the window beside its pan
     { kind: "old-file", state: "open", ticked: false, name: "small", project: "shop-a1b2c3", size: 5 },
   ]);
   expect(Math.floor(view.rows[0]!.age_seconds / 86_400)).toBe(30);
-  expect(view.kept).toEqual([expect.objectContaining({ state: "kept", reason: "Newer than the TTL", count: 1 })]);
+  expect(view.kept).toEqual([expect.objectContaining({ state: "kept", reason: "Not old enough to delete", count: 1 })]);
 
   const direct = Bun.spawnSync([process.execPath, CLEAN, "--home", home, "--witness", WITNESS, "--older-than", "0h"], { env });
   const offered = JSON.parse(direct.stdout.toString()).rows as { path: string }[];
@@ -191,7 +191,7 @@ test.each<[string, string[], Record<string, string | undefined>, RegExp]>([
   ["no Tern pane", [], { TERN_PANE: undefined }, /needs Tern/],
   ["no plugin", [], { FAKE_TERN_PLUGINS: '{"plugins":[]}' }, /plugin is not ready.*setup-vstack/],
   ["a plugin that failed to load", [], { FAKE_TERN_PLUGINS: JSON.stringify({ plugins: [{ ...READY[0], status: "error" }] }) }, /plugin is not ready/],
-  ["a plugin without the window block", [], { FAKE_TERN_PLUGINS: JSON.stringify({ plugins: [{ ...READY[0], blocks: [{ id: "popup" }] }] }) }, /plugin is not ready/],
+  ["a plugin without the window block", [], { FAKE_TERN_PLUGINS: JSON.stringify({ plugins: [{ ...READY[0], blocks: [] }] }) }, /plugin is not ready/],
   ["a window that does not open", [], { FAKE_TERN_OPEN_FAILS: "1" }, /could not open the cleanup window: tern open: no window/],
   ["no omp session", [], { PI_SESSION_ID: undefined }, /omp session/],
 ])("start with %s says why and scans nothing", async (_case, args, extra, reason) => {
@@ -233,7 +233,7 @@ test.skipIf(process.platform === "win32")("deletes only confirmed ticked rows wi
   window.send({ do: "delete", rows: ids });
   const done = await window.until(settled);
   expect(row(done, "gone")).toMatchObject({ state: "deleted", freed: 40 });
-  expect(row(done, "changed")).toMatchObject({ state: "skipped", reason: "Newer than the TTL" });
+  expect(row(done, "changed")).toMatchObject({ state: "skipped", reason: "Not old enough to delete" });
   expect(row(done, "stuck")).toMatchObject({ state: "partial", failures: [{ reason: "Injected removal failure" }] });
   expect(row(done, "left")).toMatchObject({ state: "open", ticked: false });
   expect([gone, changed, stuck, left].map(path => existsSync(path))).toEqual([false, true, true, true]);
@@ -497,6 +497,31 @@ function checkouts() {
 const stops: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const stop of stops.splice(0)) await stop(); });
 const checkout = (view: View, path: string) => view.rows.find(item => item.path === path)!;
+
+test.skipIf(process.platform === "win32")("vanished, replaced and uninspectable checkouts never reach investigators or the deletion list", async () => {
+  const made = checkouts();
+  const gone = made.addLeftover("vanished"), replaced = made.addLeftover("replaced"), broken = made.addLeftover("uninspectable");
+  const bin = join(dir, "bin"), real = Bun.which("git")!;
+  renameSync(join(bin, "git"), join(bin, "scan-git"));
+  writeExecutable(join(bin, "git"), "sh", `set -e
+if [ "$PWD" = '${made.leftover[0]}' ] && [ "$1" = status ] && [ -d '${gone}' ]; then
+  '${real}' -C '${made.repo}' worktree move '${gone}' '${join(dir, "moved")}'
+  '${real}' -C '${made.repo}' worktree move '${replaced}' '${join(dir, "original")}'
+  '${real}' -C '${made.repo}' worktree add -q -b replacement '${replaced}'
+  echo replacement > '${replaced}/draft-1.txt'
+  rm '${broken}/.git'
+fi
+exec '${join(bin, "scan-git")}' "$@"`);
+  const { json } = await start();
+  expect(json!.packages!.flatMap(p => p.checkouts).sort()).toEqual(["half-done", "only-notes"]);
+  const view = await follow(json!.run).until(scanned);
+  for (const path of [gone, replaced, broken]) expect(checkout(view, path)).toBeUndefined();
+  expect(view.kept).toContainEqual(expect.objectContaining({ reason: "Another checkout took its place", count: 1 }));
+  expect(view.kept).toContainEqual(expect.objectContaining({ reason: "Could not be inspected", count: 1 }));
+  expect(readFileSync(join(dir, "moved", "draft-1.txt"), "utf8")).toBe("draft\n");
+  expect(readFileSync(join(replaced, "draft-1.txt"), "utf8")).toBe("replacement\n");
+  expect(readFileSync(join(broken, "draft-1.txt"), "utf8")).toBe("draft\n");
+}, 60_000);
 
 test.skipIf(process.platform === "win32")("deletes only proven safe checkouts, checks the removals, and says why the others stay", async () => {
   const made = checkouts();

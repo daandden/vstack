@@ -32,7 +32,7 @@ Preconditions:
 - Step `skill-command-args`: Arguments. The same file ends with the line `User: where does Scratch go`.
 - Step `skill-command-hidden`: Hidden skill. Repeat with a skill whose frontmatter has `disable-model-invocation: true`, for example `/skill:grill-me`, and `--name skill-command-hidden`. The model gets that body as well.
 - Step `skill-command-change`: Your change. For an edited skill, run its command the same way and `grep -F` a line you added in the prompt file. That proves the session used the edited file.
-- Session-bound script. A skill whose script checks the running session, such as clean-wt, needs `--session`. `clean-wt.md` gives that recipe, with and without `--session`.
+- A script that checks for a live omp session needs `--session`. For a skill that also needs a Tern pane, follow [Cleanup window](./cleanup-window.md).
 
 ## Gotchas
 

@@ -22,7 +22,7 @@ Internal names, file locations, and investigation order are not on the Bookkeepi
 
 ## Reasons to ask
 
-Use a reason only when it applies. A reason permits a question. It does not require one or add a consent check. Existing rules still decide which actions need consent. Preserve the checks for posting on a PR or issue the user does not own, publishing Private-mode artifacts, deleting unrecoverable work, and reversing an earlier out-of-scope decision. Keep required architecture agreement even when only one shape is viable. A pending, timed-out, cancelled, empty, or headless response grants no consent.
+Use a reason only when it applies. A reason permits a question. It does not require one or add a consent check. Existing rules still decide which actions need consent. Preserve the checks for posting on a PR or issue the user does not own, publishing Private-mode artifacts, confirming deletion of ticked rows in the Cleanup window, and reversing an earlier out-of-scope decision. Keep required architecture agreement even when only one shape is viable. A pending, timed-out, cancelled, empty, or headless response grants no consent.
 
 - `taste`: The user's taste decides the name, wording, or look.
 - `irreversible`: A later edit cannot undo the action.

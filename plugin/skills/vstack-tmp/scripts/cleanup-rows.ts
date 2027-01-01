@@ -129,7 +129,7 @@ export function flowStatus(entry: FlowRetentionEntry, ctx: CleanupContext): { st
   }
   const age = ctx.now - Date.parse(start);
   if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow retention start is unreadable") };
-  return { age, status: age > offerAfter ? offered : kept("Newer than the TTL") };
+  return { age, status: age > offerAfter ? offered : kept("Not old enough to delete") };
 }
 
 function projectInventory(ctx: CleanupContext, repo: string, recordKind?: string): ProjectInventory | undefined {
@@ -308,7 +308,7 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
     else if (current.error) current.status = withheld(current.error);
     else if (current.newest) {
       current.age = ctx.now - Number(current.newest.stamp) / 1e6;
-      if (current.age <= ctx.ttl) current.status = kept("Newer than the TTL");
+      if (current.age <= ctx.ttl) current.status = kept("Not old enough to delete");
     } else current.status = kept("No files to age");
     current.ancestors.unshift(rootIdentity, project.identity!);
   }

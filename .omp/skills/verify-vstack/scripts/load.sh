@@ -24,7 +24,7 @@ bun -e '
 const [root, out, gateFile] = process.argv.slice(-3);
 const { loadGate } = await import(`${root}/scripts/lib/update-gates.ts`);
 const s = loadGate(root, out);
-const gate = { load_gate: "passed", checkout: root, skill_commands: s.skillCommands.length, agents: s.agents, extension_commands: s.extensionCommands, warnings: s.warnings };
+const gate = { load_gate: "passed", checkout: root, skill_commands: s.skillCommands.length, agents: s.agents, tools: s.tools, warnings: s.warnings };
 await Bun.write(gateFile, JSON.stringify(gate, null, 2) + "\n");
 console.log(JSON.stringify(gate));
 ' "$CHECKOUT" "$OUTSIDE/load" "$RUN/plugin-load-gate.json" || status=$?

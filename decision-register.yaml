@@ -1386,7 +1386,6 @@ originals:
   - plugin/skills/skill-creator
   - plugin/skills/vstack-maintain # Includes vstack's page lint, scripts/check-css.mjs (#456).
   - plugin/skills/vstack-figures
-  - plugin/skills/clean-wt
   - plugin/skills/vstack-clean
   - plugin/skills/tune-llm-flow
   - plugin/agents/vstack-scout.md
@@ -1420,7 +1419,6 @@ utility:
   - plugin/skills/flow-page
   - plugin/skills/vstack-worktree
   - plugin/skills/in-your-own-words
-  - plugin/skills/clean-wt
   - plugin/skills/vstack-clean
   - plugin/skills/clean-adr
   - plugin/skills/apple-design

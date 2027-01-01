@@ -2,7 +2,7 @@ import type { ScreenFixture } from './flow-reader-fixtures.ts';
 import { pick, q, round } from './flow-reader-stage-cases.ts';
 
 export const topics: ScreenFixture = f => {
-	const flow = f.open('Clean unused checkouts', 'clean-wt', 'remove working copies nobody uses, without losing work.', 'The approved removals are running.');
+	const flow = f.open('Clean unused checkouts', 'grill-with-docs', 'remove working copies nobody uses, without losing work.', 'The team is deciding which copies count as unused.');
 	const notes = [
 		{
 			ref: 'counts', title: 'Only 2 of 78 unused copies could go at once',

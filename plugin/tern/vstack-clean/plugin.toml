@@ -2,14 +2,9 @@ schema = 1
 id = "vstack-clean"
 name = "vstack cleanup"
 version = "0.1.0"
-description = "The cleanup window that /skill:vstack-clean opens beside omp, and the Scratch popup that /vstack-clean opens over its pane."
+description = "The Cleanup window that /skill:vstack-clean opens beside omp."
 window = "window.luau"
-host = "host.luau"
-
-[[blocks]]
-id = "popup"
-title = "Scratch cleanup"
-palette = false
+host = "cleanup.luau"
 
 [[blocks]]
 id = "window"

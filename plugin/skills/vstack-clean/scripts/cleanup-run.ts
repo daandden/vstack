@@ -195,7 +195,7 @@ async function compareWith(record: RunRecord, id: string, row: number, repositor
     if (!run) throw new Error("the investigation is closed");
     process.stdout.write(`${JSON.stringify(await compareCopy(record, run, row, repository), null, 1)}\n`);
   } catch (error) {
-    process.stderr.write(`Row ${row} was not compared: ${(error as Error).message.replace(/^clean-wt: (--source )?/, "")}.\n`);
+    process.stderr.write(`Row ${row} was not compared: ${(error as Error).message.replace(/^checkout-cleaner: (--source )?/, "")}.\n`);
     process.exit(1);
   }
 }

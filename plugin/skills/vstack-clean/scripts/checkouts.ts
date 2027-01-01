@@ -5,7 +5,7 @@ import { deleteRows, runCleaner } from "./cleaner.ts";
 import { splitPackages } from "./packages.ts";
 import type { Confirmed, Facts, Kept, Leftover, Offer, Run, RunRecord, Uncompared } from "./record.ts";
 
-const CLEAN_WT = join(import.meta.dir, "..", "..", "clean-wt", "scripts", "clean-wt.ts");
+const CHECKOUT_CLEANER = join(import.meta.dir, "checkout-cleaner.ts");
 const KIND = "checkout";
 
 type Owner = { type: "session" | "task" | "process"; id?: string; pid?: number | null; command?: string };
@@ -193,7 +193,7 @@ const evidenceOf = ({ fingerprint: _proof, reasons: _reasons, owners: _owners, u
 export async function scanCheckouts(record: RunRecord, run: Run) {
   let base: string;
   try {
-    const inventory = await runCleaner<Inventory>(run, CLEAN_WT, ["inventory", "--progress"], report => {
+    const inventory = await runCleaner<Inventory>(run, CHECKOUT_CLEANER, ["inventory", "--progress"], report => {
       if (report.phase === "scan") record.scanProgress(run.id, KIND, report.done, report.total);
     });
     const { offers, kept } = listing(inventory);
@@ -221,11 +221,11 @@ async function compareLeftovers(record: RunRecord, run: Run) {
   try {
     if (paths.length) {
       const sources = new Set(paths.map(path => scanned.get(path)!.evidence.source_git_dir!));
-      const facts = await runCleaner<object>(run, CLEAN_WT, ["inventory", "--base", run.base!, ...[...sources].flatMap(source => ["--prepare-source", source])]);
+      const facts = await runCleaner<object>(run, CHECKOUT_CLEANER, ["inventory", "--base", run.base!, ...[...sources].flatMap(source => ["--prepare-source", source])]);
       record.scanProgress(run.id, KIND, 0, paths.length);
       let started = 0;
       inspected = await withFile(facts, file => runCleaner<Inventory>(
-        run, CLEAN_WT, ["inventory", "--progress", "--base", run.base!, ...paths.flatMap(path => ["--target", path]), "--source-facts", file],
+        run, CHECKOUT_CLEANER, ["inventory", "--progress", "--base", run.base!, ...paths.flatMap(path => ["--target", path]), "--source-facts", file],
         report => { if (report.phase === "checkout" && report.stage === "ownership") record.scanProgress(run.id, KIND, started++, paths.length); },
       ));
     }
@@ -264,7 +264,7 @@ export function packageEvidence(record: RunRecord, id: string, number: number) {
 export async function compareCopy(record: RunRecord, run: Run, row: number, source: string) {
   const copy = record.comparable(run.id, row);
   if (typeof copy === "string") throw new Error(copy);
-  const inspected = await runCleaner<Inventory>(run, CLEAN_WT, ["inventory", "--base", run.base!, "--target", copy.key, "--source", `${copy.key}=${source}`]);
+  const inspected = await runCleaner<Inventory>(run, CHECKOUT_CLEANER, ["inventory", "--base", run.base!, "--target", copy.key, "--source", `${copy.key}=${source}`]);
   const { offers, kept } = listing(inspected);
   for (const offer of offers) {
     keepFromScan(offer, copy);
@@ -297,7 +297,7 @@ export async function removeCheckouts(record: RunRecord, run: Run, by: "user" | 
     "remove", "--await-save", "--base", run.base!, ...by === "user" ? rows.flatMap(row => ["--approve", row.key]) : [],
     ...[...sources].flatMap(([key, source]) => source ? ["--source", `${key}=${source}`] : []), ...rows.map(row => `${row.key}=${row.proof}`),
   ];
-  await deleteRows<unknown, Item>(record, run, rows, CLEAN_WT, args, (outcome, { path, reason, error, wrapper }) => {
+  await deleteRows<unknown, Item>(record, run, rows, CHECKOUT_CLEANER, args, (outcome, { path, reason, error, wrapper }) => {
     if (outcome === "skipped") return { key: path, result: { state: "skipped", reason: skipReason(reason!, by, !!sources.get(path)) } };
     if (outcome !== "removed") return { key: path, result: { state: "failed", reason: error } };
     const row = rows.find(({ key }) => key === path);
@@ -321,7 +321,7 @@ async function confirmRemovals(record: RunRecord, run: Run, removed: { row: Conf
   let gap: string | undefined;
   let observations = new Map<string, Observation>();
   try {
-    const pass = await withFile(targets, file => runCleaner<Verification>(run, CLEAN_WT, ["inventory", "--base", run.base!, "--verify", file]));
+    const pass = await withFile(targets, file => runCleaner<Verification>(run, CHECKOUT_CLEANER, ["inventory", "--base", run.base!, "--verify", file]));
     gap = pass.evidence_gaps[0];
     observations = new Map(pass.observations.map(observation => [observation.path, observation]));
   } catch (error) {

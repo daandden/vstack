@@ -8,4 +8,4 @@ This paragraph applies only to a run enrolled in a Flow under `skill://flow-page
 
 This does not add a gate to babysit's replies on the run's own PR or triage's ADR 0061 writes. to-tickets, wayfinder, and setup-vstack follow their own same-run write policies.
 
-Keep the existing asks for publishing Private-mode artifacts under `vstack-private-mode`, deleting work that cannot be recovered under clean-wt, and reversing an earlier out-of-scope decision. A pending, timed-out, cancelled, empty, or headless response grants no consent.
+Keep the existing asks for publishing Private-mode artifacts under `vstack-private-mode` and reversing an earlier out-of-scope decision. A pending, timed-out, cancelled, empty, or headless response grants no consent. The user confirms the rows they tick in the Cleanup window itself.

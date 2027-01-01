@@ -1002,7 +1002,7 @@ test("the listing groups kept rows by reason with their summed sizes", () => {
   expect(json.withheld).toEqual([{ reason: "Historical Grilling state is unreadable", count: 1 }]);
   expect(json.kept).toBe(4);
   expect(json.kept_by_reason).toEqual([
-    { reason: "Newer than the TTL", count: 2, size: 8 },
+    { reason: "Not old enough to delete", count: 2, size: 8 },
     { reason: "No files to age", count: 1, size: 0 },
     { reason: "Open historical Grilling folder", count: 1, size: 0 },
   ]);
@@ -1133,7 +1133,7 @@ test.each(["fresh", "replaced", "age", "home"])("a %s mismatch leaves the entire
   const result = clean("--home", targetHome, "--older-than", targetAge, "--delete", selection);
   expect(result.code).toBe(0);
   expect(result.json.deleted).toEqual([]);
-  const reason = change === "fresh" ? "Newer than the TTL"
+  const reason = change === "fresh" ? "Not old enough to delete"
     : change === "replaced" ? "Row members changed or were replaced" : "Snapshot home or age does not match";
   expect(result.json.skipped).toMatchObject([{ kind: "to-tickets", label: "record", reason }]);
   expect(existsSync(newest)).toBe(true);
@@ -1265,7 +1265,7 @@ test("old-file reports follow selection order even when a skip precedes a partia
   const result = runClean(["--home", home, "--older-than", "14d", "--delete", "--progress", ...selected], "remove", failed);
   expect(result.code).toBe(0);
   expect(result.json).toMatchObject({
-    skipped: [{ path: dirname(changed), reason: expect.stringContaining("Newer") }],
+    skipped: [{ path: dirname(changed), reason: "Not old enough to delete" }],
     partial: [{ path: dirname(failed), failed_entries: [{ reason: "Injected removal failure" }] }],
     deleted: [],
   });
