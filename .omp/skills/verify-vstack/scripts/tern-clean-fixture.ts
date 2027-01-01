@@ -81,6 +81,20 @@ const holder = await holdSessionLease(WITNESS, { home });
 
 mkdirSync(join(data, "omp-bin"));
 for (const dir of [bin, join(data, "omp-bin")]) installFixtureLsof(dir, data);
+// Both cleaners need the live witness's real lease answer. Delay their return, not the window's session check.
+writeFileSync(join(data, "omp-bin/omp"), `#!/bin/sh
+real=${quote(Bun.which("omp")!)}
+bin=${quote(bin)}
+if [ "$1 $2" != "session lease" ]; then exec "$real" "$@"; fi
+case "$(ps -o command= -p "$PPID")" in
+  *vstack-clean/scripts/checkout-cleaner.ts*) hold=$bin/hold-checkouts;;
+  *vstack-tmp/scripts/clean.ts*) hold=$bin/hold-old-files;;
+esac
+if [ ! -f "$hold" ]; then exec "$real" "$@"; fi
+"$real" "$@" || exit $?
+touch "$hold.waiting"
+while [ -f "$hold" ]; do sleep 0.05; done
+`, { mode: 0o755 });
 const holdFiles = join(bin, "hold-old-files"), omp = readFileSync(join(bin, "omp"), "utf8");
 writeFileSync(join(bin, "omp"), omp.replace("exec ", `case "$*" in "session lease"*)
   while [ -e ${quote(holdFiles)} ] && ps -o command= -p "$PPID" | grep -q vstack-tmp/scripts/clean.ts; do sleep 0.05; done;;
