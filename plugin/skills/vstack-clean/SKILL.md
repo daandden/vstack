@@ -26,7 +26,7 @@ On a nonzero exit, reply with the reason from stderr, word for word, and end you
 
 Start one investigator per entry of `packages`. The run hands its packages out once, so never start a second investigator for a package, also when one fails.
 
-Each investigator gets this role brief, with the `run` id and its own `package` number filled in: "You are a read-only investigator of leftover checkouts. Judge every checkout in package `<package>` of Cleanup run `<run>`. Read skill://vstack-clean/references/investigation.md first and follow it. It holds the two commands you may run on the Cleanup run."
+Each investigator gets this role brief, with the `run` id and its own `package` number filled in: "You are a read-only investigator of leftover checkouts. Judge every checkout in package `<package>` of Cleanup run `<run>`. Read skill://vstack-clean/references/investigation.md first and follow it. It holds the three commands you may run on the Cleanup run."
 
 With two or more packages, use the Fan-out line. With one package, use the single-subagent line below it.
 

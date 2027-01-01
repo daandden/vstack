@@ -6,8 +6,7 @@
 // Bring the window into the state first, with at least two rows in every count that the state names. The approved files
 // come from VSTACK_DESIGN_BASELINES or the checkout's ignored .design-baseline/, and each must have its agreed SHA-256.
 // Prints both line lists and exits 1 when they differ.
-//
-// When a later ticket adds a part to the window, it removes that part from LEFT_OUT.
+// The spec adds the paths below the yellow warning of 5-confirm, which the approved file does not have.
 
 import { join, resolve } from "node:path";
 
@@ -33,8 +32,8 @@ const STATES: Record<string, State> = {
 /** A line of either side. A row keeps its cells, because its names are samples. */
 type Line = { kind: "text" | "status" | "tab" | "hint" | "button"; text: string } | { kind: "row"; tick: boolean; cells: string[] };
 
-/** The warning about a partly deleted copy, which no agent looks at yet. */
-const LEFT_OUT = (line: Line) => line.kind === "text" && / were never compared with its repo\.$/.test(line.text);
+/** A path below the warning about files that were never compared. */
+const ADDED = (line: Line) => line.kind === "text" && /^\S.*, \d+ files?, \d+(\.\d+)? [KMGT]?B$/.test(clean(line.text));
 
 const ADVICE = /^(Remove|Keep|Looking|Not checked)$/;
 /** The facts of the detail card in their order, with sample values. */
@@ -44,7 +43,7 @@ const FACTS: [fact: RegExp, sample: string][] = [
 ];
 const SIZE = /\d+(\.\d+)? [KMGT]?B/;
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
-const samples = (text: string) => clean(text).replace(new RegExp(SIZE, "g"), "<size>").replace(/^\d+ [dh]$/, "<age>").replace(/\d+/g, "<n>");
+const samples = (text: string) => clean(text).replace(new RegExp(SIZE, "g"), "<size>").replace(/ files in \S+ were never/, " files in <name> were never").replace(/^\d+ [dh]$/, "<age>").replace(/\d+/g, "<n>");
 
 /** What the last cell of a result or kept row says, without its sample names. */
 function said(word: string, text: string): string {
@@ -164,7 +163,7 @@ async function approved(state: State, region: Region): Promise<Line[]> {
   if (verified.exitCode !== 0) throw new Error(verified.stderr.toString());
   const pane = find(parseBody(await Bun.file(file).text()), "pane r")!;
   const part = find(pane, region === "main" ? "body" : region)!;
-  return elements(part).flatMap(child => approvedLines(child, region === "layer")).filter(line => !LEFT_OUT(line));
+  return elements(part).flatMap(child => approvedLines(child, region === "layer"));
 }
 
 /** Tern's own parts, in document order. */
@@ -206,7 +205,7 @@ if (!run || !state || extra.length) {
 let same = true;
 const regions: Record<string, object> = {};
 for (const region of state.regions) {
-  const want = compared(await approvedUnder(state, region)), got = compared(shown(resolve(run), region));
+  const want = compared(await approvedUnder(state, region)), got = compared(shown(resolve(run), region).filter(line => region !== "layer" || !ADDED(line)));
   const matches = JSON.stringify(want) === JSON.stringify(got);
   same &&= matches;
   regions[region] = { matches, approved: want, window: got };

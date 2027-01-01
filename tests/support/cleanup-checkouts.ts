@@ -1,6 +1,6 @@
 import type { Subprocess } from "bun";
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { writeExecutable } from "./executable.ts";
 
 type Place = {
@@ -33,6 +33,7 @@ export function cleanupCheckouts({ dir, base, bin, ovnfs, open }: Place) {
   mkdirSync(repo);
   git(repo, "init", "-q", "-b", "main");
   writeFileSync(join(repo, "README.md"), "shop\n");
+  writeFileSync(join(repo, ".gitignore"), "node_modules/\n");
   git(repo, "add", ".");
   git(repo, "commit", "-q", "-m", "init");
   // The default branch of the remote has one file that the source repo does not have yet.
@@ -118,6 +119,19 @@ ${ovnfs} "$@"`);
       git(source, "worktree", "add", "-q", "-b", `feat/${name}`, join(base, name));
       for (let n = 1; n <= files; n++) writeFileSync(join(base, name, `draft-${n}.txt`), "draft\n");
       return join(base, name);
+    },
+    /** A task copy of the repo that an interrupted deletion left without its Git data, with `files` added. Returns its mount. */
+    addPartlyDeleted(name: string, files: Record<string, string> = {}) {
+      const entry = join(base, name), mount = join(entry, "m");
+      mkdirSync(entry);
+      writeFileSync(join(entry, ".omp-isolation-owner.json"), JSON.stringify({ pid: ended, id: name }));
+      git(dir, "clone", "-q", "--shared", repo, mount);
+      rmSync(join(mount, ".git"), { recursive: true });
+      for (const [rel, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(mount, rel)), { recursive: true });
+        writeFileSync(join(mount, rel), text);
+      }
+      return realpathSync(mount);
     },
     missing: (paths: string[]) => paths.filter(path => !existsSync(path)),
     async stop() {

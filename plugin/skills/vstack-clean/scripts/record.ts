@@ -19,8 +19,10 @@ export type Run = {
   base: string | null;
 };
 
+/** Content that no comparison has read: one file, or the files below one folder. */
+export type Uncompared = { path: string; files: number; bytes: number };
 /** What the window shows about a checkout that was compared with its repo. `compared` is missing if no commit was read. */
-export type Facts = { branch?: string; compared?: string; lost: { paths: string[]; count: number } };
+export type Facts = { branch?: string; compared?: string; lost: { paths: string[]; count: number }; uncompared?: Uncompared[] };
 
 /**
  * An `open` row takes a tick. A `safe` one is proven safe, so the run confirms it itself. An `unchecked` one is a leftover
@@ -37,7 +39,7 @@ export type Kept = {
 };
 export type Failure = { path: string; reason: string };
 export type Result = { state: "deleted" | "skipped" | "partial" | "failed" | "unknown"; reason?: string; freed?: number; failures?: Failure[] };
-export type Leftover = { id: number; key: string; age_seconds: number | null; evidence: string };
+export type Leftover = { id: number; key: string; age_seconds: number | null; evidence: string; package: number | null };
 export type Package = { package: number; checkouts: string[]; repos: string[] };
 export type Confirmed = { id: number; key: string; proof: string; evidence: string | null };
 
@@ -52,6 +54,8 @@ type ItemRow = {
   age_seconds: number | null; size: number; batch: number | null; reason: string | null; freed: number | null; failures: string | null;
   remains: string | null; path: string | null; package: number | null; advice: "remove" | "keep" | null; advice_reason: string | null; facts: string | null;
 };
+type Packaged = { id: number; package: number; name: string; project: string; state: ItemRow["state"]; evidence: string; facts: string };
+type Investigated = { id: number; key: string; state: ItemRow["state"]; proof: string; advice: string | null; age_seconds: number | null; evidence: string; package: number };
 type RunRow = { id: string; session: string; age: string; home: string; omp_home: string; path: string; scope: string; base: string | null; started: number; finished: number | null; batch: number; problems: string; ended: number | null; deleter: number | null; deleter_born: string | null; investigation: Investigation };
 
 const SCHEMA = `
@@ -160,9 +164,30 @@ export function openRecord(home: string) {
   };
   const investigate = (id: string, from: Investigation, to: Investigation) =>
     db.query("UPDATE run SET investigation = ? WHERE id = ? AND investigation = ?").run(to, id, from).changes > 0;
+  /** Ends the investigation. A partly deleted copy without a finding says how far its agent came. */
+  const closeInvestigation = (id: string): boolean => db.transaction(() => {
+    if (!investigate(id, "open", "closed")) return false;
+    db.query(`UPDATE item SET reason = iif(proof = '', 'No agent found the repo that this copy came from.', 'Its agent compared it with ' || project || ' and gave no advice.')
+      WHERE run = ? AND state = 'unchecked' AND package IS NOT NULL AND evidence ->> 'outcome' = 'partly deleted'`).run(id);
+    return true;
+  }).immediate();
   /** The rows of the packages, in the order in which they were split. */
-  const packaged = (id: string) => db.query<{ id: number; package: number; name: string; project: string; state: ItemRow["state"]; evidence: string }, [string]>(
-    "SELECT id, package, name, project, state, evidence FROM item WHERE run = ? AND package IS NOT NULL ORDER BY package, id").all(id);
+  const packaged = (id: string) => db.query<Packaged, [string]>(
+    "SELECT id, package, name, project, state, evidence, facts FROM item WHERE run = ? AND package IS NOT NULL ORDER BY package, id").all(id);
+  /** A row of a package while its investigation is open, or why no investigator can work on it. */
+  const investigated = (id: string, row: number): Investigated | string => {
+    const at = runRow(id);
+    if (!at || at.finished !== null || at.ended !== null || at.investigation !== "open") return "the investigation is closed";
+    return db.query<Investigated, [number, string]>(
+      "SELECT id, key, state, proof, advice, age_seconds, evidence, package FROM item WHERE id = ? AND run = ? AND package IS NOT NULL").get(row, id)
+      ?? `row ${row} is in no package of this cleanup`;
+  };
+  const comparable = (id: string, row: number): Investigated | string => {
+    const item = investigated(id, row);
+    if (typeof item === "string") return item;
+    if (JSON.parse(item.evidence).outcome !== "partly deleted") return `row ${row} is not partly deleted, so the run compared it with its repo already`;
+    return item.state === "unchecked" || item.state === "open" ? item : `the user already confirmed the deletion of row ${row}`;
+  };
   const scanning = (id: string) => db.query("SELECT 1 FROM scan WHERE run = ? AND state = 'running' LIMIT 1").get(id) !== null;
 
   return {
@@ -194,7 +219,7 @@ export function openRecord(home: string) {
       if (open) db.query("UPDATE run SET ended = NULL WHERE id = ? AND ended IS NOT NULL").run(id);
       else if (db.query("UPDATE run SET ended = ? WHERE id = ? AND ended IS NULL").run(Date.now(), id).changes) {
         // The agents end with their session, also if omp resumes it later.
-        investigate(id, "open", "closed");
+        closeInvestigation(id);
       }
       return openId() === id;
     },
@@ -215,23 +240,36 @@ export function openRecord(home: string) {
     scanFailed: (id: string, kind: Kind, error: string) => {
       db.query("UPDATE scan SET state = 'failed', error = ? WHERE run = ? AND kind = ? AND state = 'running'").run(error, id, kind);
     },
-    /** The leftover checkouts of the scan. Partly deleted copies have no Git data to compare. */
-    leftovers: (id: string) => db.query<Leftover, [string]>(`SELECT id, key, age_seconds, evidence FROM item
-      WHERE run = ? AND state = 'unchecked' AND evidence ->> 'outcome' <> 'partly deleted' ORDER BY id`).all(id),
-    /** The comparison replaces the rows of the scan with new ones, because their evidence changed. */
-    compared(id: string, rows: number[], offers: Offer[], kept: Kept[]) {
+    /** The leftover checkouts of the scan. */
+    leftovers: (id: string) => db.query<Leftover, [string]>("SELECT id, key, age_seconds, evidence, package FROM item WHERE run = ? AND state = 'unchecked' ORDER BY id").all(id),
+    /** The comparison replaces `rows` of the scan with new ones, because their evidence changed. `copies` have none yet and only get their package. */
+    compared(id: string, rows: number[], offers: Offer[], kept: Kept[], copies: Leftover[]) {
       const remove = db.query("DELETE FROM item WHERE id = ?");
+      const pack = db.query("UPDATE item SET package = ? WHERE id = ?");
       db.transaction(() => {
         for (const row of rows) remove.run(row);
         addRows(id, "checkout", offers, kept);
-        investigate(id, "comparing", offers.some(offer => offer.package !== undefined) ? "ready" : "closed");
+        for (const copy of copies) pack.run(copy.package, copy.id);
+        investigate(id, "comparing", packaged(id).length ? "ready" : "closed");
+      }).immediate();
+    },
+    /** A partly deleted copy that an investigator can compare with a repo, or why it cannot. */
+    comparable,
+    /** Replaces the row of a partly deleted copy after a comparison, unless the row was used in the meantime. `row` is missing if the copy is no longer offered. */
+    recompared(id: string, row: number, offers: Offer[], kept: Kept[]): { refused: string } | { row?: number } {
+      return db.transaction(() => {
+        const item = comparable(id, row);
+        if (typeof item === "string") return { refused: item };
+        db.query("DELETE FROM item WHERE id = ?").run(row);
+        addRows(id, "checkout", offers.map(offer => ({ ...offer, package: item.package })), kept);
+        return { row: db.query<{ id: number }, [string, string]>("SELECT id FROM item WHERE run = ? AND kind = 'checkout' AND key = ?").get(id, item.key)?.id };
       }).immediate();
     },
     /** The leftover checkouts stay without a package and say why. */
     comparisonStopped(id: string, reason: string) {
       db.transaction(() => {
         if (!investigate(id, "comparing", "closed")) return;
-        db.query("UPDATE item SET reason = ? WHERE run = ? AND state = 'unchecked' AND evidence ->> 'outcome' <> 'partly deleted'").run(reason, id);
+        db.query("UPDATE item SET reason = ? WHERE run = ? AND state = 'unchecked'").run(reason, id);
       }).immediate();
     },
     /** Hands the packages out once. They count as used from then on. */
@@ -239,7 +277,7 @@ export function openRecord(home: string) {
       return db.transaction(() => {
         if (openId() !== id || !investigate(id, "ready", "open")) return [];
         return [...Map.groupBy(packaged(id), row => row.package)].map(([number, rows]) =>
-          ({ package: number, checkouts: rows.map(({ name }) => name), repos: [...new Set(rows.map(({ project }) => project))] }));
+          ({ package: number, checkouts: rows.map(({ name }) => name), repos: [...new Set(rows.map(({ project }) => project))].filter(Boolean) }));
       }).immediate();
     },
     /** One package for its investigator. */
@@ -247,12 +285,10 @@ export function openRecord(home: string) {
     /** Accepts one finding per row and gives the row its tick box. Returns why not, if it does not. */
     accept(id: string, row: number, finding: Finding): string | undefined {
       return db.transaction(() => {
-        const at = runRow(id);
-        if (!at || at.finished !== null || at.ended !== null || at.investigation !== "open") return "the investigation is closed";
-        const item = db.query<{ state: string; advice: string | null }, [number, string]>(
-          "SELECT state, advice FROM item WHERE id = ? AND run = ? AND package IS NOT NULL").get(row, id);
-        if (!item) return `row ${row} is in no package of this cleanup`;
+        const item = investigated(id, row);
+        if (typeof item === "string") return item;
         if (item.advice !== null) return `row ${row} already has a finding`;
+        if (!item.proof) return `row ${row} was not compared with a repo yet`;
         const { action } = finding.recommendation;
         db.query("UPDATE item SET state = 'open', ticked = ?, advice = ?, finding = ? WHERE id = ?")
           .run(action === "remove" ? 1 : 0, action, JSON.stringify(finding), row);
@@ -260,7 +296,7 @@ export function openRecord(home: string) {
       }).immediate();
     },
     /** Returns false if the packages were never handed out. A second close changes nothing. */
-    closeInvestigation: (id: string) => investigate(id, "open", "closed") || runRow(id)?.investigation === "closed",
+    closeInvestigation: (id: string) => closeInvestigation(id) || runRow(id)?.investigation === "closed",
     /** Settles the work of processes that are gone. The row in progress gets an unknown result, and the rows after it go back to the list. */
     settle(id: string) {
       for (const { kind, state, pid, born } of db.query<ScanRow, [string]>("SELECT * FROM scan WHERE run = ?").all(id)) {
@@ -338,11 +374,11 @@ export function openRecord(home: string) {
         return {
           run: run.id, age: run.age, started: Math.floor(run.started / 1000), finished: run.finished !== null, ended: run.ended !== null, batch: run.batch,
           deleting: deletes(id, "user"),
-          /** `unfinished` counts the agents with a checkout that has no finding yet. */
-          investigation: { state: run.investigation, agents: agents.length, unfinished: agents.filter(rows => rows.some(({ state }) => state === "unchecked")).length },
+          /** `unfinished` counts the agents with a checkout that has no finding yet. A copy that no agent could judge has a reason when they end. */
+          investigation: { state: run.investigation, agents: agents.length, unfinished: agents.filter(rows => rows.some(({ state, reason }) => state === "unchecked" && reason === null)).length },
           scans: Object.fromEntries(scans.map(({ kind, state, done, total, error }) => [kind, present({ state, done, total, error })])),
           rows: items.map(({ ticked, automatic, failures, facts, ...item }) => ({
-            ...present(item), package: item.package ?? undefined, kind: item.kind, state: item.state, ticked: ticked === 1, automatic: automatic === 1, ...(failures ? { failures: JSON.parse(failures) as Failure[] } : {}),
+            ...present(item), package: item.package ?? undefined, reason: item.reason ?? undefined, kind: item.kind, state: item.state, ticked: ticked === 1, automatic: automatic === 1, ...(failures ? { failures: JSON.parse(failures) as Failure[] } : {}),
             ...(facts ? JSON.parse(facts) as Facts : {}),
           })),
           kept, problems: JSON.parse(run.problems) as Failure[],

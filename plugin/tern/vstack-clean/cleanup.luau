@@ -415,7 +415,9 @@ local function unjudged(view, item, word)
 	if word == "Looking" then
 		return "An agent is checking if this work exists elsewhere. If it says remove, this row is ticked for you."
 	elseif word == "Waiting" then
-		return "Cleanup compares this checkout with its repo first. Then an agent looks at it."
+		return "Cleanup compares the leftover checkouts with their repos first. Then an agent looks at this one."
+	elseif item.package and item.reason then
+		return "No agent could judge this copy, so it stays and cannot be ticked.", item.reason
 	elseif item.package then
 		return "The agent stopped before it finished this checkout, so it stays and cannot be ticked.",
 			"Every other row still works. The next cleanup checks this one again."
@@ -434,6 +436,15 @@ local function facts_row(key, left, right)
 	return if #pairs_shown > 0 then ui.node("row", { key = key, gap = "md", wrap = true }, pairs_shown) else nil
 end
 
+-- "node_modules, 41 files, 3.2 MB" for each part that no comparison has read.
+local function uncompared_lines(item)
+	local lines = {}
+	for _, part in item.uncompared or {} do
+		table.insert(lines, ui.text({ ui.span(part.path, "path"), ui.span(", " .. plural(part.files, "file") .. ", " .. human(part.bytes), "muted") }))
+	end
+	return lines
+end
+
 local function detail_card(state, item)
 	local view = state.view
 	local word, tone = advice(view, state.digest, item)
@@ -444,21 +455,30 @@ local function detail_card(state, item)
 		end
 	end
 	local used = if item.age_seconds then ago_text(item.age_seconds) else nil
+	local repo = if item.project ~= "" then item.project else nil
 	if item.advice then
 		add(ui.text(item.advice_reason))
-		add(facts_row("facts", { "Repo", item.project }, { "Last used", used }))
+		add(facts_row("facts", { "Repo", repo }, { "Last used", used }))
 		add(facts_row("commits", { "Branch", item.branch }, { "Compared", item.compared or "Not compared with a commit" }))
 		add(ui.rule())
 		local lost = { ui.text(ui.span("Lost if you delete it", "muted")) }
-		for i = 1, math.min(2, #item.lost.paths) do
+		local shown = math.min(2, #item.lost.paths)
+		for i = 1, shown do
 			table.insert(lost, ui.text(ui.span(item.lost.paths[i], "path")))
 		end
-		local more = item.lost.count - #lost + 1
+		if item.lost.count == 0 then
+			table.insert(lost, ui.text(if item.uncompared then "Nothing that was compared" else "Nothing that its repo does not have"))
+		end
+		local more = item.lost.count - shown
 		if more > 0 then
 			table.insert(lost, ui.node("text", {
 				key = "more", spans = { ui.span(more .. (if more == 1 then " more file" else " more files"), "muted") },
 				title = table.concat(item.lost.paths, "\n") .. (if item.lost.count > #item.lost.paths then "\n…" else ""),
 			}))
+		end
+		if item.uncompared then
+			table.insert(lost, ui.text(ui.span("Never compared with its repo", "warning")))
+			table.move(uncompared_lines(item), 1, #item.uncompared, #lost + 1, lost)
 		end
 		add(ui.node("row", { key = "lost", justify = "between", align = "end", gap = "md" }, {
 			ui.node("col", { key = "paths", grow = 1 }, lost),
@@ -470,7 +490,7 @@ local function detail_card(state, item)
 		if word == "Not checked" then
 			add(if note then ui.text(ui.span(note, "muted")) else nil)
 		else
-			add(facts_row("facts", { "Repo", item.project }, { "Last used", used }))
+			add(facts_row("facts", { "Repo", repo }, { "Last used", used }))
 		end
 	end
 	return ui.node("card", { key = "detail", head = { ui.span(item.name, "strong") }, ["end"] = "main.detail.end" }, children)
@@ -861,18 +881,30 @@ local function confirm_view(state)
 			value = if item.kind == "checkout" then item.remains else human(item.size),
 		})
 	end
+	local children = {
+		ui.text(ui.span(suggested_text(state.confirm) .. "This cannot be undone.", "muted")),
+		ui.list(rows),
+	}
+	for _, item in state.confirm do
+		if item.uncompared then
+			local files = 0
+			for _, part in item.uncompared do
+				files += part.files
+			end
+			local lines = { ui.text(ui.span(plural(files, "file") .. " in " .. item.name .. (if files == 1 then " was" else " were") .. " never compared with its repo.", "warning")) }
+			table.move(uncompared_lines(item), 1, #item.uncompared, 2, lines)
+			table.insert(children, ui.node("col", { key = "uncompared-" .. item.id, gap = "none" }, lines))
+		end
+	end
+	table.insert(children, ui.text(ui.span("Each item is checked again first. One that changed is skipped.", "muted")))
+	table.insert(children, row({
+		ui.button("Back", { variant = "quiet", keys = { "esc" }, actions = { click = "back" } }),
+		ui.button("Delete " .. #rows, { variant = "danger", keys = { "enter" }, actions = { click = "confirm" } }),
+	}, { key = "foot", gap = "sm", justify = "end" }))
 	return ui.col({ ui.node("overlay", {
 		key = "confirm", size = "md", modal = true, foot = "layer.confirm.foot",
 		head = { ui.span("Delete " .. kinds_text(state.confirm, " and ") .. "?", "error") },
-	}, {
-		ui.text(ui.span(suggested_text(state.confirm) .. "This cannot be undone.", "muted")),
-		ui.list(rows),
-		ui.text(ui.span("Each item is checked again first. One that changed is skipped.", "muted")),
-		row({
-			ui.button("Back", { variant = "quiet", keys = { "esc" }, actions = { click = "back" } }),
-			ui.button("Delete " .. #rows, { variant = "danger", keys = { "enter" }, actions = { click = "confirm" } }),
-		}, { key = "foot", gap = "sm", justify = "end" }),
-	}) })
+	}, children) })
 end
 
 local function send(state, command)
@@ -984,6 +1016,18 @@ local function clock(state)
 	end)
 end
 
+-- A comparison gives a partly deleted copy a new row. The cursor stays on the copy.
+local function follow_replaced(state, rows)
+	local at = state.digest and row_of(state.digest.checkouts, state.picked.checkout)
+	if at and not row_of(rows, state.picked.checkout) then
+		for _, item in rows do
+			if item.path == at.path then
+				state.picked.checkout = tostring(item.id)
+			end
+		end
+	end
+end
+
 local function receive(state, line)
 	local message = tern.json.decode(line)
 	if message.gone or message.finished then
@@ -996,6 +1040,7 @@ local function receive(state, line)
 		if message.ended and not (state.view and state.view.ended) then
 			state.confirm, state.refused = nil, nil
 		end
+		follow_replaced(state, message.rows)
 		state.view, state.digest = message, digest(message)
 	end
 	report_status(state)

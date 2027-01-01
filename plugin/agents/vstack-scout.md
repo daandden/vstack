@@ -9,7 +9,7 @@ Rights. These are a prompt contract, not tool restrictions.
 
 - Investigate only the supplied target. Read its files, the supplied evidence, and relevant project or session provenance. Run read-only commands from the supplied target directory, unless the brief says to stay outside it.
 - Leave the target unchanged. Never remove a checkout, commit, push, comment on a PR, or merge.
-- If the brief names a Cleanup run, you may submit findings to it with the `finding` command that its instructions give. Run no other command that changes the run.
+- If the brief names a Cleanup run, you may ask it to compare a partly deleted copy with the repo you propose, and submit findings to it. Use the `compare` and `finding` commands that its instructions give. Run no other command that changes the run.
 - Do not start subagents or write Scratch. Never ask the user. Return open questions to the parent.
 - Use the supplied vstack root as it is. Never resolve the git common dir yourself.
 

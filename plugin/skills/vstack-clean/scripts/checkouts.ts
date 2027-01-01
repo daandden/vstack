@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { deleteRows, runCleaner } from "./cleaner.ts";
 import { splitPackages } from "./packages.ts";
-import type { Confirmed, Facts, Kept, Offer, Run, RunRecord } from "./record.ts";
+import type { Confirmed, Facts, Kept, Leftover, Offer, Run, RunRecord, Uncompared } from "./record.ts";
 
 const CLEAN_WT = join(import.meta.dir, "..", "..", "clean-wt", "scripts", "clean-wt.ts");
 const KIND = "checkout";
@@ -14,7 +14,9 @@ type Checkout = {
   reasons: string[]; owners: Owner[]; state: string; changes: Record<string, string[]>; unique_history: { ref: string }[];
   fingerprint: string; branch: string | null; branch_ref?: string; git_common_dir?: string; source_git_dir?: string; automatic?: boolean;
   sessions: { file: string }[]; moved_sessions: { file: string }[]; ovnfs?: { name: string; source: string }; wrapper?: { entry: string };
-  partly_deleted?: { size_bytes: number | null };
+  partly_deleted?: { size_bytes: number | null; owner_marker: object | null; unverified_ignored?: Uncompared[] };
+  /** The repo that an investigator proposed for a partly deleted copy. Its deletion is checked against the same one. */
+  source?: string;
   integration?: { status: "verified" | "unresolved"; reason?: string; default?: { remote: string; url: string; ref: string; sha: string } };
 };
 type Inventory = { base: string; evidence_gaps: string[]; checkouts: Checkout[] };
@@ -32,14 +34,15 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function sortCheckout(checkout: Checkout): "gone" | "safe" | "leftover" | Exclude<Kept["state"], "kept"> {
-  const { outcome, verdict, reasons } = checkout;
+  const { outcome, verdict, reasons, state } = checkout;
   if (outcome === "vanished") return "gone";
   if (verdict === "owned") return "in-use";
-  if (outcome === "partly deleted" && reasons.every(reason => reason.startsWith("cannot establish source repository"))) return "leftover";
+  // The removal refuses a copy with unreadable files.
+  if (outcome === "partly deleted") return state !== "unknown" && reasons.every(reason => reason.startsWith("cannot establish source repository")) ? "leftover" : "withheld";
   if (verdict !== "unused" || reasons.length || (outcome !== "inspected" && outcome !== "contents deferred")) return "withheld";
   if (checkout.unique_history.length) return "unique";
   if (checkout.automatic) return "safe";
-  return checkout.state === "dirty" ? "leftover" : "withheld";
+  return state === "dirty" ? "leftover" : "withheld";
 }
 
 /** Why cleanup cannot judge a checkout, by the first reason in this order that applies. */
@@ -60,6 +63,7 @@ function withheldReason(checkout: Checkout, gaps: string[]): string {
   if (checkout.outcome === "inspection failed") return "Could not be inspected";
   const gap = checkout.reasons.find(reason => gaps.includes(reason));
   if (gap) return sentence(gap);
+  if (checkout.partly_deleted && checkout.state === "unknown") return "Some of its files could not be read";
   return checkout.state === "unknown" ? "Git state could not be checked" : "Not proven safe";
 }
 
@@ -83,14 +87,27 @@ function secondsSinceUse({ path, sessions }: Checkout): number | null {
   return last ? Math.max(0, Math.floor((Date.now() - last) / 1000)) : null;
 }
 
-/** Every path that Git or the comparison with the source checkout reports. */
+/** Every path that Git or the comparison with the source repo reports. */
 function lostOf({ changes }: Checkout): Facts["lost"] {
-  const paths = [...new Set(["staged", "unstaged", "unmerged", "untracked", "ignored_unique", "ignored_unverified"].flatMap(key => changes[key] ?? []))];
+  const paths = [...new Set(["staged", "unstaged", "unmerged", "untracked", "unmatched", "ignored_unique"].flatMap(key => changes[key] ?? []))];
   return { paths: paths.slice(0, SHOWN_PATHS), count: paths.length };
 }
 
-/** The commit of the remote's default branch, if the cleaner read the checkout's files against it. */
-function comparedWith({ integration }: Checkout): string | undefined {
+/** The content that the cleaner compared with nothing. Ignored files without a counterpart to read are counted per top folder. */
+function uncomparedOf({ path, changes, partly_deleted }: Checkout): Uncompared[] | undefined {
+  const folders = Map.groupBy(changes.ignored_unverified ?? [], rel => rel.split("/")[0]!);
+  const unread = [...folders].map(([folder, files]) => ({
+    path: files.length === 1 ? files[0]! : folder, files: files.length,
+    bytes: files.reduce((sum, rel) => sum + (lstatSync(join(path, rel), { throwIfNoEntry: false })?.size ?? 0), 0),
+  }));
+  const all = [...partly_deleted?.unverified_ignored ?? [], ...unread];
+  return all.length ? all : undefined;
+}
+
+/** The commit of the remote's default branch, if the cleaner read the checkout's files against it. A partly deleted copy is compared with the whole history of its repo. */
+function comparedWith(checkout: Checkout): string | undefined {
+  const { integration, partly_deleted, state } = checkout;
+  if (partly_deleted) return state === "not checked" ? undefined : `All commits of ${repoOf(checkout)}`;
   const { status, reason, default: commit } = integration ?? {};
   if (!commit || status !== "verified" && !reason?.endsWith("the remote default")) return undefined;
   return `${commit.ref.replace(/^refs\/heads\//, "")} at ${commit.sha.slice(0, 7)}`;
@@ -146,7 +163,7 @@ function listing({ checkouts, evidence_gaps }: Inventory): { offers: Offer[]; ke
     if (sorted === "safe" || sorted === "leftover") {
       offers.push({
         key: checkout.path, proof: checkout.fingerprint, name: nameOf(checkout), project: repoOf(checkout), ageSeconds: secondsSinceUse(checkout), size: 0,
-        as: sorted === "safe" ? "safe" : "unchecked", ...(sorted === "leftover" ? { remains: remainsOf(checkout), facts: { branch: checkout.branch ?? undefined, compared: comparedWith(checkout), lost: lostOf(checkout) } } : {}),
+        as: sorted === "safe" ? "safe" : "unchecked", ...(sorted === "leftover" ? { remains: remainsOf(checkout), facts: { branch: checkout.branch ?? undefined, compared: comparedWith(checkout), lost: lostOf(checkout), uncompared: uncomparedOf(checkout) } } : {}),
         evidence: evidenceOf(checkout),
       });
     } else if (sorted === "unique") {
@@ -194,8 +211,10 @@ export async function scanCheckouts(record: RunRecord, run: Run) {
 
 /** Inspects each leftover checkout against its repo and packs the ones that need a judgment. */
 async function compareLeftovers(record: RunRecord, run: Run) {
-  const rows = record.leftovers(run.id);
-  const scanned = new Map(rows.map(row => [row.key, { age: row.age_seconds, evidence: JSON.parse(row.evidence) as Checkout }]));
+  const scanned = new Map(record.leftovers(run.id).map(row => [row.key, { row, evidence: JSON.parse(row.evidence) as Checkout }]));
+  const rows = [...scanned.values()].filter(({ evidence }) => !evidence.partly_deleted).map(({ row }) => row);
+  // These have no Git data. Their investigators propose the repos.
+  const copies = [...scanned.values()].filter(({ evidence }) => evidence.partly_deleted).map(({ row }) => row);
   // The cleaner refuses the whole request if one path is gone.
   const paths = rows.map(({ key }) => key).filter(path => existsSync(path));
   let inspected: Inventory = { base: run.base!, evidence_gaps: [], checkouts: [] };
@@ -212,26 +231,49 @@ async function compareLeftovers(record: RunRecord, run: Run) {
     }
     const { offers, kept } = listing(inspected);
     for (const offer of offers) {
-      const { age, evidence } = scanned.get(offer.key)!;
-      offer.ageSeconds = age;
-      // The checks after a removal compare with the instance that the scan listed.
-      offer.evidence = { ...offer.evidence, instance_id: evidence.instance_id };
+      keepFromScan(offer, scanned.get(offer.key)!.row);
     }
-    const leftovers = offers.filter(({ as, evidence }) => as === "unchecked" && (evidence as Checkout).outcome !== "partly deleted");
-    const packages = splitPackages(leftovers, ({ evidence }) => (evidence as Checkout).source_git_dir!);
-    for (const [at, rows] of packages.entries()) for (const row of rows) row.package = at + 1;
-    record.compared(run.id, rows.map(({ id }) => id), offers, kept);
+    const leftovers: (Offer | Leftover)[] = [...offers.filter(({ as }) => as === "unchecked"), ...copies];
+    const repo = (row: Offer | Leftover) => ("proof" in row ? row.evidence as Checkout : scanned.get(row.key)!.evidence).source_git_dir;
+    // A copy whose repo is not known belongs with no other checkout.
+    for (const [n, members] of splitPackages(leftovers, row => repo(row) ?? row.key).entries()) for (const row of members) row.package = n + 1;
+    record.compared(run.id, rows.map(({ id }) => id), offers, kept, copies);
   } catch (error) {
     record.comparisonStopped(run.id, `Cleanup could not compare it with its repo: ${(error as Error).message}`);
   }
 }
 
+function keepFromScan(offer: Offer, { age_seconds, evidence }: { age_seconds: number | null; evidence: string }) {
+  offer.ageSeconds = age_seconds;
+  // The checks after a removal compare with the instance that the scan listed.
+  offer.evidence = { ...offer.evidence, instance_id: (JSON.parse(evidence) as Checkout).instance_id };
+}
+
 /** One package without its delete proofs, for the investigator that judges it. */
 export function packageEvidence(record: RunRecord, id: string, number: number) {
-  return record.packageRows(id, number).map(({ id: row, name, state, evidence }) => {
-    const { path, kind, branch, source_git_dir, state: work, changes, integration, sessions, moved_sessions } = JSON.parse(evidence) as Checkout;
-    return { row, name, finding: state === "unchecked" ? "missing" : "accepted", path, kind, branch, source_git_dir, state: work, changes, integration, sessions, moved_sessions };
+  return record.packageRows(id, number).map(({ id: row, name, state, evidence, facts }) => {
+    const { path, kind, branch, source_git_dir, state: work, changes, integration, sessions, moved_sessions, partly_deleted: copy } = JSON.parse(evidence) as Checkout;
+    return {
+      row, name, finding: state === "unchecked" ? "missing" : "accepted", path, kind, branch, source_git_dir, state: work, changes, never_compared: (JSON.parse(facts) as Facts).uncompared ?? [],
+      integration, sessions, moved_sessions, ...(copy ? { partly_deleted: { size_bytes: copy.size_bytes, owner_marker: copy.owner_marker } } : {}),
+    };
   });
+}
+
+/** Compares a partly deleted copy with the repo that its investigator proposes. Returns its new row, or why it stays. Throws if it was not compared. */
+export async function compareCopy(record: RunRecord, run: Run, row: number, source: string) {
+  const copy = record.comparable(run.id, row);
+  if (typeof copy === "string") throw new Error(copy);
+  const inspected = await runCleaner<Inventory>(run, CLEAN_WT, ["inventory", "--base", run.base!, "--target", copy.key, "--source", `${copy.key}=${source}`]);
+  const { offers, kept } = listing(inspected);
+  for (const offer of offers) {
+    keepFromScan(offer, copy);
+    offer.evidence = { ...offer.evidence, source };
+  }
+  const saved = record.recompared(run.id, row, offers, kept);
+  if ("refused" in saved) throw new Error(saved.refused);
+  if (saved.row === undefined) return { stays: kept[0]?.reason ?? "It is gone" };
+  return { checkout: packageEvidence(record, run.id, copy.package).find(entry => entry.row === saved.row)! };
 }
 
 /** Runs `use` with a file that holds `value`. */
@@ -250,9 +292,13 @@ async function withFile<Output>(value: unknown, use: (file: string) => Promise<O
 export async function removeCheckouts(record: RunRecord, run: Run, by: "user" | "run") {
   const rows = record.confirmed(run.id, KIND, by);
   const removed: { row: Confirmed; wrapper: Item["wrapper"] }[] = [];
-  const args = ["remove", "--await-save", "--base", run.base!, ...by === "user" ? rows.flatMap(row => ["--approve", row.key]) : [], ...rows.map(row => `${row.key}=${row.proof}`)];
+  const sources = new Map(rows.map(row => [row.key, (JSON.parse(row.evidence!) as Checkout).source]));
+  const args = [
+    "remove", "--await-save", "--base", run.base!, ...by === "user" ? rows.flatMap(row => ["--approve", row.key]) : [],
+    ...[...sources].flatMap(([key, source]) => source ? ["--source", `${key}=${source}`] : []), ...rows.map(row => `${row.key}=${row.proof}`),
+  ];
   await deleteRows<unknown, Item>(record, run, rows, CLEAN_WT, args, (outcome, { path, reason, error, wrapper }) => {
-    if (outcome === "skipped") return { key: path, result: { state: "skipped", reason: skipReason(reason!, by) } };
+    if (outcome === "skipped") return { key: path, result: { state: "skipped", reason: skipReason(reason!, by, !!sources.get(path)) } };
     if (outcome !== "removed") return { key: path, result: { state: "failed", reason: error } };
     const row = rows.find(({ key }) => key === path);
     if (row) removed.push({ row, wrapper });
@@ -261,7 +307,9 @@ export async function removeCheckouts(record: RunRecord, run: Run, by: "user" | 
   if (removed.length) await confirmRemovals(record, run, removed);
 }
 
-function skipReason(reason: string, by: "user" | "run"): string {
+function skipReason(reason: string, by: "user" | "run", partlyDeleted: boolean): string {
+  // The cleaner refuses `--source` for a copy that has Git data again, and for a repo that is gone.
+  if (partlyDeleted && (reason === "it changed since the inventory" || reason.startsWith("--source "))) return "It or its repo changed since the agent looked";
   if (reason !== "it changed since the inventory") return sentence(reason);
   // The proof of a judged checkout also covers the commit that it was compared with.
   return by === "user" ? "It or its repo's default branch changed since the agent looked" : "It changed after the scan";

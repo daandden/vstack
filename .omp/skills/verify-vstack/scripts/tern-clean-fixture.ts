@@ -104,11 +104,13 @@ const checkouts = cleanupCheckouts({
   dir: data, base: join(home, ".omp/wt"), bin, ovnfs: quote(ovnfs),
   open: (source, name) => JSON.parse(ovnfsJson("new", source, "--name", name)).checkout.path,
 });
-// Six leftover checkouts of two repos, so that 5 agents have work and one of them has two checkouts. The ovnfs one can
-// only be deleted with the daemon of this run, which Tern's own environment does not name.
+// Seven leftover checkouts of two repos, so that 5 agents have work and two of them have two checkouts. One is a partly
+// deleted copy with three generated files. The ovnfs one can only be deleted with the daemon of this run, which Tern's
+// own environment does not name.
 const leftovers = [
   ...checkouts.leftover, checkouts.addLeftover("sync-cache", { files: 5 }),
   ...["port-scan", "menu-icons"].map(name => checkouts.addLeftover(name, { source: checkouts.tools, files: 3 })),
+  checkouts.addPartlyDeleted("lost-git", { "draft.txt": "draft\n", "node_modules/a.js": "a\n", "node_modules/b.js": "b\n", "pkg/node_modules/c.js": "c\n" }),
   JSON.parse(ovnfsJson("new", checkouts.repo, "--name", "omp-old-theme-eeeeee")).checkout.path as string,
 ];
 for (const n of [1, 2, 3, 4]) writeFileSync(join(leftovers.at(-1)!, `draft-${n}.txt`), "draft\n");

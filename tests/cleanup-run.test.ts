@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Subprocess } from "bun";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { cleanupCheckouts } from "./support/cleanup-checkouts.ts";
@@ -21,6 +21,7 @@ const READY = [{ id: "vstack-clean", status: "ready", window: true, blocks: [{ i
 type Row = {
   id: number; kind: string; state: string; ticked: boolean; automatic: boolean; name: string; project: string; path?: string; remains?: string;
   package?: number; advice?: string; advice_reason?: string; branch?: string; compared?: string; lost?: { paths: string[]; count: number };
+  uncompared?: { path: string; files: number; bytes: number }[];
   age_seconds: number; size: number; reason?: string; freed?: number; failures?: { path: string; reason: string }[];
 };
 type View = {
@@ -884,4 +885,133 @@ test.skipIf(process.platform === "win32")("a killed deletion of safe checkouts l
   expect(done.rows.filter(item => item.state === "unchecked").map(item => item.reason)).toEqual(new Array(3).fill("The cleanup stopped before it compared this checkout with its repo."));
   window.send({ do: "finish" });
   await window.until(view => view.finished === true);
+}, 60_000);
+
+type Compared = { row: number; changes: Record<string, string[]>; never_compared: { path: string; files: number; bytes: number }[] };
+/** What an investigator does with the repo that it proposes for a partly deleted copy. */
+async function propose(id: string, row: number, repo: string) {
+  const child = Bun.spawn([process.execPath, CLEANUP, "--home", home, "compare", id, String(row), repo], { cwd: dir, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+  return { code, stdout, stderr, checkout: code === 0 ? (JSON.parse(stdout) as { checkout: Compared }).checkout : undefined };
+}
+/** Compares a partly deleted copy with its repo, submits `action`, and returns its new row. */
+async function judgeCopy(id: string, row: number, repo: string, action = "remove") {
+  const { checkout } = await propose(id, row, repo);
+  expect((await submit(id, checkout!.row, judged(action))).code).toBe(0);
+  return checkout!.row;
+}
+
+test.skipIf(process.platform === "win32")("partly deleted copies share the 5 packages, and one whose repo nobody finds stays not checked", async () => {
+  const made = checkouts();
+  const copies = ["copy-1", "copy-2", "copy-3", "copy-4"].map(name => made.addPartlyDeleted(name));
+  const { json } = await start();
+  const id = json!.run, window = follow(id);
+  expect(json!.packages!.map(item => item.checkouts.length)).toEqual([2, 1, 1, 1, 1]);
+  expect(json!.packages!.flatMap(item => item.checkouts).sort()).toEqual(["copy-1", "copy-2", "copy-3", "copy-4", "half-done", "only-notes"]);
+  const view = await window.until(scanned);
+  const copy = row(view, "copy-1").id;
+  expect(JSON.parse(run("package", id, String(row(view, "copy-1").package)).stdout).checkouts).toContainEqual(
+    expect.objectContaining({ row: copy, path: copies[0], finding: "missing", partly_deleted: expect.objectContaining({ size_bytes: expect.any(Number) }) }));
+
+  // A finding without a comparison would offer a copy that nobody can recheck.
+  expect(await submit(id, copy, judged("remove"))).toMatchObject({ code: 1, stderr: expect.stringContaining("not compared with a repo") });
+  expect(await propose(id, copy, dir)).toMatchObject({ code: 1, stderr: expect.stringContaining("not a readable Git repository") });
+  expect(await propose(id, row(view, "half-done").id, made.repo)).toMatchObject({ code: 1, stderr: expect.stringContaining("not partly deleted") });
+  expect((await propose(id, row(view, "copy-2").id, made.repo)).code).toBe(0);
+  expect(JSON.parse(run("close", id).stdout).message).toContain("4 partly deleted copies stay, because no agent could judge them.");
+  expect(await propose(id, copy, made.repo)).toMatchObject({ code: 1, stderr: expect.stringContaining("the investigation is closed") });
+  const closed = await window.until(later => later.investigation.state === "closed");
+  expect(row(closed, "copy-1")).toMatchObject({ id: copy, state: "unchecked", ticked: false, reason: "No agent found the repo that this copy came from." });
+  expect(row(closed, "copy-2")).toMatchObject({ state: "unchecked", reason: "Its agent compared it with shop and gave no advice." });
+  window.send({ do: "tick", rows: [copy], on: true });
+  window.send({ do: "delete", rows: [copy] });
+  await window.until(later => /Nothing was deleted/.test(later.refused ?? ""));
+  expect(made.missing(copies)).toEqual([]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("each comparison gives a partly deleted copy a new row, and only a confirm of the newest one deletes it", async () => {
+  const made = checkouts();
+  const copy = made.addPartlyDeleted("copy", { "draft.txt": "draft\n", "node_modules/fix.js": "hand patch\n", "pkg/node_modules/a.js": "a\n", "pkg/node_modules/b.js": "b\n" });
+  const other = join(dir, "other");
+  git(dir, "init", "-q", "-b", "main", other);
+  writeFileSync(join(other, ".gitignore"), "node_modules/\nnotes/\n");
+  git(other, "add", ".");
+  git(other, "commit", "-q", "-m", "other");
+  const { json } = await start();
+  const id = json!.run, window = follow(id);
+  const first = row(await window.until(scanned), "copy").id;
+
+  const wrong = await propose(id, first, other);
+  expect(wrong.checkout!.changes).toEqual({ unmatched: [".gitignore", "README.md", "draft.txt"] });
+  const second = wrong.checkout!.row;
+  expect(row(await window.until(view => row(view, "copy")?.id === second), "copy")).toMatchObject({ state: "unchecked", ticked: false, project: "other" });
+  expect((await submit(id, first, judged("remove"))).stderr).toContain("in no package");
+  expect((await submit(id, second, judged("remove"))).code).toBe(0);
+  await window.until(view => row(view, "copy").ticked);
+
+  // The confirm step for the second row is open while the investigator compares the copy with another repo.
+  const right = await propose(id, second, made.repo);
+  const third = right.checkout!.row;
+  const never = [{ path: "node_modules", files: 1, bytes: 11 }, { path: "pkg/node_modules", files: 2, bytes: 4 }];
+  expect(right.checkout).toMatchObject({ changes: { unmatched: ["draft.txt"] }, never_compared: never });
+  window.send({ do: "delete", rows: [second] });
+  await window.until(view => /Nothing was deleted/.test(view.refused ?? ""));
+  const view = await follow(id).until(scanned);
+  expect(row(view, "copy")).toMatchObject({
+    id: third, state: "unchecked", ticked: false, project: "shop", lost: { paths: ["draft.txt"], count: 1 }, uncompared: never,
+  });
+  expect(row(view, "copy").advice).toBeUndefined();
+  for (const name of ["half-done", "only-notes"]) expect(row(view, name).uncompared).toBeUndefined();
+  expect(wrong.stdout + right.stdout + run("package", id, String(row(view, "copy").package)).stdout + JSON.stringify(view)).not.toMatch(/v1:(discovery|targeted):/);
+  expect(existsSync(copy)).toBe(true);
+
+  expect((await submit(id, third, judged("remove"))).code).toBe(0);
+  await window.until(later => row(later, "copy").ticked);
+  window.send({ do: "delete", rows: [third] });
+  expect(row(await window.until(later => row(later, "copy")?.state !== "open" && !later.deleting), "copy").state).toBe("deleted");
+  expect(existsSync(dirname(copy))).toBe(false);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a partly deleted copy that changed after its comparison is skipped, and generated content alone still needs a confirm", async () => {
+  const made = checkouts();
+  const generated = { "node_modules/fix.js": "hand patch\n" };
+  const paths = { edited: made.addPartlyDeleted("edited", generated), revived: made.addPartlyDeleted("revived", generated), generated: made.addPartlyDeleted("generated", generated), whole: made.addPartlyDeleted("whole"), locked: made.addPartlyDeleted("locked", { "draft.txt": "draft\n" }) };
+  const { json } = await start();
+  const id = json!.run, window = follow(id);
+  const view = await window.until(scanned);
+  const confirmed = [await judgeCopy(id, row(view, "edited").id, made.repo), await judgeCopy(id, row(view, "revived").id, made.repo)];
+  await judgeCopy(id, row(view, "generated").id, made.repo, "keep");
+  await judgeCopy(id, row(view, "whole").id, made.repo, "keep");
+  // The removal would refuse this one, so nobody has to judge it.
+  chmodSync(join(paths.locked, "draft.txt"), 0);
+  expect(JSON.parse((await propose(id, row(view, "locked").id, made.repo)).stdout)).toEqual({ stays: "Some of its files could not be read" });
+  run("close", id);
+  writeFileSync(join(paths.edited, "node_modules/fix.js"), "a longer hand patch\n");
+  git(paths.revived, "init", "-q");
+  window.send({ do: "delete", rows: confirmed });
+  const done = await window.until(later => ["edited", "revived"].every(name => row(later, name)?.state === "skipped"));
+  for (const name of ["edited", "revived"]) expect(row(done, name).reason).toBe("It or its repo changed since the agent looked");
+  for (const name of ["generated", "whole"]) expect(row(done, name)).toMatchObject({ state: "open", ticked: false, automatic: false });
+  expect(row(done, "locked")).toBeUndefined();
+  expect(made.missing(Object.values(paths))).toEqual([]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a comparison that ends after the user deleted the copy changes no result", async () => {
+  const made = checkouts();
+  const copy = made.addPartlyDeleted("copy");
+  const { json } = await start();
+  const id = json!.run, window = follow(id);
+  const judgedRow = await judgeCopy(id, row(await window.until(scanned), "copy").id, made.repo);
+  const bin = join(dir, "bin"), held = join(dir, "held"), release = join(dir, "release");
+  renameSync(join(bin, "git"), join(bin, "fixture-git"));
+  writeExecutable(join(bin, "git"), "sh", `case " $* " in *" --show-object-format "*) if [ ! -e '${held}' ]; then touch '${held}'; until [ -e '${release}' ] || [ ! -d '${dir}' ]; do sleep 0.05; done; fi;; esac
+exec '${join(bin, "fixture-git")}' "$@"`);
+  const late = propose(id, judgedRow, made.repo);
+  while (!existsSync(held)) await Bun.sleep(20);
+  window.send({ do: "delete", rows: [judgedRow] });
+  await window.until(view => row(view, "copy")?.state === "deleted");
+  writeFileSync(release, "");
+  expect((await late).code).toBe(1);
+  expect(row(await follow(id).until(scanned), "copy")).toMatchObject({ id: judgedRow, state: "deleted" });
+  expect(existsSync(copy)).toBe(false);
 }, 60_000);

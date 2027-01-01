@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
-import { packageEvidence, removeCheckouts, scanCheckouts } from "./checkouts.ts";
+import { compareCopy, packageEvidence, removeCheckouts, scanCheckouts } from "./checkouts.ts";
 import { readFinding } from "./finding.ts";
 import { deleteOldFiles, scanOldFiles } from "./old-files.ts";
 import { runIsOpen } from "./owner.ts";
@@ -14,6 +14,7 @@ import { conditions, currentScope } from "./scope.ts";
 
 const USAGE = `usage: bun cleanup-run.ts [--home <dir>] start [--age <age>]
        bun cleanup-run.ts [--home <dir>] package <run> <package>
+       bun cleanup-run.ts [--home <dir>] compare <run> <row> <repository>
        bun cleanup-run.ts [--home <dir>] finding <run> <row> < finding.json
        bun cleanup-run.ts [--home <dir>] close <run>
        bun cleanup-run.ts [--home <dir>] follow <run>`;
@@ -78,8 +79,10 @@ function summary({ rows, scans, investigation: investigationOf }: View, where: s
   const count = (accept: (row: View["rows"][number]) => boolean) => rows.filter(accept).length;
   const failed = KINDS.filter(kind => scans[kind]!.state === "failed");
   const { state: investigation, unfinished } = investigationOf;
-  const packed = count(row => row.state === "unchecked" && row.package !== undefined && investigation !== "ready");
-  const unchecked = count(({ state }) => state === "unchecked") - packed;
+  // The end of the investigation gives a reason to a partly deleted copy without a finding.
+  const unjudged = count(row => row.state === "unchecked" && row.package !== undefined && row.reason !== undefined);
+  const packed = count(row => row.state === "unchecked" && row.package !== undefined && investigation !== "ready") - unjudged;
+  const unchecked = count(({ state }) => state === "unchecked") - packed - unjudged;
   const open = ([["checkout", "checkout"], ["old-file", "old file row"]] as const).flatMap(([kind, one]) => {
     const rows = count(row => row.kind === kind && row.state === "open");
     return rows ? [{ rows, text: plural(rows, one) }] : [];
@@ -90,6 +93,7 @@ function summary({ rows, scans, investigation: investigationOf }: View, where: s
   if (open.length) said.push(`${open.map(({ text }) => text).join(" and ")} ${open.length === 1 && open[0]!.rows === 1 ? "waits" : "wait"} for you ${where}.`);
   else if (!failed.length && !said.length) said.push("Nothing needs you.");
   if (packed && investigation === "closed") said.push(`${plural(unfinished, "agent")} stopped early, so ${plural(packed, "checkout")} ${packed === 1 ? "stays" : "stay"}.`);
+  if (unjudged) said.push(unjudged === 1 ? "1 partly deleted copy stays, because no agent could judge it." : `${unjudged} partly deleted copies stay, because no agent could judge them.`);
   if (deleted) said.push(`${plural(deleted, "proven safe checkout")} ${deleted === 1 ? "was" : "were"} deleted.`);
   else if (failed.length && rows.every(({ state }) => state === "open" || state === "unchecked")) said.push("Nothing was deleted.");
   if (stayed) said.push(`${plural(stayed, "proven safe checkout")} ${stayed === 1 ? "has" : "have"} another result, which the window shows.`);
@@ -184,6 +188,18 @@ function submitFinding(record: RunRecord, id: string, row: number) {
   process.exit(1);
 }
 
+/** Compares a partly deleted copy with the repo that the investigator proposes, and prints the copy's new row. */
+async function compareWith(record: RunRecord, id: string, row: number, repository: string) {
+  const run = record.run(id);
+  try {
+    if (!run) throw new Error("the investigation is closed");
+    process.stdout.write(`${JSON.stringify(await compareCopy(record, run, row, repository), null, 1)}\n`);
+  } catch (error) {
+    process.stderr.write(`Row ${row} was not compared: ${(error as Error).message.replace(/^clean-wt: (--source )?/, "")}.\n`);
+    process.exit(1);
+  }
+}
+
 type Command = { do: "tick"; rows: number[]; on: boolean } | { do: "delete"; rows: number[] } | { do: "finish" };
 
 /** The window's connection: one view per line on stdout whenever the run changes, one command per line on stdin. */
@@ -253,7 +269,7 @@ try {
 const { values, positionals: [command, id, ...rest] } = parsed;
 const home = resolve(values.home ?? (process.env.HOME || homedir()));
 if ((command === "start") !== (id === undefined) || (command === "scan" ? rest.length !== 1 || !KINDS.includes(rest[0] as Kind)
-  : command === "package" || command === "finding" ? rest.length !== 1 || !/^\d+$/.test(rest[0]!) : command !== "delete" && rest.length)) usage("wrong arguments");
+  : command === "package" || command === "finding" ? rest.length !== 1 || !/^\d+$/.test(rest[0]!) : command === "compare" ? rest.length !== 2 || !/^\d+$/.test(rest[0]!) : command !== "delete" && rest.length)) usage("wrong arguments");
 
 if (command === "start") {
   try {
@@ -268,6 +284,8 @@ if (command === "start") {
   const checkouts = packageEvidence(openRecord(home), id!, Number(rest[0]));
   if (!checkouts.length) usage(`cleanup ${id} has no package ${rest[0]}`);
   process.stdout.write(`${JSON.stringify({ checkouts }, null, 1)}\n`);
+} else if (command === "compare") {
+  await compareWith(openRecord(home), id!, Number(rest[0]), resolve(rest[1]!));
 } else if (command === "finding") {
   submitFinding(openRecord(home), id!, Number(rest[0]));
 } else if (command === "close") {
