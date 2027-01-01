@@ -65,11 +65,11 @@ The native judge model that omp's judge role names, which selects Addons during 
 _Avoid_: jev judge, principle judge
 
 **Utility skill**:
-A vstack skill that is not a Matt skill and that the user can use whatever the work is. unslop, technical-writing, good-css, the skills derived from the UI upstream, and skill-creator set how text, styles, interfaces, and skills are made. The Cloudflare skills cover Cloudflare platform work. explain, how, why, and forensics answer questions about existing work. interrogate reports only adversarial findings that the coordinator reproduces, without fixes. in-your-own-words restates intent and uses expert terms from checked sources to clarify the request without expanding or executing it. clean-wt removes omp checkouts that nothing uses anymore. clean-adr archives ADRs that no longer fully hold and restates what holds. The hidden helpers are vstack-tmp, vstack-fan-out, vstack-figures, flow-page, and vstack-worktree. Other skills name these helpers by `skill://`. Utility skills can start from their descriptions, from a rule, or by name, subject to each skill's invocation settings.
+A vstack skill that is not a Matt skill and that the user can use whatever the work is. unslop, technical-writing, good-css, the skills derived from the UI upstream, and skill-creator set how text, styles, interfaces, and skills are made. The Cloudflare skills cover Cloudflare platform work. explain, how, why, and forensics answer questions about existing work. interrogate reports only adversarial findings that the coordinator reproduces, without fixes. in-your-own-words restates intent and uses expert terms from checked sources to clarify the request without expanding or executing it. Only the user starts vstack-clean. It deletes proven safe checkouts at once. The user confirms any other deletion in the Cleanup window, including expired Scratch and Flows. clean-adr archives ADRs that no longer fully hold and restates what holds. The hidden helpers are vstack-tmp, vstack-fan-out, vstack-figures, flow-page, and vstack-worktree. Other skills name these helpers by `skill://`. Utility skills can start from their descriptions, from a rule, or by name, subject to each skill's invocation settings.
 _Avoid_: standalone skill, helper skill
 
 **Command**:
-A slash command that the vstack extension adds, such as `/vstack-clean`. It runs a fixed job with no model and no judgment, and the user starts it by name. It is not a skill, so it is not a Matt skill, a Utility skill, or an Addon.
+A slash command that an omp extension registers. It runs a fixed job without a model. vstack registers tools, but no Commands. The user starts a skill with `/skill:<name>`.
 _Avoid_: extension command, Addon command
 
 ### Choices
@@ -203,6 +203,14 @@ _Avoid_: temp files, artifacts, tmp output
 **Retired Scratch**:
 Scratch of a running omp session that the run owning it has marked as no longer needed, such as a superseded attempt's output. vstack-clean can offer it before the session's other Scratch ages out.
 _Avoid_: stale Scratch, dead attempt, obsolete output
+
+**Cleanup run**:
+One pass of vstack-clean over unused checkouts and old Scratch, from its scans until the user finishes it or its omp session ends. The agent, its investigators, and the Cleanup window share its one list.
+_Avoid_: cleanup session, cleanup job, inventory run
+
+**Cleanup window**:
+The Tern pane beside omp where the user ticks and deletes the rows of a Cleanup run.
+_Avoid_: cleanup popup, cleanup tab, cleanup picker
 
 **Flow**:
 Related vstack work on one change, tracker item, or topic across one or more skill runs. A standalone explanation can start a flow without a grill or a tracker item.

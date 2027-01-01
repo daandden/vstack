@@ -49,7 +49,7 @@ exec "$FAKE_GIT" "$@"
     const late = join(path, "late.txt");
     writeFileSync(late, "new work\n");
     expect(remove(`${path}=${before.fingerprint}`)).toEqual({
-      removed: [], skipped: [{ path, reason: "it changed since the inventory" }], failed: [],
+      removed: [], skipped: [{ path, reason: "it changed since the inventory", code: "changed" }], failed: [],
     });
     expect(readFileSync(late, "utf8")).toBe("new work\n");
   } else {

@@ -346,15 +346,7 @@ async function main(): Promise<object> {
         try {
           const { revision, repeated, refs, ask, attempts } = contribute(s, t.stage, input, time, io);
           if (command === "validate") return { ok: true, diagnostics: [] };
-          let details: Map<string, string[]> | undefined;
-          if (ask && stageOf(s, t.stage, "submit").skill === "clean-wt") {
-            for (const [ref, id] of Object.entries(refs)) {
-              if (!/^cleanup-approval-[1-9]\d*$/.test(ref)) continue;
-              const question = s.questions.find(q => q.id === id);
-              if (question) (details ??= new Map()).set(id, question.options.map(o => o.does));
-            }
-          }
-          const form = ask && { ...ask, html: askFormHtml(ask.questions, details) };
+          const form = ask && { ...ask, html: askFormHtml(ask.questions) };
           const quizzes = s.results.filter(r => r.quiz && r.changed === revision).map(quizForm);
           if (!repeated) publish(write!, s);
           if (attempts) store.saveAttempts(s, attempts);

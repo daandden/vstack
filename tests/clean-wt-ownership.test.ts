@@ -59,6 +59,21 @@ test("verification checks the full branch ref when a tag has the same name", () 
   expect(verify()).toBe(false);
 });
 
+test("verification checks branch evidence and refuses duplicate targets", () => {
+  const path = linkedWorktree("wt-verified");
+  const [target] = cleanWt(["inventory"]).json.checkouts;
+  const list = verificationInput({ checkouts: [target] });
+  expect(fixture.remove(`${path}=${target.fingerprint}`).removed).toEqual([{ path, method: "git worktree remove" }]);
+  const plain = cleanWt(["inventory", "--verify", list]);
+  expect(plain.json.observations).toEqual([expect.objectContaining({
+    path, disk: "absent", git_registered: false, branch_preserved: true,
+  })]);
+  expect(plain.code).toBe(0);
+  expect(plain.stderr).toBe("");
+  writeFileSync(list, JSON.stringify([target, target]));
+  expect(cleanWt(["inventory", "--verify", list]).code).toBe(2);
+});
+
 test("verification distinguishes a replacement between discovery and verification", () => {
   const path = linkedWorktree("wt-recreated");
   const unconfirmed = linkedWorktree("wt-no-discovery-identity");

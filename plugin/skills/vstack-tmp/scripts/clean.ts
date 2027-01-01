@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { removeEntry } from "../../flow-page/scripts/files.ts";
 import { prepareStorage } from "../../flow-page/scripts/live.ts";
 import { compactFlowDatabase, deleteFlowEntry } from "../../flow-page/scripts/store.ts";
+import { recordResult } from "./cleanup-progress.ts";
 import { buildRows, DAY, flowStatus, parseRetiredName, projectGone, readDeleteEvidence, recheckRowLeases, settleDeleteEvidence, type CleanupContext, type Row, type RowKey } from "./cleanup-rows.ts";
 import { isScratchSessionId, scratchRoot, SESSION_MARK, TICKETS_KIND } from "./scratch.ts";
 import { sessionTitles } from "./session-archives.ts";
@@ -20,7 +21,10 @@ let parsed;
 try {
   parsed = parseArgs({
     args: Bun.argv.slice(2),
-    options: { home: { type: "string" }, "omp-home": { type: "string" }, witness: { type: "string" }, "older-than": { type: "string" }, now: { type: "string" }, delete: { type: "boolean" } },
+    options: {
+      home: { type: "string" }, "omp-home": { type: "string" }, witness: { type: "string" },
+      "older-than": { type: "string" }, now: { type: "string" }, delete: { type: "boolean" }, progress: { type: "boolean" }, "await-save": { type: "boolean" },
+    },
     allowPositionals: true,
   });
 } catch (e) {
@@ -29,6 +33,7 @@ try {
 const { values, positionals } = parsed;
 if (!values.home) usage("--home is required");
 if (positionals.length > 0 && !values.delete) usage(`unexpected argument ${positionals[0]}`);
+const reporting = values["await-save"] ? "await-save" : values.progress;
 const olderThan = values["older-than"] ?? "15d";
 const m = /^(\d+)([hdw]?)$/.exec(olderThan);
 if (!m) usage(`--older-than must look like 90d, 90, 36h, or 2w, got ${JSON.stringify(olderThan)}`);
@@ -161,14 +166,14 @@ async function recheckedRow(key: RowKey, members: string, newest: string): Promi
 const print = (v: unknown) => new Promise<void>((done, fail) => process.stdout.write(`${JSON.stringify(v, null, 2)}\n`, (e) => (e ? fail(e) : done())));
 
 if (!values.delete) {
-  const { rows: inventory, inventoryIssues, archiveTitles } = await buildRows(ctx);
+  const { rows: inventory, inventoryIssues, archiveTitles } = await buildRows(ctx, undefined, values.progress);
   const ready = inventory.filter(row => row.status.state === "offered");
   const titles = archiveTitles ?? await sessionTitles(ctx.ompHome, titledSessions(ready.map(row => row.key)));
   const rows = ready.map(row => {
     const [_, kind, name] = row.key;
     const retention = row.flow?.retention;
     return {
-      ...display(row.key, titles, row), ...(kind === "session" ? { session_id: name } : {}),
+      ...display(row.key, titles, row), ...(kind === "session" ? { session_id: name, ...(titles.has(name) ? {} : { untitled: true }) } : {}),
       ...(typeof retention !== "object" ? {} : retention.closed ? { closed: retention.closed } : retention.settled ? { settled: retention.settled } : {}),
       age_days: Math.floor(row.age / DAY), age_seconds: Math.floor(row.age / 1000), size: row.size, snapshot: snapshot(row),
     };
@@ -205,12 +210,12 @@ const compact = new Set<string>();
 let storagePrepared = false;
 for (const [_, key, scope, members, newest] of targets) {
   if (scope !== request) {
-    skipped.push({ ...display(key, titles), reason: "Snapshot home or age does not match" });
+    await recordResult(reporting, "skipped", skipped, { ...display(key, titles), reason: "Snapshot home or age does not match" });
     continue;
   }
   const { row, reason } = await recheckedRow(key, members, newest);
   if (!row || reason) {
-    skipped.push({ ...display(key, titles, row), reason: reason ?? "Row is missing" });
+    await recordResult(reporting, "skipped", skipped, { ...display(key, titles, row), reason: reason ?? "Row is missing" });
     continue;
   }
   const shown = display(key, titles, row);
@@ -218,6 +223,7 @@ for (const [_, key, scope, members, newest] of targets) {
   const removed: string[] = [];
   const failed_entries: Failure[] = [];
   let freed = 0;
+  let refusal: string | undefined;
   for (const member of row.members) {
     const parent = dirname(member.path);
     try {
@@ -225,15 +231,12 @@ for (const [_, key, scope, members, newest] of targets) {
       if (row.flow) {
         if (!storagePrepared) { await prepareStorage(home); storagePrepared = true; }
         checkAncestors(parent);
-        const refusal = await deleteFlowEntry(member.path, entry => {
+        refusal = await deleteFlowEntry(member.path, entry => {
           if (flowIdentity(entry) !== members) return "Flow identity changed";
           const { status } = flowStatus(entry, ctx);
           if (status.state !== "offered") return status.reason;
         });
-        if (refusal) {
-          skipped.push({ ...shown, reason: refusal });
-          break;
-        }
+        if (refusal) break;
         if (row.flow.retention) compact.add(join(root, key[0]));
         removed.push(member.path);
       } else {
@@ -261,8 +264,9 @@ for (const [_, key, scope, members, newest] of targets) {
     }
   }
   const completed = { ...shown, removed, freed };
-  if (failed_entries.length) partial.push({ ...completed, failed_entries });
-  else if (removed.length) deleted.push(completed);
+  if (refusal) await recordResult(reporting, "skipped", skipped, { ...shown, reason: refusal });
+  else if (failed_entries.length) await recordResult(reporting, "partial", partial, { ...completed, failed_entries });
+  else if (removed.length) await recordResult(reporting, "deleted", deleted, completed);
 }
 const maintenance_errors: Failure[] = [];
 for (const projectScratch of compact) {
@@ -270,3 +274,4 @@ for (const projectScratch of compact) {
   catch (error) { maintenance_errors.push({ path: projectScratch, reason: (error as Error).message }); }
 }
 await print({ root, deleted, skipped, partial, pruned, maintenance_errors });
+if (values["await-save"]) process.exit(0);

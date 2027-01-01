@@ -6,13 +6,14 @@ import { parseArgs } from "node:util";
 import { createHash, randomBytes } from "node:crypto";
 import { checkoutEntry, cleanupOvnfsLocations, defaultCheckoutBase, listNativeCheckoutsForCleanup, listOvnfsCheckoutsForCleanup, locationInstance, ompWorktreeListing, OVNFS_WRAPPER_METADATA, ovnfsListing, readOvnfsRunRecord, taskMarker, wrapperArtifacts, type CheckoutLocation, type ListedCheckoutInstance, type OvnfsCleanupLocation, type OvnfsRunRecord } from "../../vstack-fan-out/scripts/checkout-locator.ts";
 import { isOvnfsRemote, removeOvnfsCheckoutForCleanup } from "../../vstack-worktree/scripts/ovnfs.ts";
+import { recordResult, reportScan } from "../../vstack-tmp/scripts/cleanup-progress.ts";
 import { archiveSessionId } from "../../vstack-tmp/scripts/session-archives.ts";
 import { captureSessionLeases, listOpenFiles, parseOpenFiles } from "../../vstack-tmp/scripts/session-leases.ts";
 import { fingerprintKind, makeFingerprint, type Fingerprint } from "./fingerprint.ts";
-import { requireSummaryRecordsVersion } from "./summary-records.ts";
+import NEVER_COMPARED from "../references/never-compared.json";
 
 function usage(message: string): never {
-  process.stderr.write(`clean-wt: ${message}\n`);
+  process.stderr.write(`checkout-cleaner: ${message}\n`);
   process.exit(2);
 }
 
@@ -30,6 +31,7 @@ try {
       source: { type: "string", multiple: true },
       verify: { type: "string" },
       progress: { type: "boolean" },
+      "await-save": { type: "boolean" },
     },
   });
 } catch (e) {
@@ -45,6 +47,7 @@ if (values.verify !== undefined && (command !== "inventory" || values.target || 
 if (command === "remove" && (values.target || values["prepare-source"] || values["source-facts"])) usage("integration evidence options belong to inventory");
 if (values.target && (!(values["source-facts"] || values.source) || values["prepare-source"])) usage("--target requires --source-facts or --source and cannot accompany --prepare-source");
 if (values["source-facts"] && !values.target) usage("--source-facts requires --target");
+if (values["await-save"] && command !== "remove") usage("--await-save requires remove");
 if (values.source && command === "inventory" && !values.target) usage("--source requires --target or remove");
 
 function run(cmd: string[], cwd?: string, env?: Record<string, string | undefined>): { code: number; out: string; err: string } {
@@ -268,7 +271,7 @@ let ovnfsLocations: OvnfsCleanupLocation[] = [];
 const wrapperBindings = new Map<string, WrapperBinding>();
 /** Reasons for each checkout that omp lists as ovnfs and ovnfs cannot confirm, by path. */
 let unconfirmedOvnfs = new Map<string, string>();
-let nativeLocations: CheckoutLocation[] = [];
+let nativeLocations: NativeLocation[] = [];
 const sources = new Map<string, Source | null | Error>();
 const plainInventory = command === "inventory" && !values.target && !values["prepare-source"] && values.verify === undefined;
 let listedInstances = new Map<string, ListedCheckoutInstance>();
@@ -281,7 +284,7 @@ function parseSourceOverrides(targets: Set<string>, refusals?: Map<string, strin
   for (const arg of values.source ?? []) {
     const at = arg.indexOf("=");
     if (at <= 0 || at === arg.length - 1) usage(`--source ${arg} is not <checkout>=<repository>`);
-    const path = realpath(arg.slice(0, at)) || resolve(arg.slice(0, at));
+    const path = targetPath(arg.slice(0, at));
     const repository = realpath(arg.slice(at + 1)) || resolve(arg.slice(at + 1));
     if (!targets.has(path)) usage(`--source ${path} names no checkout in this command`);
     if (overrides.has(path) || refusals?.has(path)) usage(`--source names ${path} more than once`);
@@ -303,7 +306,7 @@ function parseSourceOverrides(targets: Set<string>, refusals?: Map<string, strin
 }
 
 function leaseDetectionGap(): string | undefined {
-  if (!ownSession) return "PI_SESSION_ID is not set, so the run cannot prove it sees session leases; run clean-wt from an omp session";
+  if (!ownSession) return "PI_SESSION_ID is not set, so the run cannot prove it sees session leases; start /skill:vstack-clean from an omp session";
   if (leases.gap !== undefined) return leases.gap;
   if (!sessionHeaders.some((s) => s.id === ownSession)) return `the running session ${ownSession} has no session file under ${sessionRoots.join(", ")}, so other sessions may be missing too; supply its readable session directory with --sessions`;
   const missing = [...leases.held.keys()].filter((id) => !sessionHeaders.some((s) => s.id === id));
@@ -415,7 +418,7 @@ function refreshLocalCheckoutEvidence() {
   nativeLocations = nativeLocations.flatMap((location) => {
     const wrapper = location.unsupportedLayout ? located.wrappers.get(location.entry) : undefined;
     if (!wrapper) return [location];
-    return wrapper.link === "linked" ? [] : [{ ...location, gaps: [wrapper.reason] }];
+    return wrapper.link === "linked" ? [] : [{ ...location, gaps: [wrapper.reason], gapCode: wrapper.link === "absent" ? "record-without-checkout" : "record-unconfirmed" }];
   });
   const virtualPaths = new Set(ovnfs.checkouts.map(({ path }) => path));
   unconfirmedOvnfs = new Map([...listing.ovnfsParentRepos.keys()].filter((path) => !virtualPaths.has(path)).map((path) => [path, ovnfs.ok
@@ -441,6 +444,13 @@ type Verdict = "owned" | "uncertain" | "unused";
 type State = "clean" | "dirty" | "unknown" | "not checked";
 type Outcome = "inspected" | "protected" | "contents deferred" | "inspection failed" | "vanished" | "replaced" | "partly deleted";
 type Failure = { stage: "layout" | "source resolution" | "inspection"; error: string };
+/** Callers sort by the code. The text is for people and can change. */
+export type ReasonCode = "no-source" | "no-origin" | "source-of-others" | "record-without-checkout" | "record-unconfirmed" | "unknown-layout"
+  | "out-of-scope" | "unlisted" | "evidence-gap" | "other";
+export type SkipCode = "changed" | "source";
+type Reason = { code: ReasonCode; text: string };
+type NativeLocation = CheckoutLocation & { gapCode?: ReasonCode };
+const uncoded = (text: string): Reason => ({ code: "other", text });
 
 interface Checkout {
   path: string;
@@ -451,6 +461,8 @@ interface Checkout {
   failure?: Failure;
   verdict: Verdict;
   reasons: string[];
+  /** The code of each entry in `reasons`, in the same order. */
+  reason_codes: ReasonCode[];
   owners: Owner[];
   state: State;
   changes: Record<string, string[]>;
@@ -478,10 +490,12 @@ interface PartlyDeleted {
 }
 
 /** An owner keeps a checkout. Without one, any missing evidence keeps it as uncertain. */
-function verdictOf(owners: Owner[], gaps: string[]): { verdict: Verdict; reasons: string[] } {
-  if (owners.length > 0) return { verdict: "owned", reasons: [] };
-  return gaps.length > 0 ? { verdict: "uncertain", reasons: gaps } : { verdict: "unused", reasons: [] };
+function verdictOf(owners: Owner[], gaps: Reason[]): Pick<Checkout, "verdict" | "reasons" | "reason_codes"> {
+  if (owners.length > 0) return { verdict: "owned", reasons: [], reason_codes: [] };
+  return { verdict: gaps.length > 0 ? "uncertain" : "unused", reasons: gaps.map(({ text }) => text), reason_codes: gaps.map(({ code }) => code) };
 }
+
+const sharedGaps = () => evidenceGaps.map((text): Reason => ({ code: "evidence-gap", text }));
 
 interface ProcessCwd {
   pid: number;
@@ -671,14 +685,10 @@ function resolveSource(path: string, visiting: Set<string>): Source | null {
   return source;
 }
 
-const DISPOSABLE_IGNORED_NAMES = new Set([
-  "node_modules", ".venv", "build", "out", "dist", "target", ".gradle", ".nuxt", ".output",
-  ".next", ".wrangler", "__pycache__", ".pytest_cache", ".DS_Store", ".idea", ".settings",
-  ".project", ".classpath", ".factorypath",
-]);
+const neverComparedNames = new Set(NEVER_COMPARED.names);
 
 function isDisposableIgnoredName(name: string): boolean {
-  return DISPOSABLE_IGNORED_NAMES.has(name) || name.endsWith(".tsbuildinfo");
+  return neverComparedNames.has(name) || NEVER_COMPARED.suffixes.some((suffix) => name.endsWith(suffix));
 }
 
 function expandIgnored(root: string, rel: string, paths: string[]) {
@@ -953,13 +963,13 @@ function sessionLinks(entry: string): { sessions: SessionLink[]; moved: SessionL
   return { sessions: here.map(link), moved: moved.map(link) };
 }
 
-function inspectOrphan(path: string, gitdir: string, gaps: string[], inspection: Inspection): Checkout {
+function inspectOrphan(path: string, gitdir: string, gaps: Reason[], inspection: Inspection): Checkout {
   const { sessions, moved } = sessionLinks(path);
   const owners = ownersOf(path, [], sessions);
-  const { verdict, reasons } = verdictOf(owners, [...evidenceGaps, ...gaps]);
+  const { verdict, reasons, reason_codes } = verdictOf(owners, [...sharedGaps(), ...gaps]);
   const fingerprint = verdict !== "unused" ? "" : makeFingerprint(inspection.kind, treeStamp(path));
   const unreadable = [`the repo no longer has this worktree's registration (${gitdir || "no gitdir line"}), so git cannot read its changes`];
-  return { path, entry: path, kind: "orphaned-worktree", outcome: "protected", verdict, reasons, owners, state: "unknown", changes: { unreadable }, unique_history: [], branch: null, fingerprint, sessions, moved_sessions: moved };
+  return { path, entry: path, kind: "orphaned-worktree", outcome: "protected", verdict, reasons, reason_codes, owners, state: "unknown", changes: { unreadable }, unique_history: [], branch: null, fingerprint, sessions, moved_sessions: moved };
 }
 
 function ownersOf(entry: string, entryOwners: Owner[], sessions: SessionLink[]): Owner[] {
@@ -977,6 +987,8 @@ interface RemoteDefault {
 
 interface Integration {
   status: "verified" | "unresolved";
+  /** The contents were compared with `default`, and a path is not the same. */
+  differs?: true;
   reason?: string;
   default?: RemoteDefault;
   ref?: string;
@@ -1018,6 +1030,7 @@ function remoteDefault(commonDir: string): RemoteFact {
 function integrated(path: string, commonDir: string, work: WorkState, fact: RemoteFact): Integration {
   if (typeof fact === "string") return { status: "unresolved", reason: fact };
   const unresolved = (reason: string): Integration => ({ status: "unresolved", default: fact, ref: fact.ref, reason });
+  const differs = (reason: string): Integration => ({ ...unresolved(reason), differs: true });
   if (run(["git", `--git-dir=${commonDir}`, "remote", "get-url", fact.remote]).out.trim() !== fact.url) return unresolved("the source remote identity changed after preparation");
   if (work.state !== "dirty" || work.changes.unmerged?.length) return unresolved("the tracked contents cannot be verified");
   if (run(["git", "cat-file", "-e", `${fact.sha}^{commit}`], path).code !== 0) {
@@ -1045,14 +1058,14 @@ function integrated(path: string, commonDir: string, work: WorkState, fact: Remo
   }));
   for (const rel of paths) {
     const expected = remoteEntries.get(rel);
-    if (work.changes.staged?.includes(rel) && indexEntries.get(rel) !== expected) return unresolved(`the staged version of ${rel} differs from the remote default`);
+    if (work.changes.staged?.includes(rel) && indexEntries.get(rel) !== expected) return differs(`the staged version of ${rel} differs from the remote default`);
     const st = lstat(join(path, rel));
     if (!st) {
-      if (expected !== undefined) return unresolved(`${rel} is missing locally but exists on the remote default`);
+      if (expected !== undefined) return differs(`${rel} is missing locally but exists on the remote default`);
       continue;
     }
     const actual = workingEntry(path, rel);
-    if (!actual || actual !== expected) return unresolved(`${rel} differs from the remote default`);
+    if (!actual || actual !== expected) return differs(`${rel} differs from the remote default`);
   }
   return { status: "verified", default: fact, ref: fact.ref, paths };
 }
@@ -1153,13 +1166,13 @@ async function wrapperEvidence(record: OvnfsRunRecord): Promise<{ report: NonNul
   return { report: { entry, reasons }, binding: { entry, instance, metadata: await wrapperMetadata(entry) } };
 }
 
-async function inspect(path: string, entry: string, kind: Kind, source: Source | null, instance: string, entryOwners: Owner[], entryGaps: string[], inspection: Inspection, ovnfsIdentity?: Checkout["ovnfs"], wrapper?: WrapperBinding): Promise<Checkout> {
+async function inspect(path: string, entry: string, kind: Kind, source: Source | null, instance: string, entryOwners: Owner[], entryGaps: Reason[], inspection: Inspection, ovnfsIdentity?: Checkout["ovnfs"], wrapper?: WrapperBinding): Promise<Checkout> {
   progress("checkout", { stage: "ownership", path });
   const branch: string | null = null;
   const { sessions, moved } = sessionLinks(entry);
   const owners = ownersOf(entry, entryOwners, sessions);
-  const { verdict, reasons } = verdictOf(owners, [...evidenceGaps, ...entryGaps]);
-  const common: Pick<Checkout, "path" | "entry" | "kind" | "verdict" | "reasons" | "owners" | "branch" | "sessions" | "moved_sessions" | "git_common_dir" | "branch_ref"> = { path, entry, kind, verdict, reasons, owners, branch, sessions, moved_sessions: moved };
+  const { verdict, reasons, reason_codes } = verdictOf(owners, [...sharedGaps(), ...entryGaps]);
+  const common: Pick<Checkout, "path" | "entry" | "kind" | "verdict" | "reasons" | "reason_codes" | "owners" | "branch" | "sessions" | "moved_sessions" | "git_common_dir" | "branch_ref"> = { path, entry, kind, verdict, reasons, reason_codes, owners, branch, sessions, moved_sessions: moved };
   if (verdict !== "unused" || !source) {
     progress("checkout", { stage: "protected", path, blockers: reasons, owners });
     return { ...common, outcome: "protected", state: "not checked", changes: {}, unique_history: [], fingerprint: "" };
@@ -1204,7 +1217,7 @@ function removeTree(entry: string) {
   rmSync(entry, { recursive: true });
 }
 
-type Location = CheckoutLocation | OvnfsCleanupLocation;
+type Location = NativeLocation | OvnfsCleanupLocation;
 type Instance = { id: string } | { error: unknown };
 
 function observeInstance(location: Pick<CheckoutLocation, "path" | "entry" | "partlyDeleted"> & { kind: string }): Instance {
@@ -1221,7 +1234,7 @@ async function inspectLocation(location: Location, inspection: Inspection): Prom
   if (instance === "replaced") return replacedCheckout(location);
   if (!instance) return failedInspection(location, "layout", new Error("checkout identity was not tied to the listing"));
   if ("error" in instance && location.kind === "excluded" && !missingPath(location.path)) {
-    return protectedLocation(location, "protected", location.gaps);
+    return protectedLocation(location, "protected", locationGaps(location));
   }
   if ("error" in instance) return failedInspection(location, "layout", instance.error);
   let stage: Failure["stage"] = "source resolution";
@@ -1245,21 +1258,29 @@ function verifyInstance(location: Location, before: ListedCheckoutInstance | und
 
 function replacedCheckout(location: Location): Checkout {
   progress("checkout", { stage: "replaced", path: location.path });
-  return protectedLocation(location, "replaced", ["a different checkout instance now occupies the listed path"]);
+  return protectedLocation(location, "replaced", [uncoded("a different checkout instance now occupies the listed path")]);
 }
 
 function failedInspection(location: Location, stage: Failure["stage"], error: unknown): Checkout {
   const { path } = location;
   const failure = { stage, error: String(error) };
   progress("checkout", { stage: "inspection failed", path, failure });
-  return protectedLocation(location, "inspection failed", [`${stage}: ${failure.error}`], failure);
+  return protectedLocation(location, "inspection failed", [uncoded(`${stage}: ${failure.error}`)], failure);
 }
 
-function protectedLocation(location: Location, outcome: "protected" | "replaced" | "inspection failed", reasons: string[], failure?: Failure): Checkout {
+const OVNFS_GAP_CODES: Partial<Record<OvnfsCleanupLocation["gaps"][number]["kind"], ReasonCode>> = { scope: "out-of-scope", origin: "no-origin" };
+
+function locationGaps(location: Location): Reason[] {
+  if (location.kind === "ovnfs") return location.gaps.map(({ kind, message }) => ({ code: OVNFS_GAP_CODES[kind] ?? "other", text: message }));
+  const code = location.gapCode ?? (location.unsupportedLayout ? "unknown-layout" : "other");
+  return location.gaps.map((text) => ({ code, text }));
+}
+
+function protectedLocation(location: Location, outcome: "protected" | "replaced" | "inspection failed", reasons: Reason[], failure?: Failure): Checkout {
   const { path, entry, kind } = location;
   return {
     path, entry, kind: kind === "worktree" ? "linked-worktree" : kind, outcome, failure,
-    verdict: "uncertain", reasons, owners: [], state: "not checked", changes: {}, unique_history: [],
+    verdict: "uncertain", reasons: reasons.map(({ text }) => text), reason_codes: reasons.map(({ code }) => code), owners: [], state: "not checked", changes: {}, unique_history: [],
     fingerprint: "", automatic: false, branch: null, sessions: [], moved_sessions: [],
     ...(kind === "ovnfs" ? { ovnfs: { name: location.name, source: location.source, record: location.record } } : {}),
     ...(kind === "ovnfs" && location.wrapper ? { wrapper: { entry: location.wrapper.entry, reasons: wrapperReasons(location.wrapper, listing, ovnfs, false) } } : {}),
@@ -1287,10 +1308,10 @@ async function inspectLocatedCheckout(location: Location, instance: string, insp
   const sourceGap = kind === "excluded" || source ? undefined : partlyDeleted
     ? `cannot establish source repository for ${path}: the task copy has no .git, parentRepo, or session ancestry to an existing folder; propose its repository and run inventory --target ${path} --source ${path}=<repository>`
     : `cannot establish source repository for ${path}: missing or unreadable parentRepo, source chain, session ancestry, or Git alternates`;
-  const gaps = [
-    ...(kind === "ovnfs" ? location.gaps.map(({ message }) => message) : location.gaps),
-    ...(sourceGap ? [sourceGap] : []),
-    ...(dependents.length ? [`source for ovnfs checkouts: ${dependents.join(", ")}`] : []),
+  const gaps: Reason[] = [
+    ...locationGaps(location),
+    ...(sourceGap ? [{ code: "no-source", text: sourceGap } as const] : []),
+    ...(dependents.length ? [{ code: "source-of-others", text: `source for ovnfs checkouts: ${dependents.join(", ")}` } as const] : []),
   ];
   atStage("inspection");
   if (kind === "ovnfs") {
@@ -1299,7 +1320,7 @@ async function inspectLocatedCheckout(location: Location, instance: string, insp
     const ovnfsIdentity = { name: location.name, source: location.source, record: location.record };
     wrapperBindings.delete(path);
     const wrapper = location.wrapper ? await wrapperEvidence(location.wrapper) : undefined;
-    const checkout = await inspect(path, entry, kind, source, instance, task.owner ? [task.owner] : [], [...gaps, ...(task.gap ? [task.gap] : [])], inspection, ovnfsIdentity, wrapper?.binding);
+    const checkout = await inspect(path, entry, kind, source, instance, task.owner ? [task.owner] : [], [...gaps, ...(task.gap ? [uncoded(task.gap)] : [])], inspection, ovnfsIdentity, wrapper?.binding);
     checkout.ovnfs = ovnfsIdentity;
     if (wrapper) {
       checkout.wrapper = wrapper.report;
@@ -1313,7 +1334,7 @@ async function inspectLocatedCheckout(location: Location, instance: string, insp
   if (partlyDeleted) return inspectPartlyDeleted(path, entry, source, instance, gaps, inspection);
   if (kind === "task-isolation") {
     const { owner, gap } = taskOwner(entry);
-    return inspect(path, entry, kind, source, instance, owner ? [owner] : [], [...(gap ? [gap] : []), ...gaps], inspection);
+    return inspect(path, entry, kind, source, instance, owner ? [owner] : [], [...(gap ? [uncoded(gap)] : []), ...gaps], inspection);
   }
   return inspect(path, entry, kind, source, instance, [], gaps, inspection);
 }
@@ -1329,14 +1350,14 @@ function partlyDeletedFacts(entry: string, source: Source | null): PartlyDeleted
   };
 }
 
-async function inspectPartlyDeleted(path: string, entry: string, source: Source | null, instance: string, gaps: string[], inspection: Inspection): Promise<Checkout> {
+async function inspectPartlyDeleted(path: string, entry: string, source: Source | null, instance: string, gaps: Reason[], inspection: Inspection): Promise<Checkout> {
   progress("checkout", { stage: "ownership", path });
   const { sessions, moved } = sessionLinks(entry);
   const task = taskOwner(entry);
   const owners = ownersOf(entry, task.owner ? [task.owner] : [], sessions);
-  const { verdict, reasons } = verdictOf(owners, [...evidenceGaps, ...(task.gap ? [task.gap] : []), ...gaps]);
+  const { verdict, reasons, reason_codes } = verdictOf(owners, [...sharedGaps(), ...(task.gap ? [uncoded(task.gap)] : []), ...gaps]);
   const common = {
-    path, entry, kind: "task-isolation", outcome: "partly deleted", verdict, reasons, owners, unique_history: [], branch: null,
+    path, entry, kind: "task-isolation", outcome: "partly deleted", verdict, reasons, reason_codes, owners, unique_history: [], branch: null,
     automatic: false, sessions, moved_sessions: moved, ...(source ? { source_git_dir: source.commonDir } : {}),
   } satisfies Partial<Checkout>;
   const facts = partlyDeletedFacts(entry, source);
@@ -1525,20 +1546,29 @@ function missingPath(path: string): boolean {
 function unconfirmedOvnfsCheckout(path: string, reason: string): Checkout {
   progress("checkout", { stage: "protected", path, blockers: [reason], owners: [] });
   return {
-    path, entry: path, kind: "ovnfs", outcome: "protected", verdict: "uncertain", reasons: [reason], owners: [], state: "not checked",
+    path, entry: path, kind: "ovnfs", outcome: "protected", verdict: "uncertain", reasons: [reason], reason_codes: ["other"], owners: [], state: "not checked",
     changes: {}, unique_history: [], fingerprint: "", automatic: false, branch: null, sessions: [], moved_sessions: [],
   };
 }
 
 async function scan(): Promise<Checkout[]> {
-  const unconfirmed = [...unconfirmedOvnfs].map(([path, reason]) => unconfirmedOvnfsCheckout(path, reason));
-  return [...await scanLocations(), ...unconfirmed];
+  const total = nativeLocations.length + ovnfsLocations.length + unconfirmedOvnfs.size;
+  const checkouts = await scanLocations(total);
+  for (const [path, reason] of unconfirmedOvnfs) {
+    if (values.progress) await reportScan("checkouts", checkouts.length, total);
+    checkouts.push(unconfirmedOvnfsCheckout(path, reason));
+  }
+  if (values.progress) await reportScan("checkouts", checkouts.length, total);
+  return checkouts;
 }
 
-async function scanLocations(): Promise<Checkout[]> {
+async function scanLocations(total: number): Promise<Checkout[]> {
   const locations = [...nativeLocations, ...ovnfsLocations];
   const inspected = [];
-  for (const location of locations) inspected.push(await inspectLocation(location, discoveryInspection));
+  for (const location of locations) {
+    if (values.progress) await reportScan("checkouts", inspected.length, total);
+    inspected.push(await inspectLocation(location, discoveryInspection));
+  }
   const checkouts = inspected.map((checkout, i) => verifyInstance(locations[i], listedInstances.get(checkout.path), checkout));
   if (!checkouts.some((checkout) => checkout.failure)) return checkouts;
 
@@ -1555,13 +1585,13 @@ async function scanLocations(): Promise<Checkout[]> {
     const currentName = namesByPath.get(checkout.path);
     if ((currentPath && currentPath !== checkout.path) || (currentName && name && currentName !== name)) {
       progress("checkout", { stage: "replaced", path: checkout.path });
-      return protectedLocation(locations[i], "replaced", ["a different checkout instance now occupies the listed path or ovnfs name"]);
+      return protectedLocation(locations[i], "replaced", [uncoded("a different checkout instance now occupies the listed path or ovnfs name")]);
     }
     if (!checkout.failure) return checkout;
     if (!nativeAfter.ok || !ovnfsAfter.ok || nativeAfter.paths.has(checkout.entry) || nativeAfter.paths.has(checkout.path) ||
       currentName || currentPath || !missingPath(checkout.path)) return checkout;
     progress("checkout", { stage: "vanished", path: checkout.path });
-    return { ...checkout, outcome: "vanished", reasons: ["the checkout is absent from the fresh listings and disk"] };
+    return { ...checkout, outcome: "vanished", reasons: ["the checkout is absent from the fresh listings and disk"], reason_codes: ["other"] };
   });
 }
 
@@ -1579,17 +1609,32 @@ function entryFor(path: string): string | undefined {
   return checkoutEntry(path, base, listing);
 }
 
+function confirmedAbsent(path: string, entry: string): boolean {
+  return missingPath(path) && listing.ok && ovnfs.ok && !listing.paths.has(entry) && !listing.paths.has(path) &&
+    !ovnfs.checkouts.some((checkout) => checkout.path === path);
+}
+
 function unavailableTarget(path: string, entry = path): string {
   if (!missingPath(path)) return "it is no longer a checkout that omp lists for cleanup";
-  if (!listing.ok || !ovnfs.ok || listing.paths.has(entry) || listing.paths.has(path) ||
-    ovnfs.checkouts.some((checkout) => checkout.path === path)) {
-    return "the requested path is missing on disk, but native absence could not be confirmed";
-  }
+  if (!confirmedAbsent(path, entry)) return "the requested path is missing on disk, but native absence could not be confirmed";
   return "it vanished since inventory";
 }
 
+function unavailableCheckout(path: string, entry = path): Checkout {
+  const checkout = protectedLocation({ path, entry, kind: "excluded", gaps: [] }, "inspection failed", [{ code: "unlisted", text: unavailableTarget(path, entry) }]);
+  return confirmedAbsent(path, entry) ? { ...checkout, outcome: "vanished" } : checkout;
+}
+
+/** An inventory reports canonical paths, so a link at one of them has replaced the checkout. Its target was not asked for. */
+function targetPath(requested: string): string {
+  const path = resolve(requested);
+  return lstat(path)?.isSymbolicLink() ? path : realpath(path) || path;
+}
+
 function print(v: unknown) {
-  process.stdout.write(`${JSON.stringify(v, null, 2)}\n`);
+  return new Promise<void>((done, fail) => {
+    process.stdout.write(`${JSON.stringify(v, null, 2)}\n`, (error) => error ? fail(error) : done());
+  });
 }
 
 function refreshRemoteDefault(path: string): { commonDir: string; fact: RemoteFact } | undefined {
@@ -1712,7 +1757,8 @@ async function retireWrapper(c: Checkout): Promise<WrapperOutcome> {
 
 async function removeAll() {
   if (positionals.length < 2) usage("remove needs at least one <path>=<fingerprint>");
-  const approved = new Set((values.approve ?? []).map((p) => realpath(p) || resolve(p)));
+  const approved = new Set((values.approve ?? []).map(targetPath));
+  const reporting = values["await-save"] ? "await-save" : values.progress;
   const targetPaths = new Set<string>();
   const targets = positionals.slice(1).map((arg) => {
     const at = arg.lastIndexOf("=");
@@ -1720,12 +1766,10 @@ async function removeAll() {
     const fingerprint = arg.slice(at + 1);
     const kind = fingerprintKind(fingerprint);
     if (!kind) usage(`${arg} is not <path>=<fingerprint> with a current fingerprint; run a new inventory`);
-    const requestedPath = arg.slice(0, at);
-    const path = realpath(requestedPath) || resolve(requestedPath);
+    const path = targetPath(arg.slice(0, at));
     if (targetPaths.has(path)) usage(`${path} names the same checkout more than once`);
     targetPaths.add(path);
     const entry = entryFor(path);
-    if (!entry && !missingPath(path)) usage(`${path} is not a checkout under ${base}`);
     return { path, entry, fingerprint, kind, listingBlocker: listedInstanceBlocker(path, entry) };
   });
   for (const p of approved) if (!targetPaths.has(p)) usage(`--approve ${p} names no checkout in this removal`);
@@ -1733,17 +1777,17 @@ async function removeAll() {
   sourceOverrides = parseSourceOverrides(targetPaths, sourceRefusals);
 
   const removed: { path: string; method: string; wrapper?: WrapperOutcome }[] = [];
-  const skipped: { path: string; reason: string }[] = [];
-  const failed: { path: string; error: string }[] = [];
-  for (const t of targets) {
+  const skipped: { path: string; reason: string; code?: SkipCode }[] = [];
+  const failed: { path: string; error: string; intact?: true }[] = [];
+  type Target = typeof targets[number];
+
+  async function recheck(t: Target): Promise<{ checkout: Checkout; inspection: Inspection } | { reason: string; code?: SkipCode }> {
     refreshLocalCheckoutEvidence();
     const blocker = t.listingBlocker ?? listedInstanceBlocker(t.path, t.entry);
-    if (!t.entry || blocker || sourceRefusals.has(t.path)) {
-      const reason = !t.entry || missingPath(t.path) ? unavailableTarget(t.path, t.entry) : blocker ?? sourceRefusals.get(t.path)!;
-      progress("remove", { stage: "skipped", path: t.path, blocker: reason });
-      skipped.push({ path: t.path, reason });
-      continue;
-    }
+    const refusal = sourceRefusals.get(t.path);
+    if (!t.entry || (blocker || refusal) && missingPath(t.path)) return { reason: unavailableTarget(t.path, t.entry) };
+    if (blocker) return { reason: blocker };
+    if (refusal) return { reason: refusal, code: "source" };
     let inspection: Inspection = discoveryInspection;
     let refreshed: ReturnType<typeof refreshRemoteDefault>;
     const overridden = sourceOverrides.has(t.path);
@@ -1759,27 +1803,42 @@ async function removeAll() {
     }
     const recheckBlocker = inspection.kind === "targeted" ? listedInstanceBlocker(t.path, t.entry) : undefined;
     const c = recheckBlocker ? undefined : await rescan(t.entry, t.path, inspection);
-    const needsApproval = !!c && !c.automatic;
-    let reason: string | undefined;
-    if (!c) reason = recheckBlocker ?? unavailableTarget(t.path, t.entry);
-    else if (c.outcome === "inspection failed" || c.outcome === "replaced") reason = c.reasons.join("; ");
-    else if (c.verdict === "owned") reason = `it is in use now: ${c.owners.map((o) => [o.type, o.id, o.pid].filter((v) => v !== undefined && v !== null).join(" ")).join(", ")}`;
-    else if (c.verdict !== "unused") reason = `its ownership is uncertain: ${c.reasons.join("; ")}`;
-    else if (t.kind === "targeted" && !overridden && c.source_git_dir && c.source_git_dir !== refreshed?.commonDir) {
-      reason = "the source repository could not be refreshed before removal";
+    if (!c) return { reason: recheckBlocker ?? unavailableTarget(t.path, t.entry) };
+    if (c.outcome === "inspection failed" || c.outcome === "replaced") return { reason: c.reasons.join("; ") };
+    if (c.verdict === "owned") return { reason: `it is in use now: ${c.owners.map((o) => [o.type, o.id, o.pid].filter((v) => v !== undefined && v !== null).join(" ")).join(", ")}` };
+    if (c.verdict !== "unused") return { reason: `its ownership is uncertain: ${c.reasons.join("; ")}` };
+    if (t.kind === "targeted" && !overridden && c.source_git_dir && c.source_git_dir !== refreshed?.commonDir) {
+      return { reason: "the source repository could not be refreshed before removal" };
     }
-    else if (c.fingerprint !== t.fingerprint) reason = "it changed since the inventory";
-    else if (c.unique_history.length > 0) reason = `it holds commits or stashes that exist nowhere else (${c.unique_history.map((h) => h.ref).join(", ")}); push or branch them first`;
-    else if (c.state === "unknown") reason = "its Git state and history cannot be verified; repair the checkout before removal";
-    else if (needsApproval && !approved.has(t.path)) reason = `it holds ${c.state} work, and removing it needs --approve`;
-    if (c) reason ??= lateUse(c);
-    if (reason || !c) {
-      progress("remove", { stage: "skipped", path: t.path, blocker: reason });
-      skipped.push({ path: t.path, reason: reason! });
+    if (c.fingerprint !== t.fingerprint) return { reason: "it changed since the inventory", code: "changed" };
+    if (c.unique_history.length > 0) return { reason: `it holds commits or stashes that exist nowhere else (${c.unique_history.map((h) => h.ref).join(", ")}); push or branch them first` };
+    if (c.state === "unknown") return { reason: "its Git state and history cannot be verified; repair the checkout before removal" };
+    if (!c.automatic && !approved.has(t.path)) return { reason: `it holds ${c.state} work, and removing it needs --approve` };
+    const use = lateUse(c);
+    return use ? { reason: use } : { checkout: c, inspection };
+  }
+
+  /** Whether a failed removal left the checkout as the inventory saw it. */
+  async function isIntact(t: Target, inspection: Inspection): Promise<boolean> {
+    try {
+      refreshLocalCheckoutEvidence();
+      return (await rescan(t.entry!, t.path, inspection))?.fingerprint === t.fingerprint;
+    } catch {
+      return false;
+    }
+  }
+
+  for (const t of targets) {
+    const checked = await recheck(t).catch((error) => ({ reason: `it could not be checked: ${(error as Error).message}` }));
+    if ("reason" in checked) {
+      progress("remove", { stage: "skipped", path: t.path, blocker: checked.reason });
+      await recordResult(reporting, "skipped", skipped, { path: t.path, ...checked });
       continue;
     }
+    const { checkout: c, inspection } = checked;
+    let method: string;
+    let wrapper: WrapperOutcome | undefined;
     try {
-      let method: string;
       if (c.kind === "ovnfs") {
         if (!ovnfs.ok || !ovnfs.command || !c.ovnfs) throw new Error("ovnfs identity is unavailable");
         method = "ovnfs rm";
@@ -1813,11 +1872,13 @@ async function removeAll() {
         removeTree(c.entry);
       }
       if (!missingPath(c.entry)) throw new Error("the directory's absence could not be verified after removal");
-      const wrapper = c.wrapper && await retireWrapper(c).catch((error): WrapperOutcome => ({ entry: c.wrapper!.entry, outcome: "failed", error: String(error) }));
-      removed.push({ path: c.path, method, ...(wrapper ? { wrapper } : {}) });
+      wrapper = c.wrapper && await retireWrapper(c).catch((error): WrapperOutcome => ({ entry: c.wrapper!.entry, outcome: "failed", error: String(error) }));
     } catch (e) {
-      failed.push({ path: c.path, error: (e as Error).message });
+      const intact = !missingPath(c.path) && await isIntact(t, inspection);
+      await recordResult(reporting, "failed", failed, { path: c.path, error: (e as Error).message, ...(intact ? { intact } : {}) });
+      continue;
     }
+    await recordResult(reporting, "removed", removed, { path: c.path, method, ...(wrapper ? { wrapper } : {}) });
   }
   return { removed, skipped, failed };
 }
@@ -1830,32 +1891,19 @@ function observeTarget(target: VerificationTarget): Instance {
 
 function verificationTargets(file: string): VerificationTarget[] {
   try {
-    const records = JSON.parse(readFileSync(file, "utf8"));
-    requireSummaryRecordsVersion(records?.version);
-    if (records.inventory?.exit_code !== 0 || typeof records.inventory.file !== "string") {
-      throw new Error("expected a successful discovery inventory in summary records");
-    }
-    const { checkouts } = JSON.parse(readFileSync(resolve(dirname(file), records.inventory.file), "utf8"));
+    const checkouts = JSON.parse(readFileSync(file, "utf8"));
     if (!Array.isArray(checkouts)) throw new Error("expected a discovery checkouts array");
-    const targets = new Map<string, VerificationTarget>();
+    const paths = new Set<string>();
     for (const checkout of checkouts) {
       if (!checkout || typeof checkout.path !== "string" || !isAbsolute(checkout.path) ||
         typeof checkout.entry !== "string" || !isAbsolute(checkout.entry) ||
-        typeof checkout.kind !== "string" || targets.has(checkout.path) ||
+        typeof checkout.kind !== "string" || paths.has(checkout.path) ||
         (checkout.wrapper !== undefined && (typeof checkout.wrapper?.entry !== "string" || !isAbsolute(checkout.wrapper.entry)))) {
         throw new Error("expected distinct discovery checkouts with absolute paths and entries");
       }
-      targets.set(checkout.path, checkout);
+      paths.add(checkout.path);
     }
-    for (const item of records.investigations ?? []) {
-      const target = targets.get(item?.path);
-      if (target && item.status === "complete" && item.checkout?.path === target.path && item.checkout.kind === target.kind) {
-        targets.set(target.path, {
-          ...target, branch: item.checkout.branch, branch_ref: item.checkout.branch_ref, git_common_dir: item.checkout.git_common_dir,
-        });
-      }
-    }
-    return [...targets.values()];
+    return checkouts;
   } catch (error) {
     usage(`cannot read --verify: ${(error as Error).message}`);
   }
@@ -1935,7 +1983,8 @@ function verification(file: string) {
       const owners = ownersOf(entry, task.owner ? [task.owner] : [], sessionLinks(entry).sessions);
       const gaps = [...ownership_gaps, ...recordGaps, ...(task.gap ? [task.gap] : [])];
       if (conflict) gaps.push(conflict);
-      checkouts.push({ path, owners, ...verdictOf(owners, gaps) });
+      const { verdict, reasons } = verdictOf(owners, gaps.map(uncoded));
+      checkouts.push({ path, owners, verdict, reasons });
     }
     if (kind !== "linked-worktree") return { path, entry, omp_listed, ovnfs_listed };
     let git_registered: boolean | null = null;
@@ -1984,9 +2033,16 @@ if (values.verify !== undefined) {
   process.exit(0);
 }
 
-refreshLocalCheckoutEvidence();
-if (command === "remove") print(await removeAll());
-else if (values["prepare-source"]) {
+try {
+  refreshLocalCheckoutEvidence();
+} catch (error) {
+  if (command !== "remove") throw error;
+  usage(`nothing was removed: ${(error as Error).message}`);
+}
+if (command === "remove") {
+  await print(await removeAll());
+  if (values["await-save"]) process.exit(0);
+} else if (values["prepare-source"]) {
   const source_facts = [...new Set(values["prepare-source"].map((p) => realpath(p) || resolve(p)))].map((source_git_dir) => {
     const fact = remoteDefault(source_git_dir);
     return typeof fact === "string" ? { source_git_dir, reason: fact } : fact;
@@ -2009,16 +2065,11 @@ else if (values["prepare-source"]) {
       usage(`cannot read --source-facts: ${(e as Error).message}`);
     }
   }
-  const targets = [...new Set(values.target.map((p) => realpath(p) || resolve(p)))].map((path) => {
-    const entry = entryFor(path);
-    if (!entry) usage(`${path} is not a checkout under ${base}`);
-    return { path, entry };
-  });
+  const targets = [...new Set(values.target.map(targetPath))].map((path) => ({ path, entry: entryFor(path) }));
   sourceOverrides = parseSourceOverrides(new Set(targets.map(({ path }) => path)));
   const checkouts: Checkout[] = [];
   for (const { path, entry } of targets) {
-    const checkout = await rescan(entry, path, targetedInspection);
-    if (checkout) checkouts.push(checkout);
+    checkouts.push((entry ? await rescan(entry, path, targetedInspection) : undefined) ?? unavailableCheckout(path, entry));
   }
   print({ base, evidence_gaps: evidenceGaps, checkouts });
 } else print({ base, evidence_gaps: evidenceGaps, checkouts: await scan() });

@@ -318,6 +318,7 @@ async function check(doop: DoopTarget): Promise<Result[]> {
         detail = `${plugin.id} has no readable link to vstack's copy: ${(error as Error).message}`;
       }
       const name = `Tern ${plugin.id}`;
+      if (detail && plugin.id === "vstack-clean") detail += ". The Cleanup window needs this link before /skill:vstack-clean can start";
       results.push(detail
         ? { id: plugin.check, name, status: "warn", detail, remedy: `run ${ternLinkCommand(plugin.dir)} through setup-vstack's tern setter once you approve` }
         : { id: plugin.check, name, status: "ok" });

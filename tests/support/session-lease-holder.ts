@@ -14,6 +14,11 @@ export function installFakeOmp(bin: string) {
   writeExecutable(join(bin, "omp"), "sh", `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(FAKE_OMP)} "$@"`);
 }
 
+export function installFixtureLsof(bin: string, dir: string) {
+  const lsof = Bun.which("lsof");
+  if (lsof) writeExecutable(join(bin, "lsof"), "sh", `"${lsof}" "$@" | "${Bun.which("awk")}" -v dir="n${dir}/" '!/^n.*\\.jsonl$/ || index($0, dir) == 1'`);
+}
+
 export async function holdSessionLease(id: string, location: LeaseLocation) {
   const lease = join("home" in location ? leaseDir(location.home) : location.ownersDir, encodeURIComponent(id));
   mkdirSync(dirname(lease), { recursive: true });

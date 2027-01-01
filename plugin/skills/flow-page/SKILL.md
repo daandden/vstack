@@ -69,7 +69,7 @@ When the Flow has a Matt flow path, `show` also prints its path and current posi
 
 `target --session <id>` returns that session's main-agent page target for Tern. [Session targets and Picker presence](references/host-observations.md#session-targets-and-picker-presence) defines its runtime query and extension-owned presence commands.
 
-Present Flow links only at question handoffs under "Every ask in a Flow", including Ratchet's native approval exception. Result-only replies and completion summaries have no Flow link or path reminder. The extension supplies hidden authoring context without a post-reply message, and `/vstack-clean` writes nothing to a Flow. Never open a browser automatically.
+Present Flow links only at question handoffs under "Every ask in a Flow", including Ratchet's native approval exception. Result-only replies and completion summaries have no Flow link or path reminder. The extension supplies hidden authoring context without a post-reply message, and `/skill:vstack-clean` writes nothing to a Flow. Never open a browser automatically.
 
 ## Find a Flow
 

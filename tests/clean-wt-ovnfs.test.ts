@@ -75,17 +75,15 @@ test("unsupported ovnfs rm flags fail closed without retrying or dropping a snap
   const c = inventory()[path];
   const out = cleanWt(["remove", `${path}=${c.fingerprint}`], { FAKE_OVNFS_UNSUPPORTED_RM_FLAGS: "1" });
   expect(out.code).toBe(0);
-  expect(out.json).toEqual({ removed: [], skipped: [], failed: [{ path, error: "fixture: unknown flag --force" }] });
+  expect(out.json).toEqual({ removed: [], skipped: [], failed: [{ path, error: "fixture: unknown flag --force", intact: true }] });
   expect(existsSync(path)).toBe(true);
   expect(JSON.parse(readFileSync(join(fixture.ovnfsRoot, "checkouts.json"), "utf8"))).toMatchObject([{ name, path }]);
   expect(JSON.parse(readFileSync(join(fixture.ovnfsRoot, "snapshots.json"), "utf8"))).toEqual([snapshot]);
   const calls = readFileSync(join(fixture.ovnfsRoot, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
   expect(calls.filter(call => call.args.includes("rm")).map(call => call.args))
     .toEqual([["--json", "rm", "--force", "--sticky-snapshots", name]]);
-  expect(calls.map(call => call.args)).toEqual([
-    ...calls.slice(0, -1).map(() => expect.arrayContaining(["--json", expect.stringMatching(/^(status|ls)$/)])),
-    ["--json", "rm", "--force", "--sticky-snapshots", name],
-  ]);
+  const reads = calls.map(call => call.args).filter(args => !args.includes("rm"));
+  expect(reads).toEqual(reads.map(() => expect.arrayContaining(["--json", expect.stringMatching(/^(status|ls)$/)])));
 });
 
 test("ovnfs removal waits for mounted directory visibility without repeating deletion", async () => {
@@ -193,7 +191,7 @@ test("ovnfs removal binds its checkout identity as well as work bytes", () => {
   writeFileSync(state, JSON.stringify(entries));
   const out = remove(`${path}=${c.fingerprint}`);
   expect(out.removed).toEqual([]);
-  expect(out.skipped).toEqual([{ path, reason: "it changed since the inventory" }]);
+  expect(out.skipped).toEqual([{ path, reason: "it changed since the inventory", code: "changed" }]);
   expect(existsSync(path)).toBe(true);
 });
 
@@ -301,7 +299,7 @@ test("ovnfs ownership and byte guards are refreshed before removal", () => {
   expect(out.removed).toEqual([]);
   expect(out.skipped[0]).toMatchObject({ path: owned });
   expect(out.skipped[0].reason).toContain("in use");
-  expect(out.skipped[1]).toEqual({ path: changed, reason: "it changed since the inventory" });
+  expect(out.skipped[1]).toEqual({ path: changed, reason: "it changed since the inventory", code: "changed" });
   expect(readFileSync(join(changed, "README.md"), "utf8")).toBe("new bytes\n");
 });
 

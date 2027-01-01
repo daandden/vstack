@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Open vstack-managed detached views through `scripts/worktree.ts`. Open uses omp's configured `ovnfs.path`, or PATH when unset. An unavailable executable or failed `ovnfs new` stops the caller with a diagnostic and `/skill:setup-vstack` as the remedy.
 
-omp owns isolated subagent checkouts and PR checkouts created by its GitHub tool. For the user's own session, use `/wt`. To inventory leftovers, use `/skill:clean-wt`.
+omp owns isolated subagent checkouts and PR checkouts created by its GitHub tool. For the user's own session, use `/wt`. Only the user can start `/skill:vstack-clean` in Tern. It deletes proven safe checkouts at once and offers the rest for review when eligible.
 
 ## Open a checkout
 

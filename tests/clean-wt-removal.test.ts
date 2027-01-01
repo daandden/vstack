@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { writeExecutable } from "./support/executable.ts";
 import { git } from "./support/fixture.ts";
 import { cleanWtFixture, writeListedIgnoredTree, SCRIPT } from "./support/clean-wt-fixture.ts";
@@ -68,7 +68,7 @@ test.each([
   writeFileSync(source, "TOKEN=2\n");
   const result = remove(...(approve ? ["--approve", path] : []), `${path}=${before.fingerprint}`);
   expect(result).toEqual({
-    removed: [], skipped: [{ path, reason: "it changed since the inventory" }], failed: [],
+    removed: [], skipped: [{ path, reason: "it changed since the inventory", code: "changed" }], failed: [],
   });
   expect(readFileSync(target, "utf8")).toBe("TOKEN=1\n");
   expect(readFileSync(source, "utf8")).toBe("TOKEN=2\n");
@@ -122,6 +122,21 @@ test("remove takes an unused clean linked worktree out of git and off disk, and 
   expect(git(fixture.repo, "rev-parse", "--verify", "refs/heads/wt/wt-a")).toMatch(/^[0-9a-f]{40}$/);
 });
 
+test("a killed checkout removal leaves the first result readable during the second teardown", () => {
+  const paths = ["wt-first", "wt-second", "wt-third"].map(name => linkedWorktree(name));
+  const before = inventory();
+  const targets = paths.map(path => `${path}=${before[path].fingerprint}`);
+  const result = cleanWt(["remove", "--progress", ...targets], {
+    CLEAN_FAULT: "kill-worktree", CLEAN_FAULT_PATH: paths[1],
+  }, fixture.repo, ["--preload", join(import.meta.dir, "support", "cleanup-fault.ts")]);
+  expect(result.code).not.toBe(0);
+  expect(result.stdout).toBe("");
+  expect(paths.map(path => existsSync(path))).toEqual([false, true, true]);
+  expect(result.stderr.trim().split("\n").map(line => JSON.parse(line)).filter(event => event.phase === "result")).toEqual([
+    { phase: "result", outcome: "removed", item: { path: paths[0], method: "git worktree remove" } },
+  ]);
+});
+
 test.each(["nonzero", "empty"])("remove reports a registration check failure (%s) without repeating Git teardown", (kind) => {
   const path = linkedWorktree("wt-verify-failed");
   const { fingerprint } = inventory()[path];
@@ -136,9 +151,12 @@ exec "$FAKE_GIT" "$@"
 `);
   const error = kind === "nonzero" ? "fixture: cannot verify Git registration" : "git worktree list returned no registrations after removal";
 
-  expect(remove(`${path}=${fingerprint}`)).toEqual({
-    removed: [], skipped: [], failed: [{ path, error }],
-  });
+  const result = cleanWt(["remove", "--progress", `${path}=${fingerprint}`]);
+  expect(result.code).toBe(0);
+  expect(result.json).toEqual({ removed: [], skipped: [], failed: [{ path, error }] });
+  expect(result.stderr.trim().split("\n").map(line => JSON.parse(line)).filter(event => event.phase === "result")).toEqual([
+    { phase: "result", outcome: "failed", item: { path, error } },
+  ]);
   expect(readFileSync(log, "utf8")).toBe("remove\n");
   expect(existsSync(path)).toBe(false);
   expect(git(fixture.repo, "rev-parse", "--verify", "refs/heads/wt/wt-verify-failed")).toMatch(/^[0-9a-f]{40}$/);
@@ -184,15 +202,16 @@ test("dirty work is removed only with --approve, and unique history is never rem
   expect(git(fixture.repo, "rev-parse", "--verify", "refs/heads/wt/wt-dirty")).toMatch(/^[0-9a-f]{40}$/);
 }, 30000);
 
-test("remove refuses a present path that names no checkout, before it removes anything", () => {
+test("remove skips a present path that names no checkout, and continues the batch", () => {
   const path = linkedWorktree("wt-a");
   const c = inventory()[path];
   const unknown = join(fixture.base, "not-a-checkout");
   mkdirSync(unknown);
-  const r = cleanWt(["remove", `${path}=${c.fingerprint}`, `${unknown}=${c.fingerprint}`]);
-  expect(r.code).toBe(2);
-  expect(r.stderr).toContain("is not a checkout");
-  expect(existsSync(path)).toBe(true);
+  expect(remove(`${unknown}=${c.fingerprint}`, `${path}=${c.fingerprint}`)).toEqual({
+    removed: [{ path, method: "git worktree remove" }],
+    skipped: [{ path: unknown, reason: "it is no longer a checkout that omp lists for cleanup" }], failed: [],
+  });
+  expect(existsSync(unknown)).toBe(true);
 });
 
 test("remove requires a new inventory for old-format fingerprints before removing anything", () => {
@@ -243,27 +262,13 @@ test.each(["linked", "ovnfs"])("remove skips a vanished %s target and continues 
     failed: [],
   });
   expect(result.stderr).toContain('"stage":"skipped"');
+  expect(result.stderr.trim().split("\n").map(line => JSON.parse(line)).filter(event => event.phase === "result")).toEqual([
+    { phase: "result", outcome: "skipped", item: result.json.skipped[0] },
+    { phase: "result", outcome: "removed", item: result.json.removed[0] },
+  ]);
   expect(existsSync(gone)).toBe(false);
   expect(existsSync(survivor)).toBe(false);
   expect(git(fixture.repo, "branch", "--list", "wt/wt-a")).toContain("wt/wt-a");
-});
-
-test.each(["vanished", "replaced", "inspection failed"])("the approval planner refuses a %s discovery outcome", (outcome) => {
-  const path = linkedWorktree("wt-a");
-  writeFileSync(join(path, "draft.txt"), "draft");
-  const checkout = inventory()[path];
-  const target = {
-    checkout: { ...checkout, outcome }, repository: "fixture", verdict: "Uncommitted draft",
-    contents: [{ category: "source", detail: "draft.txt" }], integration: { gap: "No integrated copy" },
-    classification: "unique unfinished work", risk: "Loses the draft", recommendation: { action: "keep", reason: "Only copy" },
-  };
-  const r = Bun.spawnSync([process.execPath, join(dirname(SCRIPT), "approval.ts"), "-"], {
-    cwd: fixture.repo, stdin: Buffer.from(JSON.stringify({ version: 1, targets: [target] })), stdout: "pipe", stderr: "pipe",
-  });
-  expect(r.exitCode).not.toBe(0);
-  expect(r.stdout.toString()).toBe("");
-  expect(r.stderr.toString()).toContain(outcome);
-  expect(readFileSync(join(path, "draft.txt"), "utf8")).toBe("draft");
 });
 
 test("inventory exits nonzero when two memberships claim the same checkout path", () => {
@@ -292,4 +297,25 @@ test("a retained task workspace on a mount backend stays uncertain, because only
   const c = inventory()[join(sandbox, "m")];
   expect(c.verdict).toBe("uncertain");
   expect(c.reasons.join(" ")).toContain("native teardown");
+});
+
+test("with --await-save a removal starts only after the caller saved the result before it", async () => {
+  const paths = ["wt-a", "wt-b"].map((name) => linkedWorktree(name));
+  const listed = inventory();
+  expect(cleanWt(["inventory", "--await-save"]).stderr).toContain("--await-save requires remove");
+  const child = Bun.spawn(["bun", SCRIPT, "remove", "--await-save", "--base", fixture.base, "--sessions", fixture.sessions, ...paths.map((path) => `${path}=${listed[path].fingerprint}`)], {
+    cwd: fixture.repo, env: fixture.env(), stdin: "pipe", stdout: "pipe", stderr: "pipe",
+  });
+  const reader = child.stderr.getReader();
+  const result = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value));
+  expect(await result()).toMatchObject({ phase: "result", outcome: "removed", item: { path: paths[0] } });
+  await Bun.sleep(300);
+  expect(paths.map((path) => existsSync(path))).toEqual([false, true]);
+  child.stdin.write("\n");
+  child.stdin.flush();
+  expect(await result()).toMatchObject({ phase: "result", outcome: "removed", item: { path: paths[1] } });
+  child.stdin.write("\n");
+  child.stdin.flush();
+  expect(JSON.parse(await new Response(child.stdout).text()).removed).toHaveLength(2);
+  expect(await child.exited).toBe(0);
 });

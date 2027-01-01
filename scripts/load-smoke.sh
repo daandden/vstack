@@ -7,7 +7,7 @@
 #   listedSkills   - skills in the system prompt <skills> list (model-invocable)
 #   skillCommands  - every /skill:<name> command (includes hidden skills)
 #   hiddenSkills   - skillCommands minus listedSkills
-#   extensionCommands - names of Commands with source "extension": vstack's and omp's builtin ones such as autoresearch
+#   extensionCommands - names of Commands with source "extension": including omp's builtin ones such as autoresearch
 #   skillList      - `omp skill list --json` (name, source, hide, filePath, ...)
 #   genericRules   - text of <generic-rules> (always-apply rules, full bodies)
 #   agents         - names under "# Available Agents" in the task tool description

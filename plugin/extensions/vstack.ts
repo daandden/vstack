@@ -11,13 +11,11 @@ import { cleanBrief, preprocessTinyMessage } from "./prompt-cleaner.ts";
 import { registerSessionTicket, typedSkill } from "./session-ticket.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as fs from "node:fs";
-import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 export default function vstack(pi: ExtensionAPI): void {
   registerAddonSelection(pi);
-  registerCleanCommand(pi);
   registerFlowContext(pi);
   registerFlowQuestions(pi);
   registerSessionTicket(pi);
@@ -643,62 +641,4 @@ function registerAddonSelection(pi: ExtensionAPI): void {
   });
   pi.on("session_shutdown", (_event, ctx) => unregister(ctx));
   pi.on("session_switch", (_event, ctx) => unregister(ctx));
-}
-
-interface TernPlugins {
-  plugins: { id: string; status: string; window: boolean; blocks: { id: string }[] }[];
-}
-
-interface TernOpened {
-  blocks: unknown[];
-}
-
-const AGE = /^\d+[hdw]?$/;
-
-/**
- * Opens the vstack-clean Tern plugin's popup over the calling pane, or says why it cannot. The plugin claims the
- * trigger path `<home>/.vstack/clean-popup/<pane>/<age>/<witness>`, which never exists. `tern open --json`
- * reports the file blocks it opened. After the readiness check, only exit 0 with no file blocks counts as handled.
- */
-async function openCleanPopup(pi: ExtensionAPI, age: string, witness: string): Promise<string | undefined> {
-  if (!AGE.test(age)) return `age must look like 15d, 15, 36h, or 2w, got "${age}"`;
-  const pane = process.env.TERN_PANE;
-  if (!pane || !/^\d+$/.test(pane)) return "it needs Tern with the vstack-clean plugin; run it in a Tern pane";
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(witness)) return "the omp session id cannot be sent to the Scratch cleanup popup";
-  // A Tern update can remove the binary an older daemon put in TERN_EXE; the PATH `tern` still reaches the daemon.
-  const exe = process.env.TERN_EXE;
-  const tern = exe && fs.existsSync(exe) ? exe : "tern";
-  const list = await pi.exec(tern, ["plugin", "list", "--json"]);
-  if (list.code !== 0) return `tern plugin list failed: ${list.stderr.trim() || `exit ${list.code}`}`;
-  const ready = (JSON.parse(list.stdout) as TernPlugins).plugins.some(plugin =>
-    plugin.id === "vstack-clean" && plugin.status === "ready" && plugin.window && plugin.blocks.some(block => block.id === "popup"));
-  if (!ready) return "the vstack-clean Tern plugin is not ready in this Tern; run /skill:setup-vstack to link it";
-  const trigger = `${process.env.HOME || homedir()}/.vstack/clean-popup/${pane}/${age}/${witness}`;
-  const open = await pi.exec(tern, ["open", "--json", trigger]);
-  if (open.code !== 0) return `could not open the Scratch cleanup popup: ${open.stderr.trim() || `tern open exited ${open.code}`}`;
-  if ((JSON.parse(open.stdout) as TernOpened).blocks.length === 0) return undefined;
-  return "could not open the Scratch cleanup popup: no Tern plugin claimed the open";
-}
-
-function registerCleanCommand(pi: ExtensionAPI): void {
-  pi.registerCommand("vstack-clean", {
-    description: "Open the Scratch cleanup popup in Tern: /vstack-clean [age] (default 15d).",
-    async handler(age, ctx) {
-      if (!ctx.hasUI) {
-        pi.sendMessage({
-          customType: "vstack-clean",
-          content: "/vstack-clean requires an interactive UI to confirm deletion. Nothing deleted.",
-          display: true,
-        }, { triggerTurn: false });
-        return;
-      }
-      let refusal: string | undefined;
-      try {
-        refusal = await openCleanPopup(pi, age.trim() || "15d", ctx.sessionManager.getSessionId());
-      } catch (error) {
-        refusal = error instanceof Error ? error.message : String(error);
-      }
-      if (refusal) ctx.ui.notify(`/vstack-clean: ${refusal}. Nothing deleted.`, "error");
-    },
-  });
 }

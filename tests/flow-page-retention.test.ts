@@ -314,7 +314,7 @@ test("other Scratch keeps its newest-file retention, measured from --now", () =>
   expect(listed(clean(w.at, now, 5, "--older-than", "14d"))).toContain(entry);
   const selected = snapshotFor(clean(w.at, now, 5, "--older-than", "14d"), entry);
   expect(ok(clean(w.at, now, 0, "--older-than", "14d", "--delete", selected)).skipped)
-    .toMatchObject([{ path: entry, reason: "Newer than the TTL" }]);
+    .toMatchObject([{ path: entry, reason: "Not old enough to delete" }]);
   expect(ok(clean(w.at, now, 5, "--older-than", "14d", "--delete", selected)).deleted)
     .toMatchObject([{ path: entry, removed: [entry] }]);
   expect(existsSync(entry)).toBe(false);

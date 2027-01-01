@@ -7,13 +7,20 @@ die() {
 	exit 1
 }
 
-[ $# -ge 2 ] || die "usage: tern-verify start|doctor|clear|ctl|tern|type|shot|lens|stop RUN [ARGS...]"
+[ $# -ge 2 ] || die "usage: tern-verify start|doctor|clear|ctl|tern|type|shot|lens|restart|stop RUN [ARGS...]"
 cmd=$1
 case $2 in
 /*) run=$2 ;;
 *) run=$(pwd)/$2 ;;
 esac
 shift 2
+
+# These point Git, omp, or ovnfs at the user's own repos, checkouts, and sessions.
+for name in $(env | sed -nE 's/^((GIT|OMP|PI|OVNFS)_[A-Za-z0-9_]*)=.*/\1/p'); do unset "$name"; done
+if [ -n "${TERN_VERIFY_HOME:-}" ]; then
+	for name in $(env | sed -nE 's/^(XDG_[A-Za-z0-9_]*)=.*/\1/p'); do unset "$name"; done
+	export OMP_WORKTREE_DIR="$TERN_VERIFY_HOME/.omp/wt" PI_CODING_AGENT_DIR="$TERN_VERIFY_HOME/.omp/agent"
+fi
 
 data=$run/data
 cfg=$data/config
@@ -83,7 +90,8 @@ start)
 	shell=$(command -v fish || true)
 	[ -n "$shell" ] || shell=${SHELL:-/bin/zsh}
 	[ -x "$shell" ] || die "no usable shell for the isolated window: $shell"
-	jq --arg shell "$shell" '.shell = $shell' "$cfg/settings.json" >"$cfg/settings.json.new"
+	# With updates on, the isolated window downloads a new Tern and installs it over the user's app when it quits.
+	jq --arg shell "$shell" '.shell = $shell | .auto_update = false' "$cfg/settings.json" >"$cfg/settings.json.new"
 	mv "$cfg/settings.json.new" "$cfg/settings.json"
 	mkdir "$cfg/omp"
 	printf '{"managed":false,"checked":0,"no_build":false,"offered":true}\n' >"$cfg/omp/state.json"
@@ -282,6 +290,29 @@ EOF
 	[ -f "$cfg/plugins/verify-link-lens.path" ] || with_isolated_tern_env tern plugin link "$lens" >>"$run/start.log" 2>&1 ||
 		die "plugin link failed for $lens, see $run/start.log"
 	with_isolated_tern_env tern plugin reload
+	;;
+restart)
+	signal=TERM
+	[ "${1:-}" != --crash ] || { signal=KILL; shift; }
+	[ $# -eq 0 ] || die "usage: tern-verify restart RUN [--crash]"
+	[ ! -f "$data/headless" ] || die "a headless run has no session daemon"
+	# A new daemon runs the omp of each pane again, without the isolated HOME that tern-omp.ts gave it.
+	[ ! -f "$data/omp-started" ] || die "tern-omp.ts ran in this window: Tern would resume that omp with the real HOME. Use a run without omp"
+	old=$(socket_owner "$daemon_sock")
+	[ -n "$old" ] || die "no session daemon on $daemon_sock"
+	kill -s "$signal" "$old"
+	# The open window starts the next daemon, which restores the saved panes. If
+	# the new daemon stops before the window has attached to it, the window shows a Retry card instead.
+	tries=0
+	until new=$(socket_owner "$daemon_sock") && [ -n "$new" ] && [ "$new" != "$old" ] &&
+		with_isolated_tern_env tern ls >/dev/null 2>&1; do
+		tries=$((tries + 1))
+		[ $tries -le 60 ] || die "no new session daemon after 30 s, see $run/window.log"
+		sleep 0.5
+	done
+	sleep 2
+	echo "$new" >"$data/daemon.pid"
+	printf 'restarted: daemon pid %s, was %s\n' "$new" "$old"
 	;;
 stop)
 	window_pid=$(cat "$data/window.pid" 2>/dev/null || true)

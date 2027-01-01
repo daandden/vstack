@@ -155,7 +155,7 @@ function remove(...args: string[]) {
   const r = cleanWt(["remove", ...args]);
   expect(r.stderr).toBe("");
   expect(r.code).toBe(0);
-  return r.json as { removed: { path: string; method: string }[]; skipped: { path: string; reason: string }[]; failed: { path: string; error: string }[] };
+  return r.json as { removed: { path: string; method: string }[]; skipped: { path: string; reason: string; code?: string }[]; failed: { path: string; error: string }[] };
 }
 
 test("removal of a partly deleted copy needs --approve and its source, and deletes the wrapper", () => {
@@ -185,7 +185,7 @@ test.each([
   change(path);
 
   expect(remove("--approve", path, "--source", `${path}=${fixture.repo}`, `${path}=${fingerprint}`)).toEqual({
-    removed: [], skipped: [{ path, reason: "it changed since the inventory" }], failed: [],
+    removed: [], skipped: [{ path, reason: "it changed since the inventory", code: "changed" }], failed: [],
   });
   expect(existsSync(entry)).toBe(true);
 });
@@ -199,7 +199,7 @@ test("removal against a different source than the comparison skips", () => {
     const { fingerprint } = compare(path, fixture.repo);
 
     expect(remove("--approve", path, "--source", `${path}=${other}`, `${path}=${fingerprint}`).skipped).toEqual([
-      { path, reason: "it changed since the inventory" },
+      { path, reason: "it changed since the inventory", code: "changed" },
     ]);
     expect(existsSync(entry)).toBe(true);
   } finally {
@@ -208,9 +208,9 @@ test("removal against a different source than the comparison skips", () => {
 });
 
 test.each([
-  ["vanished", (entry: string) => rmSync(entry, { recursive: true }), "it vanished since inventory"],
-  ["regained .git", (entry: string) => git(join(entry, "m"), "init", "-q"), "--source applies only to a partly deleted task copy"],
-] as const)("a picked copy that %s after inventory is skipped alone, and the rest of the batch is removed", (_, change, reason) => {
+  ["vanished", (entry: string) => rmSync(entry, { recursive: true }), { reason: "it vanished since inventory" }],
+  ["regained .git", (entry: string) => git(join(entry, "m"), "init", "-q"), { reason: expect.stringContaining("--source applies only to a partly deleted task copy"), code: "source" }],
+] as const)("a picked copy that %s after inventory is skipped alone, and the rest of the batch is removed", (_, change, skip) => {
   const gone = partlyDeleted("t-gone");
   const kept = partlyDeleted("t-sibling");
   const goneFingerprint = compare(gone.path, fixture.repo).fingerprint;
@@ -224,7 +224,7 @@ test.each([
   );
 
   expect(result.removed).toEqual([{ path: kept.path, method: `rm -r ${kept.entry}` }]);
-  expect(result.skipped).toEqual([{ path: gone.path, reason: expect.stringContaining(reason) }]);
+  expect(result.skipped).toEqual([{ path: gone.path, ...skip }]);
   expect(existsSync(kept.entry)).toBe(false);
 });
 

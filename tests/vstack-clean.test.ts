@@ -1002,7 +1002,7 @@ test("the listing groups kept rows by reason with their summed sizes", () => {
   expect(json.withheld).toEqual([{ reason: "Historical Grilling state is unreadable", count: 1 }]);
   expect(json.kept).toBe(4);
   expect(json.kept_by_reason).toEqual([
-    { reason: "Newer than the TTL", count: 2, size: 8 },
+    { reason: "Not old enough to delete", count: 2, size: 8 },
     { reason: "No files to age", count: 1, size: 0 },
     { reason: "Open historical Grilling folder", count: 1, size: 0 },
   ]);
@@ -1133,7 +1133,7 @@ test.each(["fresh", "replaced", "age", "home"])("a %s mismatch leaves the entire
   const result = clean("--home", targetHome, "--older-than", targetAge, "--delete", selection);
   expect(result.code).toBe(0);
   expect(result.json.deleted).toEqual([]);
-  const reason = change === "fresh" ? "Newer than the TTL"
+  const reason = change === "fresh" ? "Not old enough to delete"
     : change === "replaced" ? "Row members changed or were replaced" : "Snapshot home or age does not match";
   expect(result.json.skipped).toMatchObject([{ kind: "to-tickets", label: "record", reason }]);
   expect(existsSync(newest)).toBe(true);
@@ -1191,6 +1191,90 @@ test("a child measurement fault skips the whole row before removing anything", (
   });
   expect(existsSync(old)).toBe(true);
   expect(existsSync(newest)).toBe(true);
+});
+
+test("old-file progress includes the archive search for unmarked Scratch", () => {
+  const old = file("shop/verify/old/report.txt", "old", 30);
+  archiveIn("first", SESSION, "2026-10-12T08-00-00", "First", 25, old);
+  archiveIn("second", ANOTHER, "2026-10-13T08-00-00", "Second", 24);
+  const listing = clean("--home", home, "--progress");
+  expect(listing.code).toBe(0);
+  expect(listing.stderr.trim().split("\n").map(line => JSON.parse(line))).toEqual([
+    ...[0, 1, 2].map(done => ({ phase: "scan", unit: "archive folders", done, total: 2 })),
+    ...[0, 1].map(done => ({ phase: "scan", unit: "projects", done, total: 1 })),
+  ]);
+  expect(existsSync(old)).toBe(true);
+});
+
+test("old-file scan counts projects as it measures them, including a project with nothing to delete", () => {
+  file("a/to-tickets/current/record", "new", 1);
+  const old = file("b/to-tickets/expired/record", "old", 30);
+  const args = ["--home", home, "--now", new Date().toISOString()];
+  const plain = clean(...args);
+  expect(plain.code).toBe(0);
+  expect(plain.stderr).toBe("");
+  const interrupted = runClean([...args, "--progress"], "interrupt-measure", old);
+  expect(interrupted.code).not.toBe(0);
+  const counts = [0, 1, 2].map(done => ({ phase: "scan", unit: "projects", done, total: 2 }));
+  expect(interrupted.stderr.trim().split("\n").map(line => JSON.parse(line))).toEqual(counts.slice(0, 2));
+  const listing = clean(...args, "--progress");
+  expect(listing.code).toBe(0);
+  expect(listing.stdout).toBe(plain.stdout);
+  expect(listing.stderr.trim().split("\n").map(line => JSON.parse(line))).toEqual(counts);
+  expect(existsSync(old)).toBe(true);
+});
+
+test("a killed old-file deletion leaves the first result readable during the second removal", () => {
+  const files = ["a", "b", "c"].map(name => file(`shop/to-tickets/${name}/record`, "old", 30));
+  const args = ["--home", home, "--older-than", "14d"];
+  const selection = listed().map(row => row.snapshot);
+  const result = runClean([...args, "--delete", "--progress", ...selection], "interrupt", files[1]);
+  expect(result.code).not.toBe(0);
+  expect(result.stdout).toBe("");
+  expect(files.map(path => existsSync(path))).toEqual([false, true, true]);
+  expect(JSON.parse(result.stderr)).toMatchObject({
+    phase: "result", outcome: "deleted",
+    item: { repo_key: "shop", kind: "to-tickets", name: "a", removed: [dirname(files[0])], freed: 3 },
+  });
+});
+
+test("with --await-save a removal starts only after the caller saved the result before it", async () => {
+  const files = ["a", "b", "c"].map(name => file(`shop/to-tickets/${name}/record`, "old", 30));
+  const selection = listed().map(row => row.snapshot);
+  const child = Bun.spawn([process.execPath, CLEAN, "--home", home, "--older-than", "14d", "--delete", "--await-save", ...selection], {
+    cwd: dir, env: ENV, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+  });
+  const reader = child.stderr.getReader();
+  const result = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value));
+  expect(await result()).toMatchObject({ phase: "result", outcome: "deleted", item: { name: "a" } });
+  await Bun.sleep(300);
+  expect(files.map(path => existsSync(path))).toEqual([false, true, true]);
+  child.stdin.write("\n");
+  child.stdin.flush();
+  expect(await result()).toMatchObject({ phase: "result", outcome: "deleted", item: { name: "b" } });
+  child.stdin.end();
+  expect(await child.exited).not.toBe(0);
+  expect(files.map(path => existsSync(path))).toEqual([false, false, true]);
+});
+
+test("old-file reports follow selection order even when a skip precedes a partial deletion", () => {
+  const changed = file("shop/to-tickets/a/record", "old", 30);
+  const failed = file("shop/to-tickets/b/record", "old", 30);
+  const selected = listed().map(row => row.snapshot);
+  writeFileSync(changed, "fresh");
+  const result = runClean(["--home", home, "--older-than", "14d", "--delete", "--progress", ...selected], "remove", failed);
+  expect(result.code).toBe(0);
+  expect(result.json).toMatchObject({
+    skipped: [{ path: dirname(changed), reason: "Not old enough to delete" }],
+    partial: [{ path: dirname(failed), failed_entries: [{ reason: "Injected removal failure" }] }],
+    deleted: [],
+  });
+  expect(result.stderr.trim().split("\n").map(line => JSON.parse(line))).toEqual([
+    { phase: "result", outcome: "skipped", item: result.json.skipped[0] },
+    { phase: "result", outcome: "partial", item: result.json.partial[0] },
+  ]);
+  expect(readFileSync(changed, "utf8")).toBe("fresh");
+  expect(existsSync(failed)).toBe(true);
 });
 
 test.skipIf(process.platform === "win32")("a removal fault reports a partly deleted row and its individual failure", async () => {

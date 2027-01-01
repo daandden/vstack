@@ -3,6 +3,7 @@ import { lstatSync, readFileSync, readdirSync, type BigIntStats } from "node:fs"
 import { dirname, join, relative } from "node:path";
 import { parseHistorical } from "../../flow-page/scripts/migrate.ts";
 import { CLOSED_RETENTION, FLOW_KIND, flowRetentionEntries, type FlowRetentionEntry } from "../../flow-page/scripts/store.ts";
+import { reportScan } from "./cleanup-progress.ts";
 import { isRetiredScratch, isScratchSessionId, KIND, readScratchSession, RETIRED_MARK, SESSION_MARK, TICKETS_KIND } from "./scratch.ts";
 import { searchSessionArchives } from "./session-archives.ts";
 import { captureSessionLeases, type LeaseObservations } from "./session-leases.ts";
@@ -128,7 +129,7 @@ export function flowStatus(entry: FlowRetentionEntry, ctx: CleanupContext): { st
   }
   const age = ctx.now - Date.parse(start);
   if (!Number.isFinite(age)) return { age: 0, status: withheld("Flow retention start is unreadable") };
-  return { age, status: age > offerAfter ? offered : kept("Newer than the TTL") };
+  return { age, status: age > offerAfter ? offered : kept("Not old enough to delete") };
 }
 
 function projectInventory(ctx: CleanupContext, repo: string, recordKind?: string): ProjectInventory | undefined {
@@ -176,13 +177,14 @@ function projectInventory(ctx: CleanupContext, repo: string, recordKind?: string
   return project;
 }
 
-async function readArchives(ctx: CleanupContext, projects: ProjectInventory[], mayBeLive?: (id: string) => boolean): Promise<ArchiveEvidence> {
+async function readArchives(ctx: CleanupContext, projects: ProjectInventory[], mayBeLive?: (id: string) => boolean, progress = false): Promise<ArchiveEvidence> {
   const paths = new Map<string, boolean>();
   for (const { entries } of projects) for (const entry of entries) {
     if ("directory" in entry) paths.set(entry.path, entry.directory);
   }
   if (paths.size) {
-    try { return { paths, ...await searchSessionArchives(ctx.ompHome, ctx.root, paths, mayBeLive) }; }
+    const onFolder = progress ? (done: number, total: number) => reportScan("archive folders", done, total) : undefined;
+    try { return { paths, ...await searchSessionArchives(ctx.ompHome, ctx.root, paths, mayBeLive, onFolder) }; }
     catch (error) { return { paths, error: `Session attribution is unavailable: ${errorMessage(error)}` }; }
   }
   return { paths };
@@ -306,7 +308,7 @@ function projectRows(ctx: CleanupContext, rootIdentity: string, project: Project
     else if (current.error) current.status = withheld(current.error);
     else if (current.newest) {
       current.age = ctx.now - Number(current.newest.stamp) / 1e6;
-      if (current.age <= ctx.ttl) current.status = kept("Newer than the TTL");
+      if (current.age <= ctx.ttl) current.status = kept("Not old enough to delete");
     } else current.status = kept("No files to age");
     current.ancestors.unshift(rootIdentity, project.identity!);
   }
@@ -355,9 +357,12 @@ export function recheckRowLeases(ctx: CleanupContext, row: OrdinaryRow, evidence
   }
 }
 
-export async function buildRows(ctx: CleanupContext, selection?: { key: RowKey } & DeleteEvidence): Promise<BuiltRows> {
+export async function buildRows(ctx: CleanupContext, selection?: { key: RowKey } & DeleteEvidence, progress = false): Promise<BuiltRows> {
   const rootStat = stat(ctx.root);
-  if (!rootStat?.isDirectory()) return { rows: [], inventoryIssues: [] };
+  if (!rootStat?.isDirectory()) {
+    if (progress) await reportScan("projects", 0, 0);
+    return { rows: [], inventoryIssues: [] };
+  }
   const only = selection?.key;
   const repos = only ? [only[0]] : readdirSync(ctx.root).sort();
   const recordKind = isRecordKind(only?.[1]) ? only?.[1] : undefined;
@@ -365,9 +370,14 @@ export async function buildRows(ctx: CleanupContext, selection?: { key: RowKey }
     const project = projectInventory(ctx, repo, recordKind);
     return project ? [project] : [];
   });
-  const archives = selection?.archives ?? await readArchives(ctx, projects);
+  const archives = selection?.archives ?? await readArchives(ctx, projects, undefined, progress);
+  if (progress) await reportScan("projects", 0, projects.length);
   const rootIdentity = identity(rootStat);
-  const builds = projects.map(project => projectRows(ctx, rootIdentity, project, archives, only));
+  const builds = [];
+  for (const project of projects) {
+    builds.push(projectRows(ctx, rootIdentity, project, archives, only));
+    if (progress) await reportScan("projects", builds.length, projects.length);
+  }
   const rows = builds.flatMap(build => build.rows);
   const sessions = new Set<string>();
   let needsEnumeration = false;

@@ -25,6 +25,10 @@ function beforeLeaseScan() {
 const spawnSync = Bun.spawnSync;
 Bun.spawnSync = ((...args: Parameters<typeof spawnSync>) => {
   if (Array.isArray(args[0]) && args[0][0] === "omp") beforeLeaseScan();
+  if (fault === "kill-worktree" && Array.isArray(args[0]) && args[0][0] === "git" &&
+    args[0][2] === "worktree" && args[0][3] === "remove" && args[0].at(-1) === path) {
+    process.kill(process.pid, "SIGKILL");
+  }
   return Reflect.apply(spawnSync, Bun, args);
 }) as typeof spawnSync;
 const { appendFileSync, existsSync, lstatSync, openSync, readdirSync, unlinkSync } = fs;
@@ -41,6 +45,7 @@ mock.module("node:fs", () => ({
   ...fs,
   lstatSync: (...args: Parameters<typeof lstatSync>) => {
     if (fault === "measure" && args[0] === path) throw new Error("Injected unreadable child");
+    if (fault === "interrupt-measure" && args[0] === path) process.kill(process.pid, "SIGKILL");
     return Reflect.apply(lstatSync, fs, args);
   },
   openSync: (...args: Parameters<typeof openSync>) => {
@@ -61,7 +66,7 @@ mock.module("node:fs", () => ({
   unlinkSync: (...args: Parameters<typeof unlinkSync>) => {
     if (args[0] === path) {
       if (fault === "remove") throw new Error("Injected removal failure");
-      if (fault === "interrupt") process.exit(17);
+      if (fault === "interrupt") process.kill(process.pid, "SIGKILL");
       if (fault === "pause-remove") pause("Scratch removal paused");
     }
     return Reflect.apply(unlinkSync, fs, args);

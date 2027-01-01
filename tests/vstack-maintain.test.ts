@@ -603,22 +603,22 @@ test("gates --scratch retain failed smoke evidence under the supplied Scratch di
   expect(existsSync(join(retained, "home", ".omp", "natives"))).toBe(false);
   expect(existsSync(join(f.dir, "home", ".vstack", "tmp"))).toBe(false);
 }, 30000);
-test("gates' own load smoke requires the vstack-clean extension Command when the manifest lists extensions", async () => {
+test("gates' own load smoke requires both extension tools when the manifest lists extensions", async () => {
   const f = fixture();
   const injected = JSON.parse(commands(f).VSTACK_MAINTAIN_COMMANDS); delete injected.smoke;
   const env = { VSTACK_MAINTAIN_COMMANDS: JSON.stringify(injected) };
   const skills = register(f.root).items.flatMap((r: any) => r.artifacts).map((a: string) => a.split("/").at(-1));
   writeFiles(f.root, { "plugin/package.json": `${JSON.stringify({ name: "vstack", version: "0.1.0", private: true, omp: { extensions: ["./extensions/vstack.ts"] } }, null, 2)}\n` });
-  const smoke = (extensionCommands: string[]) => {
-    writeFiles(f.root, { "scripts/load-smoke.sh": `#!/usr/bin/env bash\necho '${JSON.stringify({ skillCommands: skills, extensionCommands, tools: [], warnings: [] })}'\n` });
+  const smoke = (tools: string[]) => {
+    writeFiles(f.root, { "scripts/load-smoke.sh": `#!/usr/bin/env bash\necho '${JSON.stringify({ skillCommands: skills, tools, warnings: [] })}'\n` });
     chmodSync(join(f.root, "scripts/load-smoke.sh"), 0o755);
   };
-  smoke(["autoresearch"]);
+  smoke(["read", "inject_principles"]);
   const missing = await f.run(f.root, ["gates", "--scratch", join(f.dir, "scratch")], env);
   const stage = (r: any) => JSON.parse(r.stdout).stages.find((s: any) => s.name === "smoke");
   expect(missing.code).toBe(2);
-  expect(stage(missing).output).toContain("load smoke missing extension command vstack-clean: ./extensions/vstack.ts did not load");
-  smoke(["autoresearch", "vstack-clean"]);
+  expect(stage(missing).output).toContain("load smoke missing extension tool inject_addons: ./extensions/vstack.ts did not load");
+  smoke(["inject_principles", "inject_addons"]);
   const loaded = await f.run(f.root, ["gates", "--scratch", join(f.dir, "scratch")], env);
   expect(stage(loaded).ok).toBe(true);
   expect(loaded.code).toBe(0);

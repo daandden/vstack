@@ -6,9 +6,9 @@ import { dirname, join } from "node:path";
 import { copyTree } from "./copy-tree.ts";
 import { writeExecutable } from "./executable.ts";
 import { ENV, git } from "./fixture.ts";
-import { holdSessionLease, installFakeOmp, stopSessionLeaseHolders } from "./session-lease-holder.ts";
+import { holdSessionLease, installFakeOmp, installFixtureLsof, stopSessionLeaseHolders } from "./session-lease-holder.ts";
 
-export const SCRIPT = join(import.meta.dir, "..", "..", "plugin", "skills", "clean-wt", "scripts", "clean-wt.ts");
+export const SCRIPT = join(import.meta.dir, "..", "..", "plugin", "skills", "vstack-clean", "scripts", "checkout-cleaner.ts");
 
 export const FAKE_OVNFS = join(import.meta.dir, "fake-ovnfs.ts");
 
@@ -83,9 +83,7 @@ export function cleanWtFixture() {
     installFakeOmp(join(fixture.dir, "bin"));
     fixture.home = join(fixture.dir, "home");
     mkdirSync(fixture.home);
-    // The real scan covers every session of the user who runs the tests, so keep only this fixture's session files.
-    const lsof = Bun.which("lsof");
-    if (lsof) writeExecutable(join(fixture.dir, "bin", "lsof"), "sh", `"${lsof}" "$@" | "${Bun.which("awk")}" -v dir="n${fixture.dir}/" '!/^n.*\\.jsonl$/ || index($0, dir) == 1'`);
+    installFixtureLsof(join(fixture.dir, "bin"), fixture.dir);
     fixture.ovnfsRoot = join(fixture.dir, "checkouts");
     mkdirSync(fixture.ovnfsRoot);
     writeFileSync(join(fixture.ovnfsRoot, "checkouts.json"), "[]");
@@ -114,8 +112,12 @@ export function cleanWtFixture() {
     return file;
   }
 
+  function baseEnv(): Record<string, string> {
+    return { ...ENV, HOME: fixture.home, PI_SESSION_ID: OWN, PATH: `${join(fixture.dir, "bin")}:${ENV.PATH}`, FAKE_OMP_PARENT: fixture.repo, FAKE_OMP_LEASES: fixture.owners, FAKE_OVNFS_ROOT: fixture.ovnfsRoot, FAKE_GIT: Bun.which("git")! };
+  }
+
   function cleanWt(args: string[], env: Record<string, string | undefined> = {}, cwd = fixture.repo, bunArgs: string[] = []) {
-    const merged: Record<string, string> = { ...ENV, HOME: fixture.home, PI_SESSION_ID: OWN, PATH: `${join(fixture.dir, "bin")}:${ENV.PATH}`, FAKE_OMP_PARENT: fixture.repo, FAKE_OMP_LEASES: fixture.owners, FAKE_OVNFS_ROOT: fixture.ovnfsRoot, FAKE_GIT: Bun.which("git")! };
+    const merged = baseEnv();
     for (const [k, v] of Object.entries(env)) {
       if (v === undefined) delete merged[k];
       else merged[k] = v;
@@ -145,13 +147,10 @@ export function cleanWtFixture() {
     return path;
   }
 
-  function verificationInput(discovered: unknown, investigations: unknown[] = []) {
-    const records = join(fixture.dir, "summary-records.json");
-    writeFileSync(join(fixture.dir, "discovery.json"), JSON.stringify(discovered));
-    writeFileSync(records, JSON.stringify({
-      version: 2, inventory: { exit_code: 0, file: "discovery.json" }, investigations,
-    }));
-    return records;
+  function verificationInput({ checkouts }: { checkouts: Checkout[] }) {
+    const list = join(fixture.dir, "targets.json");
+    writeFileSync(list, JSON.stringify(checkouts));
+    return list;
   }
 
   /** A task-isolation sandbox: a wrapper dir with omp's owner marker and a clone of the repo in `m`. */
@@ -167,7 +166,7 @@ export function cleanWtFixture() {
     const r = cleanWt(["remove", ...args]);
     expect(r.stderr).toBe("");
     expect(r.code).toBe(0);
-    return r.json as { removed: { path: string; method: string }[]; skipped: { path: string; reason: string }[]; failed: { path: string; error: string }[] };
+    return r.json as { removed: { path: string; method: string }[]; skipped: { path: string; reason: string; code?: string }[]; failed: { path: string; error: string }[] };
   }
 
   function publishDefault(branch: string) {
@@ -216,6 +215,7 @@ export function cleanWtFixture() {
   return Object.assign(fixture, {
     holdLease,
     session,
+    env: baseEnv,
     cleanWt,
     inventory,
     linkedWorktree,

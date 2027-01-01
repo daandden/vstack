@@ -86,7 +86,7 @@ test.each(["linked", "ovnfs"])("inventory distinguishes a known %s replacement a
   expect(existsSync(replaced)).toBe(true);
   const removal = remove("--approve", replaced, `${replaced}=${before.fingerprint}`);
   expect(removal.removed).toEqual([]);
-  expect(removal.skipped).toEqual([{ path: replaced, reason: "it changed since the inventory" }]);
+  expect(removal.skipped).toEqual([{ path: replaced, reason: "it changed since the inventory", code: "changed" }]);
   expect(existsSync(replaced)).toBe(true);
 });
 
