@@ -35,6 +35,22 @@ export function cleanupCheckouts({ dir, base, bin, ovnfs, open }: Place) {
   writeFileSync(join(repo, "README.md"), "shop\n");
   git(repo, "add", ".");
   git(repo, "commit", "-q", "-m", "init");
+  // The default branch of the remote has one file that the source repo does not have yet.
+  const origin = join(dir, "shop.git");
+  git(dir, "clone", "-q", "--bare", repo, origin);
+  const push = (name: string) => {
+    const from = join(dir, "colleague");
+    if (!existsSync(from)) git(dir, "clone", "-q", origin, from);
+    writeFileSync(join(from, name), `${name}\n`);
+    git(from, "add", ".");
+    git(from, "commit", "-q", "-m", name);
+    git(from, "push", "-q", "origin", "main");
+  };
+  push("landed.txt");
+  git(repo, "remote", "add", "origin", origin);
+  const tools = join(dir, "tools");
+  git(dir, "clone", "-q", repo, tools);
+  git(tools, "remote", "remove", "origin");
   const worktree = (name: string) => {
     git(repo, "worktree", "add", "-q", "-b", `feat/${name}`, join(base, name));
     return join(base, name);
@@ -52,6 +68,9 @@ export function cleanupCheckouts({ dir, base, bin, ovnfs, open }: Place) {
   writeFileSync(join(leftover[0], "README.md"), "changed\n");
   writeFileSync(join(leftover[0], "new.txt"), "draft\n");
   for (const name of ["a.txt", "b.txt"]) writeFileSync(join(leftover[1], name), "notes\n");
+  // Its file is on the remote's default branch, which only the comparison with the repo shows.
+  const landed = worktree("landed-draft");
+  writeFileSync(join(landed, "landed.txt"), "landed.txt\n");
 
   const unique = [open(repo, "omp-impl-516-cccccc"), open(repo, "omp-tame-alpaca-dddddd"), worktree("no-branch")] as const;
   for (const branch of ["feat/diagram-drawer", "feat/shared-state", "feat/zoom"]) commit(unique[0], branch);
@@ -91,9 +110,15 @@ exec '${real}' "$@"`);
 ${ovnfs} "$@"`);
 
   return {
-    hold, repo, safe, cameBack, lateEdit, leftover, unique, source, named, inUse, records,
+    hold, repo, tools, origin, push, landed, safe, cameBack, lateEdit, leftover, unique, source, named, inUse, records,
     /** Every checkout that cleanup must leave alone. */
     protected: [...leftover, ...unique, source, named, ...Object.values(inUse), ...records].map(path => realpathSync(path)),
+    /** One more leftover checkout with `files` new files. */
+    addLeftover(name: string, { source = repo, files = 1 } = {}) {
+      git(source, "worktree", "add", "-q", "-b", `feat/${name}`, join(base, name));
+      for (let n = 1; n <= files; n++) writeFileSync(join(base, name, `draft-${n}.txt`), "draft\n");
+      return join(base, name);
+    },
     missing: (paths: string[]) => paths.filter(path => !existsSync(path)),
     async stop() {
       for (const user of users) user.kill();

@@ -36,7 +36,17 @@ local function plural(n, one)
 end
 
 local function age_text(seconds)
+	if seconds < 3600 then
+		return "<1 h"
+	end
 	return if seconds < 86400 then string.format("%d h", seconds // 3600) else string.format("%d d", seconds // 86400)
+end
+
+local function ago_text(seconds)
+	if seconds < 3600 then
+		return "Less than an hour ago"
+	end
+	return plural(if seconds < 86400 then seconds // 3600 else seconds // 86400, if seconds < 86400 then "hour" else "day") .. " ago"
 end
 
 local function limit_text(age)
@@ -64,7 +74,7 @@ end
 -- What the view says, sorted for drawing.
 local function digest(view)
 	local d = {
-		open = {}, ticked = {}, open_size = 0, unchecked = {}, by_state = {}, freed = 0, kept = 0, total = { checkout = 0, ["old-file"] = 0 },
+		open = {}, ticked = {}, files = {}, files_size = 0, checkouts = {}, unchecked = {}, by_state = {}, freed = 0, kept = 0, total = { checkout = 0, ["old-file"] = 0 },
 		batch = {}, batch_size = 0, batch_done = 0, safe_size = 0, safe_done = 0, safe_deleted = 0, running = false, failed = false,
 	}
 	for _, result in RESULTS do
@@ -75,12 +85,18 @@ local function digest(view)
 		local settled = d.by_state[item.state] ~= nil
 		if item.state == "open" then
 			table.insert(d.open, item)
-			d.open_size += item.size
+			if item.kind == "checkout" then
+				table.insert(d.checkouts, item)
+			else
+				table.insert(d.files, item)
+				d.files_size += item.size
+			end
 			if item.ticked then
 				table.insert(d.ticked, item)
 			end
 		elseif item.state == "unchecked" then
 			table.insert(d.unchecked, item)
+			table.insert(d.checkouts, item)
 		elseif settled then
 			table.insert(d.by_state[item.state], item)
 			d.freed += item.freed or 0
@@ -107,7 +123,39 @@ local function digest(view)
 	end
 	-- The run deletes the proven safe checkouts itself.
 	d.clearing = d.safe_done < d.safe_size
+	local investigation = view.investigation
+	d.comparing = investigation.state == "comparing"
+	d.looking = if investigation.state == "open" then investigation.unfinished else 0
 	return d
+end
+
+-- What a leftover checkout says under "Agent says", and its tone.
+local function advice(view, d, item)
+	local state = view.investigation.state
+	if item.advice then
+		return if item.advice == "remove" then "Remove" else "Keep", if item.advice == "remove" then "success" else "warning"
+	elseif state == "comparing" or (state == "ready" and d.running and item.package) then
+		return "Waiting", "muted"
+	elseif state == "open" and item.package then
+		return "Looking", "accent"
+	end
+	return "Not checked", "error"
+end
+
+-- "4 checkouts, 2 old file rows"
+local function kinds_text(items, joint)
+	local files = 0
+	for _, item in items do
+		files += if item.kind == "checkout" then 0 else 1
+	end
+	local parts = {}
+	if #items > files then
+		table.insert(parts, plural(#items - files, "checkout"))
+	end
+	if files > 0 then
+		table.insert(parts, plural(files, "old file row"))
+	end
+	return table.concat(parts, joint)
 end
 
 local function phase(state)
@@ -122,27 +170,31 @@ local function phase(state)
 		return "deleting"
 	elseif view.batch > 0 and state.list == "deleted" then
 		return "result"
-	elseif d.failed and not d.running and not d.clearing then
+	elseif d.failed and not d.running and not d.clearing and not d.comparing and d.looking == 0 then
 		return "failed"
+	elseif d.looking > 0 then
+		return "looking"
 	elseif #d.open > 0 then
 		return "waiting"
 	elseif d.running then
 		return "scanning"
 	elseif d.clearing then
 		return "clearing"
+	elseif d.comparing then
+		return "comparing"
 	end
 	return if view.batch > 0 then "result" else "done"
 end
 
 -- One failed scan does not stop work on the other list.
 local function can_tick(state, now)
-	return (now == "waiting" or now == "failed") and #state.digest.open > 0
+	return (now == "waiting" or now == "failed" or now == "looking") and #state.digest.open > 0
 end
 
 -- The run refuses Finish while one of its processes works. A closed list does not wait for its scans.
 local function busy(state)
 	local view, d = state.view, state.digest
-	return d == nil or d.clearing or view.deleting or (d.running and not view.ended)
+	return d == nil or d.clearing or d.comparing or view.deleting or (d.running and not view.ended)
 end
 
 local function result_text(d)
@@ -160,8 +212,14 @@ local function headline(state, now)
 		return "Scanning", "accent"
 	elseif now == "deleting" or now == "clearing" then
 		return "Deleting", "accent"
+	elseif now == "comparing" then
+		return "Comparing", "accent"
+	elseif now == "looking" then
+		return plural(state.digest.looking, "agent") .. " looking", "accent"
 	elseif now == "waiting" then
-		return "Waiting for you", "warning"
+		local d = state.digest
+		local missed = if state.view.investigation.state == "closed" then #d.unchecked else 0
+		return "Waiting for you" .. (if missed > 0 then ", " .. missed .. " not checked" else ""), "warning"
 	elseif now == "failed" then
 		return "Scan failed", "error"
 	elseif now == "stopped" then
@@ -184,12 +242,14 @@ end
 local function report_status(state)
 	local now = phase(state)
 	local status, opts
-	if now == "scanning" or now == "deleting" or now == "clearing" then
+	if now == "scanning" or now == "deleting" or now == "clearing" or now == "comparing" or now == "looking" then
 		status, opts = "working", { msg = headline(state, now) }
 	elseif now == "result" and busy(state) then
-		status, opts = "working", { msg = if state.digest.running then "Scanning" else "Deleting" }
+		status, opts = "working", { msg = if state.digest.running then "Scanning" elseif state.digest.clearing then "Deleting" else "Comparing" }
+	elseif now == "result" and state.digest.looking > 0 then
+		status, opts = "working", { msg = plural(state.digest.looking, "agent") .. " looking" }
 	elseif now == "waiting" then
-		status, opts = "blocked", { msg = plural(#state.digest.open, "old file row") .. " to decide", kind = "question" }
+		status, opts = "blocked", { msg = kinds_text(state.digest.open, " and ") .. " to decide", kind = "question" }
 	elseif now == "failed" or now == "stopped" or now == "ended" then
 		status, opts = "error", { msg = headline(state, now) }
 	else
@@ -208,8 +268,8 @@ local function subtitle(state, now)
 		return ""
 	elseif now == "result" or now == "deleting" then
 		return human(d.freed) .. " of old files freed"
-	elseif now ~= "ended" and state.list == "old-file" and #d.open > 0 then
-		return limit_text(view.age) .. ", " .. human(d.open_size)
+	elseif now ~= "ended" and state.list == "old-file" and #d.files > 0 then
+		return limit_text(view.age) .. ", " .. human(d.files_size)
 	elseif d.running and now ~= "ended" then
 		return since_text(view.started)
 	end
@@ -237,12 +297,17 @@ local function progress_rows(state, now)
 		local seen = if view then view.scans[scan.kind] else {}
 		if now == "deleting" and scan.kind == "old-file" then
 			table.insert(rows, progress_row(scan.label, d.batch_done, d.batch_size))
+		elseif d and d.running and scan.kind == "checkout" and seen.state == "done" then
+			-- The comparison of the leftover checkouts goes on with the scan's counter.
+			table.insert(rows, progress_row(scan.label, d.total.checkout, d.total.checkout))
 		elseif d == nil or d.running then
 			table.insert(rows, progress_row(scan.label, seen.done or 0, seen.total))
 		end
 	end
 	if d and d.clearing then
 		table.insert(rows, progress_row("Safe checkouts", d.safe_done, d.safe_size))
+	elseif d and d.comparing then
+		table.insert(rows, progress_row("Leftover checkouts", view.scans.checkout.done or 0, view.scans.checkout.total))
 	end
 	return rows
 end
@@ -253,8 +318,8 @@ local function tabs(state)
 		return if view and view.scans[kind].state == "done" then tostring(count) else "…"
 	end
 	local counts = {
-		checkout = known("checkout", if d then #d.unchecked else 0),
-		["old-file"] = known("old-file", if d then #d.open else 0),
+		checkout = known("checkout", if d then #d.checkouts else 0),
+		["old-file"] = known("old-file", if d then #d.files else 0),
 		deleted = if d then tostring(#d.by_state.deleted) else "0",
 		kept = if d and not d.running then tostring(d.kept) else "…",
 	}
@@ -275,9 +340,13 @@ local function hints(entries)
 	return ui.node("row", { key = "hints", gap = "lg", wrap = true }, children)
 end
 
+-- From this width in cells the table of checkouts also shows the repo and the last use.
+local WIDE = 110
+
 local TICK = { "Space", "tick", "tick" }
 local MOVE = { "↑↓", "move" }
 local NEXT = { "Tab", "next list", "next" }
+local FOLDER = { "o", "open folder", "open" }
 local ALL = { "a", "tick all", "tick_all" }
 local OPEN = { "⏎", "open a group", "confirm" }
 
@@ -288,31 +357,37 @@ local function empty(title, note)
 	})
 end
 
--- The key of the selected row in the list that shows, among `ids`.
+-- The key of the selected row in the list that shows, among `ids`. The cursor stays on its row when findings sort the
+-- list again.
 local function cursor(state, ids)
-	local at = math.clamp(state.cursors[state.list] or 1, 1, math.max(1, #ids))
+	local at = table.find(ids, state.picked[state.list] or "") or math.clamp(state.cursors[state.list] or 1, 1, math.max(1, #ids))
 	state.cursors[state.list] = at
+	state.picked[state.list] = ids[at]
 	state.ids = ids
 	return ids[at]
+end
+
+local function tick_box(item)
+	return { button = {
+		text = "", act = "tick", variant = if item.ticked then "primary" else "quiet",
+		icon = if item.ticked then "check" else "fill-none",
+	} }
 end
 
 -- A closed list has no tick boxes, because none of its rows can be deleted.
 local function old_files(state)
 	local closed = state.view.ended
 	local ids, rows = {}, {}
-	for _, item in state.digest.open do
+	for _, item in state.digest.files do
 		table.insert(ids, tostring(item.id))
 	end
 	local selected = cursor(state, ids)
-	for _, item in state.digest.open do
+	for _, item in state.digest.files do
 		table.insert(rows, {
 			id = tostring(item.id),
 			title = item.project,
 			cells = {
-				tick = if closed then "" else { button = {
-					text = "", act = "tick", variant = if item.ticked then "primary" else "quiet",
-					icon = if item.ticked then "check" else "fill-none",
-				} },
+				tick = if closed then "" else tick_box(item),
 				name = item.name,
 				project = { ui.span(project_name(item), "muted") },
 				age = { ui.span(age_text(item.age_seconds), "muted") },
@@ -335,41 +410,108 @@ local function old_files(state)
 	}
 end
 
--- The leftover checkouts. No agent has judged them, so no row has a tick box. A closed list has no detail card.
+-- What the detail card says about a checkout without a finding.
+local function unjudged(view, item, word)
+	if word == "Looking" then
+		return "An agent is checking if this work exists elsewhere. If it says remove, this row is ticked for you."
+	elseif word == "Waiting" then
+		return "Cleanup compares this checkout with its repo first. Then an agent looks at it."
+	elseif item.package then
+		return "The agent stopped before it finished this checkout, so it stays and cannot be ticked.",
+			"Every other row still works. The next cleanup checks this one again."
+	end
+	return "No agent has looked at this checkout, so it stays and cannot be ticked.", item.reason
+end
+
+-- Two facts side by side, or below each other in a narrow pane.
+local function facts_row(key, left, right)
+	local pairs_shown = {}
+	for _, fact in { left, right } do
+		if fact[2] then
+			table.insert(pairs_shown, ui.node("col", { key = fact[1], grow = 1, basis = "26ch" }, { ui.kv({ fact }) }))
+		end
+	end
+	return if #pairs_shown > 0 then ui.node("row", { key = key, gap = "md", wrap = true }, pairs_shown) else nil
+end
+
+local function detail_card(state, item)
+	local view = state.view
+	local word, tone = advice(view, state.digest, item)
+	local children = { ui.node("badge", { key = "end", text = word, tone = tone, dot = true }) }
+	local function add(node)
+		if node then
+			table.insert(children, node)
+		end
+	end
+	local used = if item.age_seconds then ago_text(item.age_seconds) else nil
+	if item.advice then
+		add(ui.text(item.advice_reason))
+		add(facts_row("facts", { "Repo", item.project }, { "Last used", used }))
+		add(facts_row("commits", { "Branch", item.branch }, { "Compared", item.compared or "Not compared with a commit" }))
+		add(ui.rule())
+		local lost = { ui.text(ui.span("Lost if you delete it", "muted")) }
+		for i = 1, math.min(2, #item.lost.paths) do
+			table.insert(lost, ui.text(ui.span(item.lost.paths[i], "path")))
+		end
+		local more = item.lost.count - #lost + 1
+		if more > 0 then
+			table.insert(lost, ui.node("text", {
+				key = "more", spans = { ui.span(more .. (if more == 1 then " more file" else " more files"), "muted") },
+				title = table.concat(item.lost.paths, "\n") .. (if item.lost.count > #item.lost.paths then "\n…" else ""),
+			}))
+		end
+		add(ui.node("row", { key = "lost", justify = "between", align = "end", gap = "md" }, {
+			ui.node("col", { key = "paths", grow = 1 }, lost),
+			ui.button("Open folder", { keys = { "o" }, actions = { click = "open" } }),
+		}))
+	else
+		local text, note = unjudged(view, item, word)
+		add(ui.text(text))
+		if word == "Not checked" then
+			add(if note then ui.text(ui.span(note, "muted")) else nil)
+		else
+			add(facts_row("facts", { "Repo", item.project }, { "Last used", used }))
+		end
+	end
+	return ui.node("card", { key = "detail", head = { ui.span(item.name, "strong") }, ["end"] = "main.detail.end" }, children)
+end
+
+-- The leftover checkouts. A row gets its tick box with its finding. A closed list has no tick box and no detail card.
 local function checkouts(state)
+	local view, d = state.view, state.digest
 	local ids, rows = {}, {}
-	for _, item in state.digest.unchecked do
+	for _, item in d.checkouts do
+		local word, tone = advice(view, d, item)
 		table.insert(ids, tostring(item.id))
 		table.insert(rows, {
 			id = tostring(item.id),
 			title = item.path,
 			cells = {
+				tick = if item.state == "open" and not view.ended then tick_box(item) else "",
 				name = item.name,
+				repo = { ui.span(item.project, "muted") },
+				used = { ui.span(if item.age_seconds then age_text(item.age_seconds) else "", "muted") },
 				left = { ui.span(item.remains, "muted") },
-				says = { text = { ui.span("Not checked", "muted") }, dot = "muted" },
+				says = { text = { ui.span(word, tone) }, dot = tone },
 			},
 		})
 	end
 	local selected = cursor(state, ids)
-	local children = {
-		ui.node("table", {
-			key = "rows", selectable = true, selected = selected, rows = rows,
-			cols = {
-				{ id = "tick", head = "", priority = 3 },
-				{ id = "name", head = "Checkout", grow = 1, priority = 4 },
-				{ id = "left", head = "Left in it", priority = 1 },
-				{ id = "says", head = "Agent says", priority = 2 },
-			},
-		}),
+	local cols = {
+		{ id = "tick", head = "", priority = 4 },
+		{ id = "name", head = "Checkout", grow = 1, priority = 6 },
+		{ id = "left", head = "Left in it", priority = 3 },
+		{ id = "says", head = "Agent says", priority = 5 },
 	}
-	if not state.view.ended then
-		local item = state.digest.unchecked[state.cursors.checkout]
-		table.insert(children, ui.card(item.name, {
-			ui.text("No agent has looked at this checkout, so it stays and cannot be ticked."),
-			ui.text(ui.span(item.path, "muted")),
-		}))
+	if state.cx.cols >= WIDE then
+		table.insert(cols, 3, { id = "repo", head = "Repo", priority = 2 })
+		table.insert(cols, 4, { id = "used", head = "Last used", align = "end", priority = 1 })
 	end
-	table.insert(children, hints({ MOVE, NEXT }))
+	local children = { ui.node("table", { key = "rows", selectable = true, selected = selected, rows = rows, cols = cols }) }
+	if not view.ended then
+		table.insert(children, detail_card(state, d.checkouts[state.cursors.checkout]))
+	end
+	table.insert(children, hints(if view.ended then { MOVE, NEXT } else { TICK, MOVE, NEXT, FOLDER }))
 	return children
 end
 
@@ -392,7 +534,7 @@ local function groups(state, list, keys)
 		-- The group that opened or closed keeps the cursor.
 		for at, id in ids do
 			if state.folds[id] == state.fold_at then
-				state.cursors[state.list] = at
+				state.cursors[state.list], state.picked[state.list] = at, id
 				break
 			end
 		end
@@ -437,7 +579,9 @@ end
 -- What a settled row says, and the longer text of its tooltip.
 local function result_note(item)
 	if item.kind == "checkout" then
-		local note = if item.state == "deleted" then "Proven safe, went during the scan" else item.reason
+		local note = if item.state ~= "deleted" then item.reason
+			elseif item.automatic then "Proven safe, went during the scan"
+			else "Checkout you ticked"
 		return note, item.path .. (if item.reason then "\n" .. item.reason else "")
 	elseif item.state == "deleted" then
 		return human(item.freed) .. " of old files"
@@ -458,7 +602,7 @@ local function deleted(state)
 		local about = result.note
 		for _, item in state.digest.by_state[result.state] do
 			local note, title = result_note(item)
-			if item.kind == "checkout" then
+			if item.automatic then
 				-- Nobody ticked it, and a failed removal can leave a part of it.
 				about = if result.state == "skipped" then "Not deleted, so it stayed" elseif result.state == "failed" then "It could not be deleted" else about
 			end
@@ -591,11 +735,11 @@ local function scanned(state, scan)
 		return { empty("No list yet", if scan.kind == "checkout" then "Safe checkouts are deleted when the checkout scan ends." else nil) }
 	elseif at == "failed" then
 		return { scan_failed(state, scan) }
-	elseif scan.kind == "checkout" and #d.unchecked > 0 then
+	elseif scan.kind == "checkout" and #d.checkouts > 0 then
 		return checkouts(state)
-	elseif scan.kind == "old-file" and #d.open > 0 then
+	elseif scan.kind == "old-file" and #d.files > 0 then
 		return old_files(state)
-	elseif #d.open > 0 or d.running or d.clearing or d.failed or state.view.ended then
+	elseif #d.checkouts > 0 or #d.files > 0 or d.running or d.clearing or d.failed or state.view.ended then
 		return { empty("Nothing to decide in this list"), hints({ NEXT }) }
 	end
 	return { nothing_left(d), hints({ NEXT }) }
@@ -619,7 +763,10 @@ local function main_view(state, now)
 		add(progress_rows(state, now))
 	end
 	if now == "ended" then
-		local gone = state.digest.safe_deleted
+		local gone = 0
+		for _, item in state.digest.by_state.deleted do
+			gone += if item.kind == "checkout" then 1 else 0
+		end
 		add({ ui.card("This list is closed", {
 			ui.text("Cleanup needs the omp session that started it, to see which other sessions are running. Start cleanup again from any omp session."
 				.. (if gone > 0 then " The " .. plural(gone, "deleted checkout") .. (if gone == 1 then " stays" else " stay") .. " deleted." else "")),
@@ -658,12 +805,12 @@ local function dock_view(state, now)
 		disabled = if now ~= "stopped" and busy(state) then "Wait until the scans and the deletion are done" else nil,
 	})
 	local function line(status, buttons)
-		return ui.col({ row({ status, row(buttons, { gap = "sm" }) }, { justify = "between", align = "center" }) })
+		return ui.col({ row({ status, row(buttons, { gap = "sm" }) }, { justify = "between", align = "center", wrap = true }) })
 	end
 	local function note(text)
 		return ui.text(ui.span(text, "muted"))
 	end
-	if now == "scanning" then
+	if now == "scanning" or now == "comparing" then
 		return line(note("You can work elsewhere. The tab dot turns yellow when it needs you."), {})
 	elseif now == "deleting" or now == "clearing" then
 		return line(note("You can work elsewhere. The deletion goes on when this window closes."), {})
@@ -671,7 +818,7 @@ local function dock_view(state, now)
 		local count = #state.digest.ticked
 		return line(ui.text({
 			ui.span(count .. " ticked", "strong"),
-			ui.span(if count > 0 then " · " .. plural(count, "old file row") else "", "muted"),
+			ui.span(if count > 0 then " · " .. kinds_text(state.digest.ticked, ", ") else "", "muted"),
 		}), {
 			finish,
 			ui.button("Delete " .. count, {
@@ -679,11 +826,30 @@ local function dock_view(state, now)
 				disabled = if count == 0 then "Tick at least one row" else nil,
 			}),
 		})
+	elseif now == "looking" then
+		return line(note("You can work elsewhere. The tab dot turns yellow when it needs you."), { finish })
 	elseif now == "result" and #state.digest.open > 0 then
-		local open = #state.digest.open
-		return line(note(plural(open, "old file row") .. (if open == 1 then " is" else " are") .. " still in the list."), { finish })
+		local left = table.move(state.digest.files, 1, #state.digest.files, #state.digest.checkouts + 1, table.clone(state.digest.checkouts))
+		return line(note(kinds_text(left, " and ") .. (if #left == 1 then " is" else " are") .. " still in the list."), { finish })
 	end
 	return line(note(""), { finish })
+end
+
+-- Which of the checkouts in the confirm step the agents suggested. The rows against their advice say so themselves.
+local function suggested_text(items)
+	local checkouts, suggested = 0, 0
+	for _, item in items do
+		checkouts += if item.kind == "checkout" then 1 else 0
+		suggested += if item.advice == "remove" then 1 else 0
+	end
+	if checkouts == 0 then
+		return ""
+	elseif suggested == 0 then
+		return "No agent suggested " .. (if checkouts == 1 then "the checkout. " else "the " .. checkouts .. " checkouts. ")
+	elseif suggested < checkouts then
+		return "Agents suggested " .. suggested .. " of the " .. checkouts .. " checkouts. "
+	end
+	return if checkouts == 1 then "An agent suggested the checkout. " else "Agents suggested the " .. checkouts .. " checkouts. "
 end
 
 local function confirm_view(state)
@@ -691,15 +857,15 @@ local function confirm_view(state)
 	for _, item in state.confirm do
 		table.insert(rows, {
 			label = item.name,
-			detail = project_name(item),
-			value = human(item.size),
+			detail = project_name(item) .. (if item.advice == "keep" then ", agent says keep" else ""),
+			value = if item.kind == "checkout" then item.remains else human(item.size),
 		})
 	end
 	return ui.col({ ui.node("overlay", {
 		key = "confirm", size = "md", modal = true, foot = "layer.confirm.foot",
-		head = { ui.span("Delete " .. plural(#rows, "old file row") .. "?", "error") },
+		head = { ui.span("Delete " .. kinds_text(state.confirm, " and ") .. "?", "error") },
 	}, {
-		ui.text(ui.span("This cannot be undone.", "muted")),
+		ui.text(ui.span(suggested_text(state.confirm) .. "This cannot be undone.", "muted")),
 		ui.list(rows),
 		ui.text(ui.span("Each item is checked again first. One that changed is skipped.", "muted")),
 		row({
@@ -735,8 +901,17 @@ local function show_list(state, step)
 	end
 end
 
-local function open_row(state, id)
-	for _, item in state.digest.open do
+-- The file manager and not a pane, because a shell in the folder would count as a user of the checkout.
+local function open_folder(state, item)
+	tern.process.run({ if tern.runtime.os == "macos" then "/usr/bin/open" else "xdg-open", item.path }, function(result)
+		if result.status ~= 0 then
+			state.cx:toast("error", "Could not open the folder", result.stderr)
+		end
+	end)
+end
+
+local function row_of(items, id)
+	for _, item in items do
 		if tostring(item.id) == id then
 			return item
 		end
@@ -776,18 +951,24 @@ local function act(state, action, id)
 		end
 		state.opened[fold] = not state.opened[fold]
 		state.fold_at = fold
+	elseif state.list == "checkout" and action == "open" and now ~= "ended" then
+		local item = row_of(state.digest and state.digest.checkouts or {}, id or state.ids[state.cursors.checkout])
+		if item == nil then
+			return false
+		end
+		open_folder(state, item)
 	elseif not can_tick(state, now) then
 		return false
 	elseif action == "ask" and #state.digest.ticked > 0 then
 		state.refused = nil
 		state.confirm = state.digest.ticked
-	elseif state.list == "old-file" and action == "tick" then
-		local item = open_row(state, id or state.ids[state.cursors["old-file"]])
+	elseif (state.list == "old-file" or state.list == "checkout") and action == "tick" then
+		local item = row_of(state.digest.open, id or state.ids[state.cursors[state.list]])
 		if item then
 			set_ticks(state, { item }, not item.ticked)
 		end
 	elseif state.list == "old-file" and action == "tick_all" then
-		set_ticks(state, state.digest.open, true)
+		set_ticks(state, state.digest.files, true)
 	else
 		return false
 	end
@@ -838,13 +1019,13 @@ local function connect(state)
 	clock(state)
 end
 
-local KEYS = { tab = "next", space = "tick", a = "tick_all", d = "ask", q = "finish", enter = "confirm", escape = "back" }
+local KEYS = { tab = "next", space = "tick", a = "tick_all", o = "open", d = "ask", q = "finish", enter = "confirm", escape = "back" }
 
 tern.block.define("window", {
 	init = function(cx, args, saved)
 		local state = {
 			cx = cx, home = args[1], run = args[2], list = if saved then saved.list else LISTS[1].id,
-			cursors = if saved and saved.cursors then saved.cursors else {}, ids = {}, folds = {}, opened = {},
+			cursors = if saved and saved.cursors then saved.cursors else {}, picked = if saved and saved.picked then saved.picked else {}, ids = {}, folds = {}, opened = {},
 		}
 		connect(state)
 		report_status(state)
@@ -874,6 +1055,7 @@ tern.block.define("window", {
 		if not state.confirm and (name == "up" or name == "k" or name == "down" or name == "j") then
 			local at = (state.cursors[state.list] or 1) + (if name == "up" or name == "k" then -1 else 1)
 			state.cursors[state.list] = math.clamp(at, 1, math.max(1, #state.ids))
+			state.picked[state.list] = state.ids[state.cursors[state.list]]
 			return true
 		end
 		local action = if name == "tab" and key.shift then "previous" else KEYS[name]
@@ -891,6 +1073,7 @@ tern.block.define("window", {
 			if ev.id == "main.tabs" then
 				state.list = ev.item
 			else
+				state.picked[state.list] = ev.item
 				state.cursors[state.list] = table.find(state.ids, ev.item) or state.cursors[state.list]
 				if string.sub(ev.item, 1, 5) == "fold-" then
 					act(state, "confirm")
@@ -901,7 +1084,7 @@ tern.block.define("window", {
 	end,
 
 	save = function(state)
-		return { list = state.list, cursors = state.cursors }
+		return { list = state.list, cursors = state.cursors, picked = state.picked }
 	end,
 
 	unmount = function(state, _cx)

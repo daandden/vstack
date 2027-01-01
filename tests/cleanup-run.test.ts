@@ -20,10 +20,12 @@ const READY = [{ id: "vstack-clean", status: "ready", window: true, blocks: [{ i
 
 type Row = {
   id: number; kind: string; state: string; ticked: boolean; automatic: boolean; name: string; project: string; path?: string; remains?: string;
+  package?: number; advice?: string; advice_reason?: string; branch?: string; compared?: string; lost?: { paths: string[]; count: number };
   age_seconds: number; size: number; reason?: string; freed?: number; failures?: { path: string; reason: string }[];
 };
 type View = {
   gone?: boolean; refused?: string; finished?: boolean; ended?: boolean; deleting?: boolean;
+  investigation: { state: string; agents: number; unfinished: number };
   scans: Record<string, { state: string; done?: number; total?: number; error?: string }>;
   rows: Row[]; kept: { kind: string; state: string; reason: string; count: number; name?: string; word?: string; detail?: string }[];
 };
@@ -95,7 +97,7 @@ function sessionScratch(id: string) {
 async function start(args: string[] = [], extra: Record<string, string | undefined> = {}) {
   const child = Bun.spawn([process.execPath, CLEANUP, "start", ...args], { cwd: dir, env: { ...env, ...extra }, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  return { code, stdout, stderr, json: code === 0 ? JSON.parse(stdout) as { run: string; message: string } : undefined };
+  return { code, stdout, stderr, json: code === 0 ? JSON.parse(stdout) as { run: string; message: string; packages?: { package: number; checkouts: string[]; repos: string[] }[] } : undefined };
 }
 
 /** What the Cleanup window does: read one view per line and answer with commands. */
@@ -500,20 +502,26 @@ test.skipIf(process.platform === "win32")("deletes only proven safe checkouts, c
   record("shop-a1b2c3", "old", 5, 30);
   const started = await start();
   expect(started.stderr).toBe("");
-  expect(started.json!.message).toBe("1 old file row waits for you in the window beside this. 2 proven safe checkouts were deleted. 2 proven safe checkouts have another result, which the window shows. 2 checkouts with leftover work stay.");
+  expect(started.json!.message).toBe("2 checkouts with leftover work need 2 agents.");
+  expect(started.json!.packages).toEqual([
+    { package: 1, checkouts: ["half-done"], repos: ["shop"] }, { package: 2, checkouts: ["only-notes"], repos: ["shop"] },
+  ]);
 
   const window = follow(started.json!.run);
   const view = await window.until(scanned);
-  for (const path of Object.values(made.safe)) expect(checkout(view, path)).toMatchObject({ state: "deleted", automatic: true });
+  for (const path of [...Object.values(made.safe), made.landed]) expect(checkout(view, path)).toMatchObject({ state: "deleted", automatic: true });
   expect(checkout(view, made.lateEdit)).toMatchObject({ state: "skipped", name: "late-edit", reason: "It changed after the scan" });
   expect(checkout(view, made.cameBack)).toMatchObject({ state: "unknown", reason: "It is still listed as a checkout" });
-  expect(made.missing([made.safe.worktree, made.safe.ovnfs, made.lateEdit])).toEqual(Object.values(made.safe));
+  expect(made.missing([made.safe.worktree, made.safe.ovnfs, made.lateEdit, made.landed])).toEqual([...Object.values(made.safe), made.landed]);
   expect(readFileSync(join(made.lateEdit, "late.txt"), "utf8")).toBe("edit\n");
   expect(made.missing(made.protected)).toEqual([]);
   expect(git(made.repo, "branch", "--list", "feat/review-fix").trim()).toBe("feat/review-fix");
 
   expect(view.rows.filter(item => item.state === "unchecked")).toMatchObject([
-    { kind: "checkout", name: "half-done", project: "shop", ticked: false, remains: "1 changed, 1 new" },
+    {
+      kind: "checkout", name: "half-done", project: "shop", ticked: false, remains: "1 changed, 1 new", branch: "feat/half-done",
+      compared: `main at ${git(made.origin, "rev-parse", "main").slice(0, 7)}`, lost: { paths: ["README.md", "new.txt"], count: 2 },
+    },
     { kind: "checkout", name: "only-notes", project: "shop", ticked: false, remains: "2 new files" },
   ]);
   const kept = (state: string) => view.kept.filter(group => group.state === state);
@@ -532,7 +540,9 @@ test.skipIf(process.platform === "win32")("deletes only proven safe checkouts, c
     { reason: "Named or verifier checkout", count: 1 },
     { reason: "Other checkouts are based on it", count: 1 },
   ]);
-  expect(started.stdout + JSON.stringify(view)).not.toMatch(/v1:(discovery|targeted):/);
+  const evidence = started.json!.packages!.map(item => run("package", started.json!.run, String(item.package)).stdout).join("");
+  expect(evidence).toContain("README.md differs from the remote default");
+  expect(started.stdout + JSON.stringify(view) + evidence).not.toMatch(/v1:(discovery|targeted):/);
 
   const unchecked = view.rows.filter(item => item.state === "unchecked").map(item => item.id);
   window.send({ do: "tick", rows: unchecked, on: true });
@@ -568,7 +578,7 @@ test.skipIf(process.platform === "win32")("old files can go while the checkout s
   window.close();
   await window.exited;
   rmSync(made.hold);
-  expect((await starting).json!.message).toContain("proven safe checkouts were deleted");
+  expect((await starting).json!.message).toContain("need 2 agents");
   expect(made.missing([...Object.values(made.safe), ...made.protected])).toEqual(Object.values(made.safe));
 }, 60_000);
 
@@ -607,6 +617,224 @@ exec '${process.execPath}' '${FAKE_OMP}' "$@"`);
   expect([...new Set(scan)]).toEqual(expected);
   expect([...new Set(readFileSync(log, "utf8").trim().split("\n"))]).toEqual(expected);
 });
+
+/** Runs a command of the module that ends at once. */
+function run(...args: string[]) {
+  const done = Bun.spawnSync([process.execPath, CLEANUP, "--home", home, ...args], { cwd: dir, env, stdout: "pipe", stderr: "pipe" });
+  return { code: done.exitCode, stdout: done.stdout.toString(), stderr: done.stderr.toString() };
+}
+const judged = (action: string, reason = `${action} it`) => ({
+  repository: "shop", verdict: "One draft remains.", contents: [{ category: "source", detail: "draft.txt" }],
+  integration: { gap: "draft.txt is not on main" }, classification: "unique unfinished work", risk: "The draft is lost.", recommendation: { action, reason },
+});
+/** What an investigator does with its finding. It runs beside other investigators, so it does not block. */
+async function submit(id: string, row: number, finding: unknown) {
+  const child = Bun.spawn([process.execPath, CLEANUP, "--home", home, "finding", id, String(row)], {
+    cwd: dir, env, stdin: new Blob([typeof finding === "string" ? finding : JSON.stringify(finding)]), stdout: "ignore", stderr: "pipe",
+  });
+  const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+  return { code, stderr };
+}
+/** Runs `script` in front of the first lookup of a remote, which is between the scan and the comparison. */
+function beforeComparison(script: string) {
+  const bin = join(dir, "bin"), once = join(dir, "compared");
+  renameSync(join(bin, "git"), join(bin, "scan-git"));
+  writeExecutable(join(bin, "git"), "sh", `case " $* " in *" ls-remote "*) if [ ! -e '${once}' ]; then touch '${once}'; ${script}; fi;; esac
+exec '${join(bin, "scan-git")}' "$@"`);
+}
+const byName = (view: View, ...names: string[]) => names.map(name => row(view, name).id);
+
+test.skipIf(process.platform === "win32")("leftover checkouts go to at most 5 agents in even packages that keep a repo together", async () => {
+  const made = checkouts();
+  for (let n = 1; n <= 8; n++) made.addLeftover(`shop-${n}`);
+  for (const name of ["tool-1", "tool-2"]) made.addLeftover(name, { source: made.tools });
+  const { json } = await start();
+  const sizes = json!.packages!.map(item => item.checkouts.length);
+  expect(sizes).toEqual([3, 3, 2, 2, 2]);
+  expect(json!.packages!.flatMap(item => item.checkouts).sort()).toEqual([
+    "half-done", "only-notes", ...Array.from({ length: 8 }, (_, n) => `shop-${n + 1}`), "tool-1", "tool-2",
+  ]);
+  expect(json!.packages!.filter(item => item.repos.includes("tools"))).toEqual([expect.objectContaining({ checkouts: ["tool-1", "tool-2"] })]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("twelve checkouts of one repo go to 5 agents, and a second start hands out nothing", async () => {
+  const made = checkouts();
+  for (let n = 1; n <= 10; n++) made.addLeftover(`shop-${n}`);
+  const { json } = await start();
+  expect(json!.packages!.map(item => item.checkouts.length)).toEqual([3, 3, 2, 2, 2]);
+  const again = await start();
+  expect(again.json).toEqual({ run: json!.run, message: "The open cleanup is back in the window beside this. 5 agents are still looking at 12 checkouts. 3 proven safe checkouts were deleted. 2 proven safe checkouts have another result, which the window shows." });
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("findings that arrive together tick the rows by their advice, and no later finding changes a tick of the user", async () => {
+  const made = checkouts();
+  for (const name of ["old-one", "old-two", "slow"]) made.addLeftover(name);
+  const { json } = await start();
+  const id = json!.run, window = follow(id);
+  const [keep, first, one, two, slow] = byName(await window.until(scanned), "half-done", "only-notes", "old-one", "old-two", "slow") as [number, number, number, number, number];
+  expect((await submit(id, first, judged("remove"))).code).toBe(0);
+  await window.until(view => row(view, "only-notes").ticked);
+  window.send({ do: "tick", rows: [first], on: false });
+  await window.until(view => !row(view, "only-notes").ticked);
+  window.close();
+  await window.exited;
+
+  // The window is closed, and the agents go on.
+  const accepted = await Promise.all([submit(id, keep, judged("keep", "Not on main.")), submit(id, one, judged("remove")), submit(id, two, judged("remove"))]);
+  for (const result of accepted) expect(result).toEqual({ code: 0, stderr: "" });
+  const reopened = follow(id);
+  const view = await reopened.until(scanned);
+  const listedNow = view.rows.filter(item => ["open", "unchecked"].includes(item.state));
+  expect(listedNow.map(item => item.advice)).toEqual(["remove", "remove", "remove", "keep", undefined]);
+  expect(Object.fromEntries(listedNow.map(item => [item.name, [item.state, item.ticked]]))).toEqual({
+    "only-notes": ["open", false], "old-one": ["open", true], "old-two": ["open", true], "half-done": ["open", false], slow: ["unchecked", false],
+  });
+  expect(row(view, "half-done").advice_reason).toBe("Not on main.");
+  expect(view.investigation).toEqual({ state: "open", agents: 5, unfinished: 1 });
+  expect((await submit(id, first, judged("keep"))).stderr).toContain("already has a finding");
+
+  // The agent of `slow` failed. Its row can neither be ticked nor deleted, and the others still can.
+  expect(JSON.parse(run("close", id).stdout).message).toStartWith("4 checkouts wait for you in the window beside this. 1 agent stopped early, so 1 checkout stays.");
+  await reopened.until(later => later.investigation.state === "closed");
+  expect((await submit(id, slow, judged("remove"))).stderr).toContain("the investigation is closed");
+  reopened.send({ do: "tick", rows: [slow, one], on: true });
+  reopened.send({ do: "delete", rows: [slow] });
+  await reopened.until(later => /Nothing was deleted/.test(later.refused ?? ""));
+  reopened.send({ do: "delete", rows: [one] });
+  const done = await reopened.until(later => row(later, "old-one")?.state === "deleted");
+  expect(row(done, "slow")).toMatchObject({ state: "unchecked", ticked: false });
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("an incomplete finding is refused with its reason, and the row stays without a tick box", async () => {
+  checkouts();
+  const { json } = await start();
+  const window = follow(json!.run);
+  const [id] = byName(await window.until(scanned), "half-done") as [number];
+  const good = judged("remove");
+  for (const [finding, reason] of [
+    ["not json", /refused/], [[], /must be an object/],
+    ...["repository", "verdict", "classification", "risk"].flatMap(field => [
+      [{ ...good, [field]: undefined }, new RegExp(field)], [{ ...good, [field]: " " }, new RegExp(field)],
+    ] as const),
+    [{ ...good, repository: "a\nb" }, /repository must be one line/], [{ ...good, verdict: "a\u2028b" }, /verdict must be one line/],
+    [{ ...good, contents: [] }, /contents/], [{ ...good, contents: [{ category: "unclassified", detail: "x" }] }, /category/],
+    [{ ...good, contents: [{ category: "source", detail: "" }] }, /detail/],
+    [{ ...good, integration: {} }, /exactly one/], [{ ...good, integration: { evidence: "merged", gap: "not checked" } }, /exactly one/],
+    [{ ...good, integration: { gap: " " } }, /gap/], [{ ...good, integration: undefined }, /integration/],
+    [{ ...good, recommendation: undefined }, /recommendation/], [{ ...good, recommendation: { action: "delete", reason: "x" } }, /keep or remove/],
+    [{ ...good, recommendation: { action: "remove", reason: "" } }, /reason/],
+  ] as [unknown, RegExp][]) {
+    const result = await submit(json!.run, id, finding);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(reason);
+  }
+  expect((await submit(json!.run, 9_999, good)).stderr).toContain("in no package");
+  window.send({ do: "tick", rows: [id], on: true });
+  window.send({ do: "delete", rows: [id] });
+  await window.until(view => /Nothing was deleted/.test(view.refused ?? ""));
+  expect(row(await follow(json!.run).until(scanned), "half-done")).toMatchObject({ state: "unchecked", ticked: false });
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a checkout that got a user or its own commits before the comparison goes to no agent", async () => {
+  const made = checkouts();
+  const real = Bun.which("git")!;
+  beforeComparison(`(cd '${made.leftover[0]}' && exec sleep 3600 >/dev/null 2>&1) & echo $! > '${join(dir, "user")}'
+    '${real}' -C '${made.leftover[1]}' add . && '${real}' -C '${made.leftover[1]}' checkout -q --detach && '${real}' -C '${made.leftover[1]}' commit -q -m only-here`);
+  try {
+    const { json } = await start();
+    expect(json!.packages).toBeUndefined();
+    const view = await follow(json!.run).until(scanned);
+    expect(view.rows.filter(item => item.state === "unchecked")).toEqual([]);
+    expect(view.kept).toContainEqual(expect.objectContaining({ state: "in-use", name: "half-done", reason: "sleep runs in it" }));
+    expect(view.kept).toContainEqual(expect.objectContaining({ state: "unique", name: "only-notes" }));
+    expect(made.missing([...made.leftover])).toEqual([]);
+  } finally {
+    Bun.spawnSync(["pkill", "-P", readFileSync(join(dir, "user"), "utf8").trim()]);
+    try { process.kill(Number(readFileSync(join(dir, "user"), "utf8"))); } catch {}
+  }
+}, 60_000);
+
+/** Starts a cleanup with a finding for each of the names, and returns their rows. */
+async function judgedRun(names: string[], extra: Record<string, string> = {}, windowEnv: Record<string, string | undefined> = {}) {
+  const { json } = await start([], extra);
+  const window = follow(json!.run, windowEnv);
+  const ids = byName(await window.until(scanned), ...names);
+  for (const id of ids) expect((await submit(json!.run, id, judged("remove"))).code).toBe(0);
+  run("close", json!.run);
+  await window.until(view => names.every(name => row(view, name).ticked));
+  return { id: json!.run, window, ids };
+}
+
+test.skipIf(process.platform === "win32")("confirmed checkouts and old files go together from a window with another environment, and a changed checkout is skipped", async () => {
+  const made = checkouts();
+  const paths = Object.fromEntries(["gone", "edited", "used"].map(name => [name, made.addLeftover(name)])) as Record<string, string>;
+  const old = record("shop-a1b2c3", "old", 5, 30);
+  // Only the scan's Git configuration resolves this remote.
+  git(made.repo, "remote", "set-url", "origin", "fixture:shop.git");
+  const config = join(dir, "gitconfig");
+  writeFileSync(config, `[url "${dir}/"]\n\tinsteadOf = fixture:\n`);
+  const { id, window, ids } = await judgedRun(["gone", "edited", "used"], { GIT_CONFIG_GLOBAL: config }, {
+    HOME: join(dir, "elsewhere"), PATH: "/usr/bin:/bin", PI_SESSION_ID: "other", OMP_WORKTREE_DIR: "/elsewhere/wt", OVNFS_STATE: "/elsewhere/state", GIT_CONFIG_GLOBAL: "/dev/null",
+  });
+  writeFileSync(join(paths.edited!, "draft-1.txt"), "more\n");
+  const user = Bun.spawn(["sleep", "3600"], { cwd: paths.used! });
+  const { id: oldId } = row(await follow(id).until(scanned), "old");
+  window.send({ do: "tick", rows: [oldId], on: true });
+  window.send({ do: "delete", rows: [...ids, oldId] });
+  const done = await window.until(view => row(view, "old")?.state === "deleted" && !view.deleting);
+  user.kill();
+  await user.exited;
+  expect(row(done, "gone")).toMatchObject({ state: "deleted", automatic: false });
+  expect(row(done, "edited")).toMatchObject({ state: "skipped", reason: "It or its repo's default branch changed since the agent looked" });
+  expect(row(done, "used")).toMatchObject({ state: "skipped", reason: expect.stringContaining("in use now") });
+  expect(made.missing(Object.values(paths))).toEqual([paths.gone!]);
+  expect(existsSync(old)).toBe(false);
+  expect(git(made.repo, "branch", "--list", "feat/gone").trim()).toBe("feat/gone");
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a push to the default branch of the source repo skips a confirmed checkout", async () => {
+  const made = checkouts();
+  const { window, ids } = await judgedRun(["half-done"]);
+  made.push("later.txt");
+  window.send({ do: "delete", rows: ids });
+  const done = await window.until(view => row(view, "half-done").state === "skipped");
+  expect(row(done, "half-done").reason).toContain("default branch changed");
+  expect(made.missing([made.leftover[0]])).toEqual([]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a killed deletion of confirmed checkouts leaves an unknown result, and the rest need a new confirm", async () => {
+  const made = checkouts();
+  const paths = ["one", "two", "three"].map(name => made.addLeftover(name)) as [string, string, string];
+  const { id, window, ids } = await judgedRun(["one", "two", "three"]);
+  const release = join(dir, "release");
+  beforeWorktreeRemoval(`if [ "$n" = 1 ]; then until [ -e '${release}' ] || [ ! -d '${dir}' ]; do sleep 0.05; done; exit 1; fi`);
+  window.send({ do: "delete", rows: ids });
+  while (!existsSync(join(dir, "removals"))) await Bun.sleep(20);
+  process.kill(jobPid("delete", id), "SIGKILL");
+  const done = await window.until(view => row(view, "one")?.state === "unknown");
+  writeFileSync(release, "");
+  expect(["two", "three"].map(name => row(done, name))).toMatchObject([{ state: "open", ticked: true }, { state: "open", ticked: true }]);
+  window.send({ do: "delete", rows: [ids[1]] });
+  await window.until(view => row(view, "two").state === "deleted");
+  expect(made.missing(paths)).toEqual([paths[1]]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("the end of the omp session closes the investigation, and no checkout can be ticked, judged, or deleted", async () => {
+  const made = checkouts();
+  const { json } = await start();
+  const window = follow(json!.run);
+  const [half, notes] = byName(await window.until(scanned), "half-done", "only-notes") as [number, number];
+  expect((await submit(json!.run, half, judged("remove"))).code).toBe(0);
+  await stopSessionLeaseHolders([witness]);
+  const ended = await window.until(view => view.ended === true);
+  expect(ended.investigation.state).toBe("closed");
+  expect((await submit(json!.run, notes, judged("remove"))).stderr).toContain("the investigation is closed");
+  window.send({ do: "tick", rows: [half], on: false });
+  window.send({ do: "delete", rows: [half] });
+  await window.until(view => /Nothing was deleted/.test(view.refused ?? ""));
+  expect(row(await follow(json!.run).until(scanned), "half-done")).toMatchObject({ state: "open", ticked: true });
+  expect(made.missing([...made.leftover])).toEqual([]);
+}, 60_000);
 
 /** Runs `script` in front of each removal of a linked worktree. `$n` counts them. */
 function beforeWorktreeRemoval(script: string) {
@@ -652,7 +880,8 @@ test.skipIf(process.platform === "win32")("a killed deletion of safe checkouts l
   expect(done.rows.filter(item => started.includes(item.id)).map(item => item.state)).toEqual(started.map(() => "unknown"));
   expect(others.map(item => [item.state, item.reason])).toEqual(others.map(() => ["skipped", STOPPED]));
   expect(made.missing(others.map(item => item.path!))).toEqual([]);
-  expect((await starting).json!.message).toContain("4 proven safe checkouts have another result, which the window shows.");
+  expect((await starting).json!.message).toBe("Nothing needs you. 4 proven safe checkouts have another result, which the window shows. 3 checkouts with leftover work stay.");
+  expect(done.rows.filter(item => item.state === "unchecked").map(item => item.reason)).toEqual(new Array(3).fill("The cleanup stopped before it compared this checkout with its repo."));
   window.send({ do: "finish" });
   await window.until(view => view.finished === true);
 }, 60_000);

@@ -6,11 +6,12 @@
 // tern-verify run with its own home. The script links the checkout's vstack plugin into that home, starts omp in
 // <run>/data/project with a saved session, prints one ready line of JSON, and serves the model until SIGTERM. Type into
 // the pane with tern-verify's `ctl`. Every model request is one line of <run>/omp-model-requests.jsonl, and
-// `served` replies are counted in it. <replies.json> has drive.ts's format.
+// `served` replies are counted in it. <replies.json> has drive.ts's format, or the Script format of stub-model.ts for a
+// drive with several subagents. On SIGTERM the last line on stdout says how many of those `agents` started.
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { serveStubModel, type Reply } from "./stub-model.ts";
+import { serveStubModel, type Reply, type Script } from "./stub-model.ts";
 
 const [runArg, pane, repliesPath, ...extra] = process.argv.slice(2);
 if (!runArg || !pane || !/^\d+$/.test(pane) || !repliesPath || extra.length) {
@@ -36,7 +37,7 @@ const link = Bun.spawnSync([omp, "plugin", "link", join(checkout, "plugin")], {
 });
 if (link.exitCode !== 0) throw new Error(`omp plugin link failed: ${link.stderr}${link.stdout}`);
 const requests = join(run, "omp-model-requests.jsonl");
-const stub = serveStubModel(home, requests, JSON.parse(readFileSync(repliesPath, "utf8")) as Reply[]);
+const stub = serveStubModel(home, requests, JSON.parse(readFileSync(repliesPath, "utf8")) as Reply[] | Script);
 writeFileSync(join(home, ".omp", "agent", "config.yml"), "setupVersion: 3\n");
 
 // tern-verify restart refuses such a run, because Tern would resume this omp with the real home.
@@ -48,6 +49,7 @@ const command = `cd ${quote(project)} && env HOME=${quote(home)} ${daemon} PATH=
 const typed = Bun.spawnSync([join(import.meta.dir, "tern-verify"), "tern", run, "run", pane, command], { stdout: "pipe", stderr: "pipe" });
 if (typed.exitCode !== 0) throw new Error(`tern run failed: ${typed.stderr}`);
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => {
+  console.log(JSON.stringify({ served: stub.served(), agents: stub.agents() }));
   stub.stop();
   process.exit(0);
 });

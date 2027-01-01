@@ -104,10 +104,21 @@ const checkouts = cleanupCheckouts({
   dir: data, base: join(home, ".omp/wt"), bin, ovnfs: quote(ovnfs),
   open: (source, name) => JSON.parse(ovnfsJson("new", source, "--name", name)).checkout.path,
 });
+// Six leftover checkouts of two repos, so that 5 agents have work and one of them has two checkouts. The ovnfs one can
+// only be deleted with the daemon of this run, which Tern's own environment does not name.
+const leftovers = [
+  ...checkouts.leftover, checkouts.addLeftover("sync-cache", { files: 5 }),
+  ...["port-scan", "menu-icons"].map(name => checkouts.addLeftover(name, { source: checkouts.tools, files: 3 })),
+  JSON.parse(ovnfsJson("new", checkouts.repo, "--name", "omp-old-theme-eeeeee")).checkout.path as string,
+];
+for (const n of [1, 2, 3, 4]) writeFileSync(join(leftovers.at(-1)!, `draft-${n}.txt`), "draft\n");
+const used = new Date(Date.now() - 16 * 86_400_000);
+// An ovnfs mount refuses a new time for its root.
+for (const path of leftovers.slice(0, -1)) utimesSync(path, used, used);
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, async () => {
   await Promise.all([stopSessionLeaseHolders([holder]), checkouts.stop()]);
   ovnfsJson("stop");
   process.exit(0);
 });
-console.log(JSON.stringify({ home, scratch, ids: { WITNESS, DELETED, SKIPPED, PARTIAL }, holder: holder.pid, env: daemon, holdFiles, checkouts }));
+console.log(JSON.stringify({ home, scratch, ids: { WITNESS, DELETED, SKIPPED, PARTIAL }, holder: holder.pid, env: daemon, holdFiles, checkouts, leftovers }));
 await holder.exited;

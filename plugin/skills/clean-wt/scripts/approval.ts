@@ -3,10 +3,10 @@ import { basename, isAbsolute, parse, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { askFormHtml } from "../../flow-page/scripts/ask-form.ts";
 import type { Option, Question, Receipt } from "../../flow-page/scripts/model.ts";
+import { object, readFinding, text } from "../../vstack-clean/scripts/finding.ts";
 import { displayField, FIELD_SEPARATOR, formatBytes } from "./display.ts";
 import { isTargetedFingerprint, type Fingerprint } from "./fingerprint.ts";
 
-const CATEGORIES = ["source", "configuration", "scratch", "design", "generated-metadata", "other"] as const;
 type Recommendation = "keep" | "remove";
 type InspectedTarget = {
   readonly path: string;
@@ -33,22 +33,6 @@ type ApprovalRound = {
   contribution: { version: 1; items: [{ kind: "round"; now: string; questions: [ApprovalQuestion] }] };
 };
 export type ApprovalPlan = { version: 1; rounds: ApprovalRound[] };
-
-function object(value: unknown, at: string): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${at} must be an object`);
-  return value as Record<string, unknown>;
-}
-
-function text(value: unknown, at: string): string {
-  if (typeof value !== "string" || !value.trim() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) throw new Error(`${at} must be nonempty text without control characters`);
-  return value;
-}
-
-function oneLine(value: unknown, at: string): string {
-  const line = text(value, at);
-  if (/[\r\n\u0085\u2028\u2029]/.test(line)) throw new Error(`${at} must be one line`);
-  return line;
-}
 
 function empty(value: unknown, at: string): void {
   if (!Array.isArray(value) || value.length !== 0) throw new Error(`${at} must be an empty array`);
@@ -79,25 +63,8 @@ function readTargets(value: unknown): InspectedTarget[] {
     const fingerprint = checkout.fingerprint;
     if (!isTargetedFingerprint(fingerprint)) throw new Error(`${at}.checkout.fingerprint must be a current targeted fingerprint; run a new inventory`);
     const namedTarget = `${at} (${path})`;
-    const repository = oneLine(target.repository, `${namedTarget}.repository`);
-    const verdict = oneLine(target.verdict, `${namedTarget}.verdict`);
-    if (!Array.isArray(target.contents) || target.contents.length === 0) throw new Error(`${at}.contents must describe the remaining contents`);
-    for (const [n, value] of target.contents.entries()) {
-      const content = object(value, `${at}.contents[${n}]`);
-      if (!CATEGORIES.some((category) => category === content.category)) throw new Error(`${at}.contents[${n}].category must be ${CATEGORIES.join(", ")}`);
-      text(content.detail, `${at}.contents[${n}].detail`);
-    }
-    const rawIntegration = object(target.integration, `${at}.integration`);
-    if (("evidence" in rawIntegration) === ("gap" in rawIntegration)) throw new Error(`${at}.integration requires exactly one evidence or gap`);
-    if ("evidence" in rawIntegration) text(rawIntegration.evidence, `${at}.integration.evidence`);
-    else text(rawIntegration.gap, `${at}.integration.gap`);
-    const recommendation = object(target.recommendation, `${at}.recommendation`);
-    const action = recommendation.action;
-    if (action !== "keep" && action !== "remove") throw new Error(`${at}.recommendation.action must be keep or remove`);
-    text(target.classification, `${at}.classification`);
-    text(target.risk, `${at}.risk`);
-    text(recommendation.reason, `${at}.recommendation.reason`);
-    return { path, fingerprint, repository, verdict, action, integrationGap: "gap" in rawIntegration, ...partly, unverifiedIgnored: partly?.unverifiedIgnored ?? [] };
+    const { repository, verdict, integration, recommendation: { action } } = readFinding(target, at, namedTarget);
+    return { path, fingerprint, repository, verdict, action, integrationGap: "gap" in integration, ...partly, unverifiedIgnored: partly?.unverifiedIgnored ?? [] };
   });
 }
 function pickerName(value: string): string {

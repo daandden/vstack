@@ -1,17 +1,21 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
-import { removeCheckouts, scanCheckouts } from "./checkouts.ts";
+import { packageEvidence, removeCheckouts, scanCheckouts } from "./checkouts.ts";
+import { readFinding } from "./finding.ts";
 import { deleteOldFiles, scanOldFiles } from "./old-files.ts";
 import { runIsOpen } from "./owner.ts";
 import { openRecord, type Kind, type Run, type RunRecord } from "./record.ts";
 import { conditions, currentScope } from "./scope.ts";
 
 const USAGE = `usage: bun cleanup-run.ts [--home <dir>] start [--age <age>]
+       bun cleanup-run.ts [--home <dir>] package <run> <package>
+       bun cleanup-run.ts [--home <dir>] finding <run> <row> < finding.json
+       bun cleanup-run.ts [--home <dir>] close <run>
        bun cleanup-run.ts [--home <dir>] follow <run>`;
 const SCANS: Record<Kind, (record: RunRecord, run: Run) => Promise<void>> = { checkout: scanCheckouts, "old-file": scanOldFiles };
 const KINDS = Object.keys(SCANS) as Kind[];
@@ -70,14 +74,22 @@ const hours = (age: string) => {
 type View = NonNullable<ReturnType<RunRecord["view"]>>;
 
 /** What the scans and the run's own deletions left, and what waits for the user `where` the window is. */
-function summary({ rows, scans }: View, where: string): string {
+function summary({ rows, scans, investigation: investigationOf }: View, where: string): string {
   const count = (accept: (row: View["rows"][number]) => boolean) => rows.filter(accept).length;
   const failed = KINDS.filter(kind => scans[kind]!.state === "failed");
-  const open = count(({ state }) => state === "open"), unchecked = count(({ state }) => state === "unchecked");
+  const { state: investigation, unfinished } = investigationOf;
+  const packed = count(row => row.state === "unchecked" && row.package !== undefined && investigation !== "ready");
+  const unchecked = count(({ state }) => state === "unchecked") - packed;
+  const open = ([["checkout", "checkout"], ["old-file", "old file row"]] as const).flatMap(([kind, one]) => {
+    const rows = count(row => row.kind === kind && row.state === "open");
+    return rows ? [{ rows, text: plural(rows, one) }] : [];
+  });
   const deleted = count(({ automatic, state }) => automatic && state === "deleted"), stayed = count(({ automatic, state }) => automatic && state !== "deleted");
   const said = failed.map(kind => `The ${kind === "checkout" ? "checkout" : "old file"} scan failed. The window beside this shows why.`);
-  if (open) said.push(`${plural(open, "old file row")} ${open === 1 ? "waits" : "wait"} for you ${where}.`);
-  else if (!failed.length) said.push("Nothing needs you.");
+  if (packed && investigation === "open") said.push(`${plural(unfinished, "agent")} ${unfinished === 1 ? "is" : "are"} still looking at ${plural(packed, "checkout")}.`);
+  if (open.length) said.push(`${open.map(({ text }) => text).join(" and ")} ${open.length === 1 && open[0]!.rows === 1 ? "waits" : "wait"} for you ${where}.`);
+  else if (!failed.length && !said.length) said.push("Nothing needs you.");
+  if (packed && investigation === "closed") said.push(`${plural(unfinished, "agent")} stopped early, so ${plural(packed, "checkout")} ${packed === 1 ? "stays" : "stay"}.`);
   if (deleted) said.push(`${plural(deleted, "proven safe checkout")} ${deleted === 1 ? "was" : "were"} deleted.`);
   else if (failed.length && rows.every(({ state }) => state === "open" || state === "unchecked")) said.push("Nothing was deleted.");
   if (stayed) said.push(`${plural(stayed, "proven safe checkout")} ${stayed === 1 ? "has" : "have"} another result, which the window shows.`);
@@ -89,6 +101,7 @@ function reopened(view: View, typed: string | undefined) {
   const now = Object.values(view.scans).some(scan => scan.state === "running") ? "It is still scanning."
     : view.deleting ? "It is deleting the rows you confirmed."
     : view.rows.some(({ state }) => ["confirmed", "deleting", "removed"].includes(state)) ? "It is deleting the proven safe checkouts."
+    : view.investigation.state === "comparing" ? "It is comparing the leftover checkouts with their repos."
     : summary(view, "there");
   const age = typed && hours(typed) !== hours(view.age)
     ? ` It lists files of ${view.age} or older, not ${typed}. Finish it to start with another age.` : "";
@@ -148,8 +161,27 @@ async function start(home: string, typed: string | undefined) {
   }));
   record.settle(run.id);
   const view = record.view(run.id);
-  const message = view ? summary(view, "in the window beside this") : "Another start replaced this cleanup.";
-  process.stdout.write(`${JSON.stringify({ run: run.id, message })}\n`);
+  const packages = record.takePackages(run.id);
+  const leftovers = packages.reduce((sum, { checkouts }) => sum + checkouts.length, 0);
+  const message = !view ? "Another start replaced this cleanup."
+    : packages.length ? `${plural(leftovers, "checkout")} with leftover work ${leftovers === 1 ? "needs" : "need"} ${plural(packages.length, "agent")}.`
+    : summary(view, "in the window beside this");
+  process.stdout.write(`${JSON.stringify({ run: run.id, message, ...(packages.length ? { packages } : {}) })}\n`);
+}
+
+/** Submits the finding on stdin. Prints why it was refused, so that the investigator can correct it. */
+function submitFinding(record: RunRecord, id: string, row: number) {
+  // `Bun.stdin.text()` never ends on a heredoc or a pipe from omp's own shell.
+  const input = readFileSync(0, "utf8");
+  let refused: string | undefined;
+  try {
+    refused = record.accept(id, row, readFinding(JSON.parse(input), "finding"));
+  } catch (error) {
+    refused = (error as Error).message;
+  }
+  if (refused === undefined) return void process.stdout.write(`The finding for row ${row} is accepted.\n`);
+  process.stderr.write(`The finding for row ${row} was refused: ${refused}.\n`);
+  process.exit(1);
 }
 
 type Command = { do: "tick"; rows: number[]; on: boolean } | { do: "delete"; rows: number[] } | { do: "finish" };
@@ -220,7 +252,8 @@ try {
 }
 const { values, positionals: [command, id, ...rest] } = parsed;
 const home = resolve(values.home ?? (process.env.HOME || homedir()));
-if ((command === "start") !== (id === undefined) || (command === "scan" ? rest.length !== 1 || !KINDS.includes(rest[0] as Kind) : command !== "delete" && rest.length)) usage("wrong arguments");
+if ((command === "start") !== (id === undefined) || (command === "scan" ? rest.length !== 1 || !KINDS.includes(rest[0] as Kind)
+  : command === "package" || command === "finding" ? rest.length !== 1 || !/^\d+$/.test(rest[0]!) : command !== "delete" && rest.length)) usage("wrong arguments");
 
 if (command === "start") {
   try {
@@ -231,13 +264,23 @@ if (command === "start") {
   }
 } else if (command === "follow") {
   await follow(openRecord(home), id!);
+} else if (command === "package") {
+  const checkouts = packageEvidence(openRecord(home), id!, Number(rest[0]));
+  if (!checkouts.length) usage(`cleanup ${id} has no package ${rest[0]}`);
+  process.stdout.write(`${JSON.stringify({ checkouts }, null, 1)}\n`);
+} else if (command === "finding") {
+  submitFinding(openRecord(home), id!, Number(rest[0]));
+} else if (command === "close") {
+  const record = openRecord(home);
+  if (!record.closeInvestigation(id!)) usage(`cleanup ${id} has no investigation to close`);
+  process.stdout.write(`${JSON.stringify({ message: summary(record.view(id!)!, "in the window beside this") })}\n`);
 } else if (command === "scan" || command === "delete") {
   const record = openRecord(home);
   const run = record.run(id!);
   if (run && command === "scan") await SCANS[rest[0] as Kind](record, run);
   if (command === "delete") {
     if (!run || !record.confirm(run.id, rest.map(Number))) process.exit(REFUSED);
-    await removeCheckouts(record, run, record.confirmed(run.id, "checkout"));
+    await removeCheckouts(record, run, "user");
     await deleteOldFiles(record, run, record.confirmed(run.id, "old-file"));
   }
 } else {

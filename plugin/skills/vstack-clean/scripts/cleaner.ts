@@ -2,7 +2,7 @@ import { runIsOpen } from "./owner.ts";
 import type { Confirmed, Result, Run, RunRecord } from "./record.ts";
 import { conditions } from "./scope.ts";
 
-type Report<Item> = { phase: "scan"; done: number; total: number } | { phase: "result"; outcome: string; item: Item };
+type Report<Item> = { phase: "scan"; done: number; total: number } | { phase: "checkout"; stage: string } | { phase: "result"; outcome: string; item: Item };
 
 /**
  * Runs a cleaner under the scan's conditions. `onReport` finishes before an `--await-save` cleaner continues past a

@@ -7,7 +7,7 @@
 // come from VSTACK_DESIGN_BASELINES or the checkout's ignored .design-baseline/, and each must have its agreed SHA-256.
 // Prints both line lists and exits 1 when they differ.
 //
-// A later ticket adds a state to STATES. When it adds a part to the window, it removes that part from LEFT_OUT.
+// When a later ticket adds a part to the window, it removes that part from LEFT_OUT.
 
 import { join, resolve } from "node:path";
 
@@ -16,15 +16,16 @@ type State = { sha256: string; regions: Region[]; under?: string };
 
 const SCANNING = "f6196d8f00df841a5a961318acef11de2ba220408fa2be594f7a215c6e68a706";
 const STATES: Record<string, State> = {
+  "2-agents-looking": { sha256: "9e195941b1b2c3c5f1a8f24a5935efc27490847dac4c9b364fbd27aff69bb4d6", regions: ["main", "dock", "layer"] },
+  "3-checkouts": { sha256: "d5f88fc4cdfc50636288d96ed155474b524645aa2b6f0a501290b4d486606906", regions: ["main", "dock", "layer"] },
   "1-scanning": { sha256: SCANNING, regions: ["main", "dock", "layer"] },
   "4-old-files": { sha256: "7729e18d203de1ecd4720fd80c585919f948f53b83f5f58bfa5642469827eb27", regions: ["main", "dock", "layer"] },
   // The spec adds this state: old files can be ticked while the checkout scan still runs.
   "4-old-files-while-scanning": { sha256: "7729e18d203de1ecd4720fd80c585919f948f53b83f5f58bfa5642469827eb27", regions: ["main", "dock", "layer"], under: SCANNING },
-  // The approved confirm step lies over a Checkouts list with ticks, which this window does not have yet.
-  "5-confirm": { sha256: "7a71a280a7eceb3ce3284ecfd4c57396683bce9c977e0866eadad8da2a5e13c9", regions: ["dock", "layer"] },
+  "5-confirm": { sha256: "7a71a280a7eceb3ce3284ecfd4c57396683bce9c977e0866eadad8da2a5e13c9", regions: ["main", "dock", "layer"] },
   "6-result": { sha256: "7b597d38dea43a1dd7aac9bd45cddd0e44de6cf58efc1b284270c4d8c0a6a1c1", regions: ["main", "dock", "layer"] },
   "7-kept": { sha256: "1d907ca8a5a8b47829713927fcba1d4c0fb6b4b2e9b20e15398d464160652252", regions: ["main", "dock", "layer"] },
-  // The approved file has the agents' advice. Until agents look at a checkout, the window says "Not checked" there.
+  "8-agent-failed": { sha256: "79d0c6b45131e3c8bfa5528ecb34b14871bca84f8e7393cb764810f74955834d", regions: ["main", "dock", "layer"] },
   "9-session-ended": { sha256: "31366dd78ad0c78e283daddae5e792d6f71bc69ff5ff2c80f3eb219f86830d0c", regions: ["main", "dock", "layer"] },
   "10-nothing-to-decide": { sha256: "b3b113d7f15afd22702bf7d9ced0ab169d3fdb64b61a1c8ebfa6f3d97f9cd30c", regions: ["main", "dock", "layer"] },
 };
@@ -32,15 +33,15 @@ const STATES: Record<string, State> = {
 /** A line of either side. A row keeps its cells, because its names are samples. */
 type Line = { kind: "text" | "status" | "tab" | "hint" | "button"; text: string } | { kind: "row"; tick: boolean; cells: string[] };
 
-/** The ticked checkouts of the approved files. This window cannot tick a checkout yet. */
-const LEFT_OUT = {
-  line: (line: Line) => line.kind === "row"
-    ? line.cells.at(-1) === "Checkout you ticked" || line.cells.length === 2 && !SIZE.test(line.cells[1]!)
-    : / were never compared with its repo\.$/.test(line.text),
-  words: [/\d+ checkouts and (?=\d+ old file rows)/, /\d+ checkouts, (?=\d+ old file rows)/, /Agents suggested the \d+ checkouts\. /],
-};
+/** The warning about a partly deleted copy, which no agent looks at yet. */
+const LEFT_OUT = (line: Line) => line.kind === "text" && / were never compared with its repo\.$/.test(line.text);
 
-const ADVICE = /^(Remove|Keep|Not checked)$/;
+const ADVICE = /^(Remove|Keep|Looking|Not checked)$/;
+/** The facts of the detail card in their order, with sample values. */
+const FACTS: [fact: RegExp, sample: string][] = [
+  [/Repo \S+/, "Repo <repo>"], [/Last used \d+ (hour|day)s? ago/, "Last used <age>"], [/Branch \S+/, "Branch <branch>"],
+  [/Compared \S+ at [0-9a-f]{7}/, "Compared <commit>"], [/(Lost if you delete it) \S+ \S+ \d+ more files$/, "$1 <path> <path> <n> more files"],
+];
 const SIZE = /\d+(\.\d+)? [KMGT]?B/;
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
 const samples = (text: string) => clean(text).replace(new RegExp(SIZE, "g"), "<size>").replace(/^\d+ [dh]$/, "<age>").replace(/\d+/g, "<n>");
@@ -51,14 +52,26 @@ function said(word: string, text: string): string {
   return / branch(es)?$/.test(word) ? samples(text).replace(/^\S+/, "<branch>") : samples(text).replace(/^Task \S+/, "Task <name>");
 }
 
+/** The detail card with its samples replaced: the name before its advice, the agent's reason, and the facts. */
+function withoutCardSamples(lines: Line[]): Line[] {
+  const at = lines.findIndex((line, i) => line.kind === "status" && ADVICE.test(line.text) && i > 1);
+  if (at < 1) return lines;
+  const rest = lines.slice(at + 1), end = rest.findIndex(line => line.kind !== "text");
+  let text = clean(rest.slice(0, end).map(line => (line as { text: string }).text).join(" "));
+  if (/^(Remove|Keep)$/.test((lines[at] as { text: string }).text)) text = text.replace(/^.*? (?=Repo )/, "<reason> ");
+  for (const [fact, sample] of FACTS) text = text.replace(fact, sample);
+  return [...lines.slice(0, at - 1), { kind: "text", text: "<name>" }, lines[at]!, { kind: "text", text }, ...rest.slice(end)];
+}
+
 /** The compared form: sample values become their type, and neighboring texts and equal rows become one line. */
 function compared(lines: Line[]): string[] {
   const out: string[] = [];
   let last = "";
-  for (const line of lines) {
+  for (const line of withoutCardSamples(lines)) {
     if (line.kind === "row") {
       const cells = ADVICE.test(line.cells.at(-1)!) ? [...line.cells.slice(0, -1).map(() => "<name>"), "<advice>"]
         : line.cells.length === 3 ? [samples(line.cells[0]!), "<name>", said(line.cells[0]!, line.cells[2]!)]
+        : line.cells.length === 2 && !SIZE.test(line.cells[1]!) ? ["<name>", "<left in it>"]
         : line.cells.map(cell => SIZE.test(cell) || /^\d+ [dh]$/.test(cell) ? samples(cell) : "<name>");
       const row = `row${line.tick ? " with a tick box" : ""}: ${cells.join(" | ")}`;
       if (out.at(-1) !== row) out.push(row);
@@ -129,7 +142,9 @@ function holdsLines(element: Element, layer: boolean): boolean {
 /** State 4 between the progress lines and the counts of state 1. */
 async function approvedUnder(state: State, region: Region): Promise<Line[]> {
   const lines = await approved(state, region);
-  if (!state.under || region !== "main") return lines;
+  if (!state.under) return lines;
+  // No checkout can be ticked before its scan ends.
+  if (region !== "main") return lines.map(line => line.kind === "text" ? { ...line, text: line.text.replace(/\d+ checkouts, /, "") } : line);
   const scanning = await approved({ ...state, sha256: state.under }, region);
   const isTab = (line: Line) => line.kind === "tab";
   const isStatus = (line: Line) => line.kind === "status";
@@ -149,14 +164,13 @@ async function approved(state: State, region: Region): Promise<Line[]> {
   if (verified.exitCode !== 0) throw new Error(verified.stderr.toString());
   const pane = find(parseBody(await Bun.file(file).text()), "pane r")!;
   const part = find(pane, region === "main" ? "body" : region)!;
-  return elements(part).flatMap(child => approvedLines(child, region === "layer")).filter(line => !LEFT_OUT.line(line)).map(line =>
-    line.kind === "row" ? line : { ...line, text: LEFT_OUT.words.reduce((text, words) => text.replace(words, ""), line.text) });
+  return elements(part).flatMap(child => approvedLines(child, region === "layer")).filter(line => !LEFT_OUT(line));
 }
 
 /** Tern's own parts, in document order. */
 const PARTS = [
   ".sf-ov-title", ".sf-text", ".sf-badge", ".kit-tab-label", ".kit-tab-badge", ".sf-tbl-h", ".sf-tbl-row", ".sf-tbl-c",
-  ".sf-card-head", ".sf-item-label", ".sf-item-detail", ".sf-item-value", ".sf-progress", ".sf-btn-label", ".sf-kbd",
+  ".sf-card-head", ".sf-item-label", ".sf-item-detail", ".sf-item-value", ".sf-progress", ".sf-btn-label", ".sf-kbd", ".sf-kv-k", ".sf-kv-v",
 ];
 
 function shown(run: string, region: Region): Line[] {
