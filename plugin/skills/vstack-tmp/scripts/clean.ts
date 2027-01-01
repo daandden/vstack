@@ -173,7 +173,7 @@ if (!values.delete) {
     const [_, kind, name] = row.key;
     const retention = row.flow?.retention;
     return {
-      ...display(row.key, titles, row), ...(kind === "session" ? { session_id: name } : {}),
+      ...display(row.key, titles, row), ...(kind === "session" ? { session_id: name, ...(titles.has(name) ? {} : { untitled: true }) } : {}),
       ...(typeof retention !== "object" ? {} : retention.closed ? { closed: retention.closed } : retention.settled ? { settled: retention.settled } : {}),
       age_days: Math.floor(row.age / DAY), age_seconds: Math.floor(row.age / 1000), size: row.size, snapshot: snapshot(row),
     };
@@ -274,5 +274,4 @@ for (const projectScratch of compact) {
   catch (error) { maintenance_errors.push({ path: projectScratch, reason: (error as Error).message }); }
 }
 await print({ root, deleted, skipped, partial, pruned, maintenance_errors });
-// An open stdin would keep the process alive.
 if (values["await-save"]) process.exit(0);

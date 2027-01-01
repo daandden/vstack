@@ -22,15 +22,17 @@ const SCANS: Record<Kind, (record: RunRecord, run: Run) => Promise<void>> = { ch
 const KINDS = Object.keys(SCANS) as Kind[];
 const AGE = /^(\d+)([hdw]?)$/;
 const OWNER_POLL_MS = 3_000;
-/** The exit code of a delete whose rows were no longer the ones in the list. */
 const REFUSED = 3;
+const ROW = /^\d+$/;
+const LOGIN_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+let standing = "Nothing was scanned and nothing was deleted.";
 
 function usage(message: string): never {
   process.stderr.write(`cleanup-run.ts: ${message}\n${USAGE}\n`);
   process.exit(2);
 }
 
-/** A process of its own session. Closing the window or stopping the agent's command does not end it. An omp that quits still ends the scans it started. */
+/** An omp that quits ends the detached scans it started. */
 function detach(run: Run, job: "scan" | "delete", args: (Kind | number)[]): ChildProcess & { pid: number } {
   const child = spawn(process.execPath, [import.meta.filename, "--home", run.home, job, run.id, ...args.map(String)], {
     cwd: run.home, env: conditions(run), detached: true, stdio: "ignore",
@@ -54,6 +56,16 @@ function requireWindow() {
   if (!ready) throw new Error("the vstack-clean Tern plugin is not ready in this Tern; run /skill:setup-vstack to link it");
 }
 
+/** Starts bun as cleanup.luau does. The PATH is the one that macOS gives an app, because omp's own PATH says nothing about Tern's. */
+function requireBun() {
+  const { HOME, USER, LOGNAME, SHELL } = process.env;
+  const shell = process.platform === "darwin" ? "/bin/zsh" : SHELL || "/bin/sh";
+  const found = Bun.spawnSync([shell, "-lc", 'exec bun "$@"', "vstack-clean", "--version"], {
+    env: { HOME, USER, LOGNAME, SHELL, PATH: LOGIN_PATH }, stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: 30_000,
+  });
+  if (!found.success) throw new Error(`the cleanup window needs bun, and the login shell ${shell} does not find it; add bun to the PATH of that login shell`);
+}
+
 /** The plugin claims this path, which never exists. An open that no plugin claimed fails or reports a file block. */
 function openWindow(run: Run, pane: string) {
   try {
@@ -74,13 +86,11 @@ const hours = (age: string) => {
 
 type View = NonNullable<ReturnType<RunRecord["view"]>>;
 
-/** What the scans and the run's own deletions left, and what waits for the user `where` the window is. */
 function summary({ rows, scans, investigation: investigationOf }: View, where: string): string {
   const count = (accept: (row: View["rows"][number]) => boolean) => rows.filter(accept).length;
   const failed = KINDS.filter(kind => scans[kind]!.state === "failed");
   const { state: investigation, unfinished } = investigationOf;
-  // The end of the investigation gives a reason to a partly deleted copy without a finding.
-  const unjudged = count(row => row.state === "unchecked" && row.package !== undefined && row.reason !== undefined);
+  const unjudged = count(row => row.unjudged && row.state === "unchecked");
   const packed = count(row => row.state === "unchecked" && row.package !== undefined && investigation !== "ready") - unjudged;
   const unchecked = count(({ state }) => state === "unchecked") - packed - unjudged;
   const open = ([["checkout", "checkout"], ["old-file", "old file row"]] as const).flatMap(([kind, one]) => {
@@ -112,17 +122,14 @@ function reopened(view: View, typed: string | undefined) {
   return `The open cleanup is back in the window beside this. ${now}${age}`;
 }
 
-/** The open run after its omp session was checked, or a new one. Two starts at the same moment get the same run. */
 async function takeRun(record: RunRecord, wanted: Run): Promise<Run> {
   for (;;) {
     const last = record.unfinished();
-    // The session that starts cleanup is open itself.
     if (last?.session === wanted.session) record.ownerOpen(last.id, true);
     else if (last) await runIsOpen(record, last, wanted.session);
     const id = record.begin(wanted, KINDS);
     const run = id === undefined ? undefined : record.run(id);
     if (run) return run;
-    // A closed run still deletes its last row.
     if (last) record.settle(last.id);
     await Bun.sleep(200);
   }
@@ -136,6 +143,7 @@ async function start(home: string, typed: string | undefined) {
   const session = process.env.PI_SESSION_ID;
   if (!session) throw new Error("it needs the omp session that starts it, and PI_SESSION_ID is not set");
   requireWindow();
+  requireBun();
 
   const wanted: Run = {
     id: randomBytes(8).toString("hex"), session, age, home, ompHome: home, path: process.env.PATH ?? "", scope: currentScope(), base: null,
@@ -143,11 +151,13 @@ async function start(home: string, typed: string | undefined) {
   const record = openRecord(home);
   const run = await takeRun(record, wanted);
   if (run.id !== wanted.id) {
+    standing = "The open cleanup did not change.";
     openWindow(run, pane);
     record.settle(run.id);
     const view = record.view(run.id);
     const message = view ? reopened(view, typed) : "Another start replaced this cleanup.";
-    process.stdout.write(`${JSON.stringify({ run: run.id, message })}\n`);
+    const unclosed = run.session === session && view?.investigation.state === "open";
+    process.stdout.write(`${JSON.stringify({ run: run.id, message, ...(unclosed ? { unclosed } : {}) })}\n`);
     return;
   }
   try {
@@ -158,7 +168,7 @@ async function start(home: string, typed: string | undefined) {
   }
   await Promise.all(KINDS.map(kind => {
     const scan = detach(run, "scan", [kind]);
-    // The process of the checkout scan also deletes the proven safe checkouts.
+    standing = "The cleanup had already started. Its window shows what it did.";
     const exited = new Promise<void>(done => { scan.once("exit", () => done()); });
     record.scanStarted(run.id, kind, scan.pid);
     return exited;
@@ -173,7 +183,6 @@ async function start(home: string, typed: string | undefined) {
   process.stdout.write(`${JSON.stringify({ run: run.id, message, ...(packages.length ? { packages } : {}) })}\n`);
 }
 
-/** Submits the finding on stdin. Prints why it was refused, so that the investigator can correct it. */
 function submitFinding(record: RunRecord, id: string, row: number) {
   // `Bun.stdin.text()` never ends on a heredoc or a pipe from omp's own shell.
   const input = readFileSync(0, "utf8");
@@ -188,7 +197,6 @@ function submitFinding(record: RunRecord, id: string, row: number) {
   process.exit(1);
 }
 
-/** Compares a partly deleted copy with the repo that the investigator proposes, and prints the copy's new row. */
 async function compareWith(record: RunRecord, id: string, row: number, repository: string) {
   const run = record.run(id);
   try {
@@ -202,7 +210,21 @@ async function compareWith(record: RunRecord, id: string, row: number, repositor
 
 type Command = { do: "tick"; rows: number[]; on: boolean } | { do: "delete"; rows: number[] } | { do: "finish" };
 
-/** The window's connection: one view per line on stdout whenever the run changes, one command per line on stdin. */
+/** Only a whole, known command counts, because a deletion is one of them. */
+function readCommand(line: string): Command | undefined {
+  let sent: { do?: unknown; rows?: unknown; on?: unknown } | null;
+  try {
+    sent = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  if (sent?.do === "finish") return { do: "finish" };
+  const rows = sent?.rows;
+  if (!Array.isArray(rows) || !rows.length || !rows.every(row => Number.isSafeInteger(row) && row > 0)) return undefined;
+  if (sent!.do === "delete") return { do: "delete", rows };
+  return sent!.do === "tick" && typeof sent!.on === "boolean" ? { do: "tick", rows, on: sent!.on } : undefined;
+}
+
 async function follow(record: RunRecord, id: string) {
   const say = (line: object) => { process.stdout.write(`${JSON.stringify(line)}\n`); };
   let shown = "";
@@ -218,7 +240,8 @@ async function follow(record: RunRecord, id: string) {
     // A long list does not fit in the pipe, so the last line has to be taken before the process exits.
     process.stdout.write(`${line}\n`, over ? end : undefined);
   };
-  const obey = (command: Command) => {
+  const obey = (command: Command | undefined) => {
+    if (!command) return say({ refused: "The window sent a command that this cleanup does not know. Nothing was changed." });
     if (command.do === "tick") return record.tick(id, command.rows, command.on);
     if (command.do === "finish") {
       if (!record.finish(id)) say({ refused: "Finish waits until the scans and the deletion are done." });
@@ -226,11 +249,9 @@ async function follow(record: RunRecord, id: string) {
     }
     const refuse = () => say({ refused: "The list changed after you opened the confirm step. Nothing was deleted." });
     const run = record.run(id);
-    if (!run || !command.rows.length) return refuse();
-    // The process that deletes also takes the rows, so no moment exists in which confirmed rows have no process.
+    if (!run) return refuse();
     detach(run, "delete", command.rows).on("exit", code => { if (code === REFUSED) refuse(); });
   };
-  /** Closes the list while its omp session is not open. While omp cannot answer, the list stays as it is. */
   const watchOwner = async (run: Run) => {
     for (;;) {
       await runIsOpen(record, run).then(show, () => {});
@@ -241,7 +262,6 @@ async function follow(record: RunRecord, id: string) {
   let version = -1;
   let ticks = 0;
   const poll = () => {
-    // `version` does not count what this connection writes.
     if (ticks++ % 10 === 0) { record.settle(id); show(); }
     const now = record.version();
     if (now === version) return;
@@ -254,7 +274,7 @@ async function follow(record: RunRecord, id: string) {
   const run = record.run(id);
   if (run) void watchOwner(run);
   for await (const line of createInterface({ input: process.stdin })) {
-    obey(JSON.parse(line) as Command);
+    obey(readCommand(line));
     show();
   }
   process.exit(0);
@@ -269,13 +289,14 @@ try {
 const { values, positionals: [command, id, ...rest] } = parsed;
 const home = resolve(values.home ?? (process.env.HOME || homedir()));
 if ((command === "start") !== (id === undefined) || (command === "scan" ? rest.length !== 1 || !KINDS.includes(rest[0] as Kind)
-  : command === "package" || command === "finding" ? rest.length !== 1 || !/^\d+$/.test(rest[0]!) : command === "compare" ? rest.length !== 2 || !/^\d+$/.test(rest[0]!) : command !== "delete" && rest.length)) usage("wrong arguments");
+  : command === "package" || command === "finding" ? rest.length !== 1 || !ROW.test(rest[0]!) : command === "compare" ? rest.length !== 2 || !ROW.test(rest[0]!)
+  : command === "delete" ? !rest.length || !rest.every(row => ROW.test(row)) : rest.length)) usage("wrong arguments");
 
 if (command === "start") {
   try {
     await start(home, values.age);
   } catch (error) {
-    process.stderr.write(`vstack-clean: ${(error as Error).message}. Nothing was scanned and nothing was deleted.\n`);
+    process.stderr.write(`vstack-clean: ${(error as Error).message}. ${standing}\n`);
     process.exit(1);
   }
 } else if (command === "follow") {

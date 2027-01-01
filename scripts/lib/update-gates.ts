@@ -1,4 +1,3 @@
-
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadRegister } from "./vstack-repo.ts";
@@ -26,11 +25,6 @@ export function run(cmd: string[], cwd: string): string {
 }
 
 
-/**
- * Runs the load smoke on `<root>/plugin` with its output in `out`, and returns the summary.
- * Throws unless every registered skill, agent, and rule loads, the smoke reports no warnings,
- * and, when the manifest lists extensions, every extension tool is present.
- */
 export function loadGate(root: string, out: string, smokeScript = DEFAULT_SMOKE): LoadSmoke {
   return checkLoadSmoke(root, JSON.parse(run([smokeScript, join(root, "plugin"), out], root)));
 }

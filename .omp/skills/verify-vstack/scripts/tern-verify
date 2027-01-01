@@ -15,6 +15,13 @@ case $2 in
 esac
 shift 2
 
+# These point Git, omp, or ovnfs at the user's own repos, checkouts, and sessions.
+for name in $(env | sed -nE 's/^((GIT|OMP|PI|OVNFS)_[A-Za-z0-9_]*)=.*/\1/p'); do unset "$name"; done
+if [ -n "${TERN_VERIFY_HOME:-}" ]; then
+	for name in $(env | sed -nE 's/^(XDG_[A-Za-z0-9_]*)=.*/\1/p'); do unset "$name"; done
+	export OMP_WORKTREE_DIR="$TERN_VERIFY_HOME/.omp/wt" PI_CODING_AGENT_DIR="$TERN_VERIFY_HOME/.omp/agent"
+fi
+
 data=$run/data
 cfg=$data/config
 ctl_sock=$data/ctl.sock

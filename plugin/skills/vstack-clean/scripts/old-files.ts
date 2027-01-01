@@ -7,15 +7,14 @@ const KIND = "old-file";
 
 type Key = { repo_key: string; kind: string; name: string };
 type Listing = {
-  rows: (Key & { label: string; age_seconds: number; size: number; snapshot: string })[];
+  rows: (Key & { label: string; untitled?: true; age_seconds: number; size: number; snapshot: string })[];
   kept_by_reason: { reason: string; count: number; size: number }[];
   withheld: { reason: string; count: number }[];
 };
 type Item = Key & { reason?: string; freed?: number; failed_entries?: Failure[] };
 
 const keyOf = ({ repo_key, kind, name }: Key) => JSON.stringify([repo_key, kind, name]);
-/** The cleaner labels a session without a title with the start of its id. */
-const nameOf = (row: Listing["rows"][number]) => row.kind === "session" && row.name.startsWith(row.label) ? `Session ${row.label}` : row.label;
+const nameOf = (row: Listing["rows"][number]) => row.untitled ? `Session ${row.label}` : row.label;
 
 const command = (run: Run, ...args: string[]) =>
   ["--home", run.home, "--omp-home", run.ompHome, "--witness", run.session, "--older-than", run.age, ...args];

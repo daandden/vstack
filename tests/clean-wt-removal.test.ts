@@ -68,7 +68,7 @@ test.each([
   writeFileSync(source, "TOKEN=2\n");
   const result = remove(...(approve ? ["--approve", path] : []), `${path}=${before.fingerprint}`);
   expect(result).toEqual({
-    removed: [], skipped: [{ path, reason: "it changed since the inventory" }], failed: [],
+    removed: [], skipped: [{ path, reason: "it changed since the inventory", code: "changed" }], failed: [],
   });
   expect(readFileSync(target, "utf8")).toBe("TOKEN=1\n");
   expect(readFileSync(source, "utf8")).toBe("TOKEN=2\n");
@@ -202,15 +202,16 @@ test("dirty work is removed only with --approve, and unique history is never rem
   expect(git(fixture.repo, "rev-parse", "--verify", "refs/heads/wt/wt-dirty")).toMatch(/^[0-9a-f]{40}$/);
 }, 30000);
 
-test("remove refuses a present path that names no checkout, before it removes anything", () => {
+test("remove skips a present path that names no checkout, and continues the batch", () => {
   const path = linkedWorktree("wt-a");
   const c = inventory()[path];
   const unknown = join(fixture.base, "not-a-checkout");
   mkdirSync(unknown);
-  const r = cleanWt(["remove", `${path}=${c.fingerprint}`, `${unknown}=${c.fingerprint}`]);
-  expect(r.code).toBe(2);
-  expect(r.stderr).toContain("is not a checkout");
-  expect(existsSync(path)).toBe(true);
+  expect(remove(`${unknown}=${c.fingerprint}`, `${path}=${c.fingerprint}`)).toEqual({
+    removed: [{ path, method: "git worktree remove" }],
+    skipped: [{ path: unknown, reason: "it is no longer a checkout that omp lists for cleanup" }], failed: [],
+  });
+  expect(existsSync(unknown)).toBe(true);
 });
 
 test("remove requires a new inventory for old-format fingerprints before removing anything", () => {

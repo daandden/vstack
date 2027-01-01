@@ -2,31 +2,21 @@ import type { Subprocess } from "bun";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeExecutable } from "./executable.ts";
+import { ENV } from "./fixture.ts";
 
 type Place = {
-  /** Holds the source repo. */
   dir: string;
-  /** The checkout base. */
   base: string;
-  /** A folder at the front of PATH. */
   bin: string;
-  /** Runs ovnfs against the fixture's own daemon or its stand-in. */
   ovnfs: string;
-  /** Opens an ovnfs checkout and returns its path. */
   open: (source: string, name: string) => string;
 };
 
-/**
- * One checkout per case that cleanup has to tell apart, in linked worktrees, a task sandbox, and ovnfs checkouts.
- * `git` and `ovnfs` on the fixture's PATH make two changes during the removals: the first `git worktree remove` writes
- * into `late-edit`, and the first `ovnfs rm` brings the removed folder of `came-back` back. While
- * the `hold` file exists, a scan stops at the first checkout whose contents it inspects.
- */
 export function cleanupCheckouts({ dir, base, bin, ovnfs, open }: Place) {
   const repo = join(dir, "shop");
   const real = Bun.which("git")!;
   function git(cwd: string, ...args: string[]) {
-    const done = Bun.spawnSync([real, "-c", "user.name=v", "-c", "user.email=v@v", "-c", "maintenance.auto=false", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+    const done = Bun.spawnSync([real, "-c", "user.name=v", "-c", "user.email=v@v", "-c", "maintenance.auto=false", ...args], { cwd, env: ENV, stdout: "pipe", stderr: "pipe" });
     if (done.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${done.stderr}`);
   }
   mkdirSync(base, { recursive: true });
@@ -36,7 +26,6 @@ export function cleanupCheckouts({ dir, base, bin, ovnfs, open }: Place) {
   writeFileSync(join(repo, ".gitignore"), "node_modules/\n");
   git(repo, "add", ".");
   git(repo, "commit", "-q", "-m", "init");
-  // The default branch of the remote has one file that the source repo does not have yet.
   const origin = join(dir, "shop.git");
   git(dir, "clone", "-q", "--bare", repo, origin);
   const push = (name: string) => {
@@ -69,7 +58,6 @@ export function cleanupCheckouts({ dir, base, bin, ovnfs, open }: Place) {
   writeFileSync(join(leftover[0], "README.md"), "changed\n");
   writeFileSync(join(leftover[0], "new.txt"), "draft\n");
   for (const name of ["a.txt", "b.txt"]) writeFileSync(join(leftover[1], name), "notes\n");
-  // Its file is on the remote's default branch, which only the comparison with the repo shows.
   const landed = worktree("landed-draft");
   writeFileSync(join(landed, "landed.txt"), "landed.txt\n");
 
@@ -79,7 +67,6 @@ export function cleanupCheckouts({ dir, base, bin, ovnfs, open }: Place) {
   git(unique[2], "checkout", "-q", "--detach");
   git(unique[2], "commit", "-q", "--allow-empty", "-m", "only here");
 
-  // An ovnfs checkout that is based on a worktree protects it, and its own name keeps it out of cleanup.
   const source = worktree("base-of-review");
   const named = open(source, "review-copy");
 
@@ -112,15 +99,12 @@ ${ovnfs} "$@"`);
 
   return {
     hold, repo, tools, origin, push, landed, safe, cameBack, lateEdit, leftover, unique, source, named, inUse, records,
-    /** Every checkout that cleanup must leave alone. */
     protected: [...leftover, ...unique, source, named, ...Object.values(inUse), ...records].map(path => realpathSync(path)),
-    /** One more leftover checkout with `files` new files. */
     addLeftover(name: string, { source = repo, files = 1 } = {}) {
       git(source, "worktree", "add", "-q", "-b", `feat/${name}`, join(base, name));
       for (let n = 1; n <= files; n++) writeFileSync(join(base, name, `draft-${n}.txt`), "draft\n");
       return join(base, name);
     },
-    /** A task copy of the repo that an interrupted deletion left without its Git data, with `files` added. Returns its mount. */
     addPartlyDeleted(name: string, files: Record<string, string> = {}) {
       const entry = join(base, name), mount = join(entry, "m");
       mkdirSync(entry);

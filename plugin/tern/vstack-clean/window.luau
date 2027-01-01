@@ -36,7 +36,6 @@ tern.route.open(function(request, cx)
 	if home == nil or cx.session:pane(tonumber(caller)) == nil then
 		return nil
 	end
-	-- One window per run: a second start moves it beside the omp that asked. The record keeps the ticks.
 	for _, pane in cx.session:panes() do
 		if pane.block == WINDOW then
 			cx.layout:close(pane.pane)

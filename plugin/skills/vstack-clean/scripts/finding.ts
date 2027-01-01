@@ -1,6 +1,5 @@
 const CATEGORIES = ["source", "configuration", "scratch", "design", "generated-metadata", "other"] as const;
 
-/** What an investigator says about one checkout. */
 export type Finding = {
   repository: string; verdict: string; contents: { category: (typeof CATEGORIES)[number]; detail: string }[];
   integration: { evidence: string } | { gap: string }; classification: string; risk: string;

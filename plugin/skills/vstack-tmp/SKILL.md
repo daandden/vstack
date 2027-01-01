@@ -49,7 +49,7 @@ To explain why cleanup frees nothing, read `kept_by_reason`, which splits `kept`
 
 The user ticks rows in Old files and confirms in the Cleanup window. Eligibility is not consent.
 
-After the user confirms, pass the selected rows' `snapshot` strings to `--delete` with the same home and age. The script rebuilds each row before its first removal and reports deleted, skipped, and partly deleted rows separately. A retired row is skipped when its mark is gone or any file in it changed. After an interruption, list again and get fresh confirmation from the user through the popup or through `ask`. In a Flow, follow `skill://flow-page`'s "Every ask in a Flow" contract. An agent never confirms on its own.
+The Cleanup window runs the deletion. It passes the confirmed rows' `snapshot` strings to `--delete` with the same home and age. The script rebuilds each row before its first removal and reports deleted, skipped, and partly deleted rows separately. A retired row is skipped when its mark is gone or any file in it changed. After an interruption, send the user back to the Cleanup window: they type `/skill:vstack-clean`, read the results there, and confirm what is left.
 
 ## Subagents
 

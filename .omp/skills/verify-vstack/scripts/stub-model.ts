@@ -1,9 +1,3 @@
-// The scripted stub model behind drive.ts and tern-omp.ts: an OpenAI chat-completions server on a free 127.0.0.1 port,
-// registered as stub/stub-model in <home>/.omp/agent/models.yml.
-//
-// Each request it gets is one line of the request log. It answers with the next reply, and with
-// {"text": "stub: no reply left"} after the last one. Omp's own tool-less helper requests spend no reply.
-
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -32,12 +26,10 @@ function helperReply(body: any): Reply | undefined {
 export function serveStubModel(home: string, requestLog: string, script: readonly Reply[] | Script, onTools?: (names: string[]) => void) {
   const { main, agents, capture = {} }: Script = "main" in script ? script : { main: [...script], agents: [] };
   let next = 0;
-  /** How many replies each agent took. An agent without any never started. */
   const taken = agents.map(() => 0);
   const saidBy = (body: any): string => (body?.messages ?? []).map((message: any) => [
     typeof message.content === "string" ? message.content : (message.content ?? []).map((part: any) => part.text ?? "").join("\n"),
   ]).join("\n");
-  /** The main agent's own task call also names every package, so only what a subagent was told first counts. */
   const agentOf = (body: any) => {
     const first = saidBy({ messages: (body?.messages ?? []).filter((message: any) => message.role === "user").slice(0, 1) });
     return agents.findIndex(({ match }) => first.includes(match));

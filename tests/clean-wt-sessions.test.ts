@@ -61,8 +61,7 @@ test("only entries that omp lists are inventoried, and without omp's listing not
   const inv = inventory({ FAKE_OMP_HIDE: "wt-hidden" });
   expect(Object.keys(inv)).toEqual([listed]);
   const r = cleanWt(["remove", `${hidden}=v1:discovery:${"0".repeat(64)}`], { FAKE_OMP_HIDE: "wt-hidden" });
-  expect(r.code).toBe(2);
-  expect(r.stderr).toContain("is not a checkout");
+  expect(r.json).toEqual({ removed: [], skipped: [{ path: hidden, reason: "it is no longer a checkout that omp lists for cleanup" }], failed: [] });
   expect(existsSync(hidden)).toBe(true);
   const failing = inventory({ FAKE_OMP_FAIL: "1" }, true);
   expect(failing[listed].verdict).toBe("uncertain");

@@ -6,7 +6,7 @@
     "Type `/skill:vstack-clean` in Tern to clean up old files in a window beside omp. The window stays open while you work elsewhere. Tick rows, confirm once, and see what happened to each row.",
     "Close the cleanup window or restart Tern and lose nothing. Type `/skill:vstack-clean` again to get the open list back with your ticks. The list closes when the omp session that started it ends.",
     "`/skill:vstack-clean` also scans your omp checkouts. It deletes the proven safe ones without a tick, checks afterwards that they are gone, and shows why every other checkout stays, with the branches that you still have to push.",
-    "At most 5 agents look at the checkouts with leftover work and say remove or keep, with the reason. Checkouts to remove start ticked. Correct the ticks, open a folder to look for yourself, and delete checkouts and old files with one confirm.",
+    "At most 5 agents look at the checkouts with leftover work and say remove or keep, with the reason. Checkouts to remove start ticked. Correct the ticks, open a folder to look for yourself, and delete checkouts and old files with one confirm. A damaged or changed checkout is skipped with its reason, and the others go.",
     "Clean up task copies that lost their Git data in an interrupted deletion. An agent finds the repo, cleanup compares the copy with it, and the confirm step names every file that was never compared.",
     "Use `/skill:vstack-clean` in Tern instead of `/skill:clean-wt` or `/vstack-clean`. The Cleanup window replaces the approval form and popup. An existing Tern plugin link still works."
   ]

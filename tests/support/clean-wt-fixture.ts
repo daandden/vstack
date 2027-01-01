@@ -166,7 +166,7 @@ export function cleanWtFixture() {
     const r = cleanWt(["remove", ...args]);
     expect(r.stderr).toBe("");
     expect(r.code).toBe(0);
-    return r.json as { removed: { path: string; method: string }[]; skipped: { path: string; reason: string }[]; failed: { path: string; error: string }[] };
+    return r.json as { removed: { path: string; method: string }[]; skipped: { path: string; reason: string; code?: string }[]; failed: { path: string; error: string }[] };
   }
 
   function publishDefault(branch: string) {

@@ -8,11 +8,14 @@ import type { HouseStyle } from "../../scripts/lib/house-style.ts";
 
 export const SCRIPT = join(import.meta.dir, "..", "..", "scripts", "check-register.ts");
 
-/** Env for git and the script: no user or system git config, no inherited vstack or Actions settings. */
-export const ENV: Record<string, string> = (() => {
+/** They point a command at the user's repos, checkouts, sessions, ovnfs daemon, or omp configuration. */
+const INHERITED = /^(GIT|VSTACK|GITHUB|OMP|PI|OVNFS|XDG)_/;
+
+/** Env for git and the script: no user or system git config, no inherited omp, ovnfs, vstack or Actions settings. */
+export function fixtureEnv(inherited: Record<string, string | undefined> = process.env): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined || k.startsWith("GIT_") || k.startsWith("VSTACK_") || k.startsWith("GITHUB_") || k === "CI") continue;
+  for (const [k, v] of Object.entries(inherited)) {
+    if (v === undefined || INHERITED.test(k) || k === "CI") continue;
     env[k] = v;
   }
   return {
@@ -25,7 +28,8 @@ export const ENV: Record<string, string> = (() => {
     GIT_COMMITTER_EMAIL: "fixture@example.invalid",
     VSTACK_FLOW_IDLE_SECONDS: "120",
   };
-})();
+}
+export const ENV = fixtureEnv();
 
 export function git(cwd: string, ...args: string[]): string {
   const r = Bun.spawnSync(["git", ...args], { cwd, env: ENV, stdout: "pipe", stderr: "pipe" });

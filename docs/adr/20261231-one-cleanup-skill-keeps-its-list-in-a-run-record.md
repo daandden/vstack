@@ -32,4 +32,5 @@ This amends these decisions:
 - Checkout cleanup works only in Tern with the plugin linked.
 - Cleanup writes no Flow page. The run record holds the last outcome until the next run replaces it.
 - The record keeps the user's ticks, so a row that the user unticked stays unticked when the window opens again. Changed evidence makes a new row, so an old tick never covers it.
+- A closed list opens again, with its ticks, when its omp session is resumed. The user decided this on 2027-01-01. A restart of Tern ends and resumes omp, and the list has to survive it.
 - The run record sits outside `~/.vstack/tmp/`, so cleanup never offers its own record.

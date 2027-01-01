@@ -3,7 +3,6 @@ import { conditions } from "./scope.ts";
 
 const RECHECK_MS = 1_000;
 
-/** Asks omp which of the sessions are open. Async, so that a slow omp never holds up the window. */
 async function heldSessions(run: Run, ids: string[]): Promise<Set<unknown>> {
   const env = { ...conditions(run), HOME: run.ompHome };
   const omp = Bun.which("omp", { PATH: run.path });
@@ -18,12 +17,8 @@ async function heldSessions(run: Run, ids: string[]): Promise<Set<unknown>> {
 }
 
 /**
- * Whether the run is open: the omp session that started it is open now, and nobody finished it. Saves the answer about
- * the session, and the list is closed while the session is not open.
- * A crash of Tern ends the session too, and Tern resumes it under the same id, so the answer can change back.
- * omp also reports nothing held while its own daemon restarts, so one such answer counts only if omp reports the
- * `witness` session as held at the same time. Without a witness, a second answer has to agree.
- * Throws when omp cannot answer, and the run stays as it is.
+ * A crash of Tern ends the omp session, and Tern resumes it under the same id, so the answer can change back.
+ * omp also reports nothing held while its own daemon restarts.
  */
 export async function runIsOpen(record: RunRecord, run: Run, witness?: string): Promise<boolean> {
   const ids = witness ? [run.session, witness] : [run.session];

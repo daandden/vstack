@@ -1,13 +1,3 @@
-// Compares the Cleanup window of an isolated tern-verify run with one approved state: its texts, their order, and the
-// shape of its rows. Sample names and counts, and the omp pane drawn on the left, are not compared.
-//
-//   TERN_VERIFY_HOME=<run>/data/home bun cleanup-design.ts <run> <state>
-//
-// Bring the window into the state first, with at least two rows in every count that the state names. The approved files
-// come from VSTACK_DESIGN_BASELINES or the checkout's ignored .design-baseline/, and each must have its agreed SHA-256.
-// Prints both line lists and exits 1 when they differ.
-// The spec adds the paths below the yellow warning of 5-confirm, which the approved file does not have.
-
 import { join, resolve } from "node:path";
 
 type Region = "main" | "dock" | "layer";
@@ -19,7 +9,6 @@ const STATES: Record<string, State> = {
   "3-checkouts": { sha256: "d5f88fc4cdfc50636288d96ed155474b524645aa2b6f0a501290b4d486606906", regions: ["main", "dock", "layer"] },
   "1-scanning": { sha256: SCANNING, regions: ["main", "dock", "layer"] },
   "4-old-files": { sha256: "7729e18d203de1ecd4720fd80c585919f948f53b83f5f58bfa5642469827eb27", regions: ["main", "dock", "layer"] },
-  // The spec adds this state: old files can be ticked while the checkout scan still runs.
   "4-old-files-while-scanning": { sha256: "7729e18d203de1ecd4720fd80c585919f948f53b83f5f58bfa5642469827eb27", regions: ["main", "dock", "layer"], under: SCANNING },
   "5-confirm": { sha256: "7a71a280a7eceb3ce3284ecfd4c57396683bce9c977e0866eadad8da2a5e13c9", regions: ["main", "dock", "layer"] },
   "6-result": { sha256: "7b597d38dea43a1dd7aac9bd45cddd0e44de6cf58efc1b284270c4d8c0a6a1c1", regions: ["main", "dock", "layer"] },
@@ -29,14 +18,11 @@ const STATES: Record<string, State> = {
   "10-nothing-to-decide": { sha256: "b3b113d7f15afd22702bf7d9ced0ab169d3fdb64b61a1c8ebfa6f3d97f9cd30c", regions: ["main", "dock", "layer"] },
 };
 
-/** A line of either side. A row keeps its cells, because its names are samples. */
 type Line = { kind: "text" | "status" | "tab" | "hint" | "button"; text: string } | { kind: "row"; tick: boolean; cells: string[] };
 
-/** A path below the warning about files that were never compared. */
 const ADDED = (line: Line) => line.kind === "text" && /^\S.*, \d+ files?, \d+(\.\d+)? [KMGT]?B$/.test(clean(line.text));
 
 const ADVICE = /^(Remove|Keep|Looking|Not checked)$/;
-/** The facts of the detail card in their order, with sample values. */
 const FACTS: [fact: RegExp, sample: string][] = [
   [/Repo \S+/, "Repo <repo>"], [/Last used \d+ (hour|day)s? ago/, "Last used <age>"], [/Branch \S+/, "Branch <branch>"],
   [/Compared \S+ at [0-9a-f]{7}/, "Compared <commit>"], [/(Lost if you delete it) \S+ \S+ \d+ more files$/, "$1 <path> <path> <n> more files"],
@@ -45,13 +31,11 @@ const SIZE = /\d+(\.\d+)? [KMGT]?B/;
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
 const samples = (text: string) => clean(text).replace(new RegExp(SIZE, "g"), "<size>").replace(/ files in \S+ were never/, " files in <name> were never").replace(/^\d+ [dh]$/, "<age>").replace(/\d+/g, "<n>");
 
-/** What the last cell of a result or kept row says, without its sample names. */
 function said(word: string, text: string): string {
   if (word === "Skipped") return "<reason>";
   return / branch(es)?$/.test(word) ? samples(text).replace(/^\S+/, "<branch>") : samples(text).replace(/^Task \S+/, "Task <name>");
 }
 
-/** The detail card with its samples replaced: the name before its advice, the agent's reason, and the facts. */
 function withoutCardSamples(lines: Line[]): Line[] {
   const at = lines.findIndex((line, i) => line.kind === "status" && ADVICE.test(line.text) && i > 1);
   if (at < 1) return lines;
@@ -62,7 +46,6 @@ function withoutCardSamples(lines: Line[]): Line[] {
   return [...lines.slice(0, at - 1), { kind: "text", text: "<name>" }, lines[at]!, { kind: "text", text }, ...rest.slice(end)];
 }
 
-/** The compared form: sample values become their type, and neighboring texts and equal rows become one line. */
 function compared(lines: Line[]): string[] {
   const out: string[] = [];
   let last = "";
@@ -126,7 +109,6 @@ function approvedLines(element: Element, layer: boolean): Line[] {
   const kind = element.classes.map(name => KINDS[name]).find(Boolean);
   if (kind) return [{ kind, text: clean(spaced(element)) }];
   const inner = elements(element);
-  // In the confirm step a row is a name with its project, and a value.
   const sheetRow = layer && inner.length === 2 && typeof inner[0]!.children[0] === "string" && elements(inner[0]!).length === 1;
   if (sheetRow || element.classes.some(name => ROWS.includes(name))) {
     return [{ kind: "row", tick: !!element.tick && element.tick !== "none", cells: inner.filter(cell => !cell.classes.includes("tk")).map(cell => clean(textOf(cell))) }];
@@ -138,11 +120,9 @@ function holdsLines(element: Element, layer: boolean): boolean {
   return approvedLines(element, layer).some(line => line.kind !== "text") || elements(element).some(child => holdsLines(child, layer));
 }
 
-/** State 4 between the progress lines and the counts of state 1. */
 async function approvedUnder(state: State, region: Region): Promise<Line[]> {
   const lines = await approved(state, region);
   if (!state.under) return lines;
-  // No checkout can be ticked before its scan ends.
   if (region !== "main") return lines.map(line => line.kind === "text" ? { ...line, text: line.text.replace(/\d+ checkouts, /, "") } : line);
   const scanning = await approved({ ...state, sha256: state.under }, region);
   const isTab = (line: Line) => line.kind === "tab";
@@ -166,7 +146,6 @@ async function approved(state: State, region: Region): Promise<Line[]> {
   return elements(part).flatMap(child => approvedLines(child, region === "layer"));
 }
 
-/** Tern's own parts, in document order. */
 const PARTS = [
   ".sf-ov-title", ".sf-text", ".sf-badge", ".kit-tab-label", ".kit-tab-badge", ".sf-tbl-h", ".sf-tbl-row", ".sf-tbl-c",
   ".sf-card-head", ".sf-item-label", ".sf-item-detail", ".sf-item-value", ".sf-progress", ".sf-btn-label", ".sf-kbd", ".sf-kv-k", ".sf-kv-v",
@@ -192,7 +171,6 @@ function shown(run: string, region: Region): Line[] {
     else if (has("sf-text") && /^(Space|↑↓|Tab|a|⏎|o) [a-z]/.test(clean(text)) && region === "main") lines.push({ kind: "hint", text });
     else lines.push({ kind: "text", text });
   }
-  // A group without visible rows takes the cursor on its heading, which is a table row of one cell.
   return lines.map(line => line.kind === "row" && line.cells.length === 1 ? { kind: "text", text: line.cells[0]! } : line);
 }
 

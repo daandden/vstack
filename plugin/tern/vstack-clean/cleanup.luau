@@ -1,11 +1,8 @@
--- The Cleanup window. The Cleanup run owns every row and tick. This block owns the cursor and the open confirm step.
-
 local ui = tern.ui
 
 local CLEANUP = tern.plugin.dir .. "/../../skills/vstack-clean/scripts/cleanup-run.ts"
 local SHELL = if tern.runtime.os == "macos" then "/bin/zsh" else (tern.getenv("SHELL") or "/bin/sh")
 
--- The lists in tab order.
 local LISTS = {
 	{ id = "checkout", label = "Checkouts" },
 	{ id = "old-file", label = "Old files" },
@@ -59,19 +56,16 @@ local function since_text(started)
 	return "Started " .. (if seconds < 60 then seconds .. " s" else seconds // 60 .. " min") .. " ago"
 end
 
--- A project's Scratch folder is its name and six hex digits. The row's tooltip shows the whole name.
 local function project_name(item)
 	return (string.gsub(item.project, "%-%x%x%x%x%x%x$", ""))
 end
 
--- What the skill's first two lists scan, in the order of their progress lines.
 local SCANS = { { kind = "checkout", label = "Checkouts", name = "checkout" }, { kind = "old-file", label = "Old files", name = "old file" } }
 
 local function row(children, props)
 	return ui.node("row", props, children)
 end
 
--- What the view says, sorted for drawing.
 local function digest(view)
 	local d = {
 		open = {}, ticked = {}, files = {}, files_size = 0, checkouts = {}, unchecked = {}, by_state = {}, freed = 0, kept = 0, total = { checkout = 0, ["old-file"] = 0 },
@@ -121,7 +115,6 @@ local function digest(view)
 		d.running = d.running or scan.state == "running"
 		d.failed = d.failed or scan.state == "failed"
 	end
-	-- The run deletes the proven safe checkouts itself.
 	d.clearing = d.safe_done < d.safe_size
 	local investigation = view.investigation
 	d.comparing = investigation.state == "comparing"
@@ -129,7 +122,6 @@ local function digest(view)
 	return d
 end
 
--- What a leftover checkout says under "Agent says", and its tone.
 local function advice(view, d, item)
 	local state = view.investigation.state
 	if item.advice then
@@ -142,7 +134,6 @@ local function advice(view, d, item)
 	return "Not checked", "error"
 end
 
--- "4 checkouts, 2 old file rows"
 local function kinds_text(items, joint)
 	local files = 0
 	for _, item in items do
@@ -186,12 +177,10 @@ local function phase(state)
 	return if view.batch > 0 then "result" else "done"
 end
 
--- One failed scan does not stop work on the other list.
 local function can_tick(state, now)
 	return (now == "waiting" or now == "failed" or now == "looking") and #state.digest.open > 0
 end
 
--- The run refuses Finish while one of its processes works. A closed list does not wait for its scans.
 local function busy(state)
 	local view, d = state.view, state.digest
 	return d == nil or d.clearing or d.comparing or view.deleting or (d.running and not view.ended)
@@ -238,7 +227,27 @@ local function headline(state, now)
 	return text, if text == "Done" then "success" else "warning"
 end
 
--- The tab dot. Tern shows working, blocked, done, and error in their own colors.
+local function mark_left(state)
+	local view = state.view
+	if view.deleting or state.left.batch == view.batch then
+		return
+	end
+	local rows = {}
+	for _, item in state.digest.open do
+		rows[tostring(item.id)] = true
+	end
+	state.left = { batch = view.batch, rows = rows }
+end
+
+local function has_new_rows(state)
+	for _, item in state.digest.open do
+		if not state.left.rows[tostring(item.id)] then
+			return true
+		end
+	end
+	return false
+end
+
 local function report_status(state)
 	local now = phase(state)
 	local status, opts
@@ -248,7 +257,7 @@ local function report_status(state)
 		status, opts = "working", { msg = if state.digest.running then "Scanning" elseif state.digest.clearing then "Deleting" else "Comparing" }
 	elseif now == "result" and state.digest.looking > 0 then
 		status, opts = "working", { msg = plural(state.digest.looking, "agent") .. " looking" }
-	elseif now == "waiting" then
+	elseif now == "waiting" or (now == "result" and has_new_rows(state)) then
 		status, opts = "blocked", { msg = kinds_text(state.digest.open, " and ") .. " to decide", kind = "question" }
 	elseif now == "failed" or now == "stopped" or now == "ended" then
 		status, opts = "error", { msg = headline(state, now) }
@@ -298,7 +307,6 @@ local function progress_rows(state, now)
 		if now == "deleting" and scan.kind == "old-file" then
 			table.insert(rows, progress_row(scan.label, d.batch_done, d.batch_size))
 		elseif d and d.running and scan.kind == "checkout" and seen.state == "done" then
-			-- The comparison of the leftover checkouts goes on with the scan's counter.
 			table.insert(rows, progress_row(scan.label, d.total.checkout, d.total.checkout))
 		elseif d == nil or d.running then
 			table.insert(rows, progress_row(scan.label, seen.done or 0, seen.total))
@@ -340,7 +348,6 @@ local function hints(entries)
 	return ui.node("row", { key = "hints", gap = "lg", wrap = true }, children)
 end
 
--- From this width in cells the table of checkouts also shows the repo and the last use.
 local WIDE = 110
 
 local TICK = { "Space", "tick", "tick" }
@@ -357,8 +364,6 @@ local function empty(title, note)
 	})
 end
 
--- The key of the selected row in the list that shows, among `ids`. The cursor stays on its row when findings sort the
--- list again.
 local function cursor(state, ids)
 	local at = table.find(ids, state.picked[state.list] or "") or math.clamp(state.cursors[state.list] or 1, 1, math.max(1, #ids))
 	state.cursors[state.list] = at
@@ -374,7 +379,6 @@ local function tick_box(item)
 	} }
 end
 
--- A closed list has no tick boxes, because none of its rows can be deleted.
 local function old_files(state)
 	local closed = state.view.ended
 	local ids, rows = {}, {}
@@ -410,13 +414,12 @@ local function old_files(state)
 	}
 end
 
--- What the detail card says about a checkout without a finding.
 local function unjudged(view, item, word)
 	if word == "Looking" then
 		return "An agent is checking if this work exists elsewhere. If it says remove, this row is ticked for you."
 	elseif word == "Waiting" then
 		return "Cleanup compares the leftover checkouts with their repos first. Then an agent looks at this one."
-	elseif item.package and item.reason then
+	elseif item.unjudged then
 		return "No agent could judge this copy, so it stays and cannot be ticked.", item.reason
 	elseif item.package then
 		return "The agent stopped before it finished this checkout, so it stays and cannot be ticked.",
@@ -425,7 +428,6 @@ local function unjudged(view, item, word)
 	return "No agent has looked at this checkout, so it stays and cannot be ticked.", item.reason
 end
 
--- Two facts side by side, or below each other in a narrow pane.
 local function facts_row(key, left, right)
 	local pairs_shown = {}
 	for _, fact in { left, right } do
@@ -436,7 +438,6 @@ local function facts_row(key, left, right)
 	return if #pairs_shown > 0 then ui.node("row", { key = key, gap = "md", wrap = true }, pairs_shown) else nil
 end
 
--- "node_modules, 41 files, 3.2 MB" for each part that no comparison has read.
 local function uncompared_list(item)
 	local lines = {}
 	for _, part in item.uncompared do
@@ -496,7 +497,6 @@ local function detail_card(state, item)
 	return ui.node("card", { key = "detail", head = { ui.span(item.name, "strong") }, ["end"] = "main.detail.end" }, children)
 end
 
--- The leftover checkouts. A row gets its tick box with its finding. A closed list has no tick box and no detail card.
 local function checkouts(state)
 	local view, d = state.view, state.digest
 	local ids, rows = {}, {}
@@ -535,8 +535,6 @@ local function checkouts(state)
 	return children
 end
 
--- One heading and table per group, with one cursor over all of them. A group can fold: `fold` is its key, `more` counts
--- the rows that it hides, and a group without visible rows takes the cursor on its heading.
 local function groups(state, list, keys)
 	local ids, children = {}, {}
 	state.folds = {}
@@ -551,7 +549,6 @@ local function groups(state, list, keys)
 		end
 	end
 	if state.fold_at then
-		-- The group that opened or closed keeps the cursor.
 		for at, id in ids do
 			if state.folds[id] == state.fold_at then
 				state.cursors[state.list], state.picked[state.list] = at, id
@@ -564,7 +561,6 @@ local function groups(state, list, keys)
 	for _, group in list do
 		local spans = {
 			ui.span(group.label, "strong"),
-			-- A table cell drops plain spaces at the edge of a span.
 			ui.span("\u{A0}\u{A0}" .. group.count, "muted"),
 			ui.span(if group.note then "\u{A0}\u{A0}" .. group.note else "", "muted"),
 		}
@@ -596,7 +592,6 @@ local function groups(state, list, keys)
 	return children
 end
 
--- What a settled row says, and the longer text of its tooltip.
 local function result_note(item)
 	if item.kind == "checkout" then
 		local note = if item.state ~= "deleted" then item.reason
@@ -623,7 +618,6 @@ local function deleted(state)
 		for _, item in state.digest.by_state[result.state] do
 			local note, title = result_note(item)
 			if item.automatic then
-				-- Nobody ticked it, and a failed removal can leave a part of it.
 				about = if result.state == "skipped" then "Not deleted, so it stayed" elseif result.state == "failed" then "It could not be deleted" else about
 			end
 			table.insert(rows, {
@@ -650,7 +644,6 @@ local function deleted(state)
 	return groups(state, list)
 end
 
--- Reasons that a closed group names, for one row and for several. It counts the others together.
 local SHORT = {
 	["Not old enough to delete"] = { "too new", "too new" },
 	["Open Flow"] = { "open Flow", "open Flows" },
@@ -680,7 +673,6 @@ local KEPT = {
 	{ state = "withheld", label = "Not safe to judge" },
 	{ state = "kept", label = "Old files" },
 }
--- A closed group of checkouts shows this many of them.
 local SHOWN = 2
 
 local function kept(state)
@@ -725,7 +717,6 @@ local function kept(state)
 	return groups(state, list, { MOVE, OPEN, NEXT })
 end
 
--- The scan ends with the omp that started it.
 local function scan_failed(state, scan)
 	if state.view.ended then
 		return empty("The " .. scan.name .. " scan did not finish")
@@ -745,7 +736,6 @@ local function nothing_left(d)
 	return empty("Nothing left to decide", table.concat(parts, " "))
 end
 
--- The list of one scan. The other scan can still run, or have failed.
 local function scanned(state, scan)
 	local d = state.digest
 	local at = if state.view then state.view.scans[scan.kind].state else "running"
@@ -855,7 +845,6 @@ local function dock_view(state, now)
 	return line(note(""), { finish })
 end
 
--- Which of the checkouts in the confirm step the agents suggested. The rows against their advice say so themselves.
 local function suggested_text(items)
 	local checkouts, suggested = 0, 0
 	for _, item in items do
@@ -933,7 +922,6 @@ local function show_list(state, step)
 	end
 end
 
--- The file manager and not a pane, because a shell in the folder would count as a user of the checkout.
 local function open_folder(state, item)
 	tern.process.run({ if tern.runtime.os == "macos" then "/usr/bin/open" else "xdg-open", item.path }, function(result)
 		if result.status ~= 0 then
@@ -951,7 +939,6 @@ local function row_of(items, id)
 	return nil
 end
 
--- Every action has a key and a click. Both end here.
 local function act(state, action, id)
 	local now = phase(state)
 	if state.confirm then
@@ -1016,7 +1003,6 @@ local function clock(state)
 	end)
 end
 
--- A comparison gives a partly deleted copy a new row. The cursor stays on the copy.
 local function follow_replaced(state, rows)
 	local at = state.digest and row_of(state.digest.checkouts, state.picked.checkout)
 	if at and not row_of(rows, state.picked.checkout) then
@@ -1042,6 +1028,7 @@ local function receive(state, line)
 		end
 		follow_replaced(state, message.rows)
 		state.view, state.digest = message, digest(message)
+		mark_left(state)
 	end
 	report_status(state)
 	state.cx:render()
@@ -1071,6 +1058,7 @@ tern.block.define("window", {
 		local state = {
 			cx = cx, home = args[1], run = args[2], list = if saved then saved.list else LISTS[1].id,
 			cursors = if saved and saved.cursors then saved.cursors else {}, picked = if saved and saved.picked then saved.picked else {}, ids = {}, folds = {}, opened = {},
+			left = if saved and saved.left then saved.left else { batch = 0, rows = {} },
 		}
 		connect(state)
 		report_status(state)
@@ -1129,7 +1117,7 @@ tern.block.define("window", {
 	end,
 
 	save = function(state)
-		return { list = state.list, cursors = state.cursors, picked = state.picked }
+		return { list = state.list, cursors = state.cursors, picked = state.picked, left = state.left }
 	end,
 
 	unmount = function(state, _cx)

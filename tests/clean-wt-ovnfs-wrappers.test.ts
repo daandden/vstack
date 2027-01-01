@@ -174,7 +174,6 @@ test.each([
   expect(rmCalls()).toHaveLength(1);
 });
 
-/** Runs `action` in a shell right after the fixture ovnfs completes `rm`, before the checkout cleaner checks the wrapper. */
 function afterOvnfsRm(action: string) {
   writeExecutable(join(fixture.dir, "bin", "ovnfs"), "sh", `
 bun ${quote(FAKE_OVNFS)} "$@"
@@ -267,16 +266,16 @@ function verify(discovery: ReturnType<typeof cleanWt>) {
 }
 
 test.each([
-  ["ovnfs refuses removal", { FAKE_OVNFS_UNSUPPORTED_RM_FLAGS: "1" }, "fixture: unknown flag --force"],
-  ["ovnfs still lists the checkout", "listing", "ovnfs removal could not be verified"],
-] as const)("when %s, the checkout fails, its wrapper stays untouched, and both still count once", (_, env, error) => {
+  ["ovnfs refuses removal", { FAKE_OVNFS_UNSUPPORTED_RM_FLAGS: "1" }, { error: "fixture: unknown flag --force", intact: true }],
+  ["ovnfs still lists the checkout", "listing", { error: "ovnfs removal could not be verified" }],
+] as const)("when %s, the checkout fails, its wrapper stays untouched, and both still count once", (_, env, failure) => {
   const path = ovnfsCheckout(NAME);
   const entry = wrapper(ORDINARY, LINK);
   const discovery = cleanWt(["inventory"]);
   const [record] = discovery.json.checkouts;
   const listing = readFileSync(join(fixture.ovnfsRoot, "checkouts.json"), "utf8");
   const out = cleanWt(["remove", `${path}=${record.fingerprint}`], env === "listing" ? { FAKE_OVNFS_LISTING: JSON.stringify({ checkouts: JSON.parse(listing), snapshots: [] }) } : env);
-  expect(out.json).toEqual({ removed: [], skipped: [], failed: [{ path, error }] });
+  expect(out.json).toEqual({ removed: [], skipped: [], failed: [{ path, ...failure }] });
   expect(contents(entry)).toEqual([OWNER, RECORD]);
   expect(rmCalls()).toHaveLength(1);
   const after = rows();

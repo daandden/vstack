@@ -4,10 +4,9 @@ import { conditions } from "./scope.ts";
 
 type Report<Item> = { phase: "scan"; done: number; total: number } | { phase: "checkout"; stage: string } | { phase: "result"; outcome: string; item: Item };
 
-/**
- * Runs a cleaner under the scan's conditions. `onReport` finishes before an `--await-save` cleaner continues past a
- * result. If it returns false, the cleaner stops there.
- */
+/** Both cleaners exit with 2 when they refuse a request, before they touch anything. */
+class Refused extends Error {}
+
 export async function runCleaner<Output, Item = never>(
   run: Run, script: string, args: string[], onReport: (report: Report<Item>) => void | Promise<boolean> = () => {},
 ): Promise<Output> {
@@ -34,15 +33,10 @@ export async function runCleaner<Output, Item = never>(
     if (rest) said.push(rest);
   })();
   const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited, reports]);
-  if (code !== 0) throw new Error(said.join("\n").trim() || `the cleaner stopped (${child.signalCode ?? `exit ${code}`})`);
+  if (code !== 0) throw new (code === 2 ? Refused : Error)(said.join("\n").trim() || `the cleaner stopped (${child.signalCode ?? `exit ${code}`})`);
   return JSON.parse(stdout) as Output;
 }
 
-/**
- * Deletes the rows in order. The cleaner rechecks each one, and it starts a row only after the result before it is
- * saved. Each row also needs an open run. Rows that never started are not deleted later: see `reopen`.
- * `read` names the row of an outcome and its result. "removed" leaves the result to the pass after the batch.
- */
 export async function deleteRows<Output, Item>(
   record: RunRecord, run: Run, rows: Confirmed[], script: string, args: string[],
   read: (outcome: string, item: Item) => { key: string; result: Result | "removed" },
@@ -78,12 +72,11 @@ export async function deleteRows<Output, Item>(
         settle(key, result);
         return startNext();
       });
-      for (const key of [...waiting.keys()]) settle(key, { state: "failed", reason: "The cleaner reported no result for it." });
+      for (const key of [...waiting.keys()]) settle(key, { state: "unknown", reason: "The cleaner reported no result for it." });
     }
   } catch (error) {
-    // A cleaner that stops without a result can have removed part of the row.
     const [current] = waiting.keys();
-    if (current !== undefined && !stopped) settle(current, { state: "unknown", reason: (error as Error).message });
+    if (current !== undefined && !stopped) settle(current, { state: error instanceof Refused ? "failed" : "unknown", reason: (error as Error).message });
   }
   record.reopen([...waiting.values()]);
   return output;

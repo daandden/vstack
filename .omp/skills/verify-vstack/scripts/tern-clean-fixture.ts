@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { cleanupCheckouts } from "../../../../tests/support/cleanup-checkouts.ts";
+import { fixtureEnv } from "../../../../tests/support/fixture.ts";
 import { holdSessionLease, installFakeOmp, installFixtureLsof, stopSessionLeaseHolders } from "../../../../tests/support/session-lease-holder.ts";
 import { legacyFlowFixture, legacyFlow } from "../../../../tests/support/flow-store.ts";
 
@@ -19,7 +20,7 @@ const PARTIAL = "019ac003-0000-7000-8000-000000000004";
 const bun = process.execPath;
 const project = join(data, "project");
 function exec(argv: string[], cwd = data) {
-  const p = Bun.spawnSync(argv, { cwd, env: { ...process.env, HOME: join(data, "driver-home"), VSTACK_FLOW_HOST: "off" }, stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync(argv, { cwd, env: { ...fixtureEnv(), HOME: join(data, "driver-home"), VSTACK_FLOW_HOST: "off" }, stdout: "pipe", stderr: "pipe" });
   if (p.exitCode !== 0) throw new Error(p.stderr.toString() || `exit ${p.exitCode}`);
   return p.stdout.toString();
 }
@@ -43,7 +44,6 @@ for (const [session, title, kinds] of [
     `${JSON.stringify({ type: "title", title })}\n${JSON.stringify({ type: "session", id: session, cwd: project })}\n`, 25);
 }
 file(join(scratch, "to-tickets/native-fixture/approved.json"), "{}\n", 20);
-// Kept rows, at least two for each reason that the window names.
 for (const name of ["fresh-one", "fresh-two"]) file(join(scratch, "to-tickets", name, "approved.json"), "{}\n", 1);
 mkdirSync(join(scratch, "to-tickets/empty-fixture"));
 mkdirSync(project);
@@ -64,6 +64,7 @@ installFakeOmp(bin);
 const fault = join(checkout, "tests/support/cleanup-fault.ts");
 writeFileSync(join(bin, "bun"), `#!/bin/sh
 set -eu
+if [ "$*" = --version ]; then exec ${quote(bun)} --version; fi
 if [ "\${2:-}" != --home ] || [ "\${3:-}" != ${qHome} ]; then
   echo 'cleanup fixture refuses to run on a different home' >&2; exit 20
 fi
@@ -78,10 +79,8 @@ exec ${quote(bun)} "$@"
 writeFileSync(join(home, ".zprofile"), `export PATH=${quote(`${bin}:${dirname(bun)}:/usr/bin:/bin:/usr/sbin:/sbin`)}\n`);
 const holder = await holdSessionLease(WITNESS, { home });
 
-// Checkouts beside the old files, with an ovnfs daemon of this run only. Tern's own environment does not name that daemon.
 mkdirSync(join(data, "omp-bin"));
 for (const dir of [bin, join(data, "omp-bin")]) installFixtureLsof(dir, data);
-// While this file exists, an old-file listing stops where it asks for leases, which is after its first progress.
 const holdFiles = join(bin, "hold-old-files"), omp = readFileSync(join(bin, "omp"), "utf8");
 writeFileSync(join(bin, "omp"), omp.replace("exec ", `case "$*" in "session lease"*)
   while [ -e ${quote(holdFiles)} ] && ps -o command= -p "$PPID" | grep -q vstack-tmp/scripts/clean.ts; do sleep 0.05; done;;
@@ -90,10 +89,18 @@ exec `));
 const ovnfs = Bun.which("ovnfs")!;
 const daemon = { OVNFS_STATE: join(data, "ov/s"), OVNFS_MOUNT: join(data, "ov/m") };
 function ovnfsJson(...args: string[]) {
-  const p = Bun.spawnSync([ovnfs, "--json", "--state", daemon.OVNFS_STATE, "--mount", daemon.OVNFS_MOUNT, ...args], { cwd: data, env: { ...process.env, HOME: home }, stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync([ovnfs, "--json", "--state", daemon.OVNFS_STATE, "--mount", daemon.OVNFS_MOUNT, ...args], { cwd: data, env: { ...fixtureEnv(), HOME: home }, stdout: "pipe", stderr: "pipe" });
   if (p.exitCode !== 0) throw new Error(`ovnfs ${args.join(" ")}: ${p.stderr}${p.stdout}`);
   return p.stdout.toString();
 }
+// Tern gives a pane the user's login environment, so this pins what a run reads from it.
+writeFileSync(join(bin, "cleanup"), `#!/bin/sh
+witness=\${WITNESS:-${WITNESS}}
+for name in $(env | sed -nE 's/^((GIT|OMP|PI|OVNFS|XDG)_[A-Za-z0-9_]*)=.*/\\1/p'); do unset "$name"; done
+export HOME=${qHome} PATH=${quote(`${bin}:${[bun, ovnfs, Bun.which("tern")!].map(dirname).join(":")}:/usr/bin:/bin:/usr/sbin:/sbin`)} PI_SESSION_ID="$witness"
+export OMP_WORKTREE_DIR=${quote(join(home, ".omp/wt"))} PI_CODING_AGENT_DIR=${quote(join(home, ".omp/agent"))} OVNFS_STATE=${quote(daemon.OVNFS_STATE)} OVNFS_MOUNT=${quote(daemon.OVNFS_MOUNT)}
+exec ${quote(bun)} ${quote(join(checkout, "plugin/skills/vstack-clean/scripts/cleanup-run.ts"))} --home ${qHome} "$@"
+`, { mode: 0o755 });
 mkdirSync(join(data, "ov"));
 ovnfsJson("start");
 const status = JSON.parse(ovnfsJson("status"));
@@ -104,9 +111,6 @@ const checkouts = cleanupCheckouts({
   dir: data, base: join(home, ".omp/wt"), bin, ovnfs: quote(ovnfs),
   open: (source, name) => JSON.parse(ovnfsJson("new", source, "--name", name)).checkout.path,
 });
-// Seven leftover checkouts of two repos, so that 5 agents have work and two of them have two checkouts. One is a partly
-// deleted copy with three generated files. The ovnfs one can only be deleted with the daemon of this run, which Tern's
-// own environment does not name.
 const leftovers = [
   ...checkouts.leftover, checkouts.addLeftover("sync-cache", { files: 5 }),
   ...["port-scan", "menu-icons"].map(name => checkouts.addLeftover(name, { source: checkouts.tools, files: 3 })),

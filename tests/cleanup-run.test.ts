@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Subprocess } from "bun";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { cleanupCheckouts } from "./support/cleanup-checkouts.ts";
 import { writeExecutable } from "./support/executable.ts";
-import { ENV as BASE_ENV, git } from "./support/fixture.ts";
+import { fixtureEnv, git } from "./support/fixture.ts";
 import { FAKE_OMP, holdSessionLease, installFakeOmp, installFixtureLsof, stopSessionLeaseHolders } from "./support/session-lease-holder.ts";
 
 const SKILLS = join(import.meta.dir, "..", "plugin", "skills");
@@ -50,7 +51,6 @@ beforeEach(async () => {
   const bin = join(dir, "bin");
   installFakeOmp(bin);
   installFixtureLsof(bin, dir);
-  // Without this stand-in a scan would reach the real ovnfs daemon of the user who runs the tests.
   mkdirSync(join(dir, "ovnfs"));
   writeExecutable(join(bin, "ovnfs"), "sh", `exec ${OVNFS} "$@"`);
   const archive = join(home, ".omp", "agent", "sessions", "project", `2026-12-01T00-00-00-000Z_${WITNESS}.jsonl`);
@@ -62,13 +62,20 @@ beforeEach(async () => {
 if [ "$1" = plugin ]; then printf '%s' "$FAKE_TERN_PLUGINS"; exit 0; fi
 if [ -n "$FAKE_TERN_OPEN_FAILS" ]; then echo 'tern open: no window' >&2; exit 1; fi
 printf '{"blocks":[]}'`);
-  env = {
-    ...BASE_ENV, PATH: `${bin}:${BASE_ENV.PATH}`, HOME: home, PI_SESSION_ID: WITNESS, TERN_PANE: "7",
+  for (const profile of [".zprofile", ".profile"]) writeFileSync(join(home, profile), `export PATH='${dirname(process.execPath)}':"$PATH"\n`);
+  env = runEnv(process.env);
+  witness = await holdSessionLease(WITNESS, { home });
+});
+/** Without the two folders, a run would scan the user's own checkouts and delete the safe ones. */
+function runEnv(inherited: Record<string, string | undefined>): Record<string, string> {
+  const base = fixtureEnv(inherited), bin = join(dir, "bin");
+  return {
+    ...base, PATH: `${bin}:${base.PATH}`, HOME: home, SHELL: "/bin/sh", PI_SESSION_ID: WITNESS, TERN_PANE: "7",
+    OMP_WORKTREE_DIR: join(home, ".omp", "wt"), PI_CODING_AGENT_DIR: join(home, ".omp", "agent"),
     TERN_EXE: join(bin, "tern"), FAKE_TERN_PLUGINS: JSON.stringify({ plugins: READY }), FAKE_TERN_OPEN_FAILS: "",
     FAKE_OVNFS_ROOT: join(dir, "ovnfs"), FAKE_GIT: Bun.which("git")!,
   };
-  witness = await holdSessionLease(WITNESS, { home });
-});
+}
 afterEach(async () => {
   for (const child of children.splice(0)) child.kill();
   await stopSessionLeaseHolders(other ? [witness, other] : [witness]);
@@ -76,7 +83,25 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** One old to-tickets record: an ordinary row that needs no lease, named after its folder. */
+test.skipIf(process.platform === "win32")("a run scans and changes nothing in the checkout folder that the tests inherit", async () => {
+  const repo = join(dir, "inherited"), base = join(dir, "inherited-wt");
+  git(dir, "init", "-q", "-b", "main", repo);
+  git(repo, "commit", "-q", "--allow-empty", "-m", "init");
+  for (const name of ["safe", "draft"]) git(repo, "worktree", "add", "-q", "-b", name, join(base, name));
+  writeFileSync(join(base, "draft", "draft.txt"), "draft\n");
+  env = runEnv({
+    ...process.env, OMP_WORKTREE_DIR: base, PI_CODING_AGENT_DIR: join(dir, "inherited-agent"), PI_CONFIG_DIR: join(dir, "inherited-config"), PI_PROFILE: "inherited",
+    OMP_PROFILE: "inherited", XDG_CONFIG_HOME: join(dir, "inherited-xdg"), OVNFS_STATE: join(dir, "inherited-state"), GIT_DIR: join(repo, ".git"), GIT_WORK_TREE: repo,
+  });
+  const made = checkouts();
+  const { json } = await start();
+  const view = await follow(json!.run).until(scanned);
+  expect(row(view, "review-fix").state).toBe("deleted");
+  expect(JSON.stringify(view)).not.toContain(base);
+  expect(made.missing([join(base, "safe"), join(base, "draft", "draft.txt")])).toEqual([]);
+  expect(git(repo, "worktree", "list")).toContain(join(base, "safe"));
+}, 60_000);
+
 function record(repo: string, name: string, bytes: number, days: number) {
   const path = join(scratch, repo, "to-tickets", name, "approved.json");
   mkdirSync(dirname(path), { recursive: true });
@@ -86,7 +111,6 @@ function record(repo: string, name: string, bytes: number, days: number) {
   return path;
 }
 
-/** The old Scratch of one omp session. Its listing asks omp for the session's lease. */
 function sessionScratch(id: string) {
   const made = Bun.spawnSync([process.execPath, join(dirname(CLEAN), "path.ts"), "--scratch-dir", join(scratch, "shop-a1b2c3"), "--session-id", id, "verify"], { cwd: dir, env });
   const path = join(made.stdout.toString().trim(), "report.txt");
@@ -98,10 +122,9 @@ function sessionScratch(id: string) {
 async function start(args: string[] = [], extra: Record<string, string | undefined> = {}) {
   const child = Bun.spawn([process.execPath, CLEANUP, "start", ...args], { cwd: dir, env: { ...env, ...extra }, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  return { code, stdout, stderr, json: code === 0 ? JSON.parse(stdout) as { run: string; message: string; packages?: { package: number; checkouts: string[]; repos: string[] }[] } : undefined };
+  return { code, stdout, stderr, json: code === 0 ? JSON.parse(stdout) as { run: string; message: string; unclosed?: boolean; packages?: { package: number; checkouts: string[]; repos: string[] }[] } : undefined };
 }
 
-/** What the Cleanup window does: read one view per line and answer with commands. */
 function follow(run: string, extra: Record<string, string | undefined> = {}) {
   const child = Bun.spawn([process.execPath, CLEANUP, "--home", home, "follow", run], {
     cwd: dir, env: { ...env, ...extra }, stdin: "pipe", stdout: "pipe", stderr: "inherit",
@@ -121,8 +144,8 @@ function follow(run: string, extra: Record<string, string | undefined> = {}) {
   })();
   return {
     lines, exited: Promise.all([child.exited, ended]),
-    send(command: object) {
-      child.stdin.write(`${JSON.stringify(command)}\n`);
+    send(command: unknown) {
+      child.stdin.write(`${typeof command === "string" ? command : JSON.stringify(command)}\n`);
       child.stdin.flush();
     },
     async until(accept: (view: View) => boolean): Promise<View> {
@@ -144,7 +167,6 @@ function follow(run: string, extra: Record<string, string | undefined> = {}) {
 const listed = (view: View) => view.scans?.["old-file"]?.state === "done";
 const row = (view: View, name: string) => view.rows.find(item => item.name === name)!;
 const states = (view: View) => Object.fromEntries(view.rows.map(item => [item.name, [item.state, item.ticked]]));
-/** The detached process of one job of a run. */
 function jobPid(job: "scan" | "delete", run: string, kind = "") {
   const out = Bun.spawnSync(["ps", "-axww", "-o", "pid=,args="]).stdout.toString();
   return Number(out.split("\n").find(line => line.includes(CLEANUP) && line.includes(` ${job} ${run} ${kind}`))!.trim().split(" ")[0]);
@@ -196,7 +218,6 @@ test.each<[string, string[], Record<string, string | undefined>, RegExp]>([
   ["no omp session", [], { PI_SESSION_ID: undefined }, /omp session/],
 ])("start with %s says why and scans nothing", async (_case, args, extra, reason) => {
   const old = record("shop-a1b2c3", "old", 5, 30);
-  // The listing asks omp for leases, so a scan would leave this file.
   const asked = join(dir, "asked");
   writeExecutable(join(dir, "bin", "omp"), "sh", `touch '${asked}'; exit 1`);
   const result = await start(args, extra);
@@ -206,6 +227,63 @@ test.each<[string, string[], Record<string, string | undefined>, RegExp]>([
   expect(result.stderr).toContain("Nothing was scanned and nothing was deleted.");
   expect(existsSync(asked)).toBe(false);
   expect(existsSync(old)).toBe(true);
+});
+
+test.skipIf(process.platform === "win32")("start scans nothing when the login shell of the window finds no bun, also when omp finds it", async () => {
+  const old = record("shop-a1b2c3", "old", 5, 30);
+  for (const profile of [".zprofile", ".profile"]) writeFileSync(join(home, profile), "export PATH=/nonexistent\n");
+  const result = await start();
+  expect(result.code).toBe(1);
+  expect(result.stderr).toMatch(/login shell.*bun|bun.*login shell/);
+  expect(result.stderr).toContain("Nothing was scanned and nothing was deleted.");
+  expect(readFileSync(ternLog, "utf8")).not.toContain("open");
+  expect(existsSync(join(home, ".vstack", "clean"))).toBe(false);
+  expect(existsSync(old)).toBe(true);
+});
+
+test.skipIf(process.platform === "win32")("only a failure before the launch says that nothing was scanned and nothing was deleted", async () => {
+  const made = checkouts();
+  writeFileSync(made.hold, "");
+  const starting = start();
+  const run = await openedRun();
+  const window = follow(run);
+  await window.until(listed);
+  window.close();
+  await window.exited;
+  const again = await start([], { FAKE_TERN_OPEN_FAILS: "1" });
+  expect(again.code).toBe(1);
+  expect(again.stderr).toContain("The open cleanup did not change.");
+  const db = new Database(join(home, ".vstack", "clean", "run.db"));
+  db.run("PRAGMA busy_timeout = 10000");
+  db.run("DROP TABLE item");
+  db.close();
+  rmSync(made.hold);
+  const broken = await starting;
+  expect(broken.code).toBe(1);
+  expect(broken.stderr).toContain("The cleanup had already started");
+  for (const { stderr } of [again, broken]) expect(stderr).not.toContain("Nothing was scanned");
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a command that the run does not know changes nothing", async () => {
+  const old = record("shop-a1b2c3", "old", 40, 30);
+  const { json } = await start();
+  const window = follow(json!.run);
+  const { id } = (await window.until(listed)).rows[0]!;
+  window.send({ do: "tick", rows: [id], on: true });
+  await window.until(view => view.rows?.[0]!.ticked);
+  for (const command of [
+    { do: "preview", rows: [id] }, { rows: [id] }, { do: "Delete", rows: [id] }, { do: "delete" }, { do: "delete", rows: id }, { do: "delete", rows: [] },
+    { do: "delete", rows: [String(id)] }, { do: "delete", rows: [id, null] }, { do: "delete", rows: [id + 0.5] }, { do: "delete", rows: [-id] },
+    { do: "tick", rows: [id] }, [id], null, "not json",
+  ]) {
+    window.send(command);
+    await window.until(view => /does not know/.test(view.refused ?? ""));
+  }
+  expect((await follow(json!.run).until(listed)).rows).toMatchObject([{ id, state: "open", ticked: true }]);
+  expect(existsSync(old)).toBe(true);
+  window.send({ do: "delete", rows: [id] });
+  await window.until(settled);
+  expect(existsSync(old)).toBe(false);
 });
 
 test.skipIf(process.platform === "win32")("deletes only confirmed ticked rows with the conditions of the scan, whatever the window's environment holds", async () => {
@@ -322,7 +400,6 @@ test.skipIf(process.platform === "win32")("Finish ends the run, and only a new s
 test.skipIf(process.platform === "win32")("Finish reaches the window whole when the list is longer than a pipe holds", async () => {
   for (let i = 0; i < 600; i++) record("shop-a1b2c3", `row-${i}`, 5, 30);
   const { json } = await start();
-  // Tern reads the follow process through a pipe, and a busy window reads late.
   const late = Bun.spawn(["sh", "-c", `"$0" "$1" --home "$2" follow "$3" | (sleep 1; cat)`, process.execPath, CLEANUP, home, json!.run], {
     cwd: dir, env, stdin: "pipe", stdout: "pipe", stderr: "inherit",
   });
@@ -380,7 +457,6 @@ test.skipIf(process.platform === "win32")("the end of the omp session closes the
   await window.until(view => row(view, "kept")?.ticked);
 
   await stopSessionLeaseHolders([witness]);
-  // The window has not noticed yet, so its confirm step is still open.
   window.send({ do: "delete", rows: [open] });
   const ended = await window.until(view => view.ended === true && !view.deleting);
   expect(row(ended, "gone")).toMatchObject({ state: "deleted", freed: 40 });
@@ -390,7 +466,6 @@ test.skipIf(process.platform === "win32")("the end of the omp session closes the
   expect(row(ended, "kept")).toMatchObject({ state: "open", ticked: true });
   expect(existsSync(kept)).toBe(true);
 
-  // omp can resume the session under its id, as Tern makes it do after a crash. The list is the same one.
   witness = await holdSessionLease(WITNESS, { home });
   await window.until(view => view.ended === false && row(view, "kept").ticked);
   await stopSessionLeaseHolders([witness]);
@@ -481,7 +556,6 @@ test.skipIf(process.platform === "win32")("a killed scan fails in the window, an
   await window.until(view => view.finished === true);
 });
 
-/** The checkouts of the shared fixture, in the base that omp uses without a setting. */
 function checkouts() {
   const made = cleanupCheckouts({
     dir, base: join(home, ".omp", "wt"), bin: join(dir, "bin"), ovnfs: OVNFS,
@@ -577,16 +651,20 @@ test.skipIf(process.platform === "win32")("deletes only proven safe checkouts, c
   expect(made.missing([...made.leftover])).toEqual([]);
 }, 60_000);
 
+async function openedRun(): Promise<string> {
+  for (;;) {
+    const run = /clean-window\/7\/(\w+)/.exec(readFileSync(ternLog, "utf8"))?.[1];
+    if (run) return run;
+    await Bun.sleep(20);
+  }
+}
+
 test.skipIf(process.platform === "win32")("old files can go while the checkout scan runs, and a closed window stops neither that scan nor the safe deletions", async () => {
   const made = checkouts();
   const old = record("shop-a1b2c3", "old", 5, 30);
   writeFileSync(made.hold, "");
   const starting = start();
-  let run: string | undefined;
-  while (!run) {
-    run = /clean-window\/7\/(\w+)/.exec(readFileSync(ternLog, "utf8"))?.[1];
-    await Bun.sleep(20);
-  }
+  const run = await openedRun();
   const window = follow(run);
   const early = await window.until(listed);
   expect(early.scans["checkout"]!.state).toBe("running");
@@ -626,25 +704,26 @@ test.skipIf(process.platform === "win32")("a failed checkout scan shows its erro
 test.skipIf(process.platform === "win32")("a deletion uses the omp and ovnfs directories of the scan, not those of the window", async () => {
   sessionScratch("019abcde-1234-7abc-8def-000000000002");
   const log = join(dir, "omp.log");
-  writeExecutable(join(dir, "bin", "omp"), "sh", `[ "$1" != session ] || echo "$OMP_WORKTREE_DIR|$PI_CODING_AGENT_DIR|$OVNFS_STATE|\${OVNFS_MOUNT-unset}|$PI_SESSION_ID" >> '${log}'
+  writeExecutable(join(dir, "bin", "omp"), "sh", `[ "$1" != session ] || echo "$OMP_WORKTREE_DIR|$PI_CODING_AGENT_DIR|$OVNFS_STATE|\${OVNFS_MOUNT-unset}|$PI_SESSION_ID|$XDG_STATE_HOME|$XDG_DATA_HOME" >> '${log}'
 exec '${process.execPath}' '${FAKE_OMP}' "$@"`);
   const agent = join(home, ".omp", "agent"), base = join(dir, "wt"), state = join(dir, "state");
-  const { json } = await start([], { OMP_WORKTREE_DIR: base, PI_CODING_AGENT_DIR: agent, OVNFS_STATE: state });
+  const xdgState = join(dir, "xdg-state"), xdgData = join(dir, "xdg-data");
+  const { json } = await start([], { OMP_WORKTREE_DIR: base, PI_CODING_AGENT_DIR: agent, OVNFS_STATE: state, XDG_STATE_HOME: xdgState, XDG_DATA_HOME: xdgData });
   const scan = readFileSync(log, "utf8").trim().split("\n");
   writeFileSync(log, "");
   const window = follow(json!.run, {
     OMP_WORKTREE_DIR: "/elsewhere/wt", PI_CODING_AGENT_DIR: "/elsewhere/agent", OVNFS_STATE: "/elsewhere/state", OVNFS_MOUNT: "/elsewhere/mount", PI_SESSION_ID: "other",
+    XDG_STATE_HOME: "/elsewhere/xdg-state", XDG_DATA_HOME: undefined,
   });
   const { id } = (await window.until(listed)).rows[0]!;
   window.send({ do: "tick", rows: [id], on: true });
   window.send({ do: "delete", rows: [id] });
   await window.until(settled);
-  const expected = [`${base}|${agent}|${state}|unset|${WITNESS}`];
+  const expected = [`${base}|${agent}|${state}|unset|${WITNESS}|${xdgState}|${xdgData}`];
   expect([...new Set(scan)]).toEqual(expected);
   expect([...new Set(readFileSync(log, "utf8").trim().split("\n"))]).toEqual(expected);
 });
 
-/** Runs a command of the module that ends at once. */
 function run(...args: string[]) {
   const done = Bun.spawnSync([process.execPath, CLEANUP, "--home", home, ...args], { cwd: dir, env, stdout: "pipe", stderr: "pipe" });
   return { code: done.exitCode, stdout: done.stdout.toString(), stderr: done.stderr.toString() };
@@ -653,7 +732,6 @@ const judged = (action: string, reason = `${action} it`) => ({
   repository: "shop", verdict: "One draft remains.", contents: [{ category: "source", detail: "draft.txt" }],
   integration: { gap: "draft.txt is not on main" }, classification: "unique unfinished work", risk: "The draft is lost.", recommendation: { action, reason },
 });
-/** What an investigator does with its finding. It runs beside other investigators, so it does not block. */
 async function submit(id: string, row: number, finding: unknown) {
   const child = Bun.spawn([process.execPath, CLEANUP, "--home", home, "finding", id, String(row)], {
     cwd: dir, env, stdin: new Blob([typeof finding === "string" ? finding : JSON.stringify(finding)]), stdout: "ignore", stderr: "pipe",
@@ -661,7 +739,6 @@ async function submit(id: string, row: number, finding: unknown) {
   const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
   return { code, stderr };
 }
-/** Runs `script` in front of the first lookup of a remote, which is between the scan and the comparison. */
 function beforeComparison(script: string) {
   const bin = join(dir, "bin"), once = join(dir, "compared");
   renameSync(join(bin, "git"), join(bin, "scan-git"));
@@ -689,7 +766,7 @@ test.skipIf(process.platform === "win32")("twelve checkouts of one repo go to 5 
   const { json } = await start();
   expect(json!.packages!.map(item => item.checkouts.length)).toEqual([3, 3, 2, 2, 2]);
   const again = await start();
-  expect(again.json).toEqual({ run: json!.run, message: "The open cleanup is back in the window beside this. 5 agents are still looking at 12 checkouts. 3 proven safe checkouts were deleted. 2 proven safe checkouts have another result, which the window shows." });
+  expect(again.json).toEqual({ run: json!.run, unclosed: true, message: "The open cleanup is back in the window beside this. 5 agents are still looking at 12 checkouts. 3 proven safe checkouts were deleted. 2 proven safe checkouts have another result, which the window shows." });
 }, 60_000);
 
 test.skipIf(process.platform === "win32")("findings that arrive together tick the rows by their advice, and no later finding changes a tick of the user", async () => {
@@ -705,7 +782,6 @@ test.skipIf(process.platform === "win32")("findings that arrive together tick th
   window.close();
   await window.exited;
 
-  // The window is closed, and the agents go on.
   const accepted = await Promise.all([submit(id, keep, judged("keep", "Not on main.")), submit(id, one, judged("remove")), submit(id, two, judged("remove"))]);
   for (const result of accepted) expect(result).toEqual({ code: 0, stderr: "" });
   const reopened = follow(id);
@@ -719,7 +795,6 @@ test.skipIf(process.platform === "win32")("findings that arrive together tick th
   expect(view.investigation).toEqual({ state: "open", agents: 5, unfinished: 1 });
   expect((await submit(id, first, judged("keep"))).stderr).toContain("already has a finding");
 
-  // The agent of `slow` failed. Its row can neither be ticked nor deleted, and the others still can.
   expect(JSON.parse(run("close", id).stdout).message).toStartWith("4 checkouts wait for you in the window beside this. 1 agent stopped early, so 1 checkout stays.");
   await reopened.until(later => later.investigation.state === "closed");
   expect((await submit(id, slow, judged("remove"))).stderr).toContain("the investigation is closed");
@@ -780,7 +855,6 @@ test.skipIf(process.platform === "win32")("a checkout that got a user or its own
   }
 }, 60_000);
 
-/** Starts a cleanup with a finding for each of the names, and returns their rows. */
 async function judgedRun(names: string[], extra: Record<string, string> = {}, windowEnv: Record<string, string | undefined> = {}) {
   const { json } = await start([], extra);
   const window = follow(json!.run, windowEnv);
@@ -795,7 +869,6 @@ test.skipIf(process.platform === "win32")("confirmed checkouts and old files go 
   const made = checkouts();
   const paths = Object.fromEntries(["gone", "edited", "used"].map(name => [name, made.addLeftover(name)])) as Record<string, string>;
   const old = record("shop-a1b2c3", "old", 5, 30);
-  // Only the scan's Git configuration resolves this remote.
   git(made.repo, "remote", "set-url", "origin", "fixture:shop.git");
   const config = join(dir, "gitconfig");
   writeFileSync(config, `[url "${dir}/"]\n\tinsteadOf = fixture:\n`);
@@ -816,6 +889,98 @@ test.skipIf(process.platform === "win32")("confirmed checkouts and old files go 
   expect(made.missing(Object.values(paths))).toEqual([paths.gone!]);
   expect(existsSync(old)).toBe(false);
   expect(git(made.repo, "branch", "--list", "feat/gone").trim()).toBe("feat/gone");
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a damaged and a replaced checkout are skipped with a reason, and the others in the batch go", async () => {
+  const made = checkouts();
+  const names = ["damaged", "replaced", "one", "two"];
+  const paths = Object.fromEntries(names.map(name => [name, made.addLeftover(name)])) as Record<string, string>;
+  const { window, ids } = await judgedRun(names);
+  rmSync(join(paths.damaged!, ".git"));
+  renameSync(paths.replaced!, join(dir, "moved"));
+  symlinkSync(paths.two!, paths.replaced!);
+  window.send({ do: "delete", rows: ids });
+  const done = await window.until(view => !view.deleting && row(view, "one")?.state !== "open");
+  for (const name of ["damaged", "replaced"]) {
+    expect(row(done, name)).toMatchObject({ state: "skipped", reason: "It is no longer a checkout that omp lists for cleanup" });
+  }
+  for (const name of ["one", "two"]) expect(row(done, name).state).toBe("deleted");
+  expect(readFileSync(join(paths.damaged!, "draft-1.txt"), "utf8")).toBe("draft\n");
+  expect(readFileSync(join(dir, "moved", "draft-1.txt"), "utf8")).toBe("draft\n");
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a cleaner that refuses the whole request leaves no untouched checkout unknown", async () => {
+  const made = checkouts();
+  const paths = ["one", "two"].map(name => made.addLeftover(name)) as [string, string];
+  const { window, ids } = await judgedRun(["one", "two"]);
+  const file = join(dir, "ovnfs", "checkouts.json");
+  writeFileSync(file, JSON.stringify([...JSON.parse(readFileSync(file, "utf8")), { path: realpathSync(paths[1]), name: "omp-same-path", source: made.repo }]));
+  window.send({ do: "delete", rows: ids });
+  const done = await window.until(view => row(view, "one")?.state === "failed" && !view.deleting);
+  expect(row(done, "one").reason).toContain("duplicate checkout path");
+  expect(row(done, "two")).toMatchObject({ state: "open", ticked: true });
+  expect(made.missing(paths)).toEqual([]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a damaged checkout stays out of the comparison with its reason, and the others go to agents", async () => {
+  const made = checkouts();
+  beforeComparison(`rm '${made.leftover[0]}/.git'`);
+  const { json } = await start();
+  expect(json!.packages).toEqual([{ package: 1, checkouts: ["only-notes"], repos: ["shop"] }]);
+  const view = await follow(json!.run).until(scanned);
+  expect(checkout(view, made.leftover[0])).toBeUndefined();
+  expect(view.kept).toContainEqual(expect.objectContaining({ state: "withheld", reason: "No longer a checkout that omp lists", count: 1 }));
+  expect(made.missing([...made.leftover])).toEqual([]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a removal that reports a failure ends as the check afterwards finds it", async () => {
+  const made = checkouts();
+  const names = ["gone", "unsure", "refused", "torn"];
+  const paths = Object.fromEntries(names.map(name => [name, made.addLeftover(name)])) as Record<string, string>;
+  const { window, ids } = await judgedRun(names);
+  const bin = join(dir, "bin"), check = join(dir, "check-fails");
+  renameSync(join(bin, "git"), join(bin, "fixture-git"));
+  writeExecutable(join(bin, "git"), "sh", `case " $* " in
+*" worktree remove "*/gone" ") echo once > '${check}';;
+*" worktree remove "*/unsure" ") echo always > '${check}';;
+*" worktree remove "*/refused" ") echo 'fixture: refused' >&2; exit 1;;
+*" worktree remove "*/torn" ") rm '${paths.torn}/draft-1.txt'; echo 'fixture: torn' >&2; exit 1;;
+*" worktree list --porcelain -z "*) if [ -e '${check}' ]; then
+  [ "$(cat '${check}')" = always ] || rm '${check}'
+  echo 'fixture: no list' >&2; exit 1
+fi;;
+esac
+exec '${join(bin, "fixture-git")}' "$@"`);
+  const results: Record<string, Row> = {};
+  for (const [i, name] of names.entries()) {
+    window.send({ do: "delete", rows: [ids[i]] });
+    results[name] = row(await window.until(view => !view.deleting && row(view, name)?.state !== "open"), name);
+    rmSync(check, { force: true });
+  }
+  expect(results.gone).toMatchObject({ state: "deleted", reason: expect.stringContaining("fixture: no list") });
+  expect(results.unsure).toMatchObject({ state: "unknown", reason: expect.stringContaining("fixture: no list") });
+  expect(results.refused).toMatchObject({ state: "failed", reason: "fixture: refused" });
+  expect(results.torn).toMatchObject({ state: "unknown", reason: expect.stringContaining("fixture: torn") });
+  expect(made.missing(names.map(name => paths[name]!))).toEqual([paths.gone!, paths.unsure!]);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("a start from the owning session lets the skill close an abandoned investigation, and hands out nothing", async () => {
+  checkouts();
+  const { json } = await start();
+  expect(json!.packages).toHaveLength(2);
+  const window = follow(json!.run);
+  const [half] = byName(await window.until(scanned), "half-done") as [number];
+  other = await holdSessionLease(OTHER, { home });
+  const elsewhere = (await start([], { PI_SESSION_ID: OTHER })).json!;
+  expect([elsewhere.run, elsewhere.unclosed, elsewhere.packages]).toEqual([json!.run, undefined, undefined]);
+  const again = (await start()).json!;
+  expect(again).toMatchObject({ run: json!.run, unclosed: true, message: expect.stringContaining("2 agents are still looking at 2 checkouts.") });
+  expect(again.packages).toBeUndefined();
+  expect((await submit(json!.run, half, judged("remove"))).code).toBe(0);
+  expect(JSON.parse(run("close", json!.run).stdout).message).toContain("1 agent stopped early, so 1 checkout stays.");
+  const closed = await window.until(view => view.investigation?.state === "closed");
+  expect([row(closed, "half-done").state, row(closed, "only-notes").state]).toEqual(["open", "unchecked"]);
+  expect((await start()).json!.unclosed).toBeUndefined();
 }, 60_000);
 
 test.skipIf(process.platform === "win32")("a push to the default branch of the source repo skips a confirmed checkout", async () => {
@@ -862,7 +1027,6 @@ test.skipIf(process.platform === "win32")("the end of the omp session closes the
   expect(made.missing([...made.leftover])).toEqual([]);
 }, 60_000);
 
-/** Runs `script` in front of each removal of a linked worktree. `$n` counts them. */
 function beforeWorktreeRemoval(script: string) {
   const bin = join(dir, "bin"), counter = join(dir, "removals");
   renameSync(join(bin, "git"), join(bin, "fixture-git"));
@@ -891,8 +1055,7 @@ test.skipIf(process.platform === "win32")("a killed deletion of safe checkouts l
   const release = join(dir, "release");
   beforeWorktreeRemoval(`if [ "$n" = 2 ]; then until [ -e '${release}' ] || [ ! -d '${dir}' ]; do sleep 0.05; done; exit 1; fi`);
   const starting = start();
-  let run: string | undefined;
-  while (!(run = /clean-window\/7\/(\w+)/.exec(readFileSync(ternLog, "utf8"))?.[1])) await Bun.sleep(20);
+  const run = await openedRun();
   const window = follow(run);
   while (!existsSync(join(dir, "removals")) || readFileSync(join(dir, "removals"), "utf8").length < 2) await Bun.sleep(20);
   const busy = await window.until(view => view.rows?.some(item => item.state === "removed") && view.rows.some(item => item.state === "deleting"));
@@ -913,13 +1076,11 @@ test.skipIf(process.platform === "win32")("a killed deletion of safe checkouts l
 }, 60_000);
 
 type Compared = { row: number; changes: Record<string, string[]>; never_compared: { path: string; files: number; bytes: number }[] };
-/** What an investigator does with the repo that it proposes for a partly deleted copy. */
 async function propose(id: string, row: number, repo: string) {
   const child = Bun.spawn([process.execPath, CLEANUP, "--home", home, "compare", id, String(row), repo], { cwd: dir, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   return { code, stdout, stderr, checkout: code === 0 ? (JSON.parse(stdout) as { checkout: Compared }).checkout : undefined };
 }
-/** Compares a partly deleted copy with its repo, submits `action`, and returns its new row. */
 async function judgeCopy(id: string, row: number, repo: string, action = "remove") {
   const { checkout } = await propose(id, row, repo);
   expect((await submit(id, checkout!.row, judged(action))).code).toBe(0);
@@ -938,7 +1099,6 @@ test.skipIf(process.platform === "win32")("partly deleted copies share the 5 pac
   expect(JSON.parse(run("package", id, String(row(view, "copy-1").package)).stdout).checkouts).toContainEqual(
     expect.objectContaining({ row: copy, path: copies[0], finding: "missing", partly_deleted: expect.objectContaining({ size_bytes: expect.any(Number) }) }));
 
-  // A finding without a comparison would offer a copy that nobody can recheck.
   expect(await submit(id, copy, judged("remove"))).toMatchObject({ code: 1, stderr: expect.stringContaining("not compared with a repo") });
   expect(await propose(id, copy, dir)).toMatchObject({ code: 1, stderr: expect.stringContaining("not a readable Git repository") });
   expect(await propose(id, row(view, "half-done").id, made.repo)).toMatchObject({ code: 1, stderr: expect.stringContaining("not partly deleted") });
@@ -974,7 +1134,6 @@ test.skipIf(process.platform === "win32")("each comparison gives a partly delete
   expect((await submit(id, second, judged("remove"))).code).toBe(0);
   await window.until(view => row(view, "copy").ticked);
 
-  // The confirm step for the second row is open while the investigator compares the copy with another repo.
   const right = await propose(id, second, made.repo);
   const third = right.checkout!.row;
   const never = [{ path: "node_modules", files: 1, bytes: 11 }, { path: "pkg/node_modules", files: 2, bytes: 4 }];
@@ -1007,7 +1166,6 @@ test.skipIf(process.platform === "win32")("a partly deleted copy that changed af
   const confirmed = [await judgeCopy(id, row(view, "edited").id, made.repo), await judgeCopy(id, row(view, "revived").id, made.repo)];
   await judgeCopy(id, row(view, "generated").id, made.repo, "keep");
   await judgeCopy(id, row(view, "whole").id, made.repo, "keep");
-  // The removal would refuse this one, so nobody has to judge it.
   chmodSync(join(paths.locked, "draft.txt"), 0);
   expect(JSON.parse((await propose(id, row(view, "locked").id, made.repo)).stdout)).toEqual({ stays: "Some of its files could not be read" });
   run("close", id);

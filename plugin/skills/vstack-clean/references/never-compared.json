@@ -1,0 +1,7 @@
+{
+  "names": [
+    "node_modules", ".venv", "build", "out", "dist", "target", ".gradle", ".nuxt", ".output", ".next", ".wrangler",
+    "__pycache__", ".pytest_cache", ".DS_Store", ".idea", ".settings", ".project", ".classpath", ".factorypath"
+  ],
+  "suffixes": [".tsbuildinfo"]
+}

@@ -20,7 +20,12 @@ bun "$(realpath skill://vstack-clean/scripts/cleanup-run.ts)" start
 
 If the user typed an age after the skill's name, append `--age '<age>'` exactly as typed. The command returns when both scans and the comparison of the leftover checkouts have ended, or at once if a cleanup is already open. If it moves to the background, wait for that job.
 
-On a nonzero exit, reply with the reason from stderr, word for word, and end your turn. On exit 0, the JSON holds `run`, `message`, and, when checkouts need a judgment, `packages`. Without `packages`, reply with `message`, word for word, and end your turn.
+On a nonzero exit, reply with the reason from stderr, word for word, and end your turn. On exit 0, the JSON holds `run` and `message`. It also holds one of these, or neither:
+
+- `packages`: checkouts need a judgment. Do step 2.
+- `unclosed: true`: this session handed out the packages of the open run earlier, and nobody closed its investigation. Read `proc://` and look for this run's investigators. While one still runs, wait for it. When none runs, do step 3. Start no investigator.
+
+With neither, reply with `message`, word for word, and end your turn.
 
 ## 2. Start the investigators
 
@@ -40,10 +45,16 @@ The findings go straight to the run. Judge nothing yourself, and submit nothing 
 
 ## 3. Close the investigation
 
-Closing marks every checkout without a finding as not checked, so do it only after you have a result from each investigator, also from a failed one. A wait can return after the first result. Count the results against `packages`, and wait again until none is missing. Then run:
+Closing marks every checkout without a finding as not checked, so do it only when no investigator of this run is working. After step 2, that means a result from each one, also from a failed one. A wait can return after the first result. Count the results against `packages`, and wait again until none is missing. Then run:
 
 ```sh
 bun "$(realpath skill://vstack-clean/scripts/cleanup-run.ts)" close <run>
 ```
 
 Reply with its `message`, word for word, and end your turn. Ticking and deleting need no further turn from you.
+
+## What goes without a comparison
+
+Cleanup neither reads nor compares an ignored path if one of its segments has a name or a suffix in [never-compared.json](references/never-compared.json), at any depth. Such a path never makes a checkout count as changed. **A hand edit there, such as a debugging change in `node_modules` or a one-off build artifact, is deleted with its checkout without proof or a question.** Tracked files and untracked files that Git does not ignore are always compared. A partly deleted copy is the exception: the window lists these paths as never compared before the user confirms.
+
+The cleaner reads the same file, so the list changes only by an edit to it. Point the user to it when they ask what a cleanup deletes unseen.
