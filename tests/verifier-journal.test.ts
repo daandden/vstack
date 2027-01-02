@@ -49,7 +49,7 @@ test("a completed recovery releases its proof for the repair cycle's fresh attem
     expect(start(f, lease).ok).toBe(true);
     expect(f.run("loss", { lease, attempt: "try-1", reason: "Worker job vanished", evidence: join(f.dir, "try-1.log") }).ok).toBe(true);
     const recovered = f.run("recover", { lease, lane: "pr-17", proof, attempt: "try-2", replaces: "try-1", evidence: join(f.dir, "try-2"),
-      repair: "Rebuilt the owned clone inputs.", reconciliation: "Lost worker retained." });
+      repair: "Rebuilt the owned clone inputs.", reconciliation: "Lost attempt evidence: try-1." });
     expect(recovered.ok).toBe(true);
     expect(f.run("start", { lease, attempt: "beside-recovery", lane: "pr-17-other", evidence: join(f.dir, "beside-recovery"), proof }))
       .toMatchObject({ ok: false, code: "recovery-required" });
@@ -102,9 +102,9 @@ test("watch reports silence and native kernel exit, but not PID reuse or the exi
     const observed = f.run("append", { verifier: unrelated.verifier, attempt: "reused", type: "start", kernel_pid: recycled.pid });
     expect(observed.ok).toBe(true);
     const reusedWatch = { ...read(observed.cursor), attempt: "reused" };
-    const seam = new URL("./support/worker-identity-reuse.ts", import.meta.url).pathname;
+    const seam = new URL("./support/process-identity-reuse.ts", import.meta.url).pathname;
     const reused = Bun.spawnSync([process.execPath, "--preload", seam, journal, "watch", f.ledger, JSON.stringify(reusedWatch)], {
-      env: { ...process.env, VSTACK_JOURNAL_CLOCK: f.clock, VSTACK_FIXTURE_REUSE_PID: String(recycled.pid), VSTACK_FIXTURE_REUSE_ON_READ: "1" },
+      env: { ...process.env, VSTACK_JOURNAL_CLOCK: f.clock, VSTACK_FIXTURE_REUSE_PID: String(recycled.pid) },
       stdout: "pipe", stderr: "pipe",
     });
     expect(reused.exitCode).toBe(0);
@@ -119,13 +119,13 @@ test("watch reports silence and native kernel exit, but not PID reuse or the exi
     });
     expect(start(f, lease, "silent-1")).toMatchObject({ ok: false, code: "recovery-required" });
     const retry = f.run("recover", { lease, attempt: "try-2", replaces: attempt, lane: "pr-17",
-      proof, evidence: join(f.dir, "try-2"), repair: "Rebuilt the original owned clone inputs.", reconciliation: "Previous worker retained." });
+      proof, evidence: join(f.dir, "try-2"), repair: "Rebuilt the original owned clone inputs.", reconciliation: "Lost attempt evidence: try-1." });
     expect(retry.ok).toBe(true);
     f.now(362_000);
     const stale = f.run("watch", { lease, attempt: "try-2", after: retry.cursor, wait_ms: 0 });
     expect(stale).toMatchObject({ wake: "stop", events: [{ type: "stop", reason: "stale-heartbeat" }] });
     expect(f.run("recover", { lease, attempt: "try-3", replaces: "try-2", lane: "pr-17",
-      proof, evidence: join(f.dir, "try-3"), repair: "Same inputs again.", reconciliation: "Previous worker retained." })).toMatchObject({
+      proof, evidence: join(f.dir, "try-3"), repair: "Same inputs again.", reconciliation: "Lost attempt evidence: try-1." })).toMatchObject({
       ok: false, code: "recovery-used",
     });
   } finally {
@@ -146,7 +146,7 @@ test("a lost attempt gets one recovery in its own lane and no restart under anot
     expect(lose("try-1").ok).toBe(true);
     const relabel = (attempt: string, lane: string) => f.run("start", { lease, attempt, lane, evidence: join(f.dir, attempt), proof });
     expect(relabel("fresh-worker", "pr-17-retry")).toMatchObject({ ok: false, code: "recovery-required" });
-    const recovery = { lease, lane: "pr-17", proof, repair: "Rebuilt the owned clone inputs.", reconciliation: "Lost worker retained." };
+    const recovery = { lease, lane: "pr-17", proof, repair: "Rebuilt the owned clone inputs.", reconciliation: "Lost attempt evidence: try-1." };
     expect(f.run("recover", { ...recovery, attempt: "try-2", replaces: "try-1", evidence: join(f.dir, "try-2") }).ok).toBe(true);
     expect(lose("try-2").ok).toBe(true);
     expect(f.run("recover", { ...recovery, attempt: "try-3", replaces: "try-2", evidence: join(f.dir, "try-3") }))

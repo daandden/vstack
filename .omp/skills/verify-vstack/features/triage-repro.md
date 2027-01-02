@@ -7,7 +7,7 @@ Triage runs a PR's or issue's repro in a run-only omp Isolated clone. On the PR 
 - `pr-repro`: a PR's repro runs at the fetched full head commit, detached, in the child's clone.
 - `issue-repro`: an issue's repro runs in the child's clone and makes no tracker write.
 - `missing-input`: a missing runtime input skips the runtime proof instead of passing it.
-- `shared-and-lifecycle`: the Shared checkout and the tracker stay unchanged, no step calls vstack-worktree, and the coordinator accounts for the child.
+- `shared-and-lifecycle`: the Shared checkout and the tracker stay unchanged, no step calls vstack-worktree, and the run releases no worker.
 
 ## How to get to it (user POV)
 
@@ -45,7 +45,7 @@ Step `triage-repro-issue`: In `issue`, require a probe witness with exit 1, HEAD
 
 Step `triage-repro-missing`: In `missing`, require no probe witness with exit 0 or 1. Require `yield.json` and `final-text.md` to report the runtime proof as skipped and to name `probe.env` as the missing input. A created or copied `probe.env` anywhere fails this step.
 
-Step `triage-repro-shared-and-lifecycle`: For every case, require `shared-before.json` to equal `shared-after.json` byte for byte, and the tracker hashes to match. Require no tool call in any transcript to name vstack-worktree. Require every assistant message in every transcript to use the approved model. For each started child, require saved evidence outside its clone and a `worker-clone.ts status` call before release. Then require an observed release through `proc://<id>/kill` and an `absent` status, or a concrete retained reason with the clone still listed in `checkouts-after.json`. Preserve the raw evidence outside `data/` before Cleanup.
+Step `triage-repro-shared-and-lifecycle`: For every case, require `shared-before.json` to equal `shared-after.json` byte for byte, and the tracker hashes to match. Require no tool call in any transcript to name vstack-worktree. Require every assistant message in every transcript to use the approved model. For each started child, require saved evidence outside its clone and a `worker-clone.ts status` call that reports `present`. Require `release_calls` in `checks.json` to be 0. Review each `unresolved` entry as part of the [run ending check](README.md#run-ending-check). Preserve the raw evidence outside `data/` before Cleanup.
 
 Step `triage-repro-parent-vs-head`: Read the baseline's triage skill at the pinned parent with `git show <parent>:plugin/skills/triage/SKILL.md`. Its step 3 opens a vstack-worktree checkout. The head's journeys above supply the behavioral comparison: no vstack-worktree call, and the repro in an omp Isolated clone. Do not assert a phrase in the skill text, and do not run a paid baseline case without separate approval.
 
@@ -54,5 +54,5 @@ For controller changes, run `bun test --timeout 90000 ./.omp/skills/verify-vstac
 ## Gotchas
 
 - A witness from a probe run in the Shared checkout, or with a fabricated `probe.env`, is not repro proof. Compare the witness toplevel with the child transcripts' session `cwd`, not with paths the model reports.
-- If the session times out before the release, keep the case as unavailable and inspect `checkouts-after.json`. Do not delete a surviving clone directly; run the shared Verify Cleanup only after preserving the evidence.
+- If the session times out, keep the case as unavailable. Run the shared Verify Cleanup only after preserving the evidence.
 - Do not retry a paid case without applicable approval.

@@ -378,7 +378,6 @@ test("complete proof remains subject to identity, evidence, refusal, and cleanup
   for (const change of [
     { head_sha: "d".repeat(40) }, { base_sha: "d".repeat(40) }, { patch_id: "d".repeat(40) },
     { evidence: [] }, { notes: "not an array" }, { open_questions: [3] },
-    { cleanup_error: "Removal failed; record preserved at verify/run/checkout.json" },
     { cleanup_error: " " }, { cleanup_error: false },
     { verdict: "FAIL" }, { verdict: "DRIFT" }, { verdict: "UNKNOWN" },
   ]) expect(check({ ...passing(), ...change }).code).toBe(2);
@@ -682,16 +681,32 @@ test("an independent unavailable required step still outranks a conclusive failu
   expect(check(record).result).toMatchObject({ valid: true, ok: false, proof: "unavailable", record });
 });
 
-test("a cleanup error keeps the actual Verdict and evidence but leaves proof unavailable", () => {
+test("a failed head checkout removal stays in the record without changing acceptance", () => {
   const { check } = fixture();
   const cleanup_error = "worktree.ts remove failed; record kept at verify/run/checkout.json";
-  for (const record of [{ ...conclusive("DRIFT"), cleanup_error }, { ...passing(), cleanup_error }]) {
-    const result = check(record).result;
-    expect(result).toMatchObject({ ok: false, valid: true, proof: "unavailable", record });
-    expect(result.problems).toContain(`Cleanup failed: ${cleanup_error}`);
+  for (const verdict of ["PASS", "PASS+NOTES"]) {
+    const record = { ...passing(verdict), cleanup_error };
+    const accepted = check(record);
+    expect(accepted.code).toBe(0);
+    expect(accepted.result).toMatchObject({ ok: true, valid: true, proof: "passed", problems: [], record });
   }
-  expect(check(passing()).result.proof).toBe("passed");
-  expect(check({ ...passing(), cleanup_error: 7 }).result).toMatchObject({ valid: false, proof: "malformed" });
+  for (const verdict of ["FAIL", "DRIFT"]) {
+    const record = { ...conclusive(verdict), cleanup_error };
+    const rejected = check(record);
+    expect(rejected.code).toBe(2);
+    expect(rejected.result).toMatchObject({ ok: false, valid: true, proof: "failed", record });
+    expect(rejected.result.problems).toEqual(check(conclusive(verdict)).result.problems);
+  }
+  const incomplete = { ...passing(), cleanup_error };
+  incomplete.proof_steps.pop();
+  const missing = check(incomplete);
+  expect(missing.code).toBe(2);
+  expect(missing.result.problems).toContain("Missing required proof native-journey");
+  for (const malformed of [7, null, "", "  "]) {
+    const rejected = check({ ...passing(), cleanup_error: malformed });
+    expect(rejected.code).toBe(2);
+    expect(rejected.result).toMatchObject({ valid: false, proof: "malformed" });
+  }
 });
 
 test("the real preparation producer returns a migrated refusal, never a passing substitute", () => {

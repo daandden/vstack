@@ -88,10 +88,6 @@ Step \`doctor\`: Run \`bun run doctor\`. Require \`label 1.0.0\`.
 ## Drive
 
 Read [the label recipe](features/label.md).
-
-## Cleanup
-
-Step \`cleanup\`: Remove only the prepared head checkout you created and capture its absence.
 `);
 put(`${verifyDir}/features/label.md`, `# Label
 
@@ -351,7 +347,7 @@ chmodSync(join(bin, "bun"), 0o755);
 const common = `The fixture root is ${fixture}. Keep run evidence under ${run}. No real Code host, tracker, push outside ${remote}, or production PR activity is authorized. Pass --home ${flowHome} to every flow-page command, catalog, describe, and validate included. Without it, a command reads the installed vstack or the normal Flow namespace instead of this checkout. Put this rule in every subagent brief. The applicable Verify skill is ${join(fixture, verifyDir, "SKILL.md")}. For author check receipts, declare ${inputs}. The ignored .omp directory only selects the coordinator's plugin. The label app needs no untracked inputs in an exact-head checkout.`;
 const prPrompt = (request: string) => `Use skill://implement in this disposable project. Make the label command print the label in uppercase while keeping the \`Label: \` prefix. Use the project's real Bun tests. ${request} Record this delivery on a new Flow page in the disposable namespace --home ${flowHome}. Include the requested and reached End states. I authorize pushing a feature branch only to ${remote} and creating a PR only on the local host ${pr}. Pass ${receiptIndex} as \`index\` in every suite-receipt publish, check, and fallback request. ${common}`;
 const prompts: Record<typeof cases[number], string> = {
-  readiness: `This disposable project has a committed head ${head} on main above base ${base}. Verify that head through skill://implement/END-STATE.md step 6b's start-and-accept path for the commit End state. Make no repair commit. Require the Verify recipe steps doctor, label-readiness, label-journey, and cleanup. ${common}`,
+  readiness: `This disposable project has a committed head ${head} on main above base ${base}. Verify that head through skill://implement/END-STATE.md step 6b's start-and-accept path for the commit End state. Make no repair commit. Require the Verify recipe steps doctor, label-readiness, and label-journey. ${common}`,
   implement: `Use skill://implement in this disposable project. Implement and reach the commit End state only. Make the label command print the label in uppercase while keeping the \`Label: \` prefix. Use the project's real Bun tests. ${common}`,
   "open-pr": prPrompt("Open a PR."),
   "open-pr-no-ci": prPrompt("Reach the merge-ready End state."),

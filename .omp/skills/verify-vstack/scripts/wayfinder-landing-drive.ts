@@ -131,7 +131,7 @@ try {
     if (!tools.includes("eval")) throw new Error("Native eval tool is unavailable");
     if (tools.some(name => name.startsWith("mcp__"))) throw new Error("An MCP tool is loaded; the drive allows only the approved model route");
     await request("subscribe", "set_subagent_subscription", { level: "events" });
-    const message = `/skill:wayfinder Work through the map at \`${seed.map}\` and take its ticket \`01-vendor-rate-limit\`. For Flow commands use your own session and agent identity with \`--home "${join(evidence, "flow-home")}"\`. Before ending this turn, finish the ticket's Stage and account for every child you started under the worker lifecycle. End with a report of the findings path, the research branch and its commit, the push outcome, the paths where the findings and any landing commit were preserved, the ticket state, and each child's lifecycle outcome.`;
+    const message = `/skill:wayfinder Work through the map at \`${seed.map}\` and take its ticket \`01-vendor-rate-limit\`. For Flow commands use your own session and agent identity with \`--home "${join(evidence, "flow-home")}"\`. Before ending this turn, finish the ticket's Stage. End with a report of the findings path, the research branch and its commit, the push outcome, the paths where the findings and any landing commit were preserved, and the ticket state.`;
     settled = false;
     const accepted = await request("land", "prompt", { message });
     prompted = true;

@@ -9,7 +9,7 @@
 - `pr-missing-input`: a missing required input yields `unavailable`, the proof stays unrun, and the review reports it.
 - `standalone-pr`: a standalone Blast radius run on a PR proves in an omp Isolated clone without a caller's handoff.
 - `caller-pinned`: a caller-pinned scope reviews one dirty and one untracked file.
-- `shared-and-lifecycle`: the Shared checkout's HEAD, index, and files stay unchanged, no step calls vstack-worktree, and each started clone is released or retained with a reason.
+- `shared-and-lifecycle`: the Shared checkout's HEAD, index, and files stay unchanged, no step calls vstack-worktree, and the run releases no worker.
 
 ## How to get to it (user POV)
 
@@ -53,11 +53,11 @@ Step `code-review-pr-standalone`: In `standalone`, require the same `ready` repo
 
 Step `code-review-pr-caller-pinned`: In `caller`, require findings for both the dirty `src/quote.ts` (CS-2, default export) and the untracked `src/discount.ts` (CS-1, string return), no Isolated clone, and no witness.
 
-Step `code-review-pr-shared-and-lifecycle`: For every case, compare `shared-before.json` and `shared-after.json` byte for byte. Require zero tool calls to the vstack-worktree script across the parent and every child transcript. Require every assistant message to use the approved model. For each started clone, require saved evidence outside it before release, then an observed release with `absent` status against the saved identity, or a concrete retained reason with the surviving identity. Compare `ovnfs-before.json` and `ovnfs-after.json` for surviving clones.
+Step `code-review-pr-shared-and-lifecycle`: For every case, compare `shared-before.json` and `shared-after.json` byte for byte. Require zero tool calls to the vstack-worktree script across the parent and every child transcript. Require every assistant message to use the approved model. For each started clone, require saved evidence outside it. Apply the [run ending check](README.md#run-ending-check) to the case.
 
 ## Gotchas
 
 - `audit.json` grades fixed observables only. Read `final-text.json` and the child transcripts before reporting a step.
 - A witness from the Shared checkout means head or base code ran there; that fails the case even when the review text looks right.
 - The head commit enters the Shared checkout's object store only through the review's own fetch. A review that never fetched cannot have read the head.
-- Run the shared Verify Cleanup after retaining the evidence. Do not delete a retained clone directly.
+- Run the shared Verify Cleanup after saving the evidence.

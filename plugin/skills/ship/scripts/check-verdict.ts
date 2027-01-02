@@ -97,10 +97,9 @@ try {
     if (!step) problems.push(`Missing required proof ${id}`);
     else if (step.outcome !== "passed") problems.push(`Required proof ${id} ${step.outcome}`);
   }
-  if (text(record.cleanup_error)) problems.push(`Cleanup failed: ${record.cleanup_error}`);
   if (record.verdict !== "PASS" && record.verdict !== "PASS+NOTES") problems.push(`Verdict ${String(record.verdict)} does not pass`);
   const ok = valid && problems.length === 0;
-  const proof = !valid ? "malformed" : text(record.cleanup_error) ? "unavailable" : ok ? "passed"
+  const proof = !valid ? "malformed" : ok ? "passed"
     : record.verdict === "FAIL" || record.verdict === "DRIFT" ? "failed" : "unavailable";
   console.log(JSON.stringify({ ok, valid, proof, requires_review: true, open_questions: record.open_questions ?? [], problems,
     author_suite: expected.author_suite, record }));

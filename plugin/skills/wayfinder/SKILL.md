@@ -178,7 +178,7 @@ Resolve the mode and absolute vstack root once using the project's vstack config
 
 Before either path below, and before any landing child, run the machine checks that skill://vstack-fan-out/WORKER-LIFECYCLE.md requires. If isolation or ovnfs is unavailable, stop, leave the tickets open, and point at `/skill:setup-vstack`. Never run research or landing in the Shared checkout instead.
 
-Track every research runner and landing child through skill://vstack-fan-out/WORKER-LIFECYCLE.md. Retain a runner while a question, landing conflict, or follow-up needs its clone. After findings land in Standard mode, or their external Private-mode files are confirmed, preserve the cited answer, questions, patch, and evidence and release the unneeded settled runner. Reconcile all started children before every return, including partial starts, missing notices, invalid patches, unanswered questions, and landing failures. Preserve useful unapplied findings before release. Record retention reasons or observed release outcomes.
+Follow skill://vstack-fan-out/WORKER-LIFECYCLE.md for every research runner and landing child. Before every return, including partial starts, missing notices, invalid patches, unanswered questions, and landing failures, save each child's cited answer, questions, patch, evidence, and unapplied findings outside its clone.
 
 For two or more claimed research tickets:
 
@@ -208,10 +208,9 @@ In Standard mode, land through a fresh landing child, never in the research runn
 2. Make the landing folder `<wayfinder session folder>/landing-<name>/`. Copy the reviewed patch there as `findings.patch` before the landing child starts. This copy preserves the accepted findings through every later failure.
 3. Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`: the landing brief below, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: leave the ticket open and point at `/skill:setup-vstack` when isolation is off.
 4. Use only the child's report and `<landing folder>/landing.bundle`. Ignore its captured patch: omp's `apply=False` capture does not cover writes after the child returns, so write nothing into its clone.
-5. When the child reports a commit, check the bundle before releasing the child. In the Shared checkout, `git bundle verify <bundle>` must pass and `git bundle list-heads <bundle>` must name the reported commit `C`. If the bundle is missing or invalid, retain the child with that reason and leave the ticket open.
+5. When the child reports a commit, check the bundle. In the Shared checkout, `git bundle verify <bundle>` must pass and `git bundle list-heads <bundle>` must name the reported commit `C`. If the bundle is missing or invalid, leave the ticket open.
 6. Run `git fetch <bundle> <C>`. It adds objects and leaves the working tree and index alone. `git rev-list --parents -n 1 <C>` must name `P` as the only parent. Build the expected tree with `GIT_INDEX_FILE=<landing folder>/expected.index` set for `git read-tree <P>`, `git apply --cached <findings.patch>`, and `git write-tree`; it must equal `git rev-parse <C>^{tree}`. On a mismatch, keep the bundle, create no branch, and leave the ticket open.
 7. Create the branch with `git branch research/<name> <C>`. When a remote exists, run `git push <remote> refs/heads/research/<name>` from the Shared checkout. With no remote, the local branch stays and nothing is pushed.
-8. Release the landing child once its bundle or failure evidence is preserved.
 
 A patch that does not apply, a refused commit, a missing bundle, a failed check, or a failed push keeps `findings.patch`, the bundle, and any branch already made. It leaves the ticket open, and the report names the step and its error.
 

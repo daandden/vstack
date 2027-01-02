@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "level": "patch",
+  "entries": [
+    "Runs end with their results only. A run no longer releases worker checkouts or mentions leftover checkouts, release outcomes, Scratch retention, or the cleanup command. It still says where work is that has not landed, and it answers when you ask (#812).",
+    "A passing Verdict counts even when the Verifier could not delete its own head checkout. The saved record keeps the failure, and the copy posted on a PR leaves it out. A FAIL or DRIFT with that failure counts as a failed check, so its repair can start (#812).",
+    "Isolated workers stop every program they started before they return, except a service that their brief names as still needed (#812).",
+    "worker-clone.ts only locates workers. Its processes subcommand and the --before option of status are gone (#812)."
+  ]
+}

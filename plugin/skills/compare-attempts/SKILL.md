@@ -37,7 +37,7 @@ Fan-out (skill://vstack-fan-out): parts: one per runner. One eval cell: per part
 
 Make sure that `omp config get task.isolation.enabled` prints `true` before starting. Every runner starts at once, each in its own clone.
 
-Track each runner through skill://vstack-fan-out/WORKER-LIFECYCLE.md. Retain it while comparison, evaluation, grafting, or a question still needs its clone. Before every early stop or re-run, account for all started runners, including partial starts, unavailable candidates, and dropouts. Preserve useful answers, rationales, patches, and evidence outside their clones before release.
+Follow skill://vstack-fan-out/WORKER-LIFECYCLE.md for each runner. Keep it available while comparison, evaluation, grafting, or a question needs it. Before every early stop or re-run, save useful answers, rationales, patches, and evidence outside every started runner's clone, including partial starts, unavailable candidates, and dropouts.
 
 In Python eval, set `shared_prompt` to the complete brief from Frame and `runner_count` to the chosen count. Set `directions` to one supplied direction line per runner, or an empty list when none are given. Reuse supplied directions for extra runners. Start every handle before waiting:
 
@@ -89,7 +89,7 @@ Read each losing candidate again and identify the parts worth keeping. Graft the
 
 When the candidates converge, use the consensus shape and omit grafts that add nothing. Report convergence as a weaker signal because every runner shares one model's priors. When the candidates diverge without a common frame, return to Frame. Reframe using the available evidence. Apply the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) before starting another batch. Keep the spending approval for another paid batch not covered by the existing authorization. For that approval, offer Re-run and Stop. Use `ask` under skill://flow-page's "Every ask in a Flow" contract when enrolled, or plain `ask` in chat. Write the round's `now` and each question's Decision brief under skill://flow-page/references/reader-needs.md. A timed-out answer is not approval. Re-ask once, using `again` and `asked_again_because` on the new Flow question. If the question remains unanswered or the picker is cancelled or unavailable, stop the re-run.
 
-After grafting and evaluation no longer need a runner, release it through the shared lifecycle contract and record the observed outcome. Keep losing patches and evidence, with stable Scratch copies when their exact bytes matter. On failed base application or fewer than two candidates, preserve useful results and reconcile every runner before returning. Running or still-needed runners stay retained with reasons.
+Keep losing patches and evidence, with stable Scratch copies when their exact bytes matter. On failed base application or fewer than two candidates, save every runner's useful results before returning.
 
 ## Phase F: Verify
 

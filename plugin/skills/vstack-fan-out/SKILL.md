@@ -18,9 +18,9 @@ A Fan-out line always fans out. The agent at that step never does a part itself.
 
 A subagent at its own Fan-out step runs its line the same way. Each subagent returns its open questions and evidence in its result. The top-level agent applies the [Settle-or-ask test](../../rules/vstack-settle-or-ask.md) before delivery. In a Flow it follows `skill://flow-page`'s "Every ask in a Flow" contract. It publishes the complete round through the Flow CLI, calls `ask`, then records the observed response separately. In chat it uses plain `ask` with full context.
 
-## Account for Isolated clones
+## Run isolated workers
 
-For every isolated child, single or Fan-out, read [WORKER-LIFECYCLE.md](WORKER-LIFECYCLE.md) before starting it. Require ovnfs before starting an isolated role. Stop without it and point at `/skill:setup-vstack`. omp owns checkout creation and fails an isolated task if ovnfs fails; vstack adds no fallback. The parent preserves useful work, saves the checkout and run-record identity, and checks for leftover processes before releasing its own settled child. After release, prove both items gone. Apply the contract on normal and early exits. Each caller supplies its role-specific safe trigger. The FORMS.md isolated arguments stay unchanged.
+For every isolated child, single or Fan-out, read [WORKER-LIFECYCLE.md](WORKER-LIFECYCLE.md) before starting it. It owns the ovnfs prerequisite, the line every isolated Brief carries about stopping programs, and what the parent records and saves. The FORMS.md isolated arguments stay unchanged.
 
 ## When a subagent cannot start
 

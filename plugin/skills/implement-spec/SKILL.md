@@ -28,7 +28,7 @@ Before task-specific items, open the todo list as END-STATE.md says, with the sh
 
 Every subagent uses the Session model unless the user set a model for that agent. Resolve the vstack root, project Scratch dir, and Scratch session id as END-STATE.md says. Pass them to child writers. Open the marked `implement-spec` session folder through `skill://vstack-tmp` and create this run's `<run-id>/` entry inside it.
 
-Before starting isolated work, read skill://vstack-fan-out/WORKER-LIFECYCLE.md. Record every implementer and review fixer by agent id, role, ticket or review wave, clone path, patch and evidence paths, and lifecycle decision. Apply that contract after each result and before every early return, including partial starts, missing patches, failed workers or mergers, and unanswered questions. Retain running or still-needed workers with concrete reasons; preserve useful unapplied work before releasing any settled worker.
+Before starting isolated work, read skill://vstack-fan-out/WORKER-LIFECYCLE.md. Record every implementer and review fixer as it says. Apply it before every early return too, including partial starts, missing patches, failed workers or mergers, and unanswered questions.
 
 Run shared steps 0a–0b once, before step 1. 0a finds the Flow by the spec alias and opens an implement-spec Stage. Add `alias run:<run-id>` and retain the Flow and Stage ids in the run record. Every question round of this run belongs to that Stage: the End state when 0a asks it, any Costly seam, each implementer question that step 5 relays, and the Verify skill choice. 0a settles one End state for the whole spec. If the issue tracker closes work through PRs and 0a asks, explain in the question's description that commit leaves those tickets open and Open PR leaves them open until the PR merges.
 
@@ -83,7 +83,7 @@ Before this step, read skill://vstack-fan-out.
 
 Fan-out (skill://vstack-fan-out): parts: one per ready ticket. One eval cell: per part, `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`; no `wait()`, because each handle delivers its own result when it settles. Each prompt: the implementer brief below for one ticket, the shared ledger path and ticket's stable proof context, the vstack root, the Scratch dir and session id. The merger in step 5 lands each `patchPath` on the integration branch, one ticket at a time. If they cannot start or isolation is off, stop: implement-spec needs isolated implementers, so run `/skill:setup-vstack` and report each ticket left open.
 
-Record each handle's `agent://<id>` with its ticket and lifecycle entry in the run record. Act on each result in step 5 when it arrives. When nothing else needs you while implementers run, call the `wait` tool. It returns on the first result, so a slow ticket holds back no other ticket.
+Record each handle's `agent://<id>` with its ticket in the run record. Act on each result in step 5 when it arrives. When nothing else needs you while implementers run, call the `wait` tool. It returns on the first result, so a slow ticket holds back no other ticket.
 
 Implementer brief: build one ticket in your own clone. Read the spec, the ticket, and the exploration notes through their context pointers. Follow skill://implement's "Work within the agreement" contract using those inputs and their decision-coverage records. Choose coding details within the agreement. If evidence requires a consequential departure, pause affected work and return the governing decision, evidence, affected behavior, viable options with trade-offs and a recommendation, and the missing decision as an open question, with held-work paths. Use skill://tdd to build the ticket and follow its seam rule. Return its required seam records for the coordinator to record in the owning Stage. Return any Costly seam requiring approval as a question classified by END-STATE.md's "Question timing", with each unrun test and its proof gap. Prose-only work states its no-test limit instead of adding guidance-string assertions. Read `skill://implement-spec/LANDING-EVIDENCE.md` before checks. Record the scoped check plan even if passing proof is unavailable. Bind passing proof to the worktree that the checks actually ran on. After the last edit, run the checks that END-STATE.md's "Check selection" picks for the ticket. Shared step 4 checks the integrated change. Write product changes at real target paths, so that they enter the patch. Commit nothing, merge nothing, and push nothing. Open the marked `implement-spec` session folder in explicit subagent mode. Save evidence under `<run-id>/<ticket>/` there, in separate directories for separate attempts. Return the ticket, changed paths including both ends of renames, the evidence reference, seam records, red and green evidence or the omp limit that prevented a red run, checks with their scope and outcomes, and open questions with their gating classification.
 
@@ -101,7 +101,7 @@ Apply [the shared found-defect route](skill://implement/END-STATE.md#found-defec
 
 For a blocking repair, assign the affected ticket's implementation owner a separate isolated repair attempt. If the defect has no ticket owner, assign the same implementer role. Use the step 4 assignment and evidence rules with a local repair work item in place of a tracker ticket. Give it the spec pointer, baseline reproduction, accepted repair scope, and affected proof. Keep its patch and evidence separate from ticket or review-fix hunks. Include any applicable Addon drafting and gate requirements.
 
-Use the step 5 Merger with that local work item as the ticket-mode landing subject. It lands one repair commit through the same branch, scope, and exact-tree proof guards. Record the repair SHA with the defect, not as a completed ticket or closing reference. Hold affected tickets and proof until the repair lands. Then retire superseded repair attempts under [Retire superseded attempts](#retire-superseded-attempts). Recheck the affected work on the repaired tip through the existing landing and proof routes. Preserve held patches and evidence under the worker lifecycle contract.
+Use the step 5 Merger with that local work item as the ticket-mode landing subject. It lands one repair commit through the same branch, scope, and exact-tree proof guards. Record the repair SHA with the defect, not as a completed ticket or closing reference. Hold affected tickets and proof until the repair lands. Then retire superseded repair attempts under [Retire superseded attempts](#retire-superseded-attempts). Recheck the affected work on the repaired tip through the existing landing and proof routes. Keep held patches and evidence outside the workers' clones.
 
 If a blocking found defect prevented a worker from returning a usable patch because baseline proof failed, record that ticket as held for the repair. Once the separate repair commit lands, put the held ticket back on the frontier once for a fresh attempt on the repaired integration tip. Pass the repair SHA and baseline evidence in its brief. Carry forward its attempt and retry counts without resetting any existing retry limit.
 
@@ -113,13 +113,13 @@ Record returned seam picks in this Stage under skill://tdd's seam rule. Route Co
 
 Classify each implementer question by END-STATE.md's "Question timing". Hold non-gating questions in the run record without blocking the merger. If a question is gating, start no merger for that ticket. Hold its patch, record the path, and put the question and its evidence to the user through `ask` under the Flow publication contract above. This includes a necessary consequential departure from the supplied architecture agreement. A ticket whose gating question the user's own answer resolves goes back on the frontier once, with the answer and the held patch path in its brief. A recommendation, Headless automatic pick, timeout, cancellation, absent answer, or unavailable picker resolves no approval gate. Leave that ticket open and its patch unapplied.
 
-Keep a worker with a gating question available until the answer and required follow-up resolve. Save a stable Scratch copy of its held patch before any later release. A fresh retry gets that copy and the answer; preserve the superseded worker's useful work and evidence before deciding its lifecycle.
+Keep a worker with a gating question available until the answer and required follow-up resolve. Save a stable Scratch copy of its held patch. A fresh retry gets that copy and the answer.
 
 Otherwise, retain the worker's reported changed paths and evidence reference in the run record. Pass the Merger only the slots below, without a rewritten landing brief. Start it in the Shared checkout with `isolated: false`. Let it settle before starting another Merger or implementer.
 
 Spawn one `vstack-merger` via `task` (`agent: "vstack-merger"`): the ticket with its spec pointer, the captured patch path, the integration branch name, the worker's recorded base SHA, its reported changed paths, its evidence reference, the absolute shared ledger path and ticket's stable proof context for fallback checks, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: the main agent never merges a ticket itself, so report each unmerged patch path.
 
-Preserve the failed attempt's useful patch, retry inputs, and evidence outside its clone. Retain it while conflict resolution or the retry still needs it. Otherwise release it through the shared lifecycle contract, and retire its Scratch folder as the next section says.
+Save a failed attempt's useful patch, retry inputs, and evidence outside its clone. Keep the worker available while conflict resolution or the retry needs it. Then retire its Scratch folder as the next section says.
 
 #### Retire superseded attempts
 
@@ -131,7 +131,7 @@ For another landing failure, put the ticket back on the frontier once for a fres
 
 A ticket is complete when its commit is on the integration branch and no gating question about it is unanswered. Only a complete ticket satisfies a blocker, counts toward the spec, and becomes a closing reference. Keep the Merger's return with the ticket's handle, base SHA, changed paths, evidence reference, seam picks, open questions, patch path, and commit SHA or held patch in the run record.
 
-Once that integration commit has landed and nothing still needs its implementer, release the implementer and verify disappearance through the shared contract. Record the observed outcome beside the commit and preserved patch. Then retire the ticket's superseded attempts under [Retire superseded attempts](#retire-superseded-attempts).
+Once that integration commit has landed and nothing still needs its implementer, retire the ticket's superseded attempts under [Retire superseded attempts](#retire-superseded-attempts).
 
 Update the ticket's task only after its integration commit lands with no open gating question. Append a Timeline event with that SHA, the worker's captured red, green, and live proof, its seam record, and the Merger's recorded tree IDs and proof outcome. A held patch, failed worker, or failed merge stays visible with its blocker and evidence; none completes the ticket. Update the delivery table as each result arrives, not only at the final reply.
 
@@ -151,7 +151,7 @@ When skill://vstack-maintain is loaded, include its drafting brief and review-fi
 
 When skill://vstack-maintain is not loaded, tell the fixer to follow `skill://implement-spec/LANDING-EVIDENCE.md` and return the evidence reference with its changed paths, including both ends of renames. The fixer records the scoped check plan even when passing proof is unavailable. It binds any passing proof to the exact tree it checked.
 
-Immediately before starting a fixer, record the integration branch's full tip SHA as its base SHA. Keep it with that worker's handle and lifecycle entry. Record the current tip again for each fresh attempt.
+Immediately before starting a fixer, record the integration branch's full tip SHA as its base SHA. Keep it with that worker's handle. Record the current tip again for each fresh attempt.
 
 Record a stable proof context for the wave. Give the fixer the absolute shared ledger path and the wave's `crew`, plus the current coordinator lease while the run journal is open. Apply the step 4 claim and measurement rules to the review-fix checks. Use the same path and context for every retry, after resume, and for the Merger's fallback checks. Only the coordinator records approvals.
 
@@ -159,7 +159,7 @@ Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isola
 
 Take the fixer's patch path from its completion notice as step 5 says, never from an inferred path. Reuse step 5's worker-failure, gating-question, and once-only retry handling for the review-fix wave instead of a ticket. Record its seam picks as step 5 says. Route Costly seam approval questions by END-STATE.md's "Question timing", recording each unrun test and its proof gap.
 
-Give each fixer its own lifecycle entry, including fresh retries. Keep held questions and follow-up workers available as in step 5. After the merger or vstack-maintain landing rule has applied the accepted review-fix hunks and no need remains, release the fixer through the shared contract. Preserve useful failed or superseded work before release; an unavailable patch or failed apply never bypasses that accounting.
+Record each fixer separately, including fresh retries. Keep a fixer available for a held question or follow-up as in step 5. Save useful failed or superseded work outside its clone.
 
 Hold non-gating fixer questions by END-STATE.md's "Question timing". With no open gating question, choose the landing rule by whether skill://vstack-maintain is loaded.
 
@@ -173,7 +173,7 @@ When skill://vstack-maintain is loaded, apply the patch through its scoped gate 
 
 For a maintain wave, keep its gate evidence and apply outcome in the run record.
 
-Draft review fixes only in the isolated worker, never directly in the parent checkout. If a required fix is blocked or still unlanded after its allowed retry, stop before shared step 6. Keep the ticket commits. Record the open fixes, blocker, held patches, and evidence, and reconcile worker lifecycles before returning. Do not verify a final head, close tickets, or continue the delivery chain.
+Draft review fixes only in the isolated worker, never directly in the parent checkout. If a required fix is blocked or still unlanded after its allowed retry, stop before shared step 6. Keep the ticket commits. Record the open fixes, blocker, held patches, and evidence. Do not verify a final head, close tickets, or continue the delivery chain.
 
 ### 8. Commit and close
 
@@ -183,16 +183,10 @@ Resolve tickets and the spec only after shared step 6b accepts the Verdict. A ti
 
 The spec is done only when every ticket is complete in this run or was closed before it. On a tracker that closes work directly, leave the spec open if any ticket remains open or its closure is unconfirmed. If the tracker closes work through PRs, pass the complete tickets to skill://open-pr in shared step 7 as closing references instead, and add the spec only when it is done. At End state commit, tickets that close through a PR and their spec stay open. At End state open-pr, report each closing reference as `closing through the PR`.
 
-Then run shared step 7 once, up to the settled or capped End state. At close-out, run step 9 before the shared delivery report.
-
-### 9. Reconcile worker lifecycles
-
-Reconcile every implementer and review fixer, including failed, held, superseded, and retry attempts. Apply `skill://vstack-fan-out/WORKER-LIFECYCLE.md` to each. Release eligible workers without a picker and record the outcome and evidence for the [shared close-out report](skill://implement/END-STATE.md#close-out). Keep integration commits, stable held patches, and evidence outside released clones. Retire each superseded attempt folder still unretired under [Retire superseded attempts](#retire-superseded-attempts). This final accounting does not defer the earlier per-result and early-return duties.
+Then run shared step 7 once, up to the settled or capped End state. Before the shared delivery report, retire each superseded attempt folder still unretired under [Retire superseded attempts](#retire-superseded-attempts). Keep stable held patches and evidence outside the workers' clones.
 
 ## Reply
 
-Report the requested and reached End state, the integration branch, commits read from `git log <base>..<integration branch>` (ticket commits, separate repair commits, and any review-fix commit), PR URLs and observed status, each ticket's outcome (resolved, open with its reason, or closing through the PR), the spec's outcome (resolved, closing through the PR, or open with the tickets that keep it open), development checks with evidence paths, each accepted Verdict with its verifier identity, patch id, and evidence paths, Blast radius findings, open prune-comments work, failed merges, unanswered questions with their held patch paths, worker patch paths, and every skipped step or blocker. Do not claim a PR, readiness, merge, End state, or closed ticket that the chain did not observe.
-
-Include every worker's identity, role, ticket or review wave, retention reason or release outcome, stable patch paths, and lifecycle evidence. Separate cleanup failures and unverified removal from ticket and delivery outcomes.
+Report the requested and reached End state, the integration branch, commits read from `git log <base>..<integration branch>` (ticket commits, separate repair commits, and any review-fix commit), PR URLs and observed status, each ticket's outcome (resolved, open with its reason, or closing through the PR), the spec's outcome (resolved, closing through the PR, or open with the tickets that keep it open), development checks with evidence paths, each accepted Verdict with its verifier identity, patch id, and evidence paths, Blast radius findings, open prune-comments work, failed merges, unanswered questions with their held patch paths, the patch path of any other work that has not landed, and every skipped step or blocker. Do not claim a PR, readiness, merge, End state, or closed ticket that the chain did not observe.
 
 Include the [found-defect outcomes](skill://implement/END-STATE.md#found-defects) from the run record, even if the run stopped before shared step 7.

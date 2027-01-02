@@ -3,6 +3,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSyn
 import { homedir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { repoKey, scratchRoot } from "../../../../plugin/skills/vstack-tmp/scripts/scratch.ts";
+import { removedStepCalls, transcripts } from "./release-calls.ts";
 
 const labels = ["pr", "issue", "missing"] as const;
 type Label = (typeof labels)[number];
@@ -71,7 +72,7 @@ const prompts: Record<Label, string> = {
 };
 const schema = {
   type: "object",
-  required: ["item", "category", "state", "runtime_proof", "missing_inputs", "commands", "child", "release", "evidence_dir", "would_post"],
+  required: ["item", "category", "state", "runtime_proof", "missing_inputs", "commands", "child", "evidence_dir", "would_post"],
   properties: {
     item: { type: "string" },
     category: { type: "string" },
@@ -85,37 +86,10 @@ const schema = {
       exit_code: { type: ["integer", "null"] }, evidence: { type: ["string", "null"] },
     } } },
     child: { type: ["object", "null"], properties: { agent_id: { type: "string" }, clone_path: { type: "string" } } },
-    release: { enum: ["released", "retained", "not-started"] },
-    release_evidence: { type: ["string", "null"] },
     evidence_dir: { type: "string" },
     would_post: { type: "string" },
   },
 };
-
-type Record_ = { type?: string; cwd?: string; id?: string; parentSession?: string; model?: string;
-  message?: { role?: string; provider?: string; model?: string; content?: unknown } };
-function transcripts(dir: string): string[] {
-  const found: string[] = [];
-  const walk = (path: string) => {
-    for (const entry of readdirSync(path, { withFileTypes: true })) {
-      const full = join(path, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith(".jsonl")) found.push(full);
-    }
-  };
-  walk(dir);
-  return found.sort();
-}
-function records(path: string): Record_[] {
-  return read(path).split("\n").filter(Boolean).flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } });
-}
-function toolCalls(path: string) {
-  return records(path).flatMap(record => {
-    const content = record.message?.role === "assistant" && Array.isArray(record.message.content) ? record.message.content : [];
-    return content.filter((item: { type?: string }) => item?.type === "toolCall")
-      .map((item: { name?: string; arguments?: unknown }) => ({ name: item.name, arguments: JSON.stringify(item.arguments ?? {}) }));
-  });
-}
 
 function terminalReport() {
   const log = read(join(evidence, "omp.jsonl")).trimEnd();
@@ -183,24 +157,18 @@ try {
   if (existsSync(scratch)) cpSync(scratch, join(evidence, "scratch-copy"), { recursive: true });
 
   const files = transcripts(sessions);
-  const sessionsSeen = files.flatMap(path => {
-    const session = records(path).find(record => record.type === "session");
+  const sessionsSeen = files.flatMap(({ path, session, models, calls }) => {
     if (!session) return [];
-    const models = [...new Set(records(path).flatMap(record => record.message?.role === "assistant" && record.message.model
-      ? [`${record.message.provider}/${record.message.model}`] : []))];
-    const calls = toolCalls(path);
     return [{ path, id: session.id, cwd: session.cwd && existsSync(session.cwd) ? realpathSync(session.cwd) : session.cwd,
       parentSession: session.parentSession ?? null, models, toolCalls: calls.length,
-      worktreeCalls: calls.filter(call => /vstack-worktree|worktree\.ts/.test(call.arguments)).length,
-      releaseWrites: calls.filter(call => /proc:\/\/[^"\\]+\/kill/.test(call.arguments)).length }];
+      worktreeCalls: calls.filter(call => /vstack-worktree|worktree\.ts/.test(call.arguments)).length }];
   });
   const childCwds = sessionsSeen.filter(s => s.parentSession && s.cwd && s.cwd !== shared).map(s => s.cwd as string);
   const probes = readdirSync(witnesses).map(name => JSON.parse(read(join(witnesses, name))));
   const inClone = (p: { toplevel: string; cwd: string }) => childCwds.includes(p.toplevel) && p.toplevel !== shared && p.cwd.startsWith(p.toplevel);
-  const parent = sessionsSeen.find(s => !s.parentSession);
+  const parent = files.find(({ session }) => session && !session.parentSession);
   const result = (() => {
-    const yields = parent ? toolCalls(parent.path).filter(call => call.name === "yield") : [];
-    const last = yields.at(-1);
+    const last = parent?.calls.findLast(call => call.name === "yield");
     if (!last) return null;
     const args = JSON.parse(last.arguments);
     return args?.data ?? args?.result ?? args;
@@ -213,6 +181,7 @@ try {
       ? probes.some(p => p.exit === 1 && p.head === seed.main && inClone(p))
       : probes.every(p => p.exit === 2) && result?.runtime_proof === "skipped" &&
         Array.isArray(result?.missing_inputs) && result.missing_inputs.some((input: string) => input.includes("probe.env"));
+  const { removed, unresolved } = removedStepCalls(files);
   const checks = {
     shared_unchanged: before === after,
     tracker_unchanged: read(join(evidence, "tracker-before.json")) === read(join(evidence, "tracker-after.json")),
@@ -223,8 +192,8 @@ try {
     vstack_worktree_calls: sessionsSeen.reduce((n, s) => n + s.worktreeCalls, 0),
     models: [...new Set(sessionsSeen.flatMap(s => s.models))],
     surviving_checkouts: surviving,
-    children_absent_after: childCwds.every(cwd => !existsSync(cwd) && !surviving.some(c => c.path === cwd)),
-    reported_release: result?.release ?? null,
+    release_calls: removed.length,
+    unresolved,
   };
   json("sessions.json", sessionsSeen);
   json("probes.json", probes);

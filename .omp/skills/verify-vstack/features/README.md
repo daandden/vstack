@@ -60,6 +60,16 @@ grep -Eho 'Step `[^`]+`:' "$SKILL_DIR/SKILL.md" "$SKILL_DIR"/features/*.md | sed
 
 Drop `| uniq -d` to print the full list. The check prints nothing when every ID is unique.
 
+## Run ending check
+
+Recipes whose run starts isolated workers use this check on each case's evidence:
+
+1. Run `bun "$SKILL_DIR/scripts/release-calls.ts" <session directory> [worker-id ...]` on the saved transcripts. Pass each worker ID from the launch evidence. Exit 2 means that the directory has no transcripts, a record is malformed, or an expected transcript is missing. Require an empty `removed` array. A worker release or `worker-clone.ts processes` call goes there and gives exit 1. Exit 3 means only `unresolved` has entries. Read each computed `proc://` kill in context and rule out a worker target before passing the check. Exit 0 means both arrays are empty.
+2. Read the final reply, the Flow content, and every post or would-be post. Require no mention of a leftover checkout, a release outcome, Scratch retention, or `/skill:vstack-clean`.
+3. For work that did not land, require the reply to say where it is.
+
+A checkout that omp removed by its own rules does not fail this check.
+
 ## Features
 
 - [Plugin load](./plugin-load.md): a new omp session loads every skill, agent, and rule and both tools that the extension registers.
@@ -78,8 +88,8 @@ Drop `| uniq -d` to print the full list. The check prints nothing when every ID 
 - [Figure render](./figure-render.md): the caller writes Mermaid. The Flow captures the source and the reader draws it with Pele in Catppuccin Latte or Mocha, safely, with reader needs and Visual kinds. For exports, the render script writes literal Mocha SVG with fixed roles, keyed source bindings, intrinsic kinds, native C4, source-selected Sankey endpoint and gradient paints, and fill-preserving Mauve focus. Refusals preserve old output without publishing it. Standalone and shared-id inline proof inspect actual computed paints, while the Flow captures exact SVG bytes and displays an isolated image.
 - [ADR archive history](./adr-archive-history.md): why cites archived rationale, domain-modeling checks date-and-slug names against active and archived stems in either mode and each context, and setup drafts and Private-mode Migration name the archive.
 - [Clean ADRs](./clean-adr.md): `/skill:clean-adr` judges every active ADR, archives stale or merged decisions in their own directories, preserves history links, and writes date-and-slug ADRs that state what holds.
-- [Isolated-worker lifecycle](./worker-lifecycle.md): a parent preserves useful work, retains workers with unresolved needs, releases settled children through omp, and proves clone disappearance without deleting unrelated owned work.
-- [Interrogate replay](./interrogate.md): the coordinator replays a finding in its retained clone or a restored replacement clone. Unavailable scope prevents replay, and the Shared checkout stays unchanged.
+- [Isolated-worker lifecycle](./worker-lifecycle.md): a parent lands its workers' patches, keeps a worker available for an open question, keeps a held patch readable outside the checkout, and leaves every worker checkout on disk.
+- [Interrogate replay](./interrogate.md): the coordinator replays a finding in the adversary's clone or a restored replacement clone. Unavailable scope prevents replay, and the Shared checkout stays unchanged.
 - [Code-review PR route](./code-review-pr.md): a PR review reads source from Git objects at the head, runs executed Blast radius in an omp Isolated clone after an input check, reports a missing input as unavailable, and leaves the Shared checkout unchanged. Standalone Blast radius and caller-pinned reviews are separate cases.
 - [Verifier journal](./verifier-journal.md): a live coordinator receives a controller's pending form, fences a superseded owner, relays the recorded answer, and observes loss of the actual Verifier kernel.
 - [Author checks and independent Verifier](./author-suite.md): native implement and implement-spec deliveries record the checks that cover each change, such as the static check for a rename, one integrated check for two tickets, and the full suite for a shared test setup. They report unavailable proof as a gap and drive an independent Verifier that runs none of the author's checks. A local PR fixture separately checks receipt binding and reuse.

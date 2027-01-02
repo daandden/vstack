@@ -60,7 +60,7 @@ A self-contained prototype (a single HTML file, or a script that needs nothing f
 2. Build the route edit, the variants, and the switcher only in the worktree. Never commit or push from it: a detached HEAD does not block `git commit` or `git push origin HEAD:<ref>`. Its changes stay uncommitted until cleanup removes them.
 3. Run the dev server from the worktree as a session service: the bash tool with a `name` and a `ready` port. Pick a free port and pass it explicitly (`--port <n>` or `PORT=<n>`). No process outlives the session. Rule 7 runs against this server.
 4. Capture at handover, and again at the verdict. Write to `<vstack root>/artifacts/<topic>/`: the variant files, the switcher, `mount.diff` (`git -C <path> diff HEAD` with untracked files added through `git -C <path> add -N .` first), the base SHA, and a note with the question and, once there is one, the verdict. This capture is the primary source; it replaces the throwaway branch.
-5. The checkout stays until the verdict, across sessions. Resume it from the `path` in `checkout.json`, including for a legacy record without `created`. At the verdict, refresh the capture, then run the vstack-worktree script's `remove --record <vstack root>/artifacts/<topic>/checkout.json` command. If it refuses removal, keep the checkout and record, and report the error. Follow skill://vstack-worktree's legacy record rules if identity evidence is missing.
+5. The checkout stays until the verdict, across sessions. Resume it from the `path` in `checkout.json`, including for a legacy record without `created`. At the verdict, refresh the capture, then run the vstack-worktree script's `remove --record <vstack root>/artifacts/<topic>/checkout.json` command. If it refuses removal, follow skill://vstack-worktree's "Remove a checkout", including its legacy record rules if identity evidence is missing.
 6. The winner is rewritten properly in the main checkout as ordinary tracked product code, as in UI.md step 6.
 
 ## Reply
@@ -71,4 +71,4 @@ In a Flow, publish the following handover parts as Results, then summarize them 
 - Evidence: the screenshots for UI, the walkthrough results for LOGIC, or the observed output or timing for BEHAVIOR, with the paths of the evidence files.
 - Tradeoffs between the variants.
 - Recommendation: the variant you pick, and why.
-- Throwaway notice: say plainly that the prototype is throwaway and give its path. For an app-bound prototype in Private mode, also give the base SHA, say that uncommitted work in the main checkout is not included, and print the checkout path with its cleanup command: `bun "$(realpath skill://vstack-worktree/scripts/worktree.ts)" remove --record <vstack root>/artifacts/<topic>/checkout.json`.
+- Throwaway notice: say plainly that the prototype is throwaway and give its path. For an app-bound prototype in Private mode, also give the base SHA, say that uncommitted work in the main checkout is not included, and give the checkout path.
