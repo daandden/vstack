@@ -37,7 +37,7 @@ Before this step, read skill://vstack-fan-out and follow its isolation prerequis
 
 Fan-out (skill://vstack-fan-out): parts: one per adversary. One eval cell: per part, `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`; `wait()` on all handles. Each prompt: the shared adversary brief, intent, pinned scope, input paths, and its distinct Scratch output path, the vstack root, the Scratch dir and session id. Recover each `patchPath` from omp's isolation notice and retain it only as repro evidence; apply no adversary patch. If they cannot start or isolation is off, stop: report the adversarial review as incomplete and point at `/skill:setup-vstack` for missing isolation.
 
-Account for every started adversary. A failed start or unavailable isolation stops the step, not a smaller inline review. Only an adversary that started and then failed or returned no substantive artifact is a dropout. Report it and continue only with at least two substantive candidates. An explicit report of no findings is substantive. With fewer than two, stop and report incomplete coverage. Retain useful partial results and lifecycle records.
+Account for every started adversary. A failed start or unavailable isolation stops the step, not a smaller inline review. Only an adversary that started and then failed or returned no substantive artifact is a dropout. Report it and continue only with at least two substantive candidates. An explicit report of no findings is substantive. With fewer than two, stop and report incomplete coverage. Keep useful partial results.
 
 ## Independently reproduce every finding
 
@@ -46,7 +46,7 @@ Skip compare-attempts' Phase C Cross-judge, Phase D Pick, and Phase E Graft. Adv
 The coordinator performs Phase F's evidence check itself. For each finding:
 
 1. Inspect the command and repro. Establish that they exercise the real code and the pinned intent without substituting fake behavior or mutating product code.
-2. Locate the retained adversary through WORKER-LIFECYCLE.md. Require a `present` identity from the Shared checkout and a distinct canonical clone path. Run `bun "$(realpath skill://interrogate/scripts/scope.ts)" check <clone> "$RUN/starting-scope"` and keep its output. Use that clone only on `match` with exit 0. On `mismatch` with exit 1, use the replacement procedure below. An unknown checkout or `unavailable` check leaves the finding unavailable.
+2. Locate the adversary's clone through WORKER-LIFECYCLE.md's `status` command. Require a `present` identity from the Shared checkout and a distinct canonical clone path. Run `bun "$(realpath skill://interrogate/scripts/scope.ts)" check <clone> "$RUN/starting-scope"` and keep its output. Use that clone only on `match` with exit 0. On `mismatch` with exit 1, use the replacement procedure below. An unknown checkout or `unavailable` check leaves the finding unavailable.
 3. Run the inspected command yourself in the checked clone. Set the working directory relative to that clone. Verify the required inputs and their targets there before execution. Capture fresh stdout, stderr, exit code, the clone identity, and the scope check outside the clone. The adversary's earlier output is not proof. A missing tool, fixture, credential, or unrelated error does not reproduce the finding.
    Keep a second scope check after replay. If the command changed product paths or the scope can no longer be checked, mark the finding unavailable and preserve the evidence.
 4. Keep the finding only when the rerun reproduces the failure and it breaks the stated intent. Drop nonreproducing, unsupported, duplicate, or out-of-intent findings with a reason. Record unavailable checks as unavailable, not clean. A command requiring new permission remains unrun and an open question for the coordinator.
@@ -62,9 +62,9 @@ Spawn one `vstack-explorer` via eval `agent(<prompt>, agent="vstack-explorer", i
 
 Require the child's reply and a `present` worker identity from the Shared checkout. Require the child's canonical toplevel to match the locator path and differ from both the Shared checkout and the contaminated clone. Use the locator path, not a path inferred from the brief or agent name.
 
-Run `bun "$(realpath skill://interrogate/scripts/scope.ts)" restore <replacement> "$RUN/starting-scope"`. The helper restores the recorded index and working bytes, then compares them to the starting scope. Save the result. Require `restored` and exit 0, then run the same `check` as for a retained clone immediately before replay. If preparation or either check fails, report the finding as unavailable and run no repro.
+Run `bun "$(realpath skill://interrogate/scripts/scope.ts)" restore <replacement> "$RUN/starting-scope"`. The helper restores the recorded index and working bytes, then compares them to the starting scope. Save the result. Require `restored` and exit 0, then run the same `check` as for an adversary's clone immediately before replay. If preparation or either check fails, report the finding as unavailable and run no repro.
 
-Keep the Shared checkout unchanged. Preserve repros, patches, fresh rerun logs, and finding records outside checkouts. Account for every adversary and replacement child before returning, including on failure. Release only your own settled children through WORKER-LIFECYCLE.md after preserving their evidence. Report any clone still needed or whose removal is not verified as retained.
+Keep the Shared checkout unchanged. Preserve repros, patches, fresh rerun logs, and finding records outside checkouts. Do this before every return, including on failure.
 
 ## Return the report
 

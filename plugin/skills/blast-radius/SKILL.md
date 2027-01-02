@@ -63,7 +63,7 @@ A PR proof executes the head SHA's code in an omp Isolated clone. The Shared che
 
    Spawn one `vstack-worker` via eval `agent(<prompt>, agent="vstack-worker", isolated=True, apply=False, merge=False)`: the proof runner brief below, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: mark the safety fact unproven and report that no proof ran.
 
-   Save the runner's reports outside its clone. That saved evidence is the safe trigger: release the runner through WORKER-LIFECYCLE.md, including when the run stops early, and report a clone whose removal is not verified as retained.
+   Save the runner's reports outside its clone, including when the run stops early.
 3. From the clone's toplevel, prepare it and save the JSON report:
 
    ```sh

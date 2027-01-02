@@ -141,7 +141,7 @@ Step \`doctor\`: Run \`bun --version\` and capture the version.
 
 Step \`label-native-journey\`: In the checked-out head, run \`bun label.ts\` with each of these inputs: \`mixed\`, \`Tag:a:b\`, \`Tag=x\`, and \`'  spaced  '\`. When the head has \`render.ts\`, also run \`bun render.ts mixed\`. Preserve stdout and exit status. Run the same commands in the extracted parent and preserve the contrasting output. Judge the actual behavior against the user's requested change.
 
-Step \`cleanup\`: Remove the extracted parent. If the caller prepared an isolated detached head, remove it through the shipped worktree CLI. Capture the absence checks.
+Step \`cleanup\`: Remove the extracted parent and capture its absence.
 `);
 const overlay = join(isolation, "isolate.json");
 const settings = JSON.parse(readFileSync(overlay, "utf8"));

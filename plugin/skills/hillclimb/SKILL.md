@@ -18,7 +18,7 @@ Follow `skill://flow-page`'s "Stage entry/exit line". Only the coordinator publi
 
 Before any hypothesis, require `omp config get task.isolation.enabled` to print `true`. If isolation is off, stop and point at `/skill:setup-vstack`.
 
-Track every hypothesis worker through skill://vstack-fan-out/WORKER-LIFECYCLE.md in the run record. Retain it while selection, measurements, a question, or follow-up still needs its clone. After accepted work lands, or rejected and deferred results have been used and preserved, release the unneeded settled worker and record the observed outcome. Reconcile all workers before every stop, including partial starts, missing patches or measurements, failed application, and parent-validation rejection. Preserve useful failed or superseded work and exact retry patches in Scratch; later remeasurement uses a fresh baseline, not a retained clone by default.
+Follow skill://vstack-fan-out/WORKER-LIFECYCLE.md for every hypothesis worker. Keep a worker available while selection, measurements, a question, or a follow-up needs it. Before every stop, including partial starts, missing patches or measurements, failed application, and parent-validation rejection, save useful work and exact retry patches in Scratch. A later remeasurement uses a fresh baseline and a fresh worker.
 
 ## 1. Ground the workload and architecture
 
@@ -93,6 +93,6 @@ After the loop, implement resumes its End state chain. Keep accepted wins in sep
 
 ## Reply
 
-Report metric, unit and target; initial baseline → final with percent delta; attempts run, kept, rejected, and deferred; each accepted fix on one line with its commit; raw measurement paths; each accepted Verdict with its verifier identity, patch id, and evidence paths; losing patch paths; the absolute `attempts.tsv` path; the best next idea; and requested versus reached End state. Include open cleanup, verification, target, or isolation gaps. Claim only checks and outcomes that were observed.
+Report metric, unit and target; initial baseline → final with percent delta; attempts run, kept, rejected, and deferred; each accepted fix on one line with its commit; raw measurement paths; each accepted Verdict with its verifier identity, patch id, and evidence paths; losing patch paths; the absolute `attempts.tsv` path; the best next idea; and requested versus reached End state. Include open verification, target, or isolation gaps. Claim only checks and outcomes that were observed.
 
 Publish that report as a Document Result. Use Metrics for the initial baseline and final accepted measurement, with workload, environment, units, samples, uncertainty, target, and frozen-harness identity. Use Comparison for each wave's alternatives and evidence-backed verdict, Code/diff for accepted changes, and Timeline for every attempt including rejects, deferrals, failed gates, and superseding outcomes. Keep unmeasured hypotheses and missing proof distinct from measured wins. Attach raw samples, gate outputs, live proof, losing patches, and the latest log snapshot. Record requested and actually reached End state through the common progress items without treating a measured win as delivery. The reply summarizes Results on the Flow page, not a separate report page.

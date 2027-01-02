@@ -79,14 +79,7 @@ export interface WorkerIdentity {
   record: string;
 }
 
-interface WorkerSnapshot {
-  repo: string;
-  base: string;
-  listing: { ok: boolean };
-  workers: { id: string; state: string; identity: WorkerIdentity | null }[];
-}
-
-export function locateWorkers(repo: string, ids: string[], before?: WorkerSnapshot) {
+export function locateWorkers(repo: string, ids: string[]) {
   const sourceRepo = ompSourceRoot(repo);
   const base = canonical(resolve(defaultCheckoutBase()));
   const listing = ovnfsListing();
@@ -95,23 +88,6 @@ export function locateWorkers(repo: string, ids: string[], before?: WorkerSnapsh
     const worker = { id, clone: null as string | null, identity: null as WorkerIdentity | null, state: "unknown", reason: "" };
     try {
       if (!listing.ok) throw new Error(listing.reason);
-      if (before) {
-        const previous = before.workers?.find((entry) => entry.id === id);
-        const identity = previous?.identity;
-        if (before.repo !== repo || before.base !== base || before.listing?.ok !== true || previous?.state !== "present" ||
-          !identity || typeof identity.name !== "string" || !identity.name.startsWith("omp-") ||
-          typeof identity.path !== "string" || !identity.path.startsWith("/") || identity.record !== record) {
-          throw new Error("saved status does not prove this worker was present");
-        }
-        worker.identity = identity;
-        worker.clone = identity.path;
-        const survivors = listing.checkouts.filter((entry) => entry.name === identity.name || entry.path === identity.path);
-        if (!survivors.length && !stat(identity.record)) {
-          worker.state = "absent";
-          return worker;
-        }
-        throw new Error("worker checkout or run record survives release; retain the worker");
-      }
       if (!stat(record)?.isFile()) throw new Error(`worker run record is missing or not a file: ${record}`);
       const value = JSON.parse(readFileSync(record, "utf8"));
       if (typeof value?.checkout !== "string" || !value.checkout.startsWith("omp-") || typeof value.command !== "string" || !value.command) throw new Error(`invalid worker run record: ${record}`);

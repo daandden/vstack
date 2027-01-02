@@ -1,6 +1,6 @@
 # Verdict records and required proof
 
-The caller owns the required proof set. Before delegating, save `expected.json` in the attempt's Scratch entry and give the Verifier the required steps. Include every required readiness, build, Doctor, Launch, journey, negative probe, parent-versus-head comparison, and cleanup step selected from the ticket and Verify skill. Give each step a unique stable ID and describe its action and passing observation. Required native proof stays required when the native runtime is unavailable, and a local substitute cannot pass it. The author's checks are not Verifier steps.
+The caller owns the required proof set. Before delegating, save `expected.json` in the attempt's Scratch entry and give the Verifier the required steps. Include every required readiness, build, Doctor, Launch, journey, negative probe, parent-versus-head comparison, and app teardown step selected from the ticket and Verify skill. Give each step a unique stable ID and describe its action and passing observation. Required native proof stays required when the native runtime is unavailable, and a local substitute cannot pass it. The author's checks are not Verifier steps. Neither is the Verifier's removal of its own head checkout, so leave that removal out of `required_steps` and `plan.json`.
 
 The expected record has full `head_sha` and `base_sha` strings, the caller's computed stable `patch_id`, and a nonempty `required_steps` array of unique nonempty string IDs. An empty diff has an empty string patch id. The required `human_needed_steps` array lists the unique IDs in `required_steps` that need a human answer. Use `[]` when none do. For example:
 
@@ -9,7 +9,7 @@ The expected record has full `head_sha` and `base_sha` strings, the caller's com
 	"head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 	"base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 	"patch_id": "cccccccccccccccccccccccccccccccccccccccc",
-	"required_steps": ["doctor", "branch-race-negative", "native-journey"],
+	"required_steps": ["label-readiness", "native-journey", "app-teardown"],
 	"human_needed_steps": [],
 	"author_suite": {
 		"receipt": "/absolute/scratch/suite.json",
@@ -27,7 +27,7 @@ Keep these expectations separate from the Verifier's report. A producer's own `r
 
 ## Proof plan and admission
 
-Before each attempt, save a `plan.json` beside `expected.json`. It lists every project command the required steps use, including readiness, build, Restore, Doctor, journey setup, and cleanup. Name each required step at least once. Plan no step outside `required_steps`. Give each command one of these kinds:
+Before each attempt, save a `plan.json` beside `expected.json`. It lists every project command the required steps use, including readiness, build, Restore, Doctor, journey setup, and app teardown. Name each required step at least once. Plan no step outside `required_steps`. Give each command one of these kinds:
 
 - `script`: a script in a committed JSON manifest, with `manifest` as the checkout-relative path and `name` as the key in its `scripts` object.
 - `path`: a committed file, with `path` checkout-relative.
@@ -43,7 +43,7 @@ Before each attempt, save a `plan.json` beside `expected.json`. It lists every p
 		{ "step": "label-readiness", "kind": "script", "manifest": "package.json", "name": "doctor" },
 		{ "step": "native-journey", "kind": "path", "path": ".omp/skills/verify-app/scripts/drive.ts" },
 		{ "step": "native-journey", "kind": "executable", "name": "bun" },
-		{ "step": "cleanup", "kind": "helper", "path": "/absolute/vstack/skills/vstack-worktree/scripts/worktree.ts" }
+		{ "step": "app-teardown", "kind": "helper", "path": "/absolute/vstack/skills/verify-app/scripts/stop.ts" }
 	]
 }
 ```
@@ -99,7 +99,7 @@ Run the shipped checker on the parent-owned expectations and decoded record:
 bun <ship skill directory>/scripts/check-verdict.ts <expected.json> <record.json>
 ```
 
-It exits 0 only for a structurally valid PASS or PASS+NOTES with matching identifiers, concrete evidence, every expected required step passed, and no cleanup error. It exits 2 for malformed inputs or nonpassing proof. Its JSON preserves a parsed record, lists problems, and returns `valid` separately so a valid FAIL, DRIFT, REFUSED, or UNAVAILABLE record keeps its Verdict. `proof` classifies the result for the caller: `passed` with `ok: true`, `failed` for a valid FAIL or DRIFT, `unavailable` for any other valid nonpassing record or a valid `cleanup_error`, and `malformed` when `valid` is false.
+It exits 0 only for a structurally valid PASS or PASS+NOTES with matching identifiers, concrete evidence, and every expected required step passed. It exits 2 for malformed inputs or nonpassing proof. Its JSON preserves a parsed record, lists problems, and returns `valid` separately so a valid FAIL, DRIFT, REFUSED, or UNAVAILABLE record keeps its Verdict. `proof` classifies the result for the caller: `passed` with `ok: true`, `failed` for a valid FAIL or DRIFT, `unavailable` for any other valid nonpassing record, and `malformed` when `valid` is false. A valid `cleanup_error` adds no problem and does not change `proof`. A blank or non-string value is malformed.
 
 The checker's `author_suite` comes from `expected.json`. Preserve it with the accepted record. The checker validates its shape. The caller checks the author check receipt and lineage before providing it.
 
@@ -107,4 +107,8 @@ The checker's `author_suite` comes from `expected.json`. Preserve it with the ac
 
 For a recovered step, review both runs' evidence. Confirm the earlier run stopped for the declared infrastructure reason and did not report a behavioral failure. Verify that the same Verifier used the same usable head checkout and restore, made only a safe run-owned repair, and spent its allowance on one rerun. Inspect the rerun's evidence against the passing observation and retain the step's runtime deadlines. The checker validates the record's shape and consistent outcomes, not these facts.
 
-Only after all END-STATE step 6b guards pass may implement or ship accept the Verdict. Preserve the expected set, unchanged record, checker output, actual isolation suffix, and evidence together. Missing, failed, unavailable, or not-run required proof blocks PASS and PASS+NOTES acceptance regardless of optional notes. A valid `cleanup_error` independently makes proof unavailable, even with complete passing steps. It keeps the actual Verdict and evidence for the report.
+Only after all END-STATE step 6b guards pass may implement or ship accept the Verdict. Preserve the expected set, unchanged record, checker output, actual isolation suffix, and evidence together. Missing, failed, unavailable, or not-run required proof blocks PASS and PASS+NOTES acceptance regardless of optional notes.
+
+## Posted copy
+
+Summaries of a Verdict and the copy on a PR or Flow page leave out `cleanup_error` and any note about it. Make the copy from the saved record and keep that record unchanged. The field is optional, so the copy is still a valid record.

@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { processIdentity } from "../../vstack-fan-out/scripts/worker-processes.ts";
+import { processIdentity } from "./process-identity.ts";
 import { SCHEMA_VERSION } from "../../tdd/scripts/costly-use.ts";
 
 const START_GRACE_MS = 360_000;
@@ -137,7 +137,7 @@ function start(db: Database, ledger: string, input: Record<string, unknown>, rec
     requireState(previous.replaces === null, "recovery-used", "The lost attempt was itself the one infrastructure retry.");
     requireState(previous.proof === proof, "proof-changed", "Recover with the same SHAs, inputs, and required proof.");
     repair = text(input.repair, "safe own-run repair");
-    reconciliation = text(input.reconciliation, "recorded worker lifecycle reconciliation");
+    reconciliation = text(input.reconciliation, "reference to the lost attempt's saved evidence");
     replaces = previous.id;
   } else {
     requireState(previous?.state !== "lost", "recovery-required", "Use the single own-run recovery for a lost attempt.");

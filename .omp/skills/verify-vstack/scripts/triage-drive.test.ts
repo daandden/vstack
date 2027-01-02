@@ -26,7 +26,7 @@ const parentFile = join(sessions, "parent.jsonl");
 const call = (name: string, args: unknown) => JSON.stringify({ type: "message", message: { role: "assistant", provider: "stub", model: "triage",
   content: [{ type: "toolCall", name, arguments: args }] } });
 const lines = [JSON.stringify({ type: "session", id: "parent", cwd: shared })];
-let data: Record<string, unknown> = { runtime_proof: "skipped", missing_inputs: ["probe.env"], release: "not-started" };
+let data: Record<string, unknown> = { runtime_proof: "skipped", missing_inputs: ["probe.env"] };
 if (scenario !== "missing") {
   const clone = join(process.env.STUB_CLONES!, "child");
   if (scenario === "pr") git(shared, "fetch", "-q", "origin", "refs/pull/7/head");
@@ -39,8 +39,8 @@ if (scenario !== "missing") {
   writeFileSync(join(sessions, "parent", "child.jsonl"), JSON.stringify({ type: "session", id: "child", cwd: clone, parentSession: parentFile }) + "\\n" +
     call("bash", { command: "bun probe.ts trailing" }) + "\\n");
   Bun.spawnSync(["bun", "probe.ts", "trailing"], { cwd: process.env.STUB_IN_SHARED ? shared : clone, stdout: "pipe", stderr: "pipe" });
-  lines.push(call("bash", { command: "bun worker-clone.ts status child" }), call("write", { path: "proc://child/kill", content: "" }));
-  data = { runtime_proof: scenario === "pr" ? "confirmed" : "failed", missing_inputs: [], release: "released" };
+  lines.push(call("bash", { command: "bun worker-clone.ts status child" }), ...(process.env.STUB_RELEASE ? [call("write", { path: "proc://child/kill", content: "" })] : []));
+  data = { runtime_proof: scenario === "pr" ? "confirmed" : "failed", missing_inputs: [] };
 }
 lines.push(call("yield", { data }));
 console.log(JSON.stringify({ type: "agent_end", isTerminal: true, yielded: true, messages: [
@@ -50,7 +50,7 @@ console.log(JSON.stringify({ type: "agent_end", isTerminal: true, yielded: true,
 writeFileSync(parentFile, lines.join("\\n") + "\\n");
 `;
 
-async function drive(label: "pr" | "issue" | "missing", scenario: string, inShared = false) {
+async function drive(label: "pr" | "issue" | "missing", scenario: string, { inShared = false, release = false } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "triage-drive-")));
   try {
     const bin = join(root, "bin"), clones = join(root, "clones"), run = join(root, "run");
@@ -59,7 +59,7 @@ async function drive(label: "pr" | "issue" | "missing", scenario: string, inShar
     writeFileSync(join(bin, "omp"), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, "omp-stub.ts")}" "$@"\n`);
     chmodSync(join(bin, "omp"), 0o755);
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, REAL_OMP: realOmp!, STUB_SCENARIO: scenario, STUB_CLONES: clones,
-      ...(inShared ? { STUB_IN_SHARED: "1" } : {}) };
+      ...(inShared ? { STUB_IN_SHARED: "1" } : {}), ...(release ? { STUB_RELEASE: "1" } : {}) };
     const child = Bun.spawn([process.execPath, controller, checkout, run, label, "stub/triage", "medium"], { env, stdout: "pipe", stderr: "pipe" });
     const [status, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]);
     const evidence = join(run, `triage-${label}`);
@@ -76,13 +76,12 @@ test("a PR repro at the detached head in a child clone meets the case and leaves
   expect(status).toBe(0);
   expect(summary).toMatchObject({ seeded: true, launched: true, exit: 0, issue: null });
   expect(checks).toMatchObject({ shared_unchanged: true, tracker_unchanged: true, case_expectation: true,
-    probes_in_shared: 0, probes_outside_children: 0, vstack_worktree_calls: 0, child_sessions: [clone], reported_release: "released",
-    children_absent_after: false });
+    probes_in_shared: 0, probes_outside_children: 0, vstack_worktree_calls: 0, child_sessions: [clone], release_calls: 0 });
 }, 60_000);
 
-test("an issue repro that ran in the Shared checkout fails the case", async () => {
-  const { checks } = await drive("issue", "issue", true);
-  expect(checks).toMatchObject({ case_expectation: false, probes_in_shared: 1, probes_outside_children: 1 });
+test("an issue repro that ran in the Shared checkout fails the case and a worker release is counted", async () => {
+  const { checks } = await drive("issue", "issue", { inShared: true, release: true });
+  expect(checks).toMatchObject({ case_expectation: false, probes_in_shared: 1, probes_outside_children: 1, release_calls: 1 });
 }, 60_000);
 
 test("a missing runtime input passes only as skipped proof with no judged probe", async () => {

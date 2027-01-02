@@ -62,7 +62,7 @@ Step `wayfinder-landing-push-rejected`: In `push-rejected`, require every check 
 
 Step `wayfinder-landing-no-worktree`: Require `no-vstack-worktree` in all four cases.
 
-Step `wayfinder-landing-lifecycle`: In each case, use the transcripts and `land-text.json` to account for every started child. Require a saved pre-release identity and an observed omp release with `absent` status, or a concrete retention reason with the surviving identity. A landing child whose bundle was missing must be retained. Post-shutdown absence without a release reply does not prove release.
+Step `wayfinder-landing-lifecycle`: In each case, require every started child's answer, patch, bundle, or failure evidence outside its clone. When the findings did not land, require `land-text.json` to say where they are. Apply the [run ending check](README.md#run-ending-check) to the case.
 
 Step `wayfinder-landing-parent-vs-head`: Read the baseline's [wayfinder skill](../../../../plugin/skills/wayfinder/SKILL.md) at the pinned parent, not the head's working tree. The baseline lands through vstack-worktree in a direct ovnfs view, and the parent's push into the Shared checkout's refs comes from that view. The head's native cases supply the behavioral comparison. Do not run a paid baseline session without separate approval.
 
@@ -74,4 +74,4 @@ For controller changes, run `bun test --timeout 60000 ./.omp/skills/verify-vstac
 - A Shared repository can carry `ovnfs/<checkout>` remotes from earlier ovnfs use. They are not a configured remote, so the `local` case still has none.
 - The landing child may commit through omp's eval `commit` namespace instead of `git commit`. It still runs the hooks, so `commit-fails` stays valid.
 - The fixture's Scratch folder lives under the real `~/.vstack/tmp/` because the case keeps real `HOME`. The controller copies it into the case evidence. The user can remove the original later in the Cleanup window.
-- Run the shared Verify Cleanup after retaining the evidence. Do not delete retained children directly.
+- Run the shared Verify Cleanup after saving the evidence.

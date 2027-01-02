@@ -97,7 +97,7 @@ For a PR, Blast radius runs first, in its own omp Isolated clone, outside the li
 
 Spawn one `vstack-reviewer` via eval `agent(<prompt>, agent="vstack-reviewer", isolated=True, apply=False, merge=False)`: the Blast radius reviewer prompt below, the vstack root, the Scratch dir and session id. Wait for its result. If it cannot be spawned, stop: publish Blast radius as blocked through step 5 and report code-review as not run.
 
-Save its hand-back, proof script, outputs, and the clone helper's reports outside its clone. That saved evidence is the safe trigger: release the child through WORKER-LIFECYCLE.md before step 5, including when the review stops early. Report a clone whose removal is not verified as retained. Then start the other axes through the lines below.
+Save its hand-back, proof script, outputs, and the clone helper's reports outside its clone, including when the review stops early. Then start the other axes through the lines below.
 
 Count the axes that run through the lines below, leaving out a PR's Blast radius. With two or three, use this Fan-out line. With only Standards, use the single-subagent line below.
 
@@ -160,7 +160,7 @@ Settling a draft finding does not authorize posting. Follow the [posting rule](.
 
 In a Flow, use flow-page's "Close the Stage" after recording the review decisions or no-question outcome.
 
-With a Flow page, summarize each axis's count and worst issue in chat, or its explicit state and reason, instead of repeating the findings. Without a Flow page, deliver every finding, its evidence and decision, and each axis's state and reason in chat before asking about unresolved findings. For Blast radius include its triggers or skip reason and, when proof ran, whether the safety fact is proven or unproven. Never select a worst issue across axes. Present question links through flow-page's "Every ask in a Flow" contract, not in the completion summary. The caller receives each decided finding plus each question's answer. For a PR, report the Blast radius clone's release or retention as step 4 says.
+With a Flow page, summarize each axis's count and worst issue in chat, or its explicit state and reason, instead of repeating the findings. Without a Flow page, deliver every finding, its evidence and decision, and each axis's state and reason in chat before asking about unresolved findings. For Blast radius include its triggers or skip reason and, when proof ran, whether the safety fact is proven or unproven. Never select a worst issue across axes. Present question links through flow-page's "Every ask in a Flow" contract, not in the completion summary. The caller receives each decided finding plus each question's answer.
 
 ## Why three axes
 

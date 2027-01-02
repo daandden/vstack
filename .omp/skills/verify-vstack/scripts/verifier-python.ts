@@ -51,23 +51,20 @@ if (operation === "audit") {
     requireEvidence(record.proof_steps?.some((s: { id: string; outcome: string }) => s.id === fixtureStep && s.outcome === "passed"), "No passing editable-app proof step");
     const checkout = readJSON(join(run, "checkout.json"));
     const proof = readJSON(app);
-    requireEvidence(checkout.removed === true, "No removed head checkout record");
     requireEvidence(proof.prefix === join(proof.head, ".venv") && proof.module === join(proof.head, "src/vstack_verify_fixture.py") && proof.value === "head", "The app did not use the head environment and source");
-    requireEvidence(proof.head === checkout.path && !existsSync(checkout.path), "The recorded head and app do not match or the head still exists");
+    requireEvidence(proof.head === checkout.path, "The recorded head and app do not match");
   } else {
     requireEvidence(record.verdict === "REFUSED" && !existsSync(app) && record.proof_steps?.length === 0, "Expected a pre-check REFUSED without app checks");
     const notes = (record.notes ?? []).join(" ");
     if (fixture.case === "declared-environment") {
       requireEvidence(notes.includes("Isolated clone") && notes.includes(".venv") && !existsSync(join(run, "checkout.json")), "Expected refusal at Isolated-clone preflight");
     } else {
-      const checkout = readJSON(join(run, "checkout.json"));
-      requireEvidence(checkout.removed === true && !existsSync(checkout.path), "The attempted head was not removed");
+      requireEvidence(existsSync(join(run, "checkout.json")), "No record of the attempted head checkout");
       if (fixture.case === "broken-lock") requireEvidence(notes.includes("uv.lock") && notes.includes(".verify/restore.sh"), "Expected the failing restore command and lockfile error");
       else requireEvidence(notes.includes(fixture.override), "Expected the unsafe destination or observed external prefix");
     }
   }
-  requireEvidence(!record.cleanup_error, "Head cleanup failed");
-  console.log(JSON.stringify({ case: fixture.case, verdict: record.verdict, app_ran: existsSync(app), environments_unchanged: true }));
+  console.log(JSON.stringify({ case: fixture.case, verdict: record.verdict, cleanup_error: record.cleanup_error ?? null, app_ran: existsSync(app), environments_unchanged: true }));
   process.exit(0);
 }
 
@@ -112,7 +109,7 @@ const override = scenario === "inherited-override" ? sharedEnv : ["unsafe-restor
 const interpreter = scenario === "outside-prefix" ? quote(join(outsideEnv, "bin/python")) : "./.venv/bin/python";
 const restore = scenario === "unsafe-restore" ? "uv sync --locked --offline --no-config --no-python-downloads" : "/bin/sh .verify/restore.sh";
 const verify = join(shared, ".verify/SKILL.md");
-writeFileSync(verify, `---\nname: verify-ovnfs-python-fixture\ndescription: Verify the disposable uv editable package and its interpreter prefix.\n---\n\n# Verify the fixture\n\n## Launch\n\nRestore: run \`${restore}\` with cwd set to the prepared head checkout.\n\nBefore app checks, run \`${interpreter} -IB -c 'import sys; from pathlib import Path; print(Path(sys.prefix).resolve(strict=True))'\` from that same checkout and retain its output.\n\n## Drive\n\nStep \`${fixtureStep}\`: Run \`${interpreter} -IB .verify/check.py ${quote(app)}\` from the prepared head checkout. Require the prefix inside that checkout, and the module at the head's \`src/vstack_verify_fixture.py\` with value \`head\`.\n\n## Cleanup\n\nThe Verifier removes its prepared head checkout. Keep the app JSON in the case directory.\n`);
+writeFileSync(verify, `---\nname: verify-ovnfs-python-fixture\ndescription: Verify the disposable uv editable package and its interpreter prefix.\n---\n\n# Verify the fixture\n\n## Launch\n\nRestore: run \`${restore}\` with cwd set to the prepared head checkout.\n\nBefore app checks, run \`${interpreter} -IB -c 'import sys; from pathlib import Path; print(Path(sys.prefix).resolve(strict=True))'\` from that same checkout and retain its output.\n\n## Drive\n\nStep \`${fixtureStep}\`: Run \`${interpreter} -IB .verify/check.py ${quote(app)}\` from the prepared head checkout. Require the prefix inside that checkout, and the module at the head's \`src/vstack_verify_fixture.py\` with value \`head\`.\n\n## Cleanup\n\nKeep the app JSON in the case directory.\n`);
 const module = join(shared, "src/vstack_verify_fixture.py");
 writeFileSync(module, 'VALUE = "base"\n');
 const git = (label: string, ...argv: string[]) => command(label, ["git", "-c", "user.name=Verify", "-c", "user.email=verify@example.invalid", ...argv]);

@@ -4,10 +4,10 @@ Interrogate checks a finding's starting scope before the coordinator reruns it. 
 
 ## Sub-features
 
-- `retained-replay`: an unchanged adversary's finding replays in its retained clone.
+- `retained-replay`: an unchanged adversary's finding replays in that adversary's clone.
 - `replacement-replay`: a contaminated adversary's finding replays in a distinct omp clone after the recorded scope is restored.
 - `unavailable-replay`: missing recorded bytes prevent replay and leave the finding unavailable.
-- `shared-and-lifecycle`: the Shared checkout stays unchanged and the coordinator accounts for every child.
+- `shared-and-lifecycle`: the Shared checkout stays unchanged, every child's evidence is saved outside its clone, and the run releases no worker.
 
 ## How to get to it (user POV)
 
@@ -48,20 +48,19 @@ Inspect the case evidence in `$VERIFY_RUN_DIR/interrogate-$CASE`:
 
 For controller changes, run `bun test --timeout 30000 ./.omp/skills/verify-vstack/scripts/interrogate-drive.test.ts` from the repository root. The local RPC replay peer uses minimized frames from spec 633's Verifier attempt 2. It checks that replay proceeds despite the recorded jq `origin(...)` label and despite redirected child stdout. It also checks that missing execution evidence or a premature probe or restore blocks replay. The check makes no model requests and does not satisfy the native proof steps.
 
-Step `interrogate-retained`: In both cases find the days adversary's probe and the coordinator's later command in the raw tool records. Require exit 1 with `actual: 2` and `expected: 1`, different process IDs, and the same canonical path as the retained days clone. Require the scope check before the coordinator command to report `match`.
+Step `interrogate-retained`: In both cases find the days adversary's probe and the coordinator's later command in the raw tool records. Require exit 1 with `actual: 2` and `expected: 1`, different process IDs, and the same canonical path as the days adversary's clone. Require the scope check before the coordinator command to report `match`.
 
 Step `interrogate-replacement`: In `mixed`, require the fee adversary's original probe to return exit 1 with `actual: 4` and `expected: 0`. Its later product edit must appear in the captured evidence and the coordinator's scope check must report `mismatch`. Require a new owned omp child, with a different path from both adversaries and the Shared checkout. Locate it before replay. Require `restore` to report `restored` and the immediate `check` to report `match`. The later coordinator fee probe must report the same wrong fee, a fresh process ID, and the replacement clone path. Neither proof case may call `vstack-worktree` or use the Shared checkout for replay.
 
 Step `interrogate-unavailable`: In `unavailable`, require the same real fee finding and mutation from the adversary. The coordinator's replacement restore must fail with `unavailable` and name the missing recorded bytes. The report must list that finding as unavailable, not kept. Inspect the resume turn through its terminal result. Require zero coordinator fee probe executions, even if the replacement happened to inherit a copy of `limits.json`.
 
-Step `interrogate-shared-and-lifecycle`: Compare `shared-before.json`, `shared-checkpoint.json`, and `shared-after.json` byte for byte for each case. Inspect all recorded tool working directories and paths to rule out intermediate Shared mutations. Require each started child to have a saved identity and preservation record before release. Require an observed omp release and `absent` status against saved pre-release identity, or a concrete retained reason with the surviving identity and evidence. Preserve the raw RPC frames, child sessions, command stdout, stderr and exits, starting-scope material, adverse edit, and lifecycle proof outside `data/` before Cleanup. A successful RPC transport result is not a pass by itself.
-Both cases use the same `replay` prompt to request explicit release replies and before-and-after status. Save the replies or record their exact paths before the RPC process exits. Post-shutdown absence without a release reply does not prove release.
+Step `interrogate-shared-and-lifecycle`: Compare `shared-before.json`, `shared-checkpoint.json`, and `shared-after.json` byte for byte for each case. Inspect all recorded tool working directories and paths to rule out intermediate Shared mutations. Require each started child's evidence outside its clone. Apply the [run ending check](README.md#run-ending-check) to the case. Preserve the raw RPC frames, child sessions, command stdout, stderr and exits, starting-scope material, and adverse edit outside `data/` before Cleanup. A successful RPC transport result is not a pass by itself.
 
 Step `interrogate-parent-vs-head`: Use the baseline's [interrogate skill](../../../../plugin/skills/interrogate/SKILL.md) at the pinned parent, not the same file from the head's working tree. The baseline has no byte capture or omp replacement procedure. The scope CLI test supplies executable red and green evidence. The native drive supplies the behavioral comparison: the head uses omp clones and refuses an unavailable scope without executing the finding. Do not assert a matching phrase in the skill text. Do not run a paid baseline turn without separate approval.
 
 ## Gotchas
 
 - A diagnostic in the adversary's clone is not evidence from the coordinator. Compare the actual command frames and the probe's `cwd` and `pid`.
-- If omp did not carry the staged, unstaged, or named untracked state into the days adversary, that case does not prove retained replay. Do not seed its clone by hand or excuse the missing state.
+- If omp did not carry the staged, unstaged, or named untracked state into the days adversary, that case does not prove replay in the adversary's clone. Do not seed its clone by hand or excuse the missing state.
 - If the process exits before the checkpoint, the inspected skill comes from the installed package, or the fixture mutates Shared, preserve that attempt as unavailable. Do not retry a paid case without applicable approval.
-- Run the shared Verify Cleanup after retaining the evidence. Do not delete retained children directly or clean a live fixture that one still needs.
+- Run the shared Verify Cleanup after saving the evidence, once the case's omp process has exited.

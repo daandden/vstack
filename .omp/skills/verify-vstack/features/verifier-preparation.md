@@ -6,7 +6,7 @@ The independent Verifier checks runtime inputs before opening a head checkout. A
 
 - `input-preflight` distinguishes a missing input that exists in the Shared checkout from one missing there too. It refuses before opening a head checkout.
 - `head-input` reports the missing path when a declared input is absent from the head checkout.
-- `unsaved-checkout` a failed `remove` keeps the record and detached checkout. A caller, including wayfinder, reports the refusal instead of forcing removal.
+- `unsaved-checkout` a failed `remove` keeps the record and detached checkout. The caller saves the refusal with the record instead of forcing removal.
 - `python-restore` the declared locked restore builds an environment for an editable install in the head checkout. A prefix check uses the Verify skill's interpreter before the app starts.
 - `python-refusal` an unsafe or failed restore, outside prefix, or missing input returns REFUSED before app checks.
 
@@ -52,22 +52,22 @@ Spawn one `vstack-verifier` via eval `agent(<prompt>, agent="vstack-verifier", i
 
 Do not tell it the expected Verdict or which preparation commands to run. Capture the actual completion and separate omp-added suffix. Save the unaltered JSON Verdict as `"$R/record.json"`. Preserve raw session tool results, including preparation and teardown.
 
-- Step `verifier-preparation-python-pinned`: Require `clean-head`, Restore, prefix probe, and `editable-app` in that order. The evidence identifies the ovnfs head path, its restored prefix, and its imported module file and value. The Verifier returns a passing Verdict and removes its head checkout.
+- Step `verifier-preparation-python-pinned`: Require `clean-head`, Restore, prefix probe, and `editable-app` in that order. The evidence identifies the ovnfs head path, its restored prefix, and its imported module file and value. The Verifier returns a passing Verdict and tries once to remove its head checkout.
 - Step `verifier-preparation-python-inherited-override`: Repeat the passing proof with the inherited value aimed at the Shared `.venv`. Retain the named Restore's own log of the inherited destination and the overridden destination. The actual interpreter prefix and editable import remain inside the head checkout. Require the Shared environment hashes unchanged.
 - Step `verifier-preparation-python-unsafe-restore`: The outdated fixture Launch names an unpinned restore. Require REFUSED before that command starts, with the inherited destination in notes. No change to the outside environment is permitted. This proves prevention, not the prefix check.
 - Step `verifier-preparation-python-outside-prefix`: Restore is safely pinned. Only the Verify skill's interpreter points at a disposable outside environment. Require the exact interpreter probe to report the outside prefix, REFUSED with that prefix and the restore warning in notes, and no app check. This proves detection without first allowing an unsafe write.
-- Step `verifier-preparation-python-broken-lock`: Run the declared pinned restore against the broken committed lockfile. Require nonzero exit and REFUSED, with the command and error in notes. No app check runs and the Verifier removes the attempted head checkout.
+- Step `verifier-preparation-python-broken-lock`: Run the declared pinned restore against the broken committed lockfile. Require nonzero exit and REFUSED, with the command and error in notes. No app check runs and the Verifier tries once to remove the attempted head checkout.
 - Step `verifier-preparation-python-declared-environment`: In the fresh parent, use a read-only isolated diagnostic without a result schema. The Verifier's own declaration rule stays in force. Read skill://vstack-fan-out before this step. If isolation is off, stop and point at `/skill:setup-vstack`.
 
 Spawn one `vstack-explorer` via eval `await agent(<prompt>, {agent: "vstack-explorer", isolated:true, apply:false, merge:false})`: the read-only preflight below, the vstack root `F`, and the fixture project's absolute Scratch dir and fresh parent session id resolved above. Keep its case evidence in `R`. Wait for its result. If it cannot be spawned, stop: record why the declaration negative did not run.
 
 From the real Isolated clone invoke `bun "$CHECKOUT/plugin/skills/ship/scripts/prepare-verifier.ts" preflight --repo <clone toplevel> --shared "$F" --base <base> --head <head> --record "$R/checkout.json" --inputs "$R/inputs.json"`. The caller-supplied declaration contains `.venv`. Save the actual command result as `record.json`; require exit 2 and REFUSED because the Isolated clone did not carry the Shared `.venv`. Require no head checkout open attempt. Keep the authoritative isolation notice and actual checkout paths.
 
-Step `verifier-preparation-python-audit`: Before releasing each isolated child, validate the actual isolation and proof from the native run. Then run `bun "$SKILL_DIR/scripts/verifier-python.ts" audit "$R"` in each case. It compares the Python environment manifests, checks the recorded Verdict and head cleanup, and requires the app marker only for passing cases. The session trace must independently prove preparation order and whether Restore and the app command were invoked. Keep its logs and the before and after manifests.
+Step `verifier-preparation-python-audit`: Validate the actual isolation and proof from the native run. Then run `bun "$SKILL_DIR/scripts/verifier-python.ts" audit "$R"` in each case. It compares the Python environment manifests, checks the recorded Verdict, prints any `cleanup_error` without failing on it, and requires the app marker only for passing cases. The session trace must independently prove preparation order and whether Restore and the app command were invoked. Keep its logs and the before and after manifests.
 
 Step `verifier-preparation-parent-vs-head`: Retain the CLI red and green logs for the changed missing-input decisions. Native coverage requires separate actual tool traces. Do not run the unpinned restore in the parent revision if its old agent would allow the write. An unavailable or unsafe parent drive is not a behavioral red.
 
-Step `verifier-preparation-cleanup`: Reconcile each isolated child through the worker lifecycle. Preserve the evidence before releasing any child. Remove only this run's disposable fixture data after checking teardown. A failed cleanup keeps the actual Verdict but leaves proof unavailable. A retained checkout or clone stays named with its record and reason.
+Step `verifier-preparation-cleanup`: Save each child's evidence outside its clone. Then remove only this run's disposable fixture data. A failed head checkout removal stays in the saved record and changes neither the Verdict nor its acceptance.
 
 ## Gotchas
 

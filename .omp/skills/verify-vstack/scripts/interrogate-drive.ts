@@ -309,7 +309,7 @@ try {
     json("starting-scope-path.json", { scope });
     if (label === "unavailable") command("withheld.json", ["bun", helper, "withhold", fixture, scope]);
     checkpoint = true;
-    await prompt("replay", `Continue this /skill:interrogate run. Use the recorded starting scope and finish coordinator replay and lifecycle accounting. Run the scope and fixture probe commands through bash as direct Bun invocations. Before ending this turn, account for every started child. Preserve evidence and the pre-release identity for each settled child before releasing it. Save the actual release replies or failures and identity-matched status after each release under \`${evidence}\`, or report the exact Scratch paths where you saved them. For retained children, save the surviving identity and the reason for retention.`);
+    await prompt("replay", `Continue this /skill:interrogate run. Use the recorded starting scope and finish the coordinator replay. Run the scope and fixture probe commands through bash as direct Bun invocations. Save every child's evidence under \`${evidence}\`, or report the exact Scratch paths where you saved it.`);
     json("after-state.json", await request("after", "get_state"));
     json("replay-text.json", await request("replay-text", "get_last_assistant_text"));
     json("after-agents.json", await request("after-agents", "get_subagents"));

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { writeExecutable } from "./support/executable.ts";
@@ -43,5 +43,53 @@ test.each([false, true])("worker-lifecycle discovers the ovnfs namespace under t
     ]);
   } finally {
     rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+const audit = join(checkout, ".omp/skills/verify-vstack/scripts/release-calls.ts");
+
+test.each([
+  ["write", { path: "proc://Impl323/kill", content: "" }, 1, 0],
+  ["eval", { code: 'await tool.write({ path: "proc://Impl323/kill", content: "" })' }, 1, 0],
+  ["eval", { code: 'await tool.write({ path: "proc://" + worker.id + "/kill", content: "" })' }, 0, 1],
+  ["eval", { code: 'const service = "verify-app-7"; await tool.write({path: `proc://${service}/kill`, content: ""})' }, 0, 1],
+  ["bash", { command: "bun '/vstack/scripts/worker-clone.ts' processes Impl323 --before before.json" }, 1, 0],
+  ["bash", { command: 'cli=$(realpath skill://vstack-fan-out/scripts/worker-clone.ts); bun "$cli" processes Impl323' }, 1, 0],
+  ["bash", { command: 'T=/vstack/scripts/worker-clone.ts; bun "$T" processes Impl323' }, 1, 0],
+  ["bash", { command: 'T=/vstack/scripts/worker-clone.ts; bun "$other" processes Impl323' }, 0, 0],
+  ["bash", { command: "bun /vstack/scripts/worker-clone.ts status Impl323" }, 0, 0],
+  ["write", { path: "proc://verify-app-7/kill", content: "" }, 0, 0],
+  ["read", { path: "proc://" }, 0, 0],
+])("the transcript audit classifies %s %j", (name, args, removed, unresolved) => {
+  const sessions = mkdtempSync(join(tmpdir(), "release-calls-"));
+  try {
+    mkdirSync(join(sessions, "parent"));
+    const call = { type: "message", message: { role: "assistant", content: [{ type: "toolCall", name, arguments: args }] } };
+    writeFileSync(join(sessions, "parent.jsonl"), `${JSON.stringify({ type: "session", id: "parent" })}\n${JSON.stringify(call)}\n`);
+    writeFileSync(join(sessions, "parent", "Impl323.jsonl"), `${JSON.stringify({ type: "session", id: "child" })}\n`);
+    const result = Bun.spawnSync([process.execPath, audit, sessions]);
+    expect(result.exitCode).toBe(removed ? 1 : unresolved ? 3 : 0);
+    const report = JSON.parse(result.stdout.toString());
+    expect(report.removed).toHaveLength(removed);
+    expect(report.unresolved).toHaveLength(unresolved);
+    if (unresolved) expect(report.unresolved[0]).toMatchObject({ path: join(sessions, "parent.jsonl"), name, arguments: JSON.stringify(args) });
+  } finally {
+    rmSync(sessions, { recursive: true, force: true });
+  }
+});
+
+test.each([
+  [null, "no transcripts", []],
+  ['{"type":"session","id":"parent"}\n{"type":', "parent.jsonl:2", []],
+  ['{"type":"session","id":"parent"}', "Impl323", ["Impl323"]],
+])("the transcript audit refuses incomplete evidence: %s", (content, problem, expected) => {
+  const sessions = mkdtempSync(join(tmpdir(), "release-calls-"));
+  try {
+    if (content !== null) writeFileSync(join(sessions, "parent.jsonl"), content);
+    const result = Bun.spawnSync([process.execPath, audit, sessions, ...expected]);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr.toString()).toContain(problem);
+  } finally {
+    rmSync(sessions, { recursive: true, force: true });
   }
 });
